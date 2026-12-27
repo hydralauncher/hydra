@@ -1294,7 +1294,8 @@ fn process_asset(
             artwork_id: None,
         },
     );
-    if crate::services::library_sync::has_active_subscription() {
+    // a custom game's artwork goes with the game (services/custom_games.rs)
+    if shop != "custom" && crate::services::library_sync::has_active_subscription() {
         let api = crate::app::api();
         std::thread::spawn(move || {
             let http = hydra_store::http_client();

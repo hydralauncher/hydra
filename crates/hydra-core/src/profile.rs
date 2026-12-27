@@ -123,6 +123,10 @@ pub fn library_query(
             .iter()
             .map(|shop| ("shop", shop.to_string())),
     );
+    // only this route lists custom games
+    if platform != Platform::Classics {
+        query.push(("shop", crate::custom_games_sync::SHOP.to_string()));
+    }
     if let Some(sort) = sort {
         query.push(("sortBy", sort.as_str().to_string()));
     }
@@ -150,6 +154,15 @@ pub fn get_user_library(
     api.get(&format!("/users/{user_id}/library"), query, options)
 }
 
+#[derive(Debug, Default)]
+pub struct LibraryPage {
+    pub library: Vec<Value>,
+    pub pinned: Vec<Value>,
+    /// The custom games in the whole library, which the stats' `libraryCount`
+    /// leaves out.
+    pub custom_games_count: f64,
+}
+
 /// A library page, the request retried once when it fails.
 pub fn fetch_library_page(
     api: &HydraApi,
@@ -157,7 +170,7 @@ pub fn fetch_library_page(
     skip: usize,
     platform: Platform,
     sort: Option<Sort>,
-) -> Result<(Vec<Value>, Vec<Value>), ApiError> {
+) -> Result<LibraryPage, ApiError> {
     let query = library_query(skip, platform, sort);
     let options = Options {
         needs_auth: false,
@@ -172,7 +185,14 @@ pub fn fetch_library_page(
             .cloned()
             .unwrap_or_default()
     };
-    Ok((list("library"), list("pinnedGames")))
+    Ok(LibraryPage {
+        library: list("library"),
+        pinned: list("pinnedGames"),
+        custom_games_count: response
+            .get("customGamesCount")
+            .and_then(Value::as_f64)
+            .unwrap_or(0.0),
+    })
 }
 
 /// `GET /profile/friends` (`user_id` None: the signed-in user) or

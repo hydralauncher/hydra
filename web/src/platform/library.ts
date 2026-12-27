@@ -3,6 +3,7 @@ import type { Game, GameShop, LibraryGame, ShopAssets } from "@types";
 import { HydraApi } from "@main/services";
 import { gamesShopAssetsSublevel, gamesSublevel, levelKeys } from "@main/level";
 import { fetchRemoteProfileGames } from "@main/services/library-sync/fetch-remote-profile-games";
+import { HydraApiError } from "./hydra-api";
 import { ipc } from "./ipc";
 
 /** A row of `/profile/games`, with the fields the library needs. */
@@ -37,6 +38,25 @@ type ProfileGame = Partial<ShopAssets> & {
   catalogueGame?: Game["catalogueGame"];
   availableShops?: GameShop[];
 };
+
+/** A row of `/profile/custom-games`. Its library image is the cover. */
+type CustomGame = Required<
+  Pick<
+    ProfileGame,
+    | "objectId"
+    | "title"
+    | "iconUrl"
+    | "logoImageUrl"
+    | "libraryHeroImageUrl"
+    | "libraryImageUrl"
+    | "lastTimePlayed"
+    | "playTimeInSeconds"
+    | "hasManuallyUpdatedPlaytime"
+    | "isFavorite"
+    | "isHiddenFromOthers"
+    | "isConcealed"
+  >
+> & { addedAt: string };
 
 type StoredGame = Game & Partial<ShopAssets>;
 
@@ -85,6 +105,41 @@ const toStoredGame = (remote: ProfileGame): StoredGame => ({
   availableShops: remote.availableShops,
 });
 
+const toStoredCustomGame = ({
+  addedAt,
+  libraryImageUrl,
+  ...game
+}: CustomGame): StoredGame => ({
+  ...toStoredGame({
+    ...game,
+    id: "",
+    shop: "custom",
+    createdAt: addedAt,
+    libraryImageUrl: game.iconUrl,
+    coverImageUrl: libraryImageUrl,
+    customLibraryImageUrl: libraryImageUrl,
+  }),
+  remoteId: null,
+});
+
+const fetchCustomGames = () =>
+  HydraApi.get<{ games: CustomGame[] }>("/profile/custom-games")
+    .then(({ games }) => games)
+    .catch((error) => {
+      if (error instanceof HydraApiError && error.status === 404) return [];
+      throw error;
+    });
+
+const saveCustomGame = (
+  objectId: string,
+  changes: Partial<
+    Pick<CustomGame, "isFavorite" | "isHiddenFromOthers" | "isConcealed">
+  >
+) =>
+  HydraApi.put<CustomGame>(`/profile/custom-games/${objectId}`, changes, {
+    needsSubscription: true,
+  });
+
 const toLibraryGame = (key: string, game: StoredGame): LibraryGame => ({
   ...game,
   id: key,
@@ -102,12 +157,18 @@ export const syncLibrary = () => {
 
   setSyncing(true);
   syncing = (async () => {
-    const remote = await fetchRemoteProfileGames<ProfileGame>((path, params) =>
-      HydraApi.get<ProfileGame[]>(path, params)
-    );
+    const [remote, customGames] = await Promise.all([
+      fetchRemoteProfileGames<ProfileGame>((path, params) =>
+        HydraApi.get<ProfileGame[]>(path, params)
+      ),
+      fetchCustomGames(),
+    ]);
     const unique = new Map<string, StoredGame>();
-    for (const game of remote) {
-      unique.set(levelKeys.game(game.shop, game.objectId), toStoredGame(game));
+    for (const game of [
+      ...remote.map(toStoredGame),
+      ...customGames.map(toStoredCustomGame),
+    ]) {
+      unique.set(levelKeys.game(game.shop, game.objectId), game);
     }
     await gamesSublevel.clear();
     await gamesSublevel.batch(
@@ -209,22 +270,34 @@ export const removeGameFromLibrary = async (
 ) => {
   const game = await readGame(shop, objectId);
   if (!game) return;
-  if (game.remoteId) await HydraApi.delete(`/profile/games/${game.remoteId}`);
+  if (shop === "custom") {
+    await HydraApi.delete(`/profile/custom-games/${objectId}`);
+  } else if (game.remoteId) {
+    await HydraApi.delete(`/profile/games/${game.remoteId}`);
+  }
   await gamesSublevel.del(levelKeys.game(shop, objectId));
 };
 
-export const addGameToFavorites = async (shop: GameShop, objectId: string) => {
-  await HydraApi.put(`/profile/games/${shop}/${objectId}/favorite`);
-  await updateGame(shop, objectId, { favorite: true });
+const setGameFavorite = async (
+  shop: GameShop,
+  objectId: string,
+  favorite: boolean
+) => {
+  if (shop === "custom") {
+    await saveCustomGame(objectId, { isFavorite: favorite });
+  } else {
+    await HydraApi.put(
+      `/profile/games/${shop}/${objectId}/${favorite ? "favorite" : "unfavorite"}`
+    );
+  }
+  await updateGame(shop, objectId, { favorite });
 };
 
-export const removeGameFromFavorites = async (
-  shop: GameShop,
-  objectId: string
-) => {
-  await HydraApi.put(`/profile/games/${shop}/${objectId}/unfavorite`);
-  await updateGame(shop, objectId, { favorite: false });
-};
+export const addGameToFavorites = (shop: GameShop, objectId: string) =>
+  setGameFavorite(shop, objectId, true);
+
+export const removeGameFromFavorites = (shop: GameShop, objectId: string) =>
+  setGameFavorite(shop, objectId, false);
 
 export const toggleGamePin = async (
   shop: GameShop,
@@ -294,19 +367,28 @@ export const removeCollectionFromGames = async (collectionId: string) => {
   );
 };
 
-export const setGameVisibility = async (
+type GameVisibility = Pick<CustomGame, "isHiddenFromOthers" | "isConcealed">;
+
+const saveGameVisibility = (
   shop: GameShop,
   objectId: string,
-  field: "isHiddenFromOthers" | "isConcealed",
+  field: keyof GameVisibility,
   value: boolean
-) => {
+): Promise<GameVisibility> => {
+  if (shop === "custom") return saveCustomGame(objectId, { [field]: value });
   const path = `/profile/games/${shop}/${objectId}/${
     field === "isHiddenFromOthers" ? "hide" : "conceal"
   }`;
-  type Saved = { isHiddenFromOthers: boolean; isConcealed: boolean };
-  const saved = value
-    ? await HydraApi.put<Saved>(path)
-    : await HydraApi.delete<Saved>(path);
+  return value ? HydraApi.put(path) : HydraApi.delete(path);
+};
+
+export const setGameVisibility = async (
+  shop: GameShop,
+  objectId: string,
+  field: keyof GameVisibility,
+  value: boolean
+) => {
+  const saved = await saveGameVisibility(shop, objectId, field, value);
   await updateGame(shop, objectId, {
     isHiddenFromOthers: saved.isHiddenFromOthers,
     isConcealed: saved.isConcealed,

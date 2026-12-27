@@ -281,7 +281,7 @@ fn items(open: &Open, cx: &App) -> Vec<Item> {
         .disabled(deleting),
         Item::new("customize", tr("game_details.customize_game"), "image").disabled(deleting),
     ];
-    if game.shop() != "custom" {
+    if game.shop() != "custom" || (signed_in && super::library_sync::has_active_subscription()) {
         manage.push(
             Item::new(
                 "hide-game",
@@ -841,7 +841,7 @@ fn activated(id: &str, window: &mut Window, cx: &mut App) {
         "remove-library" => {
             context_menu::force_submenu("manage", cx);
             let description = tr_with(
-                "game_details.remove_from_library_description",
+                super::custom_games::remove_description(game.shop(), game.object_id()),
                 &[("game", game.title().to_string().into())],
             );
             // the description under the title

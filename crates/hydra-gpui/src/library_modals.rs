@@ -14,7 +14,6 @@ use gpui::{
     RenderImage, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, canvas,
     div, millis, prelude::*, px, svg,
 };
-use gpui_elements::editable_text::{EditableTextState, TextChanged};
 use hydra_core::scan::{self, Ambiguous, FoundGame, ScanResult};
 use hydra_media::images::{self as media, Op};
 
@@ -23,8 +22,8 @@ use crate::assets::icon;
 use crate::components::modal::{ModalAnim, ModalSpec, modal_frame};
 use crate::components::scroll_area::{Thumb, scrollbar_track};
 use crate::components::smooth_wheel::SmoothWheel;
-use crate::components::text_field::{FieldTheme, text_field, text_state};
-use crate::components::{ButtonTheme, button, checkbox::checkbox, toast};
+use crate::components::{ButtonTheme, button, checkbox::checkbox};
+use crate::custom_game_form::CustomGameForm;
 use crate::theme::{self, ease, hex, white};
 use crate::ui_thread;
 
@@ -52,12 +51,7 @@ struct Scan {
 
 pub struct LibraryModals {
     kind: Option<(Kind, ModalAnim)>,
-    /// The custom game's executable (the title follows it until edited).
-    custom_path: String,
-    custom_title: Entity<EditableTextState>,
-    custom_adding: bool,
-    /// The title as set from the executable (edits away from it stick).
-    auto_title: String,
+    custom: Entity<CustomGameForm>,
     scan: Scan,
     icons: HashMap<String, Option<Arc<RenderImage>>>,
     focus: FocusHandle,
@@ -70,16 +64,11 @@ impl Global for LibraryModalsGlobal {}
 
 pub fn install(cx: &mut App) {
     let entity = cx.new(|cx| {
-        let title = text_state(cx);
-        let sub = cx.subscribe(&title, |_: &mut LibraryModals, _, _: &TextChanged, cx| {
-            cx.notify()
-        });
+        let custom = cx.new(CustomGameForm::new);
+        let sub = cx.observe(&custom, |_: &mut LibraryModals, _, cx| cx.notify());
         LibraryModals {
             kind: None,
-            custom_path: String::new(),
-            custom_title: title,
-            custom_adding: false,
-            auto_title: String::new(),
+            custom,
             scan: Scan {
                 manual: !cfg!(windows),
                 add_to_library: true,
@@ -101,13 +90,19 @@ pub fn entity(cx: &App) -> Option<Entity<LibraryModals>> {
 pub fn open_custom_game(cx: &mut App) {
     let Some(entity) = entity(cx) else { return };
     entity.update(cx, |m, cx| {
-        m.custom_path.clear();
-        m.auto_title.clear();
-        m.custom_adding = false;
-        let title = m.custom_title.clone();
-        title.update(cx, |t, cx| t.emplace("", cx));
+        m.custom.update(cx, |form, cx| form.reset(None, cx));
         m.kind = Some((Kind::CustomGame, ModalAnim::opening()));
         cx.notify();
+    });
+}
+
+/// Closes "Add game".
+pub fn close_custom_game(cx: &mut App) {
+    let Some(entity) = entity(cx) else { return };
+    entity.update(cx, |m, cx| {
+        if m.kind.as_ref().is_some_and(|(k, _)| *k == Kind::CustomGame) {
+            m.close(cx);
+        }
     });
 }
 
@@ -229,14 +224,9 @@ impl LibraryModals {
         let Some((kind, anim)) = self.kind.as_mut() else {
             return;
         };
-        if *kind == Kind::CustomGame && self.custom_adding {
-            return;
-        }
         match *kind {
-            Kind::CustomGame => {
-                self.custom_path.clear();
-                self.auto_title.clear();
-            }
+            Kind::CustomGame if self.custom.read(cx).is_adding() => return,
+            Kind::CustomGame => {}
             // no folders, and the default scan mode
             Kind::Scan => {
                 self.scan.folders.clear();
@@ -245,212 +235,6 @@ impl LibraryModals {
         }
         anim.close();
         cx.notify();
-    }
-
-    // ---- Add game ------------------------------------------------------------------
-
-    /// Picks the executable.
-    fn browse_executable(&mut self, cx: &mut Context<Self>) {
-        let label = tr("sidebar.custom_game_modal_executable").to_string();
-        let all = tr("game_details.all_files").to_string();
-        let weak = cx.entity().downgrade();
-        ui_thread::spawn(
-            "pick-executable",
-            move || {
-                if let Some(path) = std::env::var_os("HYDRA_DEV_PICK_FILE") {
-                    return Some(PathBuf::from(path));
-                }
-                let dialog = if cfg!(target_os = "linux") {
-                    crate::services::file_dialog::FileDialog::new()
-                        .add_filter(
-                            &label,
-                            &[
-                                "exe", "lnk", "bat", "cmd", "AppImage", "sh", "x86_64", "x86",
-                                "run", "bin",
-                            ],
-                        )
-                        .add_filter(&all, &["*"])
-                } else {
-                    crate::services::file_dialog::FileDialog::new().add_filter(
-                        &label,
-                        &["exe", "msi", "bat", "cmd", "app", "deb", "rpm", "dmg"],
-                    )
-                };
-                dialog.pick_file()
-            },
-            move |picked, cx| {
-                let Some(picked) = picked else { return };
-                let _ = weak.update(cx, |m, cx| {
-                    let selected = picked.to_string_lossy().into_owned();
-                    m.custom_path = selected.clone();
-                    let name = m.custom_title.read(cx).as_str().to_string();
-                    // the title follows the executable until edited
-                    if name.trim().is_empty() || name == m.auto_title {
-                        let title = scan::title_from_executable(&selected);
-                        m.auto_title = title.clone();
-                        let state = m.custom_title.clone();
-                        state.update(cx, |t, cx| t.emplace(&title, cx));
-                    }
-                    cx.notify();
-                });
-            },
-        );
-    }
-
-    /// Adds the custom game.
-    fn add_custom_game(&mut self, cx: &mut Context<Self>) {
-        let title = self.custom_title.read(cx).as_str().trim().to_string();
-        let path = self.custom_path.clone();
-        if title.is_empty() || path.trim().is_empty() {
-            toast::error(tr("sidebar.custom_game_modal_fill_required"), cx);
-            return;
-        }
-        self.custom_adding = true;
-        cx.notify();
-        let db = app::db();
-        let weak = cx.entity().downgrade();
-        ui_thread::spawn(
-            "add-custom-game",
-            move || scan::add_custom_game(&db, &title, &path).map_err(|e| e.to_string()),
-            move |result, cx| {
-                let _ = weak.update(cx, |m, cx| {
-                    m.custom_adding = false;
-                    match result {
-                        Ok((object_id, title)) => {
-                            toast::success(tr("sidebar.custom_game_modal_success"), cx);
-                            crate::shell::reload_library(cx);
-                            crate::shell::navigate(
-                                crate::nav::GameRoute {
-                                    shop: "custom".into(),
-                                    object_id,
-                                    title,
-                                }
-                                .path(),
-                                cx,
-                            );
-                            m.close(cx);
-                        }
-                        Err(error) => {
-                            log::error!("Failed to add custom game: {error}");
-                            toast::error(error, cx);
-                        }
-                    }
-                    cx.notify();
-                });
-            },
-        );
-    }
-
-    fn render_custom(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let adding = self.custom_adding;
-        let valid = !self.custom_title.read(cx).as_str().trim().is_empty()
-            && !self.custom_path.trim().is_empty();
-        let labeled = |label: SharedString, field: AnyElement| {
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(8.))
-                .child(
-                    // the field's label
-                    div()
-                        .text_size(px(theme::BODY_SIZE))
-                        .text_color(hex(theme::BODY))
-                        .map(|d| {
-                            crate::custom_theme::apply::text(
-                                d,
-                                crate::custom_theme::slot::TEXT_FIELD_LABEL,
-                            )
-                        })
-                        .child(label),
-                )
-                .child(field)
-        };
-        // the read-only path field
-        let path_field = div()
-            .flex_1()
-            .min_w_0()
-            .h(px(40.))
-            .px(px(12.))
-            .rounded(px(8.))
-            .border_1()
-            .border_color(theme::border())
-            .bg(hex(theme::DARK_BACKGROUND))
-            .flex()
-            .items_center()
-            .overflow_hidden()
-            .whitespace_nowrap()
-            .text_ellipsis()
-            .text_size(px(theme::BODY_SIZE))
-            .map(|d| {
-                if self.custom_path.is_empty() {
-                    d.text_color(hex(0x757575))
-                        .child(tr("sidebar.custom_game_modal_select_executable"))
-                } else {
-                    d.text_color(hex(theme::MUTED))
-                        .child(self.custom_path.clone())
-                }
-            });
-        div()
-            .min_w(px(500.))
-            .flex()
-            .flex_col()
-            .gap(px(24.))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(16.))
-                    .child(labeled(
-                        tr("sidebar.custom_game_modal_executable_path"),
-                        div()
-                            .flex()
-                            .gap(px(8.))
-                            .child(path_field)
-                            .child(
-                                button("custom-browse", ButtonTheme::Outline)
-                                    .glyph("file-directory", 16.)
-                                    .label(tr("sidebar.custom_game_modal_browse"))
-                                    .disabled(adding)
-                                    .on_click(cx.listener(|m, _, _, cx| m.browse_executable(cx))),
-                            )
-                            .into_any_element(),
-                    ))
-                    .child(labeled(
-                        tr("sidebar.custom_game_modal_title"),
-                        div()
-                            .when(adding, |d| d.opacity(theme::DISABLED_OPACITY))
-                            .child(text_field(
-                                "custom-title",
-                                &self.custom_title,
-                                tr("sidebar.custom_game_modal_enter_title"),
-                                FieldTheme::Dark,
-                            ))
-                            .into_any_element(),
-                    )),
-            )
-            .child(
-                div()
-                    .flex()
-                    .justify_end()
-                    .gap(px(16.))
-                    .child(
-                        button("custom-cancel", ButtonTheme::Outline)
-                            .label(tr("sidebar.custom_game_modal_cancel"))
-                            .disabled(adding)
-                            .on_click(cx.listener(|m, _, _, cx| m.close(cx))),
-                    )
-                    .child(
-                        button("custom-add", ButtonTheme::Primary)
-                            .label(if adding {
-                                tr("sidebar.custom_game_modal_adding")
-                            } else {
-                                tr("sidebar.custom_game_modal_add")
-                            })
-                            .disabled(adding || !valid)
-                            .on_click(cx.listener(|m, _, _, cx| m.add_custom_game(cx))),
-                    ),
-            )
-            .into_any_element()
     }
 
     // ---- Scan games ----------------------------------------------------------------
@@ -1154,8 +938,11 @@ impl LibraryModals {
 impl Render for LibraryModals {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let now = Instant::now();
-        if self.kind.as_ref().is_some_and(|(_, a)| a.done(now)) {
-            self.kind = None;
+        if self.kind.as_ref().is_some_and(|(_, a)| a.done(now))
+            && let Some((Kind::CustomGame, _)) = self.kind.take()
+        {
+            self.custom
+                .update(cx, |form, cx| form.reset(Some(window), cx));
         }
         let Some((kind, _)) = self.kind.as_ref().map(|(k, a)| (*k, a.closing)) else {
             return div().into_any_element();
@@ -1164,7 +951,9 @@ impl Render for LibraryModals {
             window.request_animation_frame();
         }
         let field_focused = self
-            .custom_title
+            .custom
+            .read(cx)
+            .title_field()
             .read(cx)
             .focus_handle(cx)
             .contains_focused(window, cx);
@@ -1172,13 +961,13 @@ impl Render for LibraryModals {
             window.focus(&self.focus, cx);
         }
         let body = match kind {
-            Kind::CustomGame => self.render_custom(cx),
+            Kind::CustomGame => self.custom.update(cx, CustomGameForm::render),
             Kind::Scan => self.render_scan(window, cx),
         };
         let (title, description) = match kind {
             Kind::CustomGame => (
                 tr("sidebar.custom_game_modal"),
-                Some(tr("sidebar.custom_game_modal_description")),
+                Some(crate::custom_game_form::description(cx)),
             ),
             Kind::Scan => (tr("header.scan_games_title"), None),
         };

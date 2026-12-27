@@ -1,19 +1,20 @@
 //! Finds the catalogue games that a download is for, by title or by console
 //! serial number.
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::sync::{LazyLock, OnceLock};
 
 use regex::Regex;
 
-use super::catalogue::{Catalogue, ConsoleGame, GameId, PcGames};
+use super::catalogue::{Catalogue, ConsoleGame, GameId, PcGames, SteamGame, Text};
 use super::feed::Download;
 use super::segments::{
     SegmentOptions, has_official_tag, is_cheat_release, is_demo, is_pack, leading_article,
     title_segments, without_marker,
 };
 use super::titles::{
-    EXACT_SCORE, RAW_TITLE_PREFIX, VariantOptions, after_official_suffix,
+    EXACT_SCORE, PREFIX_OF_GAME_SCORE, RAW_TITLE_PREFIX, VariantOptions, after_official_suffix,
     ends_with_official_suffix, first_token, has_non_latin_letter, is_build_version,
     is_source_metadata, match_score, pc_download_variants, suffix_after, title_variants,
     token_count, trim, without_download_word, without_trailing_metadata,
@@ -557,6 +558,35 @@ fn match_pc(title: &str, index: &PcIndex) -> Vec<GameId> {
         .collect()
 }
 
+/// Finds the downloads of one game that is not in the catalogue, by its title.
+pub struct TitleMatcher(PcIndex);
+
+impl TitleMatcher {
+    pub fn new(title: &str) -> Self {
+        let game = SteamGame {
+            id: Text(Cow::Borrowed("title")),
+            title: Text(Cow::Borrowed(title)),
+            english_title: None,
+            group: 0,
+        };
+        Self(PcIndex::new(&PcGames {
+            steam: vec![game],
+            epic: Vec::new(),
+        }))
+    }
+
+    /// Only names that fit the whole title count: no catalogue tells a sequel
+    /// apart here.
+    pub fn matches(&self, download: &Download) -> bool {
+        download.game.is_none()
+            && download.platform.is_none()
+            && !is_cheat_release(&download.title)
+            && pc_candidates(&download.title, &self.0, false)
+                .iter()
+                .any(|candidate| candidate.score > PREFIX_OF_GAME_SCORE)
+    }
+}
+
 static SERIALS: LazyLock<[Regex; 2]> = LazyLock::new(|| {
     [
         r"(?-u:\b)[A-Za-z]{2,5}[-\s\x{feff}]?[0-9]{3,6}[A-Za-z0-9]*(?-u:\b)",
@@ -725,5 +755,62 @@ impl Matcher {
         index
             .get_or_init(|| ConsoleIndex::new(&self.catalogue.console_games(platform)))
             .matches(&download.title, platform)
+    }
+}
+
+#[cfg(test)]
+mod title_matcher_tests {
+    use super::*;
+
+    fn matches(title: &str, download: &str) -> bool {
+        TitleMatcher::new(title).matches(&Download {
+            title: download.into(),
+            uris: vec!["magnet:?xt=urn:btih:0".into()],
+            uri_groups: Vec::new(),
+            upload_date: "2026-12-01T00:00:00.000Z".into(),
+            file_size: "1 GB".into(),
+            platform: None,
+            tags: Vec::new(),
+            file_password: None,
+            launch_args: None,
+            game: None,
+        })
+    }
+
+    #[test]
+    fn finds_the_title_with_a_version_or_an_edition() {
+        assert!(matches("Friday Night Funkin", "Friday Night Funkin"));
+        assert!(matches(
+            "Friday Night Funkin",
+            "Friday Night Funkin' v0.7.3"
+        ));
+        assert!(matches(
+            "Hollow Knight",
+            "Hollow Knight: Deluxe Edition (v1.5.78, MULTi10)"
+        ));
+    }
+
+    #[test]
+    fn leaves_out_sequels_and_other_games() {
+        assert!(!matches("Hollow Knight", "Hollow Knight: Silksong"));
+        assert!(!matches("Deltarune", "Undertale"));
+        assert!(!matches("Portal", "Portal 2"));
+    }
+
+    #[test]
+    fn leaves_out_console_downloads() {
+        let matcher = TitleMatcher::new("Gran Turismo");
+        assert!(!matcher.matches(&Download {
+            title: "Gran Turismo".into(),
+            uris: Vec::new(),
+            uri_groups: Vec::new(),
+            upload_date: String::new(),
+            file_size: String::new(),
+            platform: Some("ps2".into()),
+            tags: Vec::new(),
+            file_password: None,
+            launch_args: None,
+            game: None,
+        }));
     }
 }

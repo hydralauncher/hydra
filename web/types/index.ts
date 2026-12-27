@@ -102,6 +102,8 @@ export interface UserLibraryResponse {
   totalCount: number;
   library: UserGame[];
   pinnedGames: UserGame[];
+  /** The custom games of the library, which `libraryCount` leaves out. */
+  customGamesCount?: number;
 }
 
 export interface GameCollection {

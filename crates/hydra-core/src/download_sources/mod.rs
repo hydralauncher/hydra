@@ -44,7 +44,7 @@ use feed::{Download, Feed};
 use fetch::{FetchError, Fetched};
 use index_file::IndexFile;
 use known_matches::KnownMatches;
-use matcher::Matcher;
+use matcher::{Matcher, TitleMatcher};
 
 /// Raise this when matching changes, so that every source is matched again.
 const INDEX_VERSION: u32 = 2;
@@ -741,20 +741,65 @@ pub fn downloads(db: &Db, shop: &str, object_id: &str) -> Vec<Value> {
         let Some(index) = loaded.indexes.get(&id) else {
             continue;
         };
-        for mut download in index.downloads(&game) {
-            download["id"] = json!(format!(
-                "{id}:{}:{}",
-                text(&download, "uploadDate"),
-                text(&download, "title")
-            ));
-            download["downloadSourceId"] = json!(id);
-            download["downloadSourceName"] = json!(index.name());
-            download["unavailableUris"] = json!([]);
-            downloads.push(download);
+        for download in index.downloads(&game) {
+            downloads.push(with_source(download, &id, index.name()));
         }
     }
+    newest_first(downloads)
+}
+
+fn with_source(mut download: Value, id: &str, name: &str) -> Value {
+    download["id"] = json!(format!(
+        "{id}:{}:{}",
+        text(&download, "uploadDate"),
+        text(&download, "title")
+    ));
+    download["downloadSourceId"] = json!(id);
+    download["downloadSourceName"] = json!(name);
+    download["unavailableUris"] = json!([]);
+    download
+}
+
+fn newest_first(mut downloads: Vec<Value>) -> Vec<Value> {
     downloads.sort_by(|a, b| text(b, "uploadDate").cmp(text(a, "uploadDate")));
     downloads
+}
+
+/// The downloads of a custom game in every source, found by its title and
+/// newest first. The indexes only have catalogue games, so this reads the
+/// downloaded sources.
+pub fn downloads_by_title(db: &Db, title: &str) -> Vec<Value> {
+    let store = Store::of(db);
+    let matcher = TitleMatcher::new(title);
+    let mut found = Vec::new();
+    for source in stored(db) {
+        let id = id_of(&source);
+        let path = store.feed_path(&id);
+        if !path.exists() {
+            continue;
+        }
+        let feed = match Feed::read(&path) {
+            Ok(feed) => feed,
+            Err(error) => {
+                log::warn!("[download-sources] read {id} for a custom game: {error}");
+                continue;
+            }
+        };
+        let matches: Vec<&Download> = matching_pool().install(|| {
+            feed.downloads
+                .par_iter()
+                .filter(|download| matcher.matches(download))
+                .collect()
+        });
+        let mut seen = HashSet::new();
+        for download in matches {
+            if seen.insert((&download.title, &download.upload_date)) {
+                let item = index_file::item(download, &download.upload_date);
+                found.push(with_source(item, &id, &feed.name));
+            }
+        }
+    }
+    newest_first(found)
 }
 
 /// The names of the sources with downloads of a game.
