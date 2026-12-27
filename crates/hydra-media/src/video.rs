@@ -9,8 +9,9 @@
 //!   directly (`gpu_frames`; `use_cpu_frames` and
 //!   `HYDRA_VIDEO_CPU_FRAMES=1` turn that off).
 //! - Audio is resampled to the output device format and played through cpal.
-//! - On the UI thread a presenter shows the frame that is due at the playback
-//!   clock and feeds the `Playback` global (time, buffering, end, quality).
+//! - On the UI thread a presenter follows the playback clock (time, buffering,
+//!   end, quality) and shows the frames that are due; where a thread of their
+//!   own can show them, it does while playback runs steadily (`feed`).
 //!
 //! Everything here is the same code on macOS, Windows and Linux; only the list
 //! of hardware decoders to try differs.
@@ -18,13 +19,16 @@
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use ffmpeg_next as ff;
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock, mpsc};
 use std::time::{Duration, Instant};
 
 use crate::priority::Raised;
 
+mod feed;
 mod streamed;
+
+pub use feed::{Feed, Shown};
 
 /// Decoded frames queued ahead of the one on screen: Chromium's video
 /// renderer keeps `media::limits::kMaxVideoFrames` (4). The video decoder
@@ -41,6 +45,18 @@ const REFILL_SECONDS: f64 = 1.5;
 const REFILL_LIMIT: Duration = Duration::from_secs(4);
 const DRY_GRACE: Duration = Duration::from_millis(120);
 const LATE_SECONDS: f64 = 0.25;
+const STARVED_SECONDS: f64 = 0.2;
+const START_SECONDS: f64 = 0.5;
+const START_MARGIN_SECONDS: f64 = 0.3;
+const BUSY_START_MARGIN_SECONDS: f64 = 1.0;
+const UNANSWERED_SECONDS: f64 = 5.0;
+const ROOMY_UNANSWERED_SECONDS: f64 = 2.8;
+const PRELOADED_SEGMENTS: usize = 3;
+const PRELOADED_NEXT_SEGMENTS: usize = 2;
+const SETTLE_CHECK: Duration = Duration::from_millis(250);
+const SETTLE_LIMIT: Duration = Duration::from_secs(120);
+const OPEN_LIMIT: Duration = Duration::from_secs(20);
+const STREAM_REFILL_LIMIT: Duration = Duration::from_secs(10);
 const END_MARGIN_SECONDS: f64 = 0.1;
 const JUST_AFTER_SECONDS: f64 = 1e-3;
 const QUEUE_WAIT: Duration = Duration::from_millis(100);
@@ -155,10 +171,65 @@ impl Signal {
     }
 }
 
+struct Arrival {
+    is_whole: bool,
+    is_slow: bool,
+    left: Option<f64>,
+    ahead: f64,
+    end: f64,
+    expected: f64,
+}
+
+fn will_last(arrivals: &[Arrival], is_roomy: bool) -> bool {
+    let Some(first) = arrivals.iter().position(|arrival| !arrival.is_whole) else {
+        return arrivals.last().is_none_or(|last| last.end >= START_SECONDS);
+    };
+    let (margin, unasked, unanswered) = if is_roomy {
+        (
+            START_MARGIN_SECONDS,
+            REFILL_SECONDS,
+            ROOMY_UNANSWERED_SECONDS,
+        )
+    } else {
+        let expected = arrivals[first].expected;
+        (
+            BUSY_START_MARGIN_SECONDS,
+            expected.max(REFILL_SECONDS),
+            UNANSWERED_SECONDS,
+        )
+    };
+    arrivals
+        .iter()
+        .enumerate()
+        .skip(first)
+        .all(|(at, arrival)| {
+            let ahead = arrival.ahead;
+            match (arrival.left, arrival.is_slow) {
+                _ if arrival.is_whole => true,
+                (Some(left), true) => left + START_MARGIN_SECONDS < ahead,
+                (Some(left), false) => left + margin < ahead,
+                (None, true) => ahead >= unanswered,
+                (None, false) => at > first || ahead >= unasked,
+            }
+        })
+}
+
+#[derive(Clone, Copy)]
+struct Loading {
+    key: crate::hls::Key,
+    covered: f64,
+    end: f64,
+    expected: f64,
+}
+
 struct Shared {
     demux: Signal,
     decode: Signal,
+    feed: feed::State,
     stream: OnceLock<Arc<crate::hls::Stream>>,
+    coming: Mutex<Vec<Loading>>,
+    is_starting: AtomicBool,
+    level: AtomicUsize,
     seamless: AtomicBool,
     frames: Mutex<VecDeque<Frame>>,
     audio: Mutex<AudioQueue>,
@@ -202,7 +273,11 @@ impl Shared {
         Shared {
             demux: Signal::default(),
             decode: Signal::default(),
+            feed: feed::State::default(),
             stream: OnceLock::new(),
+            coming: Mutex::default(),
+            is_starting: AtomicBool::new(true),
+            level: AtomicUsize::new(0),
             seamless: AtomicBool::new(false),
             frames: Mutex::new(VecDeque::new()),
             audio: Mutex::new(AudioQueue {
@@ -245,6 +320,18 @@ impl Shared {
         })
     }
 
+    fn queue(&self, pts: f64, generation: u64, picture: Picture) {
+        if self.generation.load(Ordering::SeqCst) != generation {
+            return;
+        }
+        self.frames.lock().unwrap().push_back(Frame {
+            pts,
+            generation,
+            picture,
+        });
+        self.feed.changed.notify();
+    }
+
     fn stop(&self) {
         self.stop.store(true, Ordering::SeqCst);
         self.wake();
@@ -253,6 +340,7 @@ impl Shared {
     fn wake(&self) {
         self.demux.notify();
         self.decode.notify();
+        self.feed.changed.notify();
         if let Some(stream) = self.stream.get() {
             stream.poke();
         }
@@ -327,6 +415,7 @@ pub struct Session {
     raised: Option<Raised>,
     needs_first_frame: bool,
     seek_target: f64,
+    pointing: Option<streamed::Pointing>,
     shown_generation: u64,
     started_at: Instant,
     logged_start: bool,
@@ -343,6 +432,81 @@ pub struct Status {
     pub failed: bool,
     pub active_height: u32,
     pub frame: Option<Picture>,
+}
+
+pub struct Preload {
+    held: Arc<Mutex<Option<streamed::Preloading>>>,
+    is_dropped: Arc<AtomicBool>,
+}
+
+impl Preload {
+    pub fn open(url: String, quality: u32, auto_height: u32) -> Preload {
+        Self::start(None, url, quality, auto_height)
+    }
+
+    pub fn open_after(current: String, url: String, quality: u32, auto_height: u32) -> Preload {
+        Self::start(Some(current), url, quality, auto_height)
+    }
+
+    fn start(current: Option<String>, url: String, quality: u32, auto_height: u32) -> Preload {
+        let preload = Preload {
+            held: Arc::default(),
+            is_dropped: Arc::default(),
+        };
+        let (held, is_dropped) = (preload.held.clone(), preload.is_dropped.clone());
+        let spawned = std::thread::Builder::new()
+            .name("video-preload".into())
+            .spawn(move || {
+                let segments = match &current {
+                    Some(current) if !settles(current, &is_dropped) => return,
+                    Some(_) => PRELOADED_NEXT_SEGMENTS,
+                    None => PRELOADED_SEGMENTS,
+                };
+                let preloading = crate::hls::Stream::open(&url).and_then(|stream| {
+                    stream.map_or(Ok(None), |stream| {
+                        streamed::preload(stream, quality, auto_height, segments)
+                    })
+                });
+                let mut held = held.lock().unwrap();
+                match preloading {
+                    Ok(preloading) if !is_dropped.load(Ordering::SeqCst) => *held = preloading,
+                    Ok(_) => {}
+                    Err(error) => log::debug!("video: preload: {error}"),
+                }
+            });
+        if let Err(error) = spawned {
+            log::warn!("video: preload: {error}");
+        }
+        preload
+    }
+
+    pub fn is_ready(&self) -> bool {
+        self.held.lock().unwrap().is_some()
+    }
+}
+
+fn settles(url: &str, is_dropped: &AtomicBool) -> bool {
+    let started = Instant::now();
+    let mut was_open = false;
+    while !is_dropped.load(Ordering::SeqCst) && started.elapsed() < SETTLE_LIMIT {
+        let stream = crate::hls::Stream::opened(url);
+        was_open |= stream.is_some();
+        if stream.is_some_and(|stream| stream.is_settled()) {
+            return true;
+        }
+        if !was_open && started.elapsed() > OPEN_LIMIT {
+            return false;
+        }
+        std::thread::sleep(SETTLE_CHECK);
+    }
+    false
+}
+
+impl Drop for Preload {
+    fn drop(&mut self) {
+        self.is_dropped.store(true, Ordering::SeqCst);
+        self.held.lock().unwrap().take();
+    }
 }
 
 impl Drop for Session {
@@ -414,7 +578,10 @@ impl Session {
             .name("video-decode".into())
             .spawn(move || decode_thread(&decode_shared))
             .expect("spawn decode thread");
+        Self::over(index, shared, tx, sound)
+    }
 
+    fn over(index: i32, shared: Arc<Shared>, tx: mpsc::Sender<Command>, sound: bool) -> Session {
         Session {
             index,
             shared,
@@ -424,11 +591,12 @@ impl Session {
             audible: false,
             playing: false,
             stalled: true,
-            dry_since: None,
+            dry_since: Some(Instant::now()),
             empty_since: None,
             raised: None,
             needs_first_frame: true,
             seek_target: 0.0,
+            pointing: None,
             shown_generation: 0,
             started_at: Instant::now(),
             logged_start: false,
@@ -446,6 +614,7 @@ impl Session {
     }
 
     pub fn pause(&mut self) {
+        self.shared.feed.hold();
         self.playing = false;
         self.raised = None;
         self.shared.clock.lock().unwrap().stop();
@@ -471,6 +640,15 @@ impl Session {
         let _ = self.tx.send(command);
         self.shared.command_pending.store(true, Ordering::SeqCst);
         self.shared.wake();
+    }
+
+    pub fn point(&mut self, seconds: Option<f64>) {
+        let previous = self.pointing.take();
+        let (Some(seconds), Some(stream)) = (seconds, self.shared.stream.get()) else {
+            return;
+        };
+        let level = self.shared.level.load(Ordering::Relaxed);
+        self.pointing = streamed::point(stream, level, seconds, previous);
     }
 
     pub fn seek(&mut self, seconds: f64) {
@@ -521,6 +699,23 @@ impl Session {
         self.shared.levels.lock().unwrap().clone()
     }
 
+    pub fn feed(&self) -> Feed {
+        Feed::new(self.shared.clone())
+    }
+
+    pub fn set_fed_size(&self, size: Option<(u32, u32)>) {
+        self.shared.feed.set_size(size);
+    }
+
+    pub fn is_fed(&self) -> bool {
+        let generation = self.shared.generation.load(Ordering::SeqCst);
+        self.shared.feed.is_taking(generation) && !self.shared.frames.lock().unwrap().is_empty()
+    }
+
+    pub fn fed(&self) -> u64 {
+        self.shared.feed.shown()
+    }
+
     /// The largest box the frames are drawn in (device pixels); frames are
     /// scaled down to fit it from the next one decoded. (0, 0): full size.
     pub fn set_fit(&self, width: u32, height: u32) {
@@ -537,17 +732,52 @@ impl Session {
 
     fn begin_reposition(&mut self, target: f64) {
         // Frames from before the reposition are stale; wait for new ones.
+        self.shared.feed.hold();
         self.shared.generation.fetch_add(1, Ordering::SeqCst);
         self.shared.frames.lock().unwrap().clear();
         let mut clock = self.shared.clock.lock().unwrap();
         clock.stop();
         clock.set(target);
         self.stalled = true;
-        self.dry_since = None;
+        self.dry_since = Some(Instant::now());
         self.needs_first_frame = true;
+        self.shared.is_starting.store(true, Ordering::Relaxed);
+        self.shared.feed.set_shown_to(target);
         self.seek_target = target;
         self.started_at = Instant::now();
         self.logged_start = std::env::var_os("HYDRA_VIDEO_STATS").is_none();
+    }
+
+    fn is_refilled(&self) -> bool {
+        let now = self.shared.clock.lock().unwrap().now();
+        let last = *self.shared.duration.lock().unwrap() - END_MARGIN_SECONDS;
+        let buffered = *self.shared.buffered_to.lock().unwrap();
+        let Some(stream) = self.shared.stream.get() else {
+            return self.shared.is_starting.load(Ordering::Relaxed)
+                || buffered >= (now + REFILL_SECONDS).min(last);
+        };
+        if buffered < (now + START_SECONDS).min(last) {
+            return false;
+        }
+        let coming = self.shared.coming.lock().unwrap();
+        let arrivals: Vec<_> = coming
+            .iter()
+            .map(|loading| Arrival {
+                is_whole: stream.is_whole(loading.key),
+                is_slow: stream.is_slow(loading.key),
+                left: stream.time_left(loading.key).map(|(left, _)| left),
+                ahead: loading.covered - now,
+                end: loading.end - now,
+                expected: loading.expected,
+            })
+            .collect();
+        will_last(&arrivals, stream.is_roomy())
+    }
+
+    fn is_starved(&self, generation: u64) -> bool {
+        let now = self.shared.clock.lock().unwrap().now();
+        now - self.shared.feed.shown_to() > STARVED_SECONDS
+            && !has_video(&self.shared.packets.lock().unwrap(), generation)
     }
 
     /// Called from a UI timer: pick the due frame and report state.
@@ -555,12 +785,13 @@ impl Session {
         let generation = self.shared.generation.load(Ordering::SeqCst);
         // Only an end reached after the latest seek counts.
         let eof = self.shared.eof.load(Ordering::SeqCst) == generation;
-        let refilled = self.dry_since.is_none_or(|since| {
-            let duration = *self.shared.duration.lock().unwrap();
-            let wanted = self.shared.clock.lock().unwrap().now() + REFILL_SECONDS;
-            *self.shared.buffered_to.lock().unwrap() >= wanted.min(duration - END_MARGIN_SECONDS)
-                || since.elapsed() > REFILL_LIMIT
-        });
+        let limit = match self.shared.stream.get() {
+            Some(_) => STREAM_REFILL_LIMIT,
+            None => REFILL_LIMIT,
+        };
+        let refilled = self
+            .dry_since
+            .is_none_or(|since| since.elapsed() > limit || self.is_refilled());
         let mut frames = self.shared.frames.lock().unwrap();
         let queued = frames.len();
         frames.retain(|f| f.generation == generation);
@@ -573,10 +804,17 @@ impl Session {
             if !self.stalled
                 && frames.is_empty()
                 && !eof
-                && self.empty_since.get_or_insert_with(Instant::now).elapsed() > DRY_GRACE
+                && (self.empty_since.get_or_insert_with(Instant::now).elapsed() > DRY_GRACE
+                    || self.is_starved(generation))
             {
                 self.stalled = true;
                 self.dry_since = Some(Instant::now());
+                if !self.needs_first_frame {
+                    log::debug!(
+                        "video: ran out of pictures at {:.1} s",
+                        self.shared.clock.lock().unwrap().now()
+                    );
+                }
                 self.shared.clock.lock().unwrap().stop();
             } else if self.stalled
                 && (frames.len() >= 3 && refilled
@@ -584,6 +822,10 @@ impl Session {
                     || (eof && !self.needs_first_frame))
             {
                 self.stalled = false;
+                if let Some(since) = self.dry_since.filter(|_| !self.needs_first_frame) {
+                    log::debug!("video: went on after {} ms", since.elapsed().as_millis());
+                }
+                self.shared.is_starting.store(false, Ordering::Relaxed);
                 self.dry_since = None;
                 self.shared.clock.lock().unwrap().start();
             }
@@ -593,14 +835,16 @@ impl Session {
 
         let mut shown = None;
         if self.needs_first_frame {
-            // After open/seek, show the first decoded frame right away (also while paused).
-            if let Some(first) = frames.pop_front() {
+            // After open/seek, show the first decoded frame: right away while paused.
+            let is_buffering = self.playing && self.stalled && !eof;
+            if let Some(first) = (!is_buffering).then(|| frames.pop_front()).flatten() {
                 self.shared
                     .clock
                     .lock()
                     .unwrap()
                     .set(first.pts.max(self.seek_target));
                 shown = Some(first.picture);
+                self.shared.feed.set_shown_to(first.pts);
                 self.needs_first_frame = false;
                 self.shown_generation = generation;
                 if !self.logged_start {
@@ -615,10 +859,19 @@ impl Session {
             }
         } else {
             let now = self.shared.clock.lock().unwrap().now();
-            while frames.front().is_some_and(|f| f.pts <= now) {
-                shown = frames.pop_front().map(|f| f.picture);
+            let feed = &self.shared.feed;
+            while frames
+                .front()
+                .is_some_and(|f| f.pts <= now && !feed.takes(f, generation, now))
+            {
+                shown = frames.pop_front().map(|frame| {
+                    feed.set_shown_to(frame.pts);
+                    frame.picture
+                });
             }
         }
+        let is_steady = self.playing && !self.stalled && !self.needs_first_frame && shown.is_none();
+        self.shared.feed.steady(is_steady.then_some(generation));
         let taken = frames.len() < queued;
         drop(frames);
         if taken {
@@ -1379,6 +1632,12 @@ fn next_item(packets: &mut VecDeque<Item>, video_full: bool, audio_full: bool) -
     packets.remove(wanted??)
 }
 
+fn has_video(packets: &VecDeque<Item>, current: u64) -> bool {
+    packets.iter().any(|item| {
+        matches!(item, Item::Packet { generation, video: true, .. } if *generation == current)
+    })
+}
+
 fn skip_late(packets: &mut VecDeque<Item>, current: u64, late: f64) -> bool {
     let (mut first, mut key) = (None, None);
     for (index, item) in packets.iter().enumerate() {
@@ -1527,7 +1786,12 @@ fn decode_thread(shared: &Arc<Shared>) {
                 shared.eof.store(g, Ordering::SeqCst);
             }
             Item::Video { generation: g, .. } if g != generation => {}
-            Item::Video { params, height, .. } => {
+            Item::Video {
+                params,
+                height,
+                starts,
+                ..
+            } => {
                 if let Some(track) = video.as_mut() {
                     let _ = track.decoder.send_eof();
                     drain_video(
@@ -1535,7 +1799,7 @@ fn decode_thread(shared: &Arc<Shared>) {
                         &mut decoded,
                         shared,
                         generation,
-                        skip_until,
+                        skip_until..starts - JUST_AFTER_SECONDS,
                         &mut shown_to,
                         &mut stats,
                     );
@@ -1561,7 +1825,7 @@ fn decode_thread(shared: &Arc<Shared>) {
                         &mut decoded,
                         shared,
                         generation,
-                        skip_until,
+                        skip_until..f64::MAX,
                         &mut shown_to,
                         &mut stats,
                     );
@@ -1589,7 +1853,7 @@ fn decode_thread(shared: &Arc<Shared>) {
                         &mut decoded,
                         shared,
                         generation,
-                        skip_until,
+                        skip_until..f64::MAX,
                         &mut shown_to,
                         &mut stats,
                     );
@@ -1668,7 +1932,7 @@ fn drain_video(
     decoded: &mut ff::frame::Video,
     shared: &Shared,
     generation: u64,
-    skip_until: f64,
+    wanted: std::ops::Range<f64>,
     shown_to: &mut f64,
     stats: &mut Stats,
 ) {
@@ -1688,7 +1952,7 @@ fn drain_video(
                 }
             }
         }
-        if pts < skip_until {
+        if !wanted.contains(&pts) {
             continue; // decoding forward from the keyframe to an exact seek target
         }
         *shown_to = shown_to.max(pts);
@@ -1700,13 +1964,7 @@ fn drain_video(
             stats.frames += 1;
             stats.gpu_frames += 1;
             stats.convert_seconds += started.elapsed().as_secs_f64();
-            if shared.generation.load(Ordering::SeqCst) == generation {
-                shared.frames.lock().unwrap().push_back(Frame {
-                    pts,
-                    generation,
-                    picture: Picture::Gpu(gpu),
-                });
-            }
+            shared.queue(pts, generation, Picture::Gpu(gpu));
             continue;
         }
         let frame = download(std::mem::replace(decoded, ff::frame::Video::empty()));
@@ -1722,13 +1980,7 @@ fn drain_video(
             stats.frames += 1;
             stats.gpu_frames += 1;
             stats.convert_seconds += started.elapsed().as_secs_f64();
-            if shared.generation.load(Ordering::SeqCst) == generation {
-                shared.frames.lock().unwrap().push_back(Frame {
-                    pts,
-                    generation,
-                    picture: Picture::Gpu(gpu),
-                });
-            }
+            shared.queue(pts, generation, Picture::Gpu(gpu));
             continue;
         }
         let (format, src_w, src_h) = (frame.format(), frame.width(), frame.height());
@@ -1769,13 +2021,7 @@ fn drain_video(
         }
         stats.frames += 1;
         stats.convert_seconds += started.elapsed().as_secs_f64();
-        if shared.generation.load(Ordering::SeqCst) == generation {
-            shared.frames.lock().unwrap().push_back(Frame {
-                pts,
-                generation,
-                picture: Picture::Pixels(pixels),
-            });
-        }
+        shared.queue(pts, generation, Picture::Pixels(pixels));
     }
 }
 
@@ -2033,6 +2279,74 @@ mod tests {
             params: (ff::codec::Parameters::new(), ff::Rational(1, 1000)),
             height: 720,
             starts: 9.0,
+        }
+    }
+
+    #[test]
+    fn it_starts_once_the_next_piece_will_be_there() {
+        let arrival = |is_whole, is_slow, left, ahead| Arrival {
+            is_whole,
+            is_slow,
+            left,
+            ahead,
+            end: ahead + 3.0,
+            expected: 2.5,
+        };
+        let whole = |ahead| arrival(true, false, None, ahead);
+        let unasked = |ahead| arrival(false, false, None, ahead);
+        let slow = |left, ahead| arrival(false, true, left, ahead);
+        for (arrivals, is_roomy, starts) in [
+            (vec![whole(-2.0), unasked(1.0), unasked(4.0)], false, false),
+            (vec![whole(-2.0), unasked(1.0), unasked(4.0)], true, false),
+            (vec![whole(0.0), unasked(3.0), unasked(6.0)], false, true),
+            (vec![whole(0.0), slow(None, 3.0)], true, true),
+            (vec![whole(0.0), slow(None, 3.0)], false, false),
+            (vec![whole(-1.0), slow(None, 2.0)], true, false),
+            (vec![whole(0.0), slow(Some(2.0), 3.0)], true, true),
+            (vec![whole(0.0), unasked(3.0), slow(None, 6.0)], true, true),
+            (vec![whole(-2.0)], true, true),
+            (vec![whole(-2.8)], true, false),
+            (vec![], true, true),
+        ] {
+            assert_eq!(will_last(&arrivals, is_roomy), starts);
+        }
+    }
+
+    #[test]
+    fn a_trickle_of_late_frames_stops_the_clock() {
+        for (has_packets, stops) in [(false, true), (true, false)] {
+            let shared = Arc::new(Shared::new(0.0, false));
+            let mut session = Session::over(0, shared.clone(), mpsc::channel().0, false);
+            let frames = |times: &[f64]| {
+                let frame = |pts: &f64| Frame {
+                    pts: *pts,
+                    generation: 0,
+                    picture: Picture::Pixels(image::RgbaImage::new(1, 1)),
+                };
+                shared
+                    .frames
+                    .lock()
+                    .unwrap()
+                    .extend(times.iter().map(frame));
+            };
+            session.playing = true;
+            frames(&[0.0, 0.03, 0.06, 0.1]);
+            session.tick();
+            session.tick();
+            assert!(shared.clock.lock().unwrap().running());
+            if has_packets {
+                shared.packets.lock().unwrap().push_back(Item::Packet {
+                    generation: 0,
+                    video: true,
+                    at: 0.2,
+                    packet: ff::Packet::empty(),
+                });
+            }
+            shared.clock.lock().unwrap().set(1.0);
+            frames(&[0.13]);
+            assert!(session.tick().frame.is_some());
+            session.tick();
+            assert_eq!(shared.clock.lock().unwrap().running(), !stops);
         }
     }
 

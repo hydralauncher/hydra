@@ -48,6 +48,8 @@ pub(crate) mod torrent_files;
 mod torrent_step;
 pub(crate) mod torrent_tree;
 mod transfer_ui;
+#[cfg(windows)]
+mod video_thread;
 pub(crate) mod widgets;
 
 /// A modal the game page opens once it is up (the repacks, the options
@@ -569,8 +571,10 @@ pub struct GamePage {
     player: Option<media::Player>,
     /// A trailer that just stopped; its frames leave the atlas next frame.
     retired_player: Option<media::Player>,
+    pointed_slide: Option<(usize, hydra_media::video::Preload)>,
     /// `video_vsync` is registered for the next vsync.
     video_vsync_pending: bool,
+    video_rest: Option<gpui::Task<()>>,
     desc_height: Rc<Cell<f32>>,
     lightbox: Option<Lightbox>,
     download: download_flow::DownloadFlow,
@@ -791,7 +795,7 @@ impl GamePage {
                             crate::images::upload_ahead(image, crate::shell::main_window, cx);
                         }
                         p.images.finish(loaded);
-                        p.lazy.invalidate();
+                        p.lazy.refresh();
                         cx.notify();
                     })
                     .is_err()
@@ -902,7 +906,9 @@ impl GamePage {
             },
             player: None,
             retired_player: None,
+            pointed_slide: None,
             video_vsync_pending: false,
+            video_rest: None,
             desc_height: Rc::new(Cell::new(0.0)),
             lightbox: None,
             download: Default::default(),
@@ -993,10 +999,12 @@ impl GamePage {
         };
         if !active && player.playing {
             player.toggle();
+            log::debug!("video: paused, the window lost the focus");
             self.held_while_inactive = true;
             cx.notify();
         } else if active && std::mem::take(&mut self.held_while_inactive) && !player.playing {
             player.toggle();
+            log::debug!("video: resumed, the window has the focus again");
             self.resumed_on_activation = Some(Instant::now());
             cx.notify();
         }
@@ -1109,7 +1117,7 @@ impl GamePage {
             );
             self.refetch_achievements();
         }
-        self.lazy.invalidate();
+        self.lazy.refresh();
         self.apply_custom_art();
         cx.notify();
         if first {
@@ -1357,7 +1365,7 @@ impl GamePage {
     }
 
     fn on_msg(&mut self, msg: data::Msg, cx: &mut Context<Self>) {
-        self.lazy.invalidate();
+        self.lazy.refresh();
         match msg {
             data::Msg::Details(details, millis) => {
                 eprintln!(
@@ -1555,6 +1563,9 @@ impl GamePage {
                     }),
             )
             .collect();
+        if self.player.is_none() && self.pointed_slide.is_none() {
+            self.point_at_slide(self.gallery.index, true);
+        }
         let mut image_index = 0;
         self.desc = html::about_to_blocks(&details.about_the_game)
             .into_iter()
@@ -1620,6 +1631,7 @@ impl GamePage {
 
     /// Check the playing trailer at the next vsync (`video_vsync`).
     fn schedule_video_vsync(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.video_rest = None;
         if std::mem::replace(&mut self.video_vsync_pending, true) {
             return;
         }
@@ -1642,12 +1654,15 @@ impl GamePage {
             return;
         };
         let on_screen = player.on_screen() && !crate::services::covered::is_covered(window);
+        #[cfg(windows)]
+        player.present_apart(window, on_screen);
         match player.poll_change() {
             // Only the video moved (its frame is in the slot the scene
             // paints): the last scene is drawn again, with no render, layout
             // or paint of the page.
             media::Change::SlotFrame if on_screen && still => window.request_present(),
             media::Change::None => {}
+            media::Change::Presented if still || !on_screen => {}
             _ if on_screen => {
                 // the render presents it and checks again at the next vsync
                 cx.notify();
@@ -1659,9 +1674,17 @@ impl GamePage {
             // frames due while nobody sees them leave right away
             player.drop_retired(window);
         }
-        if player.playing {
-            self.schedule_video_vsync(window, cx);
+        if !player.playing {
+            return;
         }
+        let Some(rest) = player.rests_for(on_screen, still) else {
+            self.schedule_video_vsync(window, cx);
+            return;
+        };
+        self.video_rest = Some(cx.spawn_in(window, async move |page, cx| {
+            cx.background_executor().timer(rest).await;
+            let _ = page.update_in(cx, |page, window, cx| page.video_vsync(window, cx));
+        }));
     }
 
     /// The trailer on the current slide plays (muted autoplay), others stop.
@@ -1694,6 +1717,9 @@ impl GamePage {
                 .and_then(serde_json::Value::as_bool)
                 != Some(false)
                 && !crate::theme::software_rendering();
+            let next = self.media[index + 1..]
+                .iter()
+                .find_map(|item| item.stream.clone().filter(|_| item.is_video));
             self.retired_player = self.player.take();
             self.player = Some(media::Player::open(
                 index,
@@ -1701,7 +1727,20 @@ impl GamePage {
                 item.sources.clone(),
                 self.args.video_height,
                 autoplay,
+                next,
             ));
+        }
+    }
+
+    pub fn point_at_slide(&mut self, index: usize, is_pointed: bool) {
+        self.pointed_slide.take_if(|(pointed, _)| *pointed == index);
+        if !is_pointed || self.player.as_ref().is_some_and(|p| p.index == index) {
+            return;
+        }
+        let item = self.media.get(index).filter(|item| item.is_video);
+        if let Some(url) = item.and_then(|item| item.stream.clone()) {
+            let preload = media::preload(url, self.args.video_height);
+            self.pointed_slide = Some((index, preload));
         }
     }
 
@@ -2101,7 +2140,13 @@ impl Render for GamePage {
         let build_all = !self.loaded
             || self.slide_in.running(now)
             || self.sections.iter().any(|s| s.2.running(now));
-        self.lazy.begin(offset, self.viewport.get(), build_all);
+        let is_spread = !crate::theme::software_rendering()
+            && self
+                .player
+                .as_ref()
+                .is_some_and(media::Player::is_shown_by_page);
+        self.lazy
+            .begin(offset, self.viewport.get(), build_all, is_spread);
         let hero = self.lazy_part("hero", |p| {
             Some(p.render_hero(now, window, cx).into_any_element())
         });
@@ -2112,6 +2157,7 @@ impl Render for GamePage {
         let overlays = self.render_overlays(now, window, cx);
         let randomizer = self.render_randomizer(now, window, cx);
         animating |= std::mem::take(&mut self.needs_frame);
+        animating |= self.lazy.is_refreshing();
         animating |= self.player.is_some() && self.chrome.running(now);
         if animating {
             window.request_animation_frame();
@@ -2249,9 +2295,9 @@ impl Render for GamePage {
             .on_key_down(cx.listener(Self::on_key))
             // a click or a key may change what the parts hold: all of them
             // are built for the next frame (lazy.rs)
-            .capture_any_mouse_down(cx.listener(|p, _, _, _| p.lazy.invalidate()))
-            .capture_any_mouse_up(cx.listener(|p, _, _, _| p.lazy.invalidate()))
-            .capture_key_down(cx.listener(|p, _, _, _| p.lazy.invalidate()))
+            .capture_any_mouse_down(cx.listener(|p, _, _, _| p.lazy.refresh()))
+            .capture_any_mouse_up(cx.listener(|p, _, _, _| p.lazy.refresh()))
+            .capture_key_down(cx.listener(|p, _, _, _| p.lazy.refresh()))
             .on_scroll_wheel(cx.listener(Self::on_wheel))
             .on_mouse_move(cx.listener(player_ui::on_move))
             .on_mouse_up(gpui::MouseButton::Left, cx.listener(player_ui::on_up))

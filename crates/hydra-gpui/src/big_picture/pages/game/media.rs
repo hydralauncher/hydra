@@ -45,6 +45,7 @@ use crate::theme::{rgba8, white};
 const SLIDE_FRACTION: f32 = 0.8;
 const RING_SPACE: f32 = 6.;
 const SLIDE_GAP: f32 = 16.;
+const LEAST_HEIGHT: u32 = if cfg!(windows) { 1080 } else { 0 };
 /// A dot's transition.
 const DOT_MS: f32 = 300.;
 /// The carousel's settle: a 300ms ease-out.
@@ -169,8 +170,10 @@ pub struct Carousel {
     drawn_at: Option<Instant>,
     drawn_in: u64,
     is_polling: bool,
+    rest: Option<gpui::Task<()>>,
     /// The pause watcher runs.
     watching: bool,
+    was_hidden: bool,
     /// The media viewer while open.
     viewer: Option<Viewer>,
     /// A trailer to start once its player exists.
@@ -219,13 +222,14 @@ impl Carousel {
         let hidden = self
             .drawn_at
             .is_none_or(|at| at.elapsed().as_millis() > 300);
-        if hidden {
+        let is_gone = std::mem::replace(&mut self.was_hidden, hidden) && hidden;
+        if is_gone {
             for player in self.players.values_mut() {
                 player.pause();
             }
             self.watching = false;
         }
-        !hidden
+        !is_gone
     }
 
     /// Starts the watcher once a trailer plays (the caller spawns it).
@@ -233,12 +237,14 @@ impl Carousel {
         let playing = self.players.values().any(|p| p.playing);
         if playing && !self.watching {
             self.watching = true;
+            self.was_hidden = false;
             return true;
         }
         false
     }
 
     fn poll_next_frame(&mut self, window: &Window) {
+        self.rest = None;
         if std::mem::replace(&mut self.is_polling, true) {
             return;
         }
@@ -247,14 +253,34 @@ impl Carousel {
                 return;
             };
             root.update(cx, |root, cx| {
-                if root.pages.game.carousel.poll_trailers(window) {
+                if root.pages.game.carousel.poll_trailers(window, cx) {
                     cx.notify();
                 }
             });
         });
     }
 
-    fn poll_trailers(&mut self, window: &mut Window) -> bool {
+    fn poll_after(
+        &mut self,
+        rest: std::time::Duration,
+        window: &Window,
+        cx: &mut gpui::Context<crate::big_picture::app::BigPicture>,
+    ) {
+        self.rest = Some(cx.spawn_in(window, async move |root, cx| {
+            cx.background_executor().timer(rest).await;
+            let _ = root.update_in(cx, |root, window, cx| {
+                if root.pages.game.carousel.poll_trailers(window, cx) {
+                    cx.notify();
+                }
+            });
+        }));
+    }
+
+    fn poll_trailers(
+        &mut self,
+        window: &mut Window,
+        cx: &mut gpui::Context<crate::big_picture::app::BigPicture>,
+    ) -> bool {
         self.is_polling = false;
         if self.drawn_in != crate::big_picture::motion::draws() {
             return false;
@@ -264,12 +290,16 @@ impl Carousel {
         let still = self.viewer.is_none() || self.chrome.still_over_video(now);
         let is_covered = crate::services::covered::is_covered(window);
         let (mut is_playing, mut has_frame) = (false, false);
+        let mut rest = Some(std::time::Duration::MAX);
         for player in self.players.values_mut().filter(|player| player.playing) {
             let on_screen = player.on_screen() && !is_covered;
             let had_frame = player.frame.is_some();
+            #[cfg(windows)]
+            player.present_apart(window, on_screen);
             match player.poll_change() {
                 crate::game::media::Change::SlotFrame if on_screen && still => has_frame = true,
                 crate::game::media::Change::None => {}
+                crate::game::media::Change::Presented if still || !on_screen => {}
                 _ if on_screen || !had_frame => return true,
                 _ => {}
             }
@@ -277,12 +307,17 @@ impl Carousel {
                 player.drop_retired(window);
             }
             is_playing |= player.playing;
+            if player.playing {
+                rest = rest.min(player.rests_for(on_screen, still));
+            }
         }
         if has_frame {
             window.request_present();
         }
-        if is_playing {
-            self.poll_next_frame(window);
+        match rest {
+            _ if !is_playing => {}
+            Some(rest) => self.poll_after(rest, window, cx),
+            None => self.poll_next_frame(window),
         }
         false
     }
@@ -363,7 +398,7 @@ pub fn render(
     state.drawn_at = Some(now);
     state.drawn_in = crate::big_picture::motion::draws();
     state.autoplay = autoplay;
-    state.inline_height = (surface_h * scale).round() as u32;
+    state.inline_height = ((surface_h * scale).round() as u32).max(LEAST_HEIGHT);
     state.videos = items.iter().map(|i| i.video).collect();
     if state.items != items {
         state.items = items.to_vec();
@@ -372,6 +407,7 @@ pub fn render(
     let selected = state.selected;
     let viewer_index = state.viewer.as_ref().map(|v| v.index);
     let viewer_height = (f32::from(window.viewport_size().height) * scale).round() as u32;
+    let viewer_height = viewer_height.max(LEAST_HEIGHT);
     for wanted in [Some(selected), viewer_index].into_iter().flatten() {
         if let Some(item) = items.get(wanted).filter(|i| i.video)
             && let Some(url) = item.stream.clone()
@@ -383,9 +419,12 @@ pub fn render(
                 state.inline_height
             };
             let play = autoplay && (viewer_index.is_none() || Some(wanted) == viewer_index);
+            let next = items[wanted + 1..]
+                .iter()
+                .find_map(|item| item.stream.clone().filter(|_| item.video));
             state.players.insert(
                 wanted,
-                Player::open(wanted, url, item.sources.clone(), height, play),
+                Player::open(wanted, url, item.sources.clone(), height, play, next),
             );
         }
     }
@@ -1007,5 +1046,28 @@ fn intercept(event: &gpui::KeyDownEvent, window: &mut Window, cx: &mut gpui::App
             true
         }
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn one_slow_frame_is_not_leaving_the_page() {
+        let long_ago = Instant::now() - Duration::from_secs(1);
+        let mut carousel = Carousel {
+            drawn_at: Some(long_ago),
+            watching: true,
+            ..Carousel::default()
+        };
+        assert!(carousel.pause_if_hidden());
+        carousel.drawn_at = Some(Instant::now());
+        assert!(carousel.pause_if_hidden());
+        carousel.drawn_at = Some(long_ago);
+        assert!(carousel.pause_if_hidden());
+        assert!(!carousel.pause_if_hidden());
+        assert!(!carousel.watching);
     }
 }

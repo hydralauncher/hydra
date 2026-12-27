@@ -283,17 +283,32 @@ impl Sidebar {
         self.filters.width
     }
 
-    pub fn set_library(&mut self, groups: &[Presentation], cx: &mut Context<Self>) {
+    pub fn set_library(
+        &mut self,
+        groups: &[Presentation],
+        list: Option<data::SidebarList>,
+        cx: &mut Context<Self>,
+    ) {
         self.groups = groups.to_vec();
-        self.ordered = data::sidebar_order(groups, &self.filters);
-        self.keys = self
-            .ordered
-            .iter()
-            .map(|g| library::search_key(g.game.title()))
-            .collect();
         self.loading = false;
         let old = std::mem::take(&mut self.rows);
-        self.refresh_rows();
+        match list.filter(|list| list.filters.orders_like(&self.filters)) {
+            Some(list) => {
+                self.ordered = list.ordered;
+                self.keys = list.keys;
+                if self.filter_text.trim().is_empty() && list.filters.shows_like(&self.filters) {
+                    self.rows = list.rows;
+                    self.has_filter = list.has_filter;
+                } else {
+                    self.refresh_rows();
+                }
+            }
+            None => {
+                self.ordered = data::sidebar_order(groups, &self.filters);
+                self.keys = data::sidebar_keys(&self.ordered);
+                self.refresh_rows();
+            }
+        }
         let now = Instant::now();
         let view = self.list_view(now);
         self.favorite_motion.diff(&old, &self.rows, view, now);

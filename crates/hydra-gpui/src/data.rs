@@ -22,6 +22,7 @@ pub struct Loaded {
     /// game up in).
     pub all_groups: Vec<Presentation>,
     pub library_len: usize,
+    pub sidebar: Option<SidebarList>,
     pub millis: u128,
 }
 
@@ -47,6 +48,7 @@ pub fn load(db: &Db) -> Loaded {
     };
     Loaded {
         library_len: visible.len(),
+        sidebar: Some(SidebarList::new(&groups, SidebarFilters::stored(db), db)),
         groups,
         all_groups,
         millis: started.elapsed().as_millis(),
@@ -763,6 +765,17 @@ pub struct SidebarFilters {
 }
 
 impl SidebarFilters {
+    pub fn orders_like(&self, other: &Self) -> bool {
+        self.sort_by == other.sort_by && self.favorites_first == other.favorites_first
+    }
+
+    pub fn shows_like(&self, other: &Self) -> bool {
+        self.playable_only == other.playable_only
+            && self.category == other.category
+            && self.sources == other.sources
+            && self.platforms == other.platforms
+    }
+
     /// The sidebar's filters saved in `localStorage`.
     pub fn stored(db: &Db) -> Self {
         let sort_by = SortBy::parse(&local_storage(db, "sidebar-sort-by").unwrap_or_default());
@@ -787,6 +800,44 @@ impl SidebarFilters {
                 .clamp(200.0, 450.0),
         }
     }
+}
+
+pub struct SidebarList {
+    pub filters: SidebarFilters,
+    pub ordered: Vec<Presentation>,
+    pub keys: Vec<String>,
+    pub rows: Vec<SidebarRow>,
+    pub has_filter: bool,
+}
+
+impl SidebarList {
+    pub fn new(groups: &[Presentation], filters: SidebarFilters, db: &Db) -> Self {
+        let ordered = sidebar_order(groups, &filters);
+        let keys = sidebar_keys(&ordered);
+        let prefs = Value::Object(
+            db.get::<serde_json::Map<String, Value>>(keys::USER_PREFERENCES)
+                .unwrap_or_default(),
+        );
+        let rows = sidebar_visible(&ordered, &keys, "", &filters)
+            .into_iter()
+            .map(|i| sidebar_row(&ordered[i], &prefs))
+            .collect();
+        let has_filter = sidebar_has_filter(&ordered, "", &filters);
+        Self {
+            filters,
+            ordered,
+            keys,
+            rows,
+            has_filter,
+        }
+    }
+}
+
+pub fn sidebar_keys(ordered: &[Presentation]) -> Vec<String> {
+    ordered
+        .iter()
+        .map(|group| library::search_key(group.game.title()))
+        .collect()
 }
 
 /// One row of the sidebar's game list.

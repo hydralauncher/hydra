@@ -5,24 +5,27 @@
 //! page, which renews steamLoginSecure, before the cookies are copied.
 //!
 //! [`read_page`] is called from the sync's worker thread and blocks it; the
-//! webview itself lives on the UI thread (webview_host.rs). On Linux it lives
-//! in a child process instead (steam_page_helper.rs): WebKitGTK aborted the
-//! whole app there.
+//! webview itself lives on a thread of its own on Windows
+//! (steam_page_thread.rs) and on the UI thread on macOS (webview_host.rs). On
+//! Linux it lives in a child process instead (steam_page_helper.rs): WebKitGTK
+//! aborted the whole app there.
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "macos")]
 use std::cell::RefCell;
 #[cfg(not(target_os = "linux"))]
 use std::sync::mpsc;
 #[cfg(not(target_os = "linux"))]
 use std::time::{Duration, Instant};
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "macos")]
 use gpui::App;
 use serde_json::Value;
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(windows)]
+use super::steam_page_thread::{Request, Session};
+#[cfg(target_os = "macos")]
 use super::webview_host::{self, Host, Spec};
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "macos")]
 use crate::ui_thread;
 
 /// How long one page may take to load and answer.
@@ -51,7 +54,7 @@ pub struct PageRead {
     pub cookies: Vec<(String, String, String)>,
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "macos")]
 struct Open {
     id: u64,
     host: Option<Host>,
@@ -62,7 +65,7 @@ struct Open {
     reusable: bool,
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "macos")]
 thread_local! {
     static OPEN: RefCell<Vec<Open>> = const { RefCell::new(Vec::new()) };
     static NEXT_ID: RefCell<u64> = const { RefCell::new(0) };
@@ -86,7 +89,10 @@ pub fn read_page(
         STEAM_USER_AGENT,
         aborted,
     );
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(windows)]
+    let result =
+        Session::read(request(url, script, cookie_urls, false), aborted).map(|(page, _)| page);
+    #[cfg(target_os = "macos")]
     let result = read_in_process(url, script, cookie_urls, false, aborted).map(|(page, _)| page);
     match &result {
         Ok(page) => log_page(url, page, cookie_urls),
@@ -95,6 +101,17 @@ pub fn read_page(
         }
     }
     result
+}
+
+#[cfg(windows)]
+fn request(url: &str, script: &str, cookie_urls: &[&str], is_reusable: bool) -> Request {
+    Request {
+        url: url.to_owned(),
+        script: script.to_owned(),
+        cookie_urls: cookie_urls.iter().map(|url| url.to_string()).collect(),
+        profile: profile_dir(),
+        is_reusable,
+    }
 }
 
 pub(crate) fn short_url(url: &str) -> String {
@@ -157,7 +174,9 @@ fn log_page(asked: &str, page: &PageRead, cookie_urls: &[&str]) {
 pub struct ReusablePage {
     #[cfg(target_os = "linux")]
     helper: super::steam_page_helper::Session,
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(windows)]
+    session: Session,
+    #[cfg(target_os = "macos")]
     id: u64,
 }
 
@@ -171,7 +190,15 @@ impl ReusablePage {
             aborted,
         )
         .map(|helper| Self { helper });
-        #[cfg(not(target_os = "linux"))]
+        #[cfg(windows)]
+        {
+            let (page, session) = Session::read(request(url, "null", &[], true), aborted)?;
+            if !page.loaded {
+                return Err("the Steam page did not load".into());
+            }
+            Ok(Self { session })
+        }
+        #[cfg(target_os = "macos")]
         {
             let (page, id) = read_in_process(url, "null", &[], true, aborted)?;
             if !page.loaded {
@@ -184,7 +211,9 @@ impl ReusablePage {
     pub fn evaluate(&mut self, script: &str, aborted: &dyn Fn() -> bool) -> Result<Value, String> {
         #[cfg(target_os = "linux")]
         return self.helper.evaluate(script, aborted);
-        #[cfg(not(target_os = "linux"))]
+        #[cfg(windows)]
+        return self.session.evaluate(script, aborted);
+        #[cfg(target_os = "macos")]
         {
             let (tx, rx) = mpsc::channel();
             let id = self.id;
@@ -211,7 +240,7 @@ impl ReusablePage {
     }
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "macos")]
 impl Drop for ReusablePage {
     fn drop(&mut self) {
         let id = self.id;
@@ -219,7 +248,7 @@ impl Drop for ReusablePage {
     }
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "macos")]
 fn read_in_process(
     url: &str,
     script: &str,
@@ -258,7 +287,10 @@ fn read_in_process(
 }
 
 #[cfg(not(target_os = "linux"))]
-fn wait_for_reply<T>(rx: &mpsc::Receiver<T>, aborted: &dyn Fn() -> bool) -> Result<T, String> {
+pub(super) fn wait_for_reply<T>(
+    rx: &mpsc::Receiver<T>,
+    aborted: &dyn Fn() -> bool,
+) -> Result<T, String> {
     let deadline = Instant::now() + PAGE_TIMEOUT;
     loop {
         match rx.recv_timeout(Duration::from_millis(100)) {
@@ -279,7 +311,7 @@ fn wait_for_reply<T>(rx: &mpsc::Receiver<T>, aborted: &dyn Fn() -> bool) -> Resu
     }
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "macos")]
 fn open(
     url: String,
     script: String,
@@ -347,13 +379,13 @@ fn open(
     id
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "macos")]
 fn with_open<R>(id: u64, f: impl FnOnce(&mut Open) -> R) -> Option<R> {
     OPEN.with(|o| o.borrow_mut().iter_mut().find(|p| p.id == id).map(f))
 }
 
 /// The page loaded: run the script, then read the URL and cookies.
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "macos")]
 fn on_loaded(id: u64) {
     let script = with_open(id, |p| {
         if p.started || p.host.is_none() {
@@ -378,7 +410,7 @@ fn on_loaded(id: u64) {
     }
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "macos")]
 fn cookies(host: &Host, urls: &[String]) -> Vec<(String, String, String)> {
     let mut cookies = Vec::new();
     for url in urls {
@@ -393,7 +425,7 @@ fn cookies(host: &Host, urls: &[String]) -> Vec<(String, String, String)> {
     cookies
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "macos")]
 fn read_and_close(id: u64, json: &str, cx: &mut App) {
     let read = with_open(id, |p| {
         let host = p.host.as_ref()?;
@@ -420,7 +452,7 @@ fn read_and_close(id: u64, json: &str, cx: &mut App) {
 
 /// The read ends: even a failed page hands over the profile's cookies (the
 /// session read uses them after a failed load).
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "macos")]
 fn finish(id: u64, loaded: bool, cx: &mut App) {
     let read = with_open(id, |p| {
         let mut read = PageRead {
@@ -440,7 +472,7 @@ fn finish(id: u64, loaded: bool, cx: &mut App) {
 }
 
 /// Close the page.
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "macos")]
 fn close(id: u64, cx: &mut App) {
     let open = OPEN.with(|o| {
         let mut o = o.borrow_mut();
