@@ -1,0 +1,265 @@
+From 0963c3eb7fecfbdc8f4b939f339f1f97273ff3df Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sun, 27 Dec 2026 19:20:20 +0000
+Subject: [PATCH] kk: one fragment text for one body and for two
+
+Compiling the lean and the full body takes Metal about half as long
+again, for every fragment shader with a sampler test, used or not. The
+text now has both forms: as it is, it is the shader with one body, and
+with KK_TWO_BODIES defined in front of it the body becomes the function
+that the entry point takes lean or full. So a pipeline can start with
+one body and get the two later, from the same kept text. nir_to_msl
+tells in split_body which texts have the two forms.
+
+Nothing defines the macro yet, so every shader runs its full body.
+MESA_KK_DEBUG=no_two_bodies no longer changes the text: it is for the
+code that decides which form to compile.
+
+A fragment shader that writes depth keeps one body: lean and full may
+round differently, and another pass may test for equal depth.
+
+Generated-by: LLM
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ6rXe6qTpv4SbQBzxD
+---
+ src/kosmickrisp/compiler/nir_to_msl.c         | 100 +++++++++++-------
+ src/kosmickrisp/compiler/nir_to_msl.h         |  13 ++-
+ src/kosmickrisp/vulkan/kk_debug.h             |   4 +-
+ .../vulkan/kk_nir_split_special_samplers.c    |   6 +-
+ src/kosmickrisp/vulkan/kk_shader.c            |  11 +-
+ 5 files changed, 84 insertions(+), 50 deletions(-)
+
+diff --git a/src/kosmickrisp/compiler/nir_to_msl.c b/src/kosmickrisp/compiler/nir_to_msl.c
+index 290913e..fe9c0ee 100644
+--- a/src/kosmickrisp/compiler/nir_to_msl.c
++++ b/src/kosmickrisp/compiler/nir_to_msl.c
+@@ -1695,7 +1695,7 @@ intrinsic_to_msl(struct nir_to_msl_ctx *ctx, nir_intrinsic_instr *instr)
+       P(ctx, "simd_is_helper_thread();\n");
+       break;
+    case nir_intrinsic_load_special_samplers_kk:
+-      P(ctx, ctx->two_bodies ? "(KK_FULL_BODY != 0);\n" : "true;\n");
++      P(ctx, ctx->two_bodies ? "KK_FULL;\n" : "true;\n");
+       break;
+    case nir_intrinsic_ddx:
+    case nir_intrinsic_ddx_coarse:
+@@ -3234,7 +3234,29 @@ emit_body_start(struct nir_to_msl_ctx *ctx, nir_shader *shader)
+       P_IND(ctx, "constant Buffer &per_draw\n");
+    }
+    ctx->indentlevel--;
+-   P(ctx, ")\n{\n");
++   P(ctx, ")\n");
++}
++
++/* The entry point up to its body */
++static void
++emit_entry_start(struct nir_to_msl_ctx *ctx, nir_shader *shader,
++                 const struct nir_to_msl_options *options, bool may_count)
++{
++   if (shader->info.stage == MESA_SHADER_FRAGMENT &&
++       shader->info.fs.early_fragment_tests) {
++      P(ctx, "[[early_fragment_tests]]\n");
++   } else if (may_count && options->count_early) {
++      P(ctx, "#ifdef KK_COUNT_INVOCATIONS\n");
++      P(ctx, "[[early_fragment_tests]]\n");
++      P(ctx, "#endif\n");
++   }
++   P(ctx, "%s %s %s(\n", get_stage_string(shader->info.stage),
++     output_type(shader), get_entrypoint_name(shader));
++   ctx->indentlevel++;
++   emit_sysvals(ctx, shader, MSL_PARAM_ENTRY);
++   emit_inputs(ctx, shader, may_count);
++   ctx->indentlevel--;
++   P(ctx, ")\n");
+ }
+ 
+ /* The word is read as device memory, since it changes while the GPU runs, and
+@@ -3410,37 +3432,27 @@ nir_to_msl(nir_shader *shader, struct nir_to_msl_options *options)
+    msl_emit_io_blocks(&ctx, shader);
+    const bool may_count =
+       shader->info.stage == MESA_SHADER_FRAGMENT && options->count_offset;
++   /* The count of invocations stays with whatever reads per_draw, and the
++    * block of workaround 19 with its parameter: both are in the entry point */
+    ctx.two_bodies = options->two_bodies &&
+                     shader->info.stage == MESA_SHADER_FRAGMENT &&
++                    (ctx.disabled_workarounds & BITFIELD64_BIT(19)) &&
+                     has_special_samplers_value(impl);
++   options->split_body = ctx.two_bodies;
++
++   /* One text for both forms. Without KK_TWO_BODIES it is the text of a
++    * shader with one body, to the letter; with it, the same body is a
++    * function that the entry point at the end takes lean or full. */
+    if (ctx.two_bodies) {
++      P(&ctx, "#ifdef KK_TWO_BODIES\n");
++      P(&ctx, "#define KK_FULL (KK_FULL_BODY != 0)\n");
+       emit_body_start(&ctx, shader);
+-      ctx.indentlevel++;
+-      msl_emit_output_var(&ctx, shader);
+-      emit_local_vars(&ctx, shader);
+-      predeclare_ssa_values(&ctx, impl);
+-      foreach_list_typed(nir_cf_node, node, node, &impl->body) {
+-         cf_node_to_metal(&ctx, node);
+-      }
+-      emit_output_return(&ctx, shader);
+-      ctx.indentlevel--;
+-      P(&ctx, "}\n\n");
++      P(&ctx, "#else\n");
++      P(&ctx, "#define KK_FULL true\n");
+    }
+-   if (shader->info.stage == MESA_SHADER_FRAGMENT &&
+-       shader->info.fs.early_fragment_tests) {
+-      P(&ctx, "[[early_fragment_tests]]\n");
+-   } else if (may_count && options->count_early) {
+-      P(&ctx, "#ifdef KK_COUNT_INVOCATIONS\n");
+-      P(&ctx, "[[early_fragment_tests]]\n");
++   emit_entry_start(&ctx, shader, options, may_count);
++   if (ctx.two_bodies)
+       P(&ctx, "#endif\n");
+-   }
+-   P(&ctx, "%s %s %s(\n", get_stage_string(shader->info.stage),
+-     output_type(shader), get_entrypoint_name(shader));
+-   ctx.indentlevel++;
+-   emit_sysvals(&ctx, shader, MSL_PARAM_ENTRY);
+-   emit_inputs(&ctx, shader, may_count);
+-   ctx.indentlevel--;
+-   P(&ctx, ")\n");
+    P(&ctx, "{\n");
+    ctx.indentlevel++;
+ 
+@@ -3454,7 +3466,28 @@ nir_to_msl(nir_shader *shader, struct nir_to_msl_options *options)
+                   "}\n");
+    }
+ 
++   msl_emit_output_var(&ctx, shader);
++   emit_local_vars(&ctx, shader);
++   predeclare_ssa_values(&ctx, impl);
++   if (may_count) {
++      if (ctx.two_bodies)
++         P(&ctx, "#ifndef KK_TWO_BODIES\n");
++      emit_invocation_count(&ctx, options->count_offset);
++      if (ctx.two_bodies)
++         P(&ctx, "#endif\n");
++   }
++   foreach_list_typed(nir_cf_node, node, node, &impl->body) {
++      cf_node_to_metal(&ctx, node);
++   }
++   emit_output_return(&ctx, shader);
++   ctx.indentlevel--;
++   P(&ctx, "}\n");
++
+    if (ctx.two_bodies) {
++      P(&ctx, "#ifdef KK_TWO_BODIES\n");
++      emit_entry_start(&ctx, shader, options, may_count);
++      P(&ctx, "{\n");
++      ctx.indentlevel++;
+       emit_body_choice(&ctx, shader);
+       if (may_count)
+          emit_invocation_count(&ctx, options->count_offset);
+@@ -3464,19 +3497,10 @@ nir_to_msl(nir_shader *shader, struct nir_to_msl_options *options)
+       ctx.indentlevel--;
+       P_IND(&ctx, "}\n");
+       emit_body_call(&ctx, shader, 0);
+-   } else {
+-      msl_emit_output_var(&ctx, shader);
+-      emit_local_vars(&ctx, shader);
+-      predeclare_ssa_values(&ctx, impl);
+-      if (may_count)
+-         emit_invocation_count(&ctx, options->count_offset);
+-      foreach_list_typed(nir_cf_node, node, node, &impl->body) {
+-         cf_node_to_metal(&ctx, node);
+-      }
+-      emit_output_return(&ctx, shader);
++      ctx.indentlevel--;
++      P(&ctx, "}\n");
++      P(&ctx, "#endif\n");
+    }
+-   ctx.indentlevel--;
+-   P(&ctx, "}\n");
+    char *ret = ctx.text->buf;
+    _mesa_hash_table_fini(&ctx.numlsb_ht, NULL);
+    _mesa_hash_table_destroy(ctx.types, NULL);
+diff --git a/src/kosmickrisp/compiler/nir_to_msl.h b/src/kosmickrisp/compiler/nir_to_msl.h
+index 17cba8e..faa4850 100644
+--- a/src/kosmickrisp/compiler/nir_to_msl.h
++++ b/src/kosmickrisp/compiler/nir_to_msl.h
+@@ -42,11 +42,16 @@ struct nir_to_msl_options {
+    uint32_t count_offset;
+    bool count_early;
+ 
+-   /* Of a fragment shader with load_special_samplers_kk: write its body
+-    * twice, once where that value is false and once where it is true, and
+-    * let the entry point pick one by the word at MSL_SPECIAL_SAMPLERS_OFFSET.
+-    * Without it the value is true. */
++   /* Of a fragment shader with load_special_samplers_kk: write the text so
++    * that it has two forms. Compiled as it is, the shader has one body, in
++    * which that value is true. Compiled with KK_TWO_BODIES defined in front
++    * of it, the body is there twice, once where the value is false and once
++    * where it is true, and the entry point takes one by the word at
++    * MSL_SPECIAL_SAMPLERS_OFFSET. Without the option the value is true. */
+    bool two_bodies;
++
++   /* Set by nir_to_msl: the text has these two forms */
++   bool split_body;
+ };
+ 
+ /* Assumes nir_shader_gather_info has been called beforehand. */
+diff --git a/src/kosmickrisp/vulkan/kk_debug.h b/src/kosmickrisp/vulkan/kk_debug.h
+index 4d9441c..4432017 100644
+--- a/src/kosmickrisp/vulkan/kk_debug.h
++++ b/src/kosmickrisp/vulkan/kk_debug.h
+@@ -45,8 +45,8 @@ enum kk_debug {
+     * branches of the sampler emulations, where it takes wrong derivatives;
+     * see kk_nir_split_special_samplers */
+    KK_DEBUG_NO_QUAD_GRADIENTS = 1ull << 24,
+-   /* One body in every fragment shader: the tests for emulated samplers stay
+-    * in all of them; see nir_to_msl_options */
++   /* Fragment shaders are never compiled with their lean and full body: the
++    * tests for emulated samplers stay in all of them; see nir_to_msl_options */
+    KK_DEBUG_NO_TWO_BODIES = 1ull << 25,
+ };
+ 
+diff --git a/src/kosmickrisp/vulkan/kk_nir_split_special_samplers.c b/src/kosmickrisp/vulkan/kk_nir_split_special_samplers.c
+index f76b605..6c6ec1e 100644
+--- a/src/kosmickrisp/vulkan/kk_nir_split_special_samplers.c
++++ b/src/kosmickrisp/vulkan/kk_nir_split_special_samplers.c
+@@ -274,7 +274,11 @@ kk_nir_split_special_samplers(nir_shader *nir, bool border, bool minmax,
+       .border = border,
+       .minmax = minmax,
+       .split = split_all,
+-      .two_bodies = two_bodies && nir->info.stage == MESA_SHADER_FRAGMENT,
++      /* Not where the shader writes depth: the two bodies may round
++       * differently, and a later pass may test for the same depth */
++      .two_bodies = two_bodies && nir->info.stage == MESA_SHADER_FRAGMENT &&
++                    !(nir->info.outputs_written &
++                      BITFIELD64_BIT(FRAG_RESULT_DEPTH)),
+    };
+    bool progress = nir_shader_tex_pass(nir, split, nir_metadata_none, &ctx);
+ 
+diff --git a/src/kosmickrisp/vulkan/kk_shader.c b/src/kosmickrisp/vulkan/kk_shader.c
+index 3b5a277..647409c 100644
+--- a/src/kosmickrisp/vulkan/kk_shader.c
++++ b/src/kosmickrisp/vulkan/kk_shader.c
+@@ -367,9 +367,10 @@ kk_make_feature_key(const struct vk_features *feats,
+        (key & (KK_FEAT_CUSTOM_BORDER | KK_FEAT_SAMPLER_MINMAX |
+                KK_FEAT_NON_SEAMLESS_CUBE)))
+       key |= KK_FEAT_QUAD_GRADIENTS;
+-   /* Only the one test of kk_nir_split_special_samplers can fold */
+-   if (!KK_DEBUG(NO_TWO_BODIES) &&
+-       (key & (KK_FEAT_CUSTOM_BORDER | KK_FEAT_SAMPLER_MINMAX)) &&
++   /* Only the one test of kk_nir_split_special_samplers can fold. The text
++    * is the same with MESA_KK_DEBUG=no_two_bodies: that switch is about
++    * which form of it gets compiled. */
++   if ((key & (KK_FEAT_CUSTOM_BORDER | KK_FEAT_SAMPLER_MINMAX)) &&
+        (key & (KK_FEAT_SPLIT_SPECIAL_SAMPLERS | KK_FEAT_QUAD_GRADIENTS)))
+       key |= KK_FEAT_TWO_BODIES;
+    if (feats->robustBufferAccess)
+@@ -2302,8 +2303,8 @@ kk_compile_msl(struct kk_physical_device *pdev, nir_shader *nir,
+    struct nir_to_msl_options translate_options = {
+       .mem_ctx = NULL,
+       .disabled_workarounds = pdev->settings.disabled_workarounds,
+-      /* Has an effect only where kk_nir_split_special_samplers was told to
+-       * prepare for it, see KK_FEAT_TWO_BODIES */
++      /* Has an effect only where kk_nir_split_special_samplers prepared for
++       * it, see KK_FEAT_TWO_BODIES. split_body tells afterwards. */
+       .two_bodies = true,
+    };
+    if (may_count) {

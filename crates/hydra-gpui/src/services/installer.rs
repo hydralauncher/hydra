@@ -131,9 +131,9 @@ impl Handles {
     }
 }
 
-/// The game's effective Wine prefix (Linux only).
+/// The game's effective Wine prefix (none on Windows).
 fn wine_prefix(db: &Db, game: Option<&Map<String, Value>>, object_id: &str) -> Option<PathBuf> {
-    if !cfg!(target_os = "linux") {
+    if cfg!(windows) {
         return None;
     }
     let prefs: Option<Map<String, Value>> = db.get(keys::USER_PREFERENCES);
@@ -429,7 +429,7 @@ fn open_path_and_check(path: &Path) -> bool {
 }
 
 /// Open `path` with its default app, without waiting for the answer.
-fn open_path(path: &Path) {
+pub(crate) fn open_path(path: &Path) {
     let path = path.to_path_buf();
     std::thread::spawn(move || open_path_and_check(&path));
 }
@@ -653,6 +653,37 @@ fn execute_installer(
     }
 }
 
+/// The installer runs in the game's own prefix.
+#[cfg(target_os = "macos")]
+fn execute_installer(
+    path: &Path,
+    run: &Arc<Run>,
+    settings: hydra_launch::mac_wine::Settings,
+) -> (bool, bool) {
+    use hydra_launch::mac_wine;
+    let Some(prefix) = run.wine_prefix.as_deref() else {
+        return (false, false);
+    };
+    let exit_run = run.clone();
+    let started = mac_wine::install(
+        &mac_wine::Program {
+            key: &run.key,
+            executable: path,
+            prefix,
+            launch_options: None,
+            settings,
+        },
+        move |code| exit_run.on_exit(code),
+    );
+    match started {
+        Ok(_) => tracked_launch(path, "with Wine"),
+        Err(error) => {
+            log::error!("Failed to execute game installer: {error}");
+            (false, false)
+        }
+    }
+}
+
 /// The installer runs (tracked when Hydra can wait for it); a folder
 /// without one opens instead. Returns whether something was
 /// opened.
@@ -695,6 +726,23 @@ pub(crate) fn open_game_installer(handles: Handles, shop: &str, object_id: &str)
         open_path(&game_path);
         return true;
     };
+    // macOS: a message instead, and the Install button stays as it was
+    let program = installer_path.to_string_lossy();
+    // the first one downloads Wine: the game's launcher window shows how far
+    let downloads = hydra_launch::needs_download(&program);
+    if downloads {
+        let (shop, object_id) = (shop.to_string(), object_id.to_string());
+        ui_thread::invoke(move |cx| crate::game_launcher::open(&shop, &object_id, cx));
+    }
+    let unsupported = hydra_launch::unsupported(&key, &program);
+    if downloads {
+        ui_thread::invoke(crate::game_launcher::close);
+    }
+    if let Some(reason) = unsupported {
+        release_running(&key, started_at);
+        ui_thread::invoke(move |cx| super::games::show_unsupported(reason, cx));
+        return true;
+    }
     let run = Arc::new(Run {
         handles,
         shop: shop.to_string(),
@@ -723,8 +771,15 @@ pub(crate) fn open_game_installer(handles: Handles, shop: &str, object_id: &str)
                 .as_ref(),
         ),
     );
-    #[cfg(not(any(windows, target_os = "linux")))]
-    let (launched, tracked) = open_untracked(&installer_path);
+    #[cfg(target_os = "macos")]
+    let (launched, tracked) = {
+        let settings = hydra_launch::mac_wine::Settings::of(
+            game.as_ref(),
+            db.get::<Map<String, Value>>(keys::USER_PREFERENCES)
+                .as_ref(),
+        );
+        execute_installer(&installer_path, &run, settings)
+    };
     if !launched || !tracked {
         release_running(&key, started_at);
     }
@@ -921,7 +976,7 @@ pub fn pick_executable(shop: &str, object_id: &str, _cx: &mut App) {
                     )
                     .add_filter(&all_files, &["*"])
             } else {
-                dialog.add_filter(&label, &["app"])
+                dialog.add_filter(&label, &["app", "exe"])
             };
             dialog
                 .set_directory(start)

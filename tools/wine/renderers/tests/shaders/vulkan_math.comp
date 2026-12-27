@@ -1,0 +1,35 @@
+#version 460
+#extension GL_EXT_shader_explicit_arithmetic_types_int16 : require
+// Arithmetic that Metal does in another way than Vulkan: shifts of 16-bit values, the bits of a NaN,
+// powers and divisions. The numbers come from a buffer, so that no compiler knows them.
+layout(local_size_x = 64) in;
+layout(set = 0, binding = 0) buffer O { uint o[]; };
+layout(set = 0, binding = 1) readonly buffer D { uint d[]; };
+layout(push_constant) uniform P { uint rounds, unused; };
+void main() {
+    uint i = gl_GlobalInvocationID.x;
+    uint a = d[i * 4], n = d[i * 4 + 1];
+    float x = uintBitsToFloat(d[i * 4 + 2]), y = uintBitsToFloat(d[i * 4 + 3]);
+    if (rounds > 0) {
+        precise float sum = 0;
+        for (uint r = 0; r < rounds; ++r) {
+            precise float t = x + float(r);
+            sum += unused == 0 ? pow(t, y) : t / (y + sum);
+        }
+        o[i] = floatBitsToUint(sum);
+        return;
+    }
+    uint to = i * 8;
+    // The count keeps its 32 bits: Mesa then drops the mask, and leaves it to the shift.
+    uint16_t s = uint16_t(a);
+    uint by = n & 15;
+    o[to] = uint(s << by), o[to + 1] = uint(s >> by), o[to + 2] = uint(int(int16_t(s) >> by));
+    o[to + 3] = floatBitsToUint(pow(abs(x), y));
+    precise float q = x / y;
+    o[to + 4] = floatBitsToUint(q);
+    o[to + 5] = floatBitsToUint(x / y);
+    float z = (n & 1) != 0 ? uintBitsToFloat(0x7fc12345u) : x * 2.0;
+    o[to + 6] = floatBitsToUint(z);
+    precise float low = min(x, 0.0) * 2.0;
+    o[to + 7] = floatBitsToUint(low);
+}

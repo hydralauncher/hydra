@@ -1,0 +1,269 @@
+{
+ "games": [
+  {
+   "steam_app_id": 12150,
+   "page": "Max Payne 2: The Fall of Max Payne",
+   "why": "asked for"
+  },
+  {
+   "steam_app_id": 21690,
+   "page": "Resident Evil 5",
+   "why": "asked for"
+  },
+  {
+   "steam_app_id": 1966720,
+   "page": "Lethal Company",
+   "why": "asked for"
+  },
+  {
+   "steam_app_id": 304430,
+   "page": "Inside",
+   "why": "asked for"
+  },
+  {
+   "steam_app_id": 1546970,
+   "page": "Grand Theft Auto III – The Definitive Edition",
+   "why": "asked for"
+  },
+  {
+   "steam_app_id": 3527290,
+   "page": "PEAK",
+   "why": "asked for"
+  },
+  {
+   "steam_app_id": 1817230,
+   "page": "Hi-Fi Rush",
+   "why": "asked for"
+  },
+  {
+   "steam_app_id": 38400,
+   "page": "Fallout",
+   "why": "DirectDraw, 256 colours"
+  },
+  {
+   "steam_app_id": 238210,
+   "page": "System Shock 2",
+   "why": "Dark engine, early Direct3D"
+  },
+  {
+   "steam_app_id": 6910,
+   "page": "Deus Ex",
+   "why": "Unreal Engine 1"
+  },
+  {
+   "steam_app_id": 12140,
+   "page": "Max Payne",
+   "why": "Direct3D 8"
+  },
+  {
+   "steam_app_id": 12120,
+   "page": "Grand Theft Auto: San Andreas",
+   "why": "RenderWare, Direct3D 9"
+  },
+  {
+   "steam_app_id": 3830,
+   "page": "Psychonauts",
+   "why": "custom engine, 2005"
+  },
+  {
+   "steam_app_id": 26800,
+   "page": "Braid",
+   "why": "small custom engine"
+  },
+  {
+   "steam_app_id": 400,
+   "page": "Portal",
+   "why": "Source, Direct3D 9"
+  },
+  {
+   "steam_app_id": 7670,
+   "page": "BioShock",
+   "why": "Unreal Engine 2.5, Direct3D 9 and 10"
+  },
+  {
+   "steam_app_id": 17410,
+   "page": "Mirror's Edge",
+   "why": "Unreal Engine 3 with PhysX"
+  },
+  {
+   "steam_app_id": 17470,
+   "page": "Dead Space",
+   "why": "custom engine, Direct3D 9"
+  },
+  {
+   "steam_app_id": 22380,
+   "page": "Fallout: New Vegas",
+   "why": "Gamebryo, Direct3D 9, large address space"
+  },
+  {
+   "steam_app_id": 205100,
+   "page": "Dishonored",
+   "why": "Unreal Engine 3, Direct3D 9"
+  },
+  {
+   "steam_app_id": 40800,
+   "page": "Super Meat Boy",
+   "why": "small custom engine"
+  },
+  {
+   "steam_app_id": 219150,
+   "page": "Hotline Miami",
+   "why": "GameMaker"
+  },
+  {
+   "steam_app_id": 391540,
+   "page": "Undertale",
+   "why": "GameMaker, very small"
+  },
+  {
+   "steam_app_id": 107100,
+   "page": "Bastion",
+   "why": "XNA, .NET"
+  },
+  {
+   "steam_app_id": 105600,
+   "page": "Terraria",
+   "why": "XNA, .NET"
+  },
+  {
+   "steam_app_id": 504230,
+   "page": "Celeste",
+   "why": "XNA or FNA, .NET"
+  },
+  {
+   "steam_app_id": 413150,
+   "page": "Stardew Valley",
+   "why": "MonoGame, modern .NET"
+  },
+  {
+   "steam_app_id": 57300,
+   "page": "Amnesia: The Dark Descent",
+   "why": "OpenGL"
+  },
+  {
+   "steam_app_id": 282140,
+   "page": "SOMA",
+   "why": "OpenGL"
+  },
+  {
+   "steam_app_id": 201810,
+   "page": "Wolfenstein: The New Order",
+   "why": "id Tech 5, OpenGL"
+  },
+  {
+   "steam_app_id": 379720,
+   "page": "Doom (2016)",
+   "why": "id Tech 6, OpenGL and Vulkan"
+  },
+  {
+   "steam_app_id": 275850,
+   "page": "No Man's Sky",
+   "why": "Vulkan"
+  },
+  {
+   "steam_app_id": 646570,
+   "page": "Slay the Spire",
+   "why": "Java, OpenGL"
+  },
+  {
+   "steam_app_id": 2379780,
+   "page": "Balatro",
+   "why": "LÖVE, LuaJIT, OpenGL"
+  },
+  {
+   "steam_app_id": 1150690,
+   "page": "OMORI",
+   "why": "RPG Maker game ported with Chowdren"
+  },
+  {
+   "steam_app_id": 1942280,
+   "page": "Brotato",
+   "why": "Godot 3"
+  },
+  {
+   "steam_app_id": 2835570,
+   "page": "Buckshot Roulette",
+   "why": "Godot 4"
+  },
+  {
+   "steam_app_id": 203160,
+   "page": "Tomb Raider (2013)",
+   "why": "Direct3D 9 and 11"
+  },
+  {
+   "steam_app_id": 8870,
+   "page": "BioShock Infinite",
+   "why": "Unreal Engine 3, Direct3D 11"
+  },
+  {
+   "steam_app_id": 286690,
+   "page": "Metro 2033 Redux",
+   "why": "4A Engine, Direct3D 11"
+  },
+  {
+   "steam_app_id": 210970,
+   "page": "The Witness",
+   "why": "custom engine, Direct3D 11"
+  },
+  {
+   "steam_app_id": 489830,
+   "page": "The Elder Scrolls V: Skyrim Special Edition",
+   "why": "Creation Engine, Direct3D 11"
+  },
+  {
+   "steam_app_id": 367520,
+   "page": "Hollow Knight",
+   "why": "Unity 2D"
+  },
+  {
+   "steam_app_id": 1055540,
+   "page": "A Short Hike",
+   "why": "Unity, very small"
+  },
+  {
+   "steam_app_id": 1562430,
+   "page": "Dredge",
+   "why": "Unity, recent"
+  },
+  {
+   "steam_app_id": 1145360,
+   "page": "Hades",
+   "why": "Supergiant's engine"
+  },
+  {
+   "steam_app_id": 391220,
+   "page": "Rise of the Tomb Raider",
+   "why": "Direct3D 11 and 12"
+  },
+  {
+   "steam_app_id": 870780,
+   "page": "Control",
+   "why": "Northlight, Direct3D 11 and 12"
+  },
+  {
+   "steam_app_id": 883710,
+   "page": "Resident Evil 2 (2019)",
+   "why": "RE Engine, Direct3D 11 and 12"
+  },
+  {
+   "steam_app_id": 1332010,
+   "page": "Stray",
+   "why": "Unreal Engine 4"
+  },
+  {
+   "steam_app_id": 3132990,
+   "page": "Black Myth: Wukong",
+   "why": "Unreal Engine 5, a free benchmark"
+  },
+  {
+   "steam_app_id": 1903340,
+   "page": "Clair Obscur: Expedition 33",
+   "why": "Unreal Engine 5, Direct3D 12"
+  },
+  {
+   "steam_app_id": 242550,
+   "page": "Rayman Legends",
+   "why": "needs the publisher's launcher"
+  }
+ ]
+}

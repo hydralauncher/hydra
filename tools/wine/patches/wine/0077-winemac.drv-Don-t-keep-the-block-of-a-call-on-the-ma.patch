@@ -1,0 +1,42 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sat, 26 Dec 2026 15:43:18 +0000
+Subject: [PATCH] winemac.drv: Don't keep the block of a call on the main
+ thread.
+
+OnMainThread() waits until the main thread has run the block. The block
+was copied all the same, which retains the objects that it uses. The
+main thread released them only after it had told the caller to go on.
+
+When a WineOpenGLContext is freed, AppKit's -[NSOpenGLContext dealloc]
+calls -clearDrawable, and ours sends a block with self to the main
+thread. Retaining an object that is being freed doesn't keep it, so the
+main thread released memory that was already free or in use by something
+else: a crash in objc_release(), or a message to a wrong object later.
+Every wglDeleteContext() could end like that.
+
+The caller's block stays valid until it returns. Use it without a copy.
+---
+ dlls/winemac.drv/cocoa_event.m | 7 ++++++-
+ 1 file changed, 6 insertions(+), 1 deletion(-)
+
+diff --git a/dlls/winemac.drv/cocoa_event.m b/dlls/winemac.drv/cocoa_event.m
+index d3846f8..0fad79b 100644
+--- a/dlls/winemac.drv/cocoa_event.m
++++ b/dlls/winemac.drv/cocoa_event.m
+@@ -460,9 +460,14 @@ void OnMainThread(dispatch_block_t block)
+         dispatch_retain(semaphore);
+     }
+ 
++    /* We wait for the block, so it doesn't have to be copied. A copy retains the objects that the block uses, and the main
++     * thread releases them after we have been told to go on. An object that is just being freed is gone by then: AppKit
++     * calls -clearDrawable, which comes here, from -[NSOpenGLContext dealloc]. */
++    void *uncopied = block;
++
+     finished = FALSE;
+     OnMainThreadAsync(^{
+-        block();
++        ((dispatch_block_t)uncopied)();
+         finished = TRUE;
+         if (queue)
+             [queue signalEventAvailable];

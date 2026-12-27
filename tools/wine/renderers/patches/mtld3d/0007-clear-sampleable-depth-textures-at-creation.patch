@@ -1,0 +1,599 @@
+From: Alexander Theißen (athei)
+Source: https://github.com/athei/mtld3d/commit/2202c056531d5d59f2c7c8a9668b58bea1fecb8a; Zlib
+Date: Fri, 25 Dec 2026 16:47:17 -0600
+Subject: [PATCH] Clear sampleable depth textures at creation (#1499)
+
+An INTZ, DF24 or DF16 texture started with whatever its allocation held,
+while every colour target is zeroed. GTA IV with FusionFix samples such a
+texture in the water's vertex shader without writing it in three frames,
+and an infinity or NaN there turns the whole draw into NaN.
+
+The creation clear now zeroes the depth and stencil planes of every level
+and face. DXVK clears new depth images to 0 as well.
+
+Refs #1497
+---
+ unix/shared/src/mtl.rs                   |   6 +
+ unix/unix/src/encoder.rs                 |   5 +-
+ unix/unix/src/encoder/tests.rs           |  51 +++++++
+ unix/unix/src/metal/texture.rs           |  66 ++++++---
+ unix/unix/src/metal/texture/tests.rs     | 174 ++++++++++++++++++++++-
+ windows/tests/COVERAGE.md                |   2 +-
+ windows/tests/tests/e2e/render_target.rs | 148 +++++++++++++++++--
+ 7 files changed, 413 insertions(+), 39 deletions(-)
+
+diff --git a/unix/shared/src/mtl.rs b/unix/shared/src/mtl.rs
+index 088e604a5..7de89f2cf 100644
+--- a/unix/shared/src/mtl.rs
++++ b/unix/shared/src/mtl.rs
+@@ -762,6 +762,12 @@ bitflags! {
+         /// targets. Clear colour targets at creation so untouched pixels read
+         /// as black: an effect target composited in full but only ever drawn
+         /// into in part must not carry another resource's content.
++        ///
++        /// Set for a depth texture too, whose depth and stencil planes are
++        /// zeroed: a shader can sample its depth before anything renders into
++        /// it, and an infinity or NaN left there spreads through its
++        /// arithmetic. A stencil test cannot rely on the zero: a pass loads
++        /// and stores a stencil plane no pass has written `DontCare`.
+         const CLEAR_ON_CREATE = 1 << 3;
+         /// The storage is the device record's shared-texture entry under this texture's id.
+         ///
+diff --git a/unix/unix/src/encoder.rs b/unix/unix/src/encoder.rs
+index 4dbabf291..6dee91d1c 100644
+--- a/unix/unix/src/encoder.rs
++++ b/unix/unix/src/encoder.rs
+@@ -1882,15 +1882,12 @@ impl FrameEncoder {
+         let mut usage_flags = info.usage_flags();
+         // Read from the application's own usage, before the OR below: that
+         // one marks a texture whose upload needs an attachment, and an upload
+-        // defines the pixels it writes. Depth is excluded although its usage
+-        // carries the render-target bit, since D3D9 leaves depth contents
+-        // undefined and the frame-end discard already takes that licence. A
++        // defines the pixels it writes. A depth texture carries the bit too. A
+         // shared texture keeps what the runtime that created it drew there.
+         let mut flags = info.create_flags();
+         flags.set(
+             TextureCreateFlags::CLEAR_ON_CREATE,
+             usage_flags.contains(TextureUsage::RENDER_TARGET)
+-                && !usage_flags.contains(TextureUsage::DEPTH_STENCIL)
+                 && !flags.contains(TextureCreateFlags::SHARED),
+         );
+         if mtld3d_core::upload_pass::needs_render_target(
+diff --git a/unix/unix/src/encoder/tests.rs b/unix/unix/src/encoder/tests.rs
+index c88325fac..92b05f03a 100644
+--- a/unix/unix/src/encoder/tests.rs
++++ b/unix/unix/src/encoder/tests.rs
+@@ -1502,6 +1502,57 @@ fn a_shared_texture_is_not_cleared_at_creation() {
+     enc.shutdown_cleanup();
+ }
+ 
++/// A depth texture a shader can sample records a creation clear, in every format it maps to.
++#[test]
++fn a_sampleable_depth_texture_is_cleared_at_creation() {
++    use std::sync::atomic::AtomicU64;
++
++    use mtld3d_shared::mtl::{TextureCreateFlags, TextureUsage};
++    use objc2::rc::autoreleasepool;
++
++    use crate::metal::TRANSPARENT_BLACK;
++
++    let Some(device) = MTLCreateSystemDefaultDevice() else {
++        eprintln!("MTLCreateSystemDefaultDevice returned nil, skipping");
++        return;
++    };
++    let counters = [AtomicU64::new(0), AtomicU64::new(0)];
++    let (mut enc, record) = encoder_with_record(&device, &counters);
++    for (id, d3d_format, pixel_format) in [
++        (
++            0x8401,
++            mtld3d_types::D3DFMT_INTZ,
++            PixelFormat::Depth32FloatStencil8,
++        ),
++        (0x8402, mtld3d_types::D3DFMT_DF24, PixelFormat::Depth32Float),
++        (0x8403, mtld3d_types::D3DFMT_DF16, PixelFormat::Depth32Float),
++    ] {
++        let mut depth = texture_record(
++            id,
++            TextureCreateFlags::empty(),
++            TextureUsage::RENDER_TARGET | TextureUsage::DEPTH_STENCIL,
++        );
++        depth.d3d_format = d3d_format;
++        depth.pixel_format = pixel_format as u32;
++        let handle =
++            autoreleasepool(|_| enc.get_or_create_texture_record(&depth)).expect("a valid record");
++        assert_ne!(handle, 0, "{pixel_format:?} is created");
++        assert!(
++            autoreleasepool(|_| enc.texture_clears.commit(record.queue(), TRANSPARENT_BLACK))
++                .is_some(),
++            "{pixel_format:?} records a creation clear"
++        );
++        autoreleasepool(|_| enc.get_or_create_texture_record(&depth)).expect("a valid record");
++        assert!(
++            enc.texture_clears
++                .commit(record.queue(), TRANSPARENT_BLACK)
++                .is_none(),
++            "{pixel_format:?} is cleared once, not at each use"
++        );
++    }
++    enc.shutdown_cleanup();
++}
++
+ /// Start a frame on a 640×480 back buffer whose attachments are opaque values nothing submits.
+ fn reset_test_frame(enc: &mut super::FrameEncoder) {
+     use mtld3d_core::{
+diff --git a/unix/unix/src/metal/texture.rs b/unix/unix/src/metal/texture.rs
+index 7677f2046..33b1f9d9d 100644
+--- a/unix/unix/src/metal/texture.rs
++++ b/unix/unix/src/metal/texture.rs
+@@ -11,10 +11,10 @@ use mtld3d_shared::{
+ use objc2::{rc::Retained, runtime::ProtocolObject};
+ use objc2_metal::{
+     MTLBlendFactor, MTLClearColor, MTLCommandBuffer, MTLCommandEncoder, MTLCompareFunction,
+-    MTLDepthStencilDescriptor, MTLDevice, MTLLoadAction, MTLPixelFormat, MTLRenderPassDescriptor,
+-    MTLResource, MTLStencilDescriptor, MTLStencilOperation, MTLStorageMode, MTLStoreAction,
+-    MTLTexture, MTLTextureDescriptor, MTLTextureSwizzle, MTLTextureSwizzleChannels, MTLTextureType,
+-    MTLTextureUsage,
++    MTLDepthStencilDescriptor, MTLDevice, MTLLoadAction, MTLPixelFormat,
++    MTLRenderPassAttachmentDescriptor, MTLRenderPassDescriptor, MTLResource, MTLStencilDescriptor,
++    MTLStencilOperation, MTLStorageMode, MTLStoreAction, MTLTexture, MTLTextureDescriptor,
++    MTLTextureSwizzle, MTLTextureSwizzleChannels, MTLTextureType, MTLTextureUsage,
+ };
+ 
+ use crate::metal::{
+@@ -280,7 +280,7 @@ pub fn clear_new_color_texture_and_wait(
+     }
+ }
+ 
+-/// New color textures awaiting one initialization clear before frame submission.
++/// New color and sampleable depth textures awaiting one clear before frame submission.
+ ///
+ /// Retains textures independently of the cache, including same-frame releases.
+ /// Dropping an uncommitted batch releases those retains without submitting work.
+@@ -365,17 +365,7 @@ fn clear_one_texture(
+         let planes = (texture.depth() >> level).max(1);
+         for slice in 0..slices {
+             for plane in 0..planes {
+-                let pass_desc = MTLRenderPassDescriptor::new();
+-                // SAFETY: `colorAttachments()` returns a non-null descriptor
+-                // array; subscript 0 is always valid.
+-                let color0 = unsafe { pass_desc.colorAttachments().objectAtIndexedSubscript(0) };
+-                color0.setTexture(Some(texture));
+-                color0.setLevel(level);
+-                color0.setSlice(slice);
+-                color0.setDepthPlane(plane);
+-                color0.setLoadAction(MTLLoadAction::Clear);
+-                color0.setClearColor(clear_color);
+-                color0.setStoreAction(MTLStoreAction::Store);
++                let pass_desc = init_clear_pass(texture, (level, slice, plane), clear_color);
+                 if let Some(enc) = cmd_buf.renderCommandEncoderWithDescriptor(&pass_desc) {
+                     // One batch clears the whole render-target working set, so
+                     // each pass names its texture and subresource: a capture is
+@@ -397,10 +387,54 @@ fn clear_one_texture(
+     }
+ }
+ 
++/// The empty pass that clears one `(level, slice, plane)` of a new texture.
++///
++/// A depth format attaches as depth, and as stencil too when it has that
++/// plane; both start at zero, whatever `clear_color` is.
++fn init_clear_pass(
++    texture: &ProtocolObject<dyn MTLTexture>,
++    (level, slice, plane): (usize, usize, usize),
++    clear_color: MTLClearColor,
++) -> Retained<MTLRenderPassDescriptor> {
++    let pass_desc = MTLRenderPassDescriptor::new();
++    let attach = |attachment: &MTLRenderPassAttachmentDescriptor| {
++        attachment.setTexture(Some(texture));
++        attachment.setLevel(level);
++        attachment.setSlice(slice);
++        attachment.setDepthPlane(plane);
++        attachment.setLoadAction(MTLLoadAction::Clear);
++        attachment.setStoreAction(MTLStoreAction::Store);
++    };
++    let format = texture.pixelFormat();
++    if matches!(
++        format,
++        MTLPixelFormat::Depth32Float | MTLPixelFormat::Depth32Float_Stencil8
++    ) {
++        let depth = pass_desc.depthAttachment();
++        attach(&depth);
++        depth.setClearDepth(0.0);
++        if format == MTLPixelFormat::Depth32Float_Stencil8 {
++            let stencil = pass_desc.stencilAttachment();
++            attach(&stencil);
++            stencil.setClearStencil(0);
++        }
++    } else {
++        // SAFETY: `colorAttachments()` returns a non-null descriptor array;
++        // subscript 0 is always valid.
++        let color0 = unsafe { pass_desc.colorAttachments().objectAtIndexedSubscript(0) };
++        attach(&color0);
++        color0.setClearColor(clear_color);
++    }
++    pass_desc
++}
++
+ /// Creates a standalone depth/stencil texture for `CreateDepthStencilSurface`.
+ ///
+ /// `pixel_format` is the Metal-side enum already resolved from the D3D9
+ /// depth format on the PE side via `mtld3d_core::format::map_d3d_depth_format`.
++/// It starts undefined, unlike a depth texture: no shader can sample it, and
++/// its first use in a frame under a covering viewport loads it `DontCare`
++/// (Rule A in `mtld3d_core::passes`), which would drop a clear made here.
+ pub fn create_depth_texture(
+     device_handle: MetalHandle<MTLDeviceKind>,
+     width: u32,
+diff --git a/unix/unix/src/metal/texture/tests.rs b/unix/unix/src/metal/texture/tests.rs
+index 06a1e100a..a440b8f0c 100644
+--- a/unix/unix/src/metal/texture/tests.rs
++++ b/unix/unix/src/metal/texture/tests.rs
+@@ -6,11 +6,11 @@ use mtld3d_shared::{
+ use objc2::{rc::Retained, runtime::ProtocolObject};
+ use objc2_foundation::NSString;
+ use objc2_metal::{
+-    MTLBlitCommandEncoder, MTLBuffer, MTLClearColor, MTLCommandBuffer, MTLCommandBufferStatus,
+-    MTLCommandEncoder, MTLCommandQueue, MTLCreateSystemDefaultDevice, MTLDevice, MTLLoadAction,
+-    MTLOrigin, MTLPixelFormat, MTLRenderPassDescriptor, MTLResource, MTLResourceOptions, MTLSize,
+-    MTLStorageMode, MTLStoreAction, MTLTexture, MTLTextureDescriptor, MTLTextureType,
+-    MTLTextureUsage,
++    MTLBlitCommandEncoder, MTLBlitOption, MTLBuffer, MTLClearColor, MTLCommandBuffer,
++    MTLCommandBufferStatus, MTLCommandEncoder, MTLCommandQueue, MTLCreateSystemDefaultDevice,
++    MTLDevice, MTLLoadAction, MTLOrigin, MTLPixelFormat, MTLRenderPassDescriptor, MTLResource,
++    MTLResourceOptions, MTLSize, MTLStorageMode, MTLStoreAction, MTLTexture, MTLTextureDescriptor,
++    MTLTextureType, MTLTextureUsage,
+ };
+ 
+ use super::{
+@@ -153,6 +153,170 @@ fn creation_clear_writes_multisample_contents() {
+     check_color_clears(MTLTextureType::Type2DMultisample, 1, 1);
+ }
+ 
++/// The creation clear of a sampleable depth texture zeroes both planes of every subresource.
++///
++/// Every subresource is written between the create and the commit, so the
++/// zeros read back are the clear's and not the allocation's.
++#[test]
++fn creation_clear_zeroes_every_depth_face_and_mip() {
++    use mtld3d_shared::{
++        TextureCreateDesc,
++        mtl::{StorageMode, Swizzle, TextureCreateFlags, TextureUsage},
++        texture_views::TextureViews,
++    };
++
++    use crate::metal::handle::IntoRetained;
++
++    let device = MTLCreateSystemDefaultDevice().expect("a Metal device for the depth clear test");
++    let queue = device.newCommandQueue().expect("a depth clear queue");
++    // SAFETY: the retained queue stays alive until all clears and reads finish.
++    let queue_handle =
++        unsafe { MetalHandle::<MTLCommandQueueKind>::new(Retained::as_ptr(&queue) as u64) };
++    for pixel_format in [PixelFormat::Depth32Float, PixelFormat::Depth32FloatStencil8] {
++        for (shape, slices) in [
++            (TextureCreateFlags::empty(), 1),
++            (TextureCreateFlags::TYPE_CUBE, 6),
++        ] {
++            let desc = TextureCreateDesc {
++                tex_id: 1,
++                width: 16,
++                height: 16,
++                depth: 1,
++                levels: 3,
++                pixel_format,
++                storage_mode: StorageMode::Private,
++                flags: TextureCreateFlags::CLEAR_ON_CREATE | shape,
++                swizzle_r: Swizzle::Red,
++                swizzle_g: Swizzle::Green,
++                swizzle_b: Swizzle::Blue,
++                swizzle_a: Swizzle::Alpha,
++                usage_flags: TextureUsage::RENDER_TARGET | TextureUsage::DEPTH_STENCIL,
++            };
++            let mut views = [TextureViews::EMPTY];
++            let mut clears = super::TextureClearBatch::new();
++            assert!(super::create_textures(
++                &device,
++                &SharedTextures::new(),
++                core::slice::from_ref(&desc),
++                &mut views,
++                &mut clears,
++            ));
++            let texture = views[0].linear.into_retained().expect("depth texture");
++            let stencil = pixel_format == PixelFormat::Depth32FloatStencil8;
++            let subresources: Vec<(usize, usize)> = (0..slices)
++                .flat_map(|slice| (0..3).map(move |level| (slice, level)))
++                .collect();
++            for &(slice, level) in &subresources {
++                write_depth(&queue, &texture, (slice, level), stencil);
++                assert_eq!(
++                    read_depth(&queue, &texture, (slice, level), stencil),
++                    (0.5, if stencil { 0x5a } else { 0 }),
++                    "{pixel_format:?} slice {slice}, level {level} holds the write"
++                );
++            }
++            clears
++                .commit(queue_handle, TRANSPARENT_BLACK)
++                .expect("the creation clear");
++            for &(slice, level) in &subresources {
++                assert_eq!(
++                    read_depth(&queue, &texture, (slice, level), stencil),
++                    (0.0, 0),
++                    "{pixel_format:?} slice {slice}, level {level} is zeroed"
++                );
++            }
++            for handle in views[0].owned_handles() {
++                super::destroy_texture(handle.raw());
++            }
++        }
++    }
++}
++
++/// Fill one `(slice, level)` of a depth texture with depth 0.5 and stencil 0x5a.
++fn write_depth(
++    queue: &ProtocolObject<dyn MTLCommandQueue>,
++    texture: &ProtocolObject<dyn MTLTexture>,
++    (slice, level): (usize, usize),
++    stencil: bool,
++) {
++    let cmd = queue.commandBuffer().expect("depth write command buffer");
++    let pass = MTLRenderPassDescriptor::new();
++    let depth = pass.depthAttachment();
++    depth.setTexture(Some(texture));
++    depth.setSlice(slice);
++    depth.setLevel(level);
++    depth.setLoadAction(MTLLoadAction::Clear);
++    depth.setClearDepth(0.5);
++    depth.setStoreAction(MTLStoreAction::Store);
++    if stencil {
++        let plane = pass.stencilAttachment();
++        plane.setTexture(Some(texture));
++        plane.setSlice(slice);
++        plane.setLevel(level);
++        plane.setLoadAction(MTLLoadAction::Clear);
++        plane.setClearStencil(0x5a);
++        plane.setStoreAction(MTLStoreAction::Store);
++    }
++    cmd.renderCommandEncoderWithDescriptor(&pass)
++        .expect("depth write encoder")
++        .endEncoding();
++    cmd.commit();
++}
++
++/// Read the first depth and stencil value of one `(slice, level)`, stencil 0 without the plane.
++fn read_depth(
++    queue: &ProtocolObject<dyn MTLCommandQueue>,
++    texture: &ProtocolObject<dyn MTLTexture>,
++    (slice, level): (usize, usize),
++    stencil: bool,
++) -> (f32, u8) {
++    let buffer = queue
++        .device()
++        .newBufferWithLength_options(512, MTLResourceOptions::StorageModeShared)
++        .expect("depth readback buffer");
++    let cmd = queue
++        .commandBuffer()
++        .expect("depth readback command buffer");
++    let blit = cmd.blitCommandEncoder().expect("depth readback blit");
++    let planes = if stencil {
++        &[
++            (0, MTLBlitOption::DepthFromDepthStencil),
++            (256, MTLBlitOption::StencilFromDepthStencil),
++        ][..]
++    } else {
++        &[(0, MTLBlitOption::empty())][..]
++    };
++    for &(offset, options) in planes {
++        // SAFETY: the subresource exists and is at least 1x1, and each plane has
++        // an aligned row of its own in the buffer, retained until completion.
++        unsafe {
++            blit.copyFromTexture_sourceSlice_sourceLevel_sourceOrigin_sourceSize_toBuffer_destinationOffset_destinationBytesPerRow_destinationBytesPerImage_options(
++                texture,
++                slice,
++                level,
++                MTLOrigin { x: 0, y: 0, z: 0 },
++                MTLSize { width: 1, height: 1, depth: 1 },
++                &buffer,
++                offset,
++                256,
++                256,
++                options,
++            );
++        }
++    }
++    blit.endEncoding();
++    cmd.commit();
++    cmd.waitUntilCompleted();
++    assert_eq!(cmd.status(), MTLCommandBufferStatus::Completed);
++    // SAFETY: the completed copy filled the first four bytes with a depth value.
++    let depth = unsafe { buffer.contents().cast::<f32>().read() };
++    if !stencil {
++        return (depth, 0);
++    }
++    // SAFETY: the buffer holds 512 bytes, and the completed stencil copy filled the one at 256.
++    let mask = unsafe { buffer.contents().cast::<[u8; 257]>().read() }[256];
++    (depth, mask)
++}
++
+ #[test]
+ fn wire_pixel_format_inverts_mtl_pixel_format_for_every_format() {
+     for format in ALL {
+diff --git a/windows/tests/COVERAGE.md b/windows/tests/COVERAGE.md
+index 0769ce186..d28995aa7 100644
+--- a/windows/tests/COVERAGE.md
++++ b/windows/tests/COVERAGE.md
+@@ -206,7 +206,7 @@ same change.
+ | `transforms_ff.rs` | Set/Get/MultiplyTransform; `MultiplyTransform` puts its matrix on the left of the current one, read back through `GetTransform` and drawn as a scaled child placed by its parent's translation; inside `BeginStateBlock` it composes with the live matrix and the block keeps only the recorded `SetTransform`; FF diffuse passthrough; alpha test; Set/Get material + light + LightEnable; CAMERASPACEPOSITION texgen on a lit quad without a normal samples the texture by eye-space position and modulates it by ambient plus emissive alone; the same quad with a normal adds the light's N.L diffuse term; the same quad unlit samples the texture unmodulated; SPHEREMAP texgen selects the texel the sphere map of the reflection vector names, from four quads whose normals differ in x and y; the same quads lit read the normal and position the lighting computation declares; a COUNT2 texture transform applies to the generated (u, v, 0, 1) after the sphere map; a vertex without a normal maps the eye-to-vertex direction instead of falling back to its input coordinate; a `ps_1_1` shader that writes its `texcoord` out as the colour reads the SPHEREMAP coordinate (u, v) = R.xy / (2 \|R + (0, 0, -1)\|) + 0.5, interpolated from the vertices, at two probes; CAMERASPACEREFLECTIONVECTOR texgen with a COUNT3 transform selects the cube face the eye-side mirror direction names, from four quads whose normals tilt toward different axes, where the negated vector names the opposite face; CAMERASPACENORMAL texgen over the same cube and quads selects the face each normal names, and under a world that scales z by 4 the face the inverse-transpose normal names; CAMERASPACEREFLECTIONVECTOR texgen with normals of length 2 reflecting about the unnormalized normal while `D3DRS_NORMALIZENORMALS` is off and about the unit normal while it is on, lit and unlit alike; indexed vertex blending with a world-matrix palette written up to `D3DTS_WORLDMATRIX(255)` draws the in-range bone where its matrix puts it, and a bone index past the `MaxVertexBlendMatrixIndex` the device reports draws with the last matrix the constant block holds instead of reading rows no draw bound; between two draws of one frame, a `LightEnable` lights the second draw and a `SetMaterial` recolours the one after it, a light retyped from POINT to DIRECTIONAL and back lights, blacks out and lights the three draws its type names, and a `D3DTS_WORLDMATRIX` write that raises the palette's high-water mark reaches the blended draw after it; a light at index 9, past the eight fast-path slots, rewritten or enabled between two draws of one frame lights the second draw with its new state; with only `D3DTS_WORLD` written, sequential `D3DVBF_1WEIGHTS` blending weighted wholly on matrix 1 and indexed blending on bone 5 each draw the unset matrix as identity; a `D3DTS_TEXTURE0` write followed by an XYZRHW draw still reaches the next transformed draw of the frame and the next frame's draw; a lit draw with `D3DRS_SPECULARENABLE` off passing the vertex specular colour to a `D3DTA_SPECULAR` stage; `D3DVBF_0WEIGHTS` indexed blending reading a `D3DCOLOR` blend-index word by its first byte in memory and a declared `FLOAT1` index by its value; a `ps_1_1` pixel shader over the fixed-function VS sampling stage 1 past the first `D3DTOP_DISABLE` at the coordinate stage 1's TCI routes to set 0 or generates from the eye-space position. |
+ | `sampling_views.rs` | Blended render-target sampling preserves stored lanes and fills absent channels for G16R16, R16F, G16R16F, R32F and G32R32F, including SRGBTEXTURE fallback; X8R8G8B8 and X8B8G8R8 keep separate linear/sRGB attachment and sample roles. Tests cover upper mips, all cube faces, vertex and fragment sampling, all X8 sRGB read/write combinations, and release before submission. Stored pixels are exact; absent lanes are one. |
+ | `wide_stretch.rs` | Same-size DEFAULT offscreen `StretchRect` from A16B16G16R16 and A32B32G32R32F into A8R8G8B8, with exact channel conversion, full and offset partial rectangles, CPU and GPU-written sources, preservation of GPU-owned destination pixels outside the rectangle, source preservation, and LockRect plus subsequent GPU-copy visibility. An existing 8-bit conversion pins the same queued-copy ordering. Later whole and partial locks preserve upload order, including repeated writes, untouched pixels, an unsampled destination, and earlier copy and render readers; the first ordered upload also runs with pass tracing enabled. Unsupported offscreen pairs reject without writing. These new codecs leave UpdateSurface and UpdateTexture format acceptance unchanged. |
+-| `render_target.rs` | Implicit swapchain `GetFrontBufferData` matches device readback into SYSTEMMEM surfaces and texture levels, with held-swapchain reads after Reset and MSAA; invalid device indices, additional-chain reads, null arguments and incompatible destinations reject without touching destination pixels or leaking references. RESZ into usage-0 and NOAUTOGEN-fallback INTZ textures sampled through both fixed-function and programmable fragments, with explicit generation on the fallback preserving the resolved depth. Render-to-texture + sample. A16B16G16R16F render target create and draw/readback round trip; depth occlusion; auto depth-stencil Get/Set; `GetDepthStencilSurface` answering with the surface `SetDepthStencilSurface` bound (pointer identity against an app-created surface, a save/bind-other/restore leaving that surface bound, `D3DERR_NOTFOUND` and a null out-pointer once depth is unbound). CreateDepthStencilSurface; backbuffer desc. StretchRect 1:1 accept; a full-surface depth→depth StretchRect, its copy read back by depth-testing two quads against the destination and the filtered form accepted as well. StretchRect between two rects of one surface (a disjoint copy, and an overlapping shift whose result is the source as it stood before the copy), and the refusal of a stretch or a shrink inside one surface (the back buffer, also when the destination reaches it through the implicit swap chain's `GetBackBuffer`, a render-target texture level and a cube face) with `D3DERR_INVALIDCALL` and the surface left as it was, while a 1:1 copy inside the level, a shrink between two faces of one cube, and a stretch from an additional swap chain's back buffer into the device's (which alias one texture but are two surfaces) are accepted, the last landing its block. StretchRect format conversion (R5G6B5 into X8R8G8B8 through the scaling render quad, YUY2/UYVY decode into the backbuffer and, on the CPU path, into an offscreen-plain surface, including a source sub-rectangle converted into a destination level smaller than the source level). INTZ sampleable-depth dual-use (render-as-depth → sample) via both the FF and a programmable PS; a depth texture's content surviving a `CreateDepthStencilSurface` bind and a `Present` before it is sampled (the store action a texture-backed depth bind's `is_sampleable` keeps); the INTZ texture sampled while it is still the bound depth attachment (the encoder copies it first), and sampled again while bound after a RESZ resolve wrote it with no draw or clear in between, reading the resolved depth rather than the first copy's; `GetRenderTargetData` read-back into a SYSTEMMEM offscreen surface (`Surface::GetDevice` + `CreateOffscreenPlainSurface` + `LockRect`, pixels matched against the private export); `GetRenderTargetData` and `GetFrontBufferData` into level 0 of a `D3DPOOL_SYSTEMMEM` / `D3DPOOL_SCRATCH` texture, read back through `LockRect`, plus the destinations both reject (a GPU-resident level, another extent, another format); a 33x4 R5G6B5 read-back pinning that the blit writes its rows at the pitch the destination's `LockRect` reports, not the tight one (an odd width in a 16-bit format is where the two differ); `StretchRect` into a lockable DEFAULT offscreen plain read back through `LockRect` (whole surface and a sub-rect that leaves the rest alone), with a `D3DLOCK_DISCARD` lock after such a blit keeping the pixels it wrote instead of the blitted ones, and `EvictManagedResources` after such a blit leaving the blitted pixels on the plain's Metal texture rather than publishing the staging its last lock wrote, read back through a blit out of the plain because a lock would read the level back first, `StretchRect` read back through `LockRect` for the two copies that take the render quad instead of the 1:1 blit (a 64x64 render target scaled into a 32x32 render-target texture level, and a same-size R5G6B5 offscreen plain converted into an A8R8G8B8 one), `GetRenderTargetData` from a render-target cube's face-3 surface and from that face's level 1 reading each subresource's own fill while face 0 keeps its own, a scaling `StretchRect` into face 3 of a DEFAULT render-target cube sampled back along that face's direction with a differently filled face 0 left alone, a scaling `StretchRect` out of a cube face onto the back buffer carrying that face's colour, a 1:1 same-format `StretchRect` out of face 3 into a 2D render target carrying face 3's colour rather than face 0's, a 1:1 same-format `StretchRect` from face 1 onto face 3 of one cube at the same rectangle carrying face 1's colour (both endpoints resolve to one Metal texture, where equal rectangles on two faces are still a real copy), the scaling form of that pair landing the whole of face 1 in face 3's top-left quarter through the scratch detour and leaving the rest of face 3 alone, and the surface-class restriction that keeps a render-target source out of an offscreen-plain destination (standalone `CreateRenderTarget`, render-target texture level, and the reverse direction accepted), and on a plain device the whole surface-class matrix: a texture level, a cube face, a render-target texture level or cube face, a standalone render target, the back buffer and an offscreen plain each copying into a render-target texture level, a render-target cube face and a standalone render target, none of them into an ordinary texture level or cube face, only the offscreen plain into another offscreen plain, a stretch from a texture level into an offscreen plain refused and one from an offscreen plain into a render target accepted; surface-op contracts (ColorFill/CreateRenderTarget` rejecting an unmappable format, `GetRenderTargetData`/`GetFrontBufferData` refusing a non-SYSTEMMEM destination, `CreateOffscreenPlainSurface` taking `D3DPOOL_DEFAULT` and refusiong `D3DPOOL_MANAGED`); a fresh DEFAULT offscreen plain served out of its own staging (a read-only lock before anything wrote it, a `LockRect` write and the `LockRect` read after it, and a `ColorFill` of a plain no lock has touched); `ColorFill` of a sub-rect and of an over-the-edge rect on a lockable DEFAULT offscreen-plain surface, read back inside and outside through `LockRect`; `ColorFill` of a DEFAULT offscreen plain in each of A1R5G5B5, X1R5G5B5, A4R4G4B4, L8 and A8 read back through `LockRect` as that format's own packing of the fill colour, over a seed the fill has to replace; `ColorFill` of a bound render target erasing an earlier draw and blending under a later `SRCALPHA` one; `ColorFill` into level 0 of an `AUTOGENMIPMAP` render-target texture regenerating the chain (a sample pinned to level 4 through `D3DSAMP_MAXMIPLEVEL` reads the fill colour, not the seeded chain); a lockable `CreateRenderTarget` surface staying coherent with its CPU staging in every direction (a whole-surface and a sub-rect `ColorFill`, a `Clear` and a draw all read back through `LockRect`); a lockable `CreateRenderTarget` surface's `D3DLOCK_DISCARD` write landing over a draw earlier in the same frame, and two lockable targets at the back buffer's size written red and green under `D3DLOCK_DISCARD` in one frame each reading back its own colour, so the write is ordered among the passes and a scaled one resamples through a scratch of its own surface; a lockable `CreateRenderTarget` surface created at the back buffer's own size inheriting `render.scale` on its texture while its staging stays at the extent D3D9 reports, with the bind-and-`Clear`, the `ColorFill`, the `LockRect` read-back and the `UnlockRect` upload all probed on the far corner of the reported extent; a depth texture with a mip chain (per-level `GetLevelDesc`, level 1 bound as the depth attachment beside the back buffer and gating a farther draw); a rect-bounded depth `Clear` touching only its rects; a full-surface depth→depth `StretchRect` feeding a later depth test; `StretchRect` addressing an upper mip level on both the source and the destination, on the scaling and the 1:1 path; `Clear(D3DCLEAR_ZBUFFER)` rejected once no depth-stencil is bound and accepted for an offscreen target with a custom depth surface; `CreateRenderTarget` reporting a DEFAULT-pool `D3DUSAGE_RENDERTARGET` surface (against a DEFAULT offscreen-plain surface reporting no usage), accepting A32B32G32R32F and rejecting an unmappable format; a DEFAULT-pool render target bound, drawn into and read back; 1:1 `StretchRect` between two DEFAULT render targets, from a rendered target into the backbuffer across a `Present`, and into a backbuffer with a pending `Clear` (the copy lands last); `SetRenderTarget` snapping the viewport and scissor to the new target; a float-texture sample rendered into an A32B32G32R32F target; depth surviving a mid-frame readback flush (the far group still fails LESS against the primed near depth); the RESZ resolve (`D3DRS_POINTSIZE` = `0x7FA05000` with the destination INTZ texture at stage 0) copying the bound depth-stencil into that texture, read back by sampling the destination, and the `RESZ` pseudo-format probe answering `D3D_OK`, plus the same round trip run with `render.scale` pinned below 1.0 in the test's own process over a depth gradient and out of a lockable render target, where a colour target that kept the reported extent beside a scaled depth attachment would hand the sample three quarters of every depth; the `oDepth` depth restore, a `ps_3_0` writing sampled INTZ depth into the bound depth buffer and gating a later sprite z-test, with a colour-writing twin painting the sampled depth back as grayscale. INTZ carrying a working stencil plane (a REPLACE mark gating a later EQUAL draw); and, under `depth.aliasSameSize`, a same-size depth-stencil rebind whose z-test sees the contents rendered through the other surface; 64 rounds of create, bind, depth-test and release of a standalone `CreateDepthStencilSurface` surface, one per frame, each round's depth test proving its own fresh texture and the run proving the retirement of the previous one lands after the frame that drew with it.` on the standalone backbuffer, ``; a non-lockable A16B16G16R16F render target locked read-only reporting the pitch its own format asks for (eight bytes per texel), with the last texel of the last row inside the staging; `LockRect` and `UnlockRect` on a non-lockable `CreateRenderTarget` surface both rejected with the caller's `D3DLOCKED_RECT` left untouched, and the same surface created lockable lockinge; a freshly created render target reading back zeroed over its whole extent, alpha included, and every level of a freshly created `D3DUSAGE_RENDERTARGET` texture doing the same, each asked after several painted targets have been released so the allocator has blocks of known contents to hand back; and a render-target texture bound and drawn into under a viewport that excludes its first row, whose uncovered row still reads black rather than the released target's colour; every face and mip of a fresh render-target cube reading transparent black over its whole extent after painted cubes of the same shape have been released. CPU format-converting `StretchRect` between DEFAULT offscreen surfaces reads a CPU-written source and a source replaced by a preceding same-format GPU copy, for full and offset partial rectangles, with byte-exact RGBA channel conversion, untouched destination pixels preserved, and the source pixels unchanged. `ColorFill` of a DEFAULT offscreen plain in V8U8, V16U16, Q8W8V8U8 and Q16W16V16U16 reads back through `LockRect` as the nearest nonnegative signed code of each channel, with R, G, B, A stored as U, V, W, Q, for black, white, two colours of four distinct channels, the bytes on either side of 0x80, 0x01, 0xfe and each channel alone. A whole-surface fill replaces every byte of a 0xa5 seed, a fill of 0 included. A sub-rect fill writes its texels and leaves the seed around them. An A8R8G8B8 surface run through the same loop keeps its own encoding. `ColorFill` of a signed SYSTEMMEM or SCRATCH offscreen plain and of a signed MANAGED texture level returns INVALIDCALL, whole and sub-rect, and leaves the seeded bytes alone; a signed DEFAULT texture level returns INVALIDCALL. A whole-surface signed fill and a sub-rect fill over it both reach the Metal texture: a `StretchRect` into an A8R8G8B8 render target read back through `GetRenderTargetData` carries the stored lanes of each colour within one step, inside and outside the sub-rect. A YV12 or NV12 offscreen plain locks at the 4-byte-aligned width and keeps every byte of its luma rows and of the chroma rows after them, for even and odd widths, an odd NV12 height and every lock flag. A planar lock rect aligns to the 2x2 chroma block, a rect off that grid is refused with the out struct untouched, and a locked plain refuses a second lock. A YV12 source decodes V ahead of U and an NV12 source U ahead of V into the backbuffer, within 2 of the reduced-range BT.601 reference colours, where exchanged chroma reads blue instead of red. The same sources copied 1:1 into an X8R8G8B8 offscreen plain decode on the CPU texel by texel, including a 22-wide surface whose chroma rows stride half the pitch rather than half the width. A chroma sample covers exactly its 2x2 luma block on the CPU path, on the GPU path scaled 16x, where the two agree within 1, and on the GPU path 1:1 at the identity render scale. Odd widths and an odd NV12 height decode on the GPU with pitch-relative chroma rows, a 5x3 surface below the linear-texture alignment included. A planar source rect with an odd origin keeps its chroma blocks on both paths and leaves everything outside the destination rect as it was. `D3DTEXF_LINEAR` ramps planar luma between texel centres while a chroma edge stays a step, and POINT keeps both sides of a luma edge pure. A planar plain refuses `StretchRect` as a destination from a colour plain, a render target and another planar plain, a scaled copy into an offscreen plain, `UpdateSurface` and `GetDC` with the HDC slot untouched, answers `ColorFill` with success while filling nothing, keeps its planes through all of them, leaves the refused destinations unchanged, and still decodes afterwards. A `ColorFill` of a render-target texture level whose `LockRect` left an upload pending shows the fill when the level is sampled in a later frame, so the fill schedules that upload ahead of itself rather than leaving it to lead the frame the sample opens. `GetRenderTargetData` from a render-target texture level reads the CPU write a lock left pending rather than the `ColorFill` under it, with the fill submitted a frame earlier so an upload leading the fill's own frame could not produce the same answer. Render-target contents survive `Present`: a render-target texture drawn in one frame and first sampled in the next shows the draw, a standalone render target drawn in one frame and read back in the next reads the draw, and an uncleared draw into a render-target texture under a covering viewport keeps last frame's pixels outside what it covers. An additional swap chain's back buffer held past the swap chain's last release still describes itself and names its swap chain, `Reset` refuses while it is held, and its release brings the device count back to where it started; the same back buffer bound as render target 0 with both released survives for `GetRenderTarget`, and replacing the binding through `SetRenderTarget` or `Reset` releases the swap chain with the device count back where it started. `GetRenderTargetData` compares D3D formats rather than their storage: an X8R8G8B8 render target into an R8G8B8 SYSTEMMEM surface or texture level answers `D3DERR_INVALIDCALL` and leaves the destination's bytes alone, while X8R8G8B8 and A8R8G8B8 destinations both read the fill back. A 1:1 `StretchRect` between two R8G8B8 DEFAULT offscreen plains locks back three bytes a texel, every row at the lock's pitch. `StretchRect` refuses a source rect past the source, a negative source rect, a destination rect past the destination and a negative destination rect with `D3DERR_INVALIDCALL`, leaving the destination unwritten, and still takes the in-bounds copy beside them. `StretchRect` refuses a YUY2 source into a UYVY plain and the reverse, leaving the destination's bytes alone, and copies YUY2 into YUY2 verbatim. `UpdateSurface` from a SYSTEMMEM offscreen plain writes into a `CreateRenderTarget` surface and into the back buffer at its destination point and nowhere else, after the draw or `Clear` recorded before it and before a partly overlapping draw recorded after it with no read-back between, converts an R5G6B5 source into an A8R8G8B8 render target, and refuses a multisampled destination where the device offers one. A rejected `Reset` that moves render target 0 off an autogen-mipmap texture regenerates its chain from level 0, so a small level reads the green level 0 was cleared to rather than the red the chain was seeded with. `StretchRect` from an X8R8G8B8 or X8B8G8R8 render target whose padding holds zero into its A counterpart writes alpha one, 1:1 into a render target with the point and the linear filter, scaled into part of one whose rest keeps its fill, and 1:1 into a render-target texture level; the X8R8G8B8 back buffer copied into a same-size A8R8G8B8 render-target texture and an X8R8G8B8 render target copied into an A16B16G16R16F one read alpha one too; between DEFAULT offscreen plains X8R8G8B8 into A8R8G8B8, X1R5G5B5 into A1R5G5B5, and X8R8G8B8 into A1R5G5B5 and A4R4G4B4 do the same on the CPU path, while an A8R8G8B8 render target copied 1:1 or scaled into an X8R8G8B8 one keeps its colour channels. A `GetRenderTargetData` into a SYSTEMMEM surface returns with its copy queued: two surfaces read back in turn, each locked a frame later, read the frame copied into each; two copies into one surface with no lock between read as the later; and releasing surfaces with their copies queued leaves the device clearing and reading back as before. The copy rides the frame, into a `D3DPOOL_SYSTEMMEM` and into a `D3DPOOL_SCRATCH` surface alike: a child process's command log records each in the frame's ordered blit stream (`site=queued-readback`) and no copy waited for on a command buffer of its own (`site=readback-blit`). An `UpdateSurface` from the surface reads the queued copy, and a locked or other device's destination is refused with `D3DERR_INVALIDCALL`, as is another device's back buffer or render-target texture level as the source, while the same copies within the source's own device go through. A system-memory surface holding another device's queued copy is refused as an `UpdateSurface` source, another device's render target as an `UpdateSurface` destination, and another device's surface as a `GetFrontBufferData` destination through the device and the implicit swap chain, while the same `UpdateSurface` within one device, the owner's own `GetFrontBufferData` and the owner's lock of its copy go through. The queued-copy child also encodes in the frame a `GetRenderTargetData` into a level of a `D3DPOOL_SYSTEMMEM` texture and a `GetFrontBufferData` into a system-memory surface and into a texture level, with no copy waited for on its own command buffer. A read back into a level of a system-memory texture settles at every read: two textures read back in turn, each locked through `IDirect3DTexture9::LockRect` a frame later, read the frame copied into each; two copies into one level with no lock between read as the later through the level surface's lock; each of two cube faces read back into is locked through the cube and reads its own copy; an `UpdateSurface` from the level and an `UpdateTexture` from the texture carry the copy; and releasing eight textures with their copies queued leaves the device clearing and reading back as before. An `UpdateTexture` from another device's system-memory texture with a copy queued into it answers `D3D_OK` and carries the copy. `GetFrontBufferData` refuses a locked destination through the device and the implicit swap chain, and takes it once it is unlocked. On a windowed swap chain that copies (`D3DSWAPEFFECT_COPY`, and `D3DSWAPEFFECT_DISCARD` with one back buffer), a `GetFrontBufferData` after `Present` and before the next frame's clear returns the presented frame, the case the read of the back buffer at the call's place keeps exact, and one after that clear returns the frame being drawn, the kept divergence. On a windowed swap chain that flips (`D3DSWAPEFFECT_FLIP` with one back buffer, `D3DSWAPEFFECT_DISCARD` with two), a `GetFrontBufferData` after the next frame's clear returns the presented frame, through the device and the implicit swap chain, and after the next `Present` the frame presented then. On a `D3DSWAPEFFECT_FLIP` chain with one back buffer, the back buffer after two `Present`s holds the frame presented before the last, and after one more the last one. |
++| `render_target.rs` | Implicit swapchain `GetFrontBufferData` matches device readback into SYSTEMMEM surfaces and texture levels, with held-swapchain reads after Reset and MSAA; invalid device indices, additional-chain reads, null arguments and incompatible destinations reject without touching destination pixels or leaking references. RESZ into usage-0 and NOAUTOGEN-fallback INTZ textures sampled through both fixed-function and programmable fragments, with explicit generation on the fallback preserving the resolved depth. Render-to-texture + sample. A16B16G16R16F render target create and draw/readback round trip; depth occlusion; auto depth-stencil Get/Set; `GetDepthStencilSurface` answering with the surface `SetDepthStencilSurface` bound (pointer identity against an app-created surface, a save/bind-other/restore leaving that surface bound, `D3DERR_NOTFOUND` and a null out-pointer once depth is unbound). CreateDepthStencilSurface; backbuffer desc. StretchRect 1:1 accept; a full-surface depth→depth StretchRect, its copy read back by depth-testing two quads against the destination and the filtered form accepted as well. StretchRect between two rects of one surface (a disjoint copy, and an overlapping shift whose result is the source as it stood before the copy), and the refusal of a stretch or a shrink inside one surface (the back buffer, also when the destination reaches it through the implicit swap chain's `GetBackBuffer`, a render-target texture level and a cube face) with `D3DERR_INVALIDCALL` and the surface left as it was, while a 1:1 copy inside the level, a shrink between two faces of one cube, and a stretch from an additional swap chain's back buffer into the device's (which alias one texture but are two surfaces) are accepted, the last landing its block. StretchRect format conversion (R5G6B5 into X8R8G8B8 through the scaling render quad, YUY2/UYVY decode into the backbuffer and, on the CPU path, into an offscreen-plain surface, including a source sub-rectangle converted into a destination level smaller than the source level). INTZ sampleable-depth dual-use (render-as-depth → sample) via both the FF and a programmable PS; a depth texture's content surviving a `CreateDepthStencilSurface` bind and a `Present` before it is sampled (the store action a texture-backed depth bind's `is_sampleable` keeps); the INTZ texture sampled while it is still the bound depth attachment (the encoder copies it first), and sampled again while bound after a RESZ resolve wrote it with no draw or clear in between, reading the resolved depth rather than the first copy's; `GetRenderTargetData` read-back into a SYSTEMMEM offscreen surface (`Surface::GetDevice` + `CreateOffscreenPlainSurface` + `LockRect`, pixels matched against the private export); `GetRenderTargetData` and `GetFrontBufferData` into level 0 of a `D3DPOOL_SYSTEMMEM` / `D3DPOOL_SCRATCH` texture, read back through `LockRect`, plus the destinations both reject (a GPU-resident level, another extent, another format); a 33x4 R5G6B5 read-back pinning that the blit writes its rows at the pitch the destination's `LockRect` reports, not the tight one (an odd width in a 16-bit format is where the two differ); `StretchRect` into a lockable DEFAULT offscreen plain read back through `LockRect` (whole surface and a sub-rect that leaves the rest alone), with a `D3DLOCK_DISCARD` lock after such a blit keeping the pixels it wrote instead of the blitted ones, and `EvictManagedResources` after such a blit leaving the blitted pixels on the plain's Metal texture rather than publishing the staging its last lock wrote, read back through a blit out of the plain because a lock would read the level back first, `StretchRect` read back through `LockRect` for the two copies that take the render quad instead of the 1:1 blit (a 64x64 render target scaled into a 32x32 render-target texture level, and a same-size R5G6B5 offscreen plain converted into an A8R8G8B8 one), `GetRenderTargetData` from a render-target cube's face-3 surface and from that face's level 1 reading each subresource's own fill while face 0 keeps its own, a scaling `StretchRect` into face 3 of a DEFAULT render-target cube sampled back along that face's direction with a differently filled face 0 left alone, a scaling `StretchRect` out of a cube face onto the back buffer carrying that face's colour, a 1:1 same-format `StretchRect` out of face 3 into a 2D render target carrying face 3's colour rather than face 0's, a 1:1 same-format `StretchRect` from face 1 onto face 3 of one cube at the same rectangle carrying face 1's colour (both endpoints resolve to one Metal texture, where equal rectangles on two faces are still a real copy), the scaling form of that pair landing the whole of face 1 in face 3's top-left quarter through the scratch detour and leaving the rest of face 3 alone, and the surface-class restriction that keeps a render-target source out of an offscreen-plain destination (standalone `CreateRenderTarget`, render-target texture level, and the reverse direction accepted), and on a plain device the whole surface-class matrix: a texture level, a cube face, a render-target texture level or cube face, a standalone render target, the back buffer and an offscreen plain each copying into a render-target texture level, a render-target cube face and a standalone render target, none of them into an ordinary texture level or cube face, only the offscreen plain into another offscreen plain, a stretch from a texture level into an offscreen plain refused and one from an offscreen plain into a render target accepted; surface-op contracts (ColorFill/CreateRenderTarget` rejecting an unmappable format, `GetRenderTargetData`/`GetFrontBufferData` refusing a non-SYSTEMMEM destination, `CreateOffscreenPlainSurface` taking `D3DPOOL_DEFAULT` and refusiong `D3DPOOL_MANAGED`); a fresh DEFAULT offscreen plain served out of its own staging (a read-only lock before anything wrote it, a `LockRect` write and the `LockRect` read after it, and a `ColorFill` of a plain no lock has touched); `ColorFill` of a sub-rect and of an over-the-edge rect on a lockable DEFAULT offscreen-plain surface, read back inside and outside through `LockRect`; `ColorFill` of a DEFAULT offscreen plain in each of A1R5G5B5, X1R5G5B5, A4R4G4B4, L8 and A8 read back through `LockRect` as that format's own packing of the fill colour, over a seed the fill has to replace; `ColorFill` of a bound render target erasing an earlier draw and blending under a later `SRCALPHA` one; `ColorFill` into level 0 of an `AUTOGENMIPMAP` render-target texture regenerating the chain (a sample pinned to level 4 through `D3DSAMP_MAXMIPLEVEL` reads the fill colour, not the seeded chain); a lockable `CreateRenderTarget` surface staying coherent with its CPU staging in every direction (a whole-surface and a sub-rect `ColorFill`, a `Clear` and a draw all read back through `LockRect`); a lockable `CreateRenderTarget` surface's `D3DLOCK_DISCARD` write landing over a draw earlier in the same frame, and two lockable targets at the back buffer's size written red and green under `D3DLOCK_DISCARD` in one frame each reading back its own colour, so the write is ordered among the passes and a scaled one resamples through a scratch of its own surface; a lockable `CreateRenderTarget` surface created at the back buffer's own size inheriting `render.scale` on its texture while its staging stays at the extent D3D9 reports, with the bind-and-`Clear`, the `ColorFill`, the `LockRect` read-back and the `UnlockRect` upload all probed on the far corner of the reported extent; a depth texture with a mip chain (per-level `GetLevelDesc`, level 1 bound as the depth attachment beside the back buffer and gating a farther draw); a rect-bounded depth `Clear` touching only its rects; a full-surface depth→depth `StretchRect` feeding a later depth test; `StretchRect` addressing an upper mip level on both the source and the destination, on the scaling and the 1:1 path; `Clear(D3DCLEAR_ZBUFFER)` rejected once no depth-stencil is bound and accepted for an offscreen target with a custom depth surface; `CreateRenderTarget` reporting a DEFAULT-pool `D3DUSAGE_RENDERTARGET` surface (against a DEFAULT offscreen-plain surface reporting no usage), accepting A32B32G32R32F and rejecting an unmappable format; a DEFAULT-pool render target bound, drawn into and read back; 1:1 `StretchRect` between two DEFAULT render targets, from a rendered target into the backbuffer across a `Present`, and into a backbuffer with a pending `Clear` (the copy lands last); `SetRenderTarget` snapping the viewport and scissor to the new target; a float-texture sample rendered into an A32B32G32R32F target; depth surviving a mid-frame readback flush (the far group still fails LESS against the primed near depth); the RESZ resolve (`D3DRS_POINTSIZE` = `0x7FA05000` with the destination INTZ texture at stage 0) copying the bound depth-stencil into that texture, read back by sampling the destination, and the `RESZ` pseudo-format probe answering `D3D_OK`, plus the same round trip run with `render.scale` pinned below 1.0 in the test's own process over a depth gradient and out of a lockable render target, where a colour target that kept the reported extent beside a scaled depth attachment would hand the sample three quarters of every depth; the `oDepth` depth restore, a `ps_3_0` writing sampled INTZ depth into the bound depth buffer and gating a later sprite z-test, with a colour-writing twin painting the sampled depth back as grayscale. INTZ carrying a working stencil plane (a REPLACE mark gating a later EQUAL draw); and, under `depth.aliasSameSize`, a same-size depth-stencil rebind whose z-test sees the contents rendered through the other surface; 64 rounds of create, bind, depth-test and release of a standalone `CreateDepthStencilSurface` surface, one per frame, each round's depth test proving its own fresh texture and the run proving the retirement of the previous one lands after the frame that drew with it.` on the standalone backbuffer, ``; a non-lockable A16B16G16R16F render target locked read-only reporting the pitch its own format asks for (eight bytes per texel), with the last texel of the last row inside the staging; `LockRect` and `UnlockRect` on a non-lockable `CreateRenderTarget` surface both rejected with the caller's `D3DLOCKED_RECT` left untouched, and the same surface created lockable lockinge; a freshly created render target reading back zeroed over its whole extent, alpha included, and every level of a freshly created `D3DUSAGE_RENDERTARGET` texture doing the same, each asked after several painted targets have been released so the allocator has blocks of known contents to hand back; and a render-target texture bound and drawn into under a viewport that excludes its first row, whose uncovered row still reads black rather than the released target's colour; every face and mip of a fresh render-target cube reading transparent black over its whole extent after painted cubes of the same shape have been released; an INTZ, DF24 and DF16 texture nothing has written sampling as zero in the vertex and in the pixel shader after textures of the same shape cleared to 1.0 have been released, before and after a `Reset`, and as one once it is cleared to 1.0. CPU format-converting `StretchRect` between DEFAULT offscreen surfaces reads a CPU-written source and a source replaced by a preceding same-format GPU copy, for full and offset partial rectangles, with byte-exact RGBA channel conversion, untouched destination pixels preserved, and the source pixels unchanged. `ColorFill` of a DEFAULT offscreen plain in V8U8, V16U16, Q8W8V8U8 and Q16W16V16U16 reads back through `LockRect` as the nearest nonnegative signed code of each channel, with R, G, B, A stored as U, V, W, Q, for black, white, two colours of four distinct channels, the bytes on either side of 0x80, 0x01, 0xfe and each channel alone. A whole-surface fill replaces every byte of a 0xa5 seed, a fill of 0 included. A sub-rect fill writes its texels and leaves the seed around them. An A8R8G8B8 surface run through the same loop keeps its own encoding. `ColorFill` of a signed SYSTEMMEM or SCRATCH offscreen plain and of a signed MANAGED texture level returns INVALIDCALL, whole and sub-rect, and leaves the seeded bytes alone; a signed DEFAULT texture level returns INVALIDCALL. A whole-surface signed fill and a sub-rect fill over it both reach the Metal texture: a `StretchRect` into an A8R8G8B8 render target read back through `GetRenderTargetData` carries the stored lanes of each colour within one step, inside and outside the sub-rect. A YV12 or NV12 offscreen plain locks at the 4-byte-aligned width and keeps every byte of its luma rows and of the chroma rows after them, for even and odd widths, an odd NV12 height and every lock flag. A planar lock rect aligns to the 2x2 chroma block, a rect off that grid is refused with the out struct untouched, and a locked plain refuses a second lock. A YV12 source decodes V ahead of U and an NV12 source U ahead of V into the backbuffer, within 2 of the reduced-range BT.601 reference colours, where exchanged chroma reads blue instead of red. The same sources copied 1:1 into an X8R8G8B8 offscreen plain decode on the CPU texel by texel, including a 22-wide surface whose chroma rows stride half the pitch rather than half the width. A chroma sample covers exactly its 2x2 luma block on the CPU path, on the GPU path scaled 16x, where the two agree within 1, and on the GPU path 1:1 at the identity render scale. Odd widths and an odd NV12 height decode on the GPU with pitch-relative chroma rows, a 5x3 surface below the linear-texture alignment included. A planar source rect with an odd origin keeps its chroma blocks on both paths and leaves everything outside the destination rect as it was. `D3DTEXF_LINEAR` ramps planar luma between texel centres while a chroma edge stays a step, and POINT keeps both sides of a luma edge pure. A planar plain refuses `StretchRect` as a destination from a colour plain, a render target and another planar plain, a scaled copy into an offscreen plain, `UpdateSurface` and `GetDC` with the HDC slot untouched, answers `ColorFill` with success while filling nothing, keeps its planes through all of them, leaves the refused destinations unchanged, and still decodes afterwards. A `ColorFill` of a render-target texture level whose `LockRect` left an upload pending shows the fill when the level is sampled in a later frame, so the fill schedules that upload ahead of itself rather than leaving it to lead the frame the sample opens. `GetRenderTargetData` from a render-target texture level reads the CPU write a lock left pending rather than the `ColorFill` under it, with the fill submitted a frame earlier so an upload leading the fill's own frame could not produce the same answer. Render-target contents survive `Present`: a render-target texture drawn in one frame and first sampled in the next shows the draw, a standalone render target drawn in one frame and read back in the next reads the draw, and an uncleared draw into a render-target texture under a covering viewport keeps last frame's pixels outside what it covers. An additional swap chain's back buffer held past the swap chain's last release still describes itself and names its swap chain, `Reset` refuses while it is held, and its release brings the device count back to where it started; the same back buffer bound as render target 0 with both released survives for `GetRenderTarget`, and replacing the binding through `SetRenderTarget` or `Reset` releases the swap chain with the device count back where it started. `GetRenderTargetData` compares D3D formats rather than their storage: an X8R8G8B8 render target into an R8G8B8 SYSTEMMEM surface or texture level answers `D3DERR_INVALIDCALL` and leaves the destination's bytes alone, while X8R8G8B8 and A8R8G8B8 destinations both read the fill back. A 1:1 `StretchRect` between two R8G8B8 DEFAULT offscreen plains locks back three bytes a texel, every row at the lock's pitch. `StretchRect` refuses a source rect past the source, a negative source rect, a destination rect past the destination and a negative destination rect with `D3DERR_INVALIDCALL`, leaving the destination unwritten, and still takes the in-bounds copy beside them. `StretchRect` refuses a YUY2 source into a UYVY plain and the reverse, leaving the destination's bytes alone, and copies YUY2 into YUY2 verbatim. `UpdateSurface` from a SYSTEMMEM offscreen plain writes into a `CreateRenderTarget` surface and into the back buffer at its destination point and nowhere else, after the draw or `Clear` recorded before it and before a partly overlapping draw recorded after it with no read-back between, converts an R5G6B5 source into an A8R8G8B8 render target, and refuses a multisampled destination where the device offers one. A rejected `Reset` that moves render target 0 off an autogen-mipmap texture regenerates its chain from level 0, so a small level reads the green level 0 was cleared to rather than the red the chain was seeded with. `StretchRect` from an X8R8G8B8 or X8B8G8R8 render target whose padding holds zero into its A counterpart writes alpha one, 1:1 into a render target with the point and the linear filter, scaled into part of one whose rest keeps its fill, and 1:1 into a render-target texture level; the X8R8G8B8 back buffer copied into a same-size A8R8G8B8 render-target texture and an X8R8G8B8 render target copied into an A16B16G16R16F one read alpha one too; between DEFAULT offscreen plains X8R8G8B8 into A8R8G8B8, X1R5G5B5 into A1R5G5B5, and X8R8G8B8 into A1R5G5B5 and A4R4G4B4 do the same on the CPU path, while an A8R8G8B8 render target copied 1:1 or scaled into an X8R8G8B8 one keeps its colour channels. A `GetRenderTargetData` into a SYSTEMMEM surface returns with its copy queued: two surfaces read back in turn, each locked a frame later, read the frame copied into each; two copies into one surface with no lock between read as the later; and releasing surfaces with their copies queued leaves the device clearing and reading back as before. The copy rides the frame, into a `D3DPOOL_SYSTEMMEM` and into a `D3DPOOL_SCRATCH` surface alike: a child process's command log records each in the frame's ordered blit stream (`site=queued-readback`) and no copy waited for on a command buffer of its own (`site=readback-blit`). An `UpdateSurface` from the surface reads the queued copy, and a locked or other device's destination is refused with `D3DERR_INVALIDCALL`, as is another device's back buffer or render-target texture level as the source, while the same copies within the source's own device go through. A system-memory surface holding another device's queued copy is refused as an `UpdateSurface` source, another device's render target as an `UpdateSurface` destination, and another device's surface as a `GetFrontBufferData` destination through the device and the implicit swap chain, while the same `UpdateSurface` within one device, the owner's own `GetFrontBufferData` and the owner's lock of its copy go through. The queued-copy child also encodes in the frame a `GetRenderTargetData` into a level of a `D3DPOOL_SYSTEMMEM` texture and a `GetFrontBufferData` into a system-memory surface and into a texture level, with no copy waited for on its own command buffer. A read back into a level of a system-memory texture settles at every read: two textures read back in turn, each locked through `IDirect3DTexture9::LockRect` a frame later, read the frame copied into each; two copies into one level with no lock between read as the later through the level surface's lock; each of two cube faces read back into is locked through the cube and reads its own copy; an `UpdateSurface` from the level and an `UpdateTexture` from the texture carry the copy; and releasing eight textures with their copies queued leaves the device clearing and reading back as before. An `UpdateTexture` from another device's system-memory texture with a copy queued into it answers `D3D_OK` and carries the copy. `GetFrontBufferData` refuses a locked destination through the device and the implicit swap chain, and takes it once it is unlocked. On a windowed swap chain that copies (`D3DSWAPEFFECT_COPY`, and `D3DSWAPEFFECT_DISCARD` with one back buffer), a `GetFrontBufferData` after `Present` and before the next frame's clear returns the presented frame, the case the read of the back buffer at the call's place keeps exact, and one after that clear returns the frame being drawn, the kept divergence. On a windowed swap chain that flips (`D3DSWAPEFFECT_FLIP` with one back buffer, `D3DSWAPEFFECT_DISCARD` with two), a `GetFrontBufferData` after the next frame's clear returns the presented frame, through the device and the implicit swap chain, and after the next `Present` the frame presented then. On a `D3DSWAPEFFECT_FLIP` chain with one back buffer, the back buffer after two `Present`s holds the frame presented before the last, and after one more the last one. |
+ | `win32/render_target.rs` | `StretchRect` from a render target into a render-target texture level read back through `GetDC`/`GetPixel` over staging a lock seeded with another colour; the same blit into face 3 of a DEFAULT render-target cube read back through that face's `GetDC` with a differently filled face 0 left alone; a `ColorFill` of two cube faces each reading its own colour back through its own `GetDC`; `GetDC` on a DEFAULT offscreen plain reading the `ColorFill` before it, with a block GDI paints through the DC reaching both the staging a later `LockRect` maps and the Metal texture a 1:1 `StretchRect` into the back buffer reads, probed inside the block so the claim holds under `render.scale`; `GetDC` on a DEFAULT offscreen plain rejected while its own `LockRect` is outstanding, and accepted once it is released; a lockable `CreateRenderTarget` surface's `GetDC` showing the GPU's pixels with GDI's own drawing reaching the colour texture at `ReleaseDC`, and the same `GetDC` round trip on a 33x4 R5G6B5 surface, whose odd row length puts the last row out of reach of a DIB over a tighter store. `GetDC` on a system-memory surface a read back is queued into reading the queued copy, and a DC-held destination of such a copy refused with `D3DERR_INVALIDCALL`; `GetDC` on a system-memory texture level a read back is queued into carrying the copy; `GetFrontBufferData` refusing a DC-held surface or texture level, and taking each once it is released. On a fullscreen `D3DSWAPEFFECT_DISCARD` device, which flips and which the native build cannot create, a `GetFrontBufferData` after the next frame's clear returns the presented frame. |
+ | `render_target_staging.rs` | Four drawn 1024x1024 render-target textures leave the address-space watch's texture staging holder under 8 MiB and its render-target split at zero, read from the debug line of a process of its own, which presents until the line is logged, since a 32-bit build walks on the watch's thread and a later `Present` hands it the device's figures. The first `LockRect` of a drawn render-target texture level reads the drawn pixels, on a 64x64 target and on one at the back buffer's size. A never-drawn render-target texture locks as zeros. A partial `UpdateSurface` into a drawn target writes its region and leaves the rest of the draw, both in what a lock reads and in what a draw samples. A `LockRect` after more draws reads the new pixels. An `UpdateSurface` into a target followed by a draw over part of it, and a whole-level `LockRect` write into a level bound as the render target followed by such a draw, read back with the draw over the write, before and after a bind samples the target. A lock after an `UpdateSurface` with no draw between them reads the update rather than the older draw, and a draw sampling the level afterwards sees it. A `Clear` still waiting for a pass stays under a whole-level `UpdateSurface` into the bound target. An autogen render-target texture regenerates its chain from an `UpdateSurface` into level 0, sampled at a small level. A write into a cube render-target face lands between a draw before it and a draw after it in the same frame. `LockRect` on a render-target texture level's surface is refused, as D3D9 refuses it; a CPU `StretchRect` cannot take a render-target source at all (pinned in `render_target.rs`). |
+ | `win32/render_target_staging.rs` | `GetDC` on a drawn render-target texture level reads the drawn pixels, and the target still holds them after `ReleaseDC`. A `GetDC` after more draws on a 2D level and on a cube face reads the new pixels. |
+diff --git a/windows/tests/tests/e2e/render_target.rs b/windows/tests/tests/e2e/render_target.rs
+index 45fde049f..3a696224c 100644
+--- a/windows/tests/tests/e2e/render_target.rs
++++ b/windows/tests/tests/e2e/render_target.rs
+@@ -10,21 +10,25 @@ use mtld3d_types::{
+     D3D_OK, D3DBLEND_INVSRCALPHA, D3DBLEND_SRCALPHA, D3DCLEAR_TARGET, D3DCLEAR_ZBUFFER,
+     D3DCMP_ALWAYS, D3DCMP_LESS, D3DCMP_LESSEQUAL, D3DERR_INVALIDCALL, D3DERR_NOTFOUND,
+     D3DFMT_A1R5G5B5, D3DFMT_A4R4G4B4, D3DFMT_A8, D3DFMT_A8B8G8R8, D3DFMT_A8R8G8B8,
+-    D3DFMT_A16B16G16R16F, D3DFMT_A32B32G32R32F, D3DFMT_D24S8, D3DFMT_INTZ, D3DFMT_L8, D3DFMT_NV12,
+-    D3DFMT_R5G6B5, D3DFMT_R8G8B8, D3DFMT_UYVY, D3DFMT_X1R5G5B5, D3DFMT_X8B8G8R8, D3DFMT_X8R8G8B8,
+-    D3DFMT_YUY2, D3DFMT_YV12, D3DFVF_DIFFUSE, D3DFVF_TEX1, D3DFVF_XYZ, D3DFVF_XYZRHW,
+-    D3DLOCK_DISCARD, D3DLOCK_NOOVERWRITE, D3DLOCK_READONLY, D3DPOOL_DEFAULT, D3DPOOL_MANAGED,
+-    D3DPOOL_SCRATCH, D3DPOOL_SYSTEMMEM, D3DPT_TRIANGLELIST, D3DRECT, D3DRS_ALPHABLENDENABLE,
+-    D3DRS_DESTBLEND, D3DRS_LIGHTING, D3DRS_SRCBLEND, D3DRS_ZENABLE, D3DRS_ZFUNC,
+-    D3DRS_ZWRITEENABLE, D3DSAMP_ADDRESSU, D3DSAMP_ADDRESSV, D3DSAMP_MAGFILTER, D3DSAMP_MAXMIPLEVEL,
+-    D3DSAMP_MINFILTER, D3DSAMP_MIPFILTER, D3DSWAPEFFECT_COPY, D3DSWAPEFFECT_DISCARD,
+-    D3DSWAPEFFECT_FLIP, D3DTA_DIFFUSE, D3DTA_TEXTURE, D3DTADDRESS_CLAMP, D3DTEXF_LINEAR,
+-    D3DTEXF_NONE, D3DTEXF_POINT, D3DTOP_MODULATE, D3DTOP_SELECTARG1, D3DTSS_ALPHAARG1,
+-    D3DTSS_ALPHAOP, D3DTSS_COLORARG1, D3DTSS_COLORARG2, D3DTSS_COLOROP, D3DUSAGE_AUTOGENMIPMAP,
+-    D3DUSAGE_DEPTHSTENCIL, D3DUSAGE_RENDERTARGET, D3DVIEWPORT9, IID_IDIRECT3DSWAPCHAIN9,
++    D3DFMT_A16B16G16R16F, D3DFMT_A32B32G32R32F, D3DFMT_D24S8, D3DFMT_DF16, D3DFMT_DF24,
++    D3DFMT_INTZ, D3DFMT_L8, D3DFMT_NV12, D3DFMT_R5G6B5, D3DFMT_R8G8B8, D3DFMT_UYVY,
++    D3DFMT_X1R5G5B5, D3DFMT_X8B8G8R8, D3DFMT_X8R8G8B8, D3DFMT_YUY2, D3DFMT_YV12, D3DFVF_DIFFUSE,
++    D3DFVF_TEX1, D3DFVF_XYZ, D3DFVF_XYZRHW, D3DLOCK_DISCARD, D3DLOCK_NOOVERWRITE, D3DLOCK_READONLY,
++    D3DPOOL_DEFAULT, D3DPOOL_MANAGED, D3DPOOL_SCRATCH, D3DPOOL_SYSTEMMEM, D3DPT_TRIANGLELIST,
++    D3DRECT, D3DRS_ALPHABLENDENABLE, D3DRS_DESTBLEND, D3DRS_LIGHTING, D3DRS_SRCBLEND,
++    D3DRS_ZENABLE, D3DRS_ZFUNC, D3DRS_ZWRITEENABLE, D3DSAMP_ADDRESSU, D3DSAMP_ADDRESSV,
++    D3DSAMP_MAGFILTER, D3DSAMP_MAXMIPLEVEL, D3DSAMP_MINFILTER, D3DSAMP_MIPFILTER,
++    D3DSWAPEFFECT_COPY, D3DSWAPEFFECT_DISCARD, D3DSWAPEFFECT_FLIP, D3DTA_DIFFUSE, D3DTA_TEXTURE,
++    D3DTADDRESS_CLAMP, D3DTEXF_LINEAR, D3DTEXF_NONE, D3DTEXF_POINT, D3DTOP_MODULATE,
++    D3DTOP_SELECTARG1, D3DTSS_ALPHAARG1, D3DTSS_ALPHAOP, D3DTSS_COLORARG1, D3DTSS_COLORARG2,
++    D3DTSS_COLOROP, D3DUSAGE_AUTOGENMIPMAP, D3DUSAGE_DEPTHSTENCIL, D3DUSAGE_RENDERTARGET,
++    D3DVERTEXTEXTURESAMPLER0, D3DVIEWPORT9, IID_IDIRECT3DSWAPCHAIN9,
+ };
+ 
+-use super::device::{await_logged_lines, logged_lines, run_in_private_log_child, running_as};
++use super::{
++    device::{await_logged_lines, logged_lines, run_in_private_log_child, running_as},
++    shaders::{PS_COLOR_PASSTHROUGH, centered_triangle, vs_fetch_to_color},
++};
+ 
+ pub const RED: u32 = 0xFFFF_0000;
+ const BLACK: u32 = 0xFF00_0000;
+@@ -6997,6 +7001,124 @@ fn a_fresh_render_target_cube_starts_black_on_every_face_and_mip() {
+     }
+ }
+ 
++/// A sampleable depth texture nothing has written reads zero in both shader stages.
++///
++/// D3D9 leaves the contents undefined, but a title can sample such a texture
++/// for whole frames before it renders into it, and what the read returns
++/// reaches the picture. Textures of the same shape are cleared to 1.0 and
++/// released first, so an undefined one may read as those; the clear at
++/// creation itself is pinned by the encoder's unit tests, since allocator
++/// reuse is not part of the contract. Runs again after a `Reset`.
++#[test]
++fn a_fresh_depth_texture_samples_as_zero() {
++    let h = Harness::new();
++    fresh_depth_textures_sample_as_zero(&h);
++    assert_eq!(h.reset(640, 480), 0, "same-size Reset");
++    fresh_depth_textures_sample_as_zero(&h);
++}
++
++/// The body of [`a_fresh_depth_texture_samples_as_zero`], holding nothing `Reset` refuses.
++fn fresh_depth_textures_sample_as_zero(h: &Harness) {
++    const EDGE: u32 = 128;
++    let target = h.create_render_target(EDGE, EDGE, D3DFMT_A8R8G8B8);
++    for format in [D3DFMT_INTZ, D3DFMT_DF24, D3DFMT_DF16] {
++        let create = || {
++            h.create_texture(
++                EDGE,
++                EDGE,
++                1,
++                D3DUSAGE_DEPTHSTENCIL,
++                format,
++                D3DPOOL_DEFAULT,
++            )
++        };
++        for _ in 0..4 {
++            let painted = create();
++            clear_depth_texture(h, &target, &painted, 1.0);
++            drop(painted);
++            h.render_once(BLACK, |_| {});
++        }
++        let fresh = create();
++        assert_eq!(
++            sample_depth_in_both_stages(h, &fresh),
++            (0, 0),
++            "format {format:#x}: a texture nothing wrote reads zero in the vertex and pixel shader"
++        );
++        clear_depth_texture(h, &target, &fresh, 1.0);
++        assert_eq!(
++            sample_depth_in_both_stages(h, &fresh),
++            (0xFF, 0xFF),
++            "format {format:#x}: the same reads see a depth of 1.0 once it is written"
++        );
++    }
++}
++
++/// Clear level 0 of `depth` to `value`, bound beside `target`, then restore the back buffer.
++fn clear_depth_texture(h: &Harness, target: &Surface<'_>, depth: &Texture<'_>, value: f32) {
++    let backbuffer = h.render_target(0);
++    assert_eq!(h.set_render_target(0, target), 0, "bind the colour target");
++    assert_eq!(
++        h.set_depth_stencil_surface(&depth.surface_level(0)),
++        0,
++        "bind the texture as depth"
++    );
++    assert_eq!(h.clear(D3DCLEAR_ZBUFFER, 0, value, 0), 0, "clear depth");
++    assert_eq!(h.clear_depth_stencil_surface(), 0, "unbind depth");
++    assert_eq!(h.set_render_target(0, &backbuffer), 0, "restore target 0");
++}
++
++/// The red channel a vertex and a pixel shader fetch of `depth` puts on the back buffer.
++fn sample_depth_in_both_stages(h: &Harness, depth: &Texture<'_>) -> (u8, u8) {
++    assert_eq!(h.set_render_state(D3DRS_ZENABLE, 0), 0, "depth test off");
++    let vs = h.create_vertex_shader(&vs_fetch_to_color());
++    let ps = h.create_pixel_shader(&PS_COLOR_PASSTHROUGH);
++    assert_eq!(h.set_vertex_shader(&vs), 0, "SetVertexShader");
++    assert_eq!(h.set_pixel_shader(&ps), 0, "SetPixelShader");
++    assert_eq!(h.set_fvf(D3DFVF_XYZ), 0, "SetFVF");
++    assert_eq!(
++        h.set_texture(D3DVERTEXTEXTURESAMPLER0, depth),
++        0,
++        "bind the depth texture to vertex sampler 0"
++    );
++    // The untouched background is green, which no read can be taken for.
++    h.render_once(GREEN, |d| {
++        assert_eq!(
++            d.draw_primitive_up(D3DPT_TRIANGLELIST, 1, &centered_triangle()),
++            0,
++            "vertex fetch draw"
++        );
++    });
++    let vertex = h.read_pixel(320, 280);
++    assert_ne!(vertex, GREEN, "the vertex fetch draw landed");
++    assert_eq!(h.clear_texture(D3DVERTEXTEXTURESAMPLER0), 0, "unbind");
++    assert_eq!(h.clear_vertex_shader(), 0, "unbind VS");
++
++    let ps = h.create_pixel_shader(&PS_SAMPLE_DEPTH);
++    assert_eq!(h.set_pixel_shader(&ps), 0, "SetPixelShader");
++    assert_eq!(h.set_texture(0, depth), 0, "bind to pixel sampler 0");
++    assert_eq!(h.set_fvf(D3DFVF_XYZ | D3DFVF_DIFFUSE | D3DFVF_TEX1), 0);
++    let quad = fullscreen_triangle(WHITE).map(|vertex| TexturedVertex {
++        x: vertex.x,
++        y: vertex.y,
++        z: vertex.z,
++        color: vertex.color,
++        u: 0.5,
++        v: 0.5,
++    });
++    h.render_once(GREEN, |d| {
++        assert_eq!(
++            d.draw_primitive_up(D3DPT_TRIANGLELIST, 1, &quad),
++            0,
++            "pixel fetch draw"
++        );
++    });
++    let pixel = h.read_pixel(320, 240);
++    assert_ne!(pixel, GREEN, "the pixel fetch draw landed");
++    assert_eq!(h.clear_texture(0), 0, "unbind");
++    assert_eq!(h.clear_pixel_shader(), 0, "unbind PS");
++    (Rgba8::from_pixel(vertex).r, Rgba8::from_pixel(pixel).r)
++}
++
+ #[test]
+ fn a_render_target_row_no_draw_covers_reads_black() {
+     // The shape the defect takes in a title: bind a render target, draw over

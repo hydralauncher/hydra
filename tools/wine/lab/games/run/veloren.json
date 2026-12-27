@@ -1,0 +1,67 @@
+{
+  "about": "Voxel RPG in Rust, own engine on wgpu. Measures the main menu: the lab gives no input. Singleplayer needs no account; only the public servers do. With Direct3D 12 it needs Microsoft's shader compiler: Wine's lacks arrays of resources, on every runner, so that one only runs when asked for",
+  "licence": "GPL-3.0",
+  "packages": [
+    {
+      "url": "https://github.com/veloren/veloren/releases/download/weekly/weekly-windows-x86_64-2026-12-23T20_03.zip",
+      "version": "weekly",
+      "bytes": 524541251,
+      "sha256": "c1bebf916febf0353d9606f57c57a558f37bfa3068a9360b4952459325eaa220",
+      "sha256_source": "GitHub's own digest of the release file; the download agrees",
+      "unpack_into": "build/lab/games/veloren-2026-12-23"
+    }
+  ],
+  "programs": [
+    {
+      "id": "veloren-vulkan",
+      "protocol": "exit-code",
+      "own_folders": ["AppData/Roaming/veloren"],
+      "timeout_s": 150,
+      "title": "Veloren",
+      "game": {
+        "folder": "veloren-2026-12-23",
+        "anti_cheat": {
+          "value": "none",
+          "source": "open source: https://github.com/veloren/veloren"
+        }
+      },
+      "exe": {
+        "x86_64": "veloren-voxygen.exe"
+      },
+      "measure_s": [
+        15,
+        35
+      ],
+      "api": "Vulkan",
+      "env": {
+        "WGPU_BACKEND": "vulkan"
+      }
+    },
+    {
+      "id": "veloren",
+      "protocol": "exit-code",
+      "own_folders": ["AppData/Roaming/veloren"],
+      "timeout_s": 150,
+      "title": "Veloren",
+      "game": {
+        "folder": "veloren-2026-12-23",
+        "anti_cheat": {
+          "value": "none",
+          "source": "open source: https://github.com/veloren/veloren"
+        }
+      },
+      "exe": {
+        "x86_64": "veloren-voxygen.exe"
+      },
+      "measure_s": [
+        15,
+        35
+      ],
+      "api": "Direct3D 12",
+      "env": {
+        "WGPU_BACKEND": "dx12"
+      },
+      "only": "asked"
+    }
+  ]
+}

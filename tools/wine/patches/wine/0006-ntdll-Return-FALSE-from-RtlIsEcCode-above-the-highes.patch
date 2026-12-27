@@ -1,0 +1,48 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Alexander=20Thei=C3=9Fen?= <alex@theissen.io>
+Date: Fri, 23 Oct 2026 12:51:33 +0800
+Subject: [PATCH] ntdll: Return FALSE from RtlIsEcCode() above the highest user
+ address.
+
+The EC code bitmap only covers user address space. An unwound pc can be
+anything, and indexing the bitmap with such a value faults inside the
+exception dispatcher. Check the address against the highest user address
+first. The limit is queried once in arm64ec_process_init(), so the check
+is one compare against a cached value; before that it limits nothing.
+---
+ dlls/ntdll/signal_arm64ec.c | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/dlls/ntdll/signal_arm64ec.c b/dlls/ntdll/signal_arm64ec.c
+index c6c4cde..541b707 100644
+--- a/dlls/ntdll/signal_arm64ec.c
++++ b/dlls/ntdll/signal_arm64ec.c
+@@ -70,6 +70,7 @@ static void     (WINAPI *p__wine_notify_memory_write)(void*,SIZE_T,BOOL);
+ 
+ /* store full xstate before the config is fully initialized */
+ static BOOLEAN emulated_processor_features[PROCESSOR_FEATURE_MAX] = { [PF_AVX_INSTRUCTIONS_AVAILABLE] = TRUE };
++static ULONG_PTR highest_user_address = ~(ULONG_PTR)0;  /* set in arm64ec_process_init */
+ 
+ static BYTE KiUserExceptionDispatcher_orig[16]; /* to detect patching */
+ extern void KiUserExceptionDispatcher_thunk(void) asm("EXP+#KiUserExceptionDispatcher");
+@@ -207,6 +208,10 @@ NTSTATUS arm64ec_process_init( HMODULE module )
+     NTSTATUS status = STATUS_SUCCESS;
+     CHPEV2_PROCESS_INFO *info = (CHPEV2_PROCESS_INFO *)(RtlGetCurrentPeb() + 1);
+     const IMAGE_ARM64EC_METADATA *metadata = arm64ec_get_module_metadata( module );
++    SYSTEM_BASIC_INFORMATION basic_info;
++
++    if (!NtQuerySystemInformation( SystemBasicInformation, &basic_info, sizeof(basic_info), NULL ))
++        highest_user_address = (ULONG_PTR)basic_info.HighestUserAddress;
+ 
+     __os_arm64x_dispatch_call_no_redirect = RtlFindExportedRoutineByName( module, "ExitToX64" );
+     __os_arm64x_dispatch_fptr = RtlFindExportedRoutineByName( module, "DispatchJump" );
+@@ -1587,6 +1592,9 @@ BOOLEAN WINAPI RtlIsEcCode( ULONG_PTR ptr )
+ {
+     const UINT64 *map = (const UINT64 *)NtCurrentTeb()->Peb->EcCodeBitMap;
+     ULONG_PTR page = ptr / page_size;
++
++    /* the bitmap covers user space only, an unwound pc can be anything */
++    if (ptr > highest_user_address) return FALSE;
+     return (map[page / 64] >> (page & 63)) & 1;
+ }
+ 

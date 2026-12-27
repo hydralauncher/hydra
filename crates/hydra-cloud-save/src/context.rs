@@ -31,14 +31,15 @@ impl PathContext {
         GameId::new(&self.shop, &self.object_id)
     }
 
-    /// Linux running a Windows executable through Wine/Proton.
+    /// Linux or macOS running a Windows executable through Wine/Proton.
     pub fn uses_windows_compatibility(&self) -> bool {
-        self.platform == "linux"
-            && self
-                .executable_path
-                .as_deref()
-                .is_some_and(|p| p.to_lowercase().ends_with(".exe"))
+        runs_through_wine(&self.platform, self.executable_path.as_deref())
     }
+}
+
+fn runs_through_wine(platform: &str, executable_path: Option<&str>) -> bool {
+    matches!(platform, "linux" | "mac")
+        && executable_path.is_some_and(|p| p.to_lowercase().ends_with(".exe"))
 }
 
 #[derive(Clone, Debug)]
@@ -122,11 +123,8 @@ pub fn game_context(
             .and_then(|o| o.executable_path.clone())
             .or_else(|| game_str(game.as_ref(), "executablePath").map(str::to_string))
     };
-    let uses_windows_compatibility = emulator_kind.is_none()
-        && platform == "linux"
-        && executable_path
-            .as_deref()
-            .is_some_and(|p| p.to_lowercase().ends_with(".exe"));
+    let uses_windows_compatibility =
+        emulator_kind.is_none() && runs_through_wine(platform, executable_path.as_deref());
     // The override, else a managed Epic install's owner/artifact prefix,
     // else the game's prefix, else its default one.
     let managed_epic = MANAGED_EPIC_PREFIX

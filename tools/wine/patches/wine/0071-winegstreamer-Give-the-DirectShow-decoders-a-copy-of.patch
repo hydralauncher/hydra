@@ -1,0 +1,112 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: hydra <hydra@localhost>
+Date: Sat, 26 Dec 2026 07:31:00 +0000
+Subject: [PATCH] winegstreamer: Give the DirectShow decoders a copy of their
+ input.
+
+They kept the media samples of the filter upstream until the decoder was done
+with them. After damaged data GStreamer's MP3 parser collects several frames
+before it goes on. The MPEG-1 splitter has three buffers, waited for a free one
+and never got it.
+---
+ dlls/winegstreamer/gst_private.h      |  1 +
+ dlls/winegstreamer/quartz_transform.c |  5 +++-
+ dlls/winegstreamer/wg_sample.c        | 36 ++++++++++++++++++++++++++-
+ 3 files changed, 40 insertions(+), 2 deletions(-)
+
+diff --git a/dlls/winegstreamer/gst_private.h b/dlls/winegstreamer/gst_private.h
+index 71ef179..560bd07 100644
+--- a/dlls/winegstreamer/gst_private.h
++++ b/dlls/winegstreamer/gst_private.h
+@@ -153,6 +153,7 @@ void mf_media_type_to_wg_format(IMFMediaType *type, struct wg_format *format);
+ 
+ HRESULT wg_sample_create_mf(IMFSample *sample, struct wg_sample **out);
+ HRESULT wg_sample_create_quartz(IMediaSample *sample, struct wg_sample **out);
++HRESULT wg_sample_create_quartz_copy(IMediaSample *sample, struct wg_sample **out);
+ HRESULT wg_sample_create_dmo(IMediaBuffer *media_buffer, struct wg_sample **out);
+ void wg_sample_release(struct wg_sample *wg_sample);
+ 
+diff --git a/dlls/winegstreamer/quartz_transform.c b/dlls/winegstreamer/quartz_transform.c
+index 2016422..ba3b5be 100644
+--- a/dlls/winegstreamer/quartz_transform.c
++++ b/dlls/winegstreamer/quartz_transform.c
+@@ -411,7 +411,10 @@ static HRESULT WINAPI transform_sink_receive(struct strmbase_sink *pin, IMediaSa
+         ERR("Failed to get media type, hr %#lx.\n", hr);
+     }
+ 
+-    hr = wg_sample_create_quartz(sample, &wg_sample);
++    /* A decoder can keep any number of samples until it has a whole frame, for
++     * instance after damaged data. The upstream filter would wait for ever for
++     * a free buffer. */
++    hr = wg_sample_create_quartz_copy(sample, &wg_sample);
+     if (FAILED(hr))
+         return hr;
+ 
+diff --git a/dlls/winegstreamer/wg_sample.c b/dlls/winegstreamer/wg_sample.c
+index 5865df6..7ae03c7 100644
+--- a/dlls/winegstreamer/wg_sample.c
++++ b/dlls/winegstreamer/wg_sample.c
+@@ -57,6 +57,7 @@ struct sample
+         struct
+         {
+             IMediaSample *sample;
++            BYTE *copy;
+         } quartz;
+         struct
+         {
+@@ -170,7 +171,9 @@ static void quartz_sample_destroy(struct wg_sample *wg_sample)
+ 
+     TRACE_(quartz)("wg_sample %p.\n", wg_sample);
+ 
+-    IMediaSample_Release(sample->u.quartz.sample);
++    if (sample->u.quartz.sample)
++        IMediaSample_Release(sample->u.quartz.sample);
++    free(sample->u.quartz.copy);
+ }
+ 
+ static const struct wg_sample_ops quartz_sample_ops =
+@@ -227,6 +230,32 @@ static const struct wg_sample_ops dmo_sample_ops =
+     dmo_sample_destroy,
+ };
+ 
++/* The wg_sample has its own copy of the data, and releases the media sample once it was pushed. */
++HRESULT wg_sample_create_quartz_copy(IMediaSample *media_sample, struct wg_sample **out)
++{
++    struct wg_sample *wg_sample;
++    struct sample *sample;
++    BYTE *copy;
++    HRESULT hr;
++
++    if (FAILED(hr = wg_sample_create_quartz(media_sample, &wg_sample)))
++        return hr;
++    if (!(copy = malloc(max(wg_sample->size, 1))))
++    {
++        wg_sample_release(wg_sample);
++        return E_OUTOFMEMORY;
++    }
++    memcpy(copy, (BYTE *)(UINT_PTR)wg_sample->data, wg_sample->size);
++
++    sample = CONTAINING_RECORD(wg_sample, struct sample, wg_sample);
++    sample->u.quartz.copy = copy;
++    wg_sample->data = (UINT_PTR)copy;
++    wg_sample->max_size = wg_sample->size;
++
++    *out = wg_sample;
++    return S_OK;
++}
++
+ HRESULT wg_sample_create_dmo(IMediaBuffer *media_buffer, struct wg_sample **out)
+ {
+     DWORD length, max_length;
+@@ -460,6 +489,11 @@ HRESULT wg_transform_push_quartz(wg_transform_t transform, struct wg_sample *wg_
+ 
+     wg_sample_queue_begin_append(queue, wg_sample);
+     hr = wg_transform_push_data(transform, wg_sample);
++    if (sample->u.quartz.copy)
++    {
++        IMediaSample_Release(sample->u.quartz.sample);
++        sample->u.quartz.sample = NULL;
++    }
+     wg_sample_queue_end_append(queue, wg_sample);
+ 
+     return hr;

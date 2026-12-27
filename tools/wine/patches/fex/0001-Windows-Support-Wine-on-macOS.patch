@@ -1,0 +1,1317 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Alexander=20Thei=C3=9Fen?= <alex@theissen.io>
+Date: Fri, 16 Oct 2026 12:06:22 +0800
+Subject: [PATCH] Windows: Support Wine on macOS
+
+macOS has no prctl and no librt. Stub prctl out in the unixlib so that
+hardware TSO, kernel unaligned-atomic control and a CPU index in
+TPIDRRO report as unsupported and FEX uses its software
+implementations, which also turns VMA naming into a no-op, and only
+link librt on other hosts.
+
+Apple silicon macOS refuses RWX mappings, which breaks assumptions FEX
+makes about its JIT memory under Wine.
+
+For PAGE_EXECUTE_READWRITE memory Wine maps the pages writable and flips
+them to executable on an execute fault and back on a write fault. FEX
+alternates between writing and running code on the same pages whenever
+it compiles, loads from the disk cache or links blocks, so every such
+write cost two faults and two mprotect() calls. When the unixlib
+reports that pthread_jit_write_protect_np() is supported, ask Wine for
+MAP_JIT-backed code buffers instead (MEM_EXTENDED_PARAMETER_WINE_UNIX_JIT)
+and switch the calling thread to write mode around every write to a
+CodeBuffer: copying compiled or disk-cached code in, block linking,
+block delinking (batched per invalidation), unaligned-atomic
+backpatching and the code cache's relocation passes. The toggle is a
+unix call. Scopes don't nest, as TLS isn't usable in FEX's Windows
+modules. Elsewhere ScopedJITWrite is a no-op and VirtualAllocJIT
+allocates RWX memory as before.
+
+Wine serves allocations without a fixed address from its reserved
+areas first. Top-down ones go to an area near the top of the address
+space and, once that is full, to the low area. On macOS that is the
+low 4GB and the area from 4GB up to the loader, which the kernel
+places a random distance above 4GB, and it stays reserved for the
+whole process. FEX's large allocations in an ARM64EC process, the
+per-thread lookup caches and rpmalloc spans and the ntdll redirection
+LUT, landed there and used up the low 4GB that x64 programs need for
+ZeroBits and other address-limited allocations and for DLLs that can't
+be relocated. On ARM64EC, FEX's VirtualAlloc and VirtualAlloc2 now ask
+for addresses at or above 8GB (LowestFEXAddress). 8GB rather than 4GB
+keeps FEX away from the default image bases at 0x140000000 and
+0x180000000 and the 2GB that hooks near them can reach, a range where
+macOS also places the loader and its own mappings just above 4GB.
+
+Under WOW64 they ask for addresses at or above 4GB, where they started
+just above the emulated HighestUserAddress. That is 2GB for a process
+that isn't large address aware, and Wine served FEX's allocations from
+its reserve above it, so the guest found 2GB to 4GB mapped, where
+accesses must fault as on Windows.
+
+FEX's allocations also end below 0x7ff000000000 (HighestFEXAddress),
+under ARM64EC and WOW64. The top area runs from there to
+0x7ff600000000, and once FEX's allocations filled it, top-down
+allocations of the x64 program went to the low area. VirtualAlloc2
+merges these limits with address requirements the caller passes,
+keeping the narrower range, as a parameter type may only be given
+once. The ntdll redirection LUT is allocated before those can be used,
+so its direct syscall wrapper now issues NtAllocateVirtualMemoryEx with
+the same limits. AOT cache files are mapped with NtMapViewOfSectionEx
+and the same limits, where the view previously had no limit at all.
+The WOW64 HighestUserAddress is now queried on first use: rpmalloc
+maps its first spans before the CRT initializer that used to query it
+runs, so those spans had no limit. FEX's own threads, created with
+NtCreateThreadEx, still get Wine's stack and TEB in the low area, as
+Wine only accepts an upper limit for those.
+
+The disk cache and the profile stats map memory on the host, where Wine
+doesn't track it, and macOS puts a mapping without an address in the
+lowest free range above 4GB. The unixlib now gets LowestFEXAddress (8GB
+on ARM64EC, 4GB under WOW64) and passes it to mmap as a hint. MAP_FIXED
+would replace whatever is mapped there, so if the kernel places the
+mapping lower anyway, it is unmapped: the disk cache then reads the file
+instead and profiling stays off without retrying for every thread.
+
+rpmalloc's Windows mapping reserves each 256MB span with its alignment
+added to the size and skips to the first aligned address in that
+reservation. Hook it, before rpmalloc is initialized, to request an
+aligned reservation of the span size instead, which halves the address
+space every span takes.
+
+Every thread's lookup cache also reserved the L2 page pointer table and
+its page memory, 256MB with the default 64GB virtual memory size, in
+front of the 16MB L1 cache. DisableL2Cache defaults to true, and nothing
+touches the L2 cache then. Under Wine the overcommit handler commits
+the whole reserved region on the first fault in it, so the first L1
+access of every thread that ran x86 code committed all 272MB. Only
+reserve the L1 cache when the L2 cache is disabled. PagePointer and
+PageMemory stay null then. LookupCache and the dispatcher only use
+them, and the frame's L2Pointer, when DisableL2Cache is false.
+
+llvm-mingw writes wrong ARM64 unwind codes for preserve_all functions,
+which save x9-x15: the codes can only name x19 and up. Upstream works
+around it with -fno-asynchronous-unwind-tables, which drops the unwind
+info of nearly all of FEXCore, so Wine's dispatcher treats those frames
+as leaf functions. Keep the unwind tables and mark only the
+preserve_all functions nouwtable instead. This can go once llvm-mingw
+encodes those saves correctly.
+
+Apple silicon macOS traps reads of CTR_EL0 from user space, so the
+read for the ID registers FEX exposes through CPUID raised an illegal
+instruction in BTCpuProcessInit. Windows now takes CTR_EL0 from the
+registry there, as FetchHostFeatures already does. Wine on macOS
+doesn't publish it, so it reads as zero.
+
+The unixlib build is originally from the Hadron project.
+
+The W^X JIT memory changes are originally from the Hadron project.
+---
+ CMakeLists.txt                                | 13 +--
+ External/SoftFloat-3e/CMakeLists.txt          |  2 +-
+ FEXCore/Source/CMakeLists.txt                 |  2 +-
+ FEXCore/Source/Interface/Core/CodeCache.cpp   | 12 ++-
+ FEXCore/Source/Interface/Core/JIT/JIT.cpp     | 11 ++-
+ FEXCore/Source/Interface/Core/LookupCache.cpp | 42 +++++-----
+ FEXCore/Source/Interface/Core/LookupCache.h   | 10 ++-
+ .../Core/SharedCodeBufferManager.cpp          |  2 +-
+ FEXCore/Source/Utils/Allocator.cpp            |  7 ++
+ FEXCore/Source/Utils/ArchHelpers/Arm64.cpp    |  3 +
+ .../include/FEXCore/Utils/AllocatorHooks.h    | 52 ++++++++++++
+ Source/Common/HostFeatures.h                  |  4 +-
+ Source/Windows/ARM64EC/Module.S               |  2 +-
+ Source/Windows/ARM64EC/Module.cpp             | 28 ++++---
+ Source/Windows/Common/Allocator.cpp           | 21 +++++
+ Source/Windows/Common/Allocator.h             | 27 +++++++
+ Source/Windows/Common/CPUFeatures.cpp         | 12 +++
+ Source/Windows/Common/CPUFeatures.h           |  5 ++
+ Source/Windows/Common/CRT/Alloc.cpp           | 40 +++++++++
+ Source/Windows/Common/CRT/CRT.cpp             |  1 +
+ Source/Windows/Common/CRT/CRT.h               |  2 +
+ Source/Windows/Common/FEXUnixLib.cpp          | 15 ++++
+ Source/Windows/Common/FEXUnixLib.h            | 14 ++++
+ Source/Windows/Common/ImageTracker.cpp        | 12 ++-
+ Source/Windows/Common/SHMStats.cpp            |  3 +
+ Source/Windows/Common/WinAPI/Alloc.cpp        | 81 +++++++++++++------
+ Source/Windows/UnixLib/CMakeLists.txt         |  4 +-
+ Source/Windows/UnixLib/FEXUnixLib.cpp         | 64 ++++++++++++++-
+ Source/Windows/UnixLib/FEXUnixLib.h           | 15 +++-
+ Source/Windows/WOW64/Module.cpp               |  5 +-
+ Source/Windows/include/winternl.h             |  1 +
+ 31 files changed, 433 insertions(+), 79 deletions(-)
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 138d7ffa6..562b35f3a 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -261,15 +261,18 @@ if (HAS_CLANG_PRESERVE_ALL)
+     set(HAS_CLANG_PRESERVE_ALL FALSE)
+   else()
+     message(STATUS "Has clang::preserve_all")
+-    if (MINGW)
+-      message(STATUS "Disabling asynchronous-unwind-tables due to bug with preserve_all and mingw")
+-      add_compile_options(-fno-asynchronous-unwind-tables)
+-    endif()
+   endif()
+ endif()
+ 
+ if (ARCHITECTURE_arm64 AND HAS_CLANG_PRESERVE_ALL)
+-  add_compile_definitions("FEX_PRESERVE_ALL_ATTR=__attribute__((preserve_all))" "FEX_HAS_PRESERVE_ALL_ATTR=1")
++  if (MINGW)
++    # llvm-mingw writes wrong ARM64 unwind codes for the saves of x9-x15 in a preserve_all function, so those functions
++    # get no unwind info and everything else keeps it. Drop nouwtable once llvm-mingw encodes these saves.
++    set(PRESERVE_ALL_ATTR "__attribute__((preserve_all,nouwtable))")
++  else()
++    set(PRESERVE_ALL_ATTR "__attribute__((preserve_all))")
++  endif()
++  add_compile_definitions("FEX_PRESERVE_ALL_ATTR=${PRESERVE_ALL_ATTR}" "FEX_HAS_PRESERVE_ALL_ATTR=1")
+ else()
+   add_compile_definitions("FEX_PRESERVE_ALL_ATTR=" "FEX_HAS_PRESERVE_ALL_ATTR=0")
+ endif()
+diff --git a/External/SoftFloat-3e/CMakeLists.txt b/External/SoftFloat-3e/CMakeLists.txt
+index a6c1bc94f..3e0e29e40 100644
+--- a/External/SoftFloat-3e/CMakeLists.txt
++++ b/External/SoftFloat-3e/CMakeLists.txt
+@@ -85,7 +85,7 @@ add_library(softfloat_3e STATIC
+   src/s_f32UIToCommonNaN.c)
+ 
+ if (ARCHITECTURE_arm64 AND HAS_CLANG_PRESERVE_ALL)
+-  list(APPEND DEFINES "-DFEXCORE_PRESERVE_ALL_ATTR=__attribute__((preserve_all));-DFEXCORE_HAS_PRESERVE_ALL_ATTR=1")
++  list(APPEND DEFINES "-DFEXCORE_PRESERVE_ALL_ATTR=${PRESERVE_ALL_ATTR};-DFEXCORE_HAS_PRESERVE_ALL_ATTR=1")
+ else()
+   list(APPEND DEFINES "-DFEXCORE_PRESERVE_ALL_ATTR=;-DFEXCORE_HAS_PRESERVE_ALL_ATTR=0")
+ endif()
+diff --git a/FEXCore/Source/CMakeLists.txt b/FEXCore/Source/CMakeLists.txt
+index 61385d2c3..c7a74bbe4 100644
+--- a/FEXCore/Source/CMakeLists.txt
++++ b/FEXCore/Source/CMakeLists.txt
+@@ -105,7 +105,7 @@ endif()
+ 
+ if (ARCHITECTURE_arm64 AND HAS_CLANG_PRESERVE_ALL)
+   list(APPEND DEFINES
+-    "-DFEXCORE_PRESERVE_ALL_ATTR=__attribute__((preserve_all))"
++    "-DFEXCORE_PRESERVE_ALL_ATTR=${PRESERVE_ALL_ATTR}"
+     "-DFEXCORE_HAS_PRESERVE_ALL_ATTR=1")
+ else()
+   list(APPEND DEFINES
+diff --git a/FEXCore/Source/Interface/Core/CodeCache.cpp b/FEXCore/Source/Interface/Core/CodeCache.cpp
+index 87a110c84..a05c9556c 100644
+--- a/FEXCore/Source/Interface/Core/CodeCache.cpp
++++ b/FEXCore/Source/Interface/Core/CodeCache.cpp
+@@ -354,7 +354,12 @@ bool CodeCache::SaveData(Core::InternalThreadState& Thread, int fd, const Execut
+   // Dump the host code (relocated for position-independent serialization)
+   std::span CodeBufferData(reinterpret_cast<std::byte*>(CodeBuffer->GetBufferBase()),
+                            reinterpret_cast<std::byte*>(CodeBuffer->GetBufferBase()) + CodeBuffer->AllocatedSpaceUsed());
+-  if (!ApplyCodeRelocations(SerializedBaseAddress, CodeBufferData, Relocations, true)) {
++  bool Relocated;
++  {
++    Allocator::ScopedJITWrite JITWrite;
++    Relocated = ApplyCodeRelocations(SerializedBaseAddress, CodeBufferData, Relocations, true);
++  }
++  if (!Relocated) {
+     LOGMAN_THROW_A_FMT(false, "Failed to apply code relocations");
+     return false;
+   }
+@@ -437,7 +442,10 @@ void CodeCache::Validate(const ExecutableFileSectionInfo& Section, fextl::set<ui
+   NewRelocations.erase(std::remove_if(NewRelocations.begin(), NewRelocations.end(), [](const CPU::Relocation& Reloc) {
+     return Reloc.Header.Type != CPU::RelocationTypes::RELOC_NAMED_SYMBOL_LITERAL && Reloc.Header.Type != CPU::RelocationTypes::RELOC_NAMED_THUNK_MOVE;
+   }));
+-  (void)ApplyCodeRelocations(Section.FileStartVA, CodeBufferRangeRef, NewRelocations, false);
++  {
++    Allocator::ScopedJITWrite JITWrite;
++    (void)ApplyCodeRelocations(Section.FileStartVA, CodeBufferRangeRef, NewRelocations, false);
++  }
+ 
+   if (NewCodeBuffer->AllocatedSpaceUsed() <= CodeBufferRangeRef.size()) {
+     // Reference compilation produced fewer bytes than our cache, so validation is going to fail.
+diff --git a/FEXCore/Source/Interface/Core/JIT/JIT.cpp b/FEXCore/Source/Interface/Core/JIT/JIT.cpp
+index fa9c8c880..d907994ab 100644
+--- a/FEXCore/Source/Interface/Core/JIT/JIT.cpp
++++ b/FEXCore/Source/Interface/Core/JIT/JIT.cpp
+@@ -25,6 +25,7 @@ $end_info$
+ #include <FEXCore/Core/X86Enums.h>
+ #include <FEXCore/Debug/InternalThreadState.h>
+ #include <FEXCore/Utils/Allocator.h>
++#include <FEXCore/Utils/AllocatorHooks.h>
+ #include <FEXCore/Utils/CompilerDefs.h>
+ #include <FEXCore/Utils/EnumUtils.h>
+ #include <FEXCore/Utils/LogManager.h>
+@@ -506,6 +507,7 @@ void Arm64JITCore::Op_Unhandled(const IR::IROp_Header* IROp, IR::Ref Node) {
+   }
+ }
+ 
++// Block delinkers only run from GuestToHostMap::InvalidateRange, inside its JIT write window.
+ static void DirectBlockDelinker(FEXCore::Context::ExitFunctionLinkData* Record, bool Call) {
+   uintptr_t JumpThunkStartAddress = reinterpret_cast<uintptr_t>(Record) - 0x10;
+   uintptr_t CallerAddress = JumpThunkStartAddress + Record->CallerOffset;
+@@ -579,6 +581,9 @@ uint64_t Arm64JITCore::ExitFunctionLink(FEXCore::Core::CpuStateFrame* Frame, FEX
+   // Lock here is necessary to prevent simultaneous linking and delinking
+   auto lk = Thread->LookupCache->AcquireWriteLock();
+ 
++  // The callsite and link record are in the CodeBuffer
++  FEXCore::Allocator::ScopedJITWrite JITWrite;
++
+   // For non-calls, this would extend into the block's code, however that's fine as an out-of-range adr would never
+   // be generated avoiding any false positives.
+   uintptr_t KnownCallMarkerAddr = CallerAddress - 0x8;
+@@ -1136,6 +1141,7 @@ CPUBackend::CompiledCode Arm64JITCore::EmitJITCode(uint64_t Entry, uint64_t Size
+     CodeData.HostCodeOffset = CodeData.BlockBegin - CurrentCodeBuffer->GetBufferBase();
+ 
+     // Copy over CodeBuffer contents
++    FEXCore::Allocator::ScopedJITWrite JITWrite;
+     memcpy(AllocatedInfo.BufferAllocationOffset, TempCodeBuffer, CodeData.Size);
+   }
+ 
+@@ -1181,7 +1187,10 @@ CPUBackend::CompiledCode Arm64JITCore::LoadCachedCode(std::span<const uint8_t> H
+   auto AllocatedInfo = AllocateCodeBufferInSharedCache(HostBytes.size());
+ 
+   uint8_t* Dest = AllocatedInfo.BufferAllocationOffset;
+-  memcpy(Dest, HostBytes.data(), HostBytes.size());
++  {
++    FEXCore::Allocator::ScopedJITWrite JITWrite;
++    memcpy(Dest, HostBytes.data(), HostBytes.size());
++  }
+   ClearICache(Dest, HostBytes.size());
+ 
+   CPUBackend::CompiledCode Result;
+diff --git a/FEXCore/Source/Interface/Core/LookupCache.cpp b/FEXCore/Source/Interface/Core/LookupCache.cpp
+index 0b230306f..4518a2a9e 100644
+--- a/FEXCore/Source/Interface/Core/LookupCache.cpp
++++ b/FEXCore/Source/Interface/Core/LookupCache.cpp
+@@ -24,7 +24,9 @@ GuestToHostMap::GuestToHostMap()
+ LookupCache::LookupCache(FEXCore::Context::ContextImpl* CTX)
+   : ctx {CTX} {
+ 
+-  TotalCacheSize = ctx->Config.VirtualMemSize / FEXCore::Utils::FEX_PAGE_SIZE * 8 + CODE_SIZE + MAX_L1_SIZE;
++  // The L2 cache isn't used when disabled, only allocate the L1 cache then.
++  L2CacheSize = DisableL2Cache() ? 0 : ctx->Config.VirtualMemSize / FEXCore::Utils::FEX_PAGE_SIZE * 8 + CODE_SIZE;
++  TotalCacheSize = L2CacheSize + MAX_L1_SIZE;
+ 
+   // Block cache ends up looking like this
+   // PageMemoryMap[VirtualMemoryRegion >> 12]
+@@ -38,25 +40,28 @@ LookupCache::LookupCache(FEXCore::Context::ContextImpl* CTX)
+   // Allocate a region of memory that we can use to back our block pointers
+   // We need one pointer per page of virtual memory
+   // At 64GB of virtual memory this will allocate 128MB of virtual memory space
+-  PagePointer = reinterpret_cast<uintptr_t>(FEXCore::Allocator::VirtualAlloc(TotalCacheSize, false, false));
+-  LOGMAN_THROW_A_FMT(PagePointer != -1ULL, "Failed to allocate PagePointer");
++  CacheBase = reinterpret_cast<uintptr_t>(FEXCore::Allocator::VirtualAlloc(TotalCacheSize, false, false));
++  LOGMAN_THROW_A_FMT(CacheBase != -1ULL, "Failed to allocate the lookup cache");
+ 
+   // Disable THP on the Lookup cache.
+-  FEXCore::Allocator::VirtualTHPControl(reinterpret_cast<const void*>(PagePointer), TotalCacheSize, FEXCore::Allocator::THPControl::Disable);
++  FEXCore::Allocator::VirtualTHPControl(reinterpret_cast<const void*>(CacheBase), TotalCacheSize, FEXCore::Allocator::THPControl::Disable);
+ 
+-  FEXCore::Allocator::VirtualName("FEXMem_Lookup", reinterpret_cast<void*>(PagePointer),
+-                                  ctx->Config.VirtualMemSize / FEXCore::Utils::FEX_PAGE_SIZE * 8 + CODE_SIZE);
+-  CTX->SyscallHandler->MarkOvercommitRange(PagePointer, TotalCacheSize);
++  CTX->SyscallHandler->MarkOvercommitRange(CacheBase, TotalCacheSize);
+ 
+-  // Allocate our memory backing our pages
+-  // We need 32KB per guest page (One pointer per byte)
+-  // XXX: We can drop down to 16KB if we store 4byte offsets from the code base
+-  // We currently limit to 128MB of real memory for caching for the total cache size.
+-  // Can end up being inefficient if we compile a small number of blocks per page
+-  PageMemory = PagePointer + ctx->Config.VirtualMemSize / FEXCore::Utils::FEX_PAGE_SIZE * 8;
++  if (L2CacheSize) {
++    PagePointer = CacheBase;
++    FEXCore::Allocator::VirtualName("FEXMem_Lookup", reinterpret_cast<void*>(PagePointer), L2CacheSize);
++
++    // Allocate our memory backing our pages
++    // We need 32KB per guest page (One pointer per byte)
++    // XXX: We can drop down to 16KB if we store 4byte offsets from the code base
++    // We currently limit to 128MB of real memory for caching for the total cache size.
++    // Can end up being inefficient if we compile a small number of blocks per page
++    PageMemory = PagePointer + ctx->Config.VirtualMemSize / FEXCore::Utils::FEX_PAGE_SIZE * 8;
++  }
+ 
+   // L1 Cache
+-  L1Pointer = PageMemory + CODE_SIZE;
++  L1Pointer = CacheBase + L2CacheSize;
+   FEXCore::Allocator::VirtualName("FEXMem_Lookup_L1", reinterpret_cast<void*>(L1Pointer), MAX_L1_SIZE);
+ 
+   VirtualMemSize = ctx->Config.VirtualMemSize;
+@@ -71,8 +76,8 @@ LookupCache::LookupCache(FEXCore::Context::ContextImpl* CTX)
+ }
+ 
+ LookupCache::~LookupCache() {
+-  FEXCore::Allocator::VirtualFree(reinterpret_cast<void*>(PagePointer), TotalCacheSize);
+-  ctx->SyscallHandler->UnmarkOvercommitRange(PagePointer, TotalCacheSize);
++  FEXCore::Allocator::VirtualFree(reinterpret_cast<void*>(CacheBase), TotalCacheSize);
++  ctx->SyscallHandler->UnmarkOvercommitRange(CacheBase, TotalCacheSize);
+ 
+   // No need to free BlockLinks map.
+   // These will get freed when their memory allocators are deallocated.
+@@ -81,15 +86,14 @@ LookupCache::~LookupCache() {
+ void LookupCache::ClearL2Cache(const FEXCore::LookupCacheBaseLockToken& lk) {
+   // Clear out the page memory
+   // PagePointer and PageMemory are sequential with each other. Clear both at once.
+-  FEXCore::Allocator::VirtualDontNeed(reinterpret_cast<void*>(PagePointer),
+-                                      ctx->Config.VirtualMemSize / FEXCore::Utils::FEX_PAGE_SIZE * 8 + CODE_SIZE, false);
++  FEXCore::Allocator::VirtualDontNeed(reinterpret_cast<void*>(PagePointer), L2CacheSize, false);
+   AllocateOffset = 0;
+ }
+ 
+ void LookupCache::ClearThreadLocalCaches(const LookupCacheWriteLockToken&) {
+   // TODO: Preserve code cache entries?
+   // Clear L1 and L2 by clearing the full cache.
+-  FEXCore::Allocator::VirtualDontNeed(reinterpret_cast<void*>(PagePointer), TotalCacheSize, false);
++  FEXCore::Allocator::VirtualDontNeed(reinterpret_cast<void*>(CacheBase), TotalCacheSize, false);
+ 
+   // TODO: Rename this member to avoid confusion with code caching
+   CachedCodePages.clear();
+diff --git a/FEXCore/Source/Interface/Core/LookupCache.h b/FEXCore/Source/Interface/Core/LookupCache.h
+index 391d48560..41bcb3792 100644
+--- a/FEXCore/Source/Interface/Core/LookupCache.h
++++ b/FEXCore/Source/Interface/Core/LookupCache.h
+@@ -1,6 +1,7 @@
+ // SPDX-License-Identifier: MIT
+ #pragma once
+ #include "Interface/Context/Context.h"
++#include <FEXCore/Utils/AllocatorHooks.h>
+ #include <FEXCore/Utils/LogManager.h>
+ #include <FEXCore/Utils/SHMStats.h>
+ #include <FEXCore/Utils/WritePriorityMutex.h>
+@@ -127,6 +128,8 @@ struct GuestToHostMap {
+ 
+   void InvalidateRange(uint64_t Start, uint64_t Length) {
+     auto lk = AcquireWriteLock();
++    // Erase delinks blocks by patching code. The block delinkers rely on this write window.
++    FEXCore::Allocator::ScopedJITWrite JITWrite;
+ 
+     auto lower = CodePages.lower_bound(Start >> 12);
+     auto upper = CodePages.upper_bound((Start + Length - 1) >> 12);
+@@ -453,11 +456,14 @@ private:
+   // Maps from a page index to all blocks in the page that have at some point been fetched into L1/L2
+   fextl::map<uint64_t, fextl::robin_set<uint64_t>> CachedCodePages;
+ 
+-  uintptr_t PagePointer;
+-  uintptr_t PageMemory;
++  // The L2 cache (PagePointer and PageMemory) followed by the L1 cache, without L2 when it is disabled.
++  uintptr_t CacheBase;
++  uintptr_t PagePointer {};
++  uintptr_t PageMemory {};
+   uintptr_t L1Pointer;
+   uintptr_t L1PointerMask;
+ 
++  size_t L2CacheSize;
+   size_t TotalCacheSize;
+ 
+   // Start with 8k entries in L1 to give 128KB of L1 cache to each thread.
+diff --git a/FEXCore/Source/Interface/Core/SharedCodeBufferManager.cpp b/FEXCore/Source/Interface/Core/SharedCodeBufferManager.cpp
+index eee502364..4d1ecdd2d 100644
+--- a/FEXCore/Source/Interface/Core/SharedCodeBufferManager.cpp
++++ b/FEXCore/Source/Interface/Core/SharedCodeBufferManager.cpp
+@@ -18,7 +18,7 @@ static constexpr size_t MAX_CODE_SIZE = 1024 * 1024 * 128;
+ 
+ CodeBuffer::CodeBuffer(size_t Size, bool ShouldBeNamed)
+   : AllocatedSize(Size) {
+-  Ptr = static_cast<uint8_t*>(FEXCore::Allocator::VirtualAlloc(Size, true));
++  Ptr = static_cast<uint8_t*>(FEXCore::Allocator::VirtualAllocJIT(Size));
+   LOGMAN_THROW_A_FMT(!!Ptr, "Couldn't allocate code buffer");
+ 
+   // Protect the last page of the allocated buffer to trigger SIGSEGV on write access
+diff --git a/FEXCore/Source/Utils/Allocator.cpp b/FEXCore/Source/Utils/Allocator.cpp
+index e2372b3f3..6efb6bb66 100644
+--- a/FEXCore/Source/Utils/Allocator.cpp
++++ b/FEXCore/Source/Utils/Allocator.cpp
+@@ -409,6 +409,13 @@ void VirtualTHPNOP(const void* Ptr, size_t Size, THPControl Control) {}
+ 
+ VirtualNamePtr VirtualName {VirtualNameNOP};
+ VirtualTHPPtr VirtualTHPControl {VirtualTHPNOP};
++JITWriteProtectPtr JITWriteProtect {};
++JITAllocPtr JITAlloc {};
++
++void SetJITHooks(JITWriteProtectPtr WriteProtect, JITAllocPtr Alloc) {
++  JITWriteProtect = WriteProtect;
++  JITAlloc = Alloc;
++}
+ 
+ void SetupHooks(size_t PageSize, HookPtrs Ptrs) {
+   VirtualName = Ptrs.VirtualName;
+diff --git a/FEXCore/Source/Utils/ArchHelpers/Arm64.cpp b/FEXCore/Source/Utils/ArchHelpers/Arm64.cpp
+index 01e5bb22e..939a58712 100644
+--- a/FEXCore/Source/Utils/ArchHelpers/Arm64.cpp
++++ b/FEXCore/Source/Utils/ArchHelpers/Arm64.cpp
+@@ -2,6 +2,7 @@
+ 
+ #include "Interface/Core/CPUBackend.h"
+ #include "Interface/Context/Context.h"
++#include <FEXCore/Utils/AllocatorHooks.h>
+ #include <FEXCore/Utils/SpinWaitLock.h>
+ 
+ #include <FEXCore/Debug/InternalThreadState.h>
+@@ -2103,6 +2104,8 @@ std::optional<int32_t> HandleUnalignedAccess(FEXCore::Core::InternalThreadState*
+   // Lock code mutex during any SIGBUS handling that potentially changes code.
+   // Due to code buffer sharing between threads, code must be carefully backpatched from last to first.
+   // Multiple threads can be attempting to handle the SIGBUS or even be executing the code being backpatched.
++  // The spin lock lives in the block tail, in the CodeBuffer with the code; declared first so it's released last.
++  FEXCore::Allocator::ScopedJITWrite JITWrite;
+   FEXCore::Utils::SpinWaitLock::UniqueSpinMutex lk(&InlineTail->SpinLockFutex);
+ 
+   if ((Instr & LDAXR_MASK) == LDAR_INST ||  // LDAR*
+diff --git a/FEXCore/include/FEXCore/Utils/AllocatorHooks.h b/FEXCore/include/FEXCore/Utils/AllocatorHooks.h
+index c4cadf40a..7bb11bca2 100644
+--- a/FEXCore/include/FEXCore/Utils/AllocatorHooks.h
++++ b/FEXCore/include/FEXCore/Utils/AllocatorHooks.h
+@@ -46,6 +46,15 @@ FEX_DEFAULT_VISIBILITY void SetupHooks(size_t PageSize, HookPtrs Ptrs);
+ FEX_DEFAULT_VISIBILITY void ClearHooks();
+ 
+ #ifdef _WIN32
++// Set when the host backs JIT code buffers with per-thread W^X memory (MAP_JIT on macOS):
++// JITAlloc allocates such memory, JITWriteProtect switches the calling thread's access to it
++// between writable (false) and executable (true).
++using JITWriteProtectPtr = void (*)(bool Protect);
++using JITAllocPtr = void* (*)(size_t Size);
++FEX_DEFAULT_VISIBILITY extern JITWriteProtectPtr JITWriteProtect;
++FEX_DEFAULT_VISIBILITY extern JITAllocPtr JITAlloc;
++FEX_DEFAULT_VISIBILITY void SetJITHooks(JITWriteProtectPtr WriteProtect, JITAllocPtr Alloc);
++
+ inline void* VirtualAlloc(void* Base, size_t Size, bool Execute = false, bool Commit = true) {
+   // Allocate top-down to avoid polluting the lower VA space, as even on 64-bit some programs (i.e. LuaJIT) require allocations below 4GB.
+   DWORD Flags = (Commit ? MEM_COMMIT : 0) | MEM_RESERVE | MEM_TOP_DOWN;
+@@ -66,6 +75,37 @@ inline void* VirtualAlloc(size_t Size, bool Execute = false, bool Commit = true)
+   return VirtualAlloc(nullptr, Size, Execute, Commit);
+ }
+ 
++// Allocates committed RWX memory for JIT code. When JITWriteProtect is set, the host maps it with
++// per-thread write/execute access: every write to it must happen inside a ScopedJITWrite.
++inline void* VirtualAllocJIT(size_t Size) {
++  if (JITAlloc) {
++    if (auto Ptr = JITAlloc(Size)) {
++      return Ptr;
++    }
++    LogMan::Msg::EFmt("Failed to allocate per-thread W^X JIT memory, falling back to RWX");
++  }
++  return VirtualAlloc(nullptr, Size, true, true);
++}
++
++// Makes JIT code memory writable for the calling thread while in scope. The thread can't execute
++// JIT code meanwhile. Scopes must not nest: the inner one would make the memory executable again
++// on exit (there's no per-thread nesting count as TLS isn't usable in FEX's Windows modules).
++class ScopedJITWrite final {
++public:
++  ScopedJITWrite() {
++    if (JITWriteProtect) {
++      JITWriteProtect(false);
++    }
++  }
++  ~ScopedJITWrite() {
++    if (JITWriteProtect) {
++      JITWriteProtect(true);
++    }
++  }
++  ScopedJITWrite(const ScopedJITWrite&) = delete;
++  ScopedJITWrite& operator=(const ScopedJITWrite&) = delete;
++};
++
+ inline void VirtualFree(void* Ptr, size_t Size) {
+   ::VirtualFree(Ptr, 0, MEM_RELEASE);
+ }
+@@ -121,6 +161,18 @@ inline void* VirtualAlloc(void* Base, size_t Size, bool Execute = false, bool Co
+   return FEXCore::Allocator::mmap(Base, Size, PROT_READ | PROT_WRITE | (Execute ? PROT_EXEC : 0), MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+ }
+ 
++inline void* VirtualAllocJIT(size_t Size) {
++  return VirtualAlloc(Size, true);
++}
++
++// JIT code memory is always writable on Linux.
++class ScopedJITWrite final {
++public:
++  ScopedJITWrite() = default;
++  ScopedJITWrite(const ScopedJITWrite&) = delete;
++  ScopedJITWrite& operator=(const ScopedJITWrite&) = delete;
++};
++
+ inline void VirtualFree(void* Ptr, size_t Size) {
+   FEXCore::Allocator::munmap(Ptr, Size);
+ }
+diff --git a/Source/Common/HostFeatures.h b/Source/Common/HostFeatures.h
+index 6328d07e6..81e443fb8 100644
+--- a/Source/Common/HostFeatures.h
++++ b/Source/Common/HostFeatures.h
+@@ -698,7 +698,9 @@ public:
+ 
+   FEXCore::CPUID::ARMFeatureRegisters GetCPUIDFeatureRegisters() const {
+     uint64_t CTR = 0;
+-#if defined(ARCHITECTURE_arm64) && !defined(VIXL_SIMULATOR)
++    // Windows takes CTR_EL0 from the registry, see FEX::Windows::FetchCPUIDFeatureRegisters: macOS traps reads of it
++    // from user space, so it can't be read under Wine there.
++#if defined(ARCHITECTURE_arm64) && !defined(VIXL_SIMULATOR) && !defined(_WIN32)
+     __asm volatile("mrs %[ctr], ctr_el0" : [ctr] "=r"(CTR));
+ #endif
+ 
+diff --git a/Source/Windows/ARM64EC/Module.S b/Source/Windows/ARM64EC/Module.S
+index ce36c1d68..948554302 100644
+--- a/Source/Windows/ARM64EC/Module.S
++++ b/Source/Windows/ARM64EC/Module.S
+@@ -145,7 +145,7 @@ DIRECT_SYSCALL_WRAPPER("#NtRaiseExceptionNative", WineNtRaiseExceptionSyscallId)
+   // Both of these are wrapped as FEX needs them to setup its call checker at startup time and their NTDLL thunks could
+   // already be patched by then (and because the call checker isn't installed, their patched x86 versions would be invoked
+   // when called by FEX).
+-DIRECT_SYSCALL_WRAPPER("#NtAllocateVirtualMemoryNative", WineNtAllocateVirtualMemorySyscallId)
++DIRECT_SYSCALL_WRAPPER("#NtAllocateVirtualMemoryExNative", WineNtAllocateVirtualMemoryExSyscallId)
+ DIRECT_SYSCALL_WRAPPER("#NtProtectVirtualMemoryNative", WineNtProtectVirtualMemorySyscallId)
+ 
+   // A replacement for the standard ARM64EC call checker that ignores any FFS patches and always redirects to a function's
+diff --git a/Source/Windows/ARM64EC/Module.cpp b/Source/Windows/ARM64EC/Module.cpp
+index 476f9728a..5925131d0 100644
+--- a/Source/Windows/ARM64EC/Module.cpp
++++ b/Source/Windows/ARM64EC/Module.cpp
+@@ -87,12 +87,12 @@ uint32_t NtDllRedirectionLUTSize;
+ // Wine doesn't support issuing direct system calls with SVC, and like Windows it also doesn't have 'stable' syscall numbers
+ void* WineSyscallDispatcher;
+ uint64_t WineNtContinueSyscallId;
+-uint64_t WineNtAllocateVirtualMemorySyscallId;
++uint64_t WineNtAllocateVirtualMemoryExSyscallId;
+ uint64_t WineNtProtectVirtualMemorySyscallId;
+ uint64_t WineNtRaiseExceptionSyscallId;
+ 
+ NTSTATUS NtContinueNative(ARM64_NT_CONTEXT* NativeContext, BOOLEAN Alert);
+-NTSTATUS NtAllocateVirtualMemoryNative(HANDLE, PVOID*, ULONG_PTR, SIZE_T*, ULONG, ULONG);
++NTSTATUS NtAllocateVirtualMemoryExNative(HANDLE, PVOID*, SIZE_T*, ULONG, ULONG, MEM_EXTENDED_PARAMETER*, ULONG);
+ NTSTATUS NtProtectVirtualMemoryNative(HANDLE, PVOID*, SIZE_T*, ULONG, ULONG*);
+ NTSTATUS NtRaiseExceptionNative(EXCEPTION_RECORD*, ARM64_NT_CONTEXT*, BOOL);
+ static fextl::string AppConfigName {};
+@@ -193,8 +193,15 @@ void FillNtDllLUTs(HMODULE NtDll) {
+   NtDllRedirectionLUTSize = std::prev(RedirectionTableEnd)->Source + 1;
+ 
+   SIZE_T AllocSize = NtDllRedirectionLUTSize * sizeof(uint32_t);
+-  NtAllocateVirtualMemoryNative(NtCurrentProcess(), reinterpret_cast<void**>(&NtDllRedirectionLUT), 0, &AllocSize, MEM_COMMIT | MEM_RESERVE,
+-                                PAGE_READWRITE);
++  // Allocated before FEX's VirtualAlloc can be used, apply its limits by hand (see LowestFEXAddress, HighestFEXAddress)
++  MEM_ADDRESS_REQUIREMENTS AddrReq {};
++  AddrReq.LowestStartingAddress = reinterpret_cast<void*>(FEX::Windows::Allocator::LowestFEXAddress);
++  AddrReq.HighestEndingAddress = reinterpret_cast<void*>(FEX::Windows::Allocator::HighestFEXAddress);
++  MEM_EXTENDED_PARAMETER ExtParam {};
++  ExtParam.Type = MemExtendedParameterAddressRequirements;
++  ExtParam.Pointer = &AddrReq;
++  NtAllocateVirtualMemoryExNative(NtCurrentProcess(), reinterpret_cast<void**>(&NtDllRedirectionLUT), &AllocSize,
++                                  MEM_COMMIT | MEM_RESERVE | MEM_TOP_DOWN, PAGE_READWRITE, &ExtParam, 1);
+   for (auto It = RedirectionTableBegin; It != RedirectionTableEnd; It++) {
+     NtDllRedirectionLUT[It->Source] = It->Destination;
+   }
+@@ -263,8 +270,8 @@ void ParseWineSyscallNumbers(HMODULE NtDll) {
+     uint32_t CurSyscallId = static_cast<uint32_t>(std::distance(SyscallTable.begin(), it));
+     if (strcmp(it->Name, "NtContinue") == 0) {
+       WineNtContinueSyscallId = CurSyscallId;
+-    } else if (strcmp(it->Name, "NtAllocateVirtualMemory") == 0) {
+-      WineNtAllocateVirtualMemorySyscallId = CurSyscallId;
++    } else if (strcmp(it->Name, "NtAllocateVirtualMemoryEx") == 0) {
++      WineNtAllocateVirtualMemoryExSyscallId = CurSyscallId;
+     } else if (strcmp(it->Name, "NtProtectVirtualMemory") == 0) {
+       WineNtProtectVirtualMemorySyscallId = CurSyscallId;
+     } else if (strcmp(it->Name, "NtRaiseException") == 0) {
+@@ -331,7 +338,7 @@ bool InitSyscalls() {
+     // NT syscall numbers may change between versions, so we need to find the numbers
+     // for the syscalls we need ahead of time.
+     WineNtContinueSyscallId = GetNTSyscallNo(NtDll, "NtContinue");
+-    WineNtAllocateVirtualMemorySyscallId = GetNTSyscallNo(NtDll, "NtAllocateVirtualMemory");
++    WineNtAllocateVirtualMemoryExSyscallId = GetNTSyscallNo(NtDll, "NtAllocateVirtualMemoryEx");
+     WineNtProtectVirtualMemorySyscallId = GetNTSyscallNo(NtDll, "NtProtectVirtualMemory");
+     WineNtRaiseExceptionSyscallId = GetNTSyscallNo(NtDll, "NtRaiseException");
+ 
+@@ -339,7 +346,7 @@ bool InitSyscalls() {
+     // of our static table. This is almost certainly not going
+     // to happen, but failing here will make debugging easier later on.
+     const uint64_t SyscallTableSize = SyscallTableEnd - SyscallTable;
+-    if (std::max({WineNtContinueSyscallId, WineNtAllocateVirtualMemorySyscallId, WineNtProtectVirtualMemorySyscallId,
++    if (std::max({WineNtContinueSyscallId, WineNtAllocateVirtualMemoryExSyscallId, WineNtProtectVirtualMemorySyscallId,
+                   WineNtRaiseExceptionSyscallId}) >= SyscallTableSize) {
+       return false;
+     }
+@@ -770,12 +777,15 @@ NTSTATUS ProcessInit() {
+   if (FEX::Windows::UnixLib::Available()) {
+     FEXCore::DiskCache::SetFileMapper(FEX::Windows::UnixLib::MapFile);
+   }
++  if (FEX::Windows::UnixLib::JITWriteProtectSupported()) {
++    FEX::Windows::Allocator::EnableJITWriteProtect();
++  }
+ 
+   {
+     auto HostFeatures =
+       FEX::Windows::CPUFeatures::FetchHostFeatures(IsWine, FEXCore::HostFeatures::HostTypeEnum::Arm64ec, FEX::Windows::UnixLib::GetPID());
+     CTX = FEXCore::Context::Context::CreateNewContext(HostFeatures);
+-    CTX->SetCPUIDHostFeatures(FEX::Windows::FetchCPUFeatures().GetCPUIDFeatureRegisters());
++    CTX->SetCPUIDHostFeatures(FEX::Windows::FetchCPUIDFeatureRegisters());
+   }
+ 
+   CTX->SetSignalDelegator(SignalDelegator.get());
+diff --git a/Source/Windows/Common/Allocator.cpp b/Source/Windows/Common/Allocator.cpp
+index d535bdef7..8c6962571 100644
+--- a/Source/Windows/Common/Allocator.cpp
++++ b/Source/Windows/Common/Allocator.cpp
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: MIT
+ #include <FEXCore/Utils/AllocatorHooks.h>
++#include <FEXCore/Utils/LogManager.h>
+ #include <FEXCore/Utils/TypeDefines.h>
+ #include "Windows/Common/FEXUnixLib.h"
+ 
+@@ -26,4 +27,24 @@ void SetupHooks(HMODULE ntdll) {
+   GetSystemInfo(&system_info);
+   FEXCore::Allocator::SetupHooks(system_info.dwPageSize, Ptrs);
+ }
++
++// Wine extension to MemExtendedParameterAttributeFlags (see Wine's winternl.h): on hosts that refuse
++// RWX mappings, back the allocation with per-thread W^X JIT memory (MAP_JIT on macOS) instead of
++// flipping page protections on faults. Every write must be inside a FEXCore::Allocator::ScopedJITWrite.
++constexpr ULONG MEM_EXTENDED_PARAMETER_WINE_UNIX_JIT = 0x80000000;
++
++static void* AllocateJIT(size_t Size) {
++  MEM_EXTENDED_PARAMETER Parameter {};
++  Parameter.Type = MemExtendedParameterAttributeFlags;
++  Parameter.ULong64 = MEM_EXTENDED_PARAMETER_WINE_UNIX_JIT;
++#ifdef ARCHITECTURE_arm64ec
++  Parameter.ULong64 |= MEM_EXTENDED_PARAMETER_EC_CODE;
++#endif
++  return ::VirtualAlloc2(nullptr, nullptr, Size, MEM_COMMIT | MEM_RESERVE | MEM_TOP_DOWN, PAGE_EXECUTE_READWRITE, &Parameter, 1);
++}
++
++void EnableJITWriteProtect() {
++  FEXCore::Allocator::SetJITHooks(UnixLib::JITWriteProtect, AllocateJIT);
++  LogMan::Msg::IFmt("FEX: Using per-thread W^X JIT code memory");
++}
+ } // namespace FEX::Windows::Allocator
+diff --git a/Source/Windows/Common/Allocator.h b/Source/Windows/Common/Allocator.h
+index 082ebd1cf..6c1dfe3b9 100644
+--- a/Source/Windows/Common/Allocator.h
++++ b/Source/Windows/Common/Allocator.h
+@@ -1,7 +1,34 @@
+ // SPDX-License-Identifier: MIT
+ #pragma once
++#include <cstdint>
+ #include <winternl.h>
+ 
+ namespace FEX::Windows::Allocator {
++#ifdef _M_ARM64EC
++// Wine serves allocations without a fixed address from its reserved areas first: top-down ones from an area near the
++// top of the address space and, once that is full, from the low area. On macOS that is the low 4GB and the area
++// from 4GB up to the loader, which the kernel places a random distance above 4GB, and it stays reserved for the whole
++// process. x64 code needs the low 4GB for ZeroBits and other address-limited allocations and for DLLs that can't be
++// relocated, and 4GB to 8GB holds the default image bases (0x140000000, 0x180000000) with the 2GB that hooks near them
++// can reach, while macOS already places the loader and its own mappings just above 4GB. FEX's own memory starts above
++// both.
++inline constexpr uintptr_t LowestFEXAddress = 0x2'0000'0000;
++#else
++// FEX's own memory stays out of the whole 32-bit address space. In a process that isn't large address aware, accesses
++// from 2GB to 4GB must fault, as on Windows, which programs and ntdll:info rely on, and a large address aware program
++// allocates from that range itself.
++inline constexpr uintptr_t LowestFEXAddress = 0x1'0000'0000;
++#endif
++
++// Wine reserves 0x7ff000000000 to 0x7ff600000000 for the 64-bit top-down allocations of a process, such as the
++// MEM_TOP_DOWN ones of an x64 program (dlls/ntdll/unix/virtual.c). Wine serves allocations from reserved areas before
++// free ones, top-down ones from the highest area down. Nothing reports reserved areas, so the start is a constant here.
++// FEX's memory ends below it: once FEX filled the area, top-down allocations went to the low reserved area that x64 code
++// needs. Inclusive, as MEM_ADDRESS_REQUIREMENTS::HighestEndingAddress.
++inline constexpr uintptr_t HighestFEXAddress = 0x7fef'ffff'ffff;
++
+ void SetupHooks(HMODULE ntdll);
++
++// Backs JIT code buffers with per-thread W^X memory; the host must support it (see UnixLib).
++void EnableJITWriteProtect();
+ }
+diff --git a/Source/Windows/Common/CPUFeatures.cpp b/Source/Windows/Common/CPUFeatures.cpp
+index 679cc6f6e..5e3a59fdf 100644
+--- a/Source/Windows/Common/CPUFeatures.cpp
++++ b/Source/Windows/Common/CPUFeatures.cpp
+@@ -75,6 +75,18 @@ FEX::CPUFeatures FetchCPUFeatures() {
+   return Features;
+ }
+ 
++FEXCore::CPUID::ARMFeatureRegisters FetchCPUIDFeatureRegisters() {
++  auto Registers = FetchCPUFeatures().GetCPUIDFeatureRegisters();
++
++  HKEY Key = OpenProcessorKey(0);
++  if (!Key) {
++    ERROR_AND_DIE_FMT("Couldn't detect CPU features");
++  }
++  Registers.CTR = ReadRegU64(Key, "CP 5801");
++  RegCloseKey(Key);
++  return Registers;
++}
++
+ FEXCore::HostFeatures CPUFeatures::FetchHostFeatures(bool IsWine, FEXCore::HostFeatures::HostTypeEnum HostType, uint32_t ProcessPID) {
+   FEX::CPUFeatures Features = FetchCPUFeatures();
+ 
+diff --git a/Source/Windows/Common/CPUFeatures.h b/Source/Windows/Common/CPUFeatures.h
+index 1b7c0f9be..1602ff663 100644
+--- a/Source/Windows/Common/CPUFeatures.h
++++ b/Source/Windows/Common/CPUFeatures.h
+@@ -35,4 +35,9 @@ private:
+ };
+ 
+ FEX::CPUFeatures FetchCPUFeatures();
++
++/**
++ * @brief The ID registers FEX exposes through CPUID, with CTR_EL0 from the registry
++ */
++FEXCore::CPUID::ARMFeatureRegisters FetchCPUIDFeatureRegisters();
+ } // namespace FEX::Windows
+diff --git a/Source/Windows/Common/CRT/Alloc.cpp b/Source/Windows/Common/CRT/Alloc.cpp
+index 0e11be2fb..3aaea433d 100644
+--- a/Source/Windows/Common/CRT/Alloc.cpp
++++ b/Source/Windows/Common/CRT/Alloc.cpp
+@@ -1,11 +1,51 @@
+ // SPDX-License-Identifier: MIT
++#define NTDDI_VERSION 0x0A000005
+ #define _SECIMP
+ #define _CRTIMP
+ #include <cstdint>
+ #include <cstdlib>
+ #include "../Priv.h"
++#include "CRT.h"
++#include <memoryapi.h>
+ #include <rpmalloc/rpmalloc.h>
+ 
++// rpmalloc's OS hooks, see rpmalloc.c
++extern "C" void* (*rp_mmap_hook)(size_t size, size_t alignment, size_t* offset, size_t* mapped_size);
++extern "C" void (*rp_name_hook)(const char* name, const void* address, size_t size);
++
++namespace FEX::Windows {
++namespace {
++  // rpmalloc's own Windows mapping reserves the alignment on top of the size and skips to the first aligned address,
++  // which doubles the address space taken by every span. Ask for an aligned reservation instead.
++  void* MapAligned(size_t Size, size_t Alignment, size_t* Offset, size_t* MappedSize) {
++    MEM_ADDRESS_REQUIREMENTS Reqs {};
++    MEM_EXTENDED_PARAMETER Parameter {};
++    // Reservations are always aligned to the 64K allocation granularity, which is also the smallest alignment that can be requested.
++    if (Alignment > 64 * 1024) {
++      Reqs.Alignment = Alignment;
++      Parameter.Type = MemExtendedParameterAddressRequirements;
++      Parameter.Pointer = &Reqs;
++    }
++
++    // Memory is committed on demand by rpmalloc.
++    void* Ptr = ::VirtualAlloc2(nullptr, nullptr, Size, MEM_RESERVE | MEM_TOP_DOWN, PAGE_READWRITE, Reqs.Alignment ? &Parameter : nullptr,
++                                Reqs.Alignment ? 1 : 0);
++    if (!Ptr) {
++      return nullptr;
++    }
++
++    rp_name_hook(rpmalloc_config()->page_name, Ptr, Size);
++    *Offset = 0;
++    *MappedSize = Size;
++    return Ptr;
++  }
++} // namespace
++
++void SetupRpmallocMapHook() {
++  rp_mmap_hook = MapAligned;
++}
++} // namespace FEX::Windows
++
+ void* calloc(size_t NumOfElements, size_t SizeOfElements) {
+   return ::rpcalloc(NumOfElements, SizeOfElements);
+ }
+diff --git a/Source/Windows/Common/CRT/CRT.cpp b/Source/Windows/Common/CRT/CRT.cpp
+index addea79d8..b5926fc52 100644
+--- a/Source/Windows/Common/CRT/CRT.cpp
++++ b/Source/Windows/Common/CRT/CRT.cpp
+@@ -40,6 +40,7 @@ void RunFuncArray(TFuncIt Begin, TFuncIt End, TArgs... Args) {
+ 
+ namespace FEX::Windows {
+ void InitCRTProcess() {
++  SetupRpmallocMapHook();
+   rpmalloc_initialize(nullptr);
+ 
+   auto GNUCtorBegin = &__CTOR_LIST__[1];
+diff --git a/Source/Windows/Common/CRT/CRT.h b/Source/Windows/Common/CRT/CRT.h
+index 2283e51a4..445df17d1 100644
+--- a/Source/Windows/Common/CRT/CRT.h
++++ b/Source/Windows/Common/CRT/CRT.h
+@@ -2,6 +2,8 @@
+ #pragma once
+ 
+ namespace FEX::Windows {
++// Makes rpmalloc map its spans as aligned reservations. InitCRTProcess calls it before initializing rpmalloc.
++void SetupRpmallocMapHook();
+ void InitCRTProcess();
+ void InitCRTThread();
+ void DeinitCRTThread();
+diff --git a/Source/Windows/Common/FEXUnixLib.cpp b/Source/Windows/Common/FEXUnixLib.cpp
+index 061431ae9..f684b999f 100644
+--- a/Source/Windows/Common/FEXUnixLib.cpp
++++ b/Source/Windows/Common/FEXUnixLib.cpp
+@@ -8,6 +8,7 @@
+ #define __WINESRC__
+ #include <winternl.h>
+ #include <libloaderapi.h>
++#include "Allocator.h"
+ #include "FEXUnixLib.h"
+ #include "Priv.h"
+ 
+@@ -120,6 +121,18 @@ bool SetKernelUnalignedAtomicControl(uint64_t Flags) {
+   return Call(FEXUnixLibFunctions::SetKernelUnalignedAtomicControl, &Args) == STATUS_SUCCESS;
+ }
+ 
++bool JITWriteProtectSupported() {
++  return Available() && Call(FEXUnixLibFunctions::JITWriteProtectSupported, nullptr) == STATUS_SUCCESS;
++}
++
++void JITWriteProtect(bool Protect) {
++  FEXUnixLib_JITWriteProtect Args {
++    .Protect = Protect,
++  };
++
++  Call(FEXUnixLibFunctions::JITWriteProtect, &Args);
++}
++
+ void VirtualTHPControl(const void* Ptr, size_t Size, FEXCore::Allocator::THPControl Control) {
+   if (!Available()) {
+     return;
+@@ -159,6 +172,7 @@ SHMSlotResult AllocateSHMSlots(void* SHMBase, uint32_t MapSize, uint32_t MaxSize
+     .SHMBase = SHMBase,
+     .MapSize = MapSize,
+     .MaxSize = MaxSize,
++    .MinAddress = FEX::Windows::Allocator::LowestFEXAddress,
+   };
+ 
+   if (Call(FEXUnixLibFunctions::GetSHMStatsVMA, &Args) == STATUS_SUCCESS) {
+@@ -184,6 +198,7 @@ void* MapFile(HANDLE FileHandle, uint64_t MapSize) {
+     FEXUnixLib_MapFile Args {
+       .FD = -1,
+       .MapSize = MapSize,
++      .MinAddress = FEX::Windows::Allocator::LowestFEXAddress,
+     };
+ 
+     // this is a dup equivalent
+diff --git a/Source/Windows/Common/FEXUnixLib.h b/Source/Windows/Common/FEXUnixLib.h
+index 22ea6b153..0f8ddbc7c 100644
+--- a/Source/Windows/Common/FEXUnixLib.h
++++ b/Source/Windows/Common/FEXUnixLib.h
+@@ -38,6 +38,20 @@ bool TryEnableHardwareTSO();
+ bool SetKernelUnalignedAtomicControl(uint64_t Flags);
+ 
+ void VirtualTHPControl(const void* Ptr, size_t Size, FEXCore::Allocator::THPControl Control);
++
++/**
++ * @brief Whether Wine backs JIT code buffers with per-thread W^X memory (macOS MAP_JIT).
++ * Only the modules enable it, through Allocator::EnableJITWriteProtect, so that tools linking this
++ * file don't pull in the JIT allocator.
++ */
++bool JITWriteProtectSupported();
++
++/**
++ * @brief Switches the calling thread's access to JIT code memory between writable and executable.
++ * Installed as FEXCore's JIT write-protect hook when the host maps JIT code with per-thread W^X
++ * (macOS MAP_JIT).
++ */
++void JITWriteProtect(bool Protect);
+ void VirtualName(const char* Name, const void* Ptr, size_t Size);
+ 
+ struct SHMSlotResult {
+diff --git a/Source/Windows/Common/ImageTracker.cpp b/Source/Windows/Common/ImageTracker.cpp
+index 0ffc93079..d01d86668 100644
+--- a/Source/Windows/Common/ImageTracker.cpp
++++ b/Source/Windows/Common/ImageTracker.cpp
+@@ -22,6 +22,7 @@
+ #include <winternl.h>
+ #include <xxhash.h>
+ 
++#include "Allocator.h"
+ #include "Handle.h"
+ #include "Module.h"
+ #include "Priv.h"
+@@ -258,8 +259,15 @@ void ImageTracker::LoadAOTImages(MappedImageInfo& ImageInfo) {
+       // MEM_EXTENDED_PARAMETER ECParam {};
+       // ECParam.Type = MemExtendedParameterAttributeFlags;
+       // ECParam.ULong64 = MEM_EXTENDED_PARAMETER_EC_CODE;
+-      if (NT_SUCCESS(NtMapViewOfSection(*SectionHandle, NtCurrentProcess(), &LoadAddress, 0, 0, nullptr, &MappedSize, ViewUnmap,
+-                                        MEM_RESERVE | MEM_TOP_DOWN, PAGE_EXECUTE_READ))) {
++      // Keep the cache out of the address space the guest relies on like FEX's other allocations, see LowestFEXAddress
++      MEM_ADDRESS_REQUIREMENTS AddrReq {};
++      AddrReq.LowestStartingAddress = reinterpret_cast<void*>(FEX::Windows::Allocator::LowestFEXAddress);
++      AddrReq.HighestEndingAddress = reinterpret_cast<void*>(FEX::Windows::Allocator::HighestFEXAddress);
++      MEM_EXTENDED_PARAMETER AddrReqParam {};
++      AddrReqParam.Type = MemExtendedParameterAddressRequirements;
++      AddrReqParam.Pointer = &AddrReq;
++      if (NT_SUCCESS(NtMapViewOfSectionEx(*SectionHandle, NtCurrentProcess(), &LoadAddress, nullptr, &MappedSize, MEM_RESERVE | MEM_TOP_DOWN,
++                                          PAGE_EXECUTE_READ, &AddrReqParam, 1))) {
+ 
+         auto CacheSpan = std::span {static_cast<std::byte*>(LoadAddress), MappedSize};
+         auto MappedCache = CTX.GetCodeCache().LoadCache(CacheSpan, ImageInfo.Info, ImageInfo.SectionInfo.FileStartVA);
+diff --git a/Source/Windows/Common/SHMStats.cpp b/Source/Windows/Common/SHMStats.cpp
+index 623642a6a..498fc2cda 100644
+--- a/Source/Windows/Common/SHMStats.cpp
++++ b/Source/Windows/Common/SHMStats.cpp
+@@ -34,6 +34,9 @@ StatAlloc::StatAlloc(FEXCore::SHMStats::AppType AppType) {
+     SaveHeader(AppType);
+     return;
+   }
++
++  // Profiling stays off. Mark the slots as used up so that AllocateSlot doesn't retry the setup for every new thread.
++  CurrentSize = MAX_STATS_SIZE;
+ }
+ 
+ StatAlloc::~StatAlloc() {
+diff --git a/Source/Windows/Common/WinAPI/Alloc.cpp b/Source/Windows/Common/WinAPI/Alloc.cpp
+index ded646b0c..d73d6c134 100644
+--- a/Source/Windows/Common/WinAPI/Alloc.cpp
++++ b/Source/Windows/Common/WinAPI/Alloc.cpp
+@@ -10,44 +10,54 @@
+ #include <winternl.h>
+ #include <windows.h>
+ #include <processenv.h>
++#include "../Allocator.h"
+ #include "../Priv.h"
+ 
+-#ifndef _M_ARM64EC
+ namespace {
+-SYSTEM_BASIC_INFORMATION BasicInfo;
+-
+-void InitBasicInfo() {
+-  NtQuerySystemInformation(SystemEmulationBasicInformation, &BasicInfo, sizeof(BasicInfo), nullptr);
++#ifdef _M_ARM64EC
++MEM_ADDRESS_REQUIREMENTS MakeAddressReqs() {
++  MEM_ADDRESS_REQUIREMENTS Reqs {};
++  Reqs.LowestStartingAddress = reinterpret_cast<void*>(FEX::Windows::Allocator::LowestFEXAddress);
++  Reqs.HighestEndingAddress = reinterpret_cast<void*>(FEX::Windows::Allocator::HighestFEXAddress);
++  return Reqs;
+ }
++#else
++SYSTEM_BASIC_INFORMATION BasicInfo;
+ 
+-__attribute__((used, section(".CRT$FEXH"))) void (*_InitBasicInfo)(void) = InitBasicInfo;
+-
+-MEM_ADDRESS_REQUIREMENTS MakeWOW64AddressReqs() {
++// Limits allocations to outside the 32-bit address space
++MEM_ADDRESS_REQUIREMENTS MakeAddressReqs() {
++  // Queried on first use rather than from a CRT initializer, as rpmalloc maps its first spans before those run.
++  // The first call happens during single-threaded process init.
++  if (!BasicInfo.HighestUserAddress) {
++    NtQuerySystemInformation(SystemEmulationBasicInformation, &BasicInfo, sizeof(BasicInfo), nullptr);
++  }
++  // Not just above HighestUserAddress: for a process that isn't large address aware that is 2GB, and Wine serves the
++  // allocation from its reserve above it. Accesses from 2GB to 4GB must fault there, as on Windows (see
++  // LowestFEXAddress).
++  const uintptr_t UserEnd = BasicInfo.HighestUserAddress & ~(BasicInfo.AllocationGranularity - 1);
++  const uintptr_t Lowest = UserEnd > FEX::Windows::Allocator::LowestFEXAddress ? UserEnd : FEX::Windows::Allocator::LowestFEXAddress;
+   MEM_ADDRESS_REQUIREMENTS Reqs {};
+-  Reqs.LowestStartingAddress = reinterpret_cast<void*>(BasicInfo.HighestUserAddress & ~(BasicInfo.AllocationGranularity - 1));
++  Reqs.LowestStartingAddress = reinterpret_cast<void*>(Lowest);
++  Reqs.HighestEndingAddress = reinterpret_cast<void*>(FEX::Windows::Allocator::HighestFEXAddress);
+   return Reqs;
+ }
+-} // namespace
+ #endif
++} // namespace
+ 
+ DLLEXPORT_FUNC(void*, VirtualAlloc, (void* lpAddress, SIZE_T dwSize, DWORD flAllocationType, DWORD flProtect)) {
+   NTSTATUS Status;
+-#ifndef _M_ARM64EC
+   if (!lpAddress) {
+-    // Add address requirements for WOW64 to limit allocations to outside the 32-bit user address space
++    // Add address requirements to keep FEX's allocations out of the address space the guest relies on
+     MEM_EXTENDED_PARAMETER ExtParam {};
+-    MEM_ADDRESS_REQUIREMENTS AddrReq = MakeWOW64AddressReqs();
++    MEM_ADDRESS_REQUIREMENTS AddrReq = MakeAddressReqs();
+ 
+     ExtParam.Type = MemExtendedParameterAddressRequirements;
+     ExtParam.Pointer = &AddrReq;
+ 
+     Status = NtAllocateVirtualMemoryEx(NtCurrentProcess(), &lpAddress, &dwSize, flAllocationType, flProtect, &ExtParam, 1);
+   } else {
+-#endif
+     Status = NtAllocateVirtualMemory(NtCurrentProcess(), &lpAddress, 0, &dwSize, flAllocationType, flProtect);
+-#ifndef _M_ARM64EC
+   }
+-#endif
+   if (Status) {
+     SetLastError(RtlNtStatusToDosError(Status));
+     return nullptr;
+@@ -74,28 +84,47 @@ DLLEXPORT_FUNC(void*, VirtualAlloc2,
+                (HANDLE Process, void* BaseAddress, SIZE_T Size, ULONG AllocationType, ULONG PageProtection,
+                 MEM_EXTENDED_PARAMETER* ExtendedParameters, ULONG ParameterCount)) {
+   NTSTATUS Status;
+-#ifndef _M_ARM64EC
+-  if (!BaseAddress) {
+-    // Add address requirements for WOW64 to limit allocations to outside the 32-bit user address space
++  // A parameter array that is missing although the count says otherwise is passed on unchanged for ntdll to reject
++  if (!BaseAddress && (ExtendedParameters || !ParameterCount)) {
++    // Add address requirements to keep FEX's allocations out of the address space the guest relies on
+     auto* NewExtParams = reinterpret_cast<MEM_EXTENDED_PARAMETER*>(alloca((ParameterCount + 1) * sizeof(MEM_EXTENDED_PARAMETER)));
+     if (ExtendedParameters && ParameterCount > 0) {
+       memcpy(NewExtParams, ExtendedParameters, ParameterCount * sizeof(MEM_EXTENDED_PARAMETER));
+     }
+ 
+-    MEM_ADDRESS_REQUIREMENTS AddrReq = MakeWOW64AddressReqs();
++    MEM_ADDRESS_REQUIREMENTS AddrReq = MakeAddressReqs();
++    ULONG NewParameterCount = ParameterCount;
++    MEM_EXTENDED_PARAMETER* AddrReqParam = nullptr;
++    for (ULONG i = 0; i < ParameterCount; i++) {
++      if (NewExtParams[i].Type == MemExtendedParameterAddressRequirements) {
++        AddrReqParam = &NewExtParams[i];
++      }
++    }
+ 
+-    NewExtParams[ParameterCount].Type = MemExtendedParameterAddressRequirements;
+-    NewExtParams[ParameterCount].Pointer = &AddrReq;
++    // A parameter type may only be passed once, so merge with the caller's requirements: the narrower range of the two
++    // (a null HighestEndingAddress means no limit), and the caller's alignment
++    if (AddrReqParam) {
++      const auto* CallerReq = static_cast<const MEM_ADDRESS_REQUIREMENTS*>(AddrReqParam->Pointer);
++      AddrReq.Alignment = CallerReq->Alignment;
++      if (CallerReq->HighestEndingAddress && CallerReq->HighestEndingAddress < AddrReq.HighestEndingAddress) {
++        AddrReq.HighestEndingAddress = CallerReq->HighestEndingAddress;
++      }
++      if (CallerReq->LowestStartingAddress > AddrReq.LowestStartingAddress) {
++        AddrReq.LowestStartingAddress = CallerReq->LowestStartingAddress;
++      }
++    } else {
++      AddrReqParam = &NewExtParams[NewParameterCount++];
++      *AddrReqParam = {};
++      AddrReqParam->Type = MemExtendedParameterAddressRequirements;
++    }
++    AddrReqParam->Pointer = &AddrReq;
+ 
+     Status = NtAllocateVirtualMemoryEx(Process ? Process : NtCurrentProcess(), &BaseAddress, &Size, AllocationType, PageProtection,
+-                                       NewExtParams, ParameterCount + 1);
++                                       NewExtParams, NewParameterCount);
+   } else {
+-#endif
+     Status = NtAllocateVirtualMemoryEx(Process ? Process : NtCurrentProcess(), &BaseAddress, &Size, AllocationType, PageProtection,
+                                        ExtendedParameters, ParameterCount);
+-#ifndef _M_ARM64EC
+   }
+-#endif
+   if (Status) {
+     SetLastError(RtlNtStatusToDosError(Status));
+     return nullptr;
+diff --git a/Source/Windows/UnixLib/CMakeLists.txt b/Source/Windows/UnixLib/CMakeLists.txt
+index 37eda6aa0..d41cbbbd4 100644
+--- a/Source/Windows/UnixLib/CMakeLists.txt
++++ b/Source/Windows/UnixLib/CMakeLists.txt
+@@ -6,7 +6,9 @@ include(GNUInstallDirs)
+ function(CreateLib TargetName LibName)
+   add_library(${TargetName} SHARED FEXUnixLib.cpp)
+   set_target_properties(${TargetName} PROPERTIES OUTPUT_NAME ${LibName} PREFIX "lib" SUFFIX ".so")
+-  target_link_libraries(${TargetName} PRIVATE rt)
++  if (NOT APPLE)
++    target_link_libraries(${TargetName} PRIVATE rt)
++  endif()
+   install(TARGETS ${TargetName} LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT Runtime)
+ endfunction()
+ 
+diff --git a/Source/Windows/UnixLib/FEXUnixLib.cpp b/Source/Windows/UnixLib/FEXUnixLib.cpp
+index d1953577c..2dc2e56ab 100644
+--- a/Source/Windows/UnixLib/FEXUnixLib.cpp
++++ b/Source/Windows/UnixLib/FEXUnixLib.cpp
+@@ -1,10 +1,16 @@
+ // SPDX-License-Identifier: MIT
+ #include <cstdint>
+ #include <type_traits>
++#include <errno.h>
+ #include <fcntl.h>
+ #include <string>
+ #include <sys/mman.h>
++#ifdef __linux__
+ #include <sys/prctl.h>
++#endif
++#ifdef __APPLE__
++#include <pthread.h>
++#endif
+ #include <unistd.h>
+ 
+ #include "FEXUnixLib.h"
+@@ -49,6 +55,16 @@ constexpr NTSTATUS STATUS_INTERNAL_ERROR = 0xC00000E5;
+ #define PR_GET_TPIDRRO_CPU 0x7F1DBB0
+ #endif
+ 
++#ifdef __APPLE__
++// macOS has no prctl. Every call fails, so hardware TSO, kernel unaligned-atomic control and a
++// CPU index in TPIDRRO report as unsupported and FEX falls back to its software implementations,
++// and VMA naming does nothing.
++static int prctl(int, ...) {
++  errno = ENOSYS;
++  return -1;
++}
++#endif
++
+ static NTSTATUS FEXUnixLib_SetHardwareTSOControlHandler(void* _Args) {
+   auto Args = reinterpret_cast<const FEXUnixLib_SetHardwareTSOControlArgs*>(_Args);
+   if (Args->Enable) {
+@@ -81,7 +97,7 @@ static NTSTATUS FEXUnixLib_SetVMANameHandler(void* _Args) {
+ }
+ 
+ constexpr static int USER_PERMS = S_IRWXU | S_IRWXG | S_IRWXO;
+-static inline void* InitializeSHM(uint32_t MapSize, uint32_t MaxSize) {
++static inline void* InitializeSHM(uint32_t MapSize, uint32_t MaxSize, uint64_t MinAddress) {
+   void* Base {};
+   const std::string Name = "fex-" + std::to_string(getpid()) + "-stats";
+   int fd = shm_open(Name.c_str(), O_CREAT | O_TRUNC | O_RDWR, USER_PERMS);
+@@ -99,11 +115,17 @@ static inline void* InitializeSHM(uint32_t MapSize, uint32_t MaxSize) {
+   // 1 page: 99 slots
+   // 1 MB: 26211 slots
+   // 128 MB: 3355440 slots
+-  Base = mmap(nullptr, MaxSize, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
++  // MinAddress is only a hint, see FEXUnixLib_MapFileHandler. Without a mapping profiling stays off.
++  Base = mmap(reinterpret_cast<void*>(MinAddress), MaxSize, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+   if (Base == MAP_FAILED) {
+     Base = nullptr;
+     goto err;
+   }
++  if (reinterpret_cast<uint64_t>(Base) < MinAddress) {
++    ::munmap(Base, MaxSize);
++    Base = nullptr;
++    goto err;
++  }
+ 
+   prctl(PR_SET_VMA, PR_SET_VMA_ANON_NAME, reinterpret_cast<void*>(Base), MaxSize, "FEXMem_Misc");
+ 
+@@ -119,6 +141,9 @@ static inline void* InitializeSHM(uint32_t MapSize, uint32_t MaxSize) {
+ 
+ err:
+   close(fd);
++  if (!Base) {
++    shm_unlink(Name.c_str());
++  }
+ 
+   return Base;
+ }
+@@ -154,7 +179,7 @@ err:
+ static NTSTATUS FEXUnixLib_GetSHMStatsVMAHandler(void* _Args) {
+   auto Args = reinterpret_cast<FEXUnixLib_GetSHMStatsVMA*>(_Args);
+   if (Args->SHMBase == nullptr) {
+-    Args->SHMBase = InitializeSHM(Args->MapSize, Args->MaxSize);
++    Args->SHMBase = InitializeSHM(Args->MapSize, Args->MaxSize, Args->MinAddress);
+     return Args->SHMBase ? STATUS_SUCCESS : STATUS_INTERNAL_ERROR;
+   }
+ 
+@@ -171,12 +196,20 @@ static NTSTATUS FEXUnixLib_MapFileHandler(void* _Args) {
+   auto Args = reinterpret_cast<FEXUnixLib_MapFile*>(_Args);
+   // could find a way to dedupe with DiskCacheFilemapper in FEXInterpreter but it's barely any code
+   // fd was already duped by Wine handle translation
+-  Args->Result = mmap(nullptr, Args->MapSize, PROT_READ, MAP_SHARED | MAP_NORESERVE, Args->FD, 0);
++  // Wine doesn't track host mappings, so one placed in the address space the guest relies on would block it there.
++  // MinAddress is passed as a hint only, as MAP_FIXED would replace whatever is mapped there. The kernel may place the
++  // mapping elsewhere, so a mapping below MinAddress is undone and the cache reads the file instead.
++  Args->Result = mmap(reinterpret_cast<void*>(Args->MinAddress), Args->MapSize, PROT_READ, MAP_SHARED | MAP_NORESERVE, Args->FD, 0);
+   close(Args->FD);
+   if (Args->Result == (void*)-1) {
+     Args->Result = nullptr;
+     return STATUS_INTERNAL_ERROR;
+   }
++  if (reinterpret_cast<uint64_t>(Args->Result) < Args->MinAddress) {
++    munmap(Args->Result, Args->MapSize);
++    Args->Result = nullptr;
++    return STATUS_INTERNAL_ERROR;
++  }
+   return STATUS_SUCCESS;
+ }
+ 
+@@ -192,6 +225,27 @@ static NTSTATUS FEXUnixLib_CheckSupportsTPIDRRO_CPUHandler(void* _Args) {
+   return STATUS_SUCCESS;
+ }
+ 
++#ifdef __APPLE__
++// Wine backs FEX's code buffers with MAP_JIT memory on macOS (MEM_EXTENDED_PARAMETER_WINE_UNIX_JIT),
++// which is writable or executable per thread. FEX switches the calling thread around code writes.
++static NTSTATUS FEXUnixLib_JITWriteProtectSupportedHandler(void* _Args) {
++  return pthread_jit_write_protect_supported_np() ? STATUS_SUCCESS : STATUS_NOT_SUPPORTED;
++}
++
++static NTSTATUS FEXUnixLib_JITWriteProtectHandler(void* _Args) {
++  pthread_jit_write_protect_np(reinterpret_cast<const FEXUnixLib_JITWriteProtect*>(_Args)->Protect);
++  return STATUS_SUCCESS;
++}
++#else
++static NTSTATUS FEXUnixLib_JITWriteProtectSupportedHandler(void* _Args) {
++  return STATUS_NOT_SUPPORTED;
++}
++
++static NTSTATUS FEXUnixLib_JITWriteProtectHandler(void* _Args) {
++  return STATUS_NOT_SUPPORTED;
++}
++#endif
++
+ extern "C" const unixlib_entry_t __wine_unix_call_funcs[] = {
+   FEXUnixLib_SetHardwareTSOControlHandler,
+   FEXUnixLib_SetKernelUnalignedAtomicControlHandler,
+@@ -202,6 +256,8 @@ extern "C" const unixlib_entry_t __wine_unix_call_funcs[] = {
+   FEXUnixLib_MapFileHandler,
+   FEXUnixLib_GetPIDHandler,
+   FEXUnixLib_CheckSupportsTPIDRRO_CPUHandler,
++  FEXUnixLib_JITWriteProtectSupportedHandler,
++  FEXUnixLib_JITWriteProtectHandler,
+ };
+ 
+ static_assert(sizeof(__wine_unix_call_funcs) / sizeof(__wine_unix_call_funcs[0]) == ToUnderlying(FEXUnixLibFunctions::MAX));
+diff --git a/Source/Windows/UnixLib/FEXUnixLib.h b/Source/Windows/UnixLib/FEXUnixLib.h
+index e24502fe7..90b5102e0 100644
+--- a/Source/Windows/UnixLib/FEXUnixLib.h
++++ b/Source/Windows/UnixLib/FEXUnixLib.h
+@@ -13,6 +13,8 @@ enum class FEXUnixLibFunctions : uint32_t {
+   MapFile,
+   GetPID,
+   CheckSupportsTPIDRRO_CPU,
++  JITWriteProtectSupported,
++  JITWriteProtect,
+   MAX,
+ };
+ 
+@@ -52,15 +54,19 @@ struct FEXUnixLib_GetSHMStatsVMA {
+   void* SHMBase;
+   uint32_t MapSize;
+   uint32_t MaxSize;
++  // The reservation must start at or above this address
++  uint64_t MinAddress;
+ };
+-static_assert(sizeof(FEXUnixLib_GetSHMStatsVMA) == 16);
++static_assert(sizeof(FEXUnixLib_GetSHMStatsVMA) == 24);
+ 
+ struct FEXUnixLib_MapFile {
+   int32_t FD;
+   uint64_t MapSize;
++  // The mapping must start at or above this address
++  uint64_t MinAddress;
+   void* Result;
+ };
+-static_assert(sizeof(FEXUnixLib_MapFile) == 24);
++static_assert(sizeof(FEXUnixLib_MapFile) == 32);
+ 
+ struct FEXUnixLib_GetPID {
+   uint32_t Result;
+@@ -71,3 +77,8 @@ struct FEXUnixLib_CheckSupportsTPIDRRO_CPU {
+   uint32_t Result;
+ };
+ static_assert(sizeof(FEXUnixLib_CheckSupportsTPIDRRO_CPU) == 4);
++
++struct FEXUnixLib_JITWriteProtect {
++  bool Protect;
++};
++static_assert(sizeof(FEXUnixLib_JITWriteProtect) == 1);
+diff --git a/Source/Windows/WOW64/Module.cpp b/Source/Windows/WOW64/Module.cpp
+index c0a35ae5f..da837c12b 100644
+--- a/Source/Windows/WOW64/Module.cpp
++++ b/Source/Windows/WOW64/Module.cpp
+@@ -639,12 +639,15 @@ void BTCpuProcessInit() {
+   if (FEX::Windows::UnixLib::Available()) {
+     FEXCore::DiskCache::SetFileMapper(FEX::Windows::UnixLib::MapFile);
+   }
++  if (FEX::Windows::UnixLib::JITWriteProtectSupported()) {
++    FEX::Windows::Allocator::EnableJITWriteProtect();
++  }
+ 
+   {
+     auto HostFeatures =
+       FEX::Windows::CPUFeatures::FetchHostFeatures(IsWine, FEXCore::HostFeatures::HostTypeEnum::Wow64, FEX::Windows::UnixLib::GetPID());
+     CTX = FEXCore::Context::Context::CreateNewContext(HostFeatures);
+-    CTX->SetCPUIDHostFeatures(FEX::Windows::FetchCPUFeatures().GetCPUIDFeatureRegisters());
++    CTX->SetCPUIDHostFeatures(FEX::Windows::FetchCPUIDFeatureRegisters());
+   }
+ 
+   CTX->SetSignalDelegator(SignalDelegator.get());
+diff --git a/Source/Windows/include/winternl.h b/Source/Windows/include/winternl.h
+index 2534ee481..5b6e385ed 100644
+--- a/Source/Windows/include/winternl.h
++++ b/Source/Windows/include/winternl.h
+@@ -545,6 +545,7 @@ NTSTATUS WINAPI NtGetContextThread(HANDLE, CONTEXT*);
+ ULONG WINAPI NtGetCurrentProcessorNumber(void);
+ NTSTATUS WINAPI NtLockFile(HANDLE, HANDLE, PIO_APC_ROUTINE, PVOID, PIO_STATUS_BLOCK, PLARGE_INTEGER, PLARGE_INTEGER, ULONG, BOOLEAN, BOOLEAN);
+ NTSYSAPI NTSTATUS WINAPI NtMapViewOfSection(HANDLE, HANDLE, PVOID*, ULONG_PTR, SIZE_T, const LARGE_INTEGER*, SIZE_T*, SECTION_INHERIT, ULONG, ULONG);
++NTSYSAPI NTSTATUS WINAPI NtMapViewOfSectionEx(HANDLE, HANDLE, PVOID*, const LARGE_INTEGER*, SIZE_T*, ULONG, ULONG, MEM_EXTENDED_PARAMETER*, ULONG);
+ NTSYSAPI NTSTATUS WINAPI NtUnmapViewOfSection(HANDLE, PVOID);
+ NTSTATUS WINAPI NtOpenKeyEx(PHANDLE, ACCESS_MASK, const OBJECT_ATTRIBUTES*, ULONG);
+ NTSTATUS WINAPI NtProtectVirtualMemory(HANDLE, PVOID*, SIZE_T*, ULONG, ULONG*);

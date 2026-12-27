@@ -1,0 +1,48 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sat, 26 Dec 2026 11:50:37 +0000
+Subject: [PATCH] server: Let processes that start together queue their Mach
+ messages.
+
+Each new process sends two messages to the server's port and then the
+request that receives them. The queue of a port holds 5 messages by
+default. When enough processes start while the server is busy, for example
+as the first ones of a prefix, the queue fills with first messages, all of
+them wait for room for the second, and no request empties it any more.
+From then on no process can start.
+
+24 programs started together with the server got stuck 8 of 8 times, and
+now 0 of 12.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ7hp3wBgr6WfPdBbDj
+---
+ server/mach.c | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/server/mach.c b/server/mach.c
+index 012d10a..76fcfae 100644
+--- a/server/mach.c
++++ b/server/mach.c
+@@ -92,6 +92,7 @@ extern kern_return_t bootstrap_register2( mach_port_t bp, name_t service_name, m
+ /* initialize the process control mechanism */
+ void init_tracing_mechanism(void)
+ {
++    mach_port_limits_t limits = { .mpl_qlimit = MACH_PORT_QLIMIT_LARGE };
+     mach_port_t bp;
+ 
+     if (task_get_bootstrap_port( mach_task_self(), &bp ) != KERN_SUCCESS)
+@@ -103,6 +104,13 @@ void init_tracing_mechanism(void)
+                                  server_mach_port,
+                                  MACH_MSG_TYPE_MAKE_SEND ) != KERN_SUCCESS)
+             fatal_error( "Error inserting rights\n" );
++    /* Messages are only received when a request needs them, but each process
++     * sends two of them before its first such request. With the default limit
++     * of 5, some processes that start together fill the queue, and then wait
++     * for room in it forever. */
++    if (mach_port_set_attributes( mach_task_self(), server_mach_port, MACH_PORT_LIMITS_INFO,
++                                  (mach_port_info_t)&limits, MACH_PORT_LIMITS_INFO_COUNT ) != KERN_SUCCESS)
++        fatal_error( "Can't set the queue limit\n" );
+     if (bootstrap_register2( bp, server_dir, server_mach_port, 0 ) != KERN_SUCCESS)
+         fatal_error( "Can't check in server_mach_port\n" );
+     mach_port_deallocate( mach_task_self(), bp );

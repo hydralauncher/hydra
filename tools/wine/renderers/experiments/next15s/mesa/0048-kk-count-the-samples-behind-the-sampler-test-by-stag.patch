@@ -1,0 +1,52 @@
+From ccae76ef3b08e1093d53584ed7f16aee1011a5cc Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sun, 27 Dec 2026 19:22:59 +0000
+Subject: [PATCH] kk: count the samples behind the sampler test, by stage
+
+One line per shader under MESA_KK_DEBUG=passes, with its stage, the
+number of samples that got the test for emulated samplers and whether
+the shader has a body without them. Only fragment shaders have one, so
+the lines of the other stages say where the rest of the cost may sit.
+
+Generated-by: LLM
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ6rXe6qTpv4SbQBzxD
+---
+ .../vulkan/kk_nir_split_special_samplers.c            | 11 +++++++++++
+ 1 file changed, 11 insertions(+)
+
+diff --git a/src/kosmickrisp/vulkan/kk_nir_split_special_samplers.c b/src/kosmickrisp/vulkan/kk_nir_split_special_samplers.c
+index 6c6ec1e..7343b47 100644
+--- a/src/kosmickrisp/vulkan/kk_nir_split_special_samplers.c
++++ b/src/kosmickrisp/vulkan/kk_nir_split_special_samplers.c
+@@ -61,6 +61,8 @@ struct split_ctx {
+    bool minmax;
+    bool split;
+    bool two_bodies;
++   /* Samples that got the test */
++   unsigned tests;
+    /* The pass made a sample of a cube view with gradients */
+    bool cube_gradients;
+ };
+@@ -212,6 +214,7 @@ split(nir_builder *b, nir_tex_instr *tex, void *data)
+    nir_def *query = nir_build_texture_query(
+       b, tex, nir_texop_sampler_minmax_kk, 3, nir_type_uint32, false, false);
+    nir_def *special = nir_test_mask(b, nir_channel(b, query, 0), mask);
++   ctx->tests++;
+ 
+    /* False in the lean body of the shader, where the arm then folds away
+     * with the test and the load of the flags; see nir_to_msl_options */
+@@ -292,5 +295,13 @@ kk_nir_split_special_samplers(nir_shader *nir, bool border, bool minmax,
+       progress |= nir_lower_tex(nir, &options);
+    }
+ 
++   /* Where the cost of the emulations sits in a game, by stage: only
++    * fragment shaders can have a body without these tests */
++   if (ctx.tests && KK_DEBUG(PASSES))
++      mesa_logi("passes: a %s shader has %u samples behind the test for "
++                "emulated samplers%s",
++                _mesa_shader_stage_to_string(nir->info.stage), ctx.tests,
++                ctx.two_bodies ? ", and a body without" : "");
++
+    return progress;
+ }

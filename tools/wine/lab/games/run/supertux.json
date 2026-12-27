@@ -1,0 +1,146 @@
+{
+  "about": "2D platformer, own engine on SDL 2, whose renderer can be chosen. Measures the title screen, which plays a level behind the menu: the Windows build can't open a level named on the command line, because it makes a path with a drive letter of it and PhysicsFS refuses those",
+  "licence": "GPL-3.0; most of the data also under CC-BY-SA",
+  "packages": [
+    {
+      "url": "https://github.com/SuperTux/supertux/releases/download/v0.7.0.1/SuperTux-v0.7.0.1-win32-portable.zip",
+      "version": "v0.7.0.1",
+      "bytes": 315691464,
+      "sha256": "8d62fb7635b44fb10d86cadb0357a992aa8131ce793b4ec817c1698fe6dd94ed",
+      "sha256_source": "GitHub's own digest of the release file; the download agrees",
+      "unpack_into": "build/lab/games/supertux-0.7.0.1/win32"
+    },
+    {
+      "url": "https://github.com/SuperTux/supertux/releases/download/v0.7.0.1/SuperTux-v0.7.0.1-win64-portable.zip",
+      "version": "v0.7.0.1",
+      "bytes": 317316958,
+      "sha256": "0c13027f052d8978715c81bb131c33364309eec94179a408388c5bf4ed995fc9",
+      "sha256_source": "GitHub's own digest of the release file; the download agrees",
+      "unpack_into": "build/lab/games/supertux-0.7.0.1/win64"
+    }
+  ],
+  "programs": [
+    {
+      "id": "supertux-d3d9",
+      "protocol": "exit-code",
+      "timeout_s": 150,
+      "title": "SuperTux",
+      "game": {
+        "folder": "supertux-0.7.0.1",
+        "anti_cheat": {
+          "value": "none",
+          "source": "open source: https://github.com/SuperTux/supertux"
+        }
+      },
+      "exe": {
+        "x86_64": "win64/SuperTux-portable/bin/supertux2.exe",
+        "i386": "win32/SuperTux-portable/bin/supertux2.exe"
+      },
+      "measure_s": [
+        5,
+        25
+      ],
+      "api": "Direct3D 9",
+      "env": {
+        "SDL_RENDER_DRIVER": "direct3d"
+      },
+      "args": [
+        "--renderer",
+        "sdl",
+        "--window",
+        "--geometry",
+        "1280x720",
+        "--disable-sound",
+        "--disable-music",
+        "--userdir",
+        "hydra-user"
+      ],
+      "play_args": [
+        "--renderer",
+        "sdl",
+        "--fullscreen"
+      ]
+    },
+    {
+      "id": "supertux-d3d11",
+      "protocol": "exit-code",
+      "timeout_s": 150,
+      "title": "SuperTux",
+      "game": {
+        "folder": "supertux-0.7.0.1",
+        "anti_cheat": {
+          "value": "none",
+          "source": "open source: https://github.com/SuperTux/supertux"
+        }
+      },
+      "exe": {
+        "x86_64": "win64/SuperTux-portable/bin/supertux2.exe",
+        "i386": "win32/SuperTux-portable/bin/supertux2.exe"
+      },
+      "measure_s": [
+        5,
+        25
+      ],
+      "api": "Direct3D 11",
+      "env": {
+        "SDL_RENDER_DRIVER": "direct3d11"
+      },
+      "args": [
+        "--renderer",
+        "sdl",
+        "--window",
+        "--geometry",
+        "1280x720",
+        "--disable-sound",
+        "--disable-music",
+        "--userdir",
+        "hydra-user"
+      ],
+      "play_args": [
+        "--renderer",
+        "sdl",
+        "--fullscreen"
+      ]
+    },
+    {
+      "id": "supertux-d3d12",
+      "protocol": "exit-code",
+      "timeout_s": 150,
+      "title": "SuperTux",
+      "game": {
+        "folder": "supertux-0.7.0.1",
+        "anti_cheat": {
+          "value": "none",
+          "source": "open source: https://github.com/SuperTux/supertux"
+        }
+      },
+      "exe": {
+        "x86_64": "win64/SuperTux-portable/bin/supertux2.exe"
+      },
+      "measure_s": [
+        5,
+        25
+      ],
+      "api": "Direct3D 12",
+      "env": {
+        "SDL_RENDER_DRIVER": "direct3d12"
+      },
+      "args": [
+        "--renderer",
+        "sdl",
+        "--window",
+        "--geometry",
+        "1280x720",
+        "--disable-sound",
+        "--disable-music",
+        "--userdir",
+        "hydra-user"
+      ],
+      "play_args": [
+        "--renderer",
+        "sdl",
+        "--fullscreen"
+      ]
+    }
+  ]
+}

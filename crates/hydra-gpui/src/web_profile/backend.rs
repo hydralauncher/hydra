@@ -8,6 +8,14 @@ mod linux;
 #[cfg(target_os = "linux")]
 pub use linux::*;
 
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(target_os = "macos")]
+pub use macos::*;
+
+#[cfg(not(target_os = "macos"))]
+pub const AVAILABLE: bool = true;
+
 use reqwest::Url;
 
 fn origin_of(url: &str) -> String {

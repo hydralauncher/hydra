@@ -1,0 +1,171 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Fri, 25 Dec 2026 20:43:52 +0000
+Subject: [PATCH] Stats: Count invalidations and code buffers of the process
+
+FEX_PROFILESTATS already reports compile times per thread. Add how often
+guest code is invalidated, how many blocks that drops and how long it takes,
+how many code buffers were started, and whether hardware TSO is in use.
+---
+ FEXCore/Source/Interface/Core/LookupCache.h      |  5 +++++
+ .../Interface/Core/SharedCodeBufferManager.cpp   |  6 ++++++
+ FEXCore/include/FEXCore/Utils/SHMStats.h         | 16 +++++++++++++++-
+ Source/Common/SHMStats.cpp                       |  1 +
+ Source/Windows/ARM64EC/Module.cpp                |  6 ++++++
+ Source/Windows/Common/InvalidationTracker.cpp    |  7 +++++++
+ Source/Windows/WOW64/Module.cpp                  |  6 ++++++
+ 7 files changed, 46 insertions(+), 1 deletion(-)
+
+diff --git a/FEXCore/Source/Interface/Core/LookupCache.h b/FEXCore/Source/Interface/Core/LookupCache.h
+index 41bcb3792..f746ed7b4 100644
+--- a/FEXCore/Source/Interface/Core/LookupCache.h
++++ b/FEXCore/Source/Interface/Core/LookupCache.h
+@@ -134,11 +134,16 @@ struct GuestToHostMap {
+     auto lower = CodePages.lower_bound(Start >> 12);
+     auto upper = CodePages.upper_bound((Start + Length - 1) >> 12);
+ 
++    [[maybe_unused]] uint64_t Dropped = 0;
+     for (auto it = lower; it != upper; it++) {
++      Dropped += it->second.size();
+       for (const auto& Entry : it->second) {
+         Erase(Entry, lk);
+       }
+     }
++    if (auto Stats = FEXCore::SHMStats::Process.load(std::memory_order_acquire)) {
++      Stats->InvalidatedBlocks.fetch_add(Dropped, std::memory_order_relaxed);
++    }
+     CodePages.erase(lower, upper);
+   }
+ 
+diff --git a/FEXCore/Source/Interface/Core/SharedCodeBufferManager.cpp b/FEXCore/Source/Interface/Core/SharedCodeBufferManager.cpp
+index 4d1ecdd2d..9a32bace2 100644
+--- a/FEXCore/Source/Interface/Core/SharedCodeBufferManager.cpp
++++ b/FEXCore/Source/Interface/Core/SharedCodeBufferManager.cpp
+@@ -1,4 +1,5 @@
+ // SPDX-License-Identifier: MIT
++#include <FEXCore/Utils/SHMStats.h>
+ #include "Interface/Core/LookupCache.h"
+ #include "Interface/Core/SharedCodeBufferManager.h"
+ 
+@@ -85,6 +86,11 @@ fextl::shared_ptr<CodeBuffer> SharedCodeBufferManager::AllocateNew(size_t Size)
+ 
+   OnCodeBufferAllocated(Buffer);
+ 
++  if (auto Stats = FEXCore::SHMStats::Process.load(std::memory_order_acquire)) {
++    Stats->CodeBufferCount.fetch_add(1, std::memory_order_relaxed);
++    Stats->CodeBufferSize.store(Size, std::memory_order_relaxed);
++  }
++
+   return Buffer;
+ }
+ 
+diff --git a/FEXCore/include/FEXCore/Utils/SHMStats.h b/FEXCore/include/FEXCore/Utils/SHMStats.h
+index c5844fe10..77c7c7258 100644
+--- a/FEXCore/include/FEXCore/Utils/SHMStats.h
++++ b/FEXCore/include/FEXCore/Utils/SHMStats.h
+@@ -32,7 +32,7 @@ static inline uint64_t GetCycleCounter() {
+ }
+ #endif
+ // FEXCore live-stats
+-constexpr uint8_t STATS_VERSION = 2;
++constexpr uint8_t STATS_VERSION = 3;
+ enum class AppType : uint8_t {
+   LINUX_32,
+   LINUX_64,
+@@ -50,7 +50,21 @@ struct ThreadStatsHeader {
+   std::atomic<uint32_t> Head;
+   std::atomic<uint32_t> Size;
+   uint32_t Pad;
++
++  // Events of the whole process, times in unscaled CPU cycles.
++  std::atomic<uint64_t> InvalidationCount;  // Requests to drop the code of a guest range
++  std::atomic<uint64_t> InvalidatedBlocks;  // Blocks that they dropped
++  std::atomic<uint64_t> InvalidationTime;
++  std::atomic<uint64_t> CodeBufferCount;    // Code buffers started. All but the first drop every block
++  std::atomic<uint64_t> CodeBufferSize;     // Size of the current one
++  std::atomic<uint64_t> HardwareTSO;        // 1 if memory accesses rely on the CPU's TSO mode instead of barriers
++  std::atomic<uint64_t> CycleFrequency;     // Of the cycles above, per second
++  uint64_t Reserved;
+ };
++static_assert(sizeof(ThreadStatsHeader) == 128, "ThreadStats must stay 16-byte aligned");
++
++// The header, if statistics are on. Lets code without a thread at hand count process-wide events.
++inline std::atomic<ThreadStatsHeader*> Process {};
+ 
+ struct ThreadStats {
+   std::atomic<uint32_t> Next;
+diff --git a/Source/Common/SHMStats.cpp b/Source/Common/SHMStats.cpp
+index c522f42f8..0bd89eb30 100644
+--- a/Source/Common/SHMStats.cpp
++++ b/Source/Common/SHMStats.cpp
+@@ -22,6 +22,7 @@ void StatAllocBase::SaveHeader(FEXCore::SHMStats::AppType AppType) {
+   Stats = reinterpret_cast<FEXCore::SHMStats::ThreadStats*>(reinterpret_cast<uint64_t>(Base) + sizeof(FEXCore::SHMStats::ThreadStatsHeader));
+ 
+   RemainingSlots = TotalSlotsFromSize();
++  FEXCore::SHMStats::Process.store(Head, std::memory_order_release);
+ }
+ 
+ bool StatAllocBase::AllocateMoreSlots() {
+diff --git a/Source/Windows/ARM64EC/Module.cpp b/Source/Windows/ARM64EC/Module.cpp
+index a9ddde3d7..408f558b4 100644
+--- a/Source/Windows/ARM64EC/Module.cpp
++++ b/Source/Windows/ARM64EC/Module.cpp
+@@ -955,6 +955,12 @@ NTSTATUS ProcessInit() {
+ 
+   if (IsWine && ProfileStats()) {
+     StatAllocHandler = fextl::make_unique<FEX::Windows::StatAlloc>(FEXCore::SHMStats::AppType::WIN_ARM64EC);
++    if (auto Stats = FEXCore::SHMStats::Process.load(std::memory_order_acquire)) {
++      uint64_t Frequency;
++      __asm volatile("mrs %0, CNTFRQ_EL0" : "=r"(Frequency));
++      Stats->CycleFrequency.store(Frequency, std::memory_order_relaxed);
++      Stats->HardwareTSO.store(FEX::Windows::HardwareTSO::PerThread(), std::memory_order_relaxed);
++    }
+   }
+ 
+   if (StartupSleep() && (StartupSleepProcName().empty() || AppConfigName == StartupSleepProcName())) {
+diff --git a/Source/Windows/Common/InvalidationTracker.cpp b/Source/Windows/Common/InvalidationTracker.cpp
+index 8788f4726..c332745fc 100644
+--- a/Source/Windows/Common/InvalidationTracker.cpp
++++ b/Source/Windows/Common/InvalidationTracker.cpp
+@@ -2,6 +2,7 @@
+ 
+ #include <FEXCore/Utils/LogManager.h>
+ #include <FEXCore/Utils/MathUtils.h>
++#include <FEXCore/Utils/SHMStats.h>
+ #include <FEXCore/Utils/TypeDefines.h>
+ #include <FEXCore/Utils/SignalScopeGuards.h>
+ #include <FEXCore/Core/Context.h>
+@@ -407,10 +408,16 @@ void InvalidationTracker::InvalidateIntervalInternal(uint64_t Address, uint64_t
+ 
+ void InvalidationTracker::InvalidateIntervalInternalLocked(uint64_t Address, uint64_t Size) {
+   // NOTE: This assumes CodeInvalidationMutex is locked by the caller
++  auto Stats = FEXCore::SHMStats::Process.load(std::memory_order_acquire);
++  const auto Begin = Stats ? FEXCore::SHMStats::GetCycleCounter() : 0;
+   CTX.InvalidateCodeBuffersCodeRange(Address, Size);
+   for (auto Thread : Threads) {
+     CTX.InvalidateThreadCachedCodeRange(Thread.second, Address, Size);
+   }
++  if (Stats) {
++    Stats->InvalidationCount.fetch_add(1, std::memory_order_relaxed);
++    Stats->InvalidationTime.fetch_add(FEXCore::SHMStats::GetCycleCounter() - Begin, std::memory_order_relaxed);
++  }
+ }
+ 
+ bool InvalidationTracker::ProtectRWXIntervalsInternal(uint64_t Address, uint64_t Size, bool ForWriteLocked) {
+diff --git a/Source/Windows/WOW64/Module.cpp b/Source/Windows/WOW64/Module.cpp
+index a90b92d0e..02805511c 100644
+--- a/Source/Windows/WOW64/Module.cpp
++++ b/Source/Windows/WOW64/Module.cpp
+@@ -881,6 +881,12 @@ void BTCpuProcessInit() {
+ 
+   if (IsWine && ProfileStats()) {
+     StatAllocHandler = fextl::make_unique<FEX::Windows::StatAlloc>(FEXCore::SHMStats::AppType::WIN_WOW64);
++    if (auto Stats = FEXCore::SHMStats::Process.load(std::memory_order_acquire)) {
++      uint64_t Frequency;
++      __asm volatile("mrs %0, CNTFRQ_EL0" : "=r"(Frequency));
++      Stats->CycleFrequency.store(Frequency, std::memory_order_relaxed);
++      Stats->HardwareTSO.store(FEX::Windows::HardwareTSO::PerThread(), std::memory_order_relaxed);
++    }
+   }
+ 
+   if (StartupSleep() && (StartupSleepProcName().empty() || ExecutableName == StartupSleepProcName())) {

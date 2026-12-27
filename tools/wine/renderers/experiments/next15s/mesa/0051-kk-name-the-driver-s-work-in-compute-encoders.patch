@@ -1,0 +1,320 @@
+From 68832f73ce48260d4d2fd4e783440545cb631d12 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sun, 27 Dec 2026 19:35:47 +0000
+Subject: [PATCH] kk: name the driver's work in compute encoders
+
+Many compute encoders of a frame have no dispatch of the application, and
+MESA_KK_DEBUG=passes could not say what they do. It now names the copies
+and the driver's kernels in each encoder it lists, and says how many of
+those without a dispatch hold which.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ6rXe6qTpv4SbQBzxD
+---
+ src/kosmickrisp/vulkan/kk_cmd_buffer.c |   3 +
+ src/kosmickrisp/vulkan/kk_cmd_copy.c   |  12 +++
+ src/kosmickrisp/vulkan/kk_cmd_draw.c   |   1 +
+ src/kosmickrisp/vulkan/kk_passes.c     | 107 ++++++++++++++++++++++++-
+ src/kosmickrisp/vulkan/kk_passes.h     |  32 ++++++++
+ 5 files changed, 153 insertions(+), 2 deletions(-)
+
+diff --git a/src/kosmickrisp/vulkan/kk_cmd_buffer.c b/src/kosmickrisp/vulkan/kk_cmd_buffer.c
+index 81a9fe0..bb002ea 100644
+--- a/src/kosmickrisp/vulkan/kk_cmd_buffer.c
++++ b/src/kosmickrisp/vulkan/kk_cmd_buffer.c
+@@ -1732,6 +1732,9 @@ kk_dispatch_precomp(struct kk_cmd_buffer *cmd, struct kk_grid grid,
+    mtl_set_address(arg_table, data_gpu.gpu, 0u);
+    mtl_compute_set_pipeline_state(encoder, prog->pipeline);
+    KK_COUNT_ADD(cmd, DRIVER_DISPATCHES, 1u);
++   /* The encoder before a render encoder has no time of its own. */
++   if (!cmd->metal.pre_render_active)
++      KK_PASSES_KERNEL(cmd, idx);
+ 
+    struct mtl_size local_size = {
+       .x = prog->info.workgroup_size[0],
+diff --git a/src/kosmickrisp/vulkan/kk_cmd_copy.c b/src/kosmickrisp/vulkan/kk_cmd_copy.c
+index 93ecd69..c2a54f6 100644
+--- a/src/kosmickrisp/vulkan/kk_cmd_copy.c
++++ b/src/kosmickrisp/vulkan/kk_cmd_copy.c
+@@ -38,6 +38,7 @@ kk_CmdCopyBuffer2(VkCommandBuffer commandBuffer,
+          encoder, src->metal.handle,
+          kk_buffer_mtl_offset(src, region->srcOffset), dst->metal.handle,
+          kk_buffer_mtl_offset(dst, region->dstOffset), region->size);
++      KK_PASSES_COPY(cmd, BUFFER, region->size);
+    }
+ }
+ 
+@@ -61,6 +62,7 @@ kk_CmdUpdateBuffer(VkCommandBuffer commandBuffer, VkBuffer dstBuffer,
+    mtl_copy_from_buffer_to_buffer(
+       cs_get_compute(cmd), src.buffer, src.offset, dst->metal.handle,
+       kk_buffer_mtl_offset(dst, dstOffset), dataSize);
++   KK_PASSES_COPY(cmd, BUFFER, dataSize);
+ }
+ 
+ struct kk_buffer_image_copy_info {
+@@ -137,6 +139,9 @@ kk_CmdCopyBufferToImage2(VkCommandBuffer commandBuffer,
+          info.mtl_data.image_slice = slice;
+          info.mtl_data.buffer_offset_B = buffer_offset;
+          mtl_copy_from_buffer_to_texture(encoder, &info.mtl_data);
++         KK_PASSES_COPY(cmd, BUFFER_TO_IMAGE,
++                        (uint64_t)region->imageExtent.width * region->imageExtent.height *
++                        region->imageExtent.depth);
+          buffer_offset += info.buffer_slice_size_B;
+       }
+    }
+@@ -204,6 +209,9 @@ kk_CmdCopyImageToBuffer2(VkCommandBuffer commandBuffer,
+          info.mtl_data.image_slice = slice;
+          info.mtl_data.buffer_offset_B = buffer_offset;
+          copy_texture_to_buffer(encoder, image, plane, &info.mtl_data);
++         KK_PASSES_COPY(cmd, IMAGE_TO_BUFFER,
++                        (uint64_t)region->imageExtent.width * region->imageExtent.height *
++                        region->imageExtent.depth);
+          buffer_offset += info.buffer_slice_size_B;
+       }
+    }
+@@ -342,6 +350,7 @@ copy_through_buffer(struct kk_cmd_buffer *cmd, struct kk_image *src,
+       info.mtl_data.buffer_2d_image_size_B = src_2d_image_size_B;
+       info.mtl_data.options = get_aspect_blit_options(src_aspects);
+       copy_texture_to_buffer(encoder, src, src_plane, &info.mtl_data);
++      KK_PASSES_COPY(cmd, IMAGE_TO_BUFFER, src_size.x * src_size.y * src_size.z);
+ 
+       mtl_barrier_after_encoder_stages(encoder, MTL_STAGE_BLIT, MTL_STAGE_BLIT,
+                                        MTL_VISIBILITY_OPTION_RESOURCE_ALIAS);
+@@ -354,6 +363,7 @@ copy_through_buffer(struct kk_cmd_buffer *cmd, struct kk_image *src,
+       info.mtl_data.buffer_2d_image_size_B = dst_2d_image_size_B;
+       info.mtl_data.options = get_aspect_blit_options(dst_aspects);
+       mtl_copy_from_buffer_to_texture(encoder, &info.mtl_data);
++      KK_PASSES_COPY(cmd, BUFFER_TO_IMAGE, dst_size.x * dst_size.y * dst_size.z);
+ 
+       buffer_offset += info.buffer_slice_size_B;
+    }
+@@ -507,6 +517,7 @@ copy_image(struct kk_cmd_buffer *cmd, struct kk_image *src, uint32_t src_index,
+       mtl_copy_from_texture_to_texture(
+          encoder, src_plane->mtl_handle, src_slice, src_level, src_origin, size,
+          dst_plane->mtl_handle, dst_slice, dst_level, dst_origin);
++      KK_PASSES_COPY(cmd, IMAGE, size.x * size.y * size.z);
+    }
+ }
+ 
+@@ -619,6 +630,7 @@ copy_multisampled_formats(struct kk_cmd_buffer *cmd, struct kk_image *src,
+          mtl_barrier_after_encoder_stages(encoder, MTL_STAGE_BLIT,
+                                           MTL_STAGE_BLIT,
+                                           MTL_VISIBILITY_OPTION_DEVICE);
++         KK_PASSES_COPY(cmd, IMAGE, 2u * size.x * size.y * size.z);
+          mtl_copy_from_texture_to_texture(
+             encoder, view, 0u, 0u, origin, size, dst_plane->mtl_handle,
+             region->dstSubresource.baseArrayLayer + l,
+diff --git a/src/kosmickrisp/vulkan/kk_cmd_draw.c b/src/kosmickrisp/vulkan/kk_cmd_draw.c
+index 4dc46b5..9987781 100644
+--- a/src/kosmickrisp/vulkan/kk_cmd_draw.c
++++ b/src/kosmickrisp/vulkan/kk_cmd_draw.c
+@@ -3188,6 +3188,7 @@ kk_draw_icb(struct kk_cmd_buffer *cmd, struct kk_draw_command *data)
+       return true;
+    mtl_set_address(cmd->argument_table, args_gpu.gpu, 0u);
+    mtl_compute_set_pipeline_state(enc, dev->icbs.fill);
++   KK_PASSES_KERNEL(cmd, KK_PASSES_KERNELS - 1u);
+    mtl_dispatch_threads(
+       enc, (struct mtl_size){data->draw_count * KK_ICB_FILL_LANES, 1u, 1u},
+       (struct mtl_size){KK_ICB_FILL_LANES, 1u, 1u});
+diff --git a/src/kosmickrisp/vulkan/kk_passes.c b/src/kosmickrisp/vulkan/kk_passes.c
+index e2fac63..1f5fa18 100644
+--- a/src/kosmickrisp/vulkan/kk_passes.c
++++ b/src/kosmickrisp/vulkan/kk_passes.c
+@@ -17,6 +17,7 @@
+ #include "vk_format.h"
+ 
+ #include "kosmickrisp/bridge/mtl_bridge.h"
++#include "kosmickrisp/libkk/libkk_shaders.h"
+ 
+ #include "util/format/u_format.h"
+ #include "util/log.h"
+@@ -59,6 +60,48 @@ static const char *const unroll_names[KK_UNROLL_REASONS] = {
+    [KK_UNROLL_FAN] = "fan",
+ };
+ 
++static const char *const copy_names[KK_COPY_KINDS] = {
++   [KK_COPY_BUFFER] = "buffer copies",
++   [KK_COPY_BUFFER_TO_IMAGE] = "buffer to image",
++   [KK_COPY_IMAGE_TO_BUFFER] = "image to buffer",
++   [KK_COPY_IMAGE] = "image copies",
++};
++
++static_assert(LIBKK_NUM_PROGRAMS < KK_PASSES_KERNELS, "kernels[] too small");
++static const char *const kernel_names[KK_PASSES_KERNELS] = {
++   [LIBKK_DGC_PROCESS] = "dgc_process",
++   [LIBKK_DGC_UNROLL] = "dgc_unroll",
++   [LIBKK_PREDICATE_INDIRECT_GT_DRAW_ID] = "predicate_indirect_gt_draw_id",
++   [LIBKK_PREDICATE_INDIRECT_EQ_ZERO] = "predicate_indirect_eq_zero",
++   [LIBKK_PREDICATE_INDIRECT_NEQ_ZERO] = "predicate_indirect_neq_zero",
++   [LIBKK_UNROLL_GEOMETRY] = "unroll_geometry",
++   [LIBKK_UNROLL_PROVOKING] = "unroll_provoking",
++   [LIBKK_DRAW_BYTE_COUNT] = "draw_byte_count",
++   [LIBKK_UNROLL_RESTART] = "unroll_restart",
++   [LIBKK_UNROLL_ADJACENCY] = "unroll_adjacency",
++   [LIBKK_PREFIX_SUM_TESS] = "prefix_sum_tess",
++   [LIBKK_GS_SETUP_INDIRECT] = "gs_setup_indirect",
++   [LIBKK_PREFIX_SUM_GEOM] = "prefix_sum_geom",
++   [LIBKK_RESET_QUERY] = "reset_query",
++   [LIBKK_WRITE_U32_ARRAY] = "write_u32_array",
++   [LIBKK_WRITE_U32] = "write_u32",
++   [LIBKK_COPY_U32] = "copy_u32",
++   [LIBKK_FILL_U64] = "fill_u64",
++   [LIBKK_COPY_QUERIES] = "copy_queries",
++   [LIBKK_COPY_QUERIES_ARRAY] = "copy_queries_array",
++   [LIBKK_ADD_U64] = "add_u64",
++   [LIBKK_STATS_DRAWS] = "stats_draws",
++   [LIBKK_STATS_RESTART_DRAWS] = "stats_restart_draws",
++   [LIBKK_TESS_STATS] = "tess_stats",
++   [LIBKK_GS_STATS] = "gs_stats",
++   [LIBKK_DISPATCH_STATS] = "dispatch_stats",
++   [LIBKK_TESS_SETUP_INDIRECT] = "tess_setup_indirect",
++   [LIBKK_TESS_ISOLINE] = "tess_isoline",
++   [LIBKK_TESS_TRI] = "tess_tri",
++   [LIBKK_TESS_QUAD] = "tess_quad",
++   [KK_PASSES_KERNELS - 1u] = "fill_icb",
++};
++
+ /* Live textures by usage: 1 render target, 2 pixel format view, 4 shader
+  * write, 8 shader atomic, 16 not optimized for the GPU */
+ static struct {
+@@ -517,6 +560,29 @@ compare_time(const void *a, const void *b)
+    return tx > ty ? -1 : tx < ty;
+ }
+ 
++/* What the driver did in a compute encoder, as " | 2 write_u32, ..." */
++static const char *
++driver_work(const struct kk_pass_sample *s, char *text, size_t size)
++{
++   size_t len = 0u;
++
++   text[0] = '\0';
++   for (unsigned i = 0u; i < KK_COPY_KINDS; i++) {
++      if (s->copies[i] && len < size)
++         len += snprintf(text + len, size - len, "%s%u %s (%.2f %s)",
++                         len ? ", " : " | ", s->copies[i], copy_names[i],
++                         s->copied[i] / 1e6,
++                         i == KK_COPY_BUFFER ? "MB" : "Mtexel");
++   }
++   for (unsigned i = 0u; i < KK_PASSES_KERNELS; i++) {
++      if (s->kernels[i] && len < size)
++         len += snprintf(text + len, size - len, "%s%u %s",
++                         len ? ", " : " | ", s->kernels[i],
++                         kernel_names[i] ? kernel_names[i] : "?");
++   }
++   return text;
++}
++
+ /* The GPU runs the fragment work of one pass after the other, so a pass has
+  * the time from the end of the one before it, or from the end of its own
+  * vertex work, to its own end. The same goes for compute encoders, whose time
+@@ -590,14 +656,51 @@ report_sample(struct kk_queue *queue)
+              q->next_entry > entries ? q->next_entry - entries : 0u);
+ 
+    qsort(t, total, sizeof(*t), compare_time);
++
++   /* The compute encoders without a dispatch of the application, all of them:
++    * how many hold which work of the driver */
++   uint32_t idle = 0u, holds[KK_COPY_KINDS + KK_PASSES_KERNELS] = {0};
++   uint64_t idle_ticks = 0u, copied[KK_COPY_KINDS] = {0};
++   for (uint32_t i = 0u; i < total; i++) {
++      const struct kk_pass_sample *s = t[i].s;
++      if (!s->compute || s->work)
++         continue;
++      idle++;
++      idle_ticks += t[i].end - t[i].start;
++      for (unsigned j = 0u; j < KK_COPY_KINDS; j++) {
++         holds[j] += s->copies[j] != 0u;
++         copied[j] += s->copied[j];
++      }
++      for (unsigned j = 0u; j < KK_PASSES_KERNELS; j++)
++         holds[KK_COPY_KINDS + j] += s->kernels[j] != 0u;
++   }
++   char text[512];
++   size_t len = 0u;
++   text[0] = '\0';
++   for (unsigned j = 0u; j < ARRAY_SIZE(holds); j++) {
++      const char *name = j < KK_COPY_KINDS ? copy_names[j]
++                                           : kernel_names[j - KK_COPY_KINDS];
++      if (holds[j] && len < sizeof(text))
++         len += snprintf(text + len, sizeof(text) - len, "%s%u %s",
++                         len ? ", " : "", holds[j], name ? name : "?");
++      if (j < KK_COPY_KINDS && holds[j] && len < sizeof(text))
++         len += snprintf(text + len, sizeof(text) - len, " (%.2f %s)",
++                         copied[j] / 1e6,
++                         j == KK_COPY_BUFFER ? "MB" : "Mtexel");
++   }
++   mesa_logi("passes: %u of the compute encoders have only work of the driver, "
++             "at most %.2f ms. How many hold it: %s",
++             idle, idle_ticks * ms_per_tick, len ? text : "none");
++
+    for (uint32_t i = 0u; i < MIN2(total, KK_PASSES_TOP); i++) {
+       const struct kk_pass_sample *s = t[i].s;
+       const double ms = (t[i].end - t[i].start) * ms_per_tick;
+       const double at = (t[i].end - first) * ms_per_tick;
+       if (s->compute)
+          mesa_logi("passes:   %6.2f ms, ends at %7.2f, compute, %u "
+-                   "dispatches, last shader %016" PRIx64,
+-                   ms, at, s->work, s->shader);
++                   "dispatches, last shader %016" PRIx64 "%s",
++                   ms, at, s->work, s->shader,
++                   driver_work(s, text, sizeof(text)));
+       else
+          mesa_logi("passes:   %6.2f ms, ends at %7.2f, render %ux%u%s, %u "
+                    "colors (%s), %u of them with views or writes, %s, %u draws, "
+diff --git a/src/kosmickrisp/vulkan/kk_passes.h b/src/kosmickrisp/vulkan/kk_passes.h
+index df70ea4..0c4051b 100644
+--- a/src/kosmickrisp/vulkan/kk_passes.h
++++ b/src/kosmickrisp/vulkan/kk_passes.h
+@@ -100,6 +100,18 @@ enum kk_unroll_reason {
+    KK_UNROLL_REASONS,
+ };
+ 
++enum kk_copy_kind {
++   KK_COPY_BUFFER,
++   KK_COPY_BUFFER_TO_IMAGE,
++   KK_COPY_IMAGE_TO_BUFFER,
++   KK_COPY_IMAGE,
++   KK_COPY_KINDS,
++};
++
++/* At least LIBKK_NUM_PROGRAMS, and one for the kernel that fills indirect
++ * command buffers */
++#define KK_PASSES_KERNELS 32u
++
+ /* An encoder with timestamps in the device's heap */
+ struct kk_pass_sample {
+    uint32_t commit;
+@@ -116,6 +128,11 @@ struct kk_pass_sample {
+    uint16_t height;
+    uint32_t format;
+    uint32_t work;
++   /* Of compute encoders, what the driver did in them: its kernels by enum
++    * libkk_program, and copies, with bytes for buffers and texels for images */
++   uint16_t kernels[KK_PASSES_KERNELS];
++   uint16_t copies[KK_COPY_KINDS];
++   uint64_t copied[KK_COPY_KINDS];
+    uint64_t shader;
+    uint64_t load_B;
+    uint64_t store_B;
+@@ -185,6 +202,21 @@ struct kk_queue_passes {
+    struct util_dynarray commits;
+ };
+ 
++/* After the encoder is there: starting one ends the one before it */
++#define KK_PASSES_COPY(cmd, kind, amount)                                      \
++   do {                                                                        \
++      if (unlikely((cmd)->passes)) {                                           \
++         (cmd)->passes->compute.copies[KK_COPY_##kind]++;                      \
++         (cmd)->passes->compute.copied[KK_COPY_##kind] += (amount);            \
++      }                                                                        \
++   } while (0)
++
++#define KK_PASSES_KERNEL(cmd, program)                                         \
++   do {                                                                        \
++      if (unlikely((cmd)->passes))                                             \
++         (cmd)->passes->compute.kernels[program]++;                            \
++   } while (0)
++
+ #define KK_COUNT_ADD(cmd, what, count)                                         \
+    do {                                                                        \
+       if (unlikely((cmd)->passes))                                             \

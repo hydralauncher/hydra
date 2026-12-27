@@ -1,0 +1,40 @@
+#version 460
+// Loads of neighbouring words, as Direct3D shaders have them: word by word. The volatile view of
+// the same buffer keeps its loads apart, so they tell what each one has to return.
+layout(local_size_x = 64) in;
+layout(set = 0, binding = 0) buffer O { uint o[]; };
+layout(set = 0, binding = 1) readonly buffer D { uint d[]; };
+layout(set = 0, binding = 2) readonly volatile buffer V { uint v[]; };
+layout(set = 0, binding = 3) buffer W { uint w[]; };
+layout(push_constant) uniform P { uint rounds, unused; };
+void main() {
+    uint i = gl_GlobalInvocationID.x;
+    if (rounds > 0) {
+        uint sum = 0, at = i * 97;
+        for (uint r = 0; r < rounds; ++r) {
+            uint k = at & 8188;
+            sum += d[k] ^ d[k + 1] + d[k + 2] ^ d[k + 3];
+            at = at * 5 + 4;
+        }
+        o[i] = sum;
+        return;
+    }
+    // Across the end of the buffer, then up to where the address in bytes wraps around.
+    uint b = i < 256 ? i : 0x3ffffe00u + i, to = i * 24;
+    uint one = d[b + 1], none = d[b], five = d[b + 5], two = d[b + 2], less = d[b - 1], three = d[b + 3];
+    o[to] = less, o[to + 1] = none, o[to + 2] = one, o[to + 3] = two, o[to + 4] = three, o[to + 5] = five;
+    uint e = v[b - 1], f = v[b], g = v[b + 1], h = v[b + 2], j = v[b + 3], l = v[b + 5];
+    o[to + 6] = e, o[to + 7] = f, o[to + 8] = g, o[to + 9] = h, o[to + 10] = j, o[to + 11] = l;
+    // With a known alignment of 16 bytes
+    uint m = d[i * 4], n = d[i * 4 + 1], p = d[i * 4 + 2], q = d[i * 4 + 3];
+    o[to + 12] = m, o[to + 13] = n, o[to + 14] = p, o[to + 15] = q;
+    uint s = v[i * 4], t = v[i * 4 + 1], x = v[i * 4 + 2], y = v[i * 4 + 3];
+    o[to + 16] = s, o[to + 17] = t, o[to + 18] = x, o[to + 19] = y;
+    // Neighbours that the shader writes in between
+    uint z = w[i * 4];
+    w[i * 4 + 1] = z + 1;
+    uint z1 = w[i * 4 + 1];
+    w[i * 4 + 2] = z1 + 1;
+    uint z2 = w[i * 4 + 2], z3 = w[i * 4 + 3];
+    o[to + 20] = z, o[to + 21] = z1, o[to + 22] = z2, o[to + 23] = z3;
+}

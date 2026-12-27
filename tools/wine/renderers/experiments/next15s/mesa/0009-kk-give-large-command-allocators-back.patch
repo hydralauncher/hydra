@@ -1,0 +1,474 @@
+kk: give the memory of large command allocators back
+
+A Metal command allocator keeps the size of the largest work that was ever
+recorded into it. Resetting it does not shrink it, only releasing it does, and
+currentAllocatedSize leaves it out. KosmicKrisp kept every allocator until its
+pool went, unless the pool was reset with RELEASE_RESOURCES, which neither
+vkd3d-proton nor DXVK asks for.
+
+Counts what the allocators of a device hold. Above a budget of 2 GB, which
+MESA_KK_ALLOCATOR_BUDGET_MB sets and 0 lifts, each reset of a pool releases its
+largest allocator, if that is over 8 MB. A Metal command buffer refers to the
+allocator that it was last recorded with, so those of the pool go too. Only one
+allocator goes at a time, since recording into a new one takes two to four times
+as long while it grows.
+
+MESA_KK_DEBUG=memory logs the counts, the footprint of the process and how busy
+the GPU was, every five seconds.
+
+--- a/src/kosmickrisp/bridge/mtl_command_buffer.h
++++ b/src/kosmickrisp/bridge/mtl_command_buffer.h
+@@ -12,6 +12,7 @@
+ #include <stdint.h>
+ 
+ void mtl_command_allocator_reset(mtl_command_allocator *allocator);
++uint64_t mtl_command_allocator_get_size(mtl_command_allocator *allocator);
+ 
+ void mtl_begin_command_buffer(mtl_command_buffer *command_buffer,
+                               mtl_command_allocator *allocator);
+--- a/src/kosmickrisp/bridge/mtl_command_buffer.m
++++ b/src/kosmickrisp/bridge/mtl_command_buffer.m
+@@ -20,6 +20,15 @@
+    }
+ }
+ 
++uint64_t
++mtl_command_allocator_get_size(mtl_command_allocator *allocator)
++{
++   @autoreleasepool {
++      id<MTL4CommandAllocator> alloc = (id<MTL4CommandAllocator>)allocator;
++      return [alloc allocatedSize];
++   }
++}
++
+ void
+ mtl_begin_command_buffer(mtl_command_buffer *command_buffer,
+                          mtl_command_allocator *allocator)
+--- a/src/kosmickrisp/bridge/stubs/mtl_command_buffer.c
++++ b/src/kosmickrisp/bridge/stubs/mtl_command_buffer.c
+@@ -11,6 +11,12 @@
+ {
+ }
+ 
++uint64_t
++mtl_command_allocator_get_size(mtl_command_allocator *allocator)
++{
++   return 0u;
++}
++
+ void
+ mtl_begin_command_buffer(mtl_command_buffer *command_buffer,
+                          mtl_command_allocator *allocator)
+--- a/src/kosmickrisp/vulkan/kk_cmd_buffer.c
++++ b/src/kosmickrisp/vulkan/kk_cmd_buffer.c
+@@ -139,11 +139,13 @@
+    if (flush_ts_resolves)
+       kk_cmd_flush_ts_resolves(cmd);
+    mtl_end_command_buffer(cmd->metal.cmd_buf);
+-   kk_cmd_pool_return_allocator(kk_cmd_buffer_pool(cmd), cmd->metal.allocator);
++   kk_cmd_pool_return_allocator(kk_cmd_buffer_pool(cmd), cmd->metal.allocator,
++                                cmd->metal.allocator_size);
+    cmd->metal.allocator = NULL;
+    if (cmd->metal.pre_render_allocator) {
+       kk_cmd_pool_return_allocator(kk_cmd_buffer_pool(cmd),
+-                                   cmd->metal.pre_render_allocator);
++                                   cmd->metal.pre_render_allocator,
++                                   cmd->metal.pre_render_allocator_size);
+       cmd->metal.pre_render_allocator = NULL;
+    }
+ }
+@@ -326,6 +328,8 @@
+ 
+       if (cmd->metal.allocator == NULL)
+          goto fail_allocator;
++      cmd->metal.allocator_size =
++         mtl_command_allocator_get_size(cmd->metal.allocator);
+    }
+    mtl_begin_command_buffer(cmd->metal.cmd_buf, cmd->metal.allocator);
+    cmd->metal.cmd_buf_used = false;
+@@ -758,6 +762,8 @@
+          cmd->metal.pre_render_allocator = kk_cmd_pool_get_allocator(pool);
+          if (unlikely(!cmd->metal.pre_render_allocator))
+             return false;
++         cmd->metal.pre_render_allocator_size =
++            mtl_command_allocator_get_size(cmd->metal.pre_render_allocator);
+       }
+ 
+       if (cmd->metal.pre_render_arg_table == NULL) {
+--- a/src/kosmickrisp/vulkan/kk_cmd_buffer.h
++++ b/src/kosmickrisp/vulkan/kk_cmd_buffer.h
+@@ -357,6 +357,9 @@
+ 
+    struct {
+       mtl_command_allocator *allocator;
++      /* Sizes of the allocators when they were taken from the pool */
++      uint64_t allocator_size;
++      uint64_t pre_render_allocator_size;
+       mtl_command_buffer *cmd_buf;
+       mtl_render_encoder *render;
+       mtl_compute_encoder *compute;
+--- a/src/kosmickrisp/vulkan/kk_cmd_pool.c
++++ b/src/kosmickrisp/vulkan/kk_cmd_pool.c
+@@ -7,6 +7,8 @@
+ 
+ #include "kk_cmd_pool.h"
+ 
++#include "kk_cmd_buffer.h"
++#include "kk_debug.h"
+ #include "kk_device.h"
+ #include "kk_entrypoints.h"
+ #include "kk_physical_device.h"
+@@ -94,13 +96,25 @@
+                                mtl_command_allocator *);
+ 
+    struct kk_device *dev = kk_cmd_pool_device(pool);
+-   return mtl_new_command_allocator(dev->mtl_handle);
++   mtl_command_allocator *allocator =
++      mtl_new_command_allocator(dev->mtl_handle);
++   if (allocator != NULL) {
++      p_atomic_inc(&dev->allocators.count);
++      p_atomic_add(&dev->allocators.bytes,
++                   mtl_command_allocator_get_size(allocator));
++   }
++   return allocator;
+ }
+ 
+ void
+ kk_cmd_pool_return_allocator(struct kk_cmd_pool *pool,
+-                             mtl_command_allocator *allocator)
++                             mtl_command_allocator *allocator,
++                             uint64_t size_before)
+ {
++   /* An allocator only grows, and only while it is recorded into. */
++   struct kk_device *dev = kk_cmd_pool_device(pool);
++   p_atomic_add(&dev->allocators.bytes,
++                mtl_command_allocator_get_size(allocator) - size_before);
+    util_dynarray_append(&pool->metal.free_allocators, allocator);
+ }
+ 
+@@ -113,7 +127,10 @@
+                                mtl_command_buffer *);
+ 
+    struct kk_device *dev = kk_cmd_pool_device(pool);
+-   return mtl_new_command_buffer(dev->mtl_handle);
++   mtl_command_buffer *cmd_buf = mtl_new_command_buffer(dev->mtl_handle);
++   if (cmd_buf != NULL)
++      p_atomic_inc(&dev->allocators.cmd_bufs);
++   return cmd_buf;
+ }
+ 
+ void
+@@ -155,21 +172,89 @@
+ }
+ 
+ static void
+-kk_cmd_pool_release_mtl_objects(struct kk_cmd_pool *pool)
++kk_cmd_pool_release_allocator(struct kk_cmd_pool *pool,
++                              mtl_command_allocator *allocator)
+ {
+-   util_dynarray_foreach(&pool->metal.free_allocators, mtl_command_allocator *,
+-                         allocator) {
+-      mtl_release(*allocator);
+-   }
+-   util_dynarray_clear(&pool->metal.free_allocators);
++   struct kk_device *dev = kk_cmd_pool_device(pool);
++   p_atomic_add(&dev->allocators.bytes,
++                -mtl_command_allocator_get_size(allocator));
++   p_atomic_dec(&dev->allocators.count);
++   mtl_release(allocator);
++}
+ 
++static void
++kk_cmd_pool_release_cmd_bufs(struct kk_cmd_pool *pool)
++{
++   struct kk_device *dev = kk_cmd_pool_device(pool);
+    util_dynarray_foreach(&pool->metal.free_cmd_bufs, mtl_command_buffer *,
+                          cmd_buf) {
++      p_atomic_dec(&dev->allocators.cmd_bufs);
+       mtl_release(*cmd_buf);
+    }
+    util_dynarray_clear(&pool->metal.free_cmd_bufs);
+ }
+ 
++/* An allocator keeps the size of the largest work that was ever recorded into
++ * it; resetting it does not shrink it. A game with many pools, each of which
++ * had a large command buffer once, holds gigabytes that way. Above the budget,
++ * each reset of a pool releases its largest allocator. Only one, since a new
++ * allocator makes recording two to four times slower while it grows.
++ *
++ * All command buffers of the pool have been reset, so none is pending. */
++#define KK_LARGE_ALLOCATOR (8ull << 20)
++
++static void
++kk_cmd_pool_trim_allocators(struct kk_cmd_pool *pool)
++{
++   struct kk_device *dev = kk_cmd_pool_device(pool);
++   mtl_command_allocator **largest = NULL;
++   uint64_t largest_size = KK_LARGE_ALLOCATOR;
++
++   if (kk_mesa_allocator_budget == 0u ||
++       p_atomic_read(&dev->allocators.bytes) <= kk_mesa_allocator_budget)
++      return;
++
++   util_dynarray_foreach(&pool->metal.free_allocators, mtl_command_allocator *,
++                         allocator) {
++      const uint64_t size = mtl_command_allocator_get_size(*allocator);
++      if (size > largest_size) {
++         largest = allocator;
++         largest_size = size;
++      }
++   }
++   if (largest == NULL)
++      return;
++
++   /* A Metal command buffer holds a reference to the allocator it was last
++    * recorded with until it begins again. */
++   list_for_each_entry(struct vk_command_buffer, vk_cmd,
++                       &pool->vk.command_buffers, pool_link) {
++      struct kk_cmd_buffer *cmd = container_of(vk_cmd, struct kk_cmd_buffer, vk);
++      if (cmd->metal.cmd_buf != NULL)
++         kk_cmd_pool_return_cmd_buf(pool, cmd->metal.cmd_buf);
++      cmd->metal.cmd_buf = NULL;
++   }
++   kk_cmd_pool_release_cmd_bufs(pool);
++
++   mtl_command_allocator *allocator = *largest;
++   *largest = util_dynarray_pop(&pool->metal.free_allocators,
++                                mtl_command_allocator *);
++   kk_cmd_pool_release_allocator(pool, allocator);
++   p_atomic_inc(&dev->allocators.released);
++   p_atomic_add(&dev->allocators.released_bytes, largest_size);
++}
++
++static void
++kk_cmd_pool_release_mtl_objects(struct kk_cmd_pool *pool)
++{
++   util_dynarray_foreach(&pool->metal.free_allocators, mtl_command_allocator *,
++                         allocator) {
++      kk_cmd_pool_release_allocator(pool, *allocator);
++   }
++   util_dynarray_clear(&pool->metal.free_allocators);
++   kk_cmd_pool_release_cmd_bufs(pool);
++}
++
+ VKAPI_ATTR void VKAPI_CALL
+ kk_DestroyCommandPool(VkDevice _device, VkCommandPool commandPool,
+                       const VkAllocationCallbacks *pAllocator)
+@@ -200,6 +285,8 @@
+ 
+    if (flags & VK_COMMAND_POOL_RESET_RELEASE_RESOURCES_BIT) {
+       kk_cmd_pool_release_mtl_objects(pool);
++   } else {
++      kk_cmd_pool_trim_allocators(pool);
+    }
+ 
+    return VK_SUCCESS;
+--- a/src/kosmickrisp/vulkan/kk_cmd_pool.h
++++ b/src/kosmickrisp/vulkan/kk_cmd_pool.h
+@@ -33,6 +33,8 @@
+    uint32_t num_free_bos;
+ 
+    struct {
++      /* Not recorded into; the GPU may still read those returned since the
++       * last reset of the pool. */
+       struct util_dynarray free_allocators;
+       struct util_dynarray free_cmd_bufs;
+    } metal;
+@@ -54,7 +56,8 @@
+ 
+ mtl_command_allocator *kk_cmd_pool_get_allocator(struct kk_cmd_pool *pool);
+ void kk_cmd_pool_return_allocator(struct kk_cmd_pool *pool,
+-                                  mtl_command_allocator *allocator);
++                                  mtl_command_allocator *allocator,
++                                  uint64_t size_before);
+ mtl_command_buffer *kk_cmd_pool_get_cmd_buf(struct kk_cmd_pool *pool);
+ void kk_cmd_pool_return_cmd_buf(struct kk_cmd_pool *pool,
+                                 mtl_command_buffer *cmd_buf);
+--- a/src/kosmickrisp/vulkan/kk_debug.c
++++ b/src/kosmickrisp/vulkan/kk_debug.c
+@@ -3,6 +3,7 @@
+  * SPDX-License-Identifier: MIT
+  */
+ #include "kk_debug.h"
++#include "util/macros.h"
+ #include "util/u_debug.h"
+ 
+ enum kk_debug kk_mesa_debug_flags = 0;
+@@ -12,6 +13,7 @@
+    {"msl", KK_DEBUG_MSL},
+    {"force_robustness", KK_DEBUG_FORCE_ROBUSTNESS},
+    {"force_icb", KK_DEBUG_FORCE_ICB},
++   {"memory", KK_DEBUG_MEMORY},
+    {NULL, 0},
+ };
+ 
+@@ -29,9 +31,14 @@
+ DEBUG_GET_ONCE_FLAGS_OPTION(mesa_kk_experimental, "MESA_KK_EXPERIMENTAL",
+                             experimental_flags, 0);
+ 
++uint64_t kk_mesa_allocator_budget = 0u;
++
+ void
+ kk_process_debug_variable(void)
+ {
++   const int64_t budget_mb =
++      debug_get_num_option("MESA_KK_ALLOCATOR_BUDGET_MB", 2048);
++   kk_mesa_allocator_budget = (uint64_t)MAX2(budget_mb, 0) << 20;
+    kk_mesa_debug_flags = debug_get_option_mesa_kk_debug();
+    kk_mesa_experimental_flags = debug_get_option_mesa_kk_experimental();
+ }
+--- a/src/kosmickrisp/vulkan/kk_debug.h
++++ b/src/kosmickrisp/vulkan/kk_debug.h
+@@ -5,6 +5,8 @@
+ #ifndef KK_DEBUG_H
+ #define KK_DEBUG_H 1
+ 
++#include <stdint.h>
++
+ enum kk_debug {
+    /* Print out the NIR from the compiler */
+    KK_DEBUG_NIR = 1ull << 0,
+@@ -15,6 +17,8 @@
+    /* Runs every indirect-count draw that can from an indirect command
+     * buffer, whatever its maxDrawCount */
+    KK_DEBUG_FORCE_ICB = 1ull << 3,
++   /* Logs memory, command allocators and the GPU's time every few seconds */
++   KK_DEBUG_MEMORY = 1ull << 4,
+ };
+ 
+ extern enum kk_debug kk_mesa_debug_flags;
+@@ -33,6 +37,10 @@
+ 
+ #define KK_EXPERIMENTAL(flag)                                                  \
+    unlikely(kk_mesa_experimental_flags &KK_EXPERIMENTAL_##flag)
++
++/* Bytes that the command allocators of a device may hold before pools release
++ * large ones, 0 for no limit. MESA_KK_ALLOCATOR_BUDGET_MB sets it. */
++extern uint64_t kk_mesa_allocator_budget;
+ 
+ extern void kk_process_debug_variable(void);
+ 
+--- a/src/kosmickrisp/vulkan/kk_device.h
++++ b/src/kosmickrisp/vulkan/kk_device.h
+@@ -135,6 +135,16 @@
+ 
+    bool gpu_capture_active;
+ 
++   /* What the command allocators of all pools hold, which Metal leaves out of
++    * currentAllocatedSize. Atomic. */
++   struct {
++      uint64_t bytes;
++      uint64_t released_bytes;
++      uint32_t count;
++      uint32_t cmd_bufs;
++      uint32_t released;
++   } allocators;
++
+    /* Set once the reason of a lost device went to the standard error */
+    uint32_t lost_logged;
+ 
+--- a/src/kosmickrisp/vulkan/kk_queue.c
++++ b/src/kosmickrisp/vulkan/kk_queue.c
+@@ -8,6 +8,7 @@
+ #include "kk_queue.h"
+ #include "kk_buffer.h"
+ #include "kk_cmd_buffer.h"
++#include "kk_debug.h"
+ #include "kk_device.h"
+ #include "kk_device_memory.h"
+ #include "kk_image.h"
+@@ -26,6 +27,7 @@
+ #include "util/ralloc.h"
+ 
+ #include <inttypes.h>
++#include <mach/mach.h>
+ #include <time.h>
+ 
+ /* A command buffer committed to the Metal queue, from its commit until its
+@@ -367,7 +369,51 @@
+       kk_device_set_lost(dev, "A 64-bit atomic timed out waiting for its lock");
+ }
+ 
++#define KK_MEMORY_REPORT_NS 5000000000ull
++
++/* Every few seconds, says what the process holds. What Metal counts leaves
++ * the command allocators out, which the footprint has. */
+ static void
++kk_queue_report_memory_locked(struct kk_queue *queue,
++                              const struct mtl_feedback_data *data)
++{
++   struct kk_device *dev = kk_queue_device(queue);
++   const uint64_t now_ns = kk_queue_uptime_ns();
++   task_vm_info_data_t vm = {0};
++   mach_msg_type_number_t vm_count = TASK_VM_INFO_COUNT;
++
++   /* The command buffers of a queue can overlap on the GPU. */
++   if (data->gpu_end > queue->report.gpu_end) {
++      queue->report.gpu_s +=
++         data->gpu_end - MAX2(data->gpu_start, queue->report.gpu_end);
++      queue->report.gpu_end = data->gpu_end;
++   }
++   queue->report.commits++;
++   if (queue->report.start_ns == 0u)
++      queue->report.start_ns = now_ns;
++   const uint64_t elapsed_ns = now_ns - queue->report.start_ns;
++   if (elapsed_ns < KK_MEMORY_REPORT_NS)
++      return;
++
++   task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&vm, &vm_count);
++   mesa_logi("memory: footprint %" PRIu64 " MB, Metal counts %" PRIu64
++             " MB, %u command allocators %" PRIu64 " MB (released %u, %" PRIu64
++             " MB), %u Metal command buffers, %.0f commits/s, GPU busy %.0f%%",
++             (uint64_t)vm.phys_footprint >> 20,
++             mtl_device_current_allocated_size(dev->mtl_handle) >> 20,
++             p_atomic_read(&dev->allocators.count),
++             p_atomic_read(&dev->allocators.bytes) >> 20,
++             p_atomic_read(&dev->allocators.released),
++             p_atomic_read(&dev->allocators.released_bytes) >> 20,
++             p_atomic_read(&dev->allocators.cmd_bufs),
++             queue->report.commits / (elapsed_ns / 1e9),
++             queue->report.gpu_s / (elapsed_ns / 1e9) * 100.0);
++   queue->report.gpu_s = 0.0;
++   queue->report.commits = 0u;
++   queue->report.start_ns = now_ns;
++}
++
++static void
+ commit_callback(struct mtl_feedback_data *data)
+ {
+    struct kk_commit_data *commit = (struct kk_commit_data *)data->user_data;
+@@ -376,6 +422,8 @@
+    check_device_lost(commit, data);
+ 
+    mtx_lock(&queue->mutex);
++   if (KK_DEBUG(MEMORY))
++      kk_queue_report_memory_locked(queue, data);
+    kk_queue_end_commit_locked(queue, commit);
+    mtx_unlock(&queue->mutex);
+ }
+@@ -393,6 +441,8 @@
+     * ensure the access to queue resources is safe. */
+    mtx_lock(&queue->mutex);
+ 
++   if (KK_DEBUG(MEMORY))
++      kk_queue_report_memory_locked(queue, data);
+    kk_queue_release_cmd_buffer_locked(queue, commit->cmd);
+ 
+    assert(queue->commits_in_flight > 0u);
+--- a/src/kosmickrisp/vulkan/kk_queue.h
++++ b/src/kosmickrisp/vulkan/kk_queue.h
+@@ -61,6 +61,14 @@
+    struct list_head free_commits;
+    /* Uptime of the last commit feedback, 0 before the first. */
+    uint64_t last_completion_ns;
++   /* For MESA_KK_DEBUG=memory, guarded by mutex: since the last report, how
++    * long the GPU worked and on how many commits, and the end of the last. */
++   struct {
++      double gpu_s;
++      double gpu_end;
++      uint32_t commits;
++      uint64_t start_ns;
++   } report;
+    /* The waits encoded since the last commit, which move into the record of
+     * the next one. Guarded by mutex, since a long wait on another thread
+     * prints them. */

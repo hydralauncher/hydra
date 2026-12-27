@@ -1,0 +1,177 @@
+EXPERIMENT, not applied anywhere, off unless WINE_X18_DIRECT=1. For the runtime agent (signal_arm64.c is its file).
+
+ntdll: Call the commpage routine of the x18 switch directly.
+
+Measured only in an imitation of the dispatcher (tools/wine/tests/speed/unixcall): 41 ns -> 10 ns per
+Unix call made by x86 code. Not yet built into ntdll.so, not yet measured in a real program.
+Uses the address of a routine that macOS does not document; falls back to the system function
+when that function looks different.
+
+--- a/dlls/ntdll/unix/signal_arm64.c
++++ b/dlls/ntdll/unix/signal_arm64.c
+@@ -309,7 +309,92 @@
+     sigcontext->uc_mcontext->__ns.__fpsr = context->Fpsr;
+     memcpy( sigcontext->uc_mcontext->__ns.__v, context->V, sizeof(context->V) );
+ #endif
++}
++
++#ifdef __APPLE__
++/***********************************************************************
++ *           x18_abi_switch
++ *
++ * EXPERIMENT, off unless WINE_X18_DIRECT=1.
++ *
++ * os_set_custom_x18_abi_enabled() of libsystem_kernel makes the new value of
++ * TPIDR_EL0 and jumps to a routine in the commpage that writes it. Right
++ * after translated x86 code ran, that jump from libsystem_kernel into the
++ * commpage costs about 15 ns each time (measured, not explained), and every
++ * Unix call and system call switches twice. The same routine called from our
++ * own code costs about 2 ns. So this does what the system function does, in
++ * the same order and with the same check, and calls the same routine, whose
++ * address is read once from the system function's own instructions. If these
++ * don't look as expected the pointer stays NULL and the system function is
++ * called as before. Clobbers what the system function clobbers: x0, x1,
++ * x8-x10, x15.
++ */
++void *x18_abi_routine = NULL;
++
++__ASM_GLOBAL_FUNC( x18_abi_switch,
++                   "adrp x9, " __ASM_NAME("x18_abi_routine") "@PAGE\n\t"
++                   "ldr x1, [x9, " __ASM_NAME("x18_abi_routine") "@PAGEOFF]\n\t"
++                   "cbz x1, 1f\n\t"
++                   "mrs x9, TPIDR_EL0\n\t"
++                   "and x8, x9, #0x1000000000000\n\t"
++                   "mov w10, w0\n\t"
++                   "cmp x10, x8, lsr #48\n\t"
++                   "b.eq 1f\n\t"                 /* already in that state: let the system function report it */
++                   "and x8, x9, #0xfffffffffff00000\n\t"
++                   "and x8, x8, #0xfffeffffffffffff\n\t"
++                   "cmp w0, #0\n\t"
++                   "mov x9, #0x1000000000000\n\t"
++                   "csel x9, x9, xzr, ne\n\t"
++                   "orr x0, x8, x9\n\t"
++                   "br x1\n"
++                   "1:\tb " __ASM_NAME("os_set_custom_x18_abi_enabled") )
++
++static void init_x18_abi_switch(void)
++{
++    /* os_set_custom_x18_abi_enabled() as x18_abi_switch above copies it. Every
++     * instruction has to be the same; only where the pointer lies may differ. */
++    static const unsigned int expect[14] =
++    {
++        0xd53bd049, /* mrs x9, TPIDR_EL0 */
++        0x92500128, /* and x8, x9, #0x1000000000000 */
++        0x2a0003ea, /* mov w10, w0 */
++        0xeb48c15f, /* cmp x10, x8, lsr #48 */
++        0x54000140, /* b.eq (reports "already in that state") */
++        0x926cad28, /* and x8, x9, #0xfffffffffff00000 */
++        0x924ff908, /* and x8, x8, #0xfffeffffffffffff */
++        0x7100001f, /* cmp w0, #0 */
++        0xd2e00029, /* mov x9, #0x1000000000000 */
++        0x9a9f1129, /* csel x9, x9, xzr, ne */
++        0x9000000a, /* adrp x10, page */
++        0xf9400141, /* ldr x1, [x10, #off] */
++        0xaa090100, /* orr x0, x8, x9 */
++        0xd61f083f, /* braaz x1 */
++    };
++    static const unsigned int mask[14] =
++    {
++        ~0u, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u, 0x9f00001f, 0xffc003ff, ~0u, ~0u
++    };
++    const unsigned int *code = (const unsigned int *)os_set_custom_x18_abi_enabled;
++    const char *env = getenv( "WINE_X18_DIRECT" );
++    ULONG_PTR page, routine;
++    INT64 delta;
++    unsigned int i;
++
++    if (!env || atoi( env ) != 1) return;
++    for (i = 0; i < 14; i++) if ((code[i] & mask[i]) != expect[i]) goto different;
++    delta = (((INT64)((code[10] >> 5) & 0x7ffff) << 2) | ((code[10] >> 29) & 3)) << 12;
++    delta = (delta << 31) >> 31;                                /* 33 bits, signed */
++    page = ((ULONG_PTR)&code[10] & ~(ULONG_PTR)0xfff) + delta;
++    routine = *(ULONG_PTR *)(page + ((code[11] >> 10) & 0xfff) * 8);
++    /* the commpage text lies below 64 GB and above the 4 GB of 32-bit programs */
++    if (routine >> 36 || routine < 0xf00000000ull || (routine & 3)) goto different;
++    x18_abi_routine = (void *)routine;
++    return;
++
++different:
++    WARN( "os_set_custom_x18_abi_enabled looks different, calling it as before\n" );
+ }
++#endif
+ 
+ /***********************************************************************
+  *           init_handler
+@@ -1154,7 +1239,7 @@
+                    "mov x21, x3\n\t"
+                    "mov x22, x4\n\t"
+                    "mov x0, #1\n\t"
+-                   "bl " __ASM_NAME("os_set_custom_x18_abi_enabled") "\n\t"
++                   "bl " __ASM_NAME("x18_abi_switch") "\n\t"
+                    "mov x4,  x22\n\t"
+                    "mov x3,  x21\n\t"
+                    "mov x0,  x20\n\t"
+@@ -1184,7 +1269,7 @@
+ #ifdef __APPLE__
+                    /* trace_usercall() calls into the system libraries */
+                    "mov x0, xzr\n\t"
+-                   "bl " __ASM_NAME("os_set_custom_x18_abi_enabled") "\n\t"
++                   "bl " __ASM_NAME("x18_abi_switch") "\n\t"
+ #endif
+                    "ldr x1, [x20]\n\t"            /* args */
+                    "ldp w2, w0, [x20, #8]\n\t"    /* len, id */
+@@ -1192,7 +1277,7 @@
+                    "bl " __ASM_NAME("trace_usercall") "\n\t"
+ #ifdef __APPLE__
+                    "mov x0, #1\n\t"
+-                   "bl " __ASM_NAME("os_set_custom_x18_abi_enabled") "\n\t"
++                   "bl " __ASM_NAME("x18_abi_switch") "\n\t"
+ #endif
+                    "mov x18, x19\n\t"             /* teb */
+                    "mov x0, x20\n\t"              /* user_sp */
+@@ -2032,6 +2117,9 @@
+ 
+     alloc_syscall_frame( sizeof(struct syscall_frame) );
+     signal_alloc_thread( teb );
++#ifdef __APPLE__
++    init_x18_abi_switch();
++#endif
+ 
+     sig_act.sa_mask = server_block_set;
+     sig_act.sa_flags = SA_SIGINFO | SA_RESTART | SA_ONSTACK;
+@@ -2249,7 +2337,7 @@
+                    "stp x6, x7, [sp, #0x30]\n\t"
+                    "str x8,     [sp, #0x40]\n\t"
+                    "mov x0, xzr\n\t"
+-                   "bl " __ASM_NAME("os_set_custom_x18_abi_enabled") "\n\t"
++                   "bl " __ASM_NAME("x18_abi_switch") "\n\t"
+                    "ldp x2, x3, [sp, #0x10]\n\t"
+                    "ldp x4, x5, [sp, #0x20]\n\t"
+                    "ldp x6, x7, [sp, #0x30]\n\t"
+@@ -2285,7 +2373,7 @@
+ #ifdef __APPLE__
+                    "mov x21, x0\n\t"
+                    "mov x0, #1\n\t"
+-                   "bl " __ASM_NAME("os_set_custom_x18_abi_enabled") "\n\t"
++                   "bl " __ASM_NAME("x18_abi_switch") "\n\t"
+                    "mov x0, x21\n\t"
+ #endif
+                    __ASM_LOCAL_LABEL("__wine_syscall_dispatcher_return_x18_on") ":\n\t"
+@@ -2423,7 +2511,7 @@
+                    "mov x20, x0\n\t"
+                    "mov x21, x16\n\t"
+                    "mov x0, xzr\n\t"
+-                   "bl " __ASM_NAME("os_set_custom_x18_abi_enabled") "\n\t"
++                   "bl " __ASM_NAME("x18_abi_switch") "\n\t"
+                    "mov x16, x21\n\t"
+                    "mov x0,  x20\n\t"
+ #endif
+@@ -2431,7 +2519,7 @@
+ #ifdef __APPLE__
+                    "mov x20, x0\n\t"
+                    "mov x0, #1\n\t"
+-                   "bl " __ASM_NAME("os_set_custom_x18_abi_enabled") "\n\t"
++                   "bl " __ASM_NAME("x18_abi_switch") "\n\t"
+                    "mov x0,  x20\n\t"
+ #endif
+                    /* read after the x18 ABI is back on, so that the flags of a

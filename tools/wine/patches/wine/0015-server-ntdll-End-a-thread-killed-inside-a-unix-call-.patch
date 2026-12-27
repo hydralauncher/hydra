@@ -1,0 +1,878 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Alexander=20Thei=C3=9Fen?= <alex@theissen.io>
+Date: Sat, 28 Nov 2026 11:27:36 -0500
+Subject: [PATCH] server, ntdll: End a thread killed inside a unix call when
+ the call returns.
+
+A thread that is killed while it runs the code of a unix call can be
+inside a host library and hold its locks. pthread_exit() then runs the
+thread-local destructors under those locks: AppKit's destructor of a
+thread stopped inside the Objective-C runtime's method lookup takes the
+runtime lock again, and libplatform kills the process. Stopping the
+thread there instead leaves the locks held for the threads that remain.
+
+On ARM64, end such a thread only when the unix call returns, where it
+has left the host code. When SIGQUIT, or the kill of a thread suspended
+in usr1_handler(), comes while the thread runs the code of a unix call,
+abort_thread() counts the thread as gone and returns to the signal
+handler, which sets RESTORE_FLAGS_EMULATION in the frame and returns
+into the call. The return of the call then takes the dispatcher's slow
+path to usr2_handler(), which ends the thread. The dispatchers' fast
+paths are unchanged.
+
+set_frame_pc() keeps RESTORE_FLAGS_EMULATION set for a killed thread.
+The call may still move the frame to a native dispatcher after the
+kill: NtClose() of an invalid handle in a process with a debug port
+calls call_raise_user_exception_dispatcher(). Clearing the flag there
+would send the thread back to PE code at the return of the call instead
+of ending it.
+
+A unix call frame is one whose lr and pc are the same, as the unix call
+dispatcher stores x30 as both, so usr1_handler() stores x30 as lr too
+when it builds the frame of a unix call stopped in the dispatcher's
+entry.
+
+A unix call that does not return does not keep the process: the thread
+no longer counts as one of its threads, and the process ends when its
+last thread ends it.
+
+On macOS the dispatcher turns the custom x18 ABI off before the call and
+on after it, with calls outside its own code that see the unix call's
+frame. A kill that comes in the first one is taken as one inside the
+call, and the call still runs once before the thread ends. The unix call
+dispatcher now reads the restore flags after the second one, so a kill
+that comes in it sets flags the dispatcher still sees, and a kill after
+it finds the thread in the dispatcher's own code, which ends it at once.
+With flags set, the unix call dispatcher goes on in the return of the
+syscall dispatcher after its own x18 toggle, which must not run twice.
+The handlers restore errno, a call into libsystem, before they leave
+through leave_handler(), which restores the x18 ABI state the signal
+interrupted, so that no host library code runs with the custom x18 ABI
+on.
+
+The server signaled the thread at the kill, so a wait on its handle
+returned while the host code of the call still ran. As Windows signals
+a thread killed in kernel mode only once it has left kernel mode, the
+server now ends a thread that NtTerminateThread() or the end of its
+process terminates in two steps. At the kill, end_thread() marks it
+ENDING, wakes or signals it, abandons its mutexes and drops its APCs
+and a pending suspend. The thread keeps its server connection and stays
+in its process, and its object stays unsignaled, until its client
+closes the request pipe at the thread's end, or for a second at most,
+for a call that does not return. Until then GetExitCodeThread() returns
+STILL_ACTIVE, ThreadIsTerminated returns TRUE, SuspendThread() fails,
+its exit debug event waits, a second termination keeps the first exit
+code, and a wait it starts ends it.
+
+Ending threads do not keep a process: they end with its last other
+thread, so ExitProcess() does not wait for them. One whose own request
+ended that thread ends right after the request, as the request's
+handler may still use it. A killed thread that runs on in its unix call
+ignores SIGQUIT and SIGUSR1, which would end it inside the host code of
+the call.
+
+[wine-macos-arm64: adapted to WineHQ without the msync (2771f78e9a) and ARM64EC breakpoint (7e3acbb8f6) commits of Mach9; the context of abort_thread() and thread_data changed, and is_inside_unix_call() no longer tests msync_wait]
+---
+ dlls/kernel32/tests/thread.c   |  60 +++++++++++++
+ dlls/ntdll/tests/thread.c      | 125 +++++++++++++++++++++++++++
+ dlls/ntdll/unix/signal_arm64.c | 105 ++++++++++++++++++++++-
+ dlls/ntdll/unix/thread.c       |   7 ++
+ dlls/ntdll/unix/unix_private.h |   2 +
+ server/process.c               |   6 +-
+ server/process.h               |   1 +
+ server/thread.c                | 151 +++++++++++++++++++++++++++------
+ server/thread.h                |   3 +
+ 9 files changed, 429 insertions(+), 31 deletions(-)
+
+diff --git a/dlls/kernel32/tests/thread.c b/dlls/kernel32/tests/thread.c
+index 4fb49c9..0f3f304 100644
+--- a/dlls/kernel32/tests/thread.c
++++ b/dlls/kernel32/tests/thread.c
+@@ -648,6 +648,65 @@ static VOID test_TerminateThread(void)
+   ok(CloseHandle(thread)!=0,"Error Closing thread handle\n");
+ }
+ 
++static HANDLE terminate_started, terminate_never;
++
++static DWORD WINAPI terminate_proc(void *arg)
++{
++    volatile unsigned int count = 0;
++
++    SetEvent(terminate_started);
++    switch ((ULONG_PTR)arg)
++    {
++    case 0: for (;;) count++;
++    case 1: WaitForSingleObjectEx(terminate_never, INFINITE, TRUE); break;
++    case 2: WaitForSingleObjectEx(terminate_never, INFINITE, FALSE); break;
++    }
++    return 0;
++}
++
++/* a terminated thread ends, wherever it runs */
++static void test_TerminateThread_states(void)
++{
++    static const char *names[] = { "busy loop", "alertable wait", "wait" };
++    ULONG terminated;
++    NTSTATUS status;
++    DWORD ret, code;
++    HANDLE thread;
++    unsigned int i;
++
++    terminate_started = CreateEventA(NULL, FALSE, FALSE, NULL);
++    terminate_never = CreateEventA(NULL, TRUE, FALSE, NULL);
++    for (i = 0; i < ARRAY_SIZE(names); i++)
++    {
++        winetest_push_context("%s", names[i]);
++        thread = CreateThread(NULL, 0, terminate_proc, (void *)(ULONG_PTR)i, 0, NULL);
++        ok(thread != NULL, "CreateThread failed, error %lu\n", GetLastError());
++        ret = WaitForSingleObject(terminate_started, 5000);
++        ok(ret == WAIT_OBJECT_0, "the thread did not start, ret %#lx\n", ret);
++        Sleep(50); /* let it reach its loop or wait */
++        ok(TerminateThread(thread, 0x1234 + i), "TerminateThread failed, error %lu\n", GetLastError());
++        ret = WaitForSingleObject(thread, 5000);
++        ok(ret == WAIT_OBJECT_0, "the thread did not end, ret %#lx\n", ret);
++        ok(GetExitCodeThread(thread, &code), "GetExitCodeThread failed, error %lu\n", GetLastError());
++        ok(code == 0x1234 + i, "got exit code %#lx\n", code);
++        if (pNtQueryInformationThread)
++        {
++            terminated = 0xdeadbeef;
++            status = pNtQueryInformationThread(thread, ThreadIsTerminated, &terminated, sizeof(terminated), NULL);
++            ok(!status, "NtQueryInformationThread failed, status %#lx\n", status);
++            ok(terminated == 1, "got terminated %lu\n", terminated);
++        }
++        SetLastError(0xdeadbeef);
++        ret = SuspendThread(thread);
++        ok(ret == ~0u, "SuspendThread returned %lu\n", ret);
++        ok(GetLastError() == ERROR_ACCESS_DENIED, "got error %lu\n", GetLastError());
++        CloseHandle(thread);
++        winetest_pop_context();
++    }
++    CloseHandle(terminate_never);
++    CloseHandle(terminate_started);
++}
++
+ /* Check if CreateThread obeys the specified stack size.  This code does
+    not work properly, and is currently disabled
+ */
+@@ -2915,6 +2974,7 @@ START_TEST(thread)
+    test_CreateThread_suspended();
+    test_SuspendThread();
+    test_TerminateThread();
++   test_TerminateThread_states();
+    test_CreateThread_stack();
+    test_thread_priority();
+    test_GetCurrentThreadStackLimits();
+diff --git a/dlls/ntdll/tests/thread.c b/dlls/ntdll/tests/thread.c
+index 852e979..14aee42 100644
+--- a/dlls/ntdll/tests/thread.c
++++ b/dlls/ntdll/tests/thread.c
+@@ -570,6 +570,128 @@ static void test_arm64_skip_loader_init(void)
+     CloseHandle( thread );
+ }
+ 
++#ifdef __aarch64__
++
++static NTSTATUS (WINAPI *p__wine_unix_spawnvp)( char * const argv[], int wait );
++
++struct unix_call
++{
++    char **argv;
++    LONG returned;  /* the unix call returned into unix_call_proc() */
++};
++
++static DWORD WINAPI unix_call_proc( void *arg )
++{
++    struct unix_call *call = arg;
++
++    p__wine_unix_spawnvp( call->argv, TRUE );
++    InterlockedExchange( &call->returned, 1 );
++    return 0;
++}
++
++/* start a thread that waits inside a unix call until the hold file is gone */
++static HANDLE start_unix_call( struct unix_call *call, const WCHAR *hold, const WCHAR *started )
++{
++    HANDLE thread, file;
++    unsigned int i;
++
++    file = CreateFileW( hold, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL );
++    ok( file != INVALID_HANDLE_VALUE, "CreateFileW failed, error %lu\n", GetLastError() );
++    CloseHandle( file );
++    DeleteFileW( started );
++    thread = CreateThread( NULL, 0, unix_call_proc, call, 0, NULL );
++    ok( thread != NULL, "CreateThread failed, error %lu\n", GetLastError() );
++    for (i = 0; i < 500 && GetFileAttributesW( started ) == INVALID_FILE_ATTRIBUTES; i++) Sleep( 10 );
++    ok( GetFileAttributesW( started ) != INVALID_FILE_ATTRIBUTES, "the unix call did not start\n" );
++    return thread;
++}
++
++/* A thread killed while it runs the host code of a unix call ends when the
++ * call returns, as a thread killed in kernel mode on Windows ends when it
++ * returns to user mode. Its object is signaled only then, or after a second
++ * when the call does not return. */
++static void test_terminate_in_unix_call(void)
++{
++    WCHAR temp[MAX_PATH], hold[MAX_PATH], started[MAX_PATH];
++    char script[3 * MAX_PATH + 128], *unix_hold, *unix_started;
++    char *argv[] = { (char *)"/bin/sh", (char *)"-c", script, NULL };
++    struct unix_call call1 = { argv }, call2 = { argv };
++    char * (CDECL *pwine_get_unix_file_name)( const WCHAR * );
++    DWORD ret, code, start, elapsed;
++    ULONG terminated;
++    NTSTATUS status;
++    HANDLE thread;
++
++    p__wine_unix_spawnvp = (void *)GetProcAddress( GetModuleHandleA( "ntdll.dll" ), "__wine_unix_spawnvp" );
++    pwine_get_unix_file_name = (void *)GetProcAddress( GetModuleHandleA( "kernel32.dll" ),
++                                                       "wine_get_unix_file_name" );
++    if (!p__wine_unix_spawnvp || !pwine_get_unix_file_name)
++    {
++        win_skip( "no unix calls\n" );
++        return;
++    }
++
++    GetTempPathW( ARRAY_SIZE(temp), temp );
++    GetTempFileNameW( temp, L"uch", 0, hold );
++    GetTempFileNameW( temp, L"ucs", 0, started );
++    unix_hold = pwine_get_unix_file_name( hold );
++    unix_started = pwine_get_unix_file_name( started );
++    ok( unix_hold && unix_started, "wine_get_unix_file_name failed\n" );
++    if (!unix_hold || !unix_started) return;
++    /* the shell keeps the call for 10 seconds at most */
++    sprintf( script, "touch '%s'; i=0; while [ -e '%s' ] && [ $i -lt 200 ]; do sleep 0.05; i=$((i+1)); done",
++             unix_started, unix_hold );
++
++    /* the call returns after the kill */
++    thread = start_unix_call( &call1, hold, started );
++    start = GetTickCount();
++    ok( TerminateThread( thread, 0xdead ), "TerminateThread failed, error %lu\n", GetLastError() );
++    ret = WaitForSingleObject( thread, 200 );
++    ok( ret == WAIT_TIMEOUT, "the thread was signaled inside its unix call, ret %#lx\n", ret );
++    ok( GetExitCodeThread( thread, &code ), "GetExitCodeThread failed, error %lu\n", GetLastError() );
++    ok( code == STILL_ACTIVE, "got exit code %#lx\n", code );
++    terminated = 0;
++    status = NtQueryInformationThread( thread, ThreadIsTerminated, &terminated, sizeof(terminated), NULL );
++    ok( !status, "NtQueryInformationThread failed, status %#lx\n", status );
++    ok( terminated == 1, "got terminated %lu\n", terminated );
++    ret = SuspendThread( thread );
++    ok( ret == ~0u, "SuspendThread returned %lu\n", ret );
++    ok( GetLastError() == ERROR_ACCESS_DENIED, "got error %lu\n", GetLastError() );
++    DeleteFileW( hold );
++    ret = WaitForSingleObject( thread, 5000 );
++    elapsed = GetTickCount() - start;
++    ok( ret == WAIT_OBJECT_0, "the thread did not end after its unix call returned, ret %#lx\n", ret );
++    ok( elapsed < 800, "the thread was signaled after %lu ms, not when its call returned\n", elapsed );
++    ok( GetExitCodeThread( thread, &code ), "GetExitCodeThread failed, error %lu\n", GetLastError() );
++    ok( code == 0xdead, "got exit code %#lx\n", code );
++    /* the shell polls every 50 ms */
++    Sleep( 300 );
++    ok( !call1.returned, "the killed thread returned from its unix call\n" );
++    CloseHandle( thread );
++
++    /* the call does not return within the limit */
++    thread = start_unix_call( &call2, hold, started );
++    ok( TerminateThread( thread, 0xbeef ), "TerminateThread failed, error %lu\n", GetLastError() );
++    start = GetTickCount();
++    ret = WaitForSingleObject( thread, 5000 );
++    elapsed = GetTickCount() - start;
++    ok( ret == WAIT_OBJECT_0, "the thread was not signaled after the limit, ret %#lx\n", ret );
++    ok( elapsed >= 800 && elapsed < 3000, "the thread was signaled after %lu ms\n", elapsed );
++    ok( GetExitCodeThread( thread, &code ), "GetExitCodeThread failed, error %lu\n", GetLastError() );
++    ok( code == 0xbeef, "got exit code %#lx\n", code );
++    /* the call returns and the thread then ends */
++    DeleteFileW( hold );
++    Sleep( 300 );
++    ok( !call2.returned, "the killed thread returned from its unix call\n" );
++    CloseHandle( thread );
++
++    DeleteFileW( started );
++    HeapFree( GetProcessHeap(), 0, unix_hold );
++    HeapFree( GetProcessHeap(), 0, unix_started );
++}
++
++#endif
++
+ START_TEST(thread)
+ {
+     char **argv;
+@@ -612,4 +734,7 @@ START_TEST(thread)
+     test_thread_bypass_process_freeze();
+     test_NtQueueApcThreadEx();
+     test_skip_thread_attach();
++#ifdef __aarch64__
++    test_terminate_in_unix_call();
++#endif
+ }
+diff --git a/dlls/ntdll/unix/signal_arm64.c b/dlls/ntdll/unix/signal_arm64.c
+index d6e725f..b5c975e 100644
+--- a/dlls/ntdll/unix/signal_arm64.c
++++ b/dlls/ntdll/unix/signal_arm64.c
+@@ -27,6 +27,7 @@
+ #include "config.h"
+ 
+ #include <assert.h>
++#include <errno.h>
+ #include <pthread.h>
+ #include <signal.h>
+ #include <stdlib.h>
+@@ -459,7 +460,9 @@ static void set_frame_pc( struct syscall_frame *frame, ULONG64 pc )
+ {
+     frame->pc = pc;
+     if (is_emulated_code( frame->pc )) frame->restore_flags |= RESTORE_FLAGS_EMULATION;
+-    else frame->restore_flags &= ~RESTORE_FLAGS_EMULATION;
++    /* a killed thread keeps the flag that ends it at the return of its unix
++     * call, see end_at_unix_call_return() */
++    else if (!get_thread_data()->aborted) frame->restore_flags &= ~RESTORE_FLAGS_EMULATION;
+ }
+ 
+ 
+@@ -1555,6 +1558,48 @@ static void abrt_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
+ }
+ 
+ 
++/***********************************************************************
++ *           is_inside_unix_call
++ *
++ * Check whether a signal interrupted the code a unix call called, outside the
++ * dispatchers. That code
++ * may hold locks of host libraries, which the thread-local destructors
++ * pthread_exit() runs or other threads then wait for.
++ */
++static BOOL is_inside_unix_call( struct thread_data *data, const ucontext_t *sigcontext )
++{
++    extern const ULONG_PTR __wine_syscall_dispatcher_user_stack;
++    extern const ULONG_PTR __wine_unix_call_dispatcher_user_stack;
++    ULONG_PTR pc = PC_sig(sigcontext);
++    struct syscall_frame *frame;
++
++    if (!data->teb || !is_inside_syscall( data, SP_sig(sigcontext) )) return FALSE;
++    if ((ULONG_PTR)__wine_syscall_dispatcher <= pc && pc < __wine_syscall_dispatcher_user_stack) return FALSE;
++    if ((ULONG_PTR)__wine_unix_call_dispatcher <= pc && pc < __wine_unix_call_dispatcher_user_stack) return FALSE;
++    frame = get_syscall_frame( data );
++    /* the unix call dispatcher saves its return address as both, the syscall
++     * dispatcher saves the caller's lr from x9 */
++    return frame->lr == frame->pc;
++}
++
++
++/***********************************************************************
++ *           end_at_unix_call_return
++ *
++ * Leave the end of a thread that abort_thread() counted as killed to the
++ * return of the unix call it was killed in, where it has left the host code
++ * and holds none of its locks. RESTORE_FLAGS_EMULATION takes that return
++ * through syscall_dispatcher_return_slowpath() to usr2_handler(), which ends
++ * the thread, so the fast paths of the dispatchers stay as they are.
++ */
++static void end_at_unix_call_return( struct thread_data *data, int saved_errno )
++{
++    data->abort_jmp = NULL;
++    get_syscall_frame( data )->restore_flags |= RESTORE_FLAGS_EMULATION;
++    errno = saved_errno;
++}
++
++
+ /**********************************************************************
+  *		quit_handler
+  *
+@@ -1572,6 +1617,26 @@ static void quit_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
+         crash_without_teb( signal, siginfo, sigcontext );
+         return;
+     }
++    /* already killed, it ends when its unix call returns */
++    if (data->aborted)
++    {
++        leave_handler( data, sigcontext );
++        return;
++    }
++    if (is_inside_unix_call( data, sigcontext ))
++    {
++        int saved_errno = errno;
++        jmp_buf jmp;
++
++        if (!setjmp( jmp ))
++        {
++            data->abort_jmp = jmp;
++            abort_thread( 0 );
++        }
++        end_at_unix_call_return( data, saved_errno );
++        leave_handler( data, sigcontext );
++        return;
++    }
+     if (is_inside_syscall( data, SP_sig(sigcontext) )) abort_thread(0);
+     user_mode_abort_thread( 0, get_syscall_frame( data ));
+ }
+@@ -1620,6 +1685,13 @@ static void usr1_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
+     extern const ULONG_PTR __wine_unix_call_dispatcher_user_stack;
+     extern const ULONG_PTR call_user_mode_callback_user_stack_ptr;
+ 
++    /* a killed thread is not suspended, it ends when its unix call returns */
++    if (data && data->aborted)
++    {
++        leave_handler( data, sigcontext );
++        return;
++    }
++
+     /* if we're in a syscall dispatcher, but not yet on the syscall stack, construct
+      * the frame now from the signal context. */
+     if ((ULONG_PTR)__wine_syscall_dispatcher <= PC_sig(sigcontext) &&
+@@ -1632,6 +1704,8 @@ static void usr1_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
+         PC_sig(sigcontext) < __wine_unix_call_dispatcher_kernel_stack_ptr)
+     {
+         save_syscall_entry_frame( sigcontext );
++        /* the unix call dispatcher saves x30 as lr too, see is_inside_unix_call() */
++        get_syscall_frame( data )->lr = LR_sig(sigcontext);
+         PC_sig(sigcontext) = __wine_unix_call_dispatcher_kernel_stack_ptr;
+     }
+     else if (PC_sig(sigcontext) == __wine_syscall_dispatcher_user_stack ||
+@@ -1662,9 +1736,25 @@ static void usr1_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
+     }
+     else if (is_inside_syscall( data, SP_sig(sigcontext) ))
+     {
++        BOOL unix_call = is_inside_unix_call( data, sigcontext );
++        int saved_errno = errno;
++        jmp_buf jmp;
++
+         context.ContextFlags = CONTEXT_FULL | CONTEXT_ARM64_X18 | CONTEXT_EXCEPTION_REQUEST;
+         NtGetContextThread( GetCurrentThread(), &context );
++        if (unix_call)
++        {
++            /* a thread killed while it is suspended here */
++            if (setjmp( jmp ))
++            {
++                end_at_unix_call_return( data, saved_errno );
++                leave_handler( data, sigcontext );
++                return;
++            }
++            data->abort_jmp = jmp;
++        }
+         wait_suspend( &context );
++        data->abort_jmp = NULL;
+         NtSetContextThread( GetCurrentThread(), &context );
+     }
+     else
+@@ -1697,6 +1787,8 @@ static void usr2_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
+         leave_handler( data, sigcontext );
+         return;
+     }
++    /* the return of the unix call the thread was killed in */
++    if (data->aborted) abort_thread( 0 );
+ 
+     if (is_emulated_code( frame->pc ))
+     {
+@@ -2036,6 +2128,7 @@ __ASM_GLOBAL_FUNC( __wine_syscall_dispatcher,
+                    "bl " __ASM_NAME("os_set_custom_x18_abi_enabled") "\n\t"
+                    "mov x0, x21\n\t"
+ #endif
++                   __ASM_LOCAL_LABEL("__wine_syscall_dispatcher_return_x18_on") ":\n\t"
+                    "ldr w16, [sp, #0x10c]\n\t"  /* frame->restore_flags */
+                    "tbz x16, #16, 1f\n\t"       /* RESTORE_FLAGS_EMULATION */
+                    "bl " __ASM_NAME("syscall_dispatcher_return_slowpath") "\n"
+@@ -2175,14 +2268,18 @@ __ASM_GLOBAL_FUNC( __wine_unix_call_dispatcher,
+                    "mov x0,  x20\n\t"
+ #endif
+                    "blr x16\n\t"
+-                   "ldr w16, [sp, #0x10c]\n\t"  /* frame->restore_flags */
+-                   "cbnz w16, " __ASM_LOCAL_LABEL("__wine_syscall_dispatcher_return") "\n\t"
+-                   __ASM_CFI_CFA_IS_AT2(sp, 0x98, 0x02) /* frame->syscall_cfa */
+ #ifdef __APPLE__
+                    "mov x20, x0\n\t"
+                    "mov x0, #1\n\t"
+                    "bl " __ASM_NAME("os_set_custom_x18_abi_enabled") "\n\t"
+                    "mov x0,  x20\n\t"
++#endif
++                   /* read after the x18 ABI is back on, so that the flags of a
++                    * kill in that call are seen */
++                   "ldr w16, [sp, #0x10c]\n\t"  /* frame->restore_flags */
++                   "cbnz w16, " __ASM_LOCAL_LABEL("__wine_syscall_dispatcher_return_x18_on") "\n\t"
++                   __ASM_CFI_CFA_IS_AT2(sp, 0x98, 0x02) /* frame->syscall_cfa */
++#ifdef __APPLE__
+                    "ldp x20, x21, [sp, #0xa0]\n\t"
+ #endif
+                    "ldp x18, x19, [sp, #0x90]\n\t"
+diff --git a/dlls/ntdll/unix/thread.c b/dlls/ntdll/unix/thread.c
+index 634586e..14ee5ba 100644
+--- a/dlls/ntdll/unix/thread.c
++++ b/dlls/ntdll/unix/thread.c
+@@ -1538,6 +1538,8 @@ void abort_thread( int status )
+     struct thread_data *data = get_thread_data();
+ 
+     pthread_sigmask( SIG_BLOCK, &server_block_set, NULL );
++    /* counted when it was killed inside a unix call */
++    if (data->aborted) pthread_exit_wrapper( status );
+     if (InterlockedDecrement( &nb_threads ) <= 0) abort_process( status );
+     /* An uninterrupted section blocks the signal that kills the thread, but
+      * the server also closes the pipes of a thread it kills, without waiting
+@@ -1551,6 +1553,11 @@ void abort_thread( int status )
+         if (data->fd_cache_locked) mutex_unlock( &fd_cache_mutex );
+         virtual_abort_thread();
+     }
++    if (data->abort_jmp)
++    {
++        data->aborted = TRUE;
++        longjmp( data->abort_jmp, 1 );
++    }
+     pthread_exit_wrapper( status );
+ }
+ 
+diff --git a/dlls/ntdll/unix/unix_private.h b/dlls/ntdll/unix/unix_private.h
+index 96854b3..b309b39 100644
+--- a/dlls/ntdll/unix/unix_private.h
++++ b/dlls/ntdll/unix/unix_private.h
+@@ -128,6 +128,8 @@ struct thread_data
+     void        *param;             /* thread entry point parameter */
+     struct list  entry;             /* entry in TEB list */
+     BOOL         fd_cache_locked;   /* the thread holds fd_cache_mutex */
++    void        *abort_jmp;         /* setjmp buffer abort_thread() returns to instead of ending the thread */
++    BOOL         aborted;           /* the thread was killed and ends when its unix call returns */
+     char         debug_info[0x800]; /* debug_info structure */
+     char         signal_stack[];    /* signal stack */
+     /* char kernel_stack[] */
+diff --git a/server/process.c b/server/process.c
+index e37ef45..8429e1b 100644
+--- a/server/process.c
++++ b/server/process.c
+@@ -616,6 +616,7 @@ struct process *create_process( int fd, struct process *parent, unsigned int fla
+     process->exit_code       = STILL_ACTIVE;
+     process->running_threads = 0;
+     process->user_threads    = 0;
++    process->ending_threads  = 0;
+     process->priority        = PROCESS_PRIOCLASS_NORMAL;
+     process->base_priority   = 8;
+     process->disable_boost   = 0;
+@@ -885,10 +886,11 @@ static void terminate_process( struct process *process, struct thread *skip, int
+ restart:
+     LIST_FOR_EACH_ENTRY( thread, &process->thread_list, struct thread, proc_entry )
+     {
++        if (thread->state == ENDING) continue;  /* it keeps its exit code */
+         if (exit_code) thread->exit_code = exit_code;
+         if (thread == skip) continue;
+-        if (thread->state == TERMINATED) continue;
+-        kill_thread( thread, 1 );
++        if (thread->state != RUNNING) continue;
++        end_thread( thread );
+         goto restart;
+     }
+     release_object( process );
+diff --git a/server/process.h b/server/process.h
+index c2e394a..a8c1a91 100644
+--- a/server/process.h
++++ b/server/process.h
+@@ -56,6 +56,7 @@ struct process
+     int                  exit_code;       /* process exit code */
+     int                  running_threads; /* number of threads running in this process */
+     int                  user_threads;    /* number of user threads running in this process */
++    int                  ending_threads;  /* number of its threads that are ending */
+     timeout_t            start_time;      /* absolute time at process start */
+     timeout_t            end_time;        /* absolute time at process end */
+     affinity_t           affinity;        /* process affinity mask */
+diff --git a/server/thread.c b/server/thread.c
+index 861433f..9b46ebe 100644
+--- a/server/thread.c
++++ b/server/thread.c
+@@ -379,6 +379,7 @@ static inline void init_thread_structure( struct thread *thread )
+     thread->creation_time = current_time;
+     thread->exit_time     = 0;
+     thread->completion_wait = NULL;
++    thread->end_timeout   = NULL;
+ 
+     list_init( &thread->mutex_list );
+     list_init( &thread->d3dkmt_mutexes );
+@@ -553,6 +554,16 @@ static struct list *thread_get_kernel_obj_list( struct object *obj )
+     return &thread->kernel_object;
+ }
+ 
++/* fail a pending context request of a killed thread */
++static void cleanup_thread_context( struct thread *thread )
++{
++    if (!thread->context) return;
++    thread->context->status = STATUS_ACCESS_DENIED;
++    signal_sync( thread->context->sync );
++    release_object( thread->context );
++    thread->context = NULL;
++}
++
+ /* cleanup everything that is no longer needed by a dead thread */
+ /* used by destroy_thread and kill_thread */
+ static void cleanup_thread( struct thread *thread )
+@@ -560,13 +571,7 @@ static void cleanup_thread( struct thread *thread )
+     int i;
+ 
+     cleanup_thread_completion( thread );
+-    if (thread->context)
+-    {
+-        thread->context->status = STATUS_ACCESS_DENIED;
+-        signal_sync( thread->context->sync );
+-        release_object( thread->context );
+-        thread->context = NULL;
+-    }
++    cleanup_thread_context( thread );
+     clear_apc_queue( &thread->system_apc );
+     clear_apc_queue( &thread->user_apc );
+     free( thread->req_data );
+@@ -865,7 +870,7 @@ static void set_thread_info( struct thread *thread,
+         affinity_t affinity = req->affinity & req->system_affinity;
+         if (!affinity || (affinity & thread->process->affinity) != affinity)
+             set_error( STATUS_INVALID_PARAMETER );
+-        else if (thread->state == TERMINATED)
++        else if (thread->state != RUNNING)
+             set_error( STATUS_THREAD_IS_TERMINATING );
+         else if (set_thread_affinity( thread, affinity ))
+             file_set_error();
+@@ -876,7 +881,7 @@ static void set_thread_info( struct thread *thread,
+         if (!affinity) affinity = thread->process->affinity & req->system_affinity;
+         if (affinity & ~req->system_affinity)
+             set_error( STATUS_INVALID_PARAMETER );
+-        else if (thread->state == TERMINATED)
++        else if (thread->state != RUNNING)
+             set_error( STATUS_THREAD_IS_TERMINATING );
+         else
+         {
+@@ -919,6 +924,7 @@ static void set_thread_info( struct thread *thread,
+ /* stop a thread (at the Unix level) */
+ void stop_thread( struct thread *thread )
+ {
++    if (thread->state != RUNNING) return;  /* killed, it does not stop again */
+     if (thread->context) return;  /* already suspended, no need for a signal */
+     if (!(thread->context = create_thread_context( thread ))) return;
+     /* can't stop a thread while initialisation is in progress */
+@@ -1400,7 +1406,7 @@ static int queue_apc( struct process *process, struct thread *thread, struct thr
+ {
+     struct list *queue;
+ 
+-    if (thread && thread->state == TERMINATED && process)
++    if (thread && thread->state != RUNNING && process)
+         thread = NULL;
+ 
+     if (!thread)  /* find a suitable thread inside the process */
+@@ -1410,7 +1416,7 @@ static int queue_apc( struct process *process, struct thread *thread, struct thr
+         /* first try to find a waiting thread */
+         LIST_FOR_EACH_ENTRY( candidate, &process->thread_list, struct thread, proc_entry )
+         {
+-            if (candidate->state == TERMINATED) continue;
++            if (candidate->state != RUNNING) continue;
+             if (is_in_apc_wait( candidate ))
+             {
+                 thread = candidate;
+@@ -1422,6 +1428,7 @@ static int queue_apc( struct process *process, struct thread *thread, struct thr
+             /* then use the first one that accepts a signal */
+             LIST_FOR_EACH_ENTRY( candidate, &process->thread_list, struct thread, proc_entry )
+             {
++                if (candidate->state != RUNNING) continue;
+                 if (send_thread_signal( candidate, SIGUSR1 ))
+                 {
+                     thread = candidate;
+@@ -1434,7 +1441,7 @@ static int queue_apc( struct process *process, struct thread *thread, struct thr
+     }
+     else
+     {
+-        if (thread->state == TERMINATED) return 0;
++        if (thread->state != RUNNING) return 0;
+         if (!(queue = get_apc_queue( thread, apc->call.type ))) return 1;
+         /* send signal for system APCs if needed */
+         if (queue == &thread->system_apc && list_empty( queue ) && !is_in_apc_wait( thread ))
+@@ -1580,29 +1587,114 @@ int thread_get_inflight_fd( struct thread *thread, int client )
+     return -1;
+ }
+ 
++static void end_thread_timeout( void *private )
++{
++    struct thread *thread = private;
++
++    thread->end_timeout = NULL;
++    kill_thread( thread, 0 );
++}
++
++/* end the threads of a process that are ending, once no other thread runs */
++static void end_ending_threads( struct process *process )
++{
++    struct thread *thread;
++
++restart:
++    LIST_FOR_EACH_ENTRY( thread, &process->thread_list, struct thread, proc_entry )
++    {
++        if (thread->state != ENDING) continue;
++        if (thread == current)
++        {
++            /* the handler of its request may still use it: end it right after */
++            if (thread->end_timeout) remove_timeout_user( thread->end_timeout );
++            thread->end_timeout = add_timeout_user( 0, end_thread_timeout, thread );
++            continue;
++        }
++        kill_thread( thread, 0 );
++        goto restart;
++    }
++}
++
+ /* kill a thread on the spot */
+ void kill_thread( struct thread *thread, int violent_death )
+ {
+-    if (thread->state == TERMINATED) return;  /* already killed */
++    struct process *process = thread->process;
++    enum run_state state = thread->state;
++
++    if (state == TERMINATED) return;  /* already killed */
+     thread->state = TERMINATED;
+     thread->exit_time = current_time;
+     if (current == thread) current = NULL;
+     if (debug_level)
+         fprintf( stderr,"%04x: *killed* exit_code=%d\n",
+                  thread->id, thread->exit_code );
+-    if (thread->wait)
++    if (state == ENDING)
+     {
+-        while (thread->wait) end_wait( thread, STATUS_THREAD_IS_TERMINATING );
+-        send_thread_wakeup( thread, 0, thread->exit_code );
+-        /* if it is waiting on the socket, we don't need to send a SIGQUIT */
++        /* end_thread() did the rest, and its client ended or ran out of time */
++        process->ending_threads--;
++        if (thread->end_timeout) remove_timeout_user( thread->end_timeout );
++        thread->end_timeout = NULL;
+         violent_death = 0;
++        /* a request in flight at the kill may have taken a mutex since */
++        abandon_mutexes( thread );
++    }
++    else
++    {
++        if (thread->wait)
++        {
++            while (thread->wait) end_wait( thread, STATUS_THREAD_IS_TERMINATING );
++            send_thread_wakeup( thread, 0, thread->exit_code );
++            /* if it is waiting on the socket, we don't need to send a SIGQUIT */
++            violent_death = 0;
++        }
++        kill_console_processes( thread, 0 );
++        abandon_mutexes( thread );
+     }
+-    kill_console_processes( thread, 0 );
+-    abandon_mutexes( thread );
+     signal_sync( thread->sync );
+     if (violent_death) send_thread_signal( thread, SIGQUIT );
+     cleanup_thread( thread );
+-    remove_process_thread( thread->process, thread );
++    /* ending threads do not keep the process: end them with its last other thread */
++    if (process->ending_threads && process->running_threads - process->ending_threads == 1)
++        end_ending_threads( process );
++    remove_process_thread( process, thread );
++    release_object( thread );
++}
++
++/* terminate a thread for NtTerminateThread() or the end of its process; as on
++ * Windows, its object is signaled and it leaves the process only once the
++ * thread has ended, which its client shows by closing its request pipe, as
++ * at a normal thread exit; a thread killed inside a unix call ends when the
++ * call returns, and the thread is ended here after a second at the latest */
++void end_thread( struct thread *thread )
++{
++    struct process *process = thread->process;
++
++    if (thread->state != RUNNING) return;
++    /* a thread that has not started, the current one, or the last that runs */
++    if (!thread->reply_fd || thread == current || process->running_threads - process->ending_threads <= 1)
++    {
++        kill_thread( thread, 1 );
++        return;
++    }
++    if (debug_level)
++        fprintf( stderr,"%04x: *ending* exit_code=%d\n",
++                 thread->id, thread->exit_code );
++    grab_object( thread );
++    thread->state = ENDING;
++    process->ending_threads++;
++    thread->end_timeout = add_timeout_user( -TICKS_PER_SEC, end_thread_timeout, thread );
++    kill_console_processes( thread, 0 );
++    abandon_mutexes( thread );
++    cleanup_thread_context( thread );
++    clear_apc_queue( &thread->system_apc );
++    clear_apc_queue( &thread->user_apc );
++    if (thread->wait)
++    {
++        while (thread->wait) end_wait( thread, STATUS_THREAD_IS_TERMINATING );
++        send_thread_wakeup( thread, 0, thread->exit_code );
++    }
++    else if (!send_thread_signal( thread, SIGQUIT )) kill_thread( thread, 0 );
+     release_object( thread );
+ }
+ 
+@@ -1797,8 +1889,9 @@ DECL_HANDLER(terminate_thread)
+ 
+     if ((thread = get_thread_from_handle( req->handle, THREAD_TERMINATE )))
+     {
+-        thread->exit_code = req->exit_code;
+-        if (thread != current) kill_thread( thread, 1 );
++        /* an ending thread keeps the exit code of its first termination */
++        if (thread->state != ENDING) thread->exit_code = req->exit_code;
++        if (thread != current) end_thread( thread );
+         else reply->self = 1;
+         cancel_terminating_thread_asyncs( thread );
+         release_object( thread );
+@@ -1841,7 +1934,7 @@ DECL_HANDLER(get_thread_info)
+         reply->flags          = 0;
+         if (thread->dbg_hidden)
+             reply->flags |= GET_THREAD_INFO_FLAG_DBG_HIDDEN;
+-        if (thread->state == TERMINATED)
++        if (thread->state != RUNNING)
+             reply->flags |= GET_THREAD_INFO_FLAG_TERMINATED;
+         if (thread->process->user_threads == 1)
+             reply->flags |= GET_THREAD_INFO_FLAG_LAST;
+@@ -1897,7 +1990,7 @@ DECL_HANDLER(suspend_thread)
+ 
+     if ((thread = get_thread_from_handle( req->handle, THREAD_SUSPEND_RESUME )))
+     {
+-        if (thread->state == TERMINATED) set_error( STATUS_ACCESS_DENIED );
++        if (thread->state != RUNNING) set_error( STATUS_ACCESS_DENIED );
+         else reply->count = suspend_thread( thread );
+         release_object( thread );
+     }
+@@ -2002,6 +2095,14 @@ DECL_HANDLER(select)
+         release_object( apc );
+     }
+ 
++    if (current->state == ENDING)
++    {
++        /* a killed thread waits no more, the wakeup ends it as kill_thread()'s does */
++        set_error( STATUS_PENDING );
++        send_thread_wakeup( current, 0, current->exit_code );
++        return;
++    }
++
+     reply->signaled = select_on( &select_op, op_size, req->cookie, req->flags, req->timeout );
+ 
+     if (get_error() == STATUS_USER_APC && get_reply_max_size() >= sizeof(union apc_call))
+@@ -2299,7 +2400,7 @@ DECL_HANDLER(set_thread_context)
+         set_error( STATUS_INVALID_PARAMETER );
+     else if (thread->is_system)
+         set_error( STATUS_ACCESS_DENIED );
+-    else if (thread->state == TERMINATED)
++    else if (thread->state != RUNNING)
+         set_error( STATUS_UNSUCCESSFUL );
+     else
+     {
+diff --git a/server/thread.h b/server/thread.h
+index 9732824..bcf89dc 100644
+--- a/server/thread.h
++++ b/server/thread.h
+@@ -36,6 +36,7 @@ struct completion_wait;
+ enum run_state
+ {
+     RUNNING,    /* running normally */
++    ENDING,     /* terminated, but its client has not ended yet */
+     TERMINATED  /* terminated */
+ };
+ 
+@@ -110,6 +111,7 @@ struct thread
+     data_size_t            desc_len;      /* thread description length in bytes */
+     WCHAR                 *desc;          /* thread description string */
+     struct completion_wait *completion_wait; /* completion port wait object the thread is associated with */
++    struct timeout_user   *end_timeout;   /* limit for the client of an ending thread */
+ };
+ 
+ extern struct thread *current;
+@@ -133,6 +135,7 @@ extern int wake_thread_queue_entry( struct wait_queue_entry *entry );
+ extern int add_queue( struct object *obj, struct wait_queue_entry *entry );
+ extern void remove_queue( struct object *obj, struct wait_queue_entry *entry );
+ extern void kill_thread( struct thread *thread, int violent_death );
++extern void end_thread( struct thread *thread );
+ extern void wake_up( struct object *obj, int max );
+ extern int thread_queue_apc( struct process *process, struct thread *thread, struct object *owner, const union apc_call *call_data );
+ extern void thread_cancel_apc( struct thread *thread, struct object *owner, enum apc_type type );

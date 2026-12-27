@@ -102,6 +102,17 @@ raw-window-handle = "0.6"
 # OS notifications: libnotify-style D-Bus notifications
 notify-rust = "4"
 
+# the power save blocker's strings
+[target.'cfg(target_os = "macos")'.dependencies]
+core-foundation = "0.10"
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = [
+    "NSApplication",
+    "NSResponder",
+    "NSRunningApplication",
+    "libc",
+] }
+
 [target.'cfg(windows)'.dependencies]
 gpui_windows = { package = "gpui_ce_windows", version = "0.3.0" }
 webview2-com = "0.39.1"

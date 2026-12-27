@@ -1,0 +1,293 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sun, 27 Dec 2026 04:54:42 +0000
+Subject: [PATCH] winecoreaudio: Apply volumes to the stream, not to the
+ device.
+
+The volume of a program went to the output device of the Mac. Most devices refuse it, so volume and mute had
+no effect; one that accepts it changes the volume of everything the user hears.
+
+Scale the samples of the stream instead. With +coreaudio, log once a second how loud the samples of the program
+and the output were, and how many were marked silent, to tell a silent program from a lost sound.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ6rXe6qTpv4SbQBzxD
+---
+ dlls/winecoreaudio.drv/coreaudio.c | 171 +++++++++++++++++++++++++----
+ 1 file changed, 149 insertions(+), 22 deletions(-)
+
+diff --git a/dlls/winecoreaudio.drv/coreaudio.c b/dlls/winecoreaudio.drv/coreaudio.c
+index 163faff..7b68e46 100644
+--- a/dlls/winecoreaudio.drv/coreaudio.c
++++ b/dlls/winecoreaudio.drv/coreaudio.c
+@@ -33,6 +33,7 @@
+ 
+ #include <errno.h>
+ #include <limits.h>
++#include <math.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
+@@ -102,6 +103,13 @@ struct coreaudio_stream
+     INT32 getbuf_last;
+     WAVEFORMATEX *fmt;
+     BYTE *local_buffer, *cap_buffer, *wrap_buffer, *resamp_buffer, *tmp_buffer;
++
++    float *vols; /* one for each channel of fmt */
++    BOOL adjust; /* a volume other than 1.0 */
++
++    /* what +coreaudio reports once a second */
++    float written_peak, played_peak;
++    UINT32 traced_frames, silent_frames;
+ };
+ 
+ static ULONG_PTR zero_bits = 0;
+@@ -438,6 +446,86 @@ static void convert_to_canonical(const struct coreaudio_stream *stream, const BY
+ }
+ 
+ /* CA is pulling data from us */
++static void scale_samples(const WAVEFORMATEX *fmt, const float *vols, BYTE *data, UINT32 frames)
++{
++    const WAVEFORMATEXTENSIBLE *fmtex = (const WAVEFORMATEXTENSIBLE *)fmt;
++    const BOOL ext = fmt->wFormatTag == WAVE_FORMAT_EXTENSIBLE;
++    const UINT32 channels = fmt->nChannels, count = frames * channels;
++    UINT32 i;
++
++    if(fmt->wFormatTag == WAVE_FORMAT_IEEE_FLOAT ||
++       (ext && IsEqualGUID(&fmtex->SubFormat, &KSDATAFORMAT_SUBTYPE_IEEE_FLOAT))){
++        if(fmt->wBitsPerSample == 32){
++            float *p = (float *)data;
++            for(i = 0; i < count; ++i) p[i] *= vols[i % channels];
++        }else if(fmt->wBitsPerSample == 64){
++            double *p = (double *)data;
++            for(i = 0; i < count; ++i) p[i] *= vols[i % channels];
++        }
++    }else if(fmt->wFormatTag == WAVE_FORMAT_PCM ||
++             (ext && IsEqualGUID(&fmtex->SubFormat, &KSDATAFORMAT_SUBTYPE_PCM))){
++        if(fmt->wBitsPerSample == 8){
++            for(i = 0; i < count; ++i) data[i] = 128 + (int)((data[i] - 128) * vols[i % channels]);
++        }else if(fmt->wBitsPerSample == 16){
++            INT16 *p = (INT16 *)data;
++            for(i = 0; i < count; ++i) p[i] = p[i] * vols[i % channels];
++        }else if(fmt->wBitsPerSample == 24){
++            for(i = 0; i < count; ++i, data += 3){
++                INT32 v = (INT32)(((UINT32)data[0] << 8) | ((UINT32)data[1] << 16) | ((UINT32)data[2] << 24)) >> 8;
++                v = v * vols[i % channels];
++                data[0] = v;
++                data[1] = v >> 8;
++                data[2] = v >> 16;
++            }
++        }else if(fmt->wBitsPerSample == 32){
++            INT32 *p = (INT32 *)data;
++            for(i = 0; i < count; ++i) p[i] = p[i] * (double)vols[i % channels];
++        }
++    }
++}
++
++static float samples_peak(const WAVEFORMATEX *fmt, const BYTE *data, UINT32 frames)
++{
++    const WAVEFORMATEXTENSIBLE *fmtex = (const WAVEFORMATEXTENSIBLE *)fmt;
++    const BOOL ext = fmt->wFormatTag == WAVE_FORMAT_EXTENSIBLE;
++    const UINT32 count = frames * fmt->nChannels;
++    float peak = 0.0f;
++    UINT32 i;
++
++    if(fmt->wBitsPerSample == 32 && (fmt->wFormatTag == WAVE_FORMAT_IEEE_FLOAT ||
++       (ext && IsEqualGUID(&fmtex->SubFormat, &KSDATAFORMAT_SUBTYPE_IEEE_FLOAT)))){
++        for(i = 0; i < count; ++i) peak = max(peak, fabsf(((const float *)data)[i]));
++    }else if(fmt->wBitsPerSample == 16 && (fmt->wFormatTag == WAVE_FORMAT_PCM ||
++             (ext && IsEqualGUID(&fmtex->SubFormat, &KSDATAFORMAT_SUBTYPE_PCM)))){
++        for(i = 0; i < count; ++i) peak = max(peak, abs(((const INT16 *)data)[i]) / 32768.0f);
++    }else
++        return -1.0f; /* not measured */
++    return peak;
++}
++
++/* Only set while +coreaudio is on: how loud is what the output unit hands to the device? */
++static OSStatus ca_output_notify(void *user, AudioUnitRenderActionFlags *flags,
++        const AudioTimeStamp *ts, UInt32 bus, UInt32 nframes, AudioBufferList *data)
++{
++    struct coreaudio_stream *stream = user;
++    float peak = 0.0f;
++    UInt32 b, i;
++
++    if(!(*flags & kAudioUnitRenderAction_PostRender) || !data) return noErr;
++
++    for(b = 0; b < data->mNumberBuffers; ++b){
++        const float *samples = data->mBuffers[b].mData;
++        if(!samples) continue;
++        for(i = 0; i < data->mBuffers[b].mDataByteSize / sizeof(float); ++i)
++            peak = max(peak, fabsf(samples[i]));
++    }
++
++    os_unfair_lock_lock(&stream->lock);
++    stream->played_peak = max(stream->played_peak, peak);
++    os_unfair_lock_unlock(&stream->lock);
++    return noErr;
++}
++
+ static OSStatus ca_render_cb(void *user, AudioUnitRenderActionFlags *flags,
+         const AudioTimeStamp *ts, UInt32 bus, UInt32 nframes,
+         AudioBufferList *data)
+@@ -461,12 +549,22 @@ static OSStatus ca_render_cb(void *user, AudioUnitRenderActionFlags *flags,
+                 convert_to_canonical(stream, stream->local_buffer, data, to_copy_frames - chunk_frames, chunk_frames);
+             }else
+                 convert_to_canonical(stream, stream->local_buffer + lcl_offs_bytes, data, to_copy_frames, 0);
++
++            if(stream->adjust){
++                UINT32 ch, i;
++                for(ch = 0; ch < stream->fmt->nChannels; ++ch)
++                    for(i = 0; i < to_copy_frames; ++i)
++                        ((float *)data->mBuffers[ch].mData)[i] *= stream->vols[ch];
++            }
+         }else{
+             if(to_copy_bytes > chunk_bytes){
+                 memcpy(data->mBuffers[0].mData, stream->local_buffer + lcl_offs_bytes, chunk_bytes);
+                 memcpy(((BYTE *)data->mBuffers[0].mData) + chunk_bytes, stream->local_buffer, to_copy_bytes - chunk_bytes);
+             }else
+                 memcpy(data->mBuffers[0].mData, stream->local_buffer + lcl_offs_bytes, to_copy_bytes);
++
++            if(stream->adjust)
++                scale_samples(stream->fmt, stream->vols, data->mBuffers[0].mData, to_copy_frames);
+         }
+ 
+         stream->lcl_offs_frames += to_copy_frames;
+@@ -1247,6 +1345,7 @@ static NTSTATUS unix_create_stream(void *args)
+     AURenderCallbackStruct input;
+     OSStatus sc;
+     SIZE_T size;
++    UINT32 i;
+ 
+     params->result = S_OK;
+ 
+@@ -1261,6 +1360,13 @@ static NTSTATUS unix_create_stream(void *args)
+         goto end;
+     }
+ 
++    if(!(stream->vols = malloc(stream->fmt->nChannels * sizeof(*stream->vols)))){
++        params->result = E_OUTOFMEMORY;
++        goto end;
++    }
++    for(i = 0; i < stream->fmt->nChannels; ++i)
++        stream->vols[i] = 1.0f;
++
+     stream->period_frames = muldiv(params->period, stream->fmt->nSamplesPerSec, 10000000);
+     if (stream->period_frames == 0)
+     {
+@@ -1314,6 +1420,16 @@ static NTSTATUS unix_create_stream(void *args)
+         goto end;
+     }
+ 
++    if(TRACE_ON(coreaudio) && stream->flow == eRender){
++        AudioStreamBasicDescription out;
++        UInt32 out_size = sizeof(out);
++
++        if(AudioUnitGetProperty(stream->unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Output,
++                                0, &out, &out_size) == noErr &&
++           out.mBitsPerChannel == 32 && (out.mFormatFlags & kAudioFormatFlagIsFloat))
++            AudioUnitAddRenderNotify(stream->unit, ca_output_notify, stream);
++    }
++
+     sc = AudioUnitInitialize(stream->unit);
+     if(sc != noErr){
+         WARN("Couldn't initialize: %x\n", (int)sc);
+@@ -1349,6 +1465,7 @@ end:
+         if(stream->converter) AudioConverterDispose(stream->converter);
+         if(stream->unit) AudioComponentInstanceDispose(stream->unit);
+         if(stream->mixer_unit) AudioComponentInstanceDispose(stream->mixer_unit);
++        free(stream->vols);
+         free(stream->fmt);
+         free(stream);
+     } else {
+@@ -1391,6 +1508,7 @@ static NTSTATUS unix_release_stream( void *args )
+         NtFreeVirtualMemory(GetCurrentProcess(), (void **)&stream->tmp_buffer,
+                             &size, MEM_RELEASE);
+     }
++    free(stream->vols);
+     free(stream->fmt);
+     free(stream);
+     params->result = S_OK;
+@@ -1860,6 +1978,8 @@ static NTSTATUS unix_release_render_buffer(void *args)
+ {
+     struct release_render_buffer_params *params = args;
+     struct coreaudio_stream *stream = handle_get_stream(params->stream);
++    float written_peak = 0.0f, played_peak = 0.0f;
++    UINT32 traced = 0, silent = 0;
+     BYTE *buffer;
+ 
+     os_unfair_lock_lock(&stream->lock);
+@@ -1880,6 +2000,23 @@ static NTSTATUS unix_release_render_buffer(void *args)
+         if(params->flags & AUDCLNT_BUFFERFLAGS_SILENT)
+             silence_buffer(stream, buffer, params->written_frames);
+ 
++        if(TRACE_ON(coreaudio)){
++            if(params->flags & AUDCLNT_BUFFERFLAGS_SILENT)
++                stream->silent_frames += params->written_frames;
++            else
++                stream->written_peak = max(stream->written_peak,
++                                           samples_peak(stream->fmt, buffer, params->written_frames));
++            stream->traced_frames += params->written_frames;
++            if((traced = stream->traced_frames) >= stream->fmt->nSamplesPerSec){
++                silent = stream->silent_frames;
++                written_peak = stream->written_peak;
++                played_peak = stream->played_peak;
++                stream->traced_frames = stream->silent_frames = 0;
++                stream->written_peak = stream->played_peak = 0.0f;
++            }else
++                traced = 0;
++        }
++
+         if(stream->getbuf_last < 0)
+             ca_wrap_buffer(stream->local_buffer,
+                            stream->wri_offs_frames * stream->fmt->nBlockAlign,
+@@ -1897,6 +2034,10 @@ static NTSTATUS unix_release_render_buffer(void *args)
+ 
+     os_unfair_lock_unlock(&stream->lock);
+ 
++    if(traced)
++        TRACE("stream %p: %u frames, %u of them marked silent, written peak %.6f, played peak %.6f\n",
++              stream, traced, silent, written_peak, played_peak);
++
+     return STATUS_SUCCESS;
+ }
+ 
+@@ -2138,31 +2279,17 @@ static NTSTATUS unix_set_volumes(void *args)
+ {
+     struct set_volumes_params *params = args;
+     struct coreaudio_stream *stream = handle_get_stream(params->stream);
+-    Float32 level = params->master_volume;
+-    OSStatus sc;
+     UINT32 i;
+-    AudioObjectPropertyAddress prop_addr = {
+-        kAudioDevicePropertyVolumeScalar,
+-        kAudioObjectPropertyScopeGlobal,
+-        kAudioObjectPropertyElementMain
+-    };
+ 
+-    sc = AudioObjectSetPropertyData(stream->dev_id, &prop_addr, 0, NULL, sizeof(float), &level);
+-    if (sc == noErr)
+-        level = 1.0f;
+-    else
+-        WARN("Couldn't set master volume, applying it directly to the channels: %x\n", (int)sc);
+-
+-    for (i = 1; i <= stream->fmt->nChannels; ++i) {
+-        const float vol = level * params->session_volumes[i - 1] * params->volumes[i - 1];
+-
+-        prop_addr.mElement = i;
+-
+-        sc = AudioObjectSetPropertyData(stream->dev_id, &prop_addr, 0, NULL, sizeof(float), &vol);
+-        if (sc != noErr) {
+-            WARN("Couldn't set channel #%u volume: %x\n", i, (int)sc);
+-        }
++    /* These are the volumes of a program, its session and its stream. The device belongs to the
++     * user and to every other program, so leave its volume alone. */
++    os_unfair_lock_lock(&stream->lock);
++    stream->adjust = FALSE;
++    for (i = 0; i < stream->fmt->nChannels; ++i) {
++        stream->vols[i] = params->master_volume * params->session_volumes[i] * params->volumes[i];
++        if (stream->vols[i] != 1.0f) stream->adjust = TRUE;
+     }
++    os_unfair_lock_unlock(&stream->lock);
+ 
+     return STATUS_SUCCESS;
+ }

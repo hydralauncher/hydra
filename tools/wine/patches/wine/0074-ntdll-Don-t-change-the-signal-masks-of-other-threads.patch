@@ -1,0 +1,160 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sat, 26 Dec 2026 11:37:22 +0000
+Subject: [PATCH] ntdll: Don't change the signal masks of other threads with
+ longjmp().
+
+On macOS longjmp() restores the signal mask with sigprocmask(), which sets
+the mask of every thread of the process. A thread killed inside a unix call
+leaves abort_thread() with longjmp() while the server signals are blocked,
+and so blocked them in all other threads. Those could not be suspended or
+killed any more, and their next return through
+syscall_dispatcher_return_slowpath() went back to PE code with the custom
+x18 ABI off, as SIGUSR2 stayed pending. x18 was then zeroed, and the thread
+crashed or unwound forever, mostly at the exit of a process, when its other
+threads are killed.
+
+A fault that __TRY catches did the opposite, and unblocked the signals of
+threads that held virtual_mutex or fd_cache_mutex.
+
+Use _setjmp() and _longjmp(), which leave the mask alone. The mask after a
+caught fault is the one of the signal frame. Also deliver the signal in the
+slow path if it was blocked, with an error message, instead of returning.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ7hp3wBgr6WfPdBbDj
+---
+ dlls/ntdll/unix/signal_arm.c    |  2 +-
+ dlls/ntdll/unix/signal_arm64.c  | 11 ++++++++---
+ dlls/ntdll/unix/signal_i386.c   |  4 ++--
+ dlls/ntdll/unix/signal_x86_64.c |  2 +-
+ dlls/ntdll/unix/thread.c        |  2 +-
+ include/wine/unixlib.h          |  6 +++++-
+ 6 files changed, 18 insertions(+), 9 deletions(-)
+
+diff --git a/dlls/ntdll/unix/signal_arm.c b/dlls/ntdll/unix/signal_arm.c
+index 36175b0..6a3389a 100644
+--- a/dlls/ntdll/unix/signal_arm.c
++++ b/dlls/ntdll/unix/signal_arm.c
+@@ -789,7 +789,7 @@ static BOOL handle_syscall_fault( struct thread_data *data, ucontext_t *context,
+         TRACE( "returning to handler\n" );
+         REGn_sig(0, context) = (DWORD)data->jmp_buf;
+         REGn_sig(1, context) = 1;
+-        PC_sig(context)      = (DWORD)longjmp;
++        PC_sig(context)      = (DWORD)_longjmp;
+         data->jmp_buf = NULL;
+     }
+     else if ((frame = get_syscall_frame( data )))
+diff --git a/dlls/ntdll/unix/signal_arm64.c b/dlls/ntdll/unix/signal_arm64.c
+index 739c274..435d331 100644
+--- a/dlls/ntdll/unix/signal_arm64.c
++++ b/dlls/ntdll/unix/signal_arm64.c
+@@ -1370,7 +1370,7 @@ static BOOL handle_syscall_fault( struct thread_data *data, ucontext_t *context,
+         TRACE( "returning to handler\n" );
+         REGn_sig(0, context) = (ULONG_PTR)data->jmp_buf;
+         REGn_sig(1, context) = 1;
+-        PC_sig(context)      = (ULONG_PTR)longjmp;
++        PC_sig(context)      = (ULONG_PTR)_longjmp;
+         data->jmp_buf = NULL;
+         return TRUE;
+     }
+@@ -1782,7 +1782,7 @@ static void quit_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
+         int saved_errno = errno;
+         jmp_buf jmp;
+ 
+-        if (!setjmp( jmp ))
++        if (!_setjmp( jmp ))
+         {
+             data->abort_jmp = jmp;
+             abort_thread( 0 );
+@@ -1900,7 +1900,7 @@ static void usr1_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
+         if (unix_call)
+         {
+             /* a thread killed while it is suspended here */
+-            if (setjmp( jmp ))
++            if (_setjmp( jmp ))
+             {
+                 end_at_unix_call_return( data, saved_errno );
+                 leave_handler( data, sigcontext );
+@@ -2072,6 +2072,11 @@ void syscall_dispatcher_return_slowpath(void)
+     os_set_custom_x18_abi_enabled( false );
+ #endif
+     raise( SIGUSR2 );
++
++    /* Only reached if the signal is blocked, and the thread would go back to
++     * PE code without its context and x18. */
++    ERR( "returning to PE code with signals blocked\n" );
++    pthread_sigmask( SIG_UNBLOCK, &server_block_set, NULL );
+ }
+ 
+ /***********************************************************************
+diff --git a/dlls/ntdll/unix/signal_i386.c b/dlls/ntdll/unix/signal_i386.c
+index 6462198..2e86bb3 100644
+--- a/dlls/ntdll/unix/signal_i386.c
++++ b/dlls/ntdll/unix/signal_i386.c
+@@ -1855,13 +1855,13 @@ static BOOL handle_syscall_fault( struct thread_data *data, ucontext_t *sigconte
+     if (data->jmp_buf)
+     {
+         TRACE( "returning to handler\n" );
+-        /* push stack frame for calling longjmp */
++        /* push stack frame for calling _longjmp */
+         stack = stack_ptr;
+         *(--stack) = 1;
+         *(--stack) = (DWORD)data->jmp_buf;
+         *(--stack) = 0xdeadbabe;  /* return address */
+         ESP_sig(sigcontext) = (DWORD)stack;
+-        EIP_sig(sigcontext) = (DWORD)longjmp;
++        EIP_sig(sigcontext) = (DWORD)_longjmp;
+         data->jmp_buf = NULL;
+         return TRUE;
+     }
+diff --git a/dlls/ntdll/unix/signal_x86_64.c b/dlls/ntdll/unix/signal_x86_64.c
+index c50ad63..ae70e3d 100644
+--- a/dlls/ntdll/unix/signal_x86_64.c
++++ b/dlls/ntdll/unix/signal_x86_64.c
+@@ -2107,7 +2107,7 @@ static BOOL handle_syscall_fault( struct thread_data *data, ucontext_t *sigconte
+         TRACE_(seh)( "returning to handler\n" );
+         RDI_sig(sigcontext) = (ULONG_PTR)data->jmp_buf;
+         RSI_sig(sigcontext) = 1;
+-        RIP_sig(sigcontext) = (ULONG_PTR)longjmp;
++        RIP_sig(sigcontext) = (ULONG_PTR)_longjmp;
+         data->jmp_buf = NULL;
+         return TRUE;
+     }
+diff --git a/dlls/ntdll/unix/thread.c b/dlls/ntdll/unix/thread.c
+index a9ec984..249872e 100644
+--- a/dlls/ntdll/unix/thread.c
++++ b/dlls/ntdll/unix/thread.c
+@@ -1567,7 +1567,7 @@ void abort_thread( int status )
+     if (data->abort_jmp)
+     {
+         data->aborted = TRUE;
+-        longjmp( data->abort_jmp, 1 );
++        _longjmp( data->abort_jmp, 1 );
+     }
+     pthread_exit_wrapper( status );
+ }
+diff --git a/include/wine/unixlib.h b/include/wine/unixlib.h
+index 92ad214..bea7c4c 100644
+--- a/include/wine/unixlib.h
++++ b/include/wine/unixlib.h
+@@ -53,6 +53,10 @@ NTSYSAPI NTSTATUS ntdll_unmount_device( int fd, char *mount_point );
+ 
+ #include <setjmp.h>
+ 
++/* _setjmp() and _longjmp() leave the signal mask alone. On macOS setjmp()
++ * and longjmp() save and restore it, and longjmp() does so with sigprocmask(),
++ * which sets the mask of all threads there. */
++
+ NTSYSAPI void ntdll_set_exception_jmp_buf( jmp_buf jmp );
+ 
+ #define __TRY \
+@@ -67,7 +71,7 @@ NTSYSAPI void ntdll_set_exception_jmp_buf( jmp_buf jmp );
+              ntdll_set_exception_jmp_buf( NULL ); \
+              break; \
+          } else { \
+-             if (setjmp( __jmp )) { \
++             if (_setjmp( __jmp )) { \
+                  do {
+ 
+ #define __ENDTRY \

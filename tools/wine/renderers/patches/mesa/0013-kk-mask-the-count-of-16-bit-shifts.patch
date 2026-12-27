@@ -1,0 +1,60 @@
+From: Sercan Firat (nivogli)
+Source: https://github.com/nivogli/nivovk, src/mesa-patches/0032; MIT, as the files it changes
+Date: Thu, 17 Dec 2026 09:49:31 +0300
+Subject: [PATCH 032/109] kk/msl: mask the count of 8 and 16-bit shifts
+
+NIR shifts use only the low log2(bit size) bits of the count, and
+nir_opt_algebraic relies on that when it removes an explicit mask.
+MSL promotes 8 and 16-bit values to int and uses the low 5 bits, so
+"x << (n & 15)" on a 16-bit x gave 0 instead of x << 1 for n = 17.
+
+Assisted-by: LLM
+---
+ src/kosmickrisp/compiler/nir_to_msl.c | 21 +++++++++++++++++++--
+ 1 file changed, 19 insertions(+), 2 deletions(-)
+
+diff --git a/src/kosmickrisp/compiler/nir_to_msl.c b/src/kosmickrisp/compiler/nir_to_msl.c
+index 45da5f11ee6..1e0fe29a04a 100644
+--- a/src/kosmickrisp/compiler/nir_to_msl.c
++++ b/src/kosmickrisp/compiler/nir_to_msl.c
+@@ -366,6 +366,23 @@ alu_funclike_precise(struct nir_to_msl_ctx *ctx, nir_alu_instr *instr,
+       alu_src_to_msl(ctx, instr, 1);                                           \
+    } while (0)
+ 
++/* NIR shifts use the low log2(bit size) bits of the count. MSL promotes 8 and
++ * 16-bit values to int and uses the low 5 bits, so mask the count for them. */
++static void
++alu_shift_to_msl(struct nir_to_msl_ctx *ctx, nir_alu_instr *instr,
++                 const char *op)
++{
++   if (instr->def.bit_size >= 32) {
++      ALU_BINOP(op);
++      return;
++   }
++
++   alu_src_to_msl(ctx, instr, 0);
++   P(ctx, " %s (", op);
++   alu_src_to_msl(ctx, instr, 1);
++   P(ctx, " & %u)", instr->def.bit_size - 1);
++}
++
+ static bool
+ alu_has_const_src(const nir_alu_instr *instr, unsigned count)
+ {
+@@ -443,11 +460,11 @@ alu_to_msl(struct nir_to_msl_ctx *ctx, nir_alu_instr *instr)
+       ALU_BINOP("%");
+       break;
+    case nir_op_ishl:
+-      ALU_BINOP("<<");
++      alu_shift_to_msl(ctx, instr, "<<");
+       break;
+    case nir_op_ishr:
+    case nir_op_ushr:
+-      ALU_BINOP(">>");
++      alu_shift_to_msl(ctx, instr, ">>");
+       break;
+    case nir_op_ige:
+    case nir_op_uge:
+-- 
+2.52.0
+

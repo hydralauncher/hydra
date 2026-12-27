@@ -1,0 +1,42 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: hydra <hydra@localhost>
+Date: Sat, 26 Dec 2026 04:44:25 +0000
+Subject: [PATCH] winegstreamer: Don't release a parser twice after it failed
+ to connect.
+
+quartz calls wg_parser_disconnect() when wg_parser_connect() failed. It released
+the source pad again, and used a container that was gone already.
+---
+ dlls/winegstreamer/wg_parser.c | 12 ++++++++++++
+ 1 file changed, 12 insertions(+)
+
+diff --git a/dlls/winegstreamer/wg_parser.c b/dlls/winegstreamer/wg_parser.c
+index 4786c55..7d8ba3f 100644
+--- a/dlls/winegstreamer/wg_parser.c
++++ b/dlls/winegstreamer/wg_parser.c
+@@ -1806,6 +1806,7 @@ out:
+         gst_element_set_state(parser->container, GST_STATE_NULL);
+     if (parser->my_src)
+         gst_object_unref(parser->my_src);
++    parser->my_src = NULL;
+ 
+     for (i = 0; i < parser->stream_count; ++i)
+         free_stream(parser->streams[i]);
+@@ -1836,6 +1837,17 @@ static NTSTATUS wg_parser_disconnect(void *args)
+     struct wg_parser *parser = get_parser(*(wg_parser_t *)args);
+     unsigned int i;
+ 
++    /* A failed wg_parser_connect() has already released everything but the cache. */
++    if (!parser->container)
++    {
++        for (i = 0; i < ARRAY_SIZE(parser->input_cache_chunks); i++)
++        {
++            free(parser->input_cache_chunks[i].data);
++            parser->input_cache_chunks[i].data = NULL;
++        }
++        return S_OK;
++    }
++
+     /* Unblock all of our streams. */
+     pthread_mutex_lock(&parser->mutex);
+     for (i = 0; i < parser->stream_count; ++i)

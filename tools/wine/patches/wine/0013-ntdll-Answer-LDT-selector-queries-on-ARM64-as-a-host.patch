@@ -1,0 +1,43 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Alexander=20Thei=C3=9Fen?= <alex@theissen.io>
+Date: Wed, 25 Nov 2026 20:19:46 -0500
+Subject: [PATCH] ntdll: Answer LDT selector queries on ARM64 as a host without
+ an LDT does.
+
+get_thread_ldt_entry() returned STATUS_NOT_IMPLEMENTED, so
+RtlWow64GetThreadSelectorEntry() and the ThreadDescriptorTableEntry
+query of an i386 or x86_64 process failed with it for every LDT
+selector, where Windows returns STATUS_UNSUCCESSFUL or STATUS_NO_LDT
+(ntdll:wow64 test_selectors). It now checks the length and the thread
+handle as on x86_64 and returns STATUS_UNSUCCESSFUL, which x86_64
+returns for a selector the process has no entry for.
+---
+ dlls/ntdll/unix/signal_arm64.c | 15 ++++++++++++++-
+ 1 file changed, 14 insertions(+), 1 deletion(-)
+
+diff --git a/dlls/ntdll/unix/signal_arm64.c b/dlls/ntdll/unix/signal_arm64.c
+index ad9ea72..d6e725f 100644
+--- a/dlls/ntdll/unix/signal_arm64.c
++++ b/dlls/ntdll/unix/signal_arm64.c
+@@ -1742,7 +1742,20 @@ static void usr2_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
+  */
+ NTSTATUS get_thread_ldt_entry( HANDLE handle, THREAD_DESCRIPTOR_INFORMATION *info, ULONG len )
+ {
+-    return STATUS_NOT_IMPLEMENTED;
++    THREAD_BASIC_INFORMATION tbi;
++    NTSTATUS status;
++
++    if (len != sizeof(*info)) return STATUS_INFO_LENGTH_MISMATCH;
++    if (info->Selector >> 16) return STATUS_UNSUCCESSFUL;
++    if (!(info->Selector & 4)) return STATUS_UNSUCCESSFUL;  /* GDT selector */
++
++    if (handle != GetCurrentThread())
++    {
++        status = NtQueryInformationThread( handle, ThreadBasicInformation, &tbi, sizeof(tbi), NULL );
++        if (status) return status;
++    }
++    /* there is no LDT, so no LDT selector has an entry */
++    return STATUS_UNSUCCESSFUL;
+ }
+ 
+ 

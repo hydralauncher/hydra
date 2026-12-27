@@ -1,0 +1,328 @@
+kk: lower 64-bit floats
+
+Metal has none, and the driver says so, but a shader that uses them all the
+same became MSL with the operations' names in it, which did not compile. One
+of DOOM Eternal's does, to multiply two floats, without asking for
+shaderFloat64. Such operations now call Mesa's software floats, as turnip's
+do. The library is translated for the first shader that needs it.
+
+Also mends faults of that library, src/compiler/glsl/float64.glsl, that every
+driver has which uses it. The first two are in __roundAndPackFloat64.
+
+- Round to even has to clear the last bit of the result only when the rest is
+  exactly one half. The code cleared it whenever the lowest bit of the rest
+  was set or the rest was 0: 9249 of 65536 products were one unit off, on the
+  GPU and in the same source compiled for the CPU.
+- For a result below the smallest normal number, the code asks whether the
+  unsigned rest is less than 0 to know whether to round up, which it never
+  is. 32720 of 65536 such products were one unit off.
+- __roundAndPackUInt64 and __roundAndPackInt64 read whether to round up
+  before anything has set it. No wrong result was seen from that.
+
+SoftFloat has the first two right. With the mends no product is off. The
+test for one half is a comparison with 0x80000000: as in SoftFloat, where the
+rest is shifted left and compared with 0, it got lost on the way to the GPU,
+and all halves were rounded up.
+
+Ours; not sent upstream. The library is part of Mesa and in parts Berkeley
+SoftFloat's, under its three-clause BSD licence.
+
+diff --git a/meson.build b/meson.build
+index b786bb1..e50586c 100644
+--- a/meson.build
++++ b/meson.build
+@@ -771,7 +771,7 @@ _glslang_preamble_version = '12.2'
+ prog_glslang = find_program(
+   'glslangValidator',
+   native : true,
+-  required : with_vulkan_overlay_layer or with_aco_tests or with_bvh
++  required : with_vulkan_overlay_layer or with_aco_tests or with_bvh or with_kosmickrisp_vk
+ )
+ 
+ if prog_glslang.found()
+diff --git a/src/compiler/glsl/float64.glsl b/src/compiler/glsl/float64.glsl
+index c65aada..5c293cf 100644
+--- a/src/compiler/glsl/float64.glsl
++++ b/src/compiler/glsl/float64.glsl
+@@ -532,7 +532,7 @@ __roundAndPackFloat64(uint zSign,
+          zFrac0, zFrac1, zFrac2, -zExp, zFrac0, zFrac1, zFrac2);
+       zExp = 0;
+       if (roundNearestEven) {
+-         increment = zFrac2 < 0u;
++         increment = int(zFrac2) < 0;
+       } else {
+          if (zSign != 0u) {
+             increment = (FLOAT_ROUNDING_MODE == FLOAT_ROUND_DOWN) &&
+@@ -546,7 +546,7 @@ __roundAndPackFloat64(uint zSign,
+ 
+    if (increment) {
+       __add64(zFrac0, zFrac1, 0u, 1u, zFrac0, zFrac1);
+-      zFrac1 &= ~((zFrac2 + uint(zFrac2 == 0u)) & uint(roundNearestEven));
++      zFrac1 &= ~(uint(zFrac2 == 0x80000000u) & uint(roundNearestEven));
+    } else {
+       zExp = mix(zExp, 0, (zFrac0 | zFrac1) == 0u);
+    }
+@@ -557,7 +557,7 @@ uint64_t
+ __roundAndPackUInt64(uint zSign, uint zFrac0, uint zFrac1, uint zFrac2)
+ {
+    bool roundNearestEven;
+-   bool increment;
++   bool increment = false;
+    uint64_t default_nan = 0xFFFFFFFFFFFFFFFFUL;
+ 
+    roundNearestEven = FLOAT_ROUNDING_MODE == FLOAT_ROUND_NEAREST_EVEN;
+@@ -589,7 +589,7 @@ int64_t
+ __roundAndPackInt64(uint zSign, uint zFrac0, uint zFrac1, uint zFrac2)
+ {
+    bool roundNearestEven;
+-   bool increment;
++   bool increment = false;
+    int64_t default_NegNaN = -0x7FFFFFFFFFFFFFFEL;
+    int64_t default_PosNaN = 0xFFFFFFFFFFFFFFFFL;
+ 
+diff --git a/src/kosmickrisp/vulkan/kk_nir_lower_float64.c b/src/kosmickrisp/vulkan/kk_nir_lower_float64.c
+new file mode 100644
+index 0000000..25458e9
+--- /dev/null
++++ b/src/kosmickrisp/vulkan/kk_nir_lower_float64.c
+@@ -0,0 +1,116 @@
++/*
++ * SPDX-License-Identifier: MIT
++ */
++
++/* Metal has no 64-bit floats, and the driver does not report shaderFloat64.
++ * Games use them all the same. DOOM Eternal multiplies two floats as doubles
++ * in one shader and never asks for the feature. So 64-bit float operations
++ * become calls of Mesa's software floats, which compute with integers. The
++ * library is translated when the first such shader comes. */
++
++#include "kk_physical_device.h"
++#include "kk_shader.h"
++
++#include "nir/nir.h"
++#include "nir/nir_builder.h"
++#include "spirv/nir_spirv.h"
++
++#include "kosmickrisp/compiler/nir_to_msl.h"
++
++#include "float64_spv.h"
++
++static nir_shader *
++kk_float64_library(struct kk_physical_device *pdev)
++{
++   simple_mtx_lock(&pdev->float64.mutex);
++   if (!pdev->float64.library) {
++      const struct spirv_to_nir_options options = {
++         .environment = NIR_SPIRV_VULKAN,
++         .create_library = true,
++      };
++      nir_shader *nir =
++         spirv_to_nir(float64_spv_source, ARRAY_SIZE(float64_spv_source), NULL,
++                      MESA_SHADER_COMPUTE, "main", &options, &kk_nir_options);
++
++      NIR_PASS(_, nir, nir_lower_variable_initializers, nir_var_function_temp);
++      NIR_PASS(_, nir, nir_lower_returns);
++      NIR_PASS(_, nir, nir_inline_functions);
++      nir_remove_non_exported(nir);
++      NIR_PASS(_, nir, nir_opt_copy_prop);
++      NIR_PASS(_, nir, nir_opt_deref);
++      NIR_PASS(_, nir, nir_lower_variable_initializers, ~0);
++
++      /* Done once here rather than for every inlined copy. */
++      NIR_PASS(_, nir, nir_lower_vars_to_ssa);
++      NIR_PASS(_, nir, nir_remove_dead_variables, nir_var_function_temp, NULL);
++      NIR_PASS(_, nir, nir_lower_alu_to_scalar, NULL, NULL);
++      NIR_PASS(_, nir, nir_opt_copy_prop);
++      NIR_PASS(_, nir, nir_opt_dce);
++      NIR_PASS(_, nir, nir_opt_cse);
++      pdev->float64.library = nir;
++   }
++   simple_mtx_unlock(&pdev->float64.mutex);
++
++   return pdev->float64.library;
++}
++
++/* Whether the operation takes or gives a 64-bit float. */
++static bool
++is_float64_alu(const nir_alu_instr *alu)
++{
++   const nir_op_info *info = &nir_op_infos[alu->op];
++
++   if (alu->def.bit_size == 64 &&
++       nir_alu_type_get_base_type(info->output_type) == nir_type_float)
++      return true;
++
++   for (unsigned i = 0; i < info->num_inputs; i++) {
++      if (nir_src_bit_size(alu->src[i].src) == 64 &&
++          nir_alu_type_get_base_type(info->input_types[i]) == nir_type_float)
++         return true;
++   }
++
++   return false;
++}
++
++static bool
++uses_float64(nir_shader *nir)
++{
++   nir_foreach_function_impl(impl, nir) {
++      nir_foreach_block(block, impl) {
++         nir_foreach_instr(instr, block) {
++            if (instr->type == nir_instr_type_alu &&
++                is_float64_alu(nir_instr_as_alu(instr)))
++               return true;
++         }
++      }
++   }
++
++   return false;
++}
++
++bool
++kk_nir_lower_float64(nir_shader *nir, struct kk_physical_device *pdev)
++{
++   if (!uses_float64(nir))
++      return false;
++
++   const nir_shader *library = kk_float64_library(pdev);
++
++   /* Some operations are lowered to others, which the next round lowers. */
++   bool progress;
++   do {
++      progress = false;
++      NIR_PASS(progress, nir, nir_lower_alu_to_scalar, NULL, NULL);
++      NIR_PASS(progress, nir, nir_lower_doubles, library,
++               nir->options->lower_doubles_options);
++   } while (progress);
++
++   NIR_PASS(_, nir, nir_opt_deref);
++   NIR_PASS(_, nir, nir_lower_vars_to_ssa);
++   NIR_PASS(_, nir, nir_remove_dead_variables, nir_var_function_temp, NULL);
++   NIR_PASS(_, nir, nir_opt_copy_prop);
++   NIR_PASS(_, nir, nir_opt_dce);
++
++   return true;
++}
+diff --git a/src/kosmickrisp/vulkan/kk_physical_device.c b/src/kosmickrisp/vulkan/kk_physical_device.c
+index 6c4148d..261605a 100644
+--- a/src/kosmickrisp/vulkan/kk_physical_device.c
++++ b/src/kosmickrisp/vulkan/kk_physical_device.c
+@@ -1382,6 +1382,7 @@ kk_enumerate_physical_devices(struct vk_instance *_instance)
+    if (result != VK_SUCCESS)
+       goto fail_disk_cache;
+ 
++   simple_mtx_init(&pdev->float64.mutex, mtx_plain);
+    list_add(&pdev->vk.link, &instance->vk.physical_devices.list);
+ 
+    return VK_SUCCESS;
+@@ -1404,6 +1405,8 @@ kk_physical_device_destroy(struct vk_physical_device *vk_pdev)
+ 
+    kk_finish_wsi(pdev);
+    kk_physical_device_free_disk_cache(pdev);
++   ralloc_free(pdev->float64.library);
++   simple_mtx_destroy(&pdev->float64.mutex);
+    vk_physical_device_finish(&pdev->vk);
+    mtl_release(pdev->mtl_dev_handle);
+    vk_free(&pdev->vk.instance->alloc, pdev);
+diff --git a/src/kosmickrisp/vulkan/kk_physical_device.h b/src/kosmickrisp/vulkan/kk_physical_device.h
+index 4c4f59a..c5f9403 100644
+--- a/src/kosmickrisp/vulkan/kk_physical_device.h
++++ b/src/kosmickrisp/vulkan/kk_physical_device.h
+@@ -12,6 +12,7 @@
+ 
+ #include "kosmickrisp/bridge/mtl_types.h"
+ 
++#include "util/simple_mtx.h"
+ #include "vk_physical_device.h"
+ #include "vk_sync.h"
+ #include "vk_sync_binary.h"
+@@ -68,6 +69,12 @@ struct kk_physical_device {
+ 
+    uint8_t device_uuid[VK_UUID_SIZE];
+ 
++   /* 64-bit float operations as functions, see kk_nir_lower_float64 */
++   struct {
++      simple_mtx_t mutex;
++      struct nir_shader *library;
++   } float64;
++
+    // TODO: add mapable VRAM heap if possible
+    struct kk_memory_heap mem_heaps[3];
+    VkMemoryType mem_types[3];
+diff --git a/src/kosmickrisp/vulkan/kk_shader.c b/src/kosmickrisp/vulkan/kk_shader.c
+index 242cf89..c0fe844 100644
+--- a/src/kosmickrisp/vulkan/kk_shader.c
++++ b/src/kosmickrisp/vulkan/kk_shader.c
+@@ -73,7 +73,7 @@ kk_get_spirv_options(struct vk_physical_device *vk_pdev,
+ }
+ 
+ static void
+-kk_preprocess_nir(UNUSED struct vk_physical_device *vk_pdev, nir_shader *nir,
++kk_preprocess_nir(struct vk_physical_device *vk_pdev, nir_shader *nir,
+                   UNUSED const struct vk_pipeline_robustness_state *rs)
+ {
+    /* Gather info before preprocess_nir but after some general lowering, so
+@@ -85,6 +85,9 @@ kk_preprocess_nir(UNUSED struct vk_physical_device *vk_pdev, nir_shader *nir,
+ 
+    msl_preprocess_nir(nir);
+ 
++   NIR_PASS(_, nir, kk_nir_lower_float64,
++            container_of(vk_pdev, struct kk_physical_device, vk));
++
+    /* Games expect two shaders to compute the same position, whatever the
+     * vs_position_always_invariant option says. After msl_preprocess_nir the
+     * outputs are stored from SSA values, so the pass follows SSA values
+diff --git a/src/kosmickrisp/vulkan/kk_shader.h b/src/kosmickrisp/vulkan/kk_shader.h
+index da4800a..28e92bd 100644
+--- a/src/kosmickrisp/vulkan/kk_shader.h
++++ b/src/kosmickrisp/vulkan/kk_shader.h
+@@ -21,6 +21,7 @@
+ #include "vk_shader.h"
+ 
+ struct kk_cmd_buffer;
++struct kk_physical_device;
+ 
+ struct kk_tess_info {
+    enum tess_primitive_mode mode : 8;
+@@ -272,6 +273,8 @@ mtl_depth_stencil_state *kk_shader_get_ds_state(struct kk_device *dev,
+                                                 struct kk_shader *vs,
+                                                 bool has_depth,
+                                                 bool has_stencil);
++bool kk_nir_lower_float64(nir_shader *nir, struct kk_physical_device *pdev);
++
+ bool kk_nir_lower_null_images(nir_shader *nir);
+ 
+ bool kk_nir_order_stores_after_atomics(nir_shader *nir);
+diff --git a/src/kosmickrisp/vulkan/meson.build b/src/kosmickrisp/vulkan/meson.build
+index afa6aba..11c3676 100644
+--- a/src/kosmickrisp/vulkan/meson.build
++++ b/src/kosmickrisp/vulkan/meson.build
+@@ -100,6 +100,7 @@ kk_files = files(
+   'kk_nir_keep_coherent_loads.c',
+   'kk_nir_lower_ssbo_residency.c',
+   'kk_nir_lower_descriptors.c',
++  'kk_nir_lower_float64.c',
+   'kk_nir_lower_image_view_min_lod.c',
+   'kk_nir_lower_line_stipple.c',
+   'kk_nir_lower_multiview.c',
+@@ -132,6 +133,21 @@ kk_files = files(
+   'kk_wsi.c',
+ )
+ 
++kk_files += custom_target(
++  'float64_spv.h',
++  input : [glsl2spirv, float64_glsl_file],
++  output : 'float64_spv.h',
++  command : [
++    prog_python, '@INPUT@', '@OUTPUT@',
++    prog_glslang,
++    '--vn', 'float64_spv_source',
++    '--glsl-version', '450',
++    '-Olib',
++    glslang_depfile,
++  ],
++  depfile : 'float64_spv.h.d',
++)
++
+ kk_drirc = custom_target(
+   'kk_drirc',
+   input  : [files('kk_drirc_gen.py'), drirc_gen, '00-kk-defaults.conf'],

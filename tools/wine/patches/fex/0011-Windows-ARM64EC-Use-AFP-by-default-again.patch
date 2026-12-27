@@ -1,0 +1,31 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Fri, 25 Dec 2026 19:08:36 +0000
+Subject: [PATCH] Windows/ARM64EC: Use AFP by default again
+
+Without it generated NaNs have the wrong sign, MXCSR.DAZ does nothing and
+MXCSR.FTZ also flushes operands. With it a call from x64 code to a native DLL
+and back takes about 25 ns longer on an M4 Pro. Be correct by default and let
+HostFeatures=disableafp trade it for speed.
+---
+ Source/Windows/Common/CPUFeatures.cpp | 7 -------
+ 1 file changed, 7 deletions(-)
+
+diff --git a/Source/Windows/Common/CPUFeatures.cpp b/Source/Windows/Common/CPUFeatures.cpp
+index 913d99c64..5e3a59fdf 100644
+--- a/Source/Windows/Common/CPUFeatures.cpp
++++ b/Source/Windows/Common/CPUFeatures.cpp
+@@ -95,13 +95,6 @@ FEXCore::HostFeatures CPUFeatures::FetchHostFeatures(bool IsWine, FEXCore::HostF
+     ERROR_AND_DIE_FMT("Couldn't detect CPU features");
+   }
+ 
+-  if (HostType == FEXCore::HostFeatures::HostTypeEnum::Arm64ec) {
+-    // Native ARM64EC code requires FPCR.AH and FPCR.NEP to be clear, so with AFP every transition between the JIT and
+-    // native code has to write FPCR twice. ARM64EC processes make these transitions far more often than the AFP code
+-    // sequences save, so don't use AFP by default. HostFeatures=enableafp still turns it back on.
+-    Features.RemoveFeature(FEX::CPUFeatures::Feature::AFP);
+-  }
+-
+   uint64_t CTR = ReadRegU64(Key, "CP 5801");
+   uint64_t MIDR = ReadRegU64(Key, "CP 4000");
+ 

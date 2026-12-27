@@ -1,0 +1,23 @@
+# name	version	license	url	sha256
+7zip	26.06	LGPL-2.1-or-later	https://github.com/ip7z/7zip/releases/download/26.06/7z2606-x64.msi	6dc822569e777d9a3ecd5ffcbc22b55600af87e6c5d9810a64e8566cf5a4af9f
+notepad++	8.9.9.1	GPL-3.0-or-later	https://github.com/notepad-plus-plus/notepad-plus-plus/releases/download/v8.9.9.1/npp.8.9.9.1.portable.x64.zip	cbcefa34677e10fe6dd19802f7d6b3b9860cd6de62afeaae7680e09c51b47779
+zstd	1.6.0	BSD-3-Clause	https://github.com/facebook/zstd/releases/download/v1.6.0/zstd-v1.6.0-win64.zip	d1b4337932739f4dca65c9e98517d1dc6724d6f378dfff2ebb0ead81b9e6d4f2
+powershell	7.7.1	MIT	https://github.com/PowerShell/PowerShell/releases/download/v7.7.1/PowerShell-7.7.1-win-x64.zip	8f4c3878c8da9a5a599c23294fd585ab3c4269a4ec140cf18b7904cdca132a48
+godot	4.8	MIT	https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_win64.exe.zip	a7e86c1dcbf8a1846f5f26c3d35a2bdd222459b5fc74c52f13f4422941e38001
+java	21.0.13.1	GPL-2.0-with-classpath-exception	https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_windows_hotspot_21.0.13.1_2.zip	bbebea1469996b276683c9299c227b294f85c847039c82633218186a4ad4fbf2
+java32	17.0.9.1	GPL-2.0-with-classpath-exception	https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.9%2B9.1/OpenJDK17U-jre_x86-32_windows_hotspot_17.0.9_9.zip	2f9fe8b587400e89cd3ef33b71e0517ab99a12a5ee623382cbe9f5078bf2b435
+node	26.15.1	MIT	https://nodejs.org/dist/v26.15.1/node-v26.15.1-win-x64.zip	d2547f11d5f9b9d227c73ae32ce7c47ea9acfdf1fe77421268909c5e0c37de1e
+node32	22.24.0	MIT	https://nodejs.org/dist/v22.24.0/node-v22.24.0-win-x86.zip	84d57b85e8e4feb8331359194863713979278f5d27e1c50a2cd9a83aacfb532d
+python	3.14.11	PSF-2.0	https://www.python.org/ftp/python/3.14.11/python-3.14.11-amd64.exe	6151191bc5710e215e92edd214056313415330105e563c8028b78054539dabae
+python32	3.14.11	PSF-2.0	https://www.python.org/ftp/python/3.14.11/python-3.14.11.exe	b25337568e107d111c8129b66fb1fb2f264e45149dc4979da00c3212eb670577
+git	2.56.1.2	GPL-2.0-only	https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.2/Git-2.56.1.2-64-bit.exe	4666c08263a3d9e2b2631cc27a4b4b4fac67ce9815470b8fe10219dc09bd8b1f
+chromium	159.0.8154.112	BSD-3-Clause	https://storage.googleapis.com/chrome-for-testing-public/159.0.8154.112/win64/chrome-headless-shell-win64.zip	7ad3b156ffc0c19e6cb6ecb2767c00b4d97496425d1792688e1a98bed58e8ccd
+chromium32	159.0.8154.112	BSD-3-Clause	https://storage.googleapis.com/chrome-for-testing-public/159.0.8154.112/win32/chrome-headless-shell-win32.zip	05114b94562f38218fcf7fc85ff58f88228f123c73680366206074f2b13dad92
+electron	45.8.2	MIT	https://github.com/electron/electron/releases/download/v45.8.2/electron-v45.8.2-win32-x64.zip	995589212d0daceb6e37e828dcc565765c343aba9bf2b7acbc4f912c8b1be3b3
+love	11.5	Zlib	https://github.com/love2d/love/releases/download/11.5/love-11.5-win64.zip	ba6e56be2685e53c817749c4a5007f51137136fe5a3ab64920508babc2e74369
+love32	11.5	Zlib	https://github.com/love2d/love/releases/download/11.5/love-11.5-win32.zip	910c88cebc6a3b91f9104be505f5fffac0c91c95b072394aa67eb3cc63aa0a3b
+hugo	0.173.1	Apache-2.0	https://github.com/gohugoio/hugo/releases/download/v0.173.1/hugo_0.173.1_windows-amd64.zip	27186436f9db67605bb156ff4de040152adc33baf2e524ba444e3f2933019121
+ripgrep32	16.0.0	MIT	https://github.com/BurntSushi/ripgrep/releases/download/16.0.0/ripgrep-16.0.0-i686-pc-windows-msvc.zip	13516d80b8851949e5929b27accfa07b5df2228791f93f8422a6c7a25b7b2980
+nsis	8.9.9.1	GPL-3.0-or-later	https://github.com/notepad-plus-plus/notepad-plus-plus/releases/download/v8.9.9.1/npp.8.9.9.1.Installer.x64.exe	ce3267f5c4e7e42f847e00f4b20234da6150647203033cdde34a69593efc3152
+nuget	8.0.1	Apache-2.0	https://dist.nuget.org/win-x86-commandline/v8.0.1/nuget.exe	9d5477e6945035f9200391f20e42446590f8eab173a0fef5dd34c00e6f2e67b7
+dotnet6	7.2.24	MIT	https://github.com/PowerShell/PowerShell/releases/download/v7.2.24/PowerShell-7.2.24-win-x64.zip	a1ccb6d8ad52f917470a136c3752af4465f261bcbe570cf44f52aa69ae6e867e

@@ -1,0 +1,215 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Alexander=20Thei=C3=9Fen?= <alex@theissen.io>
+Date: Sat, 5 Dec 2026 18:26:25 -0500
+Subject: [PATCH] ntdll: Keep the macOS main thread running after the server
+ ended it.
+
+The process's main thread runs the Cocoa run loop as a system thread
+without a TEB. The server cannot signal it, so when the process ends the
+thread finds its pipes closed at its next request, which winemac.drv
+makes for every mouse move, and abort_thread() ended it.
+
+abort_thread() decremented nb_threads, which never counted this thread.
+The count then reached 0 one thread early and the unix process ended
+with _exit(0) wherever the thread that called ExitProcess() was, DLL
+detach included, and a process kept by linger_at_exit ended at the main
+thread's next request. Where the count stayed above 0, pthread_exit()
+on the main thread made libdispatch run the main queue on its worker
+threads, which have no thread data, and a main-queue block that calls
+Wine, such as winemac.drv's GCMouse handler, crashed in
+PsGetCurrentThreadId(). Nothing ran the main run loop any more either,
+so OnMainThread() from another thread, as DXMT's swap chain release in
+DLL detach does, never returned.
+
+A server call of the main thread that finds its pipes closed, or a wait
+the server ends as killed, now fails with STATUS_THREAD_IS_TERMINATING
+and a zeroed reply, and so does every later server call of the thread,
+without waiting for a wakeup. The thread goes on running the run loop.
+abort_thread() leaves nb_threads alone for it, and when the thread still
+gets there, through a protocol error or a SIGQUIT, it closes its server
+fds and waits with every signal blocked instead of exiting.
+
+[wine-macos-arm64: applied with fuzz to WineHQ without the msync commit (2771f78e9a) of Mach9; only the context of abort_thread() changed]
+---
+ dlls/ntdll/unix/server.c       | 52 ++++++++++++++++++++++++++--------
+ dlls/ntdll/unix/thread.c       | 11 ++++++-
+ dlls/ntdll/unix/unix_private.h | 17 +++++++++++
+ 3 files changed, 67 insertions(+), 13 deletions(-)
+
+diff --git a/dlls/ntdll/unix/server.c b/dlls/ntdll/unix/server.c
+index ab8f8e5..c975905 100644
+--- a/dlls/ntdll/unix/server.c
++++ b/dlls/ntdll/unix/server.c
+@@ -174,6 +174,27 @@ static DECLSPEC_NORETURN void server_protocol_perror( const char *err )
+ }
+ 
+ 
++static BOOL main_thread_ended;
++
++static inline BOOL is_ended_main_thread(void)
++{
++    return is_macos_main_thread() && main_thread_ended;
++}
++
++/***********************************************************************
++ *           server_ended_thread
++ *
++ * The server closed the pipes of the current thread or woke it as killed.
++ * The macOS main thread keeps running, and its server calls fail from now on.
++ */
++static unsigned int server_ended_thread( int status )
++{
++    if (!is_macos_main_thread()) abort_thread( status );
++    main_thread_ended = TRUE;
++    return STATUS_THREAD_IS_TERMINATING;
++}
++
++
+ /***********************************************************************
+  *           send_request
+  *
+@@ -232,7 +253,7 @@ static unsigned int send_request( int request_fd, const struct __server_request_
+         }
+     }
+ 
+-    if (errno == EPIPE) abort_thread(0);
++    if (errno == EPIPE) return server_ended_thread( 0 );
+     if (errno == EFAULT) return STATUS_ACCESS_VIOLATION;
+     server_protocol_perror( "write" );
+ }
+@@ -243,7 +264,7 @@ static unsigned int send_request( int request_fd, const struct __server_request_
+  *
+  * Read data from the reply buffer; helper for wait_reply.
+  */
+-static void read_reply_data( int reply_fd, void *buffer, size_t size )
++static unsigned int read_reply_data( int reply_fd, void *buffer, size_t size )
+ {
+     int ret;
+ 
+@@ -251,7 +272,7 @@ static void read_reply_data( int reply_fd, void *buffer, size_t size )
+     {
+         if ((ret = read( reply_fd, buffer, size )) > 0)
+         {
+-            if (!(size -= ret)) return;
++            if (!(size -= ret)) return STATUS_SUCCESS;
+             buffer = (char *)buffer + ret;
+             continue;
+         }
+@@ -261,7 +282,7 @@ static void read_reply_data( int reply_fd, void *buffer, size_t size )
+         server_protocol_perror("read");
+     }
+     /* the server closed the connection; time to die... */
+-    abort_thread(0);
++    return server_ended_thread( 0 );
+ }
+ 
+ 
+@@ -272,9 +293,12 @@ static void read_reply_data( int reply_fd, void *buffer, size_t size )
+  */
+ static inline unsigned int wait_reply( int reply_fd, struct __server_request_info *req )
+ {
+-    read_reply_data( reply_fd, &req->u.reply, sizeof(req->u.reply) );
+-    if (req->u.reply.reply_header.reply_size)
+-        read_reply_data( reply_fd, req->reply_data, req->u.reply.reply_header.reply_size );
++    unsigned int ret;
++
++    if ((ret = read_reply_data( reply_fd, &req->u.reply, sizeof(req->u.reply) ))) return ret;
++    if (req->u.reply.reply_header.reply_size &&
++        (ret = read_reply_data( reply_fd, req->reply_data, req->u.reply.reply_header.reply_size )))
++        return ret;
+     return req->u.reply.reply_header.error;
+ }
+ 
+@@ -286,10 +310,13 @@ unsigned int server_call_unlocked( void *req_ptr )
+ {
+     struct thread_data *data = get_thread_data();
+     struct __server_request_info * const req = req_ptr;
+-    unsigned int ret;
++    unsigned int ret = STATUS_THREAD_IS_TERMINATING;
+ 
+-    if ((ret = send_request( data->request_fd, req ))) return ret;
+-    return wait_reply( data->reply_fd, req );
++    if (!is_ended_main_thread() && !(ret = send_request( data->request_fd, req )))
++        ret = wait_reply( data->reply_fd, req );
++    /* the reply overlays the request, and callers read it after a failure */
++    if (is_ended_main_thread()) memset( &req->u.reply, 0, sizeof(req->u.reply) );
++    return ret;
+ }
+ 
+ 
+@@ -360,7 +387,7 @@ static int wait_select_reply( int wait_fd[2], void *cookie )
+         ret = read( wait_fd[0], &reply, sizeof(reply) );
+         if (ret == sizeof(reply))
+         {
+-            if (!reply.cookie) abort_thread( reply.signaled );  /* thread got killed */
++            if (!reply.cookie) return server_ended_thread( reply.signaled );  /* thread got killed */
+             if (wine_server_get_ptr(reply.cookie) == cookie) return reply.signaled;
+             /* we stole another reply, wait for the real one */
+             signaled = wait_select_reply( wait_fd, cookie );
+@@ -775,7 +802,8 @@ unsigned int server_select( const union select_op *select_op, data_size_t size,
+                 size = offsetof( union select_op, signal_and_wait.signal );
+         }
+         pthread_sigmask( SIG_SETMASK, &old_set, NULL );
+-        if (signaled) break;
++        /* no wakeup comes for a select that never reached the server */
++        if (signaled || is_ended_main_thread()) break;
+ 
+         ret = wait_select_reply( data->wait_fd, &cookie );
+     }
+diff --git a/dlls/ntdll/unix/thread.c b/dlls/ntdll/unix/thread.c
+index 14ee5ba..925ca7b 100644
+--- a/dlls/ntdll/unix/thread.c
++++ b/dlls/ntdll/unix/thread.c
+@@ -1141,6 +1141,15 @@ static DECLSPEC_NORETURN void pthread_exit_wrapper( int status )
+     close( data->wait_fd[1] );
+     close( data->reply_fd );
+     close( data->request_fd );
++    /* if it exits, libdispatch runs the main queue on its worker threads,
++     * which have no thread data */
++    if (is_macos_main_thread())
++    {
++        sigset_t set;
++
++        sigfillset( &set );
++        for (;;) sigsuspend( &set );
++    }
+     pthread_exit( UIntToPtr(status) );
+ }
+ 
+@@ -1540,7 +1549,7 @@ void abort_thread( int status )
+     pthread_sigmask( SIG_BLOCK, &server_block_set, NULL );
+     /* counted when it was killed inside a unix call */
+     if (data->aborted) pthread_exit_wrapper( status );
+-    if (InterlockedDecrement( &nb_threads ) <= 0) abort_process( status );
++    if (!is_macos_main_thread() && InterlockedDecrement( &nb_threads ) <= 0) abort_process( status );
+     /* An uninterrupted section blocks the signal that kills the thread, but
+      * the server also closes the pipes of a thread it kills, without waiting
+      * for a request in flight, and the server call of the section then ends
+diff --git a/dlls/ntdll/unix/unix_private.h b/dlls/ntdll/unix/unix_private.h
+index b309b39..5d0b196 100644
+--- a/dlls/ntdll/unix/unix_private.h
++++ b/dlls/ntdll/unix/unix_private.h
+@@ -142,6 +142,23 @@ static inline struct thread_data *get_thread_data(void)
+     return pthread_getspecific( thread_data_key );
+ }
+ 
++/* On macOS the process main thread runs the Cocoa run loop as a system
++ * thread without a TEB, which nb_threads does not count. It has to outlive
++ * its end on the server side: the main queue and the main run loop stay with
++ * it, and other threads wait for blocks they give it. A thread with a TEB
++ * there, as start_main_thread() runs when the run loop returns, is a thread
++ * like any other. */
++static inline BOOL is_macos_main_thread(void)
++{
++#ifdef __APPLE__
++    struct thread_data *data;
++
++    return pthread_main_np() && (data = get_thread_data()) && !data->teb;
++#else
++    return FALSE;
++#endif
++}
++
+ /* thread private data, stored in NtCurrentTeb()->GdiTebBatch */
+ struct teb_data
+ {

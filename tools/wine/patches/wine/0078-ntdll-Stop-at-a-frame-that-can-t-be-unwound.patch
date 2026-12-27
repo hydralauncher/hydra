@@ -1,0 +1,100 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sat, 26 Dec 2026 15:50:53 +0000
+Subject: [PATCH] ntdll: Stop at a frame that can't be unwound.
+
+Code without unwind data that isn't a leaf function, such as code that a
+program generates, gives back the same pc and sp for ever. An exception
+below it kept the thread at 100% instead of ending the process. Notice
+that nothing changed.
+
+A stack that can't be walked no longer raises another exception, which
+would walk the same stack: the exception goes to the debugger or ends
+the process, with its own code.
+---
+ dlls/ntdll/signal_arm64.c   | 16 ++++++++++++++--
+ dlls/ntdll/signal_arm64ec.c | 16 ++++++++++++++--
+ 2 files changed, 28 insertions(+), 4 deletions(-)
+
+diff --git a/dlls/ntdll/signal_arm64.c b/dlls/ntdll/signal_arm64.c
+index e560718..2fdbf60 100644
+--- a/dlls/ntdll/signal_arm64.c
++++ b/dlls/ntdll/signal_arm64.c
+@@ -112,7 +112,7 @@ __ASM_GLOBAL_FUNC( RtlCaptureContext,
+ static NTSTATUS virtual_unwind( ULONG type, DISPATCHER_CONTEXT *dispatch, CONTEXT *context )
+ {
+     DISPATCHER_CONTEXT_NONVOLREG_ARM64 *nonvol_regs;
+-    DWORD64 pc = context->Pc;
++    DWORD64 pc = context->Pc, sp = context->Sp;
+     int i;
+ 
+     dispatch->ScopeIndex = 0;
+@@ -133,6 +133,13 @@ static NTSTATUS virtual_unwind( ULONG type, DISPATCHER_CONTEXT *dispatch, CONTEX
+         WARN( "exception data not found for pc %p, lr %p\n", (void *)pc, (void *)context->Lr );
+         return STATUS_INVALID_DISPOSITION;
+     }
++
++    /* A frame without unwind data that isn't a leaf, such as generated code */
++    if (context->Pc == dispatch->ControlPc && context->Sp == sp)
++    {
++        WARN( "no way out of the frame at pc %p, sp %p\n", (void *)pc, (void *)sp );
++        return STATUS_INVALID_DISPOSITION;
++    }
+     return STATUS_SUCCESS;
+ }
+ 
+@@ -234,7 +241,12 @@ NTSTATUS call_seh_handlers( EXCEPTION_RECORD *rec, CONTEXT *orig_context )
+     for (;;)
+     {
+         status = virtual_unwind( UNW_FLAG_EHANDLER, &dispatch, &context );
+-        if (status != STATUS_SUCCESS) return status;
++        if (status != STATUS_SUCCESS)
++        {
++            /* an exception raised for this would have to unwind the same frames */
++            rec->ExceptionFlags |= EXCEPTION_STACK_INVALID;
++            break;
++        }
+ 
+     unwind_done:
+         if (!dispatch.EstablisherFrame) break;
+diff --git a/dlls/ntdll/signal_arm64ec.c b/dlls/ntdll/signal_arm64ec.c
+index 7812207..60e25b4 100644
+--- a/dlls/ntdll/signal_arm64ec.c
++++ b/dlls/ntdll/signal_arm64ec.c
+@@ -1219,7 +1219,7 @@ static NTSTATUS virtual_unwind( ULONG type, DISPATCHER_CONTEXT_ARM64EC *dispatch
+                                 ARM64EC_NT_CONTEXT *context )
+ {
+     DISPATCHER_CONTEXT_NONVOLREG_ARM64 *nonvol_regs;
+-    DWORD64 pc = context->Pc;
++    DWORD64 pc = context->Pc, sp = context->Sp;
+     int i;
+ 
+     dispatch->ScopeIndex = 0;
+@@ -1250,6 +1250,13 @@ static NTSTATUS virtual_unwind( ULONG type, DISPATCHER_CONTEXT_ARM64EC *dispatch
+         WARN( "exception data not found for pc %p\n", (void *)pc );
+         return STATUS_INVALID_DISPOSITION;
+     }
++
++    /* A frame without unwind data that isn't a leaf, such as generated code */
++    if (context->Pc == dispatch->ControlPc && context->Sp == sp)
++    {
++        WARN( "no way out of the frame at pc %p, sp %p\n", (void *)pc, (void *)sp );
++        return STATUS_INVALID_DISPOSITION;
++    }
+     return STATUS_SUCCESS;
+ }
+ 
+@@ -1368,7 +1375,12 @@ NTSTATUS call_seh_handlers( EXCEPTION_RECORD *rec, CONTEXT *orig_context )
+     for (;;)
+     {
+         status = virtual_unwind( UNW_FLAG_EHANDLER, &dispatch, &context );
+-        if (status != STATUS_SUCCESS) return status;
++        if (status != STATUS_SUCCESS)
++        {
++            /* an exception raised for this would have to unwind the same frames */
++            rec->ExceptionFlags |= EXCEPTION_STACK_INVALID;
++            break;
++        }
+ 
+     unwind_done:
+         if (!dispatch.EstablisherFrame) break;

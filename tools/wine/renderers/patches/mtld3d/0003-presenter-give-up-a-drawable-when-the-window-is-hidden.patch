@@ -1,0 +1,450 @@
+presenter: Give up a drawable when the window is hidden meanwhile
+
+A present into an occluded window asks for no drawable, but macOS tells of the occlusion
+a while after a window is hidden. A present that had just asked sat out nextDrawable's
+timeout, and the game's next frame waited behind it for a second. The call is made on a
+thread of its own now, which costs some 7 us on the presenter, and is left to itself once
+the window reads as occluded.
+
+--- /dev/null
++++ b/unix/unix/src/metal/presenter/drawable.rs
+@@ -0,0 +1,149 @@
++//! Drawable acquisition the presenter can give up on.
++//!
++//! `nextDrawable` waits up to a second for the compositor to give a drawable
++//! back. A window that is hidden or covered gets none back, and reads as
++//! occluded only once macOS has told, so a present that asked just before
++//! sits out the whole wait, and the submit behind it, which is the game's
++//! frame, with it. The call is therefore made on a thread of its own: the
++//! presenter waits for its answer, looks at the window meanwhile, and leaves
++//! the call to itself when nothing will come of it.
++//!
++//! An abandoned thread ends when its call returns, within the layer's
++//! timeout, and releases the drawable it may have got, which gives it back to
++//! the layer. The next acquisition starts another thread.
++
++use std::{
++    io,
++    sync::{
++        Mutex, PoisonError,
++        mpsc::{self, Receiver, RecvTimeoutError, Sender},
++    },
++    thread::JoinHandle,
++    time::Duration,
++};
++
++use objc2::{rc::Retained, runtime::ProtocolObject};
++use objc2_quartz_core::{CAMetalDrawable, CAMetalLayer};
++
++use crate::scheduling::{self, ThreadClass};
++
++/// How often a waiting presenter looks whether its window still shows.
++const LOOK: Duration = Duration::from_millis(5);
++
++/// What `nextDrawable` answered.
++pub type Drawable = Option<Retained<ProtocolObject<dyn CAMetalDrawable>>>;
++
++/// An object handed to another thread, which is then its only user.
++struct Handed<T>(T);
++
++// SAFETY: only used for a layer and a drawable. Core Animation and Metal allow
++// both to be used from any thread, retains and releases are atomic, and each
++// is moved: the sender keeps no reference through this value.
++unsafe impl<T> Send for Handed<T> {}
++
++struct Worker {
++    ask: Sender<Handed<Retained<CAMetalLayer>>>,
++    answer: Receiver<Handed<Drawable>>,
++    thread: JoinHandle<()>,
++}
++
++/// The presenter's worker, started by the first acquisition.
++pub struct Acquirer {
++    worker: Mutex<Option<Worker>>,
++    next: fn(&CAMetalLayer) -> Drawable,
++}
++
++impl Acquirer {
++    pub const fn new() -> Self {
++        Self::with(|layer| layer.nextDrawable())
++    }
++
++    /// An acquirer that asks `next` for a drawable, for the tests.
++    pub const fn with(next: fn(&CAMetalLayer) -> Drawable) -> Self {
++        Self {
++            worker: Mutex::new(None),
++            next,
++        }
++    }
++
++    /// The next drawable of `layer`, or `None` once `given_up` says so.
++    ///
++    /// The inner `None` is a call that ran into the layer's timeout.
++    pub fn acquire(
++        &self,
++        layer: &Retained<CAMetalLayer>,
++        mut given_up: impl FnMut() -> bool,
++    ) -> Option<Drawable> {
++        let mut worker = self.worker.lock().unwrap_or_else(PoisonError::into_inner);
++        if worker.is_none() {
++            *worker = start(self.next).ok();
++        }
++        let asked = worker
++            .as_ref()
++            .is_some_and(|worker| worker.ask.send(Handed(layer.clone())).is_ok());
++        if !asked {
++            // No thread to be had: ask here, as if it could not be given up.
++            *worker = None;
++            return Some((self.next)(layer));
++        }
++        loop {
++            let answer = worker.as_ref()?.answer.recv_timeout(LOOK);
++            match answer {
++                Ok(Handed(drawable)) => return Some(drawable),
++                Err(RecvTimeoutError::Timeout) if !given_up() => {}
++                Err(RecvTimeoutError::Timeout) => {
++                    // Its channels close here, and it ends after its call.
++                    *worker = None;
++                    return None;
++                }
++                Err(RecvTimeoutError::Disconnected) => {
++                    *worker = None;
++                    return Some(None);
++                }
++            }
++        }
++    }
++
++    /// Have a worker that asks `next` from here on, for a test of the presenter.
++    #[cfg(test)]
++    pub fn replace_worker(&self, next: fn(&CAMetalLayer) -> Drawable) {
++        *self.worker.lock().unwrap_or_else(PoisonError::into_inner) = start(next).ok();
++    }
++
++    /// End the worker, which is idle once the presenter is joined, and join it.
++    pub fn stop(&self) {
++        let worker = self
++            .worker
++            .lock()
++            .unwrap_or_else(PoisonError::into_inner)
++            .take();
++        if let Some(Worker {
++            ask,
++            answer,
++            thread,
++        }) = worker
++        {
++            drop((ask, answer));
++            let _ = thread.join();
++        }
++    }
++}
++
++fn start(next: fn(&CAMetalLayer) -> Drawable) -> io::Result<Worker> {
++    let (ask, asked) = mpsc::channel::<Handed<Retained<CAMetalLayer>>>();
++    let (tell, answer) = mpsc::channel();
++    let thread = scheduling::spawn("mtld3d-drawable", ThreadClass::Frame, move || {
++        while let Ok(Handed(layer)) = asked.recv() {
++            let drawable = objc2::rc::autoreleasepool(|_| next(&layer));
++            drop(layer);
++            if tell.send(Handed(drawable)).is_err() {
++                return;
++            }
++        }
++    })?;
++    Ok(Worker {
++        ask,
++        answer,
++        thread,
++    })
++}
+--- a/unix/unix/src/metal/presenter/tests.rs
++++ b/unix/unix/src/metal/presenter/tests.rs
+@@ -68,6 +68,7 @@
+         frame_signal: Arc::new(FrameSignal::new()),
+         timer: WakeTimer::new().expect("a kqueue"),
+         clock: ClockState::new(),
++        acquirer: Acquirer::new(),
+     })
+ }
+ 
+@@ -798,3 +799,168 @@
+     assert!(state.lock().pending.is_empty());
+     assert_eq!(floor.load(Ordering::Acquire), 4);
+ }
++
++/// How long the stand-in for `nextDrawable` below takes, as Core Animation's timeout does.
++const NO_DRAWABLE: Duration = Duration::from_secs(1);
++
++/// An acquirer whose layer never gets a drawable back.
++fn starved() -> Acquirer {
++    Acquirer::with(|_| {
++        thread::sleep(NO_DRAWABLE);
++        None
++    })
++}
++
++/// A present that waits for a drawable is given up when its window is hidden meanwhile.
++///
++/// macOS tells that a window is occluded some time after it is hidden, so the
++/// flag is set here while the call waits. The next present has to get its
++/// drawable although the abandoned call is still running.
++#[test]
++fn a_window_hidden_during_the_wait_ends_it() {
++    let layer = CAMetalLayer::new();
++    let acquirer = Arc::new(starved());
++    let hidden = Arc::new(AtomicBool::new(false));
++    let hide = {
++        let hidden = Arc::clone(&hidden);
++        thread::spawn(move || {
++            thread::sleep(Duration::from_millis(50));
++            hidden.store(true, Ordering::Relaxed);
++        })
++    };
++    let start = Instant::now();
++    let answer = acquirer.acquire(&layer, || hidden.load(Ordering::Relaxed));
++    let waited = start.elapsed();
++    assert!(answer.is_none(), "the wait was given up");
++    assert!(
++        waited >= Duration::from_millis(50) && waited < NO_DRAWABLE / 2,
++        "after the window was hidden, not at the timeout: {waited:?}"
++    );
++    hide.join().unwrap();
++
++    let start = Instant::now();
++    let answer = acquirer.acquire(&layer, || false);
++    assert!(matches!(answer, Some(None)), "the call's own timeout");
++    assert!(
++        start.elapsed() < NO_DRAWABLE * 3 / 2,
++        "it did not queue behind the abandoned call"
++    );
++    acquirer.stop();
++}
++
++/// Drawables come through the worker, one after the other, and the worker stops at once.
++#[test]
++fn a_shown_window_gets_its_drawables() {
++    use objc2_metal::MTLCreateSystemDefaultDevice;
++    let Some(device) = MTLCreateSystemDefaultDevice() else {
++        eprintln!("MTLCreateSystemDefaultDevice returned nil, skipping");
++        return;
++    };
++    let layer = CAMetalLayer::new();
++    layer.setDevice(Some(&device));
++    layer.setDrawableSize(objc2_core_foundation::CGSize {
++        width: 64.0,
++        height: 32.0,
++    });
++    let acquirer = Acquirer::new();
++    for _ in 0..10 {
++        let drawable = acquirer
++            .acquire(&layer, || false)
++            .expect("nobody gives up")
++            .expect("a drawable");
++        assert_eq!(drawable.texture().width(), 64);
++    }
++    let start = Instant::now();
++    acquirer.stop();
++    assert!(start.elapsed() < Duration::from_millis(200));
++}
++
++/// What the way over another thread adds to a present, printed for the record.
++#[test]
++fn the_detour_costs_little() {
++    let layer = CAMetalLayer::new();
++    let acquirer = Acquirer::with(|_| None);
++    let start = Instant::now();
++    for _ in 0..2000 {
++        assert!(matches!(acquirer.acquire(&layer, || false), Some(None)));
++    }
++    let each = start.elapsed() / 2000;
++    eprintln!("an acquisition over the worker: {each:?}");
++    assert!(each < Duration::from_millis(1), "{each:?}");
++    acquirer.stop();
++}
++
++/// The submit behind a present is freed when the window is hidden while that present waits.
++///
++/// The order that a game meets once in a while, forced: the presenter is
++/// inside `nextDrawable`, and only then the window is told to be occluded.
++#[test]
++fn a_submit_does_not_wait_for_a_window_hidden_during_nextdrawable() {
++    use objc2_metal::{MTLCreateSystemDefaultDevice, MTLDevice};
++    static INSIDE: AtomicBool = AtomicBool::new(false);
++    let Some(device) = MTLCreateSystemDefaultDevice() else {
++        eprintln!("MTLCreateSystemDefaultDevice returned nil, skipping");
++        return;
++    };
++    let queue = device
++        .newCommandQueue()
++        .expect("a queue on the default device");
++    // SAFETY: the raw address carries this retain, which the record adopts
++    // and releases when it drops.
++    let queue =
++        unsafe { MetalHandle::<MTLCommandQueueKind>::new(Retained::into_raw(queue) as u64) };
++    let record =
++        DeviceRecord::new(queue, None, PresentDebugFlags::empty()).expect("a presenter kqueue");
++    let view = super::attachment::test_address_block();
++    let att = super::attachment::register(
++        view,
++        view + 8,
++        &super::attachment::AttachLatches {
++            hwnd: 0x42,
++            flags: super::attachment::AttachFlags::empty(),
++            color_space: mtld3d_shared::mtl::ColorSpacePolicy::Passthrough,
++            pacing_bits: 0,
++            backing_scale: 1,
++            backing_scale_sink: 0,
++            cursor_kick_sink: 0,
++            client_surface_request_sink: 0,
++            screen_sizes_sink: 0,
++            client_surface: 0,
++        },
++    );
++    att.set_window_occluded(false);
++    let state = record.present();
++    state.acquirer.replace_worker(|_| {
++        INSIDE.store(true, Ordering::Release);
++        thread::sleep(NO_DRAWABLE);
++        None
++    });
++    assert!(spawn(&record), "the presenter thread starts");
++    let mut waiting = packet(1, None);
++    // SAFETY: the raw address carries a retain, which the packet's `Drop` releases.
++    waiting.layer = unsafe {
++        MetalHandle::<CAMetalLayerKind>::new(Retained::into_raw(CAMetalLayer::new()) as u64)
++    };
++    waiting.view = view;
++    push(state, waiting);
++    while !INSIDE.load(Ordering::Acquire) {
++        thread::yield_now();
++    }
++    let hidden = Instant::now();
++    att.set_window_occluded(true);
++    // What `resolve_present_conflict` does for the game's next frame.
++    let (inner, _) = state
++        .submit_cv
++        .wait_timeout_while(state.lock(), NO_DRAWABLE * 2, |inner| {
++            inner.committed_present_seq < 1
++        })
++        .unwrap_or_else(PoisonError::into_inner);
++    let freed = hidden.elapsed();
++    let committed = inner.committed_present_seq;
++    drop(inner);
++    eprintln!("the submit was freed {freed:?} after the window was hidden");
++    assert_eq!(committed, 1, "the present was dropped");
++    assert!(freed < NO_DRAWABLE / 4, "it took {freed:?}");
++    stop_and_join(state);
++    super::attachment::unregister(view);
++}
+--- a/unix/unix/src/metal/presenter.rs
++++ b/unix/unix/src/metal/presenter.rs
+@@ -49,6 +49,7 @@
+ 
+ use block2::RcBlock;
+ use clock::{ClockFrame, ClockState};
++use drawable::Acquirer;
+ use mtld3d_shared::{
+     mtl::{PRESENT_PIPELINE_DEPTH, PresentDebugFlags, PresentWaitPolicy, SnapshotFlags},
+     mtl_handle::{CAMetalLayerKind, MTLCommandQueueKind, MTLTextureKind, MetalHandle},
+@@ -74,6 +75,7 @@
+ use crate::{LOG_TARGET, scheduling::ThreadClass};
+ 
+ pub mod clock;
++mod drawable;
+ mod wake_timer;
+ 
+ /// Slots a snapshot can copy into, per queue.
+@@ -159,6 +161,8 @@
+     timer: WakeTimer,
+     /// The ring and show thread of the windows under a present clock.
+     clock: ClockState,
++    /// Where an unclocked present gets its drawable from.
++    acquirer: Acquirer,
+ }
+ 
+ struct Inner {
+@@ -408,6 +412,7 @@
+             frame_signal: Arc::new(FrameSignal::new()),
+             timer,
+             clock: ClockState::new(),
++            acquirer: Acquirer::new(),
+         })
+     }
+ 
+@@ -549,9 +554,8 @@
+ /// Runs before the queue is released, and after the PE side has drained its
+ /// submit thread and waited for presentation to go idle, so the stop finds
+ /// nothing pending in the ordinary case; a packet it does find is dropped
+-/// with a warning. A thread inside `nextDrawable` is joined once that call
+-/// returns, within the layer's timeout. The show thread is stopped and
+-/// joined after the presenter, which is what queues frames for it.
++/// with a warning. The show thread and the drawable thread are stopped and
++/// joined after the presenter, which is what gives them work.
+ pub fn stop_and_join(state: &PresentState) {
+     // Nothing presents from here on, so no frame waiting on the latency
+     // bound will finish; the wait ends with the queue.
+@@ -570,6 +574,7 @@
+     {
+         log::error!(target: LOG_TARGET, "presenter: the presenter thread panicked");
+     }
++    state.acquirer.stop();
+     clock::stop_and_join(&state.clock);
+ }
+ 
+@@ -880,6 +885,21 @@
+     state.frame_signal.release_paced_through(seq);
+ }
+ 
++/// Whether a present into `att`'s window gets no drawable, since nothing of it shows.
++fn occluded(state: &PresentState, att: Option<&attachment::Attachment>) -> bool {
++    !state.present_occluded && att.is_some_and(attachment::Attachment::window_occluded)
++}
++
++/// Skip the present `seq` into `att`'s occluded window.
++///
++/// It still counts towards the reconciliation that re-reads the view's
++/// window: Wine may have moved the view out of the occluded window into a
++/// shown one. No lock is held here.
++fn skip_occluded(state: &PresentState, att: &Arc<attachment::Attachment>, seq: u64) {
++    attachment::count_present(att);
++    drop_occluded(state, seq);
++}
++
+ /// Park the presenter until `at`; `false` when the queue stopped meanwhile.
+ ///
+ /// Waits on the state's kqueue timer ([`WakeTimer`]), which a stop and an
+@@ -991,11 +1011,7 @@
+         // is simply not shown. `debug.presentOccluded` presents anyway, so
+         // the test suite, whose windows stay hidden, runs this path.
+         mtld3d_shared::crumb!("present:occluded-skip", layer.raw());
+-        // The skipped present still counts towards the reconciliation that
+-        // re-reads the view's window: Wine may have moved the view out of
+-        // the occluded window into a shown one. No lock is held here.
+-        attachment::count_present(att);
+-        drop_occluded(state, seq);
++        skip_occluded(state, att, seq);
+         return true;
+     }
+     let Some((layer, _)) = retain_and_size(layer, attachment.as_ref(), source_size) else {
+@@ -1006,7 +1022,19 @@
+     let mut drawable_wait_ns: u64 = 0;
+     let drawable = {
+         let _wait = NanosSetTimer::start(&raw mut drawable_wait_ns);
+-        layer.nextDrawable()
++        state.acquirer.acquire(&layer, || {
++            occluded(state, attachment.as_deref())
++                || state.lock().flags.contains(PresenterFlags::STOP)
++        })
++    };
++    let Some(drawable) = drawable else {
++        // The window was hidden or covered while its present waited, or the
++        // queue stopped, which drops the packet at the next iteration.
++        mtld3d_shared::crumb!("present:occluded-giveup", seq, drawable_wait_ns);
++        if let Some(att) = attachment.as_ref().filter(|att| occluded(state, Some(att))) {
++            skip_occluded(state, att, seq);
++        }
++        return true;
+     };
+     // A nil drawable means `nextDrawable` exhausted its timeout; self-dump
+     // the ring on the onset and on recovery so an intermittent stall is

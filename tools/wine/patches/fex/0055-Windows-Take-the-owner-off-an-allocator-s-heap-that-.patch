@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sun, 27 Dec 2026 05:50:02 +0000
+Subject: [PATCH] Windows: Take the owner off an allocator's heap that is
+ released
+
+A free compares the owner of the heap with the thread to choose between the list without atomics and the one with
+them. The id is the address of the TEB, which Wine gives to later threads, so one of them could free into a heap
+that belongs to somebody else by now.
+
+Found by Broyojo in Hadron, https://github.com/Broyojo/hadron: patches/fex/External/rpmalloc/0001.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ6rXe6qTpv4SbQBzxD
+---
+ CMakeLists.txt | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index b64909a03..d5be3edab 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -401,6 +401,14 @@ if (ENABLE_FEX_ALLOCATOR)
+       endif()
+       string(REPLACE "${OLD}" "global_page_free_${NAME}[4] = {${VALUES}}" RPMALLOC_TEXT "${RPMALLOC_TEXT}")
+     endforeach()
++    # A free compares the owner of the heap with the thread to choose between the list without atomics and the one with them.
++    # The id is the address of the TEB, which Wine gives to later threads, so a heap that is released must lose its owner.
++    set(OLD "\nheap_release(heap_t* heap) {\n")
++    string(FIND "${RPMALLOC_TEXT}" "${OLD}" FOUND)
++    if (FOUND EQUAL -1)
++      message(FATAL_ERROR "rpmalloc.c has no heap_release")
++    endif()
++    string(REPLACE "${OLD}" "${OLD}\theap->owner_thread = 0;\n" RPMALLOC_TEXT "${RPMALLOC_TEXT}")
+     file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/rpmalloc/rpmalloc.c" CONTENT "@RPMALLOC_TEXT@" @ONLY)
+     set_target_properties(rpmalloc PROPERTIES SOURCES "${CMAKE_CURRENT_BINARY_DIR}/rpmalloc/rpmalloc.c")
+     target_include_directories(rpmalloc PRIVATE "${RPMALLOC_SOURCE}")

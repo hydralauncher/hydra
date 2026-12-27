@@ -1,0 +1,104 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sun, 27 Dec 2026 08:58:09 +0000
+Subject: [PATCH] ntdll: Log a crash of native code that ends a unix call.
+
+The program gets STATUS_ACCESS_VIOLATION as the result of the call, mostly
+ignores it, and can hang without a word in the log. Name the kind of fault,
+the library with offset and the nearest symbol. Bad pointers passed to system
+calls stay silent, they are ordinary. At most 32 lines per process.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ6rXe6qTpv4SbQBzxD
+---
+ dlls/ntdll/unix/signal_arm64.c | 63 ++++++++++++++++++++++++++++++++++
+ 1 file changed, 63 insertions(+)
+
+diff --git a/dlls/ntdll/unix/signal_arm64.c b/dlls/ntdll/unix/signal_arm64.c
+index 435d331..03d88bc 100644
+--- a/dlls/ntdll/unix/signal_arm64.c
++++ b/dlls/ntdll/unix/signal_arm64.c
+@@ -52,6 +52,8 @@
+ # include <sys/ucontext.h>
+ #endif
+ #ifdef __APPLE__
++# include <dlfcn.h>
++# include <mach-o/getsect.h>
+ # include <os/arch/arm64.h>
+ #endif
+ 
+@@ -1323,6 +1325,64 @@ NTSTATUS WINAPI NtCallbackReturn( void *ret_ptr, ULONG ret_len, NTSTATUS status
+ }
+ 
+ 
++#ifdef __APPLE__
++/***********************************************************************
++ *           report_native_fault
++ *
++ * Say in the normal log that native code crashed inside a unix call. The program
++ * only sees STATUS_ACCESS_VIOLATION as the result of the call, usually ignores it,
++ * and may wait forever for work that was never done.
++ *
++ * A bad pointer that is passed to a system call ends here too. That is ordinary, on
++ * Windows the call returns the same status, so faults of ntdll and win32u themselves,
++ * and of the system functions they call, are left out. A jump to an address without
++ * code is always a bug.
++ */
++static void report_native_fault( ucontext_t *context, const EXCEPTION_RECORD *rec )
++{
++    extern const struct mach_header_64 __dso_handle;
++    static LONG count;
++    BOOL exec = rec->ExceptionInformation[0] == EXCEPTION_EXECUTE_FAULT;
++    ULONG_PTR pc = PC_sig(context), lr = LR_sig(context), where = exec ? lr : pc;
++    const char *name = "?", *symbol = "?";
++    unsigned long size = 0, offset = 0;
++    const char *text = (const char *)getsegmentdata( &__dso_handle, "__TEXT", &size );
++    Dl_info info;
++    LONG nr;
++
++    if (!exec && pc - (ULONG_PTR)text < size) return;
++    if (count >= 32) return;
++
++    if (dladdr( (void *)where, &info ) && info.dli_fname)
++    {
++        if (!exec && !strncmp( info.dli_fname, "/usr/lib/system/", 16 ))
++        {
++            Dl_info caller;
++
++            if (lr - (ULONG_PTR)text < size) return;
++            if (dladdr( (void *)lr, &caller ) && caller.dli_fname)
++            {
++                where = lr;
++                info = caller;
++            }
++        }
++        name = strrchr( info.dli_fname, '/' );
++        name = name ? name + 1 : info.dli_fname;
++        if (!exec && !strcmp( name, "win32u.so" )) return;
++        offset = where - (ULONG_PTR)info.dli_fbase;
++        if (info.dli_sname) symbol = info.dli_sname;
++    }
++
++    if ((nr = InterlockedIncrement( &count )) > 32) return;
++    ERR( "native code crashed: %s address %p, %s %s+%#lx (near %s), pc %p; the call returns %08x to the program, which may hang now%s\n",
++         exec ? "call of a missing function at" :
++         rec->ExceptionInformation[0] == EXCEPTION_WRITE_FAULT ? "write to" : "read of",
++         (void *)rec->ExceptionInformation[1], exec ? "called from" : "in", name, offset, symbol,
++         (void *)pc, rec->ExceptionCode, nr == 32 ? "; further ones are not logged" : "" );
++}
++#endif
++
++
+ /***********************************************************************
+  *           handle_syscall_fault
+  *
+@@ -1376,6 +1436,9 @@ static BOOL handle_syscall_fault( struct thread_data *data, ucontext_t *context,
+     }
+     if ((frame = get_syscall_frame( data )))
+     {
++#ifdef __APPLE__
++        report_native_fault( context, rec );
++#endif
+         TRACE( "returning to user mode ip=%p ret=%08x\n", (void *)frame->pc, rec->ExceptionCode );
+         REGn_sig(0, context)  = rec->ExceptionCode;
+         REGn_sig(1, context)  = (ULONG_PTR)data->teb;

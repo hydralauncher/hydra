@@ -1,0 +1,58 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sun, 27 Dec 2026 08:03:55 +0000
+Subject: [PATCH] mf/session: Accept a stream that starts before its
+ MENewStream arrives.
+
+A media source that a second topology uses again sends MENewStream for
+every stream, but the session is still subscribed to the streams since
+the first topology. MEStreamStarted of the second stream then arrives
+before MENewStream of that stream, finds no node and is lost, so that the
+start never completes and every later command, such as Close(), waits for
+ever.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ6rXe6qTpv4SbQBzxD
+---
+ dlls/mf/session.c | 21 +++++++++++++++++++++
+ 1 file changed, 21 insertions(+)
+
+diff --git a/dlls/mf/session.c b/dlls/mf/session.c
+index 9d86db7..2fabf86 100644
+--- a/dlls/mf/session.c
++++ b/dlls/mf/session.c
+@@ -3279,6 +3279,24 @@ static BOOL session_set_node_object_state(struct media_session *session, IUnknow
+     return changed;
+ }
+ 
++static void session_add_started_stream(struct media_session *session, IUnknown *object)
++{
++    IMFMediaStream *stream;
++    IMFMediaSource *source;
++
++    if (session_get_node_object(session, object, MF_TOPOLOGY_SOURCESTREAM_NODE))
++        return;
++    if (FAILED(IUnknown_QueryInterface(object, &IID_IMFMediaStream, (void **)&stream)))
++        return;
++
++    if (SUCCEEDED(IMFMediaStream_GetMediaSource(stream, &source)))
++    {
++        session_add_media_stream(session, source, stream);
++        IMFMediaSource_Release(source);
++    }
++    IMFMediaStream_Release(stream);
++}
++
+ static void session_set_source_object_state(struct media_session *session, IUnknown *object,
+         MediaEventType event_type)
+ {
+@@ -3314,6 +3332,9 @@ static void session_set_source_object_state(struct media_session *session, IUnkn
+             break;
+         case MEStreamSeeked:
+         case MEStreamStarted:
++            /* A stream that an earlier topology used is subscribed already, so that this may arrive before MENewStream. */
++            session_add_started_stream(session, object);
++            /* fall through */
+         case MEStreamPaused:
+         case MEStreamStopped:
+ 

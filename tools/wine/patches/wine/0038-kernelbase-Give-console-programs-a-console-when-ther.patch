@@ -1,0 +1,60 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Fri, 25 Dec 2026 20:11:33 +0000
+Subject: [PATCH] kernelbase: Give console programs a console when there is no
+ terminal
+
+A launcher starts them with pipes or nothing. PowerShell then ended without
+running anything. Make a console without a window, and keep the standard
+handles that the program was given.
+---
+ dlls/kernelbase/console.c | 15 +++++++++++----
+ 1 file changed, 11 insertions(+), 4 deletions(-)
+
+diff --git a/dlls/kernelbase/console.c b/dlls/kernelbase/console.c
+index 8f9fa58..b7216e8 100644
+--- a/dlls/kernelbase/console.c
++++ b/dlls/kernelbase/console.c
+@@ -401,7 +401,7 @@ BOOL WINAPI DECLSPEC_HOTPATCH AttachConsole( DWORD pid )
+ }
+ 
+ 
+-static BOOL alloc_console( BOOL headless )
++static BOOL alloc_console( BOOL headless, BOOL keep_std_handles )
+ {
+     SECURITY_ATTRIBUTES inheritable_attr = { sizeof(inheritable_attr), NULL, TRUE };
+     STARTUPINFOEXW console_si;
+@@ -477,7 +477,7 @@ static BOOL alloc_console( BOOL headless )
+     Wow64RevertWow64FsRedirection( redir );
+ 
+     if (!ret || !create_console_connection( console)) goto error;
+-    if (!init_console_std_handles( !(app_si.dwFlags & STARTF_USESTDHANDLES) )) goto error;
++    if (!init_console_std_handles( !keep_std_handles && !(app_si.dwFlags & STARTF_USESTDHANDLES) )) goto error;
+ 
+     RtlGetCurrentPeb()->ProcessParameters->ConsoleHandle = console;
+     TRACE( "Started conhost pid=%08lx tid=%08lx\n", pi.dwProcessId, pi.dwThreadId );
+@@ -504,7 +504,7 @@ error:
+  */
+ BOOL WINAPI AllocConsole(void)
+ {
+-    return alloc_console( FALSE );
++    return alloc_console( FALSE, FALSE );
+ }
+ 
+ 
+@@ -2401,7 +2401,14 @@ void init_console( void )
+         HMODULE mod = GetModuleHandleW( NULL );
+         params->ConsoleHandle = NULL;
+         if (RtlImageNtHeader( mod )->OptionalHeader.Subsystem == IMAGE_SUBSYSTEM_WINDOWS_CUI)
+-            alloc_console( no_window );
++            alloc_console( no_window, FALSE );
++    }
++    else if (params->ConsoleHandle == CONSOLE_HANDLE_SHELL_NO_WINDOW &&
++             RtlImageNtHeader( GetModuleHandleW( NULL ))->OptionalHeader.Subsystem == IMAGE_SUBSYSTEM_WINDOWS_CUI)
++    {
++        /* Not started from a terminal. On Windows a console program always has a console, and some need it. */
++        params->ConsoleHandle = NULL;
++        if (!alloc_console( TRUE, TRUE )) params->ConsoleHandle = CONSOLE_HANDLE_SHELL_NO_WINDOW;
+     }
+     else if (params->ConsoleHandle && params->ConsoleHandle != CONSOLE_HANDLE_SHELL_NO_WINDOW)
+     {

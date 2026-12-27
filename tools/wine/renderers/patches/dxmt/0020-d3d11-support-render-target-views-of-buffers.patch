@@ -1,0 +1,276 @@
+From: Alexander Theißen (athei)
+Source: https://github.com/athei/dxmt/commit/a61d8e2f28ef85423aa47170e72eab306e7f20ed; LGPL-2.1
+Date: Fri, 23 Oct 2026 11:01:32 +0800
+Subject: [PATCH] d3d11: Support render target views of buffers.
+
+D3D11 lets an application render to a buffer created with
+D3D11_BIND_RENDER_TARGET through a view of type
+D3D11_RTV_DIMENSION_BUFFER. DXMT refused every render target view of a
+buffer with E_INVALIDARG, and Wine's d3d11 and d3d10core tests crashed
+using the view they expected (test_create_rendertarget_view).
+
+Metal renders only to textures, so the view is a 2D texture of one row
+over the buffer's memory, a linear texture made from the buffer's
+allocation at the view's first element. Only a dynamic buffer replaces
+its allocation, and dynamic buffers cannot be render targets, so the
+texture stays valid for the life of the view. The texture's allocation
+names the buffer allocation it aliases, and the encoder tracks every
+access to it on that buffer allocation, so draws to the view and later
+reads of the buffer (as vertex data, shader resource or copy source)
+are ordered as accesses to the buffer itself.
+
+Metal needs the offset and row of a linear texture aligned to the
+format's minimum linear texture alignment and at most 16384 texels wide.
+A view outside these limits fails with E_FAIL and an error message.
+Invalid descriptions (no description, another dimension, a format
+that is typeless, compressed or depth stencil, a range outside the
+buffer, a buffer without the render target bind flag) return
+E_INVALIDARG.
+---
+ src/d3d11/d3d11_buffer.cpp | 90 ++++++++++++++++++++++++++++++++++++++
+ src/dxmt/dxmt_buffer.hpp   |  5 +++
+ src/dxmt/dxmt_context.hpp  |  8 +++-
+ src/dxmt/dxmt_texture.cpp  | 17 ++++++-
+ src/dxmt/dxmt_texture.hpp  | 13 +++++-
+ 5 files changed, 128 insertions(+), 5 deletions(-)
+
+diff --git a/src/d3d11/d3d11_buffer.cpp b/src/d3d11/d3d11_buffer.cpp
+index 60a70e0a48..e43ca45112 100644
+--- a/src/d3d11/d3d11_buffer.cpp
++++ b/src/d3d11/d3d11_buffer.cpp
+@@ -22,6 +22,7 @@
+ #include "dxmt_dynamic.hpp"
+ #include "dxmt_format.hpp"
+ #include "d3d11_resource.hpp"
++#include "util_math.hpp"
+ 
+ namespace dxmt {
+ 
+@@ -79,6 +80,37 @@ class D3D11Buffer : public TResourceBase<tag_buffer> {
+     }
+   };
+ 
++  using RTVBase = TResourceViewBase<tag_render_target_view<D3D11Buffer>>;
++
++  /**
++  A render target view of a buffer: a 2D texture of one row over the
++  buffer's memory, which the view owns.
++  */
++  class BufferRTV : public RTVBase {
++  public:
++    BufferRTV(
++        const tag_render_target_view<>::DESC1 *pDesc, D3D11Buffer *pResource, MTLD3D11Device *pDevice,
++        Rc<Texture> &&texture, WMTPixelFormat format, uint32_t byte_offset, uint32_t byte_width
++    ) :
++        RTVBase(pDesc, pResource, pDevice),
++        alias_(std::move(texture)) {
++      this->texture_ = alias_.ptr();
++      this->view_id_ = alias_->fullView;
++      this->format_ = format;
++      this->pass_desc_ = {
++          .RenderTargetArrayLength = 0,
++          .SampleCount = 1,
++          .DepthPlane = 0,
++          .Width = alias_->width(),
++          .Height = 1,
++      };
++      this->subset_ = ResourceSubsetState(byte_offset, byte_width);
++    }
++
++  private:
++    Rc<Texture> alias_;
++  };
++
+ public:
+   D3D11Buffer(const tag_buffer::DESC1 *pDesc, const D3D11_SUBRESOURCE_DATA *pInitialData, MTLD3D11Device *device) :
+       TResourceBase<tag_buffer>(*pDesc, device) {
+@@ -298,6 +330,64 @@ class D3D11Buffer : public TResourceBase<tag_buffer> {
+     return S_OK;
+   };
+ 
++  HRESULT
++  STDMETHODCALLTYPE
++  CreateRenderTargetView(const D3D11_RENDER_TARGET_VIEW_DESC1 *pDesc, ID3D11RenderTargetView1 **ppView) override {
++    if (!pDesc || pDesc->ViewDimension != D3D11_RTV_DIMENSION_BUFFER)
++      return E_INVALIDARG;
++    // the view stays on the buffer's allocation, which only dynamic buffers
++    // replace (and those cannot be render targets)
++    if (!(desc.BindFlags & D3D11_BIND_RENDER_TARGET) || desc.Usage == D3D11_USAGE_DYNAMIC)
++      return E_INVALIDARG;
++    MTL_DXGI_FORMAT_DESC format;
++    if (FAILED(MTLQueryDXGIFormat(m_parent->GetMTLDevice(), pDesc->Format, format)) ||
++        format.PixelFormat == WMTPixelFormatInvalid || !format.BytesPerTexel ||
++        (format.Flag & (MTL_DXGI_FORMAT_TYPELESS | MTL_DXGI_FORMAT_BC | MTL_DXGI_FORMAT_DEPTH_PLANER |
++                        MTL_DXGI_FORMAT_STENCIL_PLANER)))
++      return E_INVALIDARG;
++    uint64_t first_element = pDesc->Buffer.FirstElement;
++    uint64_t element_count = pDesc->Buffer.NumElements;
++    if (!element_count || (first_element + element_count) * format.BytesPerTexel > desc.ByteWidth)
++      return E_INVALIDARG;
++
++    if (!ppView)
++      return S_FALSE;
++
++    // Metal renders to a buffer through a linear texture over its memory,
++    // which needs an aligned offset and row
++    auto metal = m_parent->GetMTLDevice();
++    uint32_t byte_offset = first_element * format.BytesPerTexel;
++    uint32_t byte_width = element_count * format.BytesPerTexel;
++    uint32_t alignment = metal.minimumLinearTextureAlignmentForPixelFormat(format.PixelFormat);
++    uint32_t bytes_per_row = align(byte_width, std::max(alignment, 1u));
++    if (element_count > 16384 || (alignment && byte_offset % alignment) || byte_offset + bytes_per_row > desc.ByteWidth) {
++      ERR("D3D11Buffer::CreateRenderTargetView: cannot render to elements ", first_element, " to ",
++          first_element + element_count, " of a buffer of ", desc.ByteWidth, " bytes in format ", pDesc->Format);
++      return E_FAIL;
++    }
++
++    WMTTextureInfo info = {};
++    info.pixel_format = format.PixelFormat;
++    info.width = element_count;
++    info.height = 1;
++    info.depth = 1;
++    info.array_length = 1;
++    info.type = WMTTextureType2D;
++    info.mipmap_level_count = 1;
++    info.sample_count = 1;
++    info.usage = WMTTextureUsage(WMTTextureUsageRenderTarget | WMTTextureUsageShaderRead);
++    Rc<Texture> texture = new Texture(info, metal);
++    auto allocation = texture->aliasBuffer(buffer_->current(), byte_offset, bytes_per_row);
++    if (!allocation) {
++      ERR("D3D11Buffer::CreateRenderTargetView: failed to create a texture over the buffer");
++      return E_FAIL;
++    }
++    auto _ = texture->rename(std::move(allocation));
++
++    *ppView = ref(new BufferRTV(pDesc, this, m_parent, std::move(texture), format.PixelFormat, byte_offset, byte_width));
++    return S_OK;
++  };
++
+   void
+   OnSetDebugObjectName(LPCSTR Name) override {
+     if (!Name) {
+diff --git a/src/dxmt/dxmt_buffer.hpp b/src/dxmt/dxmt_buffer.hpp
+index 057e767919..b77fdc5587 100644
+--- a/src/dxmt/dxmt_buffer.hpp
++++ b/src/dxmt/dxmt_buffer.hpp
+@@ -100,6 +100,11 @@ class BufferAllocation final : public Allocation {
+     return flags_;
+   }
+ 
++  WMTResourceOptions
++  options() const {
++    return info_.options;
++  }
++
+   void *
+   mappedMemory(uint32_t sub) const noexcept {
+     return reinterpret_cast<void *>(reinterpret_cast<std::uintptr_t>(mappedMemory_) + sub * suballocation_size_);
+diff --git a/src/dxmt/dxmt_context.hpp b/src/dxmt/dxmt_context.hpp
+index 4eedfc5368..d51fafc2cb 100644
+--- a/src/dxmt/dxmt_context.hpp
++++ b/src/dxmt/dxmt_context.hpp
+@@ -370,7 +370,9 @@ class ArgumentEncodingContext {
+   access(Rc<Texture> const &texture, unsigned level, unsigned slice, int flags) {
+     auto allocation = texture->current();
+     retainAllocation(allocation);
+-    if (!allocation->flags().test(TextureAllocationFlag::GpuReadonly)) {
++    if (unlikely(allocation->aliasedBuffer.ptr() != nullptr)) {
++      trackBuffer<stage>(allocation->aliasedBuffer.ptr(), flags);
++    } else if (!allocation->flags().test(TextureAllocationFlag::GpuReadonly)) {
+       if (likely(allocation->flags().test(TextureAllocationFlag::ShaderReadonly))) {
+         track<stage>(allocation->fenceTrackers[0], flags);
+       } else {
+@@ -388,7 +390,9 @@ class ArgumentEncodingContext {
+     auto allocation = texture->current();
+     retainAllocation(allocation);
+     auto &view = texture->view(viewId, allocation);
+-    if (!allocation->flags().test(TextureAllocationFlag::GpuReadonly)) {
++    if (unlikely(allocation->aliasedBuffer.ptr() != nullptr)) {
++      trackBuffer<stage>(allocation->aliasedBuffer.ptr(), flags);
++    } else if (!allocation->flags().test(TextureAllocationFlag::GpuReadonly)) {
+       if (likely(allocation->flags().test(TextureAllocationFlag::ShaderReadonly))) {
+         track<stage>(allocation->fenceTrackers[0], flags);
+       } else {
+diff --git a/src/dxmt/dxmt_texture.cpp b/src/dxmt/dxmt_texture.cpp
+index 0e5b4bd7aa..a22a64e0d3 100644
+--- a/src/dxmt/dxmt_texture.cpp
++++ b/src/dxmt/dxmt_texture.cpp
+@@ -57,14 +57,14 @@ TextureView::TextureView(TextureAllocation *allocation, unsigned index, TextureV
+ 
+ TextureAllocation::TextureAllocation(
+     Texture *descriptor, WMT::Reference<WMT::Buffer> &&buffer, void *mapped_buffer, const WMTTextureInfo &info,
+-    unsigned bytes_per_row, Flags<TextureAllocationFlag> flags
++    unsigned bytes_per_row, Flags<TextureAllocationFlag> flags, uint64_t buffer_offset
+ ) :
+     descriptor(descriptor),
+     mappedMemory(mapped_buffer),
+     buffer_(std::move(buffer)),
+     flags_(flags) {
+   auto info_copy = info;
+-  obj_ = buffer_.newTexture(info_copy, 0, bytes_per_row);
++  obj_ = buffer_.newTexture(info_copy, buffer_offset, bytes_per_row);
+ 
+   gpuResourceID = info_copy.gpu_resource_id;
+   machPort = 0;
+@@ -247,6 +247,19 @@ Texture::import(mach_port_t mach_port) {
+   return nullptr;
+ }
+ 
++Rc<TextureAllocation>
++Texture::aliasBuffer(BufferAllocation *buffer, uint64_t offset, unsigned bytes_per_row) {
++  WMTTextureInfo info = info_; // copy
++  info.mach_port = 0;
++  info.options = buffer->options();
++  Rc<TextureAllocation> allocation =
++      new TextureAllocation(this, WMT::Reference<WMT::Buffer>(buffer->buffer()), nullptr, info, bytes_per_row, {}, offset);
++  if (!allocation->texture())
++    return nullptr;
++  allocation->aliasedBuffer = buffer;
++  return allocation;
++}
++
+ TextureView &
+ Texture::view(TextureViewKey key) {
+   return view(key, current_.ptr());
+diff --git a/src/dxmt/dxmt_texture.hpp b/src/dxmt/dxmt_texture.hpp
+index ba5749912d..bc114676b5 100644
+--- a/src/dxmt/dxmt_texture.hpp
++++ b/src/dxmt/dxmt_texture.hpp
+@@ -21,6 +21,7 @@
+ #include "dxmt_deptrack.hpp"
+ #include "dxmt_residency.hpp"
+ #include "dxmt_allocation.hpp"
++#include "dxmt_buffer.hpp"
+ #include "rc/util_rc_ptr.hpp"
+ #include "thread.hpp"
+ #include "util_flags.hpp"
+@@ -150,11 +151,16 @@ class TextureAllocation final : public Allocation {
+   uint64_t gpuResourceID;
+   mach_port_t machPort;
+   small_vector<GenericAccessTracker, 1> fenceTrackers;
++  /**
++  Set when the texture is a view of a buffer's memory (a render target view
++  of a buffer); accesses are then tracked on the buffer's allocation.
++  */
++  Rc<BufferAllocation> aliasedBuffer;
+ 
+ private:
+   TextureAllocation(
+       Texture *descriptor, WMT::Reference<WMT::Buffer> &&buffer, void *mapped_buffer, const WMTTextureInfo &info,
+-      unsigned bytes_per_row, Flags<TextureAllocationFlag> flags
++      unsigned bytes_per_row, Flags<TextureAllocationFlag> flags, uint64_t buffer_offset = 0
+   );
+   TextureAllocation(
+       Texture *descriptor, WMT::Reference<WMT::Texture> &&texture, const WMTTextureInfo &textureDescriptor,
+@@ -278,6 +284,11 @@ class Texture {
+   Rc<TextureAllocation> allocate(Flags<TextureAllocationFlag> flags);
+   Rc<TextureAllocation> allocate(Flags<TextureAllocationFlag> flags, WMT::Heap heap, uint64_t heap_offset = 0);
+   Rc<TextureAllocation> import(mach_port_t mach_port);
++  /**
++  An allocation over the memory of a buffer allocation, at `offset`, for a
++  2D texture of one row; null if Metal cannot create it.
++  */
++  Rc<TextureAllocation> aliasBuffer(BufferAllocation *buffer, uint64_t offset, unsigned bytes_per_row);
+ 
+   TextureView &view(TextureViewKey key);
+   TextureView &view(TextureViewKey key, TextureAllocation *allocation);

@@ -278,6 +278,7 @@ fn ra_open_disconnect(cx: &mut App) {
                     ra_disconnect(false, cx);
                 }
             }),
+            other: None,
         },
         true,
         cx,

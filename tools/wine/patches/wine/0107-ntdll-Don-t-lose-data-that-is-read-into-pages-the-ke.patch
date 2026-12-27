@@ -1,0 +1,218 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Alexander=20Thei=C3=9Fen?= <alex@theissen.io>
+Date: Sun, 27 Dec 2026 05:48:46 +0000
+Subject: [PATCH] ntdll: Don't lose data that is read into pages the kernel
+ can't write to.
+
+read() and recvmsg() into a write-watched page, or into an exec+write page
+that W^X has mapped executable, fail with EFAULT. virtual_locked_read() and
+virtual_locked_recvmsg() then made the pages writable and called them again.
+By then the data was gone. Measured on macOS 27 with a buffer of two pages
+whose second one is read-only:
+
+- a stream socket loses all it holds, a datagram socket the datagram,
+- a pipe whose contents wrap around in its buffer loses the first piece,
+- the position of a file has moved over the first page.
+
+Look at the pages first. If the kernel may not be able to write to one of
+them, read into a buffer of our own and copy the data with
+virtual_uninterrupted_write_memory(). The buffer comes from mmap(), as
+asynchronous reads complete in a signal handler. It holds up to 1 MB: the
+callers continue after a short read of a file, and a pipe or a datagram
+holds less.
+
+pread() doesn't have the problem and is left alone. NtReadFileScatter()
+didn't handle these pages at all and uses the helpers now.
+
+Taken from https://github.com/athei/wine, commit 2a0aa20.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ6rXe6qTpv4SbQBzxD
+---
+ dlls/ntdll/unix/file.c    |   7 ++-
+ dlls/ntdll/unix/virtual.c | 128 +++++++++++++++++++++++++++-----------
+ 2 files changed, 96 insertions(+), 39 deletions(-)
+
+diff --git a/dlls/ntdll/unix/file.c b/dlls/ntdll/unix/file.c
+index ce82990..0df5a62 100644
+--- a/dlls/ntdll/unix/file.c
++++ b/dlls/ntdll/unix/file.c
+@@ -6160,10 +6160,11 @@ NTSTATUS WINAPI NtReadFileScatter( HANDLE file, HANDLE event, PIO_APC_ROUTINE ap
+     while (length)
+     {
+         if (offset && offset->QuadPart != FILE_USE_FILE_POINTER_POSITION)
+-            result = pread( unix_handle, (char *)segments->Buffer + pos,
+-                            min( length - pos, page_size - pos ), offset->QuadPart + total );
++            result = virtual_locked_pread( unix_handle, (char *)segments->Buffer + pos,
++                                           min( length - pos, page_size - pos ), offset->QuadPart + total );
+         else
+-            result = read( unix_handle, (char *)segments->Buffer + pos, min( length - pos, page_size - pos ) );
++            result = virtual_locked_read( unix_handle, (char *)segments->Buffer + pos,
++                                          min( length - pos, page_size - pos ) );
+ 
+         if (result == -1)
+         {
+diff --git a/dlls/ntdll/unix/virtual.c b/dlls/ntdll/unix/virtual.c
+index b3fdec0..3c31c5b 100644
+--- a/dlls/ntdll/unix/virtual.c
++++ b/dlls/ntdll/unix/virtual.c
+@@ -5321,6 +5321,26 @@ static NTSTATUS check_write_access( void *base, size_t size, BOOL *has_write_wat
+ }
+ 
+ 
++/***********************************************************************
++ *           kernel_write_may_fail
++ *
++ * Whether the kernel may not be able to write to a range that the application can write to: a page in it
++ * is write-watched, or exec+write, which W^X can map executable at any time. Doesn't take virtual_mutex.
++ */
++static BOOL kernel_write_may_fail( const void *base, size_t size )
++{
++    const char *addr = ROUND_ADDR( base, host_page_mask );
++    const char *end = addr + ROUND_SIZE( base, size, host_page_mask );
++
++    for ( ; addr < end; addr += host_page_size)
++    {
++        BYTE vprot = get_host_page_vprot( addr );
++        if ((vprot & VPROT_WRITEWATCH) || is_vprot_exec_write( vprot )) return TRUE;
++    }
++    return FALSE;
++}
++
++
+ /***********************************************************************
+  *           virtual_locked_server_call
+  */
+@@ -5348,30 +5368,72 @@ unsigned int virtual_locked_server_call( void *req_ptr )
+ 
+ 
+ /***********************************************************************
+- *           virtual_locked_read
++ *           alloc_bounce_buffer
++ *
++ * Allocate memory for a read() or recvmsg() into buffers that the kernel may not be able to write to.
++ * When it can't, the call fails, but what it read is gone from the pipe or socket, and the position of
++ * a file has moved, so the call can't be made again. Returns NULL if the buffers can be used directly.
++ * Called in signal handlers too, so it doesn't use malloc().
+  */
+-ssize_t virtual_locked_read( int fd, void *addr, size_t size )
++static void *alloc_bounce_buffer( const struct iovec *iov, int count, size_t *size )
+ {
+-    sigset_t sigset;
+-    BOOL has_write_watch = FALSE;
+-    int err = EFAULT;
++    static const size_t max_size = 0x100000;  /* more than a pipe or a datagram holds */
++    BOOL needed = FALSE;
++    size_t total = 0;
++    void *ptr;
++    int i;
+ 
+-    ssize_t ret = read( fd, addr, size );
+-    if (ret != -1 || use_kernel_writewatch || errno != EFAULT) return ret;
++    for (i = 0; i < count; i++)
++    {
++        if (!needed) needed = kernel_write_may_fail( iov[i].iov_base, iov[i].iov_len );
++        total += min( iov[i].iov_len, max_size );
++    }
++    if (!needed || !total) return NULL;
++    *size = ROUND_SIZE( 0, min( total, max_size ), host_page_mask );
++    if ((ptr = anon_mmap_alloc( *size, PROT_READ | PROT_WRITE )) == MAP_FAILED) return NULL;
++    return ptr;
++}
+ 
+-    server_enter_uninterrupted_section( &virtual_mutex, &sigset );
+-    if (!check_write_access( addr, size, &has_write_watch ))
++
++/***********************************************************************
++ *           copy_bounce_buffer
++ *
++ * Copy the result of a call to the buffers it is for and free the bounce buffer. Returns the result.
++ */
++static ssize_t copy_bounce_buffer( const struct iovec *iov, int count, void *bounce, size_t size, ssize_t ret )
++{
++    int i, err = errno;
++    size_t len, pos = 0;
++
++    for (i = 0; ret > 0 && i < count && pos < (size_t)ret; i++, pos += len)
+     {
+-        ret = read( fd, addr, size );
+-        err = errno;
+-        if (has_write_watch) update_write_watches( addr, size, max( 0, ret ));
++        len = min( iov[i].iov_len, (size_t)ret - pos );
++        if (virtual_uninterrupted_write_memory( iov[i].iov_base, (char *)bounce + pos, len ))
++        {
++            ret = -1;
++            err = EFAULT;
++        }
+     }
+-    server_leave_uninterrupted_section( &virtual_mutex, &sigset );
++    munmap( bounce, size );
+     errno = err;
+     return ret;
+ }
+ 
+ 
++/***********************************************************************
++ *           virtual_locked_read
++ */
++ssize_t virtual_locked_read( int fd, void *addr, size_t size )
++{
++    struct iovec iov = { addr, size };
++    size_t bounce_size;
++    void *bounce;
++
++    if (!(bounce = alloc_bounce_buffer( &iov, 1, &bounce_size ))) return read( fd, addr, size );
++    return copy_bounce_buffer( &iov, 1, bounce, bounce_size, read( fd, bounce, min( size, bounce_size )));
++}
++
++
+ /***********************************************************************
+  *           virtual_locked_pread
+  */
+@@ -5402,29 +5464,23 @@ ssize_t virtual_locked_pread( int fd, void *addr, size_t size, off_t offset )
+  */
+ ssize_t virtual_locked_recvmsg( int fd, struct msghdr *hdr, int flags )
+ {
+-    sigset_t sigset;
+-    size_t i;
+-    BOOL has_write_watch = FALSE;
+-    int err = EFAULT;
+-
+-    ssize_t ret = recvmsg( fd, hdr, flags );
+-    if (ret != -1 || use_kernel_writewatch || errno != EFAULT) return ret;
+-
+-    server_enter_uninterrupted_section( &virtual_mutex, &sigset );
+-    for (i = 0; i < hdr->msg_iovlen; i++)
+-        if (check_write_access( hdr->msg_iov[i].iov_base, hdr->msg_iov[i].iov_len, &has_write_watch ))
+-            break;
+-    if (i == hdr->msg_iovlen)
+-    {
+-        ret = recvmsg( fd, hdr, flags );
+-        err = errno;
+-    }
+-    if (has_write_watch)
+-        while (i--) update_write_watches( hdr->msg_iov[i].iov_base, hdr->msg_iov[i].iov_len, 0 );
+-
+-    server_leave_uninterrupted_section( &virtual_mutex, &sigset );
+-    errno = err;
+-    return ret;
++    struct iovec bounce, *iov = hdr->msg_iov;
++    int count = hdr->msg_iovlen;
++    size_t bounce_size;
++    ssize_t ret;
++
++    if (!(bounce.iov_base = alloc_bounce_buffer( iov, count, &bounce_size )))
++        return recvmsg( fd, hdr, flags );
++
++    for (bounce.iov_len = 0; count; count--) bounce.iov_len += iov[count - 1].iov_len;
++    bounce.iov_len = min( bounce.iov_len, bounce_size );
++    count = hdr->msg_iovlen;
++    hdr->msg_iov = &bounce;
++    hdr->msg_iovlen = 1;
++    ret = recvmsg( fd, hdr, flags );
++    hdr->msg_iov = iov;
++    hdr->msg_iovlen = count;
++    return copy_bounce_buffer( iov, count, bounce.iov_base, bounce_size, ret );
+ }
+ 
+ 

@@ -16,7 +16,7 @@
 //! - pulled versions: never installed, and an install running one skips the
 //!   rollout to leave it (so does one below `minimumVersion`);
 //! - the release file: platform, architecture and the kind this copy
-//!   installs (`zip` folder, `appimage`), else the manual link.
+//!   installs (`zip` folder or app bundle, `appimage`), else the manual link.
 
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -65,7 +65,7 @@ pub struct Artifact {
     pub platform: String,
     /// x64, arm64
     pub arch: String,
-    /// zip, appimage, deb
+    /// zip, appimage, deb, dmg
     pub kind: String,
     pub url: String,
     pub sha512: String,
@@ -180,11 +180,13 @@ pub fn arch() -> &'static str {
 
 fn kinds(target: &Target) -> &'static [&'static str] {
     match target {
-        Target::Folder { .. } => &["zip"],
+        Target::Folder { .. } | Target::Bundle { .. } => &["zip"],
         Target::AppImage { .. } => &["appimage"],
         Target::Manual { .. } => {
             if cfg!(target_os = "linux") {
                 &["appimage", "deb"]
+            } else if cfg!(target_os = "macos") {
+                &["dmg", "zip"]
             } else {
                 &["zip"]
             }

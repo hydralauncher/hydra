@@ -1,0 +1,46 @@
+#version 460
+#extension GL_KHR_memory_scope_semantics : require
+#pragma use_vulkan_memory_model
+// Many groups share a queue of nodes in device memory: each takes a place, waits until there is a
+// node in it, and puts the node's children at the end, until no node is left. The culling of
+// the engine Unreal 5 (Nanite) works like this. On a GPU that runs waiting groups and never
+// the one with work it hangs.
+layout(local_size_x = 64) in;
+layout(set = 0, binding = 0) queuefamilycoherent buffer Queue { uint taken, put, left, visited, nodes[]; } q;
+shared uint node, outstanding;
+const uint levels = 6u, capacity = 8192u;
+void main()
+{
+    uint place = ~0u;
+    while (true)
+    {
+        if (gl_LocalInvocationIndex == 0u)
+        {
+            if (place == ~0u)
+                place = atomicAdd(q.taken, 1u);
+            outstanding = atomicLoad(q.left, gl_ScopeQueueFamily, gl_StorageSemanticsBuffer, gl_SemanticsAcquire);
+            node = place < capacity ? q.nodes[place] : 0u;
+        }
+        barrier();
+        const uint level = node;
+        if (level != 0u)
+        {
+            if (gl_LocalInvocationIndex < 4u && level <= levels)
+            {
+                atomicAdd(q.left, 1u);
+                q.nodes[atomicAdd(q.put, 1u)] = level + 1u;
+            }
+            barrier();
+            if (gl_LocalInvocationIndex == 0u)
+            {
+                atomicAdd(q.visited, 1u);
+                memoryBarrierBuffer();
+                atomicAdd(q.left, ~0u);
+                place = ~0u;
+            }
+        }
+        else if (outstanding == 0u)
+            break;
+        barrier();
+    }
+}

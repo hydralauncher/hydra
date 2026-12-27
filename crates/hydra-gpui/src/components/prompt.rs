@@ -61,6 +61,9 @@ struct Open {
     busy: bool,
     confirm_label: SharedString,
     on_closed: Option<Box<dyn FnOnce(&mut Window, &mut App)>>,
+    /// Answers above the field, of which one can be picked.
+    choices: Vec<SharedString>,
+    chosen: Option<usize>,
 }
 
 pub struct Prompts {
@@ -125,9 +128,27 @@ pub fn show(prompt: Prompt, cx: &mut App) {
             error: None,
             busy: false,
             on_closed: None,
+            choices: Vec::new(),
+            chosen: None,
         });
         cx.notify();
     });
+}
+
+/// Offers answers above the field of the prompt that was just shown.
+pub fn offer(choices: Vec<SharedString>, cx: &mut App) {
+    let Some(entity) = entity(cx) else { return };
+    entity.update(cx, |p, cx| {
+        if let Some(open) = p.current.as_mut() {
+            open.choices = choices;
+            cx.notify();
+        }
+    });
+}
+
+/// The picked answer of those from `offer`.
+pub fn chosen(cx: &App) -> Option<usize> {
+    entity(cx)?.read(cx).current.as_ref()?.chosen
 }
 
 /// The field's error (under it).
@@ -262,6 +283,24 @@ impl Render for Prompts {
                     .text_color(hex(0xdadbe1))
                     .map(|input| super::input_viewport::input_viewport(input, &self.field)),
             );
+        let choices = open.choices.iter().enumerate().map(|(index, label)| {
+            let weak = cx.entity().downgrade();
+            crate::game::compat::radio_row(
+                index,
+                label.clone(),
+                SharedString::default(),
+                open.chosen == Some(index),
+                move |cx| {
+                    let _ = weak.update(cx, |p, cx| {
+                        if let Some(open) = p.current.as_mut() {
+                            open.chosen = Some(index);
+                        }
+                        cx.notify();
+                    });
+                },
+            )
+        });
+        let choices = (!open.choices.is_empty()).then(|| div().flex().flex_col().children(choices));
         let body = div()
             .flex()
             .flex_col()
@@ -272,6 +311,7 @@ impl Render for Prompts {
                     .text_color(hex(theme::BODY))
                     .child(b)
             }))
+            .children(choices)
             .child(
                 div()
                     .flex()

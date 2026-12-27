@@ -1,0 +1,409 @@
+From b115b178c05d81ea5f01c3cded10938b68dcaae6 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sun, 27 Dec 2026 17:27:17 +0000
+Subject: [PATCH 43/43] kk: gradients before the branch where a sampler may
+ differ in a quad
+
+A sample with implicit derivatives inside the branches of the sampler
+emulations takes wrong derivatives when only some pixels of a 2x2 quad
+take the branch, which happens when the sampler differs from pixel to
+pixel, one plain and one emulated. The plain sampler then read the wrong
+mip level as well. The emulations had this before the split of the
+special samplers; the split made it worse for indices without the
+non-uniform mark.
+
+Where the index of the sampler may differ inside a quad, by its mark or
+by NIR's divergence analysis for one primitive, the plain sample now
+runs for every pixel outside any branch, unchanged, and the emulated arm
+samples with gradients of the coordinate taken before the branch.
+MESA_KK_DEBUG=no_quad_gradients turns it off.
+
+Generated-by: LLM
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ6rXe6qTpv4SbQBzxD
+---
+ src/compiler/nir/nir_divergence_analysis.c    |   1 +
+ src/kosmickrisp/vulkan/kk_debug.c             |   1 +
+ src/kosmickrisp/vulkan/kk_debug.h             |   4 +
+ .../vulkan/kk_nir_lower_non_seamless_cube.c   |  17 +-
+ .../vulkan/kk_nir_split_special_samplers.c    | 171 +++++++++++++++++-
+ src/kosmickrisp/vulkan/kk_shader.c            |  16 +-
+ src/kosmickrisp/vulkan/kk_shader.h            |   6 +-
+ 7 files changed, 202 insertions(+), 14 deletions(-)
+
+diff --git a/src/compiler/nir/nir_divergence_analysis.c b/src/compiler/nir/nir_divergence_analysis.c
+index cea8b90..bb60f3e 100644
+--- a/src/compiler/nir/nir_divergence_analysis.c
++++ b/src/compiler/nir/nir_divergence_analysis.c
+@@ -935,6 +935,7 @@ visit_intrinsic(nir_intrinsic_instr *instr, struct divergence_state *state)
+    case nir_intrinsic_load_texture_handle_kk:
+    case nir_intrinsic_load_depth_texture_kk:
+    case nir_intrinsic_load_sampler_handle_kk:
++   case nir_intrinsic_load_is_depth_clamp_emulated_kk:
+    case nir_intrinsic_load_viewport_z_range_kk:
+    case nir_intrinsic_load_depth_bias_offset_kk:
+    case nir_intrinsic_load_texture_scale:
+diff --git a/src/kosmickrisp/vulkan/kk_debug.c b/src/kosmickrisp/vulkan/kk_debug.c
+index e7a4dae..64de3bd 100644
+--- a/src/kosmickrisp/vulkan/kk_debug.c
++++ b/src/kosmickrisp/vulkan/kk_debug.c
+@@ -22,6 +22,7 @@ const struct debug_named_value debug_flags[] = {
+    {"no_static_samplers", KK_DEBUG_NO_STATIC_SAMPLERS},
+    {"no_load_merge", KK_DEBUG_NO_LOAD_MERGE},
+    {"no_sampler_split", KK_DEBUG_NO_SAMPLER_SPLIT},
++   {"no_quad_gradients", KK_DEBUG_NO_QUAD_GRADIENTS},
+    {NULL, 0},
+ };
+ 
+diff --git a/src/kosmickrisp/vulkan/kk_debug.h b/src/kosmickrisp/vulkan/kk_debug.h
+index a507385..57582a1 100644
+--- a/src/kosmickrisp/vulkan/kk_debug.h
++++ b/src/kosmickrisp/vulkan/kk_debug.h
+@@ -38,6 +38,10 @@ enum kk_debug {
+    /* Every sample runs through the tests of both sampler emulations, see
+     * kk_nir_split_special_samplers */
+    KK_DEBUG_NO_SAMPLER_SPLIT = 1ull << 23,
++   /* A sample whose sampler may differ inside a pixel quad stays inside the
++    * branches of the sampler emulations, where it takes wrong derivatives;
++    * see kk_nir_split_special_samplers */
++   KK_DEBUG_NO_QUAD_GRADIENTS = 1ull << 24,
+ };
+ 
+ extern enum kk_debug kk_mesa_debug_flags;
+diff --git a/src/kosmickrisp/vulkan/kk_nir_lower_non_seamless_cube.c b/src/kosmickrisp/vulkan/kk_nir_lower_non_seamless_cube.c
+index 834512f..65796de 100644
+--- a/src/kosmickrisp/vulkan/kk_nir_lower_non_seamless_cube.c
++++ b/src/kosmickrisp/vulkan/kk_nir_lower_non_seamless_cube.c
+@@ -145,6 +145,18 @@ lower(nir_builder *b, nir_tex_instr *tex)
+       ddy = nir_ddy(b, dir);
+    }
+ 
++   /* Where the sampler may differ inside a pixel quad, the seamless sample
++    * runs for every pixel: in an arm that only some pixels of the quad take
++    * it would get wrong implicit derivatives. See kk_nir_mark_quad_varying. */
++   const bool always_seamless =
++      implicit_lod && (tex->backend_flags & KK_TEXTURE_FLAG_QUAD_VARYING);
++   nir_def *cube_sample = NULL;
++   if (always_seamless) {
++      nir_instr *cube = nir_instr_clone(b->shader, &tex->instr);
++      nir_builder_instr_insert(b, cube);
++      cube_sample = &nir_instr_as_tex(cube)->def;
++   }
++
+    nir_def *flags = kk_sampler_flags(b, tex);
+    nir_push_if(b, nir_test_mask(b, flags, KK_SAMPLER_NON_SEAMLESS_CUBE));
+    nir_def *face_sample;
+@@ -232,9 +244,8 @@ lower(nir_builder *b, nir_tex_instr *tex)
+ 
+       face_sample = &array->def;
+    }
+-   nir_push_else(b, NULL);
+-   nir_def *cube_sample;
+-   {
++   if (!always_seamless) {
++      nir_push_else(b, NULL);
+       nir_instr *cube = nir_instr_clone(b->shader, &tex->instr);
+       nir_builder_instr_insert(b, cube);
+       cube_sample = &nir_instr_as_tex(cube)->def;
+diff --git a/src/kosmickrisp/vulkan/kk_nir_split_special_samplers.c b/src/kosmickrisp/vulkan/kk_nir_split_special_samplers.c
+index 8043a67..fcc4d33 100644
+--- a/src/kosmickrisp/vulkan/kk_nir_split_special_samplers.c
++++ b/src/kosmickrisp/vulkan/kk_nir_split_special_samplers.c
+@@ -19,6 +19,29 @@
+  * Every shader stays right for every sampler, whenever the sampler is made:
+  * the flags come from the descriptor, as they did before. A sampler takes the
+  * first arm exactly when one of the two passes would have emulated it.
++ *
++ * A sample with implicit derivatives must not sit in an arm that only some
++ * pixels of a 2x2 quad take: the GPU then takes wrong derivatives, for the
++ * plain sampler as well. That happens when the sampler differs from pixel to
++ * pixel, and the emulations had that fault before this pass. Where the index
++ * of the sampler may differ inside a quad, by its mark or because it is not
++ * computed from values that are the same for a whole primitive, the sample
++ * gets a third form:
++ *
++ *    gradients of the coordinate
++ *    plain = the sample, marked as needing neither, for every pixel
++ *    if (flags & (min/max mode | custom border))
++ *       the sample with those gradients, lowered by the two passes
++ *
++ * The plain sample is not in a branch any more, and is the same instruction
++ * as before. Only a sampler that is emulated samples by gradients; for a cube
++ * view the gradients become a level, as they do for an application's own.
++ *
++ * What still sits in a branch that depends on a descriptor, and so keeps the
++ * fault when that descriptor differs inside a quad:
++ *  - sparse samples, which this pass leaves alone;
++ *  - a sample whose texture may be a null descriptor and has no stand-in
++ *    texture, see kk_nir_lower_null_images.
+  */
+ 
+ #include "kk_shader.h"
+@@ -26,11 +49,96 @@
+ #include "nir_builder.h"
+ #include "nir_builtin_builder.h"
+ 
++static bool
++takes_quad_derivatives(const nir_tex_instr *tex)
++{
++   return tex->op == nir_texop_tex || tex->op == nir_texop_txb;
++}
++
+ struct split_ctx {
+    bool border;
+    bool minmax;
++   bool split;
++   /* The pass made a sample of a cube view with gradients */
++   bool cube_gradients;
+ };
+ 
++/* Marks the samples whose sampler may differ inside a quad. Before any pass
++ * that puts samples into branches: the analysis is of the shader as it came.
++ * A quad is of one primitive, so what is the same for a primitive is the same
++ * in a quad. Only fragment shaders take implicit derivatives from a quad. */
++bool
++kk_nir_mark_quad_varying(nir_shader *nir)
++{
++   bool progress = false;
++
++   if (nir->info.stage != MESA_SHADER_FRAGMENT)
++      return false;
++
++   nir_foreach_function_impl(impl, nir) {
++      nir_divergence_analysis_impl(
++         impl, nir->options->divergence_analysis_options |
++                  nir_divergence_single_prim_per_fs_subgroup);
++
++      nir_foreach_block(block, impl) {
++         nir_foreach_instr(instr, block) {
++            if (instr->type != nir_instr_type_tex)
++               continue;
++
++            nir_tex_instr *tex = nir_instr_as_tex(instr);
++            if (!takes_quad_derivatives(tex))
++               continue;
++
++            const int sampler =
++               nir_tex_instr_src_index(tex, nir_tex_src_sampler_deref);
++            if (sampler < 0)
++               continue;
++
++            /* At the use: an index from a loop that pixels leave at different
++             * turns is the same inside the loop and differs after it */
++            if (tex->sampler_non_uniform ||
++                nir_src_is_divergent(&tex->src[sampler].src)) {
++               tex->backend_flags |= KK_TEXTURE_FLAG_QUAD_VARYING;
++               progress = true;
++            }
++         }
++      }
++
++      nir_progress(true, impl, nir_metadata_all & ~nir_metadata_divergence);
++   }
++
++   return progress;
++}
++
++/* Inserts the sample with explicit gradients in place of the implicit ones.
++ * A bias scales the gradients: log2(length * 2^bias) = log2(length) + bias. */
++static nir_tex_instr *
++insert_with_gradients(nir_builder *b, nir_tex_instr *tex, nir_def *ddx,
++                      nir_def *ddy)
++{
++   nir_def *bias = nir_get_tex_src(tex, nir_tex_src_bias);
++   if (bias) {
++      nir_def *scale = nir_fexp2(b, nir_f2fN(b, bias, ddx->bit_size));
++      ddx = nir_fmul(b, ddx, scale);
++      ddy = nir_fmul(b, ddy, scale);
++   }
++
++   /* Sources can only be changed once the copy is in the shader */
++   nir_tex_instr *grad =
++      nir_instr_as_tex(nir_instr_clone(b->shader, &tex->instr));
++   nir_builder_instr_insert(b, &grad->instr);
++
++   if (bias) {
++      nir_tex_instr_remove_src(grad,
++                               nir_tex_instr_src_index(grad, nir_tex_src_bias));
++   }
++
++   grad->op = nir_texop_txd;
++   nir_tex_instr_add_src(grad, nir_tex_src_ddx, ddx);
++   nir_tex_instr_add_src(grad, nir_tex_src_ddy, ddy);
++   return grad;
++}
++
+ /* Whether kk_nir_lower_custom_border changes the instruction. Its test of the
+  * uses of a sparse sample is left to it: sparse samples are not split. */
+ static bool
+@@ -60,7 +168,7 @@ minmax_applies(const nir_tex_instr *tex)
+ static bool
+ split(nir_builder *b, nir_tex_instr *tex, void *data)
+ {
+-   const struct split_ctx *ctx = data;
++   struct split_ctx *ctx = data;
+ 
+    if (tex->backend_flags & KK_TEXTURE_FLAG_SPLIT)
+       return false;
+@@ -70,11 +178,17 @@ split(nir_builder *b, nir_tex_instr *tex, void *data)
+        nir_tex_instr_src_index(tex, nir_tex_src_sampler_deref) < 0)
+       return false;
+ 
+-   /* A sampler index that differs inside a pixel quad would put the pixels of
+-    * the quad in different arms, and a sample in an arm takes its implicit
+-    * derivatives from the quad. Such samples keep the code of the two passes
+-    * as it was. */
+-   if (tex->sampler_non_uniform)
++   /* Copies with explicit gradients or levels made by other passes keep the
++    * mark and need nothing special */
++   const bool quad_varying =
++      (tex->backend_flags & KK_TEXTURE_FLAG_QUAD_VARYING) &&
++      takes_quad_derivatives(tex);
++
++   /* Without the third form, a sample with implicit derivatives whose sampler
++    * is marked as differing keeps the code of the two passes as it was */
++   if (!quad_varying &&
++       (!ctx->split || (tex->sampler_non_uniform &&
++                        nir_tex_instr_has_implicit_derivative(tex))))
+       return false;
+ 
+    const uint32_t mask =
+@@ -90,6 +204,33 @@ split(nir_builder *b, nir_tex_instr *tex, void *data)
+    nir_def *special = nir_test_mask(b, nir_channel(b, query, 0), mask);
+ 
+    nir_tex_instr *slow, *plain;
++
++   if (quad_varying) {
++      const int coord_index = nir_tex_instr_src_index(tex, nir_tex_src_coord);
++      assert(coord_index >= 0);
++      nir_def *coord = nir_trim_vector(b, tex->src[coord_index].src.ssa,
++                                       tex->coord_components - tex->is_array);
++      nir_def *ddx = nir_ddx(b, coord);
++      nir_def *ddy = nir_ddy(b, coord);
++
++      plain = nir_instr_as_tex(nir_instr_clone(b->shader, &tex->instr));
++      plain->backend_flags |= KK_TEXTURE_FLAG_SPLIT |
++                              KK_TEXTURE_FLAG_NO_BORDER |
++                              KK_TEXTURE_FLAG_MINMAX_DONE;
++      nir_builder_instr_insert(b, &plain->instr);
++
++      nir_push_if(b, special);
++      {
++         slow = insert_with_gradients(b, tex, ddx, ddy);
++         slow->backend_flags |= KK_TEXTURE_FLAG_SPLIT;
++         ctx->cube_gradients |= tex->sampler_dim == GLSL_SAMPLER_DIM_CUBE;
++      }
++      nir_pop_if(b, NULL);
++
++      nir_def_replace(&tex->def, nir_if_phi(b, &slow->def, &plain->def));
++      return true;
++   }
++
+    nir_push_if(b, special);
+    {
+       slow = nir_instr_as_tex(nir_instr_clone(b->shader, &tex->instr));
+@@ -111,11 +252,25 @@ split(nir_builder *b, nir_tex_instr *tex, void *data)
+ }
+ 
+ bool
+-kk_nir_split_special_samplers(nir_shader *nir, bool border, bool minmax)
++kk_nir_split_special_samplers(nir_shader *nir, bool border, bool minmax,
++                              bool split_all)
+ {
+    struct split_ctx ctx = {
+       .border = border,
+       .minmax = minmax,
++      .split = split_all,
+    };
+-   return nir_shader_tex_pass(nir, split, nir_metadata_none, &ctx);
++   bool progress = nir_shader_tex_pass(nir, split, nir_metadata_none, &ctx);
++
++   /* The emulations expect what msl_lower_textures() left: no gradients for
++    * cube views. This touches nothing else: the face samples of
++    * kk_nir_lower_non_seamless_cube are 2D arrays. */
++   if (ctx.cube_gradients) {
++      const nir_lower_tex_options options = {
++         .lower_txd_cube_map = true,
++      };
++      progress |= nir_lower_tex(nir, &options);
++   }
++
++   return progress;
+ }
+diff --git a/src/kosmickrisp/vulkan/kk_shader.c b/src/kosmickrisp/vulkan/kk_shader.c
+index 9f01886..1167b9e 100644
+--- a/src/kosmickrisp/vulkan/kk_shader.c
++++ b/src/kosmickrisp/vulkan/kk_shader.c
+@@ -296,6 +296,8 @@ enum kk_feature_key {
+    KK_FEAT_MERGE_DESCRIPTOR_LOADS = BITFIELD_BIT(12),
+    /* kk_nir_split_special_samplers */
+    KK_FEAT_SPLIT_SPECIAL_SAMPLERS = BITFIELD_BIT(14),
++   /* The third form of kk_nir_split_special_samplers */
++   KK_FEAT_QUAD_GRADIENTS = BITFIELD_BIT(15),
+ };
+ 
+ /* Whether a draw may have a forced UNORM depth bias with depth clip off, whose
+@@ -358,6 +360,11 @@ kk_make_feature_key(const struct vk_features *feats,
+       key |= KK_FEAT_PIPELINE_STATISTICS_QUERY;
+    if (feats->nonSeamlessCubeMap)
+       key |= KK_FEAT_NON_SEAMLESS_CUBE;
++   /* After the three features whose passes put samples into branches */
++   if (!KK_DEBUG(NO_QUAD_GRADIENTS) &&
++       (key & (KK_FEAT_CUSTOM_BORDER | KK_FEAT_SAMPLER_MINMAX |
++               KK_FEAT_NON_SEAMLESS_CUBE)))
++      key |= KK_FEAT_QUAD_GRADIENTS;
+    if (feats->robustBufferAccess)
+       key |= KK_FEAT_ROBUST_BUFFER_ACCESS;
+    if (feats->robustBufferAccess2)
+@@ -1539,6 +1546,10 @@ kk_lower_nir(struct kk_device *dev, nir_shader *nir, bool emulated_stage,
+       NIR_PASS(_, nir, kk_nir_mark_static_samplers, set_layout_count,
+                set_layouts);
+ 
++   /* Before any pass that puts a sample into a branch */
++   if (features & KK_FEAT_QUAD_GRADIENTS)
++      NIR_PASS(_, nir, kk_nir_mark_quad_varying);
++
+    /* Before the passes that clone texture instructions, so they handle both
+     * of the samples it makes */
+    if (features & KK_FEAT_NON_SEAMLESS_CUBE)
+@@ -1547,10 +1558,11 @@ kk_lower_nir(struct kk_device *dev, nir_shader *nir, bool emulated_stage,
+    /* After the pass above, so that both of its samples are split, and
+     * before the two emulations, which then only see the arm for the samplers
+     * that need them */
+-   if (features & KK_FEAT_SPLIT_SPECIAL_SAMPLERS)
++   if (features & (KK_FEAT_SPLIT_SPECIAL_SAMPLERS | KK_FEAT_QUAD_GRADIENTS))
+       NIR_PASS(_, nir, kk_nir_split_special_samplers,
+                features & KK_FEAT_CUSTOM_BORDER,
+-               features & KK_FEAT_SAMPLER_MINMAX);
++               features & KK_FEAT_SAMPLER_MINMAX,
++               features & KK_FEAT_SPLIT_SPECIAL_SAMPLERS);
+ 
+    if (features & KK_FEAT_CUSTOM_BORDER)
+       NIR_PASS(_, nir, kk_nir_lower_custom_border);
+diff --git a/src/kosmickrisp/vulkan/kk_shader.h b/src/kosmickrisp/vulkan/kk_shader.h
+index ab9982e..8cd618e 100644
+--- a/src/kosmickrisp/vulkan/kk_shader.h
++++ b/src/kosmickrisp/vulkan/kk_shader.h
+@@ -299,7 +299,9 @@ bool kk_nir_lower_float64(nir_shader *nir, struct kk_physical_device *pdev);
+ 
+ bool kk_nir_lower_null_images(nir_shader *nir);
+ bool kk_nir_merge_descriptor_loads(nir_shader *nir, bool hoist_handles);
+-bool kk_nir_split_special_samplers(nir_shader *nir, bool border, bool minmax);
++bool kk_nir_mark_quad_varying(nir_shader *nir);
++bool kk_nir_split_special_samplers(nir_shader *nir, bool border, bool minmax,
++                                   bool split_all);
+ 
+ bool kk_nir_order_stores_after_atomics(nir_shader *nir);
+ bool kk_nir_order_loads(nir_shader *nir);
+@@ -319,6 +321,8 @@ bool kk_nir_lower_fs_multiview(nir_shader *nir, uint32_t view_mask);
+ #define KK_TEXTURE_FLAG_NO_BORDER (1 << 3)
+ /* kk_nir_split_special_samplers has seen the instruction */
+ #define KK_TEXTURE_FLAG_SPLIT (1 << 4)
++/* The sampler of the sample may differ inside a pixel quad */
++#define KK_TEXTURE_FLAG_QUAD_VARYING (1 << 5)
+ 
+ #define KK_SAMPLER_MINMAX_MODE_MASK  0x3
+ #define KK_SAMPLER_MINMAX_MIN        0x1
+-- 
+2.54.0 (Apple Git-157)
+

@@ -1,0 +1,916 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Alexander=20Thei=C3=9Fen?= <alex@theissen.io>
+Date: Thu, 15 Oct 2026 21:23:07 +0800
+Subject: [PATCH] FEXCore, Windows: Switch hardware TSO per thread on macOS
+
+Apple silicon provides x86 memory ordering (TSO) per thread through the
+x86_64 compat mode, switched with thread_set_x86_64_compat(), which
+requires the cross-architecture entitlement. With it the JIT can leave
+out the barriers that emulate TSO.
+
+FEX compiles code once for the whole process, so code without barriers
+is only correct on a thread that runs in TSO mode, and the trap only
+switches the calling thread. So every thread is switched on where it
+enters JIT code: LockJITContext and the resume after a handled fault on
+WoW64; enter_jit, BeginSimulation and the resume after a handled fault
+on ARM64EC. Native code runs slower in TSO mode, so threads are switched
+off again where native code does real work: before the syscalls and
+unix calls of guest code on WoW64, and on ARM64EC in wrappers around
+ntdll's syscall and unix call dispatchers. Only FEX's *Native syscalls
+and its unix calls bypass the wrappers; its other syscalls leave the
+thread on because the wrappers do nothing while InSimulation is set,
+which code that calls ntdll and then resumes JIT code must keep.
+
+The state of each thread is kept next to its suspend doorbell so that
+redundant traps are skipped. It never says on while the thread is off:
+on is stored after the trap that switches on succeeds, and off before
+the trap that switches off.
+
+FEX issues the trap with svc from its own module, using the number the
+libsystem_kernel stub loads, rather than calling the stub: on ARM64EC,
+Wine takes a thread suspended at a PC outside every PE module for one
+running x64 code and resumes it in the JIT.
+
+Hardware TSO is on by default and FEX_HARDWARE_TSO=0 turns it off. The
+process checks once at startup that the trap works, and silently keeps
+software TSO if the trap is missing or fails. A thread that later fails
+to switch on terminates the process, as it cannot run the code safely.
+
+In FEXCore, hardware TSO becomes a host feature that is set before the
+context is created, since it changes the generated code, and it is part
+of the disk cache key.
+
+Originally from the Hadron project, where the variable was named
+HADRON_HARDWARE_TSO.
+---
+ FEXCore/Source/Interface/Context/Context.h  |   4 +
+ FEXCore/Source/Interface/Core/Core.cpp      |   3 +-
+ FEXCore/Source/Interface/Core/DiskCache.cpp |  12 +--
+ FEXCore/include/FEXCore/Core/CoreState.h    |   8 ++
+ FEXCore/include/FEXCore/Core/HostFeatures.h |   4 +
+ Source/Windows/ARM64EC/Module.S             | 112 ++++++++++++++++++++
+ Source/Windows/ARM64EC/Module.cpp           |  54 +++++++++-
+ Source/Windows/Common/CMakeLists.txt        |   1 +
+ Source/Windows/Common/FEXUnixLib.cpp        |  16 ++-
+ Source/Windows/Common/FEXUnixLib.h          |   7 ++
+ Source/Windows/Common/HardwareTSO.cpp       | 101 ++++++++++++++++++
+ Source/Windows/Common/HardwareTSO.h         |  62 +++++++++++
+ Source/Windows/Common/TSOHandlerConfig.h    |   8 +-
+ Source/Windows/UnixLib/FEXUnixLib.cpp       |  61 ++++++++++-
+ Source/Windows/UnixLib/FEXUnixLib.h         |  22 ++++
+ Source/Windows/WOW64/Module.cpp             |  12 ++-
+ 16 files changed, 468 insertions(+), 19 deletions(-)
+ create mode 100644 Source/Windows/Common/HardwareTSO.cpp
+ create mode 100644 Source/Windows/Common/HardwareTSO.h
+
+diff --git a/FEXCore/Source/Interface/Context/Context.h b/FEXCore/Source/Interface/Context/Context.h
+index cce4d5113..abb2abd58 100644
+--- a/FEXCore/Source/Interface/Context/Context.h
++++ b/FEXCore/Source/Interface/Context/Context.h
+@@ -452,6 +452,10 @@ public:
+     return MemcpyAtomicTSOEmulationEnabled;
+   }
+ 
++  bool IsHardwareTSOSupported() const {
++    return SupportsHardwareTSO;
++  }
++
+   void SetHardwareTSOSupport(bool HardwareTSOSupported) override {
+     SupportsHardwareTSO = HardwareTSOSupported;
+     UpdateAtomicTSOEmulationConfig();
+diff --git a/FEXCore/Source/Interface/Core/Core.cpp b/FEXCore/Source/Interface/Core/Core.cpp
+index 9340b627b..34fb1cf59 100644
+--- a/FEXCore/Source/Interface/Core/Core.cpp
++++ b/FEXCore/Source/Interface/Core/Core.cpp
+@@ -102,7 +102,8 @@ ContextImpl::ContextImpl(const FEXCore::HostFeatures& Features)
+     }
+   }
+ 
+-  // Track atomic TSO emulation configuration.
++  // Track atomic TSO emulation configuration. This must be final before the disk cache is initialized below.
++  SupportsHardwareTSO = Features.SupportsHardwareTSO;
+   UpdateAtomicTSOEmulationConfig();
+ 
+ #ifndef _WIN32
+diff --git a/FEXCore/Source/Interface/Core/DiskCache.cpp b/FEXCore/Source/Interface/Core/DiskCache.cpp
+index edda5515b..397915992 100644
+--- a/FEXCore/Source/Interface/Core/DiskCache.cpp
++++ b/FEXCore/Source/Interface/Core/DiskCache.cpp
+@@ -415,18 +415,18 @@ namespace DiskCache {
+     LogMan::Msg::IFmt("HostFeatures Hash: 0x{:016x}", HostFeatureHash.HostFeaturesHash);
+     LogMan::Msg::IFmt("ProcessFeaturesHash: 0x{:02x}", ProcessFeaturesHash);
+ 
+-    fextl::vector<uint8_t> BucketBytes(sizeof(MachineBucketData) + sizeof(HostFeatureHash.ProcessFeaturesHash) + SerializedConfig.size());
++    constexpr size_t ProcessDataSize = sizeof(HostFeatureHash.ProcessFeaturesHash) + sizeof(uint8_t);
++    fextl::vector<uint8_t> BucketBytes(sizeof(MachineBucketData) + ProcessDataSize + SerializedConfig.size());
+     memcpy(BucketBytes.data(), &MachineBucketData, sizeof(MachineBucketData));
+ 
+-    // 64-bit mode and HostType is in the ProcessBucket hash only instead of the MachineBucketHash
++    // 64-bit mode, HostType and hardware TSO are in the ProcessBucket hash only instead of the MachineBucketHash
+     // These effect code-gen, but they aren't part of the MachineBucketHash, as it comes from Process state.
+     memcpy(&BucketBytes[sizeof(MachineBucketData)], &HostFeatureHash.ProcessFeaturesHash, sizeof(HostFeatureHash.ProcessFeaturesHash));
+-    memcpy(BucketBytes.data() + sizeof(MachineBucketData) + sizeof(HostFeatureHash.ProcessFeaturesHash), SerializedConfig.data(),
+-           SerializedConfig.size());
++    BucketBytes[sizeof(MachineBucketData) + sizeof(HostFeatureHash.ProcessFeaturesHash)] = CTX->IsHardwareTSOSupported();
++    memcpy(BucketBytes.data() + sizeof(MachineBucketData) + ProcessDataSize, SerializedConfig.data(), SerializedConfig.size());
+ 
+     uint64_t MachineBucketHash = XXH3_64bits(BucketBytes.data(), sizeof(MachineBucketData));
+-    uint64_t ProcessBucketHash =
+-      XXH3_64bits(BucketBytes.data() + sizeof(MachineBucketData), sizeof(HostFeatureHash.ProcessFeaturesHash) + SerializedConfig.size());
++    uint64_t ProcessBucketHash = XXH3_64bits(BucketBytes.data() + sizeof(MachineBucketData), ProcessDataSize + SerializedConfig.size());
+     BucketHash.high64 = MachineBucketHash;
+     BucketHash.low64 = ProcessBucketHash;
+ 
+diff --git a/FEXCore/include/FEXCore/Core/CoreState.h b/FEXCore/include/FEXCore/Core/CoreState.h
+index 7c02605f5..60f431fbb 100644
+--- a/FEXCore/include/FEXCore/Core/CoreState.h
++++ b/FEXCore/include/FEXCore/Core/CoreState.h
+@@ -474,12 +474,20 @@ struct CpuStateFrame {
+ #ifdef _WIN32
+   // Set by the kernel on ARM64EC whenever the JIT should cooperatively suspend running guest code.
+   uint32_t SuspendDoorbell {};
++
++  // Hardware TSO state of this thread, owned by the Windows frontend (see Source/Windows/Common/HardwareTSO.h).
++  // The ARM64EC frontend reaches it from assembly through the pointer to SuspendDoorbell, so it must follow it.
++  uint32_t HardwareTSOState {};
+ #endif
+ 
+   // Pointers that the JIT needs to load to remove relocations
+   JITPointers Pointers;
+ };
+ static_assert(offsetof(CpuStateFrame, State) == 0, "CPUState must be first member in CpuStateFrame");
++#ifdef _WIN32
++static_assert(offsetof(CpuStateFrame, HardwareTSOState) == offsetof(CpuStateFrame, SuspendDoorbell) + 4,
++              "HardwareTSOState must directly follow SuspendDoorbell");
++#endif
+ static_assert(offsetof(CpuStateFrame, Pointers) % 8 == 0, "JITPointers need to be aligned to 8 bytes");
+ static_assert(offsetof(CpuStateFrame, Pointers) + sizeof(CpuStateFrame::Pointers) <= 32760, "JITPointers maximum pointer needs to be less "
+                                                                                             "than architecture maximum 32768");
+diff --git a/FEXCore/include/FEXCore/Core/HostFeatures.h b/FEXCore/include/FEXCore/Core/HostFeatures.h
+index c25d4a410..dea3aff6b 100644
+--- a/FEXCore/include/FEXCore/Core/HostFeatures.h
++++ b/FEXCore/include/FEXCore/Core/HostFeatures.h
+@@ -128,6 +128,10 @@ struct HostFeatures {
+   // This affects codegen, but it isn't machine state
+   ProcessFeaturesHash ProcessFeatures {};
+ 
++  // The frontend keeps every thread that runs JIT code in hardware TSO mode, so memory ordering does not need to be
++  // emulated. This affects codegen, but like ProcessFeatures it is process state and not part of the machine hash.
++  bool SupportsHardwareTSO {};
++
+   // MIDR information
+   // Also used for determining number of CPU cores for CPUID
+   fextl::vector<uint32_t> CPUMIDRs;
+diff --git a/Source/Windows/ARM64EC/Module.S b/Source/Windows/ARM64EC/Module.S
+index 948554302..6ba14d30e 100644
+--- a/Source/Windows/ARM64EC/Module.S
++++ b/Source/Windows/ARM64EC/Module.S
+@@ -1,6 +1,45 @@
+ .text
+ .balign 16
+ 
++  // Hardware TSO (see Windows/Common/HardwareTSO.h). The state of a thread is CpuStateFrame::HardwareTSOState, which
++  // directly follows the suspend doorbell that ChpeV2CpuAreaInfo->SuspendDoorbell points to: Off (0), On (1) or
++  // NotUsed (2). The Mach trap thread_set_x86_64_compat(Enable), whose number is in HardwareTSOTrap, is issued with
++  // svc #0x80 and returns 0 in x0 on success. It was seen to keep every other register, but being undocumented, the
++  // registers that hold x64 state, x30 and NZCV are saved around it anyway.
++
++  // Saves x0-x12, x15, x30 and NZCV below a 16-byte aligned stack pointer, as the x64 stack may be only 8-byte aligned.
++  // x13 and x14 are not part of the ARM64EC register state.
++.macro TSO_SAVE_X64_STATE
++  mov x16, sp
++  sub x17, x16, #0x90
++  and x17, x17, #~0xf
++  mov sp, x17
++  stp x0, x1, [sp, #0x00]
++  stp x2, x3, [sp, #0x10]
++  stp x4, x5, [sp, #0x20]
++  stp x6, x7, [sp, #0x30]
++  stp x8, x9, [sp, #0x40]
++  stp x10, x11, [sp, #0x50]
++  stp x12, x15, [sp, #0x60]
++  mrs x0, nzcv
++  stp x30, x0, [sp, #0x70]
++  str x16, [sp, #0x80] // Original stack pointer
++.endm
++
++.macro TSO_RESTORE_X64_STATE
++  ldp x30, x0, [sp, #0x70]
++  msr nzcv, x0
++  ldp x0, x1, [sp, #0x00]
++  ldp x2, x3, [sp, #0x10]
++  ldp x4, x5, [sp, #0x20]
++  ldp x6, x7, [sp, #0x30]
++  ldp x8, x9, [sp, #0x40]
++  ldp x10, x11, [sp, #0x50]
++  ldp x12, x15, [sp, #0x60]
++  ldr x16, [sp, #0x80]
++  mov sp, x16
++.endm
++
+   // __os_arm64x_x64_jump in ARM64EC docs
+   // Expects target code address in x9
+ .globl DispatchJump
+@@ -35,9 +74,31 @@ enter_jit:
+   ldr x17, [x18, #0x1788] // TEB->ChpeV2CpuAreaInfo
+   mov w16, #1
+   strb w16, [x17, #0x0] // ChpeV2CpuAreaInfo->InSimulation
++  ldr x16, [x17, #0x20] // ChpeV2CpuAreaInfo->SuspendDoorbell
++  ldr w16, [x16, #0x4] // CpuStateFrame::HardwareTSOState
++  cbz w16, enter_jit_tso_on // Off: switch the thread to hardware TSO before running JIT code
++
++enter_jit_dispatch:
+   ldr x16, [x17, #0x40] // ChpeV2CpuAreaInfo->EmulatorData[2] - DispatcherLoopTopEnterEC
+   br x16 // DispatcherLoopTopEnterEC(RIP:x9, CPUArea:x17)
+ 
++enter_jit_tso_on:
++  TSO_SAVE_X64_STATE
++  mov w0, #1
++  adrp x16, HardwareTSOTrap
++  ldr x16, [x16, #:lo12:HardwareTSOTrap]
++  svc #0x80 // thread_set_x86_64_compat(1)
++  cbnz w0, tso_enable_failed
++  ldr x17, [x18, #0x1788] // TEB->ChpeV2CpuAreaInfo
++  ldr x16, [x17, #0x20] // ChpeV2CpuAreaInfo->SuspendDoorbell
++  mov w0, #1
++  str w0, [x16, #0x4] // CpuStateFrame::HardwareTSOState = On
++  TSO_RESTORE_X64_STATE
++  b enter_jit_dispatch
++
++tso_enable_failed:
++  bl "#HardwareTSOEnableFailed" // Does not return
++
+   // Invoked by KiUserEmulationDispatcher after e.g. an NtContinue to x86 code
+ .global BeginSimulation
+ BeginSimulation:
+@@ -101,6 +162,57 @@ ExitFunctionSuspendPoint:
+   brk #0xCAFE
+   // Resume will jump back to `ExitFunctionSuspendResumePoint`
+ 
++  // Wrappers around ntdll's __wine_syscall_dispatcher and __wine_unix_call_dispatcher_arm64ec, installed by
++  // InstallHardwareTSOHooks. They switch the calling thread off before native code handles the call if it is On and
++  // InSimulation is clear. InSimulation is set while FEX itself runs inside JIT execution (compiling, handling a
++  // fault) and returns straight into JIT code without passing an entry point; all of FEX's syscalls other than the
++  // *Native ones go through these wrappers and stay on only because of that check, which code that calls ntdll and
++  // then resumes JIT code must keep. Everything the original dispatchers read (x0-x9, x30, sp) is passed on unchanged,
++  // and x10-x17 are free as the originals overwrite them. The stack pointer is 16-byte aligned as these are called
++  // from ARM64EC code. There is no unwind information: nothing can raise an exception here, and only a stack walk of
++  // a thread suspended at the trap would see the caller's stack pointer 0x70 off, as with ExitFunctionEC.
++.macro TSO_DISPATCHER_WRAPPER Name, Orig
++.global \Name
++\Name:
++  hint 34 // bti c
++  ldr x16, [x18, #0x1788] // TEB->ChpeV2CpuAreaInfo
++  cbz x16, 2f
++  ldrb w17, [x16, #0x0] // ChpeV2CpuAreaInfo->InSimulation
++  cbnz w17, 2f
++  ldr x16, [x16, #0x20] // ChpeV2CpuAreaInfo->SuspendDoorbell, null before ThreadInit and after ThreadTerm
++  cbz x16, 2f
++  ldr w17, [x16, #0x4] // CpuStateFrame::HardwareTSOState
++  tbz w17, #0, 2f // Only On (1) has bit 0 set
++  str wzr, [x16, #0x4] // CpuStateFrame::HardwareTSOState = Off, before the trap (see HardwareTSO.h)
++  stp x29, x30, [sp, #-0x70]!
++  stp x0, x1, [sp, #0x10]
++  stp x2, x3, [sp, #0x20]
++  stp x4, x5, [sp, #0x30]
++  stp x6, x7, [sp, #0x40]
++  stp x8, x9, [sp, #0x50]
++  mrs x0, nzcv
++  str x0, [sp, #0x60]
++  mov w0, #0
++  adrp x16, HardwareTSOTrap
++  ldr x16, [x16, #:lo12:HardwareTSOTrap]
++  svc #0x80 // thread_set_x86_64_compat(0), a failure leaves the thread on, which is harmless
++  ldr x17, [sp, #0x60]
++  msr nzcv, x17
++  ldp x0, x1, [sp, #0x10]
++  ldp x2, x3, [sp, #0x20]
++  ldp x4, x5, [sp, #0x30]
++  ldp x6, x7, [sp, #0x40]
++  ldp x8, x9, [sp, #0x50]
++  ldp x29, x30, [sp], #0x70
++2:
++  adrp x16, \Orig
++  ldr x16, [x16, #:lo12:\Orig]
++  br x16
++.endm
++
++TSO_DISPATCHER_WRAPPER TSOSyscallDispatcher, TSOOrigSyscallDispatcher
++TSO_DISPATCHER_WRAPPER TSOUnixCallDispatcher, TSOOrigUnixCallDispatcher
++
+   // This table will contain all of the possible SVC #x instructions that we might need.
+   // We index into this table in DIRECT_SYSCALL_WRAPPER based on the syscall number we find
+   // by parsing the table __arm64ec_syscall_ffs from NTDLL.
+diff --git a/Source/Windows/ARM64EC/Module.cpp b/Source/Windows/ARM64EC/Module.cpp
+index 5925131d0..0f3b06576 100644
+--- a/Source/Windows/ARM64EC/Module.cpp
++++ b/Source/Windows/ARM64EC/Module.cpp
+@@ -31,6 +31,7 @@ $end_info$
+ #include "Windows/Common/Allocator.h"
+ #include "Windows/Common/EnvironmentVariablesHandling.h"
+ #include "Windows/Common/FEXUnixLib.h"
++#include "Windows/Common/HardwareTSO.h"
+ #include "Common/CallRetStack.h"
+ #include "Common/JITGuardPage.h"
+ #include "Common/Config.h"
+@@ -97,6 +98,12 @@ NTSTATUS NtProtectVirtualMemoryNative(HANDLE, PVOID*, SIZE_T*, ULONG, ULONG*);
+ NTSTATUS NtRaiseExceptionNative(EXCEPTION_RECORD*, ARM64_NT_CONTEXT*, BOOL);
+ static fextl::string AppConfigName {};
+ 
++// Hardware TSO hooks, see Module.S
++extern void* TSOSyscallDispatcher;
++extern void* TSOUnixCallDispatcher;
++void* TSOOrigSyscallDispatcher;
++void* TSOOrigUnixCallDispatcher;
++
+ [[noreturn]]
+ void JumpSetStack(uintptr_t PC, uintptr_t SP);
+ }
+@@ -357,6 +364,37 @@ bool InitSyscalls() {
+   return true;
+ }
+ 
++// Switches threads off hardware TSO where native code does real work, see HardwareTSO.h. The JIT entry points switch
++// them on again. Only the *Native syscalls (WineSyscallDispatcher) and FEX's unix calls (UnixLib::Init) bypass these
++// hooks. FEX's other syscalls go through them and leave the thread on only because InSimulation is set while FEX runs
++// inside JIT execution: code that makes an ntdll call and then resumes JIT code without an entry point must keep
++// InSimulation set (see TSOSyscallDispatcher in Module.S).
++void InstallHardwareTSOHooks(HMODULE NtDll) {
++  if (!FEX::Windows::HardwareTSO::PerThread()) {
++    return;
++  }
++
++  // Both are writable ntdll data that the ARM64EC syscall and unix call thunks load on every call. Modules that copy
++  // them before this point bypass the hooks, which only keeps their threads on longer.
++  if (const auto Ptr = reinterpret_cast<void**>(GetProcAddress(NtDll, "__wine_syscall_dispatcher"))) {
++    TSOOrigSyscallDispatcher = *Ptr;
++    *Ptr = &TSOSyscallDispatcher;
++  }
++
++  if (const auto Ptr = reinterpret_cast<void**>(GetProcAddress(NtDll, "__wine_unix_call_dispatcher_arm64ec"))) {
++    TSOOrigUnixCallDispatcher = *Ptr;
++    *Ptr = &TSOUnixCallDispatcher;
++  }
++}
++
++// Called before resuming a context with NtContinueNative, which bypasses the JIT entry points.
++void EnsureHardwareTSOForContinue(const ThreadCPUArea CPUArea, uint64_t Pc) {
++  auto* Thread = CPUArea.ThreadState();
++  if (Thread && (IsDispatcherAddress(Pc) || CTX->IsAddressInCodeBuffer(Thread, Pc))) {
++    FEX::Windows::HardwareTSO::EnsureOn(Thread->CurrentFrame);
++  }
++}
++
+ void HandleImageMap(uint64_t Address, bool MainImage = false) {
+   fextl::string ModulePath = FEX::Windows::GetSectionFilePath(Address);
+   fextl::string ModuleName = fextl::string {FEX::Windows::BaseName(ModulePath)};
+@@ -742,6 +780,9 @@ extern "C" void SyncThreadContext(CONTEXT* Context) {
+   uint32_t StateEFlags = CTX->ReconstructCompactedEFLAGS(Thread, false, nullptr, 0);
+   Context->EFlags = (Context->EFlags & ECValidEFlagsMask) | (StateEFlags & ~ECValidEFlagsMask);
+   Exception::LoadStateFromECContext(Thread, *Context);
++
++  // BeginSimulation enters the dispatcher next.
++  FEX::Windows::HardwareTSO::EnsureOn(Thread->CurrentFrame);
+ }
+ 
+ NTSTATUS ProcessInit() {
+@@ -784,6 +825,7 @@ NTSTATUS ProcessInit() {
+   {
+     auto HostFeatures =
+       FEX::Windows::CPUFeatures::FetchHostFeatures(IsWine, FEXCore::HostFeatures::HostTypeEnum::Arm64ec, FEX::Windows::UnixLib::GetPID());
++    HostFeatures.SupportsHardwareTSO = FEX::Windows::HardwareTSO::Init();
+     CTX = FEXCore::Context::Context::CreateNewContext(HostFeatures);
+     CTX->SetCPUIDHostFeatures(FEX::Windows::FetchCPUIDFeatureRegisters());
+   }
+@@ -791,7 +833,7 @@ NTSTATUS ProcessInit() {
+   CTX->SetSignalDelegator(SignalDelegator.get());
+   CTX->SetSyscallHandler(SyscallHandler.get());
+   CTX->InitCore();
+-  Exception::HandlerConfig.emplace(*CTX);
++  Exception::HandlerConfig.emplace();
+   InvalidationTracker.emplace(*CTX, Threads);
+   ImageTracker.emplace(*CTX, false);
+ 
+@@ -823,6 +865,7 @@ NTSTATUS ProcessInit() {
+     std::this_thread::sleep_for(std::chrono::seconds(StartupSleep()));
+   }
+ 
++  InstallHardwareTSOHooks(NtDll);
+   return STATUS_SUCCESS;
+ }
+ 
+@@ -991,6 +1034,7 @@ NTSTATUS ResetToConsistentState(EXCEPTION_RECORD* Exception, CONTEXT* GuestConte
+         Cont = OvercommitTracker->HandleAccessViolation(FaultAddress);
+       }
+       if (Cont) {
++        EnsureHardwareTSOForContinue(GetCPUArea(), NativeContext->Pc);
+         NtContinueNative(NativeContext, false);
+       }
+     }
+@@ -1007,6 +1051,7 @@ NTSTATUS ResetToConsistentState(EXCEPTION_RECORD* Exception, CONTEXT* GuestConte
+   }
+ 
+   if (Cont) {
++    EnsureHardwareTSOForContinue(CPUArea, NativeContext->Pc);
+     NtContinueNative(NativeContext, false);
+   }
+ 
+@@ -1308,6 +1353,9 @@ NTSTATUS ThreadInit() {
+     }
+   }
+ 
++  // Set before SuspendDoorbell below, through which Module.S reads the state.
++  FEX::Windows::HardwareTSO::InitThread(Thread->CurrentFrame);
++
+   CPUArea.ThreadState() = Thread;
+   CPUArea.Area->SuspendDoorbell = reinterpret_cast<ULONG*>(&Thread->CurrentFrame->SuspendDoorbell);
+   return STATUS_SUCCESS;
+@@ -1356,6 +1404,10 @@ NTSTATUS ThreadTerm(HANDLE Thread, LONG ExitCode) {
+   }
+   auto ThreadState = CPUArea.ThreadState();
+ 
++  // The doorbell is part of the frame freed below. The hardware TSO hooks in Module.S read through this pointer on
++  // the syscalls that follow (NtTerminateThread), so they must not see a stale one.
++  CPUArea.Area->SuspendDoorbell = nullptr;
++
+   delete GetFrontendThreadData(ThreadState);
+ 
+   // GDT and LDT are mirrored, only free one.
+diff --git a/Source/Windows/Common/CMakeLists.txt b/Source/Windows/Common/CMakeLists.txt
+index 0a65c997f..0708bd157 100644
+--- a/Source/Windows/Common/CMakeLists.txt
++++ b/Source/Windows/Common/CMakeLists.txt
+@@ -11,6 +11,7 @@ add_library(CommonWindows STATIC
+   CPUFeatures.cpp
+   EnvironmentVariablesHandling.cpp
+   FEXUnixLib.cpp
++  HardwareTSO.cpp
+   SHMStats.cpp
+   InvalidationTracker.cpp
+   ImageTracker.cpp
+diff --git a/Source/Windows/Common/FEXUnixLib.cpp b/Source/Windows/Common/FEXUnixLib.cpp
+index f684b999f..894daa54b 100644
+--- a/Source/Windows/Common/FEXUnixLib.cpp
++++ b/Source/Windows/Common/FEXUnixLib.cpp
+@@ -82,7 +82,13 @@ bool Init(HMODULE NtDll) {
+   }
+ 
+ #ifdef ARCHITECTURE_arm64ec
+-  UnixCallDispatcherDirect = *reinterpret_cast<decltype(__wine_unix_call_dispatcher)*>(Sym);
++  // __wine_unix_call_dispatcher points to an ARM64EC thunk that calls through __wine_unix_call_dispatcher_arm64ec.
++  // Call the target of the latter directly, so that FEX's own unix calls bypass any wrapper installed there later.
++  if (const auto ECSym = GetProcAddress(NtDll, "__wine_unix_call_dispatcher_arm64ec")) {
++    UnixCallDispatcherDirect = *reinterpret_cast<decltype(__wine_unix_call_dispatcher)*>(ECSym);
++  } else {
++    UnixCallDispatcherDirect = *reinterpret_cast<decltype(__wine_unix_call_dispatcher)*>(Sym);
++  }
+   UnixCallDispatcher = TrampolineCall;
+ #else
+   UnixCallDispatcher = *reinterpret_cast<decltype(__wine_unix_call_dispatcher)*>(Sym);
+@@ -109,6 +115,14 @@ bool TryEnableHardwareTSO() {
+   return Call(FEXUnixLibFunctions::SetHardwareTSOControl, &Args) == STATUS_SUCCESS;
+ }
+ 
++bool ProbeHardwareTSO(FEXUnixLib_ProbeHardwareTSOArgs& Args) {
++  if (!Available()) {
++    return false;
++  }
++
++  return Call(FEXUnixLibFunctions::ProbeHardwareTSO, &Args) == STATUS_SUCCESS;
++}
++
+ bool SetKernelUnalignedAtomicControl(uint64_t Flags) {
+   if (!Available()) {
+     return false;
+diff --git a/Source/Windows/Common/FEXUnixLib.h b/Source/Windows/Common/FEXUnixLib.h
+index 0f8ddbc7c..02a58dd71 100644
+--- a/Source/Windows/Common/FEXUnixLib.h
++++ b/Source/Windows/Common/FEXUnixLib.h
+@@ -28,6 +28,13 @@ bool Available();
+  */
+ bool TryEnableHardwareTSO();
+ 
++/**
++ * @brief Checks whether the host can switch single threads to hardware TSO (macOS).
++ *
++ * @return true if the host implements the probe, the result is then in Args.
++ */
++bool ProbeHardwareTSO(FEXUnixLib_ProbeHardwareTSOArgs& Args);
++
+ /**
+  * @brief Tries to enable kernel unaligned atomic handling if supported.
+  *
+diff --git a/Source/Windows/Common/HardwareTSO.cpp b/Source/Windows/Common/HardwareTSO.cpp
+new file mode 100644
+index 000000000..c1f732093
+--- /dev/null
++++ b/Source/Windows/Common/HardwareTSO.cpp
+@@ -0,0 +1,101 @@
++// SPDX-License-Identifier: MIT
++#include <FEXCore/Config/Config.h>
++#include <FEXCore/Core/CoreState.h>
++#include <FEXCore/Utils/EnumUtils.h>
++#include <FEXCore/Utils/LogManager.h>
++
++#include <windef.h>
++#include <winternl.h>
++
++#include "FEXUnixLib.h"
++#include "HardwareTSO.h"
++
++extern "C" {
++int64_t HardwareTSOTrap {};
++
++[[noreturn]]
++void HardwareTSOEnableFailed() {
++  LogMan::Msg::EFmt("FEX: Failed to switch a thread to hardware TSO, terminating");
++  NtTerminateProcess(NtCurrentProcess(), STATUS_INTERNAL_ERROR);
++  __builtin_trap();
++}
++}
++
++namespace FEX::Windows::HardwareTSO {
++namespace {
++  // Issues the trap like the libsystem_kernel stub does, but from this module, so that the PC of a thread suspended
++  // in it stays inside a PE module (see HardwareTSOTrap). Returns the trap's kern_return_t.
++  __attribute__((naked)) int32_t CallTrap(uint32_t /* Enable */) {
++    asm(R"(
++    adrp x16, %[Trap]
++    ldr x16, [x16, #:lo12:%[Trap]]
++    svc #0x80
++    ret
++    )" ::[Trap] "S"(&HardwareTSOTrap)
++        : "memory");
++  }
++} // namespace
++
++bool Init() {
++  FEX_CONFIG_OPT(TSOEnabled, TSOENABLED);
++  if (!TSOEnabled()) {
++    return false;
++  }
++
++  FEXUnixLib_ProbeHardwareTSOArgs Args {};
++  if (!UnixLib::ProbeHardwareTSO(Args)) {
++    // Hosts without the probe can only set hardware TSO for the whole process, at once.
++    return UnixLib::TryEnableHardwareTSO();
++  }
++
++  switch (Args.Result) {
++  case FEXUnixLib_HardwareTSOProbeResult::Available:
++    // Check the trap the way the PE side issues it, leaving this thread off like every other.
++    HardwareTSOTrap = Args.Trap;
++    if (CallTrap(1) != 0 || CallTrap(0) != 0) {
++      HardwareTSOTrap = 0;
++      return false;
++    }
++    LogMan::Msg::IFmt("FEX: Using hardware TSO");
++    return true;
++  case FEXUnixLib_HardwareTSOProbeResult::InvalidValue:
++    LogMan::Msg::EFmt("FEX: FEX_HARDWARE_TSO must be 0 or 1, using software TSO");
++    return false;
++  case FEXUnixLib_HardwareTSOProbeResult::Disabled:
++  case FEXUnixLib_HardwareTSOProbeResult::Unavailable: return false;
++  }
++  return false;
++}
++
++bool PerThread() {
++  return HardwareTSOTrap != 0;
++}
++
++void InitThread(FEXCore::Core::CpuStateFrame* Frame) {
++  // A new thread starts off: whether it inherits its creator's state is up to the host, and a thread that is on while
++  // its state says off only costs one redundant trap at its first JIT entry.
++  Frame->HardwareTSOState = FEXCore::ToUnderlying(PerThread() ? State::Off : State::NotUsed);
++}
++
++void EnsureOn(FEXCore::Core::CpuStateFrame* Frame) {
++  if (Frame->HardwareTSOState != FEXCore::ToUnderlying(State::Off)) {
++    return;
++  }
++
++  if (CallTrap(1) != 0) {
++    HardwareTSOEnableFailed();
++  }
++  Frame->HardwareTSOState = FEXCore::ToUnderlying(State::On);
++}
++
++void EnsureOff(FEXCore::Core::CpuStateFrame* Frame) {
++  if (Frame->HardwareTSOState != FEXCore::ToUnderlying(State::On)) {
++    return;
++  }
++
++  // Off is stored before the trap, so the state never says On while the thread is off. If the trap fails, the thread
++  // stays on with its state Off, which is harmless: the next entry into JIT code issues one redundant trap.
++  Frame->HardwareTSOState = FEXCore::ToUnderlying(State::Off);
++  CallTrap(0);
++}
++} // namespace FEX::Windows::HardwareTSO
+diff --git a/Source/Windows/Common/HardwareTSO.h b/Source/Windows/Common/HardwareTSO.h
+new file mode 100644
+index 000000000..b399f1cd2
+--- /dev/null
++++ b/Source/Windows/Common/HardwareTSO.h
+@@ -0,0 +1,62 @@
++// SPDX-License-Identifier: MIT
++#pragma once
++
++#include <cstdint>
++
++namespace FEXCore::Core {
++struct CpuStateFrame;
++}
++
++// Hardware TSO on hosts that switch it per thread (macOS).
++//
++// FEX compiles code once for the whole process, so code compiled without TSO barriers is only correct on a thread
++// that runs with hardware TSO. Every entry into JIT code therefore switches the thread on (EnsureOn), and the places
++// where native code does real work switch it off again (EnsureOff), since native code is slower under TSO. If the
++// host cannot switch threads, software TSO stays in use. If switching a thread on fails later, the process is
++// terminated, as it cannot run its code safely.
++//
++// The state of each thread is kept in CpuStateFrame::HardwareTSOState. Only this file and the ARM64EC assembly in
++// Module.S change it, so that it is never On while the thread is off: On is stored only after a successful trap that
++// switches the thread on, and Off is stored before the trap that switches it off. The reverse mismatch (on, but Off)
++// is harmless and only costs a redundant trap at the next entry into JIT code.
++namespace FEX::Windows::HardwareTSO {
++enum class State : uint32_t {
++  // Hardware TSO is in use and the thread is off. It must be switched on before running JIT code.
++  Off = 0,
++  // Hardware TSO is in use and the thread is on.
++  On = 1,
++  // Hardware TSO is not switched per thread: software TSO, or a host that sets it once for the process.
++  NotUsed = 2,
++};
++
++/**
++ * @brief Decides on hardware TSO for the process. Must run after UnixLib::Init and before the context is created.
++ *
++ * @return true if the JIT may rely on hardware TSO (HostFeatures::SupportsHardwareTSO).
++ */
++bool Init();
++
++// Whether threads are switched individually, which requires the hooks in this file.
++bool PerThread();
++
++// Sets the state of a new thread.
++void InitThread(FEXCore::Core::CpuStateFrame* Frame);
++
++// Switches the calling thread on if it is off. Terminates the process if that fails.
++void EnsureOn(FEXCore::Core::CpuStateFrame* Frame);
++
++// Switches the calling thread off if it is on. Called before native code handles a guest syscall or unix call.
++void EnsureOff(FEXCore::Core::CpuStateFrame* Frame);
++} // namespace FEX::Windows::HardwareTSO
++
++extern "C" {
++// The Mach trap number of thread_set_x86_64_compat(uint32_t Enable), which switches the calling thread on macOS.
++// FEX issues it with svc #0x80 from its own code rather than calling the libsystem_kernel stub: on ARM64EC, Wine takes
++// a suspended thread whose PC is outside every PE module for one running x64 code and resumes it in the JIT.
++// Non-zero only when threads are switched individually. Read by Module.S on ARM64EC.
++extern int64_t HardwareTSOTrap;
++
++// Called by the ARM64EC assembly when switching a thread on fails.
++[[noreturn]]
++void HardwareTSOEnableFailed();
++}
+diff --git a/Source/Windows/Common/TSOHandlerConfig.h b/Source/Windows/Common/TSOHandlerConfig.h
+index f63478d79..6e83658d9 100644
+--- a/Source/Windows/Common/TSOHandlerConfig.h
++++ b/Source/Windows/Common/TSOHandlerConfig.h
+@@ -10,17 +10,14 @@
+ namespace FEX::Windows {
+ class TSOHandlerConfig final {
+ public:
+-  TSOHandlerConfig(FEXCore::Context::Context& CTX) {
++  // Hardware TSO is set up before the context is created, see HardwareTSO.h.
++  TSOHandlerConfig() {
+     if (HalfBarrierTSOEnabled()) {
+       UnalignedHandlerType = FEXCore::ArchHelpers::Arm64::UnalignedHandlerType::HalfBarrier;
+     } else {
+       UnalignedHandlerType = FEXCore::ArchHelpers::Arm64::UnalignedHandlerType::NonAtomic;
+     }
+ 
+-    if (TSOEnabled() && FEX::Windows::UnixLib::TryEnableHardwareTSO()) {
+-      CTX.SetHardwareTSOSupport(true);
+-    }
+-
+     uint64_t Flags = (StrictInProcessSplitLocks() ? FEX_UNALIGN_ATOMIC_STRICT_SPLIT_LOCKS : 0) |
+                      (KernelUnalignedAtomicBackpatching() ? FEX_UNALIGN_ATOMIC_BACKPATCH : 0) | FEX_UNALIGN_ATOMIC_EMULATE;
+ 
+@@ -34,7 +31,6 @@ public:
+   }
+ 
+ private:
+-  FEX_CONFIG_OPT(TSOEnabled, TSOENABLED);
+   FEX_CONFIG_OPT(HalfBarrierTSOEnabled, HALFBARRIERTSOENABLED);
+   FEX_CONFIG_OPT(StrictInProcessSplitLocks, STRICTINPROCESSSPLITLOCKS);
+   FEX_CONFIG_OPT(KernelUnalignedAtomicBackpatching, KERNELUNALIGNEDATOMICBACKPATCHING);
+diff --git a/Source/Windows/UnixLib/FEXUnixLib.cpp b/Source/Windows/UnixLib/FEXUnixLib.cpp
+index 2dc2e56ab..c4440f7dc 100644
+--- a/Source/Windows/UnixLib/FEXUnixLib.cpp
++++ b/Source/Windows/UnixLib/FEXUnixLib.cpp
+@@ -1,5 +1,7 @@
+ // SPDX-License-Identifier: MIT
+ #include <cstdint>
++#include <cstring>
++#include <cstdlib>
+ #include <type_traits>
+ #include <errno.h>
+ #include <fcntl.h>
+@@ -9,6 +11,7 @@
+ #include <sys/prctl.h>
+ #endif
+ #ifdef __APPLE__
++#include <mach/kern_return.h>
+ #include <pthread.h>
+ #endif
+ #include <unistd.h>
+@@ -56,15 +59,66 @@ constexpr NTSTATUS STATUS_INTERNAL_ERROR = 0xC00000E5;
+ #endif
+ 
+ #ifdef __APPLE__
+-// macOS has no prctl. Every call fails, so hardware TSO, kernel unaligned-atomic control and a
+-// CPU index in TPIDRRO report as unsupported and FEX falls back to its software implementations,
+-// and VMA naming does nothing.
++// macOS has no prctl. Every call fails, so kernel unaligned-atomic control and a CPU index in
++// TPIDRRO report as unsupported and FEX falls back to its software implementations, and VMA
++// naming does nothing.
+ static int prctl(int, ...) {
+   errno = ENOSYS;
+   return -1;
+ }
+ #endif
+ 
++#ifdef __APPLE__
++// Apple silicon provides x86 memory ordering (TSO) per thread through the x86_64 compat mode,
++// which requires the cross-architecture entitlement. The trap only switches the calling thread,
++// so the PE side switches every thread itself around JIT code and issues the trap directly
++// instead of through a unix call. This only checks that the trap works and returns its number.
++extern "C" kern_return_t thread_set_x86_64_compat(uint32_t enable) __attribute__((weak_import));
++
++// Returns the Mach trap number that the libsystem_kernel stub passes in x16, or 0 if the stub is
++// not the expected `movn x16, #imm; svc #0x80; ret`. The PE side issues the trap from its own
++// code instead of calling the stub, because Wine takes a suspended ARM64EC thread whose PC is
++// outside any PE module for one running x64 code.
++static int64_t GetHardwareTSOTrapNumber() {
++  const auto Code = reinterpret_cast<const uint32_t*>(&thread_set_x86_64_compat);
++  if ((Code[0] & 0xffe0001f) != 0x92800010 || Code[1] != 0xd4001001 || Code[2] != 0xd65f03c0) {
++    return 0;
++  }
++  return ~static_cast<int64_t>((Code[0] >> 5) & 0xffff);
++}
++
++static FEXUnixLib_HardwareTSOProbeResult ProbeHardwareTSO() {
++  // On by default: FEX_HARDWARE_TSO=0 keeps software TSO, unset or 1 uses hardware TSO.
++  const char* Env = getenv("FEX_HARDWARE_TSO");
++  if (Env && !strcmp(Env, "0")) {
++    return FEXUnixLib_HardwareTSOProbeResult::Disabled;
++  }
++  if (Env && strcmp(Env, "1")) {
++    return FEXUnixLib_HardwareTSOProbeResult::InvalidValue;
++  }
++  if (!thread_set_x86_64_compat || !GetHardwareTSOTrapNumber()) {
++    return FEXUnixLib_HardwareTSOProbeResult::Unavailable;
++  }
++  // Leave this thread off like every other thread. If switching off fails it stays on, which is
++  // still correct, but the process then keeps software TSO.
++  if (thread_set_x86_64_compat(1) != KERN_SUCCESS || thread_set_x86_64_compat(0) != KERN_SUCCESS) {
++    return FEXUnixLib_HardwareTSOProbeResult::Unavailable;
++  }
++  return FEXUnixLib_HardwareTSOProbeResult::Available;
++}
++
++static NTSTATUS FEXUnixLib_ProbeHardwareTSOHandler(void* _Args) {
++  auto Args = reinterpret_cast<FEXUnixLib_ProbeHardwareTSOArgs*>(_Args);
++  Args->Result = ProbeHardwareTSO();
++  Args->Trap = Args->Result == FEXUnixLib_HardwareTSOProbeResult::Available ? GetHardwareTSOTrapNumber() : 0;
++  return STATUS_SUCCESS;
++}
++#else
++static NTSTATUS FEXUnixLib_ProbeHardwareTSOHandler(void* _Args) {
++  return STATUS_NOT_SUPPORTED;
++}
++#endif
++
+ static NTSTATUS FEXUnixLib_SetHardwareTSOControlHandler(void* _Args) {
+   auto Args = reinterpret_cast<const FEXUnixLib_SetHardwareTSOControlArgs*>(_Args);
+   if (Args->Enable) {
+@@ -258,6 +312,7 @@ extern "C" const unixlib_entry_t __wine_unix_call_funcs[] = {
+   FEXUnixLib_CheckSupportsTPIDRRO_CPUHandler,
+   FEXUnixLib_JITWriteProtectSupportedHandler,
+   FEXUnixLib_JITWriteProtectHandler,
++  FEXUnixLib_ProbeHardwareTSOHandler,
+ };
+ 
+ static_assert(sizeof(__wine_unix_call_funcs) / sizeof(__wine_unix_call_funcs[0]) == ToUnderlying(FEXUnixLibFunctions::MAX));
+diff --git a/Source/Windows/UnixLib/FEXUnixLib.h b/Source/Windows/UnixLib/FEXUnixLib.h
+index 90b5102e0..214cbc1fd 100644
+--- a/Source/Windows/UnixLib/FEXUnixLib.h
++++ b/Source/Windows/UnixLib/FEXUnixLib.h
+@@ -15,6 +15,7 @@ enum class FEXUnixLibFunctions : uint32_t {
+   CheckSupportsTPIDRRO_CPU,
+   JITWriteProtectSupported,
+   JITWriteProtect,
++  ProbeHardwareTSO,
+   MAX,
+ };
+ 
+@@ -82,3 +83,24 @@ struct FEXUnixLib_JITWriteProtect {
+   bool Protect;
+ };
+ static_assert(sizeof(FEXUnixLib_JITWriteProtect) == 1);
++
++enum class FEXUnixLib_HardwareTSOProbeResult : uint32_t {
++  // The trap works on this thread, Trap holds its number.
++  Available,
++  // FEX_HARDWARE_TSO is 0.
++  Disabled,
++  // FEX_HARDWARE_TSO has a value other than 0 or 1.
++  InvalidValue,
++  // The host has no thread_set_x86_64_compat, its stub has an unknown form, or the trap failed (usually because the
++  // cross-architecture entitlement is missing).
++  Unavailable,
++};
++
++struct FEXUnixLib_ProbeHardwareTSOArgs {
++  // Out: the Mach trap number of thread_set_x86_64_compat, which PE code issues directly with svc #0x80 to switch
++  // the calling thread.
++  int64_t Trap;
++  FEXUnixLib_HardwareTSOProbeResult Result;
++  uint32_t pad;
++};
++static_assert(sizeof(FEXUnixLib_ProbeHardwareTSOArgs) == 16, "Must match between the PE and unix sides");
+diff --git a/Source/Windows/WOW64/Module.cpp b/Source/Windows/WOW64/Module.cpp
+index da837c12b..69e27ebb4 100644
+--- a/Source/Windows/WOW64/Module.cpp
++++ b/Source/Windows/WOW64/Module.cpp
+@@ -32,6 +32,7 @@ $end_info$
+ #include "Windows/Common/Allocator.h"
+ #include "Windows/Common/EnvironmentVariablesHandling.h"
+ #include "Windows/Common/FEXUnixLib.h"
++#include "Windows/Common/HardwareTSO.h"
+ #include "Common/CallRetStack.h"
+ #include "Common/JITGuardPage.h"
+ #include "Common/Config.h"
+@@ -433,6 +434,7 @@ bool HandleUnalignedAccess(CONTEXT* Context) {
+ 
+ void LockJITContext() {
+   TLS TLS = GetTLS();
++  FEX::Windows::HardwareTSO::EnsureOn(TLS.ThreadState()->CurrentFrame);
+   TLS.CpuArea()->InSimulation = -1;
+   LoadStateFromWowContext(TLS.ThreadState());
+ }
+@@ -556,6 +558,7 @@ public:
+ 
+       Context::FlushThreadStateContext();
+       Context::UnlockJITContext();
++      FEX::Windows::HardwareTSO::EnsureOff(Frame);
+       ReturnRAX = static_cast<uint32_t>(WineUnixCall(StackArgs->Handle, StackArgs->ID, ULongToPtr(StackArgs->Args)));
+       Context::LockJITContext();
+       Frame->State.gregs[FEXCore::X86State::REG_RAX] = ReturnRAX;
+@@ -568,6 +571,7 @@ public:
+       Context::FlushThreadStateContext();
+       Context::UnlockJITContext();
+       Wow64ProcessPendingCrossProcessItems();
++      FEX::Windows::HardwareTSO::EnsureOff(Frame);
+       ReturnRAX = static_cast<uint32_t>(Wow64SystemServiceEx(static_cast<UINT>(EntryRAX), reinterpret_cast<UINT*>(ReturnRSP + 4)));
+       Context::LockJITContext();
+       Frame->State.gregs[FEXCore::X86State::REG_RAX] = ReturnRAX;
+@@ -646,6 +650,7 @@ void BTCpuProcessInit() {
+   {
+     auto HostFeatures =
+       FEX::Windows::CPUFeatures::FetchHostFeatures(IsWine, FEXCore::HostFeatures::HostTypeEnum::Wow64, FEX::Windows::UnixLib::GetPID());
++    HostFeatures.SupportsHardwareTSO = FEX::Windows::HardwareTSO::Init();
+     CTX = FEXCore::Context::Context::CreateNewContext(HostFeatures);
+     CTX->SetCPUIDHostFeatures(FEX::Windows::FetchCPUIDFeatureRegisters());
+   }
+@@ -653,7 +658,7 @@ void BTCpuProcessInit() {
+   CTX->SetSignalDelegator(SignalDelegator.get());
+   CTX->SetSyscallHandler(SyscallHandler.get());
+   CTX->InitCore();
+-  Context::HandlerConfig.emplace(*CTX);
++  Context::HandlerConfig.emplace();
+   InvalidationTracker.emplace(*CTX, Threads);
+   ImageTracker.emplace(*CTX, false);
+ 
+@@ -777,6 +782,7 @@ void BTCpuThreadInit() {
+   Frame->State.cs_cached = FEXCore::Core::CPUState::CalculateGDTBase(GDT);
+ 
+   FEX::Windows::CallRetStack::InitializeThread(Thread);
++  FEX::Windows::HardwareTSO::InitThread(Frame);
+ 
+   Frame->Pointers.SynchronousExceptionHandler = reinterpret_cast<uintptr_t>(&Exception::SynchronousExceptionHandler);
+ 
+@@ -975,6 +981,10 @@ bool BTCpuResetToConsistentStateImpl(EXCEPTION_POINTERS* Ptrs) {
+ 
+ NTSTATUS BTCpuResetToConsistentState(EXCEPTION_POINTERS* Ptrs) {
+   if (BTCpuResetToConsistentStateImpl(Ptrs)) {
++    // Resuming JIT code does not pass through LockJITContext.
++    if (auto Thread = GetTLS().ThreadState(); Thread && IsAddressInJit(Ptrs->ContextRecord->Pc)) {
++      FEX::Windows::HardwareTSO::EnsureOn(Thread->CurrentFrame);
++    }
+     NtContinue(Ptrs->ContextRecord, FALSE);
+   }
+ 

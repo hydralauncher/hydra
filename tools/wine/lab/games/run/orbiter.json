@@ -1,0 +1,54 @@
+{
+  "about": "Space flight simulator, with its Direct3D 9 renderer from 2011 on, built by Visual C++ 2019 for 32-bit Windows: 0.3 % x87 instructions against 8 to 9 % SSE. A steady flight in the outside view. --fixedstep moves the world by the same time for every frame, so frame N shows the same on every runner. It draws nothing on CrossOver 26.3 or on Hydra yet: Wine's d3dx9_43 can't compile its effect files (E5017, \"Writing fx_2_0 sampler objects initializers is not implemented\")",
+  "licence": "MIT",
+  "packages": [
+    {
+      "url": "https://github.com/orbitersim/orbiter/releases/download/2024/Orbiter-x86.zip",
+      "version": "2024",
+      "bytes": 373190262,
+      "sha256": "5475f83ec66f0653198a7404cc58933eb10f2c2f50fe8f6c1eb69799d1765dd0",
+      "sha256_source": "our own download; the release gives none",
+      "unpack_into": "build/lab/games/orbiter-2024"
+    }
+  ],
+  "programs": [
+    {
+      "id": "orbiter",
+      "title": "Orbiter 2024",
+      "only": "asked",
+      "protocol": "exit-code",
+      "api": "Direct3D 9",
+      "game": {
+        "folder": "orbiter-2024",
+        "anti_cheat": {
+          "value": "none",
+          "source": "open source: https://github.com/orbitersim/orbiter"
+        },
+        "harmless": {
+          "Modules/Celbody/Hyperion.dll": "Saturn's moon, beside Mimas.dll and Titan.dll; built from Src/Celbody/Satsat in the game's source"
+        }
+      },
+      "exe": {
+        "i386": "Modules/Server/Orbiter.exe"
+      },
+      "start_in": ".",
+      "args": [
+        "--plugin=D3D9Client",
+        "--scenariox=2024 Edition/Cruising above Florida",
+        "--fastexit",
+        "--fixedstep=0.01"
+      ],
+      "files": {
+        "Orbiter_NG.cfg": "orbiter.config"
+      },
+      "logs": [
+        "game/Orbiter.log"
+      ],
+      "measure_s": [
+        15,
+        35
+      ],
+      "timeout_s": 90
+    }
+  ]
+}

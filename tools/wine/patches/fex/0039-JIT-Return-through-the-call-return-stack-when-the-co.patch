@@ -1,0 +1,199 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sat, 26 Dec 2026 05:14:56 +0000
+Subject: [PATCH] JIT: Return through the call-return stack when the code after
+ a call is translated on its own
+
+In code that Mono generates, translation stops at every call, so the call
+had no block to return to: it pushed an empty entry, every return missed
+the call-return stack, and once linked the call was a plain jump, which put
+the CPU's return prediction out of step for the outer calls too.
+
+Such a call now carries its return address, and the JIT emits a jump after
+it that the return goes to and that is linked to the translation of the
+return address like any other exit. FEX_CALLRETURNSTUBS=0 turns it off.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ7hp3wBgr6WfPdBbDj
+---
+ .../Source/Interface/Config/Config.json.in    |  9 ++++
+ FEXCore/Source/Interface/Context/Context.h    |  1 +
+ .../Source/Interface/Core/JIT/BranchOps.cpp   | 53 +++++++++++++++++--
+ FEXCore/Source/Interface/Core/JIT/JITClass.h  |  5 ++
+ .../Interface/Core/OpcodeDispatcher.cpp       |  6 ++-
+ 5 files changed, 68 insertions(+), 6 deletions(-)
+
+diff --git a/FEXCore/Source/Interface/Config/Config.json.in b/FEXCore/Source/Interface/Config/Config.json.in
+index db97fb243..256f31e3d 100644
+--- a/FEXCore/Source/Interface/Config/Config.json.in
++++ b/FEXCore/Source/Interface/Config/Config.json.in
+@@ -727,6 +727,15 @@
+           "instead of switching to native code for them."
+         ]
+       },
++      "CallReturnStubs": {
++        "Type": "bool",
++        "Default": "true",
++        "AffectsCodeGen": "true",
++        "Desc": [
++          "Lets returns use the call-return stack also when the code after the call is translated on its own,",
++          "as after every call in code that Mono generates."
++        ]
++      },
+       "MonoHacks": {
+         "Type": "bool",
+         "Default": "true",
+diff --git a/FEXCore/Source/Interface/Context/Context.h b/FEXCore/Source/Interface/Context/Context.h
+index 194a8092f..aff89ba31 100644
+--- a/FEXCore/Source/Interface/Context/Context.h
++++ b/FEXCore/Source/Interface/Context/Context.h
+@@ -381,6 +381,7 @@ public:
+     FEX_CONFIG_OPT(SoftwareRNG, SOFTWARERNG);
+     FEX_CONFIG_OPT(StrictInProcessSplitLocks, STRICTINPROCESSSPLITLOCKS);
+     FEX_CONFIG_OPT(MonoHacks, MONOHACKS);
++    FEX_CONFIG_OPT(CallReturnStubs, CALLRETURNSTUBS);
+     FEX_CONFIG_OPT(JITFeatures, JITFEATURES);
+   } Config;
+ 
+diff --git a/FEXCore/Source/Interface/Core/JIT/BranchOps.cpp b/FEXCore/Source/Interface/Core/JIT/BranchOps.cpp
+index 9ac31db03..15d9e26bc 100644
+--- a/FEXCore/Source/Interface/Core/JIT/BranchOps.cpp
++++ b/FEXCore/Source/Interface/Core/JIT/BranchOps.cpp
+@@ -10,6 +10,7 @@ $end_info$
+ #include "Interface/Core/LookupCache.h"
+ 
+ #include "Interface/Core/JIT/JITClass.h"
++#include "Interface/Core/JIT/DebugData.h"
+ 
+ #include <FEXCore/Core/Thunks.h>
+ #include <FEXCore/Core/X86Enums.h>
+@@ -43,6 +44,38 @@ DEF_OP(CallbackReturn) {
+   ret();
+ }
+ 
++// A call whose return address is not translated along with it, as after every call in the code that Mono generates,
++// still has somewhere for the return to go: a jump that is linked to the translation of the return address when it
++// first runs. Without it the return would miss the call-return stack, look the address up, and leave through a branch
++// that the CPU predicts wrongly, since it expects a return to follow the call.
++//
++// The stub outlives its block: the call-return stack may hold its address after the block was dropped. That is fine,
++// because the stub is right for as long as the guest returns to that address, whatever the caller's code is by then:
++// its link is undone like any other when its target is dropped, since links are kept by their target and outlive the
++// block they are in, and each thread keeps the code buffer it runs in until it moves to the next one, which is when it
++// clears its call-return stack. Clearing a code buffer in place would forget the links while stubs may still be
++// returned through; only the Linux frontend does that, where this would need another look.
++//
++// Such a call carries the address it returns to, as an InlineEntrypointOffset, where a call that is translated together
++// with what follows it carries the block to return to.
++bool Arm64JITCore::HasCallReturnBlock(const IR::IROp_ExitFunction* Op) const {
++  return !Op->CallReturnBlock.IsInvalid() && IR->GetOp<IR::IROp_Header>(Op->CallReturnBlock)->Op == IR::OP_CODEBLOCK;
++}
++
++std::optional<uint64_t> Arm64JITCore::CallReturnStubRIP(const IR::IROp_ExitFunction* Op) const {
++  uint64_t ReturnRIP {};
++  if (Op->CallReturnBlock.IsInvalid() || !CTX->Config.CallReturnStubs || !IsInlineEntrypointOffset(Op->CallReturnBlock, &ReturnRIP)) {
++    return std::nullopt;
++  }
++  return ReturnRIP;
++}
++
++void Arm64JITCore::EmitCallReturnStub(uint64_t ReturnRIP) {
++  // What follows belongs to the instruction after the call
++  DebugData->GuestOpcodes.push_back({ReturnRIP - Entry, GetCursorAddress<uint8_t*>() - CodeData.BlockBegin});
++  EmitLinkedBranch(ReturnRIP, false);
++}
++
+ DEF_OP(ExitFunction) {
+   auto Op = IROp->C<IR::IROp_ExitFunction>();
+ 
+@@ -165,10 +198,13 @@ DEF_OP(ExitFunction) {
+ 
+       ARMEmitter::ForwardLabel l_BranchHost;
+       ARMEmitter::ForwardLabel l_CallReturn;
++      const auto ReturnStubRIP = Op->Hint == IR::BranchHint::Call ? CallReturnStubRIP(Op) : std::nullopt;
+       if (Op->Hint == IR::BranchHint::Call) {
+-        if (!Op->CallReturnBlock.IsInvalid()) {
++        if (HasCallReturnBlock(Op) || ReturnStubRIP) {
+           auto CallReturnAddressReg = GetReg(Op->CallReturnAddress).X();
+-          PendingCallReturnTargetLabel = &CallReturnTargets.try_emplace(Op->CallReturnBlock.ID()).first->second;
++          if (!ReturnStubRIP) {
++            PendingCallReturnTargetLabel = &CallReturnTargets.try_emplace(Op->CallReturnBlock.ID()).first->second;
++          }
+           (void)adr(TMP1, &l_CallReturn);
+           stp<ARMEmitter::IndexType::PRE>(CallReturnAddressReg, TMP1, REG_CALLRET_SP, -0x10);
+         } else {
+@@ -188,6 +224,9 @@ DEF_OP(ExitFunction) {
+ 
+       EmitLinkedBranch(NewRIP, Op->Hint == IR::BranchHint::Call, Op->PatchSiteAddress, Op->PatchSiteSize);
+       (void)Bind(&l_CallReturn);
++      if (ReturnStubRIP) {
++        EmitCallReturnStub(*ReturnStubRIP);
++      }
+ #ifdef ARCHITECTURE_arm64ec
+     }
+ #endif
+@@ -221,9 +260,12 @@ DEF_OP(ExitFunction) {
+     (void)Bind(&SkipFullLookup);
+     if (Op->Hint == IR::BranchHint::Call) {
+       ARMEmitter::ForwardLabel l_CallReturn;
+-      if (!Op->CallReturnBlock.IsInvalid()) {
++      const auto ReturnStubRIP = CallReturnStubRIP(Op);
++      if (HasCallReturnBlock(Op) || ReturnStubRIP) {
+         auto CallReturnAddressReg = GetReg(Op->CallReturnAddress).X();
+-        PendingCallReturnTargetLabel = &CallReturnTargets.try_emplace(Op->CallReturnBlock.ID()).first->second;
++        if (!ReturnStubRIP) {
++          PendingCallReturnTargetLabel = &CallReturnTargets.try_emplace(Op->CallReturnBlock.ID()).first->second;
++        }
+         (void)adr(TMP1, &l_CallReturn);
+         stp<ARMEmitter::IndexType::PRE>(CallReturnAddressReg, TMP1, REG_CALLRET_SP, -0x10);
+       } else {
+@@ -231,6 +273,9 @@ DEF_OP(ExitFunction) {
+       }
+       blr(TMP2);
+       (void)Bind(&l_CallReturn);
++      if (ReturnStubRIP) {
++        EmitCallReturnStub(*ReturnStubRIP);
++      }
+     } else if (Op->Hint == IR::BranchHint::Return) {
+       ret(TMP2);
+     } else {
+diff --git a/FEXCore/Source/Interface/Core/JIT/JITClass.h b/FEXCore/Source/Interface/Core/JIT/JITClass.h
+index 5115ba81d..d3fcb8156 100644
+--- a/FEXCore/Source/Interface/Core/JIT/JITClass.h
++++ b/FEXCore/Source/Interface/Core/JIT/JITClass.h
+@@ -368,6 +368,11 @@ private:
+     uint32_t End;
+   };
+ 
++  // See BranchOps.cpp
++  bool HasCallReturnBlock(const IR::IROp_ExitFunction* Op) const;
++  std::optional<uint64_t> CallReturnStubRIP(const IR::IROp_ExitFunction* Op) const;
++  void EmitCallReturnStub(uint64_t ReturnRIP);
++
+   void EmitLinkedBranch(uint64_t GuestRIP, bool Call, uint64_t PatchSiteAddress = 0, uint8_t PatchSiteSize = 0) {
+     PendingJumpThunks.push_back({GetCursorAddress<uint64_t>(), GuestRIP, {}, PatchSiteAddress, PatchSiteSize});
+     auto& Thunk = PendingJumpThunks.back();
+diff --git a/FEXCore/Source/Interface/Core/OpcodeDispatcher.cpp b/FEXCore/Source/Interface/Core/OpcodeDispatcher.cpp
+index 5a8396455..32a7d0cb3 100644
+--- a/FEXCore/Source/Interface/Core/OpcodeDispatcher.cpp
++++ b/FEXCore/Source/Interface/Core/OpcodeDispatcher.cpp
+@@ -497,7 +497,8 @@ void OpDispatchBuilder::CALLOp(OpcodeArgs) {
+       if (CallReturnJumpTarget != JumpTargets.end() && CallReturnJumpTarget->second.IsEntryPoint) {
+         return CallReturnJumpTarget->second.BlockEntry;
+       }
+-      return InvalidNode;
++      // Translated on its own: the JIT can still give the return somewhere to go, see CallReturnStubRIP
++      return static_cast<Ref>(_InlineEntrypointOffset(GPRSize, NextRIP - Entry));
+     }());
+   } else {
+     NeedsBlockEnd = true;
+@@ -521,7 +522,8 @@ void OpDispatchBuilder::CALLAbsoluteOp(OpcodeArgs) {
+     if (CallReturnJumpTarget != JumpTargets.end() && CallReturnJumpTarget->second.IsEntryPoint) {
+       return CallReturnJumpTarget->second.BlockEntry;
+     }
+-    return InvalidNode;
++    // Translated on its own: the JIT can still give the return somewhere to go, see CallReturnStubRIP
++    return static_cast<Ref>(_InlineEntrypointOffset(GetGPROpSize(), NextRIP - Entry));
+   }());
+ }
+ 

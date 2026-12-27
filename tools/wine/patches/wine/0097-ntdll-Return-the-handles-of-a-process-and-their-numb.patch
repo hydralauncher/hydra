@@ -1,0 +1,109 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sun, 27 Dec 2026 02:02:23 +0000
+Subject: [PATCH] ntdll: Return the handles of a process and their number.
+
+ProcessHandleTable and ProcessHandleCount were stubs. The sandboxed processes of Chromium list their
+handles at the start and quit with 7010 if that fails.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ6rXe6qTpv4SbQBzxD
+---
+ dlls/ntdll/unix/process.c | 56 ++++++++++++++++++++++++++++++++++++---
+ dlls/wow64/process.c      |  1 +
+ 2 files changed, 53 insertions(+), 4 deletions(-)
+
+diff --git a/dlls/ntdll/unix/process.c b/dlls/ntdll/unix/process.c
+index 2ecddd3..24d1d77 100644
+--- a/dlls/ntdll/unix/process.c
++++ b/dlls/ntdll/unix/process.c
+@@ -1100,6 +1100,49 @@ void fill_vm_counters( VM_COUNTERS_EX *pvmi, int unix_pid )
+         ret = STATUS_INVALID_INFO_CLASS; \
+         break
+ 
++/***********************************************************************
++ *           get_process_handles
++ */
++static NTSTATUS get_process_handles( HANDLE process, ULONG *handles, ULONG max, ULONG *count )
++{
++    struct handle_info *info = NULL;
++    unsigned int i, size = 4096, total;
++    NTSTATUS status;
++    process_id_t pid = 0;
++
++    SERVER_START_REQ( get_process_info )
++    {
++        req->handle = wine_server_obj_handle( process );
++        if (!(status = wine_server_call( req ))) pid = reply->pid;
++    }
++    SERVER_END_REQ;
++    if (status) return status;
++
++    do
++    {
++        free( info );
++        if (!(info = malloc( size * sizeof(*info) ))) return STATUS_NO_MEMORY;
++        SERVER_START_REQ( get_system_handles )
++        {
++            wine_server_set_reply( req, info, size * sizeof(*info) );
++            status = wine_server_call( req );
++            total = wine_server_reply_size( reply ) / sizeof(*info);
++            if (status == STATUS_BUFFER_TOO_SMALL) size = reply->count + 1024;
++        }
++        SERVER_END_REQ;
++    } while (status == STATUS_BUFFER_TOO_SMALL);
++
++    for (i = *count = 0; !status && i < total; i++)
++    {
++        if (info[i].owner != pid) continue;
++        if (*count < max) handles[*count] = info[i].handle;
++        ++*count;
++    }
++    free( info );
++    return status;
++}
++
++
+ /**********************************************************************
+  *           NtQueryInformationProcess  (NTDLL.@)
+  */
+@@ -1396,8 +1439,8 @@ NTSTATUS WINAPI NtQueryInformationProcess( HANDLE handle, PROCESSINFOCLASS class
+             else if (!handle) ret = STATUS_INVALID_HANDLE;
+             else
+             {
+-                FIXME( "ProcessHandleCount (%p,%p,0x%08x,%p) stub\n", handle, info, size, ret_len );
+-                memset(info, 0, 4);
++                ULONG count = 0;
++                if (!(ret = get_process_handles( handle, NULL, 0, &count ))) memcpy( info, &count, 4 );
+                 len = 4;
+             }
+             if (size > 4) ret = STATUS_INFO_LENGTH_MISMATCH;
+@@ -1410,9 +1453,14 @@ NTSTATUS WINAPI NtQueryInformationProcess( HANDLE handle, PROCESSINFOCLASS class
+         break;
+ 
+     case ProcessHandleTable:
+-        FIXME( "ProcessHandleTable (%p,%p,0x%08x,%p) stub\n", handle, info, size, ret_len );
+-        len = 0;
++    {
++        ULONG count = 0;
++
++        /* it stores what fits, without an error */
++        if (!(ret = get_process_handles( handle, info, size / sizeof(ULONG), &count )))
++            len = min( count, size / sizeof(ULONG) ) * sizeof(ULONG);
+         break;
++    }
+ 
+     case ProcessAffinityMask:
+         len = sizeof(ULONG_PTR);
+diff --git a/dlls/wow64/process.c b/dlls/wow64/process.c
+index 9795831..fec8661 100644
+--- a/dlls/wow64/process.c
++++ b/dlls/wow64/process.c
+@@ -612,6 +612,7 @@ NTSTATUS WINAPI wow64_NtQueryInformationProcess( UINT *args )
+     case ProcessPriorityClass:  /* PROCESS_PRIORITY_CLASS */
+     case ProcessPriorityBoost:  /* ULONG */
+     case ProcessHandleCount:  /* ULONG */
++    case ProcessHandleTable:  /* ULONG[] */
+     case ProcessSessionInformation:  /* ULONG */
+     case ProcessDebugFlags:  /* ULONG */
+     case ProcessExecuteFlags:  /* ULONG */

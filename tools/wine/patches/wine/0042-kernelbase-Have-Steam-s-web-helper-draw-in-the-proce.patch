@@ -1,0 +1,63 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sat, 26 Dec 2026 00:41:45 +0000
+Subject: [PATCH] kernelbase: Have Steam's web helper draw in the process that
+ owns its windows.
+
+---
+ dlls/kernelbase/process.c | 28 +++++++++++++++++++++++++++-
+ 1 file changed, 27 insertions(+), 1 deletion(-)
+
+diff --git a/dlls/kernelbase/process.c b/dlls/kernelbase/process.c
+index 22ca5ba..a6f34ef 100644
+--- a/dlls/kernelbase/process.c
++++ b/dlls/kernelbase/process.c
+@@ -520,6 +520,26 @@ done:
+     return ret;
+ }
+ 
++/* The GPU process of Chromium draws into the windows of its browser process, but only the process that owns a window
++ * can draw into it here. Have Steam's browser process do the drawing itself. It would turn the GPU off
++ * after a few seconds anyway, because it asks for more than OpenGL ES 2.
++ * Returns a new command line, or NULL to leave the old one. */
++static WCHAR *get_steam_cmdline( const WCHAR *app_name, const WCHAR *cmdline )
++{
++    static const WCHAR option[] = L" --in-process-gpu --disable-gpu";
++    const WCHAR *name = app_name, *p;
++    WCHAR *ret;
++
++    for (p = app_name; *p; p++) if (*p == '\\' || *p == '/') name = p + 1;
++    if (wcsicmp( name, L"steamwebhelper.exe" )) return NULL;
++    /* the other processes have a type, and find out about this from the browser process */
++    if (wcsstr( cmdline, L"--type=" ) || wcsstr( cmdline, L"--in-process-gpu" )) return NULL;
++    if (!(ret = RtlAllocateHeap( GetProcessHeap(), 0, wcslen( cmdline ) * sizeof(WCHAR) + sizeof(option) ))) return NULL;
++    wcscpy( ret, cmdline );
++    wcscat( ret, option );
++    return ret;
++}
++
+ /**********************************************************************
+  *           CreateProcessInternalW   (kernelbase.@)
+  */
+@@ -532,7 +552,7 @@ BOOL WINAPI DECLSPEC_HOTPATCH CreateProcessInternalW( HANDLE token, const WCHAR
+ {
+     struct _PROC_THREAD_ATTRIBUTE_LIST *attrs = NULL;
+     WCHAR name[MAX_PATH];
+-    WCHAR *p, *tidy_cmdline = cmd_line;
++    WCHAR *p, *tidy_cmdline = cmd_line, *steam_cmdline;
+     RTL_USER_PROCESS_PARAMETERS *params = NULL;
+     RTL_USER_PROCESS_INFORMATION rtl_info = { 0 };
+     HANDLE debug = 0;
+@@ -560,6 +580,12 @@ BOOL WINAPI DECLSPEC_HOTPATCH CreateProcessInternalW( HANDLE token, const WCHAR
+         app_name = name;
+     }
+ 
++    if ((steam_cmdline = get_steam_cmdline( app_name, tidy_cmdline )))
++    {
++        if (tidy_cmdline != cmd_line) RtlFreeHeap( GetProcessHeap(), 0, tidy_cmdline );
++        tidy_cmdline = steam_cmdline;
++    }
++
+     /* Warn if unsupported features are used */
+ 
+     if (flags & (IDLE_PRIORITY_CLASS | HIGH_PRIORITY_CLASS | REALTIME_PRIORITY_CLASS |

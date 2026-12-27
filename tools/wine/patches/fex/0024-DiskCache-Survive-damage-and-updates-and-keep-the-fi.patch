@@ -1,0 +1,1159 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Fri, 25 Dec 2026 23:33:52 +0000
+Subject: [PATCH] DiskCache: Survive damage and updates, and keep the files
+ private
+
+The files hold machine code, so what is read from them has to be what was
+written, by this build of FEX, for this user:
+
+- Index records and blobs have checksums. A damaged block is translated and
+  stored again. A partial record at the end of the index, which a killed
+  process can leave, is removed: everything after it was lost for good.
+- The cache belongs to the machine code of the FEX module, so no other build
+  uses it, and to the scale of the counter that rdtsc has in its code.
+- The size limit counts both files and what other processes add. A full cache
+  starts over with a new pair of files the next time. Files are never replaced
+  under their names, so a process can't mix two pairs.
+- On Windows the folder must be set. It and the files must belong to the user
+  and not be writable by others, and it must be outside of the program's
+  folder. Others can't read them.
+- Pruning only removes what has the cache's own names. It removed every other
+  folder at the path, whatever that was.
+- Files aren't mapped by default: one that is cut short while in use hung the
+  program, and reading them takes 45 ms longer in the start of a large game.
+---
+ .../Source/Interface/Config/Config.json.in    |   5 +-
+ FEXCore/Source/Interface/Core/DiskCache.cpp   | 482 ++++++++++++------
+ FEXCore/Source/Interface/Core/DiskCache.h     |  20 +-
+ .../FEXCore/Core/DiskCacheFileMapper.h        |   7 +
+ FEXCore/include/FEXCore/Utils/File.h          |  15 +
+ Source/Windows/ARM64EC/Module.cpp             |   1 +
+ Source/Windows/Common/FEXUnixLib.cpp          |  37 ++
+ Source/Windows/Common/FEXUnixLib.h            |   5 +
+ Source/Windows/Common/WinAPI/IO.cpp           |  10 +-
+ Source/Windows/UnixLib/FEXUnixLib.cpp         |  77 +++
+ Source/Windows/UnixLib/FEXUnixLib.h           |   8 +
+ Source/Windows/WOW64/Module.cpp               |   1 +
+ 12 files changed, 511 insertions(+), 157 deletions(-)
+
+diff --git a/FEXCore/Source/Interface/Config/Config.json.in b/FEXCore/Source/Interface/Config/Config.json.in
+index 337904937..7a6de56e1 100644
+--- a/FEXCore/Source/Interface/Config/Config.json.in
++++ b/FEXCore/Source/Interface/Config/Config.json.in
+@@ -189,10 +189,11 @@
+       },
+       "DiskCacheFileMapping": {
+         "Type": "bool",
+-        "Default": "true",
++        "Default": "false",
+         "AffectsCodeGen": "false",
+         "Desc": [
+-          "Maps cache files for faster reading"
++          "Maps cache files for faster reading",
++          "The program crashes if the disk fails or if something shortens a file while it is in use"
+         ]
+       },
+       "DiskCacheValidation": {
+diff --git a/FEXCore/Source/Interface/Core/DiskCache.cpp b/FEXCore/Source/Interface/Core/DiskCache.cpp
+index ee6b53707..7cc57037e 100644
+--- a/FEXCore/Source/Interface/Core/DiskCache.cpp
++++ b/FEXCore/Source/Interface/Core/DiskCache.cpp
+@@ -18,10 +18,15 @@
+ #include <FEXCore/Utils/TypeDefines.h>
+ #include <FEXHeaderUtils/Filesystem.h>
+ 
++#include <algorithm>
+ #include <cstdint>
+ #include <cstring>
+ #include <atomic>
+ 
++#ifdef _WIN32
++extern "C" IMAGE_DOS_HEADER __ImageBase;
++#endif
++
+ namespace FEXCore {
+ 
+ namespace DiskCache {
+@@ -52,9 +57,24 @@ namespace DiskCache {
+     uint64_t GuestFootprint;
+     uint32_t GuestSize;
+     uint32_t GuestExtentsCount;
++    uint64_t BlobHash; // See IndexEntry
+   };
+ 
+   static FileMapperFunc FileMapper = nullptr;
++  static FileCheckerFunc FileChecker = nullptr;
++  static DirectoryCheckerFunc DirectoryChecker = nullptr;
++
++  // Every process does this when it starts, but none holds the lock for long
++  static constexpr uint32_t OPEN_LOCK_TIMEOUT_MS = 1000;
++
++  static uint32_t RecordChecksum(std::span<const uint8_t> Key, uint32_t PayloadSize, std::span<const uint8_t> Payload) {
++    XXH3_state_t HashState;
++    XXH3_64bits_reset(&HashState);
++    XXH3_64bits_update(&HashState, Key.data(), Key.size());
++    XXH3_64bits_update(&HashState, &PayloadSize, sizeof(PayloadSize));
++    XXH3_64bits_update(&HashState, Payload.data(), Payload.size());
++    return static_cast<uint32_t>(XXH3_64bits_digest(&HashState));
++  }
+ 
+   bool FOZFile::Open(const fextl::string& FOZFileName, bool ReadOnly) {
+     FileName = FOZFileName;
+@@ -70,21 +90,15 @@ namespace DiskCache {
+       return false;
+     }
+ 
+-    bool Valid = false;
+-    bool TookLock = false;
+-    ssize_t Size = FD->Size();
+-
+-    if (Size < FOZ_REF_MAGIC_SIZE && !ReadOnly) {
+-      if (!FD->Lock(OPEN_LOCK_TIMEOUT_MS)) {
+-        FD.reset();
+-        return false;
+-      }
+-      TookLock = true;
+-      // check size again in case someone else made it while we waited
+-      Size = FD->Size();
++    if (FileChecker && !FileChecker(FD->GetHandle())) {
++      LogMan::Msg::EFmt("Disk cache: {} isn't private to this user", FileName);
++      FD.reset();
++      return false;
+     }
+ 
+-    if (Size == 0 && !ReadOnly) {
++    // The caller keeps other processes from creating the file at the same time
++    bool Valid = false;
++    if (FD->Size() == 0 && !ReadOnly) {
+       Valid = FD->PWrite(MesaFOZ::stream_reference_magic_and_version, FOZ_REF_MAGIC_SIZE, 0) == FOZ_REF_MAGIC_SIZE;
+     } else {
+       uint8_t magic[FOZ_REF_MAGIC_SIZE];
+@@ -95,10 +109,6 @@ namespace DiskCache {
+       }
+     }
+ 
+-    if (TookLock) {
+-      FD->Unlock();
+-    }
+-
+     if (!Valid) {
+       FD.reset();
+     }
+@@ -126,44 +136,33 @@ namespace DiskCache {
+   }
+ 
+   bool FOZFile::WriteBlob(const MesaFOZ::foz_payload_key& Key, std::span<const std::span<const uint8_t>> BlobChunks, uint64_t& OutBlobOffset) {
+-    ssize_t FileSize = FD->Size();
++    const ssize_t FileSize = FD->Size();
+     if (FileSize < 0) {
+       return false;
+     }
+-    uint64_t WriteOffset = (uint64_t)FileSize;
+ 
+-    if (FD->PWrite(Key.bytes, sizeof(Key.bytes), WriteOffset) != sizeof(Key.bytes)) {
+-      return false;
+-    }
+-    WriteOffset += sizeof(Key.bytes);
+-
+-    uint64_t TotalBlobSize = 0;
++    constexpr size_t PayloadOffset = sizeof(Key) + sizeof(MesaFOZ::foz_payload_header);
++    fextl::vector<uint8_t> Record(PayloadOffset);
+     for (const std::span<const uint8_t>& Chunk : BlobChunks) {
+-      TotalBlobSize += Chunk.size();
++      Record.insert(Record.end(), Chunk.begin(), Chunk.end());
+     }
+ 
+-    MesaFOZ::foz_payload_header ScratchHeader {.payload_size = (uint32_t)TotalBlobSize,
+-                                               .format = MesaFOZ::FOSSILIZE_COMPRESSION_NONE,
+-                                               .crc = 0, // todo? maybe
+-                                               .uncompressed_size = (uint32_t)TotalBlobSize};
++    const std::span<const uint8_t> Payload = std::span<const uint8_t>(Record).subspan(PayloadOffset);
++    const MesaFOZ::foz_payload_header Header {.payload_size = (uint32_t)Payload.size(),
++                                              .format = MesaFOZ::FOSSILIZE_COMPRESSION_NONE,
++                                              .crc = RecordChecksum(Key.bytes, (uint32_t)Payload.size(), Payload),
++                                              .uncompressed_size = (uint32_t)Payload.size()};
++    memcpy(Record.data(), &Key, sizeof(Key));
++    memcpy(Record.data() + sizeof(Key), &Header, sizeof(Header));
+ 
+-    if (FD->PWrite(&ScratchHeader, sizeof(ScratchHeader), WriteOffset) != sizeof(ScratchHeader)) {
++    // One write, so that hardly any way for this process to end leaves a part of the record
++    if (FD->PWrite(Record.data(), Record.size(), FileSize) != (ssize_t)Record.size()) {
++      // Nothing after a partial record could be read
++      FD->Truncate(FileSize);
+       return false;
+     }
+-    WriteOffset += sizeof(ScratchHeader);
+-
+-    OutBlobOffset = WriteOffset;
+-
+-    for (const std::span<const uint8_t>& Chunk : BlobChunks) {
+-      if (Chunk.size() == 0) {
+-        continue;
+-      }
+-      if (FD->PWrite(Chunk.data(), Chunk.size(), WriteOffset) != (ssize_t)Chunk.size()) {
+-        return false;
+-      }
+-      WriteOffset += Chunk.size();
+-    }
+ 
++    OutBlobOffset = (uint64_t)FileSize + PayloadOffset;
+     return true;
+   }
+ 
+@@ -174,11 +173,14 @@ namespace DiskCache {
+     if (!IndexFOZ.Open(CacheDBName + "_idx.foz", ReadOnly)) {
+       return false;
+     }
++    if (!ReadOnly && uint64_t(CacheFOZ.Size() + IndexFOZ.Size()) >= MaxFileSize - MaxFileSize / 16) {
++      return false;
++    }
+ 
++    CacheFileSize = CacheFOZ.Size();
+     File::File::FileHandleType CacheFileHandle = CacheFOZ.GetHandle();
+     if (FileMapper && CacheFileHandle != (File::File::FileHandleType)-1) {
+       CacheFileMapping = reinterpret_cast<uint8_t*>(FileMapper(CacheFileHandle, ReadOnly ? CacheFOZ.Size() : BIG_MAPPING_SIZE));
+-      CacheFileSize = CacheFOZ.Size();
+     }
+ 
+     this->ReadOnly = ReadOnly;
+@@ -191,73 +193,106 @@ namespace DiskCache {
+       return;
+     }
+ 
+-    ssize_t CacheFOZSize = CacheFOZ.Size();
+-    if (CacheFOZSize < 0) {
++    size_t End = ParseIndex(Data, 0, CacheIndex, FoundMetadata);
++    if (End == Data.size() || ReadOnly) {
+       return;
+     }
+ 
+-    const uint8_t* IndexDataStart = Data.data();
+-    const size_t IndexDataSize = Data.size();
+-    size_t ReadOffset = 0;
+-    while (ReadOffset + sizeof(MesaFOZ::foz_payload_key) + sizeof(MesaFOZ::foz_payload_header) <= IndexDataSize) {
+-      const auto* FOZKey = reinterpret_cast<const MesaFOZ::foz_payload_key*>(IndexDataStart + ReadOffset);
+-      ReadOffset += sizeof(MesaFOZ::foz_payload_key);
+-      const auto* FOZHeader = reinterpret_cast<const MesaFOZ::foz_payload_header*>(IndexDataStart + ReadOffset);
+-      ReadOffset += sizeof(MesaFOZ::foz_payload_header);
++    // Either another process is writing the last record, or one was killed while it did. In the second case the records
++    // that are added after it couldn't be found, so it has to go.
++    if (!IndexFOZ.Lock(OPEN_LOCK_TIMEOUT_MS)) {
++      return;
++    }
++    if (IndexFOZ.ReadAll(Data)) {
++      End = ParseIndex(Data, End, CacheIndex, FoundMetadata);
++      if (End != Data.size()) {
++        LogMan::Msg::IFmt("Disk cache: Removing {} damaged bytes from the index", Data.size() - End);
++        IndexFOZ.Truncate(FOZ_REF_MAGIC_SIZE + End);
++      }
++    }
++    IndexFOZ.Unlock();
++  }
+ 
+-      uint64_t IndexBlobSize = sizeof(MesaFOZ::mesa_index_db_file_entry) + sizeof(IndexExtraBlobHeader);
++  size_t IndexedDB::ParseIndex(std::span<const uint8_t> Data, size_t Offset, Index& CacheIndex, bool& FoundMetadata) {
++    const ssize_t CacheFOZSize = CacheFOZ.Size();
++    if (CacheFOZSize < 0) {
++      return Data.size();
++    }
+ 
+-      if (FOZHeader->payload_size < IndexBlobSize || ReadOffset + FOZHeader->payload_size > IndexDataSize) {
++    size_t End = Offset;
++    while (Offset + sizeof(MesaFOZ::foz_payload_key) + sizeof(MesaFOZ::foz_payload_header) <= Data.size()) {
++      const auto* FOZKey = reinterpret_cast<const MesaFOZ::foz_payload_key*>(Data.data() + Offset);
++      Offset += sizeof(MesaFOZ::foz_payload_key);
++      const auto* FOZHeader = reinterpret_cast<const MesaFOZ::foz_payload_header*>(Data.data() + Offset);
++      Offset += sizeof(MesaFOZ::foz_payload_header);
++      if (FOZHeader->payload_size > Data.size() - Offset) {
+         break;
+       }
+-      const auto* IndexBlobCommon = reinterpret_cast<const MesaFOZ::mesa_index_db_file_entry*>(IndexDataStart + ReadOffset);
+-      ReadOffset += sizeof(MesaFOZ::mesa_index_db_file_entry);
+-      const auto* IndexBlobExtra = reinterpret_cast<const IndexExtraBlobHeader*>(IndexDataStart + ReadOffset);
+-      ReadOffset += sizeof(IndexExtraBlobHeader);
++      const auto Payload = Data.subspan(Offset, FOZHeader->payload_size);
++      Offset += FOZHeader->payload_size;
++      if (FOZHeader->crc != RecordChecksum(FOZKey->bytes, FOZHeader->payload_size, Payload)) {
++        // The ones after it may be good
++        continue;
++      }
++      End = Offset;
+ 
+-      // skip corrupt (carefully) so we don't have to figure that out in the hot path later
+-      if (IndexBlobCommon->cache_db_file_offset > (uint64_t)CacheFOZSize ||
+-          IndexBlobCommon->size > (uint64_t)CacheFOZSize - IndexBlobCommon->cache_db_file_offset) {
++      constexpr size_t FixedSize = sizeof(MesaFOZ::mesa_index_db_file_entry) + sizeof(IndexExtraBlobHeader);
++      if (Payload.size() < FixedSize) {
+         continue;
+       }
+-      if (IndexBlobExtra->GuestSize + sizeof(BlobFixedHeader) > IndexBlobCommon->size) {
++      if (FOZKey->bytes[39] == 0xFF) {
++        FoundMetadata = true;
+         continue;
+       }
+-      IndexBlobSize += IndexBlobExtra->GuestExtentsCount * sizeof(uint32_t);
+-      if (FOZHeader->payload_size != IndexBlobSize) {
+-        break;
++      const auto* Common = reinterpret_cast<const MesaFOZ::mesa_index_db_file_entry*>(Payload.data());
++      const auto* Extra = reinterpret_cast<const IndexExtraBlobHeader*>(Payload.data() + sizeof(*Common));
++
++      // The cache file can have lost its end. What it contains is checked when it is read.
++      if (Common->cache_db_file_offset > (uint64_t)CacheFOZSize || Common->size > (uint64_t)CacheFOZSize - Common->cache_db_file_offset) {
++        continue;
+       }
+-      const auto* GuestExtents = reinterpret_cast<const uint32_t*>(IndexDataStart + ReadOffset);
+-      ReadOffset += IndexBlobExtra->GuestExtentsCount * sizeof(uint32_t);
+-      if (FOZKey->bytes[39] != 0xFF) {
+-        IndexEntry NewEntry {this, IndexBlobCommon->cache_db_file_offset, IndexBlobCommon->size, IndexBlobExtra->GuestSize,
+-                             IndexBlobExtra->GuestHash};
+-        NewEntry.GuestExtents.resize(IndexBlobExtra->GuestExtentsCount);
+-        memcpy(NewEntry.GuestExtents.data(), GuestExtents, IndexBlobExtra->GuestExtentsCount * sizeof(uint32_t));
+-        bool ExtentsValid = true;
+-        for (uint32_t i = 0; i < NewEntry.GuestExtents.size(); i += 2) {
+-          if ((uint64_t)NewEntry.GuestExtents[i] + NewEntry.GuestExtents[i + 1] > IndexBlobExtra->GuestSize) {
+-            ExtentsValid = false;
+-            break;
+-          }
+-        }
+-        if (!ExtentsValid) {
+-          continue;
+-        }
+-        auto It = CacheIndex.find(IndexBlobCommon->hash);
+-        if (It == CacheIndex.end()) {
+-          CacheIndex.emplace(IndexBlobCommon->hash, IndexCacheHead {std::move(NewEntry), IndexBlobExtra->GuestFootprint, nullptr});
+-        } else {
+-          if (!It->second.MoreEntries.get()) {
+-            It->second.MoreEntries = fextl::make_unique<fextl::multimap<uint64_t, IndexEntry>>();
+-          }
+-          It->second.MoreEntries->insert({IndexBlobExtra->GuestFootprint, std::move(NewEntry)});
++      if (uint64_t(Extra->GuestSize) + sizeof(BlobFixedHeader) > Common->size || Extra->GuestExtentsCount % 2 ||
++          Payload.size() != FixedSize + uint64_t(Extra->GuestExtentsCount) * sizeof(uint32_t)) {
++        continue;
++      }
++      IndexEntry NewEntry {this, Common->cache_db_file_offset, Common->size, Extra->GuestSize, Extra->GuestHash, Extra->BlobHash};
++      NewEntry.GuestExtents.resize(Extra->GuestExtentsCount);
++      memcpy(NewEntry.GuestExtents.data(), Payload.data() + FixedSize, Extra->GuestExtentsCount * sizeof(uint32_t));
++      bool ExtentsValid = true;
++      for (uint32_t i = 0; i < NewEntry.GuestExtents.size(); i += 2) {
++        if ((uint64_t)NewEntry.GuestExtents[i] + NewEntry.GuestExtents[i + 1] > Extra->GuestSize) {
++          ExtentsValid = false;
++          break;
+         }
++      }
++      if (!ExtentsValid) {
++        continue;
++      }
++
++      auto It = CacheIndex.find(Common->hash);
++      if (It == CacheIndex.end()) {
++        CacheIndex.emplace(Common->hash, IndexCacheHead {std::move(NewEntry), Extra->GuestFootprint, nullptr});
++        continue;
++      }
++
++      // Processes that run at the same time store the same blocks, and a damaged block is stored again: use the last one
++      auto& Head = It->second;
++      if (Head.MainEntryFootprint == Extra->GuestFootprint && XXH128_isEqual(Head.MainEntry.GuestHash, Extra->GuestHash)) {
++        Head.MainEntry = std::move(NewEntry);
++        continue;
++      }
++      if (!Head.MoreEntries) {
++        Head.MoreEntries = fextl::make_unique<fextl::multimap<uint64_t, IndexEntry>>();
++      }
++      auto [Begin, RangeEnd] = Head.MoreEntries->equal_range(Extra->GuestFootprint);
++      auto Same = std::find_if(Begin, RangeEnd, [&](const auto& Other) { return XXH128_isEqual(Other.second.GuestHash, Extra->GuestHash); });
++      if (Same != RangeEnd) {
++        Same->second = std::move(NewEntry);
+       } else {
+-        FoundMetadata = true;
++        Head.MoreEntries->insert({Extra->GuestFootprint, std::move(NewEntry)});
+       }
+     }
+-    // could truncate/delete index if we don't end up perfectly at end here
++    return End;
+   }
+ 
+   bool IndexedDB::ReadCacheBlob(uint64_t Offset, std::span<uint8_t> OutBlob) {
+@@ -280,8 +315,7 @@ namespace DiskCache {
+       return false;
+     }
+ 
+-    if (MaxSizeReached || CacheFileSize + Blob.size() >= MaxFileSize) {
+-      MaxSizeReached = true;
++    if (MaxSizeReached) {
+       return false;
+     }
+ 
+@@ -291,6 +325,15 @@ namespace DiskCache {
+       return false;
+     }
+ 
++    // Other processes write to the files as well, so only their size tells how much there is
++    const uint64_t RecordSize = sizeof(MesaFOZ::foz_payload_key) + sizeof(MesaFOZ::foz_payload_header);
++    if (CacheFOZ.Size() + IndexFOZ.Size() + Blob.size() + IndexBlob.size() + sizeof(IndexEntry) + 2 * RecordSize > MaxFileSize) {
++      MaxSizeReached = true;
++      CacheFOZ.Unlock();
++      IndexFOZ.Unlock();
++      return false;
++    }
++
+     // write cache side first so we get offset for index
+     std::span<const uint8_t> BlobChunks[] = {Blob};
+     uint64_t BlobOffset = 0;
+@@ -320,46 +363,130 @@ namespace DiskCache {
+     IndexFOZ.Unlock();
+ 
+     // publish new file size for memory-mapped reads
+-    if (CacheFileMapping) {
+-      CacheFileSize = BlobOffset + Blob.size();
+-    }
++    CacheFileSize = BlobOffset + Blob.size();
+ 
+     return true;
+   }
+ 
+   bool DiskCache::OpenCacheDB(const fextl::string& CacheDBName, bool ReadOnly) {
+-    fextl::unique_ptr<IndexedDB> CurDB;
+-
+-    if (!ReadOnly && RWCacheDB) {
+-      // rw already opened, just support one
++    auto CurDB = fextl::make_unique<IndexedDB>();
++    if (!CurDB->Open(CacheDBName, true)) {
+       return false;
+     }
+ 
+-    CurDB = fextl::make_unique<IndexedDB>();
+-    if (!CurDB) {
+-      return false;
+-    }
++    CurDB->PopulateIndex(Index, FoundMetadata);
++    ROCacheDBs.push_back(std::move(CurDB));
++    return true;
++  }
+ 
+-    if (!CurDB->Open(CacheDBName, ReadOnly)) {
+-      CurDB.reset();
+-      return false;
+-    }
++  static void RemoveFile(const fextl::string& Path) {
++#ifdef _WIN32
++    DeleteFileA(Path.c_str());
++#else
++    unlink(Path.c_str());
++#endif
++  }
+ 
+-    CurDB->PopulateIndex(Index, FoundMetadata);
++  // Fails if there is anything in it
++  static void RemoveEmptyDirectory(const fextl::string& Path) {
++#ifdef _WIN32
++    RemoveDirectoryA(Path.c_str());
++#else
++    rmdir(Path.c_str());
++#endif
++  }
+ 
+-    if (ReadOnly) {
+-      ROCacheDBs.push_back(std::move(CurDB));
+-    } else {
+-      RWCacheDB = std::move(CurDB);
++  static fextl::vector<fextl::string> ListDirectory(const fextl::string& Directory, bool Directories) {
++    struct Listing {
++      bool Directories;
++      fextl::vector<fextl::string>* Names;
++    };
++    fextl::vector<fextl::string> Names;
++    const Listing Data {Directories, &Names};
++    FEXCore::FileUtils::WalkDirectory(
++      Directory,
++      [](std::string_view Name, bool IsDirectory, const void* UserData) {
++        auto Data = reinterpret_cast<const Listing*>(UserData);
++        if (IsDirectory == Data->Directories) {
++          Data->Names->emplace_back(Name);
++        }
++      },
++      &Data);
++    return Names;
++  }
++
++  fextl::unique_ptr<IndexedDB> DiskCache::OpenRWCacheDB(const fextl::string& Directory, std::string_view Name, std::string_view BuildPrefix) {
++    FEX_CONFIG_OPT(DiskCachePruneStaleEntries, DISKCACHEPRUNESTALEENTRIES);
++    const auto Path = fextl::fmt::format("{}{}", Directory, Name);
++
++    // The files are never replaced under their names: other processes may still use them, and must never see the index of
++    // one pair with the blocks of another. This file has the number of the current pair, and its lock is for changing that.
++    File::File Current(fextl::fmt::format("{}.lock", Path).c_str(),
++                       File::FileModes::READ | File::FileModes::WRITE | File::FileModes::CREATE, false);
++    if (!Current.IsValid() || (FileChecker && !FileChecker(Current.GetHandle())) || !Current.Lock(OPEN_LOCK_TIMEOUT_MS)) {
++      return nullptr;
++    }
++    uint32_t Number {};
++    if (Current.PRead(&Number, sizeof(Number), 0) != sizeof(Number)) {
++      Number = 0;
++    }
++
++    auto DB = fextl::make_unique<IndexedDB>();
++    if (!DB->Open(fextl::fmt::format("{}.{}", Path, Number), false)) {
++      // Full, damaged or not private
++      ++Number;
++      DB = fextl::make_unique<IndexedDB>();
++      if (Current.PWrite(&Number, sizeof(Number), 0) != sizeof(Number) || !DB->Open(fextl::fmt::format("{}.{}", Path, Number), false)) {
++        DB.reset();
++      }
+     }
+ 
+-    return true;
++    // Other processes only open the current pair, so nothing new uses the others: earlier numbers, and other builds of FEX
++    if (DB && DiskCachePruneStaleEntries) {
++      const auto Pair = fextl::fmt::format("{}.{}", Name, Number);
++      for (const auto& File : ListDirectory(Directory, false)) {
++        const bool OtherBuild = File.starts_with(BuildPrefix.substr(0, BuildPrefix.rfind('_') + 1)) && !File.starts_with(BuildPrefix);
++        const bool OtherNumber = File.starts_with(fextl::fmt::format("{}.", Name)) && File.ends_with(".foz") &&
++                                 File != Pair + ".foz" && File != Pair + "_idx.foz";
++        if (OtherBuild || OtherNumber) {
++          RemoveFile(Directory + File);
++        }
++      }
++    }
++    return DB;
+   }
+ 
+   FEX_DEFAULT_VISIBILITY void SetFileMapper(FileMapperFunc Func) {
+     FileMapper = Func;
+   }
+ 
++  FEX_DEFAULT_VISIBILITY void SetPrivacyCheckers(FileCheckerFunc File, DirectoryCheckerFunc Directory) {
++    FileChecker = File;
++    DirectoryChecker = Directory;
++  }
++
++  // What generates the code, so that no other version of it ever uses the blocks
++  static uint64_t GetBuildHash() {
++#ifdef _WIN32
++    // The machine code of this module
++    const auto Base = reinterpret_cast<const uint8_t*>(&__ImageBase);
++    const auto Headers = reinterpret_cast<const IMAGE_NT_HEADERS*>(Base + __ImageBase.e_lfanew);
++    const auto Sections = reinterpret_cast<const IMAGE_SECTION_HEADER*>(reinterpret_cast<const uint8_t*>(&Headers->OptionalHeader) +
++                                                                        Headers->FileHeader.SizeOfOptionalHeader);
++    XXH3_state_t HashState;
++    XXH3_64bits_reset(&HashState);
++    for (uint32_t i = 0; i < Headers->FileHeader.NumberOfSections; i++) {
++      if (memcmp(Sections[i].Name, ".text", 6) == 0) {
++        XXH3_64bits_update(&HashState, Base + Sections[i].VirtualAddress, Sections[i].Misc.VirtualSize);
++      }
++    }
++    return XXH3_64bits_digest(&HashState);
++#else
++    // FormatVersion has to do
++    return 0;
++#endif
++  }
++
+   static inline void PruneStaleEntries(std::string_view CacheBase, std::string_view MachineBucketHash) {
+     FEXCORE_PROFILE_SCOPED("DiskCache::PruneStaleEntries");
+     FEX_CONFIG_OPT(DiskCachePruneStaleEntries, DISKCACHEPRUNESTALEENTRIES);
+@@ -368,29 +495,21 @@ namespace DiskCache {
+       return;
+     }
+ 
+-    struct SimpleCapture {
+-      std::string_view CacheBase, MachineBucketHash;
+-    } const SimpleCapture {
+-      .CacheBase = CacheBase,
+-      .MachineBucketHash = MachineBucketHash,
+-    };
+-
+-    FEXCore::FileUtils::WalkDirectory(
+-      CacheBase,
+-      [](std::string_view name, bool is_dir, const void* user_data) {
+-        if (!is_dir) {
+-          return;
+-        }
+-
+-        auto capture = reinterpret_cast<const struct SimpleCapture*>(user_data);
+-
+-        // Current behaviour is to remove entries that no longer match the MachineBucketHash.
+-        // This means that if the Disk Cache version no longer matches, or the FEXCore::HostFeatures differ, then they get removed.
+-        if (name != capture->MachineBucketHash) {
+-          FEXCore::FileUtils::RecursiveRemoveDirectory(fextl::fmt::format("{}/{}", capture->CacheBase, name));
++    // Current behaviour is to remove entries that no longer match the MachineBucketHash.
++    // This means that if the Disk Cache version no longer matches, or the FEXCore::HostFeatures differ, then they get removed.
++    // Only what has the names that FEX uses is removed, as a wrong path could lead anywhere.
++    for (const auto& Bucket : ListDirectory(fextl::string {CacheBase}, true)) {
++      if (Bucket.size() != 16 || Bucket.find_first_not_of("0123456789abcdef") != fextl::string::npos || Bucket == MachineBucketHash) {
++        continue;
++      }
++      const auto Directory = fextl::fmt::format("{}{}/", CacheBase, Bucket);
++      for (const auto& File : ListDirectory(Directory, false)) {
++        if (File.starts_with("RWCacheDB_")) {
++          RemoveFile(Directory + File);
+         }
+-      },
+-      &SimpleCapture);
++      }
++      RemoveEmptyDirectory(Directory);
++    }
+   }
+ 
+   void DiskCache::Init(FEXCore::Context::ContextImpl* CTX) {
+@@ -416,7 +535,7 @@ namespace DiskCache {
+     LogMan::Msg::IFmt("ProcessFeaturesHash: 0x{:02x}", ProcessFeaturesHash);
+     LogMan::Msg::IFmt("FloatFeaturesHash: 0x{:02x}", HostFeatureHash.FloatFeaturesHash);
+ 
+-    constexpr size_t ProcessDataSize = sizeof(HostFeatureHash.ProcessFeaturesHash) + sizeof(uint8_t) + sizeof(HostFeatureHash.FloatFeaturesHash);
++    constexpr size_t ProcessDataSize = sizeof(HostFeatureHash.ProcessFeaturesHash) + 2 * sizeof(uint8_t) + sizeof(HostFeatureHash.FloatFeaturesHash);
+     fextl::vector<uint8_t> BucketBytes(sizeof(MachineBucketData) + ProcessDataSize + SerializedConfig.size());
+     memcpy(BucketBytes.data(), &MachineBucketData, sizeof(MachineBucketData));
+ 
+@@ -425,6 +544,8 @@ namespace DiskCache {
+     memcpy(&BucketBytes[sizeof(MachineBucketData)], &HostFeatureHash.ProcessFeaturesHash, sizeof(HostFeatureHash.ProcessFeaturesHash));
+     BucketBytes[sizeof(MachineBucketData) + sizeof(HostFeatureHash.ProcessFeaturesHash)] = CTX->IsHardwareTSOSupported();
+     BucketBytes[sizeof(MachineBucketData) + sizeof(HostFeatureHash.ProcessFeaturesHash) + sizeof(uint8_t)] = HostFeatureHash.FloatFeaturesHash;
++    // Depends on the frequency of the machine's counter, and is in the code of rdtsc
++    BucketBytes[sizeof(MachineBucketData) + ProcessDataSize - 1] = CTX->Config.TSCScale;
+     memcpy(BucketBytes.data() + sizeof(MachineBucketData) + ProcessDataSize, SerializedConfig.data(), SerializedConfig.size());
+ 
+     uint64_t MachineBucketHash = XXH3_64bits(BucketBytes.data(), sizeof(MachineBucketData));
+@@ -434,21 +555,49 @@ namespace DiskCache {
+ 
+     fextl::string BasePath = BasePathOverride();
+     if (BasePath.empty()) {
++#ifdef _WIN32
++      // Every program that can write to a cache decides what the others run from it, so there is no folder for all of them
++      LogMan::Msg::EFmt("Disk cache: Off, as DiskCachePath isn't set");
++      return;
++#else
+       BasePath = FEXCore::Config::GetCacheDirectory() + "DiskCache/";
++#endif
++    }
++    if (!BasePath.ends_with('/') && !BasePath.ends_with('\\')) {
++      BasePath += '/';
++    }
++
++    // The files hold machine code that this process will run
++    const auto OpenDirectory = [](const fextl::string& Path) {
++      FHU::Filesystem::CreateDirectories(Path);
++      if (DirectoryChecker && !DirectoryChecker(Path)) {
++        LogMan::Msg::EFmt("Disk cache: Off, as {} isn't a private folder of this user outside of the program's folder", Path);
++        return false;
++      }
++      return true;
++    };
++    if (!OpenDirectory(BasePath)) {
++      return;
+     }
+ 
+     const auto MachineBucketHashAsString = fextl::fmt::format("{:016x}", MachineBucketHash);
+     PruneStaleEntries(BasePath, MachineBucketHashAsString);
+ 
+     BasePath += MachineBucketHashAsString + "/";
+-    FHU::Filesystem::CreateDirectories(BasePath);
++    if (!OpenDirectory(BasePath)) {
++      return;
++    }
+ 
+     if (!MapDiskCacheFiles) {
+       FileMapper = nullptr;
+     }
+ 
+-    const auto RWDBBasePath = fextl::fmt::format("{}RWCacheDB_{:016x}", BasePath, ProcessBucketHash);
+-    OpenCacheDB(RWDBBasePath, false);
++    // The part up to the build is the same in all builds
++    const auto BuildPrefix = fextl::fmt::format("RWCacheDB_{:02x}_{:016x}", ProcessFeaturesHash, GetBuildHash());
++    RWCacheDB = OpenRWCacheDB(BasePath, fextl::fmt::format("{}_{:016x}", BuildPrefix, ProcessBucketHash), BuildPrefix);
++    if (RWCacheDB) {
++      RWCacheDB->PopulateIndex(Index, FoundMetadata);
++    }
+ 
+     if (RWCacheDB && !FoundMetadata) {
+       // we just opened a fresh cache, add a metadata blob
+@@ -566,6 +715,14 @@ namespace DiskCache {
+     }
+   };
+ 
++  void DiskCache::Forget(uint64_t LookupKey, const XXH128_hash_t& GuestHash, uint64_t GuestFootprint, IndexedDB* DB, uint64_t Offset) {
++    std::lock_guard Guard(IndexLock);
++    auto Entry = LookupLocked(LookupKey, GuestHash, GuestFootprint);
++    if (Entry && Entry->DB == DB && Entry->Offset == Offset) {
++      Entry->DB = nullptr;
++    }
++  }
++
+   std::optional<CodeHitData> DiskCache::Lookup(Core::InternalThreadState* Thread, std::optional<ExecutableFileSectionInfo> Region,
+                                                uint64_t GuestRIP, std::optional<uint64_t>& GuestCodeKey) {
+     if (!IsReadingDiskCache() || Paused.load(std::memory_order_acquire)) {
+@@ -783,10 +940,21 @@ namespace DiskCache {
+     }
+ 
+     IndexEntry& Entry = *EntryUnderReview;
++    IndexedDB* DB;
++    uint64_t Offset, BlobHash;
++    uint32_t Size;
++    {
++      // The writer changes these
++      std::lock_guard Guard(IndexLock);
++      DB = Entry.DB;
++      Offset = Entry.Offset;
++      Size = Entry.Size;
++      BlobHash = Entry.BlobHash;
++    }
+ 
+     // this seems to be a full hit, pull from disk and check the entry is big enough to have everything (except GuestCode)
+     CodeHitData HitData;
+-    uint32_t EntrySizeWithoutGuestCode = Entry.Size - Entry.GuestSize;
++    uint32_t EntrySizeWithoutGuestCode = Size - Entry.GuestSize;
+     HitData.Blob.resize(EntrySizeWithoutGuestCode);
+     uint32_t BlobOffset = 0;
+     bool FoundInLRU = false;
+@@ -799,7 +967,16 @@ namespace DiskCache {
+         // LogMan::Msg::IFmt("lru hit! {}", MemoryLRUCurrentSize);
+         MemoryLRU.splice(MemoryLRU.begin(), MemoryLRU, *LRUIter);
+       }
+-    } else if (!Entry.DB->ReadCacheBlob(Entry.Offset, {HitData.Blob.data() + BlobOffset, EntrySizeWithoutGuestCode})) {
++    } else if (!DB || !DB->ReadCacheBlob(Offset, HitData.Blob)) {
++      return std::nullopt;
++    }
++
++    // Anything can have happened to the file, and what follows trusts the blob
++    if (XXH3_64bits(HitData.Blob.data(), HitData.Blob.size()) != BlobHash) {
++      if (!FoundInLRU) {
++        LogMan::Msg::IFmt("Disk cache: Ignoring a damaged block");
++        Forget(LookupKey, Entry.GuestHash, CurrentFootprint, DB, Offset);
++      }
+       return std::nullopt;
+     }
+ 
+@@ -828,7 +1005,7 @@ namespace DiskCache {
+ 
+     if (StoreInMemory) {
+       auto NewBlobRef = fextl::make_shared<fextl::vector<uint8_t>>(EntrySizeWithoutGuestCode);
+-      memcpy(NewBlobRef->data(), HitData.Blob.data() + BlobOffset, EntrySizeWithoutGuestCode);
++      memcpy(NewBlobRef->data(), HitData.Blob.data(), EntrySizeWithoutGuestCode);
+       std::lock_guard Guard(IndexLock);
+       auto CurrentIndexEntry = LookupLocked(LookupKey, Header.GuestHash, LastFootprintHashed);
+       if (CurrentIndexEntry && !CurrentIndexEntry->MemoryBlob) {
+@@ -1247,19 +1424,26 @@ namespace DiskCache {
+       return false;
+     }
+     memcpy(BlobData + HeaderOffset, &Header, sizeof(Header));
++    const uint64_t BlobHash = XXH3_64bits(BlobData, GuestCodeOffset);
+ 
+     auto RangeInfo = CTX->SyscallHandler->QueryGuestExecutableRange(Thread, GuestRIP);
+     uint64_t LookupKey =
+       MakeLookupKey(Thread, GuestCodeKey, RangeInfo.Writable, GuestRIP == CTX->GetMonoBackPatcherBlock().load(std::memory_order_relaxed));
+ 
+     // blob done, publish to index as in-memory for now, flush to disk below
+-    struct IndexEntry NewEntry {nullptr, 0, (uint32_t)TotalSize, Header.GuestSize, Header.GuestHash, BlobRef};
++    struct IndexEntry NewEntry {nullptr, 0, (uint32_t)TotalSize, Header.GuestSize, Header.GuestHash, BlobHash, BlobRef};
+     NewEntry.GuestExtents = ExactGuestCodeExtents;
+     {
+       std::lock_guard Guard(IndexLock);
+       auto It = Index.find(LookupKey);
++      auto Known = LookupLocked(LookupKey, Header.GuestHash, GuestFootprint);
+       if (It == Index.end()) {
+         Index.emplace(LookupKey, IndexCacheHead {std::move(NewEntry), GuestFootprint, nullptr});
++      } else if (Known && !Known->DB && !Known->MemoryBlob && Known->GuestExtents == ExactGuestCodeExtents && !RWCacheDB->Full()) {
++        // It was damaged, or couldn't be stored. Lookup may be reading the other fields, which are the same.
++        Known->Size = (uint32_t)TotalSize;
++        Known->BlobHash = BlobHash;
++        Known->MemoryBlob = BlobRef;
+       } else {
+         bool Dupe = false;
+         if (It->second.MoreEntries.get()) {
+@@ -1302,7 +1486,7 @@ namespace DiskCache {
+     fextl::vector<uint8_t> IndexBlob;
+     IndexBlob.resize(sizeof(IndexExtraBlobHeader) + ExactGuestCodeExtents.size() * sizeof(uint32_t));
+ 
+-    IndexExtraBlobHeader IndexBlobHeader {Header.GuestHash, GuestFootprint, Header.GuestSize, (uint32_t)ExactGuestCodeExtents.size()};
++    IndexExtraBlobHeader IndexBlobHeader {Header.GuestHash, GuestFootprint, Header.GuestSize, (uint32_t)ExactGuestCodeExtents.size(), BlobHash};
+     memcpy(IndexBlob.data(), &IndexBlobHeader, sizeof(IndexExtraBlobHeader));
+     memcpy(IndexBlob.data() + sizeof(IndexExtraBlobHeader), ExactGuestCodeExtents.data(), ExactGuestCodeExtents.size() * sizeof(uint32_t));
+ 
+diff --git a/FEXCore/Source/Interface/Core/DiskCache.h b/FEXCore/Source/Interface/Core/DiskCache.h
+index 3ebe253e2..ddfa26cb2 100644
+--- a/FEXCore/Source/Interface/Core/DiskCache.h
++++ b/FEXCore/Source/Interface/Core/DiskCache.h
+@@ -64,6 +64,7 @@ namespace DiskCache {
+     uint32_t Size;
+     uint32_t GuestSize;
+     XXH128_hash_t GuestHash;
++    uint64_t BlobHash; // Of the blob without the guest code at its end
+     fextl::shared_ptr<fextl::vector<uint8_t>> MemoryBlob;
+     fextl::vector<uint32_t> GuestExtents;
+     std::optional<fextl::list<MemoryLRUKey>::iterator> LRUEntry;
+@@ -161,11 +162,13 @@ namespace DiskCache {
+     ssize_t Size();
+     bool ReadAll(fextl::vector<uint8_t>& Out); // from first blob
+     bool ReadBlob(uint64_t Offset, std::span<uint8_t> OutBlob);
++    // Leaves the file as it was if it fails
+     bool WriteBlob(const MesaFOZ::foz_payload_key& Key, std::span<const std::span<const uint8_t>> BlobChunks, uint64_t& OutBlobOffset);
++    bool Truncate(uint64_t Size) {
++      return FD && FD->Truncate(Size);
++    }
+ 
+   private:
+-    static constexpr uint32_t OPEN_LOCK_TIMEOUT_MS = 100;
+-
+     fextl::string FileName;
+     fextl::unique_ptr<File::File> FD;
+     bool ReadOnly = false;
+@@ -173,6 +176,7 @@ namespace DiskCache {
+ 
+   class IndexedDB {
+   public:
++    // Fails for files that can't be used, or that are nearly full
+     bool Open(const fextl::string& CacheDBName, bool ReadOnly);
+     void PopulateIndex(Index& CacheIndex, bool& FoundMetadata);
+     bool ReadCacheBlob(uint64_t Offset, std::span<uint8_t> OutBlob);
+@@ -183,6 +187,9 @@ namespace DiskCache {
+     }
+ 
+   private:
++    // Adds the records after Offset to the index, and returns the end of the last one that is whole
++    size_t ParseIndex(std::span<const uint8_t> Data, size_t Offset, Index& CacheIndex, bool& FoundMetadata);
++
+     // stores run on the Writer, so returning quick isn't as important
+     static constexpr uint32_t STORE_LOCK_TIMEOUT_MS = 1000;
+     static constexpr uint64_t BIG_MAPPING_SIZE = 1ULL << 33;
+@@ -232,6 +239,10 @@ namespace DiskCache {
+ 
+   private:
+     bool OpenCacheDB(const fextl::string& CacheDBName, bool ReadOnly);
++    // Opens the current pair of files with that name, or a new pair if those can't be used
++    fextl::unique_ptr<IndexedDB> OpenRWCacheDB(const fextl::string& Directory, std::string_view Name, std::string_view BuildPrefix);
++    // Stops using what was read for that entry, so that the block is stored again
++    void Forget(uint64_t LookupKey, const XXH128_hash_t& GuestHash, uint64_t GuestFootprint, IndexedDB* DB, uint64_t Offset);
+     uint64_t MakeLookupKey(Core::InternalThreadState* Thread, const uint64_t ModuleOffset, bool Writable, bool MonoBackpatcher);
+     IndexEntry* LookupLocked(const uint64_t LookupKey, const XXH128_hash_t& GuestHash, const uint64_t GuestFootprint);
+ 
+@@ -269,9 +280,10 @@ namespace DiskCache {
+ 
+   static constexpr uint16_t AnonPrefixGuestBytes = 64;
+   // The current version of the diskcache.
+-  // This must be changed any time codegen changes occur!
++  // On Windows a cache belongs to one build of FEX, so this only has to change with the format of the files.
++  // Elsewhere this must be changed any time codegen changes occur!
+   // Be aware of the impact of changing this frequently!
+-  static constexpr uint16_t FormatVersion = 53;
++  static constexpr uint16_t FormatVersion = 54;
+ 
+   static constexpr uint32_t LOOKUP_KEY_MAX_BUCKET_DEPTH = 500;
+ 
+diff --git a/FEXCore/include/FEXCore/Core/DiskCacheFileMapper.h b/FEXCore/include/FEXCore/Core/DiskCacheFileMapper.h
+index 6e32c07bf..1c9ed4e1a 100644
+--- a/FEXCore/include/FEXCore/Core/DiskCacheFileMapper.h
++++ b/FEXCore/include/FEXCore/Core/DiskCacheFileMapper.h
+@@ -8,4 +8,11 @@ namespace FEXCore::DiskCache {
+ using FileMapperFunc = void* (*)(FEXCore::File::File::FileHandleType Handle, uint64_t MapSize);
+ 
+ FEX_DEFAULT_VISIBILITY void SetFileMapper(FileMapperFunc Func);
++
++// Cache files hold machine code. These return true if only the current user can write to the file or directory, and make it
++// unreadable for others. A directory must also be outside of the program's, which can come from anywhere.
++using FileCheckerFunc = bool (*)(FEXCore::File::File::FileHandleType Handle);
++using DirectoryCheckerFunc = bool (*)(const fextl::string& Path);
++
++FEX_DEFAULT_VISIBILITY void SetPrivacyCheckers(FileCheckerFunc File, DirectoryCheckerFunc Directory);
+ } // namespace FEXCore::DiskCache
+diff --git a/FEXCore/include/FEXCore/Utils/File.h b/FEXCore/include/FEXCore/Utils/File.h
+index f33ae7b1e..5d8d1a79c 100644
+--- a/FEXCore/include/FEXCore/Utils/File.h
++++ b/FEXCore/include/FEXCore/Utils/File.h
+@@ -288,6 +288,21 @@ public:
+ #endif
+   }
+ 
++  /**
++   * @brief Sets the size of the file.
++   *
++   * @return True if the file has the size.
++   */
++  bool Truncate(uint64_t NewSize) {
++#ifndef _WIN32
++    return ftruncate(Handle, NewSize) == 0;
++#else
++    FILE_END_OF_FILE_INFO Info {};
++    Info.EndOfFile.QuadPart = NewSize;
++    return SetFileInformationByHandle(Handle, FileEndOfFileInfo, &Info, sizeof(Info));
++#endif
++  }
++
+   ssize_t Size() {
+ #ifndef _WIN32
+     struct stat st;
+diff --git a/Source/Windows/ARM64EC/Module.cpp b/Source/Windows/ARM64EC/Module.cpp
+index 8d875e380..ebc41acb9 100644
+--- a/Source/Windows/ARM64EC/Module.cpp
++++ b/Source/Windows/ARM64EC/Module.cpp
+@@ -925,6 +925,7 @@ NTSTATUS ProcessInit() {
+   FEX::Windows::UnixLib::Init(NtDll);
+   if (FEX::Windows::UnixLib::Available()) {
+     FEXCore::DiskCache::SetFileMapper(FEX::Windows::UnixLib::MapFile);
++    FEXCore::DiskCache::SetPrivacyCheckers(FEX::Windows::UnixLib::MakeFilePrivate, FEX::Windows::UnixLib::MakeDirectoryPrivate);
+   }
+   if (FEX::Windows::UnixLib::JITWriteProtectSupported()) {
+     FEX::Windows::Allocator::EnableJITWriteProtect();
+diff --git a/Source/Windows/Common/FEXUnixLib.cpp b/Source/Windows/Common/FEXUnixLib.cpp
+index 1a8579427..990e29450 100644
+--- a/Source/Windows/Common/FEXUnixLib.cpp
++++ b/Source/Windows/Common/FEXUnixLib.cpp
+@@ -11,6 +11,7 @@
+ #include "Allocator.h"
+ #include <FEXCore/Utils/TypeDefines.h>
+ #include "FEXUnixLib.h"
++#include "Module.h"
+ #include "Priv.h"
+ 
+ #define PR_SET_VMA 0x53564d41
+@@ -230,6 +231,42 @@ void* MapFile(HANDLE FileHandle, uint64_t MapSize) {
+   return nullptr;
+ }
+ 
++static int32_t HandleToFD(HANDLE Handle) {
++  int32_t FD = -1;
++  if (!WineServerHandleToFd || WineServerHandleToFd(Handle, FILE_READ_DATA, &FD, nullptr) != STATUS_SUCCESS) {
++    return -1;
++  }
++  return FD;
++}
++
++bool MakeFilePrivate(HANDLE FileHandle) {
++  FEXUnixLib_MakePrivate Args {.FD = HandleToFD(FileHandle), .OutsideFD = -1};
++  return Args.FD != -1 && Call(FEXUnixLibFunctions::MakePrivate, &Args) == STATUS_SUCCESS;
++}
++
++bool MakeDirectoryPrivate(const fextl::string& Path) {
++  const auto Open = [](const char* Directory) {
++    HANDLE Handle = CreateFileA(Directory, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
++                                FILE_FLAG_BACKUP_SEMANTICS, nullptr);
++    if (Handle == INVALID_HANDLE_VALUE) {
++      return -1;
++    }
++    const auto FD = HandleToFD(Handle);
++    CloseHandle(Handle);
++    return FD;
++  };
++
++  const auto Program = GetExecutableFilePath();
++  FEXUnixLib_MakePrivate Args {.FD = Open(Path.c_str()), .OutsideFD = Open(Program.substr(0, Program.find_last_of("/\\") + 1).c_str())};
++  // With an invalid descriptor this fails, and closes the other
++  if (Args.OutsideFD == -1) {
++    LogMan::Msg::EFmt("Couldn't open the folder of {}", Program);
++    Args.OutsideFD = Args.FD;
++    Args.FD = -1;
++  }
++  return Call(FEXUnixLibFunctions::MakePrivate, &Args) == STATUS_SUCCESS;
++}
++
+ uint32_t GetHostPageSize() {
+   FEXUnixLib_GetHostPageSize Args {};
+   if (Available() && Call(FEXUnixLibFunctions::GetHostPageSize, &Args) == STATUS_SUCCESS && Args.Result > FEXCore::Utils::FEX_PAGE_SIZE) {
+diff --git a/Source/Windows/Common/FEXUnixLib.h b/Source/Windows/Common/FEXUnixLib.h
+index a65acc22f..35eaa8cf4 100644
+--- a/Source/Windows/Common/FEXUnixLib.h
++++ b/Source/Windows/Common/FEXUnixLib.h
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: MIT
+ #pragma once
++#include <FEXCore/fextl/string.h>
+ #include <cstdint>
+ #include <FEXCore/Utils/AllocatorHooks.h>
+ #include <FEXCore/Utils/EnumUtils.h>
+@@ -70,6 +71,10 @@ void DeleteSHMStatsFile();
+ 
+ void* MapFile(HANDLE FileHandle, uint64_t MapSize);
+ 
++// See FEXCore::DiskCache::SetPrivacyCheckers
++bool MakeFilePrivate(HANDLE FileHandle);
++bool MakeDirectoryPrivate(const fextl::string& Path);
++
+ // Returns the process pid when unixlib is available.
+ // Or returns the process ID otherwise.
+ uint32_t GetPID();
+diff --git a/Source/Windows/Common/WinAPI/IO.cpp b/Source/Windows/Common/WinAPI/IO.cpp
+index 27208430b..23a77bab8 100644
+--- a/Source/Windows/Common/WinAPI/IO.cpp
++++ b/Source/Windows/Common/WinAPI/IO.cpp
+@@ -40,6 +40,7 @@ FILE_INFORMATION_CLASS FileInfoClassToNT(FILE_INFO_BY_HANDLE_CLASS InformationCl
+   switch (InformationClass) {
+   case FileBasicInfo: return FileBasicInformation;
+   case FileStandardInfo: return FileStandardInformation;
++  case FileEndOfFileInfo: return FileEndOfFileInformation;
+   default: UNIMPLEMENTED();
+   }
+ }
+@@ -311,7 +312,11 @@ DLLEXPORT_FUNC(WINBOOL, CreateDirectoryW, (LPCWSTR lpPathName, LPSECURITY_ATTRIB
+   IO_STATUS_BLOCK IOSB;
+   NTSTATUS Status = NtCreateFile(&Handle, GENERIC_READ | SYNCHRONIZE, &ObjAttributes, &IOSB, nullptr, FILE_ATTRIBUTE_NORMAL,
+                                  FILE_SHARE_READ, FILE_CREATE, FILE_DIRECTORY_FILE | FILE_SYNCHRONOUS_IO_NONALERT, nullptr, 0);
+-  return WinAPIReturn(Status);
++  if (WinAPIReturn(Status)) {
++    NtClose(Handle);
++    return true;
++  }
++  return false;
+ }
+ 
+ DLLEXPORT_FUNC(WINBOOL, GetFileInformationByHandle, (HANDLE hFile, LPBY_HANDLE_FILE_INFORMATION lpFileInformation)) {
+@@ -340,7 +345,8 @@ DLLEXPORT_FUNC(WINBOOL, GetFileInformationByHandle, (HANDLE hFile, LPBY_HANDLE_F
+ 
+ DLLEXPORT_FUNC(WINBOOL, SetFileInformationByHandle,
+                (HANDLE hFile, FILE_INFO_BY_HANDLE_CLASS FileInformationClass, void* lpFileInformation, DWORD dwBufferSize)) {
+-  UNIMPLEMENTED();
++  IO_STATUS_BLOCK IOSB;
++  return WinAPIReturn(NtSetInformationFile(hFile, &IOSB, lpFileInformation, dwBufferSize, FileInfoClassToNT(FileInformationClass)));
+ }
+ 
+ DLLEXPORT_FUNC(WINBOOL, SetEndOfFile, (HANDLE hFile)) {
+diff --git a/Source/Windows/UnixLib/FEXUnixLib.cpp b/Source/Windows/UnixLib/FEXUnixLib.cpp
+index b7b15dafe..4d3f36afc 100644
+--- a/Source/Windows/UnixLib/FEXUnixLib.cpp
++++ b/Source/Windows/UnixLib/FEXUnixLib.cpp
+@@ -7,11 +7,14 @@
+ #include <fcntl.h>
+ #include <string>
+ #include <sys/mman.h>
++#include <sys/stat.h>
+ #ifdef __linux__
+ #include <sys/prctl.h>
+ #endif
+ #ifdef __APPLE__
+ #include <mach/kern_return.h>
++#include <sys/acl.h>
++#include <sys/param.h>
+ #include <pthread.h>
+ #endif
+ #include <unistd.h>
+@@ -29,6 +32,7 @@ using NTSTATUS = int32_t;
+ using unixlib_entry_t = NTSTATUS (*)(void*);
+ 
+ constexpr NTSTATUS STATUS_SUCCESS = 0;
++constexpr NTSTATUS STATUS_ACCESS_DENIED = 0xC0000022;
+ constexpr NTSTATUS STATUS_NOT_SUPPORTED = 0xC00000BB;
+ constexpr NTSTATUS STATUS_INTERNAL_ERROR = 0xC00000E5;
+ 
+@@ -311,6 +315,78 @@ static NTSTATUS FEXUnixLib_GetHostPageSizeHandler(void* _Args) {
+   return STATUS_SUCCESS;
+ }
+ 
++#ifdef __APPLE__
++// An access control list can let others in whatever the mode is
++static bool HasAllowACL(int FD) {
++  acl_t ACL = acl_get_fd_np(FD, ACL_TYPE_EXTENDED);
++  if (!ACL) {
++    return false;
++  }
++  bool Allows = false;
++  acl_entry_t Entry;
++  for (int ID = ACL_FIRST_ENTRY; !Allows && acl_get_entry(ACL, ID, &Entry) == 0; ID = ACL_NEXT_ENTRY) {
++    acl_tag_t Tag;
++    Allows = acl_get_tag_type(Entry, &Tag) != 0 || Tag == ACL_EXTENDED_ALLOW;
++  }
++  acl_free(ACL);
++  return Allows;
++}
++
++static bool GetPath(int FD, std::string& Path) {
++  char Buffer[MAXPATHLEN];
++  if (fcntl(FD, F_GETPATH, Buffer) == -1) {
++    return false;
++  }
++  Path = Buffer;
++  return true;
++}
++#else
++static bool HasAllowACL(int FD) {
++  return false;
++}
++
++static bool GetPath(int FD, std::string& Path) {
++  char Buffer[4096];
++  const auto Size = readlink(("/proc/self/fd/" + std::to_string(FD)).c_str(), Buffer, sizeof(Buffer));
++  if (Size <= 0 || Size == sizeof(Buffer)) {
++    return false;
++  }
++  Path.assign(Buffer, Size);
++  return true;
++}
++#endif
++
++static bool MakePrivate(int FD, int OutsideFD) {
++  struct stat Stat;
++  if (fstat(FD, &Stat) == -1 || Stat.st_uid != geteuid() || HasAllowACL(FD)) {
++    return false;
++  }
++  const bool Writable = Stat.st_mode & (S_IWGRP | S_IWOTH);
++  if (S_ISDIR(Stat.st_mode)) {
++    std::string Path, Outside;
++    if (Writable || (OutsideFD != -1 && (!GetPath(FD, Path) || !GetPath(OutsideFD, Outside)))) {
++      return false;
++    }
++    if (OutsideFD != -1 && (Path + "/").rfind(Outside == "/" ? Outside : Outside + "/", 0) == 0) {
++      return false;
++    }
++  } else if (!S_ISREG(Stat.st_mode) || Stat.st_nlink > 1 || (Writable && Stat.st_size)) {
++    // A new file only has the permissions that the umask leaves
++    return false;
++  }
++  return !(Stat.st_mode & (S_IRWXG | S_IRWXO)) || fchmod(FD, Stat.st_mode & S_IRWXU) == 0;
++}
++
++static NTSTATUS FEXUnixLib_MakePrivateHandler(void* _Args) {
++  auto Args = reinterpret_cast<FEXUnixLib_MakePrivate*>(_Args);
++  const bool Result = MakePrivate(Args->FD, Args->OutsideFD);
++  close(Args->FD);
++  if (Args->OutsideFD != -1) {
++    close(Args->OutsideFD);
++  }
++  return Result ? STATUS_SUCCESS : STATUS_ACCESS_DENIED;
++}
++
+ extern "C" const unixlib_entry_t __wine_unix_call_funcs[] = {
+   FEXUnixLib_SetHardwareTSOControlHandler,
+   FEXUnixLib_SetKernelUnalignedAtomicControlHandler,
+@@ -325,6 +401,7 @@ extern "C" const unixlib_entry_t __wine_unix_call_funcs[] = {
+   FEXUnixLib_JITWriteProtectHandler,
+   FEXUnixLib_ProbeHardwareTSOHandler,
+   FEXUnixLib_GetHostPageSizeHandler,
++  FEXUnixLib_MakePrivateHandler,
+ };
+ 
+ static_assert(sizeof(__wine_unix_call_funcs) / sizeof(__wine_unix_call_funcs[0]) == ToUnderlying(FEXUnixLibFunctions::MAX));
+diff --git a/Source/Windows/UnixLib/FEXUnixLib.h b/Source/Windows/UnixLib/FEXUnixLib.h
+index 60605c92b..553b38124 100644
+--- a/Source/Windows/UnixLib/FEXUnixLib.h
++++ b/Source/Windows/UnixLib/FEXUnixLib.h
+@@ -17,6 +17,7 @@ enum class FEXUnixLibFunctions : uint32_t {
+   JITWriteProtect,
+   ProbeHardwareTSO,
+   GetHostPageSize,
++  MakePrivate,
+   MAX,
+ };
+ 
+@@ -90,6 +91,13 @@ struct FEXUnixLib_GetHostPageSize {
+ };
+ static_assert(sizeof(FEXUnixLib_GetHostPageSize) == 4);
+ 
++struct FEXUnixLib_MakePrivate {
++  int32_t FD;
++  // For a directory: one that it must not be in, or -1
++  int32_t OutsideFD;
++};
++static_assert(sizeof(FEXUnixLib_MakePrivate) == 8);
++
+ enum class FEXUnixLib_HardwareTSOProbeResult : uint32_t {
+   // The trap works on this thread, Trap holds its number.
+   Available,
+diff --git a/Source/Windows/WOW64/Module.cpp b/Source/Windows/WOW64/Module.cpp
+index fbe45b41d..1a7942acc 100644
+--- a/Source/Windows/WOW64/Module.cpp
++++ b/Source/Windows/WOW64/Module.cpp
+@@ -840,6 +840,7 @@ void BTCpuProcessInit() {
+   FEX::Windows::UnixLib::Init(NtDll);
+   if (FEX::Windows::UnixLib::Available()) {
+     FEXCore::DiskCache::SetFileMapper(FEX::Windows::UnixLib::MapFile);
++    FEXCore::DiskCache::SetPrivacyCheckers(FEX::Windows::UnixLib::MakeFilePrivate, FEX::Windows::UnixLib::MakeDirectoryPrivate);
+   }
+   if (FEX::Windows::UnixLib::JITWriteProtectSupported()) {
+     FEX::Windows::Allocator::EnableJITWriteProtect();

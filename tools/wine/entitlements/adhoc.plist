@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- assemble.sh removes these comments, as not every reader of entitlements accepts them. -->
+	<!-- FEX translates x86 code to ARM64 code while the program runs, and writes it to MAP_JIT memory. -->
+	<key>com.apple.security.cs.allow-jit</key>
+	<true/>
+	<!-- Windows programs change their own code, and Wine loads and patches PE files, which have no signature of macOS.
+	     Such pages are writable and executable, or were written before they became executable. -->
+	<key>com.apple.security.cs.disable-executable-page-protection</key>
+	<true/>
+	<!-- Renderers, codecs and Vulkan drivers may come from another team, or from the user, who may change the LGPL parts. -->
+	<key>com.apple.security.cs.disable-library-validation</key>
+	<true/>
+	<!-- Windows keeps the thread's TEB in x18. macOS clears that register unless the process may ask for it. -->
+	<key>com.apple.security.custom-x18-abi-toggle</key>
+	<true/>
+</dict>
+</plist>

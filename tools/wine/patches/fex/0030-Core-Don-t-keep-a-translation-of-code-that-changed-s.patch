@@ -1,0 +1,41 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sat, 26 Dec 2026 04:16:10 +0000
+Subject: [PATCH] Core: Don't keep a translation of code that changed since
+
+---
+ FEXCore/Source/Interface/Core/Core.cpp | 14 +++++++++++++-
+ 1 file changed, 13 insertions(+), 1 deletion(-)
+
+diff --git a/FEXCore/Source/Interface/Core/Core.cpp b/FEXCore/Source/Interface/Core/Core.cpp
+index cdc781d60..545c8b4c2 100644
+--- a/FEXCore/Source/Interface/Core/Core.cpp
++++ b/FEXCore/Source/Interface/Core/Core.cpp
+@@ -1043,7 +1043,8 @@ Retry:
+     }
+   }
+ 
+-  if (Code && !Code->MatchesMemory() && ++Attempts < MaxAttempts) {
++  const bool Outdated = Code && !Code->MatchesMemory();
++  if (Outdated && ++Attempts < MaxAttempts) {
+     if (!CodeCache.IsGeneratingCache) {
+       Thread->CPUBackend->ClearRelocations();
+     }
+@@ -1052,6 +1053,17 @@ Retry:
+     goto Retry;
+   }
+ 
++  // Tracked pages can't change while this runs, but the same memory may be writable at another address. Run what was read
++  // this once, and translate it again the next time.
++  if (Outdated) {
++    if (!CodeCache.IsGeneratingCache) {
++      Thread->CPUBackend->ClearRelocations();
++    }
++    Thread->FrontendDecoder->ValidateDisownedOrFree();
++    Thread->OpDispatcher->ValidateDisownedOrFree();
++    return reinterpret_cast<uintptr_t>(CodePtr);
++  }
++
+   // Disk Cache
+   if (!CodeCache.IsGeneratingCache) {
+     if (DiskCacheGuestCodeKey) {

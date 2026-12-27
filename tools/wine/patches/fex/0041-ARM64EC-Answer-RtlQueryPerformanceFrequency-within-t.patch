@@ -1,0 +1,91 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sat, 26 Dec 2026 07:14:33 +0000
+Subject: [PATCH] ARM64EC: Answer RtlQueryPerformanceFrequency within
+ translated code
+
+Wine's answer is a constant, and Mono's Stopwatch asks for it on every read.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ7hp3wBgr6WfPdBbDj
+---
+ FEXCore/Source/Interface/Core/OpcodeDispatcher.cpp |  5 +++++
+ FEXCore/include/FEXCore/HLE/SyscallHandler.h       |  3 +++
+ Source/Windows/ARM64EC/Module.cpp                  | 12 +++++++++++-
+ 3 files changed, 19 insertions(+), 1 deletion(-)
+
+diff --git a/FEXCore/Source/Interface/Core/OpcodeDispatcher.cpp b/FEXCore/Source/Interface/Core/OpcodeDispatcher.cpp
+index c8901dbad..9c1becd7b 100644
+--- a/FEXCore/Source/Interface/Core/OpcodeDispatcher.cpp
++++ b/FEXCore/Source/Interface/Core/OpcodeDispatcher.cpp
+@@ -941,6 +941,11 @@ bool OpDispatchBuilder::InlineNativeFunction(OpcodeArgs, uint64_t Target, int64_
+     ExitRelocatedPC(Op, TargetOffset);
+     break;
+   }
++  case HLE::NativeFunction::Id::QueryPerformanceFrequency: {
++    _StoreMemGPRAutoTSO(OpSize::i64Bit, LoadGPRRegister(X86State::REG_RCX), Constant(Native->CounterFrequency));
++    Return(Constant(1));
++    break;
++  }
+   case HLE::NativeFunction::Id::TlsGetValue: {
+     // The slots after the first 64 are left to the native function
+     auto High = _Lshr(OpSize::i32Bit, LoadGPRRegister(X86State::REG_RCX), Constant(TlsSlotBits));
+diff --git a/FEXCore/include/FEXCore/HLE/SyscallHandler.h b/FEXCore/include/FEXCore/HLE/SyscallHandler.h
+index 55f8902d0..a7fd3dc2d 100644
+--- a/FEXCore/include/FEXCore/HLE/SyscallHandler.h
++++ b/FEXCore/include/FEXCore/HLE/SyscallHandler.h
+@@ -37,10 +37,13 @@ struct NativeFunction {
+     QueryPerformanceCounter,
+     EnterCriticalSection,
+     LeaveCriticalSection,
++    QueryPerformanceFrequency,
+   };
+   Id Function;
+   // For QueryPerformanceCounter: the value is the high half of the cycle counter times this.
+   uint64_t CounterScale {};
++  // For QueryPerformanceFrequency: what Wine's function gave when the module was loaded, or 0.
++  uint64_t CounterFrequency {};
+ };
+ 
+ class SyscallHandler {
+diff --git a/Source/Windows/ARM64EC/Module.cpp b/Source/Windows/ARM64EC/Module.cpp
+index c5de5427d..f325f1541 100644
+--- a/Source/Windows/ARM64EC/Module.cpp
++++ b/Source/Windows/ARM64EC/Module.cpp
+@@ -479,10 +479,12 @@ namespace NativeFunctions {
+     Export {"ntdll.dll", "RtlQueryPerformanceCounter", Id::QueryPerformanceCounter},
+     Export {"ntdll.dll", "RtlEnterCriticalSection", Id::EnterCriticalSection},
+     Export {"ntdll.dll", "RtlLeaveCriticalSection", Id::LeaveCriticalSection},
++    Export {"ntdll.dll", "RtlQueryPerformanceFrequency", Id::QueryPerformanceFrequency},
+   };
+   // Address of the native code. Each DLL is loaded once, before any code that calls it is compiled.
+   std::array<std::atomic<uint64_t>, Exports.size()> Addresses;
+   uint64_t CounterScale;
++  uint64_t CounterFrequencyValue;
+   bool Enabled;
+ 
+   void Init(HMODULE NtDll) {
+@@ -498,6 +500,11 @@ namespace NativeFunctions {
+       __asm volatile("isb; mrs %0, CNTVCT_EL0" : "=r"(Cycles));
+       return static_cast<int64_t>((static_cast<unsigned __int128>(Cycles) * Scale) >> 64);
+     };
++    // Wine's frequency is a constant
++    LARGE_INTEGER Again;
++    if (RtlQueryPerformanceFrequency(&CounterFrequency) && RtlQueryPerformanceFrequency(&Again) && Again.QuadPart == CounterFrequency.QuadPart) {
++      CounterFrequencyValue = CounterFrequency.QuadPart;
++    }
+     if (NtQueryPerformanceCounter(&Counter, &CounterFrequency) || !Frequency || CounterFrequency.QuadPart >= static_cast<int64_t>(Frequency)) {
+       return;
+     }
+@@ -555,7 +562,10 @@ namespace NativeFunctions {
+         if (Exports[i].Function == Id::QueryPerformanceCounter && !CounterScale) {
+           return std::nullopt;
+         }
+-        return FEXCore::HLE::NativeFunction {Exports[i].Function, CounterScale};
++        if (Exports[i].Function == Id::QueryPerformanceFrequency && !CounterFrequencyValue) {
++          return std::nullopt;
++        }
++        return FEXCore::HLE::NativeFunction {Exports[i].Function, CounterScale, CounterFrequencyValue};
+       }
+     }
+     return std::nullopt;

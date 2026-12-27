@@ -1,0 +1,16 @@
+d3d12: Do not offer rasterizer ordered views
+
+ROVsSupported was TRUE, but nothing orders the accesses of overlapping triangles.
+
+--- a/src/d3d12/d3d12_device.cpp
++++ b/src/d3d12/d3d12_device.cpp
+@@ -326,7 +326,8 @@
+       out->ResourceBindingTier = D3D12_RESOURCE_BINDING_TIER_2;
+       out->PSSpecifiedStencilRefSupported = TRUE;
+       out->TypedUAVLoadAdditionalFormats = TRUE;
+-      out->ROVsSupported = TRUE;
++      // The converter drops the order (dxbc_binding_rootsig.cpp).
++      out->ROVsSupported = FALSE;
+       out->ConservativeRasterizationTier = D3D12_CONSERVATIVE_RASTERIZATION_TIER_NOT_SUPPORTED;
+       out->MaxGPUVirtualAddressBitsPerResource = 48;
+       out->StandardSwizzle64KBSupported = TRUE;

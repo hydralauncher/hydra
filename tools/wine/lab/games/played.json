@@ -1,0 +1,106 @@
+{
+  "about": "Games that a person played, 26 December 2026, M4 Pro, 24 GB, macOS 27.3. One run each: nothing here has a variance, and nothing here compares the two sides. Figures come from `lab played` on the logs named, below build/ beside the repository. A run without frame times has no average, and says why",
+  "games": [
+    {
+      "game": "Grand Theft Auto: San Andreas",
+      "steam_app_id": 12120,
+      "bits": 32,
+      "api": "Direct3D 9",
+      "setting": "1728x1080, frame limiter off, a new game each time, no fixed route",
+      "conclusion": "No figure for CrossOver, so no comparison and no claim of a win. The user saw both run smoothly",
+      "runs": [
+        {
+          "side": "hydra",
+          "time": "04:25:46",
+          "build": "wine-arm64-next2-media",
+          "renderer": "mtld3d",
+          "variables": {},
+          "log": "games/run/12120-wine-arm64-next2-media-1226-042546.log",
+          "measured": {
+            "seconds": 60,
+            "average_fps": 23.1,
+            "low_1_percent_fps": 5.4,
+            "longest_ms": 234.9,
+            "freezes": 72
+          },
+          "weaknesses": [
+            "x87 math exact, in software: slow",
+            "disturbed by other tests and by a profiler: the 1% low, the freezes and part of the average are theirs",
+            "20 s stretches in the game were between 14.7 and 31.3 fps; the first 40 s, near 60 fps, are films and menus",
+            "the median frame took 34 to 43 ms and not a steady 33.3, so this isn't the game's own 30 fps limiter"
+          ]
+        },
+        {
+          "side": "hydra",
+          "time": "04:29:35",
+          "build": "wine-arm64-next2-media",
+          "renderer": "mtld3d",
+          "variables": {
+            "FEX_X87REDUCEDPRECISION": "1"
+          },
+          "log": "games/run/12120-wine-arm64-next2-media-1226-042935.log",
+          "measured": {
+            "seconds": 60,
+            "average_fps": 151.0,
+            "low_1_percent_fps": 64.1,
+            "longest_ms": 18.2,
+            "freezes": 0
+          },
+          "weaknesses": [
+            "x87 math with 64 bits and not 80: fast, not exact",
+            "105 s drawn, so 60 s were measured and not the usual 120",
+            "uneven: half the frames took under 4 ms and a tenth over 15 ms, and the lab counted 1983 stutters by its definition, though the user called it smooth as butter",
+            "sound not judged"
+          ]
+        },
+        {
+          "side": "crossover",
+          "time": "04:31:52",
+          "build": "26.3.0.39832",
+          "renderer": "wined3d on OpenGL",
+          "variables": {
+            "WINEMSYNC": "1"
+          },
+          "log": "lab/old-games/runs/12120-20261226-043152-auto/wine.log",
+          "no_figure": "Metal's HUD sees nothing of OpenGL, and Wine's counter wasn't on",
+          "weaknesses": [
+            "stuck at the films until a key was pressed",
+            "a strange line at the top of the screen",
+            "the user: as smooth as ours, maybe a little bit less"
+          ]
+        },
+        {
+          "side": "crossover",
+          "time": "04:35:56",
+          "build": "26.3.0.39832",
+          "renderer": "DXVK",
+          "variables": {
+            "WINEMSYNC": "1",
+            "CX_GRAPHICS_BACKEND": "dxvk"
+          },
+          "log": "lab/old-games/runs/12120-20261226-043556-dxvk/wine.log",
+          "no_figure": "the picture was black: the 103 to 118 fps in its log are of nothing",
+          "weaknesses": [
+            "Metal refused pipelines, says its log"
+          ]
+        },
+        {
+          "side": "crossover",
+          "time": "04:38:13",
+          "build": "26.3.0.39832",
+          "renderer": "wined3d on OpenGL",
+          "variables": {
+            "WINEMSYNC": "1"
+          },
+          "log": "lab/old-games/runs/12120-20261226-043813-auto/wine.log",
+          "no_figure": "it never reached the game: Wine's counter saw only menus and loading",
+          "weaknesses": [
+            "stuck at a full loading bar, no frame after 04:39:16, about 16% CPU, force quit",
+            "it may have lost the focus; unproven",
+            "so one of two starts with this renderer reached the game"
+          ]
+        }
+      ]
+    }
+  ]
+}

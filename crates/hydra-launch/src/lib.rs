@@ -4,7 +4,8 @@
 //! On Linux, native games and AppImages run directly (made executable,
 //! wrapped by gamemoderun/mangohud when enabled); Windows executables run
 //! through umu-run in the game's Proton prefix, then plain Wine, then
-//! directly as a last resort.
+//! directly as a last resort. On macOS they run on Hydra's own Wine
+//! (`mac_wine`).
 //!
 //! The app runs the common redist preflight and the cloud save gate before
 //! calling in here.
@@ -17,6 +18,8 @@ pub mod batch;
 mod galaxy;
 pub mod launcher_status;
 pub mod linux_match;
+#[cfg(target_os = "macos")]
+pub mod mac_wine;
 pub mod overlay;
 pub mod power_save;
 pub mod processes;
@@ -452,6 +455,38 @@ pub fn proton_log_enabled(
     flag(prefs, "protonLogEnabled") || flag(game, "protonLogEnabled")
 }
 
+/// The preference for a log of each run of a Windows game on macOS; absent
+/// means on in a test version of the Mac engine.
+pub const RUN_LOGS_PREFERENCE: &str = "macRunLogs";
+
+pub fn run_logs_enabled(prefs: Option<&Map<String, Value>>) -> bool {
+    prefs
+        .and_then(|prefs| prefs.get(RUN_LOGS_PREFERENCE)?.as_bool())
+        .unwrap_or_else(|| hydra_core::config::mac_test_version().is_some())
+}
+
+/// The time now, as records keep it.
+#[cfg(target_os = "macos")]
+pub(crate) fn library_time() -> String {
+    library_actions::now_iso()
+}
+
+/// The names of the user's accounts that Hydra knows (macOS), to keep them out
+/// of the logs of games.
+pub fn account_names(db: &Db) -> Vec<String> {
+    #[cfg(target_os = "macos")]
+    return [keys::USER, keys::AUTH]
+        .iter()
+        .filter_map(|key| db.get::<Map<String, Value>>(key))
+        .flat_map(|record| mac_wine::run_log::redact::account_names(&record))
+        .collect();
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = db;
+        Vec::new()
+    }
+}
+
 /// The game's Proton (its own, else the default one, when valid), its
 /// effective Wine prefix and whether Proton writes its log.
 pub fn compatibility_context(
@@ -613,6 +648,278 @@ pub enum Launch {
     /// The executable (or the shortcut's target) is missing.
     ExecutableNotFound,
     Started(Option<u32>),
+    /// Nothing was started: a Windows game this Mac can't run.
+    Unsupported(Unsupported),
+}
+
+/// Why a Windows game can't run here (macOS).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unsupported {
+    /// It is a 32-bit program.
+    Needs32Bit,
+    /// The file isn't a program for Windows NT, or is damaged.
+    NotAProgram,
+    /// Hydra's Wine isn't installed, and there is none to download.
+    NoRuntime,
+    /// Hydra's Wine couldn't be downloaded.
+    Download(DownloadProblem),
+    /// The game runs with Steam, which isn't ready.
+    Steam(SteamProblem),
+}
+
+/// What keeps a Windows game on macOS from running with Steam.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SteamProblem {
+    /// The user installs it in the settings.
+    NotInstalled,
+    /// Nobody is signed in: the user does that in Steam's own window.
+    SignIn,
+    /// Another game runs with it. One at a time can.
+    Busy,
+    /// It started, but nobody was signed in soon enough.
+    TooSlow,
+    /// The game's prefix has a Steam of its own.
+    OwnCopy,
+    Network,
+    /// Valve's installer isn't the one this Hydra knows.
+    Changed,
+    /// Bytes that have to be free.
+    NoSpace(u64),
+    /// Hydra's Wine can't run 32-bit programs.
+    Needs32Bit,
+    Failed,
+    /// Steam started, but not the game.
+    NotStarted,
+    /// Steam lost the start after its user accepted a licence, or is still
+    /// waiting for that.
+    Licence,
+    /// Some of it is still on the disk.
+    NotRemoved,
+    Cancelled,
+}
+
+/// What kept Hydra's Wine from being installed (macOS).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DownloadProblem {
+    Network,
+    /// What arrived isn't what was published.
+    Damaged,
+    /// Bytes that have to be free.
+    NoSpace(u64),
+    /// The macOS version it needs, as (26, 4).
+    NeedsMacos(u32, u32),
+    /// It doesn't start, or can't be written.
+    Failed,
+    Cancelled,
+}
+
+/// The game record's Direct3D renderer preset on macOS; absent means the
+/// default one.
+pub const GRAPHICS_FIELD: &str = "macWinePreset";
+
+/// The game record's most frames in a second on macOS; absent for no limit.
+pub const FRAME_RATE_FIELD: &str = "macWineFrameRate";
+/// What `FRAME_RATE_FIELD` can be. Each divides the refresh rate of some
+/// Mac's display.
+pub const FRAME_RATES: [u32; 4] = [30, 40, 60, 120];
+/// The game record's flag: a Windows game sees every pixel of a Retina
+/// display.
+pub const RETINA_FIELD: &str = "macWineRetina";
+/// The game record's flag: a Windows game from Steam runs with Steam.
+pub const STEAM_FIELD: &str = "macWineSteam";
+/// The game record's choices among the fixes for the game on macOS: a fix's
+/// id and whether it is on. A fix that isn't there goes by its state.
+pub const FIXES_FIELD: &str = "macWineFixes";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FixState {
+    /// It comes from another project; nobody tried it on a Mac.
+    Untested,
+    /// It was seen to work on a Mac.
+    Tested,
+    /// It was seen to do harm on a Mac.
+    Harmful,
+}
+
+/// A fix for a Windows game on macOS.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Fix {
+    pub id: String,
+    /// What it changes, in technical words.
+    pub changes: String,
+    /// Why, in its author's words.
+    pub reason: String,
+    /// The project it comes from, with its license and credit.
+    pub source: String,
+    pub state: FixState,
+    pub on: bool,
+}
+
+/// The fixes known for the game with this record; none on other systems.
+pub fn fixes(game: &Map<String, Value>) -> Vec<Fix> {
+    #[cfg(target_os = "macos")]
+    return mac_wine::fixes::list(game);
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = game;
+        Vec::new()
+    }
+}
+
+/// A way to draw Direct3D on macOS.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Graphics {
+    pub id: String,
+    pub name: String,
+    /// The Direct3D versions it covers: "9, 10, 11, 12".
+    pub direct3d: String,
+    pub limits_frame_rate: bool,
+}
+
+/// The Direct3D renderer presets this Mac can use, the default one first;
+/// none on other systems.
+pub fn graphics() -> Vec<Graphics> {
+    #[cfg(target_os = "macos")]
+    if let Some(runtime) = mac_wine::Runtime::current() {
+        return mac_wine::renderers::presets(&runtime)
+            .into_iter()
+            .map(|preset| Graphics {
+                id: preset.id,
+                name: preset.name,
+                direct3d: preset.covers,
+                limits_frame_rate: preset.limits_frame_rate,
+            })
+            .collect();
+    }
+    Vec::new()
+}
+
+/// Whether the executable can't run on this machine, known without starting
+/// it. The app asks before it restores saves for a launch. The first Windows
+/// game on macOS downloads Wine here, with its progress in the launcher window
+/// of `key`, so call it from a worker.
+pub fn unsupported(key: &str, executable: &str) -> Option<Unsupported> {
+    #[cfg(target_os = "macos")]
+    if is_windows_executable(executable) {
+        let executable = Path::new(executable);
+        if !executable.is_file() {
+            return None;
+        }
+        if let Err(failure) = mac_wine::make_ready(key, executable) {
+            return Some(Unsupported::Download(download_problem(&failure)));
+        }
+        return mac_wine::check(executable)
+            .err()
+            .and_then(unsupported_reason);
+    }
+    let _ = (key, executable);
+    None
+}
+
+/// Whether the game runs with Steam on macOS: the user's choice, else yes for
+/// a game that Steam or steamcmd installed. Reads a few folders.
+pub fn runs_with_steam(game: &Map<String, Value>) -> bool {
+    #[cfg(target_os = "macos")]
+    return mac_wine::Settings::of(Some(game), None).steam.is_some();
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = game;
+        false
+    }
+}
+
+/// Whether Steam or steamcmd installed the game, so that Steam can start it
+/// (macOS).
+pub fn is_installed_by_steam(executable: &str) -> bool {
+    #[cfg(target_os = "macos")]
+    return is_windows_executable(executable)
+        && mac_wine::steam::play::find(Path::new(executable)).is_some();
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = executable;
+        false
+    }
+}
+
+/// What keeps a game that is set to run with Steam from it, on macOS. Asks
+/// Wine, so call it from a worker, and before saves are restored for a launch.
+pub fn steam_problem(db: &Db, key: &str) -> Option<SteamProblem> {
+    #[cfg(target_os = "macos")]
+    {
+        let game: Option<Map<String, Value>> = db.get_in(keys::GAMES, key);
+        mac_wine::Settings::of(game.as_ref(), None).steam?;
+        let failure = mac_wine::steam::check_ready().err()?;
+        log::warn!("[mac_wine] Steam for {key}: {failure}");
+        Some(failure.problem())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (db, key);
+        None
+    }
+}
+
+/// The title of the library game that uses Steam now (macOS); None when that
+/// can't be told, as in a prefix of several games. Call it from a worker.
+pub fn game_with_steam(db: &Db) -> Option<String> {
+    #[cfg(target_os = "macos")]
+    {
+        let used = mac_wine::steam::used_by()?;
+        let prefs: Option<Map<String, Value>> = db.get(keys::USER_PREFERENCES);
+        let games: Vec<(String, Map<String, Value>)> = db.entries(keys::GAMES).ok()?;
+        let mut titles = games.iter().filter_map(|(_, game)| {
+            let id = text(Some(game), "objectId")?;
+            let prefix = game_prefix(prefs.as_ref(), Some(game), id)?;
+            (prefix.canonicalize().ok()? == used).then(|| text(Some(game), "title"))?
+        });
+        let title = titles.next()?.to_string();
+        titles.next().is_none().then_some(title)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = db;
+        None
+    }
+}
+
+/// Whether `unsupported` would download Wine first (macOS).
+pub fn needs_download(executable: &str) -> bool {
+    #[cfg(target_os = "macos")]
+    return is_windows_executable(executable) && mac_wine::needs_download(Path::new(executable));
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = executable;
+        false
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub fn download_problem(failure: &mac_wine::managed::Failure) -> DownloadProblem {
+    use mac_wine::managed::Failure;
+    match failure {
+        Failure::Network(_) => DownloadProblem::Network,
+        Failure::Damaged(_) => DownloadProblem::Damaged,
+        Failure::NoSpace(bytes) => DownloadProblem::NoSpace(*bytes),
+        Failure::NeedsMacos(version) => {
+            let mut parts = version.split('.').map(|part| part.parse().unwrap_or(0));
+            let mut next = || parts.next().unwrap_or(0);
+            DownloadProblem::NeedsMacos(next(), next())
+        }
+        Failure::DoesNotStart(_) | Failure::Disk(_) => DownloadProblem::Failed,
+        Failure::Cancelled => DownloadProblem::Cancelled,
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn unsupported_reason(error: mac_wine::Error) -> Option<Unsupported> {
+    match error {
+        mac_wine::Error::Needs32Bit => Some(Unsupported::Needs32Bit),
+        mac_wine::Error::NoRuntime => Some(Unsupported::NoRuntime),
+        mac_wine::Error::NotAProgram => Some(Unsupported::NotAProgram),
+        mac_wine::Error::Steam(problem) => Some(Unsupported::Steam(problem)),
+        _ => None,
+    }
 }
 
 /// Remembers the executable and options, then starts it.
@@ -622,6 +929,29 @@ pub fn launch_game(
     object_id: &str,
     executable: &str,
     launch_options: Option<&str>,
+) -> Result<Launch, String> {
+    launch(db, shop, object_id, executable, launch_options, true)
+}
+
+/// `launch_game` for a game that is set to run with Steam (macOS), this once
+/// without it.
+pub fn launch_game_without_steam(
+    db: &Db,
+    shop: &str,
+    object_id: &str,
+    executable: &str,
+    launch_options: Option<&str>,
+) -> Result<Launch, String> {
+    launch(db, shop, object_id, executable, launch_options, false)
+}
+
+fn launch(
+    db: &Db,
+    shop: &str,
+    object_id: &str,
+    executable: &str,
+    launch_options: Option<&str>,
+    with_steam: bool,
 ) -> Result<Launch, String> {
     if hydra_core::test_mode::block("game launch (hydra-launch)") {
         return Ok(Launch::Started(None));
@@ -642,6 +972,19 @@ pub fn launch_game(
     };
     let key = format!("{shop}:{object_id}");
     remember_launch(db, &key, executable, launch_options);
+    #[cfg(target_os = "macos")]
+    if is_windows_executable(executable) {
+        return launch_windows_binary_on_macos(
+            db,
+            &key,
+            object_id,
+            executable,
+            launch_options,
+            with_steam,
+        );
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = with_steam;
     // A Steam install's executable goes through Steam
     let steam = (shop == "steam")
         .then(|| {
@@ -838,6 +1181,113 @@ pub fn launch_game(
     Ok(Launch::Started(pid))
 }
 
+/// Runs in the game's own prefix on Hydra's Wine. Steam for Mac can't start
+/// a Windows game, so one in a Steam library starts directly too.
+#[cfg(target_os = "macos")]
+fn launch_windows_binary_on_macos(
+    db: &Db,
+    key: &str,
+    object_id: &str,
+    executable: &str,
+    launch_options: Option<&str>,
+    with_steam: bool,
+) -> Result<Launch, String> {
+    let game: Option<Map<String, Value>> = db.get_in(keys::GAMES, key);
+    let prefs: Option<Map<String, Value>> = db.get(keys::USER_PREFERENCES);
+    let prefix = game_prefix(prefs.as_ref(), game.as_ref(), object_id)
+        .ok_or("no folder for the Wine prefix")?;
+    if let Some(reason) = unsupported(key, executable) {
+        return Ok(Launch::Unsupported(reason));
+    }
+    let mut settings = mac_wine::Settings::of(game.as_ref(), prefs.as_ref());
+    settings.names.extend(account_names(db));
+    if !with_steam {
+        settings.steam = None;
+    } else if let Some(problem) = steam_problem(db, key) {
+        return Ok(Launch::Unsupported(Unsupported::Steam(problem)));
+    }
+    let started = mac_wine::launch(&mac_wine::Program {
+        key,
+        executable: Path::new(executable),
+        prefix: &prefix,
+        launch_options: launch_options.filter(|o| !o.trim().is_empty()),
+        settings,
+    });
+    match started {
+        Ok(pid) => {
+            watcher::remember_launched_pid(key, pid);
+            power_save::mark_compatibility_launch_started(key);
+            Ok(Launch::Started(Some(pid)))
+        }
+        Err(error) => match unsupported_reason(error.clone()) {
+            Some(reason) => {
+                log::warn!("Can't launch {key}: {error}");
+                Ok(Launch::Unsupported(reason))
+            }
+            None => {
+                let status = launcher_status::UmuStatus::Failed(error.to_string());
+                launcher_status::report_umu(key, status);
+                Err(error.to_string())
+            }
+        },
+    }
+}
+
+/// The prefix a game's record leads to.
+#[cfg(target_os = "macos")]
+pub fn game_prefix(
+    prefs: Option<&Map<String, Value>>,
+    game: Option<&Map<String, Value>>,
+    object_id: &str,
+) -> Option<PathBuf> {
+    let roots = wine::Roots::current()?;
+    wine::effective_prefix(&roots, prefs, text(game, "winePrefixPath"), Some(object_id))
+}
+
+/// How a library game runs through Wine, None for a Mac game.
+#[cfg(target_os = "macos")]
+pub(crate) fn game_wine(
+    prefs: Option<&Map<String, Value>>,
+    game: &Map<String, Value>,
+) -> Option<mac_wine::GameWine> {
+    let executable = text(Some(game), "executablePath")?;
+    if !is_windows_executable(executable) {
+        return None;
+    }
+    let tracked: Vec<String> = game
+        .get("trackingExecutablePaths")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|path| path.as_str().filter(|p| !p.is_empty()).map(str::to_string))
+        .collect();
+    let prefix = game_prefix(prefs, Some(game), text(Some(game), "objectId")?)?;
+    mac_wine::GameWine::new(executable, &tracked, &prefix)
+}
+
+/// Closes a Windows game on macOS; false for a Mac game. Another library
+/// game running in the same prefix keeps running.
+#[cfg(target_os = "macos")]
+fn close_windows_game_on_macos(db: &Db, key: &str, game: &Value) -> bool {
+    let prefs: Option<Map<String, Value>> = db.get(keys::USER_PREFERENCES);
+    let Some(wine) = game
+        .as_object()
+        .and_then(|game| game_wine(prefs.as_ref(), game))
+    else {
+        return false;
+    };
+    let list = processes::list();
+    let shared = db
+        .entries::<Value>(keys::GAMES)
+        .unwrap_or_default()
+        .iter()
+        .filter(|(other, _)| other != key)
+        .filter_map(|(_, game)| game_wine(prefs.as_ref(), game.as_object()?))
+        .any(|other| other.prefix == wine.prefix && other.running_program(&list).is_some());
+    wine.close(!shared);
+    true
+}
+
 struct LinuxExtras<'a> {
     use_mangohud: bool,
     use_gamemode: bool,
@@ -991,6 +1441,10 @@ pub fn close_game(db: &Db, shop: &str, object_id: &str) {
     let Some(game) = db.get_in::<Value>(keys::GAMES, &key) else {
         return;
     };
+    #[cfg(target_os = "macos")]
+    if close_windows_game_on_macos(db, &key, &game) {
+        return;
+    }
     let executable = game
         .get("executablePath")
         .and_then(Value::as_str)

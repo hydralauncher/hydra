@@ -1,0 +1,398 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sat, 26 Dec 2026 01:11:26 +0000
+Subject: [PATCH] win32u: Let processes draw into the windows of others.
+
+---
+ dlls/win32u/dce.c            | 200 ++++++++++++++++++++++++++++++++++-
+ dlls/win32u/message.c        |   3 +
+ dlls/win32u/spy.c            |   3 +-
+ dlls/win32u/win32u_private.h |   1 +
+ dlls/winemac.drv/surface.c   |  13 +--
+ include/ntuser.h             |   1 +
+ include/wine/gdi_driver.h    |   2 +
+ 7 files changed, 211 insertions(+), 12 deletions(-)
+
+diff --git a/dlls/win32u/dce.c b/dlls/win32u/dce.c
+index 0aa02b3..ebd0443 100644
+--- a/dlls/win32u/dce.c
++++ b/dlls/win32u/dce.c
+@@ -553,6 +553,192 @@ static void *window_surface_get_color( struct window_surface *surface, BITMAPINF
+     return gdi_bits.ptr;
+ }
+ 
++/*******************************************************************
++ * Surfaces of windows of other processes.
++ *
++ * Windows lets every process draw into every window. Not all host systems do, so the bitmap of a surface is in a named
++ * section: another process draws into the same memory, then has the owner of the window put the result on the screen.
++ * A property of the window tells which section is the current one.
++ */
++struct shared_bitmap
++{
++    BITMAPINFOHEADER header;
++    RECT             rect;
++};
++
++#define SHARED_BITMAP_OFFSET 4096  /* of the bits, after the above */
++
++static const WCHAR shared_surface_prop[] = {'_','_','w','i','n','e','_','s','u','r','f','a','c','e',0};
++
++static struct list foreign_surfaces = LIST_INIT( foreign_surfaces );  /* protected by surfaces_lock */
++
++static void init_shared_surface_attr( HWND hwnd, UINT id, OBJECT_ATTRIBUTES *attr, UNICODE_STRING *str, WCHAR *buffer )
++{
++    char name[64];
++
++    snprintf( name, sizeof(name), "\\KernelObjects\\__wine_surface_%x_%x", (UINT)HandleToUlong( hwnd ), id );
++    asciiz_to_unicode( buffer, name );
++    RtlInitUnicodeString( str, buffer );
++    InitializeObjectAttributes( attr, str, 0, 0, NULL );
++}
++
++static HBITMAP create_shared_bitmap( struct window_surface *surface, const BITMAPINFO *info )
++{
++    static LONG last_id;
++    LARGE_INTEGER size = {.QuadPart = SHARED_BITMAP_OFFSET + info->bmiHeader.biSizeImage};
++    struct shared_bitmap *shared = NULL;
++    SIZE_T view_size = sizeof(*shared);
++    OBJECT_ATTRIBUTES attr;
++    UNICODE_STRING str;
++    WCHAR buffer[64];
++    HANDLE section;
++    HBITMAP bitmap;
++    UINT id;
++
++    if (info->bmiHeader.biBitCount != 32 || info->bmiHeader.biCompression != BI_RGB || !surface->hwnd) return 0;
++
++    id = InterlockedIncrement( &last_id );
++    init_shared_surface_attr( surface->hwnd, id, &attr, &str, buffer );
++    if (NtCreateSection( &section, SECTION_ALL_ACCESS, &attr, &size, PAGE_READWRITE, SEC_COMMIT, 0 )) return 0;
++    if (!NtMapViewOfSection( section, GetCurrentProcess(), (void **)&shared, zero_bits, 0, NULL, &view_size,
++                             ViewUnmap, 0, PAGE_READWRITE ))
++    {
++        shared->header = info->bmiHeader;
++        shared->rect = surface->rect;
++        NtUnmapViewOfSection( GetCurrentProcess(), shared );
++        if ((bitmap = NtGdiCreateDIBSection( 0, section, SHARED_BITMAP_OFFSET, info, DIB_RGB_COLORS, 0, 0, 0, NULL )))
++        {
++            surface->section = section;
++            surface->shared_id = id;
++            return bitmap;
++        }
++    }
++    NtClose( section );
++    return 0;
++}
++
++static void foreign_surface_set_clip( struct window_surface *surface, const RECT *rects, UINT count )
++{
++}
++
++static BOOL foreign_surface_flush( struct window_surface *surface, const RECT *rect, const RECT *dirty,
++                                   const BITMAPINFO *color_info, const void *color_bits, BOOL shape_changed,
++                                   const BITMAPINFO *shape_info, const void *shape_bits )
++{
++    NtUserPostMessage( surface->hwnd, WM_WINE_FLUSHSURFACE, MAKELONG( dirty->left, dirty->top ),
++                       MAKELONG( dirty->right, dirty->bottom ));
++    return TRUE;
++}
++
++static void foreign_surface_destroy( struct window_surface *surface )
++{
++}
++
++static const struct window_surface_funcs foreign_surface_funcs =
++{
++    .size = sizeof(struct window_surface),
++    .set_clip = foreign_surface_set_clip,
++    .flush = foreign_surface_flush,
++    .destroy = foreign_surface_destroy
++};
++
++static struct window_surface *open_foreign_surface( HWND hwnd, UINT id )
++{
++    struct shared_bitmap *shared = NULL;
++    struct window_surface *surface = NULL;
++    SIZE_T view_size = sizeof(*shared);
++    OBJECT_ATTRIBUTES attr;
++    UNICODE_STRING str;
++    WCHAR buffer[64];
++    BITMAPINFO info;
++    HANDLE section;
++    HBITMAP bitmap;
++    RECT rect;
++
++    init_shared_surface_attr( hwnd, id, &attr, &str, buffer );
++    if (NtOpenSection( &section, SECTION_MAP_READ | SECTION_MAP_WRITE, &attr )) return NULL;
++    if (!NtMapViewOfSection( section, GetCurrentProcess(), (void **)&shared, zero_bits, 0, NULL, &view_size,
++                             ViewUnmap, 0, PAGE_READONLY ))
++    {
++        memset( &info, 0, sizeof(info) );
++        info.bmiHeader = shared->header;
++        rect = shared->rect;
++        NtUnmapViewOfSection( GetCurrentProcess(), shared );
++        if ((bitmap = NtGdiCreateDIBSection( 0, section, SHARED_BITMAP_OFFSET, &info, DIB_RGB_COLORS, 0, 0, 0, NULL )) &&
++            !(surface = window_surface_create( &foreign_surface_funcs, hwnd, &rect, &info, bitmap )))
++            NtGdiDeleteObjectApp( bitmap );
++    }
++    NtClose( section );
++    if (surface) surface->shared_id = id;
++    return surface;
++}
++
++/* Get the surface that the owner of the window draws into. */
++static struct window_surface *get_foreign_surface( HWND hwnd )
++{
++    struct window_surface *surface, *next, *ret = NULL;
++    UINT id = HandleToUlong( NtUserGetProp( hwnd, shared_surface_prop ));
++    struct list unused = LIST_INIT( unused );
++
++    pthread_mutex_lock( &surfaces_lock );
++    LIST_FOR_EACH_ENTRY_SAFE( surface, next, &foreign_surfaces, struct window_surface, entry )
++    {
++        if (surface->hwnd == hwnd && surface->shared_id == id) ret = surface;
++        else if (surface->hwnd == hwnd || !is_window( surface->hwnd ))
++        {
++            list_remove( &surface->entry );
++            list_add_tail( &unused, &surface->entry );
++        }
++    }
++    if (!ret && id && (ret = open_foreign_surface( hwnd, id ))) list_add_tail( &foreign_surfaces, &ret->entry );
++    if (ret) window_surface_add_ref( ret );
++    pthread_mutex_unlock( &surfaces_lock );
++
++    LIST_FOR_EACH_ENTRY_SAFE( surface, next, &unused, struct window_surface, entry )
++    {
++        list_remove( &surface->entry );
++        window_surface_release( surface );
++    }
++    return ret;
++}
++
++/* A thread that draws into another process's window may never wait for messages, so don't leave it for then. */
++static void flush_foreign_surfaces(void)
++{
++    struct window_surface *surface;
++
++    pthread_mutex_lock( &surfaces_lock );
++    LIST_FOR_EACH_ENTRY( surface, &foreign_surfaces, struct window_surface, entry ) window_surface_flush( surface );
++    pthread_mutex_unlock( &surfaces_lock );
++}
++
++/* Another process has drawn into our surface. */
++void flush_shared_surface( HWND hwnd, WPARAM wparam, LPARAM lparam )
++{
++    RECT rect = { LOWORD(wparam), HIWORD(wparam), LOWORD(lparam), HIWORD(lparam) };
++    struct window_surface *surface;
++    WND *win;
++
++    if (!(win = get_win_ptr( hwnd )) || win == WND_DESKTOP || win == WND_OTHER_PROCESS) return;
++    if ((surface = win->surface)) window_surface_add_ref( surface );
++    release_win_ptr( win );
++    if (!surface) return;
++
++    if (surface != &dummy_surface)
++    {
++        window_surface_lock( surface );
++        OffsetRect( &rect, surface->rect.left, surface->rect.top );
++        if (intersect_rect( &rect, &rect, &surface->rect ))
++        {
++            OffsetRect( &rect, -surface->rect.left, -surface->rect.top );
++            add_bounds_rect( &surface->bounds, &rect );
++        }
++        window_surface_unlock( surface );
++        window_surface_flush( surface );
++    }
++    window_surface_release( surface );
++}
++
+ struct window_surface *window_surface_create( const struct window_surface_funcs *funcs, HWND hwnd,
+                                               const RECT *rect, BITMAPINFO *info, HBITMAP bitmap )
+ {
+@@ -568,7 +754,8 @@ struct window_surface *window_surface_create( const struct window_surface_funcs
+     surface->alpha_mask = 0;
+     reset_bounds( &surface->bounds );
+ 
+-    if (!bitmap) bitmap = NtGdiCreateDIBSection( 0, NULL, 0, info, DIB_RGB_COLORS, 0, 0, 0, NULL );
++    if (!bitmap && !(bitmap = create_shared_bitmap( surface, info )))
++        bitmap = NtGdiCreateDIBSection( 0, NULL, 0, info, DIB_RGB_COLORS, 0, 0, 0, NULL );
+     if (!(surface->color_bitmap = bitmap))
+     {
+         free( surface );
+@@ -577,7 +764,8 @@ struct window_surface *window_surface_create( const struct window_surface_funcs
+ 
+     pthread_mutex_init( &surface->mutex, NULL );
+ 
+-    memset( window_surface_get_color( surface, info ), 0xff, info->bmiHeader.biSizeImage );
++    if (funcs != &foreign_surface_funcs)
++        memset( window_surface_get_color( surface, info ), 0xff, info->bmiHeader.biSizeImage );
+ 
+     TRACE( "created surface %p for hwnd %p rect %s\n", surface, hwnd, wine_dbgstr_rect( &surface->rect ) );
+     return surface;
+@@ -597,6 +785,7 @@ void window_surface_release( struct window_surface *surface )
+         if (surface->clip_region) NtGdiDeleteObjectApp( surface->clip_region );
+         if (surface->color_bitmap) NtGdiDeleteObjectApp( surface->color_bitmap );
+         if (surface->shape_bitmap) NtGdiDeleteObjectApp( surface->shape_bitmap );
++        if (surface->section) NtClose( surface->section );
+         surface->funcs->destroy( surface );
+         if (surface != &dummy_surface) free( surface );
+     }
+@@ -749,6 +938,9 @@ void register_window_surface( struct window_surface *old, struct window_surface
+     if (old) list_remove( &old->entry );
+     if (new) list_add_tail( &window_surfaces, &new->entry );
+     pthread_mutex_unlock( &surfaces_lock );
++
++    if (new && new->shared_id) NtUserSetProp( new->hwnd, shared_surface_prop, UlongToHandle( new->shared_id ));
++    else if (old && old->shared_id) NtUserRemoveProp( old->hwnd, shared_surface_prop );
+ }
+ 
+ /*******************************************************************
+@@ -770,6 +962,8 @@ void flush_window_surfaces( BOOL idle )
+ 
+     LIST_FOR_EACH_ENTRY( surface, &window_surfaces, struct window_surface, entry )
+         window_surface_flush( surface );
++    LIST_FOR_EACH_ENTRY( surface, &foreign_surfaces, struct window_surface, entry )
++        window_surface_flush( surface );
+ done:
+     pthread_mutex_unlock( &surfaces_lock );
+ }
+@@ -878,6 +1072,7 @@ static void update_visible_region( struct dce *dce )
+             if (surface) window_surface_add_ref( surface );
+             release_win_ptr( win );
+         }
++        else if (win == WND_OTHER_PROCESS) surface = get_foreign_surface( top_win );
+     }
+ 
+     if (surface)
+@@ -1272,6 +1467,7 @@ static INT release_dc( HWND hwnd, HDC hdc, BOOL end_paint )
+     user_unlock();
+ 
+     release_opengl_drawables( &drawables );
++    if (ret) flush_foreign_surfaces();
+     return ret;
+ }
+ 
+diff --git a/dlls/win32u/message.c b/dlls/win32u/message.c
+index 6dc53f0..310d000 100644
+--- a/dlls/win32u/message.c
++++ b/dlls/win32u/message.c
+@@ -2280,6 +2280,9 @@ static LRESULT handle_internal_message( HWND hwnd, UINT msg, WPARAM wparam, LPAR
+     case WM_WINE_SETPIXELFORMAT:
+         set_window_pixel_format( hwnd, wparam, lparam );
+         return 0;
++    case WM_WINE_FLUSHSURFACE:
++        flush_shared_surface( hwnd, wparam, lparam );
++        return 0;
+     case WM_WINE_TRACKMOUSEEVENT:
+     {
+         TRACKMOUSEEVENT info;
+diff --git a/dlls/win32u/spy.c b/dlls/win32u/spy.c
+index 06b2535..2376e69 100644
+--- a/dlls/win32u/spy.c
++++ b/dlls/win32u/spy.c
+@@ -1127,7 +1127,7 @@ static const char * const CCMMessageTypeNames[SPY_MAX_CCMMSGNUM + 1] =
+     "CCM_SETNOTIFYWINDOW"
+ };
+ 
+-#define SPY_MAX_WINEMSGNUM   (WM_WINE_SETPIXELFORMAT - WM_WINE_DESTROYWINDOW)
++#define SPY_MAX_WINEMSGNUM   (WM_WINE_FLUSHSURFACE - WM_WINE_DESTROYWINDOW)
+ static const char * const WINEMessageTypeNames[SPY_MAX_WINEMSGNUM + 1] =
+ {
+     "WM_WINE_DESTROYWINDOW",
+@@ -1148,6 +1148,7 @@ static const char * const WINEMessageTypeNames[SPY_MAX_WINEMSGNUM + 1] =
+     "WM_WINE_SWAPCHAIN_DESTROY",
+     "WM_WINE_SWAPCHAIN_INVALIDATE",
+     "WM_WINE_SETPIXELFORMAT",
++    "WM_WINE_FLUSHSURFACE",
+ };
+ 
+ #define SPY_MAX_WINE_DRIVER_MSGNUM (WM_WINE_SETCURSOR - WM_WINE_CLIPCURSOR)
+diff --git a/dlls/win32u/win32u_private.h b/dlls/win32u/win32u_private.h
+index 6718c4d..d83d019 100644
+--- a/dlls/win32u/win32u_private.h
++++ b/dlls/win32u/win32u_private.h
+@@ -50,6 +50,7 @@ extern void create_window_surface( HWND hwnd, BOOL create_layered, const RECT *s
+ extern struct window_surface *get_driver_window_surface( struct window_surface *surface, struct ratio scale );
+ extern void erase_now( HWND hwnd, UINT rdw_flags );
+ extern void flush_window_surfaces( BOOL idle );
++extern void flush_shared_surface( HWND hwnd, WPARAM wparam, LPARAM lparam );
+ extern void move_window_bits( HWND hwnd, const struct window_rects *rects, const RECT *valid_rects );
+ extern void move_window_bits_surface( HWND hwnd, const RECT *window_rect, struct window_surface *old_surface,
+                                       const RECT *old_visible_rect, const RECT *valid_rects );
+diff --git a/dlls/winemac.drv/surface.c b/dlls/winemac.drv/surface.c
+index 916733c..d495a17 100644
+--- a/dlls/winemac.drv/surface.c
++++ b/dlls/winemac.drv/surface.c
+@@ -228,8 +228,7 @@ static struct window_surface *create_surface(HWND hwnd, WineWindow *window, cons
+     BITMAPINFO *info = (BITMAPINFO *)buffer;
+     struct window_surface *window_surface;
+     IOSurfaceRef io_surface1 = NULL, io_surface2 = NULL;
+-    HBITMAP bitmap;
+-    void *bits;
++    DIBSECTION dib;
+ 
+     memset(info, 0, sizeof(*info));
+     info->bmiHeader.biSize        = sizeof(info->bmiHeader);
+@@ -240,25 +239,20 @@ static struct window_surface *create_surface(HWND hwnd, WineWindow *window, cons
+     info->bmiHeader.biSizeImage   = get_dib_image_size(info);
+     info->bmiHeader.biCompression = BI_RGB;
+ 
+-    if (!(bitmap = NtGdiCreateDIBSection(0, NULL, 0, info, DIB_RGB_COLORS, 0, 0, 0, &bits)))
+-        return NULL;
+-
+     window_background = macdrv_window_background_color();
+ 
+     if (!(io_surface1 = create_io_surface(width, height)) ||
+         !(io_surface2 = create_io_surface(width, height)))
+     {
+         if (io_surface1) CFRelease(io_surface1);
+-        NtGdiDeleteObjectApp(bitmap);
+         return NULL;
+     }
+ 
+     fill_io_surface(io_surface1, window_background);
+     fill_io_surface(io_surface2, window_background);
+ 
+-    if (!(window_surface = window_surface_create(&macdrv_surface_funcs, hwnd, rect, info, bitmap)))
++    if (!(window_surface = window_surface_create(&macdrv_surface_funcs, hwnd, rect, info, 0)))
+     {
+-        NtGdiDeleteObjectApp(bitmap);
+         CFRelease(io_surface1);
+         CFRelease(io_surface2);
+     }
+@@ -274,7 +268,8 @@ static struct window_surface *create_surface(HWND hwnd, WineWindow *window, cons
+             return NULL;
+         }
+         window_background &= 0x00ffffff;
+-        memset_pattern4(bits, &window_background, info->bmiHeader.biSizeImage);
++        if (NtGdiExtGetObjectW(window_surface->color_bitmap, sizeof(dib), &dib) == sizeof(dib))
++            memset_pattern4(dib.dsBm.bmBits, &window_background, info->bmiHeader.biSizeImage);
+     }
+ 
+     return window_surface;
+diff --git a/include/ntuser.h b/include/ntuser.h
+index 85cbf2b..35fe944 100644
+--- a/include/ntuser.h
++++ b/include/ntuser.h
+@@ -644,6 +644,7 @@ enum wine_internal_message
+     WM_WINE_SWAPCHAIN_DESTROY,
+     WM_WINE_SWAPCHAIN_INVALIDATE,
+     WM_WINE_SETPIXELFORMAT,
++    WM_WINE_FLUSHSURFACE,
+     WM_WINE_FIRST_DRIVER_MSG = 0x80001000,  /* range of messages reserved for the USER driver */
+     WM_WINE_CLIPCURSOR = 0x80001ff0, /* internal driver notification messages */
+     WM_WINE_SETCURSOR,
+diff --git a/include/wine/gdi_driver.h b/include/wine/gdi_driver.h
+index a069620..e241504 100644
+--- a/include/wine/gdi_driver.h
++++ b/include/wine/gdi_driver.h
+@@ -332,6 +332,8 @@ struct window_surface
+     HRGN                               shape_region; /* shape of the window surface, unshaped if 0 */
+     HBITMAP                            shape_bitmap; /* bitmap for the surface shape (1bpp) */
+     HBITMAP                            color_bitmap; /* bitmap for the surface colors */
++    HANDLE                             section;      /* memory of the bitmap, for other processes to draw into */
++    UINT                               shared_id;    /* identifies it among the surfaces of the window */
+     /* driver-specific fields here */
+ };
+ 

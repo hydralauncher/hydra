@@ -1,0 +1,30 @@
+Offer no more samples, and no other render targets, than Metal has
+
+D9MT promised eight samples per pixel. No Apple GPU has them, and Metal ends a process that
+makes such a texture. It also offered depth formats and ATI2 as render targets, which its own
+CreateTexture then refuses.
+
+--- a/driver/d3d9/d3d9_adapter.cpp
++++ b/driver/d3d9/d3d9_adapter.cpp
+@@ -197,6 +197,10 @@
+     if (mapping.FormatColor == MtlFormat::Invalid)
+       return D3DERR_NOTAVAILABLE;
+ 
++    // CreateTexture refuses these
++    if (rt && (mapping.Aspect != MtlAspectColor || CheckFormat == D3D9Format::ATI2))
++      return D3DERR_NOTAVAILABLE;
++
+     const bool srgb = (Usage & (D3DUSAGE_QUERY_SRGBREAD | D3DUSAGE_QUERY_SRGBWRITE)) != 0;
+ 
+     if (mapping.FormatSrgb  == MtlFormat::Invalid && srgb)
+--- a/driver/mtl/mtl_types.h
++++ b/driver/mtl/mtl_types.h
+@@ -610,7 +610,7 @@
+     bool         supportsBCFormats = true;
+     MtlGpuVendor vendor           = MtlGpuVendor::Amd;
+     uint32_t     deviceId         = 0x73df;
+-    uint32_t     maxSampleCount   = 8u;
++    uint32_t     maxSampleCount   = 4u; // no Apple GPU has 8
+     float        maxPointSize     = 256.0f;
+     // Which images get PixelFormatView, which turns lossless compression off
+     // (MtlPfvImages bits, mtl_pfv.h; D9MT_TEX_PFV)

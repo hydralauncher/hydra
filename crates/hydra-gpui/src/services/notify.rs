@@ -7,16 +7,25 @@ use std::sync::OnceLock;
 use hydra_db::keys;
 use serde_json::{Value, json};
 
-/// The app user model id: toasts are grouped under the installed app. The
-/// Electron app's id, so the toasts keep the user's notification settings.
-#[cfg(windows)]
+/// The app user model id (Windows) and the bundle id (macOS): notifications
+/// are grouped under the installed app. The Electron app's id, so they keep
+/// the user's notification settings.
+#[cfg(any(windows, target_os = "macos"))]
 const APP_USER_MODEL_ID: &str = "gg.hydralauncher.hydra";
 
 /// Registers the toasts' app id with Windows: its name and icon under
 /// `HKCU\Software\Classes\AppUserModelId`. Otherwise only the Electron app's
 /// Start menu shortcut carries it, and toasts stop once that app is gone.
 /// Installed builds only, like the `hydralauncher://` handler.
+///
+/// macOS: notify-rust sends as Finder until it is told the app's bundle id.
 pub fn register_identity() {
+    #[cfg(target_os = "macos")]
+    if super::deeplink::installed()
+        && let Err(error) = notify_rust::set_application(APP_USER_MODEL_ID)
+    {
+        log::warn!("Couldn't set the notifications' app id: {error}");
+    }
     #[cfg(windows)]
     {
         if !super::deeplink::installed() {
@@ -277,17 +286,17 @@ pub fn show_clickable(
     #[cfg(not(windows))]
     {
         let mut notification = notify_rust::Notification::new();
-        notification
-            .appname("Hydra")
-            .summary(title)
-            .body(body)
-            .action("default", "default");
+        notification.appname("Hydra").summary(title).body(body);
+        // libnotify's name for a click on the notification; macOS reports
+        // the click without it, and would show it as a button
+        #[cfg(not(target_os = "macos"))]
+        notification.action("default", "default");
         if let Some(icon) = icon.and_then(Path::to_str) {
             notification.image_path(icon);
         }
         let _ = silent;
         match notification.show() {
-            #[cfg(all(unix, not(target_os = "macos")))]
+            // macOS sends the notification from this wait, on its own thread
             Ok(handle) => {
                 std::thread::spawn(move || {
                     handle.wait_for_action(|action| {
@@ -296,10 +305,6 @@ pub fn show_clickable(
                         }
                     })
                 });
-            }
-            #[cfg(not(all(unix, not(target_os = "macos"))))]
-            Ok(_) => {
-                let _ = on_click;
             }
             Err(error) => log::error!("Failed to show notification: {error}"),
         }

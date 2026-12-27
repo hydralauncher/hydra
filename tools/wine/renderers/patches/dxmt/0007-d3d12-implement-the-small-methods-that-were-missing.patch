@@ -1,0 +1,352 @@
+d3d12: Implement the small methods that were missing
+
+D3D12 Memory Allocator, and with it Godot, calls CreateCommittedResource1 and
+CreateHeap1 wherever there is an ID3D12Device4. Both gave E_NOTIMPL, so that no buffer
+could be made.
+
+  CreateCommittedResource1, CreateHeap1: as without a protected session
+  CreateCommandList1: a closed list without an allocator
+  Evict, EnqueueMakeResident, SetResidencyPriority: everything stays resident
+  CreatePipelineLibrary: DXGI_ERROR_UNSUPPORTED, as the feature is not offered
+  CheckFeatureSupport: features that are known but absent, and E_INVALIDARG for others
+  ID3D12PipelineState::GetCachedBlob: a mark, as the pipeline is in DXMT's own cache
+  AtomicCopyBufferUINT, AtomicCopyBufferUINT64
+  ResolveSubresourceRegion: for a whole texture and the average
+  CreatePipelineState: a compute stream with an empty place for a vertex shader, as
+    CD3DX12_PIPELINE_STATE_STREAM has it, is not a graphics one
+  SetMarker, SetViewInstanceMask, SOSetTargets, and SetPredication without a buffer:
+    these have nothing to do, and aborted the process
+
+--- a/src/d3d12/d3d12_command_list.cpp
++++ b/src/d3d12/d3d12_command_list.cpp
+@@ -304,6 +304,15 @@
+     return allocator_->StartRecord(&entry);
+   }
+ 
++  // As after Close(), without having recorded anything
++  void
++  InitializeClosed() {
++    ResetState(nullptr);
++    entry = nullptr;
++    encoder_count = 0;
++    visibility_result_count = 0;
++  }
++
+   HRESULT
+   STDMETHODCALLTYPE
+   QueryInterface(REFIID riid, void **ppvObject) {
+@@ -1493,7 +1502,7 @@
+   };
+ 
+   void STDMETHODCALLTYPE SOSetTargets(UINT StartSlot, UINT Count, const D3D12_STREAM_OUTPUT_BUFFER_VIEW *Views) {
+-    IMPLEMENT_ME
++    // No pipeline with stream output can be made, and the others do not write to these
+   };
+ 
+   void STDMETHODCALLTYPE
+@@ -1810,10 +1819,14 @@
+   }
+ 
+   void STDMETHODCALLTYPE SetPredication(ID3D12Resource *pBuffer, UINT64 AlignedBufferOffset, D3D12_PREDICATION_OP Op) {
++    if (!pBuffer)
++      return; // predication is off, as it always is
+     IMPLEMENT_ME
+   };
+ 
+-  void STDMETHODCALLTYPE SetMarker(UINT Metadata, const void *data, UINT size) { IMPLEMENT_ME };
++  void STDMETHODCALLTYPE SetMarker(UINT Metadata, const void *data, UINT size) {
++    // TODO: no-op for now
++  };
+ 
+   void STDMETHODCALLTYPE BeginEvent(UINT Metadata, const void *data, UINT size) {
+     // TODO: no-op for now
+@@ -1996,7 +2009,8 @@
+       ID3D12Resource *pDstBuffer, UINT64 DstOffset, ID3D12Resource *pSrcBuffer, UINT64 SrcOffset, UINT Dependencies,
+       ID3D12Resource *const *ppDependentResources, const D3D12_SUBRESOURCE_RANGE_UINT64 *pDependentSubresourceRanges
+   ) {
+-    IMPLEMENT_ME
++    // The dependencies need nothing: commands are always synchronized
++    CopyBufferRegion(pDstBuffer, DstOffset, pSrcBuffer, SrcOffset, 4);
+   }
+ 
+   void STDMETHODCALLTYPE
+@@ -2004,7 +2018,8 @@
+       ID3D12Resource *pDstBuffer, UINT64 DstOffset, ID3D12Resource *pSrcBuffer, UINT64 SrcOffset, UINT Dependencies,
+       ID3D12Resource *const *ppDependentResources, const D3D12_SUBRESOURCE_RANGE_UINT64 *pDependentSubresourceRanges
+   ) {
+-    IMPLEMENT_ME
++    // The dependencies need nothing: commands are always synchronized
++    CopyBufferRegion(pDstBuffer, DstOffset, pSrcBuffer, SrcOffset, 8);
+   }
+ 
+   void STDMETHODCALLTYPE
+@@ -2022,12 +2037,25 @@
+       ID3D12Resource *pDstResource, UINT DstSubresource, UINT DstX, UINT DstY, ID3D12Resource *pSrcResource,
+       UINT SrcSubresource, D3D12_RECT *pSrcRect, DXGI_FORMAT Format, D3D12_RESOLVE_MODE ResolveMode
+   ) {
++    auto *pSrc = static_cast<MTLD3D12Resource *>(pSrcResource);
++    auto *pDst = static_cast<MTLD3D12Resource *>(pDstResource);
++    if (!pSrc || !pDst || !pSrc->texture || !pDst->texture)
++      return;
++    auto Width = pSrc->texture->width(), Height = pSrc->texture->height();
++    auto DstLevel = DstSubresource % pDst->texture->miplevelCount();
++    bool whole = !DstX && !DstY && Width == std::max(1u, pDst->texture->width() >> DstLevel) &&
++                 Height == std::max(1u, pDst->texture->height() >> DstLevel) &&
++                 (!pSrcRect || (pSrcRect->left == 0 && pSrcRect->top == 0 && (UINT)pSrcRect->right == Width &&
++                                (UINT)pSrcRect->bottom == Height));
++    if (whole && ResolveMode == D3D12_RESOLVE_MODE_AVERAGE)
++      return ResolveSubresource(pDstResource, DstSubresource, pSrcResource, SrcSubresource, Format);
++    // TODO: parts of a texture, and the other modes
+     IMPLEMENT_ME
+   }
+ 
+   void STDMETHODCALLTYPE
+   SetViewInstanceMask(UINT Mask) {
+-    IMPLEMENT_ME
++    // Only for pipelines with view instancing, which is not offered
+   }
+ 
+   void STDMETHODCALLTYPE
+@@ -2060,6 +2088,25 @@
+   }
+ };
+ 
++HRESULT
++CreateClosedCommandList(MTLD3D12Device *pDevice, D3D12_COMMAND_LIST_TYPE Type, REFIID riid, void **ppCommandList) {
++  InitReturnPtr(ppCommandList);
++  switch (Type) {
++  case D3D12_COMMAND_LIST_TYPE_DIRECT:
++  case D3D12_COMMAND_LIST_TYPE_BUNDLE:
++  case D3D12_COMMAND_LIST_TYPE_COMPUTE:
++  case D3D12_COMMAND_LIST_TYPE_COPY:
++    break;
++  default:
++    return E_INVALIDARG;
++  }
++  auto cmd_list = Com(new MTLD3D12GraphicsCommandListImpl(pDevice));
++  cmd_list->InitializeClosed();
++  if (!ppCommandList)
++    return S_FALSE;
++  return cmd_list->QueryInterface(riid, ppCommandList);
++}
++
+ HRESULT STDMETHODCALLTYPE
+ MTLD3D12CommandAllocatorImpl::CreateCommandList(
+     UINT NodeMask, D3D12_COMMAND_LIST_TYPE Type, ID3D12PipelineState *pInitialPipelineState, REFIID riid,
+--- a/src/d3d12/d3d12_device.cpp
++++ b/src/d3d12/d3d12_device.cpp
+@@ -34,6 +34,40 @@
+ 
+ HRESULT PopulateWMTTextureInfo(WMT::Device Device, WMTTextureInfo &InfoOut, const D3D12_RESOURCE_DESC &Desc);
+ 
++/**
++The size of the answer for a feature that is known but has nothing to offer here,
++where all members are 0, which says so. Otherwise 0.
++*/
++static UINT
++GetUnsupportedFeatureSize(D3D12_FEATURE Feature) {
++  switch (Feature) {
++  case D3D12_FEATURE_D3D12_OPTIONS5:
++    return sizeof(D3D12_FEATURE_DATA_D3D12_OPTIONS5);
++  case D3D12_FEATURE_D3D12_OPTIONS6:
++    return sizeof(D3D12_FEATURE_DATA_D3D12_OPTIONS6);
++  case D3D12_FEATURE_D3D12_OPTIONS8:
++    return sizeof(D3D12_FEATURE_DATA_D3D12_OPTIONS8);
++  case D3D12_FEATURE_D3D12_OPTIONS9:
++    return sizeof(D3D12_FEATURE_DATA_D3D12_OPTIONS9);
++  case D3D12_FEATURE_D3D12_OPTIONS10:
++    return sizeof(D3D12_FEATURE_DATA_D3D12_OPTIONS10);
++  case D3D12_FEATURE_D3D12_OPTIONS11:
++    return sizeof(D3D12_FEATURE_DATA_D3D12_OPTIONS11);
++  case D3D12_FEATURE_D3D12_OPTIONS13:
++    return sizeof(D3D12_FEATURE_DATA_D3D12_OPTIONS13);
++  case D3D12_FEATURE_D3D12_OPTIONS14:
++    return sizeof(D3D12_FEATURE_DATA_D3D12_OPTIONS14);
++  case D3D12_FEATURE_D3D12_OPTIONS15:
++    return sizeof(D3D12_FEATURE_DATA_D3D12_OPTIONS15);
++  case D3D12_FEATURE_EXISTING_HEAPS:
++    return sizeof(D3D12_FEATURE_DATA_EXISTING_HEAPS);
++  case D3D12_FEATURE_CROSS_NODE:
++    return sizeof(D3D12_FEATURE_DATA_CROSS_NODE);
++  default:
++    return 0;
++  }
++}
++
+ class MTLD3D12DeviceImpl : public MTLD3D12Object<ComObject<MTLD3D12Device>> {
+ 
+   Com<IMTLDXGIAdapter> adapter_;
+@@ -397,8 +431,14 @@
+     default:
+       break;
+     }
+-    ERR("CheckFeatureSupport: unhandled feature ", Feature);
+-    return E_NOTIMPL;
++    if (auto size = GetUnsupportedFeatureSize(Feature)) {
++      if (DataSize != size)
++        return E_INVALIDARG;
++      memset(pFeatureData, 0, size);
++      return S_OK;
++    }
++    WARN("CheckFeatureSupport: unhandled feature ", Feature);
++    return E_INVALIDARG;
+   };
+ 
+   HRESULT STDMETHODCALLTYPE
+@@ -704,7 +744,8 @@
+ 
+   HRESULT STDMETHODCALLTYPE
+   Evict(UINT ObjectCount, ID3D12Pageable *const *objects) {
+-    return E_NOTIMPL;
++    // Everything stays resident, as with MakeResident()
++    return S_OK;
+   };
+ 
+   HRESULT STDMETHODCALLTYPE
+@@ -761,7 +802,7 @@
+           PlaneFormats[0] = pDesc->Format;
+           PlaneBytesPerTexel[0] = FormatDesc.BytesPerTexel;
+           if (PlaneBytesPerTexel[0] == 0)
+-            IMPLEMENT_ME
++            break;
+         }
+       }
+ 
+@@ -861,7 +902,9 @@
+ 
+   HRESULT STDMETHODCALLTYPE
+   CreatePipelineLibrary(const void *blob, SIZE_T blob_size, REFIID iid, void **lib) {
+-    return E_NOTIMPL;
++    InitReturnPtr(lib);
++    // CheckFeatureSupport() does not offer D3D12_SHADER_CACHE_SUPPORT_LIBRARY
++    return DXGI_ERROR_UNSUPPORTED;
+   };
+ 
+   HRESULT STDMETHODCALLTYPE
+@@ -874,7 +917,8 @@
+ 
+   HRESULT STDMETHODCALLTYPE
+   SetResidencyPriority(UINT ObjectCount, ID3D12Pageable *const *pObjects, const D3D12_RESIDENCY_PRIORITY *pPriorities) {
+-    return E_NOTIMPL;
++    // Only a hint, for what to evict first
++    return S_OK;
+   };
+ 
+   HRESULT STDMETHODCALLTYPE
+@@ -1086,10 +1130,8 @@
+     }
+ 
+     if (desc_cs.CS.pShaderBytecode) {
+-      uint32_t incompatible_type =
+-          (1 << D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_VS | 1 << D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_AS |
+-           1 << D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_MS);
+-      if (defined_type & incompatible_type) {
++      // CD3DX12_PIPELINE_STATE_STREAM always has all subobjects: only what is in them counts
++      if (desc_graphics.VS.pShaderBytecode) {
+         ERR("CreatePipelineState: invalid compute pipeline state stream");
+         return E_INVALIDARG;
+       }
+@@ -1114,14 +1156,17 @@
+       D3D12_RESIDENCY_FLAGS Flags, UINT NumObjects, ID3D12Pageable *const *ppObjects, ID3D12Fence *pFence,
+       UINT64 FenceValue
+   ) {
+-    return E_NOTIMPL;
++    if (!pFence)
++      return E_INVALIDARG;
++    // Everything is resident already
++    return pFence->Signal(FenceValue);
+   }
+ 
+   HRESULT STDMETHODCALLTYPE
+   CreateCommandList1(
+       UINT NodeMask, D3D12_COMMAND_LIST_TYPE Type, D3D12_COMMAND_LIST_FLAGS Flags, REFIID riid, void **ppCommandList
+   ) {
+-    return E_NOTIMPL;
++    return CreateClosedCommandList(this, Type, riid, ppCommandList);
+   }
+ 
+   HRESULT STDMETHODCALLTYPE
+@@ -1135,12 +1180,16 @@
+       D3D12_RESOURCE_STATES InitialState, const D3D12_CLEAR_VALUE *OptimizedClearValue,
+       ID3D12ProtectedResourceSession *pSession, REFIID riid, void **ppResource
+   ) {
+-    return E_NOTIMPL;
++    if (pSession)
++      return E_INVALIDARG; // there are no protected sessions
++    return CreateCommittedResource(pHeapProps, HeapFlags, pDesc, InitialState, OptimizedClearValue, riid, ppResource);
+   }
+ 
+   HRESULT STDMETHODCALLTYPE
+   CreateHeap1(const D3D12_HEAP_DESC *pDesc, ID3D12ProtectedResourceSession *pSession, REFIID riid, void **ppHeap) {
+-    return E_NOTIMPL;
++    if (pSession)
++      return E_INVALIDARG; // there are no protected sessions
++    return CreateHeap(pDesc, riid, ppHeap);
+   }
+ 
+   HRESULT STDMETHODCALLTYPE
+--- a/src/d3d12/d3d12_device.hpp
++++ b/src/d3d12/d3d12_device.hpp
+@@ -275,6 +275,16 @@
+ );
+ 
+ HRESULT
++CreateClosedCommandList(MTLD3D12Device *pDevice, D3D12_COMMAND_LIST_TYPE Type, REFIID riid, void **ppCommandList);
++
++/**
++What GetCachedBlob() of a pipeline gives. The compiled pipeline is in DXMT's own
++cache, so this holds nothing but a mark; a pipeline made with it as its CachedPSO is
++made from the rest of its description.
++*/
++HRESULT CreateCachedPipelineBlob(ID3DBlob **ppBlob);
++
++HRESULT
+ CreateFence(MTLD3D12Device *pDevice, UINT64 InitialValue, D3D12_FENCE_FLAGS Flags, REFIID riid, void **ppFence);
+ 
+ void PopulateWMTSamplerInfo(WMT::Device Device, WMTSamplerInfo &InfoOut, D3D12_STATIC_SAMPLER_DESC const &Desc);
+--- a/src/d3d12/d3d12_pipeline_compute.cpp
++++ b/src/d3d12/d3d12_pipeline_compute.cpp
+@@ -16,6 +16,7 @@
+  * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
+  */
+ 
++#include "../d3d10/d3d10_blob.hpp"
+ #include "Metal.hpp"
+ #include "com/com_pointer.hpp"
+ #include "d3d12_device.hpp"
+@@ -122,10 +123,21 @@
+ 
+   virtual HRESULT STDMETHODCALLTYPE
+   GetCachedBlob(ID3DBlob **blob) {
+-    IMPLEMENT_ME
+-    return E_NOTIMPL;
++    return CreateCachedPipelineBlob(blob);
+   }
+ };
++
++HRESULT
++CreateCachedPipelineBlob(ID3DBlob **ppBlob) {
++  static constexpr char kMark[] = "DXMT cached pipeline";
++  if (!ppBlob)
++    return E_INVALIDARG;
++  *ppBlob = nullptr;
++  HRESULT hr = CreateBlobFromMalloc(sizeof(kMark), ppBlob);
++  if (SUCCEEDED(hr))
++    memcpy((*ppBlob)->GetBufferPointer(), kMark, sizeof(kMark));
++  return hr;
++}
+ 
+ HRESULT
+ CreateComputePipelineState(
+--- a/src/d3d12/d3d12_pipeline_graphics.cpp
++++ b/src/d3d12/d3d12_pipeline_graphics.cpp
+@@ -656,8 +656,7 @@
+ 
+   virtual HRESULT STDMETHODCALLTYPE
+   GetCachedBlob(ID3DBlob **blob) {
+-    IMPLEMENT_ME
+-    return E_NOTIMPL;
++    return CreateCachedPipelineBlob(blob);
+   }
+ 
+   virtual WMT::DepthStencilState

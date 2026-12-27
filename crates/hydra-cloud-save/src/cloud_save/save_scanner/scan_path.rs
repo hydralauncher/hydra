@@ -4,6 +4,7 @@ use std::path::{Component, Path, PathBuf};
 
 use globetter::MatchOptions;
 use globset::GlobBuilder;
+use hydra_db::paths::is_in_mac_steam_client;
 use walkdir::WalkDir;
 
 use super::glob::{expand_braces, has_glob_pattern, normalize_path};
@@ -602,6 +603,10 @@ pub fn scan_resolved_path_with_capture(
     }
 
     for scanned in scanned_by_root.values_mut() {
+        // macOS: Steam's folder, with the login, is linked into the prefix
+        scanned
+            .files
+            .retain(|file| !is_in_mac_steam_client(Path::new(&file.absolute_path)));
         scanned.files.sort_by(|left, right| {
             left.relative_path
                 .cmp(&right.relative_path)

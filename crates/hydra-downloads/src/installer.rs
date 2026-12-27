@@ -145,11 +145,8 @@ pub fn find_game_installer(folder: &Path) -> Option<PathBuf> {
     Some(best.path)
 }
 
-/// The download's installer (never on macOS).
+/// The download's installer.
 pub fn find_download_installer(download: Option<&Download>) -> Option<PathBuf> {
-    if cfg!(target_os = "macos") {
-        return None;
-    }
     let folder = download_folder_path(download?)?;
     if !folder.is_dir() {
         return None;
@@ -290,16 +287,22 @@ fn wine_target_directories(
     ]);
     prefixes
         .iter()
-        .flat_map(|prefix| {
-            WINE_DRIVE_C_GAME_FOLDERS.iter().map(move |folder| {
-                let drive_c = Path::new(prefix).join("drive_c");
-                let path = if folder.is_empty() {
-                    drive_c
-                } else {
-                    drive_c.join(folder)
-                };
-                path.to_string_lossy().into_owned()
-            })
+        .flat_map(|prefix| wine_game_directories(Path::new(prefix)))
+        .collect()
+}
+
+/// The folders of a prefix that installers use.
+fn wine_game_directories(prefix: &Path) -> Vec<String> {
+    let drive_c = prefix.join("drive_c");
+    WINE_DRIVE_C_GAME_FOLDERS
+        .iter()
+        .map(|folder| {
+            let path = if folder.is_empty() {
+                drive_c.clone()
+            } else {
+                drive_c.join(folder)
+            };
+            path.to_string_lossy().into_owned()
         })
         .collect()
 }
@@ -318,7 +321,8 @@ pub fn installer_target_directories(
             .unwrap_or_default();
         wine_target_directories(wine_prefix, &home, &env)
     } else {
-        Vec::new()
+        // macOS: the game's own prefix, never another Wine's
+        wine_prefix.map(wine_game_directories).unwrap_or_default()
     };
     directories.into_iter().map(PathBuf::from).collect()
 }

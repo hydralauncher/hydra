@@ -1,0 +1,28 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Fri, 25 Dec 2026 22:23:38 +0000
+Subject: [PATCH] LookupCache: Don't take blocks from L1 in FindBlock
+
+The dispatcher copies entries from L2 to L1 without a lock, and can put one back that another thread just invalidated. The dropped block leads back to the dispatcher, so a thread that found it in L1 went around forever.
+---
+ FEXCore/Source/Interface/Core/LookupCache.h | 6 ++----
+ 1 file changed, 2 insertions(+), 4 deletions(-)
+
+diff --git a/FEXCore/Source/Interface/Core/LookupCache.h b/FEXCore/Source/Interface/Core/LookupCache.h
+index 64b621020..8c78e1677 100644
+--- a/FEXCore/Source/Interface/Core/LookupCache.h
++++ b/FEXCore/Source/Interface/Core/LookupCache.h
+@@ -288,11 +288,9 @@ public:
+   }
+ 
+   uintptr_t FindBlock(FEXCore::Core::InternalThreadState* Thread, uint64_t Address) {
+-    // Try L1, no lock needed
++    // Don't try L1: the JIT and dispatcher have, unless they come from a dropped block. The dispatcher copies entries
++    // from L2 to L1 without a lock, so it can put one back that was just invalidated. It is replaced here.
+     auto& L1Entry = reinterpret_cast<LookupCacheEntry*>(L1Pointer)[Address & L1PointerMask];
+-    if (L1Entry.GuestCode == Address) {
+-      return L1Entry.HostCode;
+-    }
+ 
+     // L2 and L3 need to be locked
+     uintptr_t HostPtr {};

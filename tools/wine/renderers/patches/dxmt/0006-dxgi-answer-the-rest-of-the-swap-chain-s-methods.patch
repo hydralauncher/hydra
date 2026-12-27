@@ -1,0 +1,727 @@
+dxgi: Answer the rest of the swap chain's methods
+
+SDL calls IDXGISwapChain1::SetRotation for each swap chain with
+DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL and gives up its renderer when that fails: with D3D11 it
+got E_NOTIMPL, and with D3D12 the process was aborted. As Microsoft documents them now:
+
+  SetRotation, GetRotation: the presenter turns the picture back. Refused for bitblt
+    swap chains; presenting rotated buffers in full screen fails
+  SetSourceSize, GetSourceSize: the presenter shows that part of the back buffer
+  SetBackgroundColor, GetBackgroundColor: checked and kept. It would only be seen with
+    DXGI_SCALING_NONE, which DXMT stretches
+  GetRestrictToOutput: the output given to CreateSwapChainForHwnd
+  GetCoreWindow, SetMatrixTransform, GetMatrixTransform: DXGI_ERROR_INVALID_CALL
+  RegisterStereoStatusWindow, RegisterStereoStatusEvent: there is never a change
+  EnumAdapters1, EnumWarpAdapter without a pointer: DXGI_ERROR_INVALID_CALL
+  IDXGIOutput::WaitForVBlank: waits, at the display's rate but not in step with it
+  IDXGIOutput::GetDesc, GetDesc1: the display's rotation
+
+--- a/src/d3d11/d3d11_swapchain.cpp
++++ b/src/d3d11/d3d11_swapchain.cpp
+@@ -4,6 +4,7 @@
+ #include "d3d11_private.h"
+ #include "dxgi_interfaces.h"
+ #include "dxgi_object.hpp"
++#include "dxgi_swapchain_state.hpp"
+ #include "dxgi_output.hpp"
+ #include "d3d11_context.hpp"
+ #include "dxmt_context.hpp"
+@@ -499,6 +500,7 @@
+       backbuffer_desc_.Height = desc_.Height;
+     }
+ 
++    state_.resized();
+     ApplyLayerProps();
+ 
+     backbuffer_desc_.Format = desc_.Format;
+@@ -649,6 +651,8 @@
+   HRESULT
+   STDMETHODCALLTYPE
+   GetFrameStatistics(DXGI_FRAME_STATISTICS *stats) final {
++    if (!stats)
++      return E_INVALIDARG;
+     DEBUG("DXGISwapChain::GetFrameStatistics: stub");
+     std::unique_lock<d3d11_device_mutex> lock(device_->mutex);
+     stats->PresentCount = presentation_count_;
+@@ -703,8 +707,10 @@
+   HRESULT
+   STDMETHODCALLTYPE
+   GetCoreWindow(REFIID refiid, void **ppUnk) final {
+-    ERR("Not implemented");
+-    return E_NOTIMPL;
++    // It was made for a window, never for a CoreWindow
++    if (ppUnk)
++      *ppUnk = nullptr;
++    return DXGI_ERROR_INVALID_CALL;
+   };
+ 
+   class SyncFrameState {
+@@ -763,6 +769,10 @@
+       hr = DXGI_STATUS_OCCLUDED;
+     if (PresentFlags & DXGI_PRESENT_TEST)
+       return hr;
++    if (!state_.canPresent(fullscreen_desc_.Windowed)) {
++      ERR("Present: rotated back buffers can't be presented in full screen");
++      return DXGI_ERROR_INVALID_CALL;
++    }
+ 
+     if (should_exit_fs)
+       SetFullscreenState(FALSE, nullptr);
+@@ -920,57 +930,47 @@
+   HRESULT
+   STDMETHODCALLTYPE
+   GetRestrictToOutput(IDXGIOutput **ppRestrictToOutput) final {
+-    InitReturnPtr(ppRestrictToOutput);
+-    ERR("DXGISwapChain1::GetRestrictToOutput: not implemented");
+-    return E_NOTIMPL;
++    return SwapChainState::GetRestrictToOutput(this, ppRestrictToOutput);
+   };
+ 
+   HRESULT
+   STDMETHODCALLTYPE
+   SetBackgroundColor(const DXGI_RGBA *pColor) final {
+-    ERR("DXGISwapChain1::SetBackgroundColor: not implemented");
+-    return E_NOTIMPL;
++    return state_.SetBackgroundColor(pColor);
+   };
+ 
+   HRESULT
+   STDMETHODCALLTYPE
+   GetBackgroundColor(DXGI_RGBA *pColor) final {
+-    if (!pColor)
+-      return E_INVALIDARG;
+-    // TODO(swapchain): check if native returns transparent or opaque black
+-    *pColor = {0, 0, 0, 0};
+-    return S_OK;
++    return state_.GetBackgroundColor(pColor);
+   };
+ 
+   HRESULT
+   STDMETHODCALLTYPE
+   SetRotation(DXGI_MODE_ROTATION Rotation) final {
+-    ERR("DXGISwapChain1::SetRotation: not implemented");
+-    return E_NOTIMPL;
++    HRESULT hr = state_.SetRotation(desc_, Rotation);
++    if (SUCCEEDED(hr))
++      state_.apply(*presenter, desc_, scale_factor);
++    return hr;
+   };
+ 
+   HRESULT
+   STDMETHODCALLTYPE
+   GetRotation(DXGI_MODE_ROTATION *pRotation) final {
+-    if (!pRotation)
+-      return E_INVALIDARG;
+-    *pRotation = DXGI_MODE_ROTATION_IDENTITY;
+-    return S_OK;
++    return state_.GetRotation(pRotation);
+   };
+ 
+   HRESULT STDMETHODCALLTYPE
+   SetSourceSize(UINT Width, UINT Height) override {
+-    ERR("DXGISwapChain2::SetSourceSize: not implemented");
+-    return E_NOTIMPL;
++    HRESULT hr = state_.SetSourceSize(desc_, Width, Height);
++    if (SUCCEEDED(hr))
++      state_.apply(*presenter, desc_, scale_factor);
++    return hr;
+   };
+ 
+   HRESULT STDMETHODCALLTYPE
+   GetSourceSize(UINT *pWidth, UINT *pHeight) override {
+-    if (pWidth)
+-      *pWidth = desc_.Width;
+-    if (pHeight)
+-      *pHeight = desc_.Height;
+-    return S_OK;
++    return state_.GetSourceSize(desc_, pWidth, pHeight);
+   };
+ 
+   HRESULT STDMETHODCALLTYPE SetMaximumFrameLatency(UINT max_latency) override {
+@@ -1011,14 +1011,13 @@
+ 
+   HRESULT STDMETHODCALLTYPE
+   SetMatrixTransform(const DXGI_MATRIX_3X2_F *matrix) override {
+-    ERR("DXGISwapChain2::SetMatrixTransform: not implemented");
+-    return E_NOTIMPL;
++    // Only for swap chains made for composition
++    return DXGI_ERROR_INVALID_CALL;
+   };
+ 
+   HRESULT STDMETHODCALLTYPE
+   GetMatrixTransform(DXGI_MATRIX_3X2_F *matrix) override {
+-    ERR("DXGISwapChain2::GetMatrixTransform: not implemented");
+-    return E_NOTIMPL;
++    return DXGI_ERROR_INVALID_CALL;
+   };
+ 
+   HRESULT STDMETHODCALLTYPE CheckColorSpaceSupport(
+@@ -1101,6 +1100,7 @@
+   HUDState hud;
+   Rc<Presenter> presenter;
+   ModeSetGuard modeset_guard_;
++  SwapChainState state_;
+   dxmt::mutex mutex_;
+ 
+   bool handle_alt_tab_;
+--- a/src/d3d12/d3d12_swapchain.cpp
++++ b/src/d3d12/d3d12_swapchain.cpp
+@@ -19,6 +19,7 @@
+ #include "d3d12_device.hpp"
+ #include "dxgi_interfaces.h"
+ #include "dxgi_object.hpp"
++#include "dxgi_swapchain_state.hpp"
+ #include "dxmt_hud_state.hpp"
+ #include "dxmt_presenter.hpp"
+ #include "dxmt_info.hpp"
+@@ -146,6 +147,7 @@
+   double init_refresh_rate_ = DBL_MAX;
+   int preferred_max_frame_rate = 0;
+   ModeSetGuard modeset_guard_;
++  SwapChainState state_;
+   dxmt::mutex mutex_;
+ 
+   std::vector<Com<MTLD3D12Resource>> backbuffers_;
+@@ -510,6 +512,7 @@
+       backbuffer_desc_.Height = desc_.Height;
+     }
+ 
++    state_.resized();
+     ApplyLayerProps();
+ 
+     backbuffer_desc_.Format = desc_.Format;
+@@ -649,6 +652,8 @@
+   HRESULT
+   STDMETHODCALLTYPE
+   GetFrameStatistics(DXGI_FRAME_STATISTICS *stats) final {
++    if (!stats)
++      return E_INVALIDARG;
+     DEBUG("DXGISwapChain::GetFrameStatistics: stub");
+     stats->PresentCount = presentation_count_;
+     stats->SyncRefreshCount = presentation_count_;
+@@ -701,8 +706,10 @@
+   HRESULT
+   STDMETHODCALLTYPE
+   GetCoreWindow(REFIID refiid, void **ppUnk) final {
+-    ERR("Not implemented");
+-    return E_NOTIMPL;
++    // It was made for a window, never for a CoreWindow
++    if (ppUnk)
++      *ppUnk = nullptr;
++    return DXGI_ERROR_INVALID_CALL;
+   };
+ 
+   DXMT_HOTPATCHABLE
+@@ -719,6 +726,10 @@
+       hr = DXGI_STATUS_OCCLUDED;
+     if (PresentFlags & DXGI_PRESENT_TEST)
+       return hr;
++    if (!state_.canPresent(fullscreen_desc_.Windowed)) {
++      ERR("Present: rotated back buffers can't be presented in full screen");
++      return DXGI_ERROR_INVALID_CALL;
++    }
+ 
+     double vsync_duration = std::max(
+         SyncInterval * 1.0 / (preferred_max_frame_rate ? preferred_max_frame_rate : init_refresh_rate_),
+@@ -741,43 +752,47 @@
+   HRESULT
+   STDMETHODCALLTYPE
+   GetRestrictToOutput(IDXGIOutput **ppRestrictToOutput) final {
+-    IMPLEMENT_ME;
++    return SwapChainState::GetRestrictToOutput(this, ppRestrictToOutput);
+   };
+ 
+   HRESULT
+   STDMETHODCALLTYPE
+   SetBackgroundColor(const DXGI_RGBA *pColor) final {
+-    IMPLEMENT_ME;
++    return state_.SetBackgroundColor(pColor);
+   };
+ 
+   HRESULT
+   STDMETHODCALLTYPE
+   GetBackgroundColor(DXGI_RGBA *pColor) final {
+-    IMPLEMENT_ME;
++    return state_.GetBackgroundColor(pColor);
+   };
+ 
+   HRESULT
+   STDMETHODCALLTYPE
+   SetRotation(DXGI_MODE_ROTATION Rotation) final {
+-    IMPLEMENT_ME;
++    HRESULT hr = state_.SetRotation(desc_, Rotation);
++    if (SUCCEEDED(hr))
++      state_.apply(*presenter, desc_, scale_factor);
++    return hr;
+   };
+ 
+   HRESULT
+   STDMETHODCALLTYPE
+   GetRotation(DXGI_MODE_ROTATION *pRotation) final {
+-    IMPLEMENT_ME;
++    return state_.GetRotation(pRotation);
+   };
+ 
+   HRESULT STDMETHODCALLTYPE
+-  SetSourceSize(UINT width, UINT height) override {
+-    IMPLEMENT_ME
+-    return S_OK;
++  SetSourceSize(UINT Width, UINT Height) override {
++    HRESULT hr = state_.SetSourceSize(desc_, Width, Height);
++    if (SUCCEEDED(hr))
++      state_.apply(*presenter, desc_, scale_factor);
++    return hr;
+   };
+ 
+   HRESULT STDMETHODCALLTYPE
+-  GetSourceSize(UINT *width, UINT *height) override {
+-    IMPLEMENT_ME
+-    return S_OK;
++  GetSourceSize(UINT *pWidth, UINT *pHeight) override {
++    return state_.GetSourceSize(desc_, pWidth, pHeight);
+   };
+ 
+   HRESULT STDMETHODCALLTYPE
+--- a/src/dxgi/dxgi_factory.cpp
++++ b/src/dxgi/dxgi_factory.cpp
+@@ -1,6 +1,8 @@
++#include <atomic>
+ #include "com/com_pointer.hpp"
+ #include "config/config.hpp"
+ #include "dxgi_interfaces.h"
++#include "dxgi_swapchain_state.hpp"
+ #include "dxgi_object.hpp"
+ #include "com/com_guid.hpp"
+ #include "log/log.hpp"
+@@ -133,8 +135,12 @@
+       fsDesc.Windowed = TRUE;
+     }
+ 
+-    return swapchain_factory->CreateSwapChain(this, hWnd, &desc, &fsDesc,
+-                                              ppSwapChain);
++    HRESULT hr = swapchain_factory->CreateSwapChain(this, hWnd, &desc, &fsDesc,
++                                                    ppSwapChain);
++    if (SUCCEEDED(hr) && pRestrictToOutput)
++      (*ppSwapChain)->SetPrivateDataInterface(SwapChainState::RestrictToOutput,
++                                              pRestrictToOutput);
++    return hr;
+   }
+ 
+   DXMT_HOTPATCHABLE
+@@ -182,6 +188,9 @@
+   HRESULT STDMETHODCALLTYPE EnumAdapters1(UINT Adapter,
+                                           IDXGIAdapter1 **ppAdapter) final {
+     InitReturnPtr(ppAdapter);
++
++    if (ppAdapter == nullptr)
++      return DXGI_ERROR_INVALID_CALL;
+ 
+     auto devices = WMT::CopyAllDevices();
+     UINT adapter_count = devices.count();
+@@ -242,15 +251,13 @@
+ 
+   HRESULT STDMETHODCALLTYPE RegisterStereoStatusEvent(HANDLE hEvent,
+                                                       DWORD *pdwCookie) final {
+-    ERR("Not implemented");
+-    return E_NOTIMPL;
++    return RegisterStereoStatus(pdwCookie);
+   }
+ 
+   HRESULT STDMETHODCALLTYPE RegisterStereoStatusWindow(HWND WindowHandle,
+                                                        UINT wMsg,
+                                                        DWORD *pdwCookie) final {
+-    ERR("Not implemented");
+-    return E_NOTIMPL;
++    return RegisterStereoStatus(pdwCookie);
+   }
+ 
+   HRESULT STDMETHODCALLTYPE
+@@ -260,7 +267,6 @@
+   }
+ 
+   void STDMETHODCALLTYPE UnregisterStereoStatus(DWORD dwCookie) final {
+-    ERR("Not implemented");
+   }
+ 
+   void STDMETHODCALLTYPE UnregisterOcclusionStatus(DWORD dwCookie) final {
+@@ -289,6 +295,9 @@
+ 
+   HRESULT STDMETHODCALLTYPE EnumWarpAdapter(REFIID iid,
+                                             void **adapter) override {
++    if (!adapter)
++      return DXGI_ERROR_INVALID_CALL;
++    *adapter = nullptr;
+     ERR("DXGIFactory::EnumWrapAdapter: not implemented");
+     return DXGI_ERROR_NOT_FOUND;
+   };
+@@ -327,6 +336,16 @@
+   };
+ 
+ private:
++  // No display here shows stereo, so there is never a change to tell of
++  HRESULT RegisterStereoStatus(DWORD *pdwCookie) {
++    if (!pdwCookie)
++      return E_INVALIDARG;
++    *pdwCookie = ++stereo_cookie_;
++    return S_OK;
++  }
++
++  std::atomic<DWORD> stereo_cookie_ = 0;
++
+   UINT flags_;
+ 
+   HWND associated_window_ = nullptr;
+--- a/src/dxgi/dxgi_output.cpp
++++ b/src/dxgi/dxgi_output.cpp
+@@ -1,4 +1,5 @@
+ #include <algorithm>
++#include <cmath>
+ #include <numeric>
+ 
+ #include "com/com_guid.hpp"
+@@ -39,6 +40,15 @@
+   }
+ }
+ 
++DXGI_MODE_ROTATION GetMonitorRotation(const WCHAR *DeviceName) {
++  DEVMODEW mode = {};
++  mode.dmSize = sizeof(mode);
++  if (EnumDisplaySettingsW(DeviceName, ENUM_CURRENT_SETTINGS, &mode) &&
++      mode.dmDisplayOrientation <= DMDO_270)
++    return DXGI_MODE_ROTATION(DXGI_MODE_ROTATION_IDENTITY + mode.dmDisplayOrientation);
++  return DXGI_MODE_ROTATION_IDENTITY;
++}
++
+ DXGI_MODE_DESC1 ConvertDisplayMode(const wsi::WsiMode &WsiMode) {
+   DXGI_MODE_DESC1 dxgiMode = {};
+   dxgiMode.Width = WsiMode.width;
+@@ -206,7 +216,7 @@
+     }
+ 
+     pDesc->AttachedToDesktop = 1;
+-    pDesc->Rotation = DXGI_MODE_ROTATION_UNSPECIFIED;
++    pDesc->Rotation = GetMonitorRotation(pDesc->DeviceName);
+     pDesc->Monitor = monitor_;
+     return S_OK;
+   }
+@@ -276,7 +286,27 @@
+ 
+   HRESULT
+   STDMETHODCALLTYPE
+-  WaitForVBlank() final { return S_OK; }
++  WaitForVBlank() final {
++    // At the rate of the display, though not in step with it: macOS tells the time
++    // of a refresh only to those who present
++    wsi::WsiMode mode = {};
++    double rate = 60;
++    if (wsi::getCurrentDisplayMode(monitor_, &mode) && mode.refreshRate.numerator && mode.refreshRate.denominator)
++      rate = double(mode.refreshRate.numerator) / double(mode.refreshRate.denominator);
++    LARGE_INTEGER frequency, now, due;
++    QueryPerformanceFrequency(&frequency);
++    QueryPerformanceCounter(&now);
++    double period = double(frequency.QuadPart) / rate;
++    double left = period - std::fmod(double(now.QuadPart), period);
++    due.QuadPart = -std::max<LONGLONG>(LONGLONG(left * 1e7 / double(frequency.QuadPart)), 1);
++    HANDLE timer = CreateWaitableTimerW(nullptr, TRUE, nullptr);
++    if (!timer)
++      return E_FAIL;
++    if (SetWaitableTimer(timer, &due, 0, nullptr, nullptr, FALSE))
++      WaitForSingleObject(timer, INFINITE);
++    CloseHandle(timer);
++    return S_OK;
++  }
+ 
+   HRESULT
+   STDMETHODCALLTYPE
+@@ -587,7 +617,7 @@
+     }
+ 
+     pDesc->AttachedToDesktop = 1;
+-    pDesc->Rotation = DXGI_MODE_ROTATION_UNSPECIFIED;
++    pDesc->Rotation = GetMonitorRotation(pDesc->DeviceName);
+     pDesc->Monitor = monitor_;
+     if (options_.forceSDR) {
+       pDesc->BitsPerColor = 8;
+--- /dev/null
++++ b/src/dxgi/dxgi_swapchain_state.hpp
+@@ -0,0 +1,114 @@
++#pragma once
++
++#include "com/com_pointer.hpp"
++#include "dxmt_presenter.hpp"
++#include <dxgi1_6.h>
++
++namespace dxmt {
++
++/**
++What IDXGISwapChain1 and IDXGISwapChain2 keep for the next presentation, the
++same for D3D11 and D3D12.
++*/
++class SwapChainState {
++public:
++  // {5C0F1B0E-6E0B-4A55-9E1B-0C6B2A7D3F41}, private data the factory sets
++  static constexpr GUID RestrictToOutput = {
++      0x5c0f1b0e, 0x6e0b, 0x4a55, {0x9e, 0x1b, 0x0c, 0x6b, 0x2a, 0x7d, 0x3f, 0x41}
++  };
++
++  static bool
++  isFlipModel(const DXGI_SWAP_CHAIN_DESC1 &desc) {
++    return desc.SwapEffect == DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL || desc.SwapEffect == DXGI_SWAP_EFFECT_FLIP_DISCARD;
++  }
++
++  HRESULT
++  SetRotation(const DXGI_SWAP_CHAIN_DESC1 &desc, DXGI_MODE_ROTATION rotation) {
++    if (!isFlipModel(desc) || (UINT)rotation > DXGI_MODE_ROTATION_ROTATE270)
++      return DXGI_ERROR_INVALID_CALL;
++    rotation_ = rotation;
++    return S_OK;
++  }
++
++  HRESULT
++  GetRotation(DXGI_MODE_ROTATION *rotation) const {
++    if (!rotation)
++      return E_INVALIDARG;
++    *rotation = rotation_;
++    return S_OK;
++  }
++
++  // Full screen takes no rotated back buffers: presenting them fails, not SetRotation.
++  bool
++  canPresent(bool windowed) const {
++    return windowed || rotation_ <= DXGI_MODE_ROTATION_IDENTITY;
++  }
++
++  // Only shown around a swap chain with DXGI_SCALING_NONE, which is stretched here.
++  HRESULT
++  SetBackgroundColor(const DXGI_RGBA *color) {
++    auto valid = [](float value) { return value >= 0.0f && value <= 1.0f; };
++    if (!color || !valid(color->r) || !valid(color->g) || !valid(color->b) || !valid(color->a))
++      return E_INVALIDARG;
++    background_ = *color;
++    return S_OK;
++  }
++
++  HRESULT
++  GetBackgroundColor(DXGI_RGBA *color) const {
++    if (!color)
++      return DXGI_ERROR_INVALID_CALL;
++    *color = background_;
++    return S_OK;
++  }
++
++  HRESULT
++  SetSourceSize(const DXGI_SWAP_CHAIN_DESC1 &desc, UINT width, UINT height) {
++    if (!width || !height || width > desc.Width || height > desc.Height)
++      return E_INVALIDARG;
++    source_width_ = width;
++    source_height_ = height;
++    return S_OK;
++  }
++
++  HRESULT
++  GetSourceSize(const DXGI_SWAP_CHAIN_DESC1 &desc, UINT *width, UINT *height) const {
++    if (width)
++      *width = source_width_ ? source_width_ : desc.Width;
++    if (height)
++      *height = source_height_ ? source_height_ : desc.Height;
++    return S_OK;
++  }
++
++  // New back buffers are presented whole.
++  void
++  resized() {
++    source_width_ = source_height_ = 0;
++  }
++
++  void
++  apply(Presenter &presenter, const DXGI_SWAP_CHAIN_DESC1 &desc, float scale_factor) const {
++    UINT width, height;
++    GetSourceSize(desc, &width, &height);
++    presenter.changeSource(width * scale_factor, height * scale_factor, rotation_);
++  }
++
++  static HRESULT
++  GetRestrictToOutput(IDXGIObject *swapchain, IDXGIOutput **output) {
++    if (!output)
++      return E_INVALIDARG;
++    *output = nullptr;
++    UINT size = sizeof(*output);
++    if (FAILED(swapchain->GetPrivateData(RestrictToOutput, &size, output)))
++      *output = nullptr;
++    return S_OK;
++  }
++
++private:
++  DXGI_MODE_ROTATION rotation_ = DXGI_MODE_ROTATION_IDENTITY;
++  DXGI_RGBA background_ = {0.0f, 0.0f, 0.0f, 1.0f};
++  UINT source_width_ = 0;
++  UINT source_height_ = 0;
++};
++
++} // namespace dxmt
+--- a/src/dxmt/dxmt_command.metal
++++ b/src/dxmt/dxmt_command.metal
+@@ -311,7 +311,21 @@
+   float edr_scale;
+   float max_content_luminance;
+   float max_display_luminance;
+-};
++  uint rotation;
++  uint source_width;
++  uint source_height;
++};
++
++// Where the back buffer holds a point of the upright picture, both from 0 to 1.
++// With DXGI_MODE_ROTATION_ROTATE90 the program has turned the picture clockwise.
++float2 rotated(float2 uv, uint rotation) {
++  switch (rotation) {
++  case 2: return float2(1 - uv.y, uv.x);
++  case 3: return 1 - uv;
++  case 4: return float2(uv.y, 1 - uv.x);
++  default: return uv;
++  }
++}
+ 
+ float3 to_srgb(float3 linear) {
+   return select(1.055 * pow(linear, 1.0 / 2.4) - 0.055, linear * 12.92, linear < 0.0031308); 
+@@ -325,16 +339,19 @@
+     constant DXMTPresentMetadata& meta [[buffer(0)]]
+ ) {
+   float4 output = float4(0);
++  const float2 source_size = float2(meta.source_width, meta.source_height);
++  const float2 uv = rotated(input.uv, meta.rotation);
++  const uint2 pixel = meta.rotation > 1 ? uint2(uv * source_size) : uint2(input.position.xy);
+   if (present_backbuffer_is_ms) {
+     const uint count = source_ms.get_num_samples();
+     for (uint i = 0; i < count; i++) {
+-      output += source_ms.read(uint2(input.position.xy), i);
++      output += source_ms.read(pixel, i);
+     }
+     output /= count;
+   } else {
+     output = present_backbuffer_size_matched
+-      ? source.read(uint2(input.position.xy))
+-      : source.sample(s, input.uv);
++      ? source.read(pixel)
++      : source.sample(s, uv * source_size / float2(source.get_width(), source.get_height()));
+   }
+   float3 output_rgb = output.xyz;
+   if (present_gamma_enabled && !present_hdr_pq && !present_with_hdr_metadata) {
+--- a/src/dxmt/dxmt_presenter.cpp
++++ b/src/dxmt/dxmt_presenter.cpp
+@@ -44,14 +44,38 @@
+   should_invalidated |= sample_count_ != sample_count;
+   sample_count_ = sample_count;
+   layer_props_.pixel_format = Forget_sRGB(format);
+-  layer_props_.drawable_height = height;
+-  layer_props_.drawable_width = width;
++  source_width_ = width;
++  source_height_ = height;
++  updateDrawableSize();
+   colorspace_ = colorspace;
+   if (should_invalidated)
+     pso_valid.clear(); // defer changes
+   else
+     layer_.setProps(layer_props_);
+   return should_invalidated;
++}
++
++static bool
++IsQuarterTurn(uint32_t rotation) {
++  return rotation == 2 || rotation == 4; // DXGI_MODE_ROTATION_ROTATE90 and 270
++}
++
++void
++Presenter::updateDrawableSize() {
++  bool turned = IsQuarterTurn(rotation_);
++  layer_props_.drawable_width = turned ? source_height_ : source_width_;
++  layer_props_.drawable_height = turned ? source_width_ : source_height_;
++}
++
++void
++Presenter::changeSource(uint32_t width, uint32_t height, uint32_t rotation) {
++  if (source_width_ == width && source_height_ == height && rotation_ == rotation)
++    return;
++  source_width_ = width;
++  source_height_ = height;
++  rotation_ = rotation;
++  // The drawable follows once the frames before have been encoded
++  pso_valid.clear();
+ }
+ 
+ bool
+@@ -121,6 +145,7 @@
+                                                    : nullptr;
+   if (unlikely(!pso_valid.test_and_set())) {
+     frame_presented_.wait(frame_requested_);
++    updateDrawableSize();
+     buildRenderPipelineState(final_colorspace == WMTColorSpaceHDR_PQ, is_hdr && hdr_metadata != nullptr, sample_count_ > 1, gamma_version_ != 0);
+     layer_.setProps(layer_props_);
+     layer_.setColorSpace(final_colorspace);
+@@ -128,6 +153,9 @@
+ 
+   DXMTPresentMetadata metadata;
+ 
++  metadata.rotation = rotation_;
++  metadata.source_width = source_width_;
++  metadata.source_height = source_height_;
+   metadata.edr_scale = 1.0;
+   metadata.max_content_luminance = 10000;
+   metadata.max_display_luminance = display_edr_value_.maximum_potential_edr_color_component_value * 100;
+@@ -172,7 +200,10 @@
+   double height = layer_props_.drawable_height;
+ 
+   encoder.setFragmentBytes(&metadata, sizeof(metadata), 0);
+-  if (backbuffer.width() == (uint64_t)width && backbuffer.height() == (uint64_t)height) {
++  bool turned = IsQuarterTurn(metadata.rotation);
++  if ((turned ? metadata.source_height : metadata.source_width) == (uint64_t)width &&
++      (turned ? metadata.source_width : metadata.source_height) == (uint64_t)height &&
++      metadata.source_width <= backbuffer.width() && metadata.source_height <= backbuffer.height()) {
+     encoder.setRenderPipelineState(present_blit_);
+   } else {
+     encoder.setRenderPipelineState(present_scale_);
+--- a/src/dxmt/dxmt_presenter.hpp
++++ b/src/dxmt/dxmt_presenter.hpp
+@@ -12,6 +12,9 @@
+   float edr_scale;
+   float max_content_luminance;
+   float max_display_luminance;
++  uint32_t rotation; // a DXGI_MODE_ROTATION
++  uint32_t source_width;
++  uint32_t source_height;
+ };
+ 
+ constexpr uint32_t DXMT_GAMMA_CP_COUNT = 1024;
+@@ -32,6 +35,13 @@
+   bool changeLayerProperties(
+       WMTPixelFormat format, WMTColorSpace colorspace, double width, double height, uint8_t sample_count
+   );
++
++  /**
++  Presents the upper left part of the back buffer, of the given size, and turns it
++  back by the rotation the program has drawn it with. Takes effect with the next
++  frame. changeLayerProperties() chooses the whole back buffer again.
++  */
++  void changeSource(uint32_t width, uint32_t height, uint32_t rotation);
+ 
+   bool changeLayerColorSpace(WMTColorSpace colorspace);
+ 
+@@ -72,6 +82,8 @@
+   );
+ 
+ private:
++  void updateDrawableSize();
++
+   void buildRenderPipelineState(bool is_pq, bool with_hdr_metadata, bool is_ms, bool gamma_enable);
+ 
+   WMT::Device device_;
+@@ -79,6 +91,9 @@
+   InternalCommandLibrary &lib_;
+   WMTLayerProps layer_props_;
+   uint32_t sample_count_;
++  uint32_t source_width_ = 0;
++  uint32_t source_height_ = 0;
++  uint32_t rotation_ = 1; // DXGI_MODE_ROTATION_IDENTITY
+   WMTColorSpace colorspace_ = WMTColorSpaceSRGB;
+   WMTHDRMetadata hdr_metadata_;
+   bool has_hdr_metadata_ = false;

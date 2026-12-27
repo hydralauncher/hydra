@@ -1,0 +1,177 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sun, 27 Dec 2026 00:51:10 +0000
+Subject: [PATCH] winedbg: Report crashes of x86-64 programs on ARM64.
+
+The code was disassembled as ARM64 code. That failed and wasn't checked,
+so that winedbg crashed itself, the report ended there, and the process
+ended with the code of a lost debugger. Show the registers by their
+x86-64 names, and list the modules of both machines.
+
+A process with an unhandled exception ends with its code when winedbg
+detaches. It went on before, after a C++ exception right behind the
+call that raised it.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ6rXe6qTpv4SbQBzxD
+---
+ programs/winedbg/be_arm64.c   | 52 ++++++++++++++++++++++++++++++++++-
+ programs/winedbg/info.c       | 12 ++++++--
+ programs/winedbg/memory.c     |  7 ++++-
+ programs/winedbg/tgt_active.c |  4 ++-
+ 4 files changed, 70 insertions(+), 5 deletions(-)
+
+diff --git a/programs/winedbg/be_arm64.c b/programs/winedbg/be_arm64.c
+index 20e76fd..ded58b5 100644
+--- a/programs/winedbg/be_arm64.c
++++ b/programs/winedbg/be_arm64.c
+@@ -42,6 +42,31 @@ static BOOL be_arm64_get_addr(HANDLE hThread, const dbg_ctx_t *ctx,
+     return FALSE;
+ }
+ 
++/* is there emulated x86-64 code at an address, i.e. code of a module that isn't built for ARM64EC? */
++static BOOL is_x86_64_code(DWORD64 addr)
++{
++    DWORD64 base = SymGetModuleBase64(dbg_curr_process->handle, addr);
++    IMAGE_LOAD_CONFIG_DIRECTORY64 config;
++    IMAGE_DATA_DIRECTORY *dir;
++    IMAGE_DOS_HEADER dos;
++    IMAGE_NT_HEADERS64 nt;
++    ULONG size;
++
++    if (!base || !dbg_read_memory((void *)(ULONG_PTR)base, &dos, sizeof(dos))) return FALSE;
++    if (dos.e_magic != IMAGE_DOS_SIGNATURE) return FALSE;
++    if (!dbg_read_memory((void *)(ULONG_PTR)(base + dos.e_lfanew), &nt, sizeof(nt))) return FALSE;
++    if (nt.FileHeader.Machine != IMAGE_FILE_MACHINE_AMD64) return FALSE;
++
++    dir = &nt.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_LOAD_CONFIG];
++    if (!dir->VirtualAddress || dir->Size < sizeof(size)) return TRUE;
++    if (!dbg_read_memory((void *)(ULONG_PTR)(base + dir->VirtualAddress), &size, sizeof(size))) return TRUE;
++    if (size < offsetof(IMAGE_LOAD_CONFIG_DIRECTORY64, CHPEMetadataPointer) + sizeof(ULONGLONG)) return TRUE;
++    if (!dbg_read_memory((void *)(ULONG_PTR)(base + dir->VirtualAddress), &config,
++                         offsetof(IMAGE_LOAD_CONFIG_DIRECTORY64, CHPEMetadataPointer) + sizeof(ULONGLONG)))
++        return TRUE;
++    return !config.CHPEMetadataPointer;
++}
++
+ static BOOL be_arm64_get_register_info(int regno, enum be_cpu_addr* kind)
+ {
+     switch (regno)
+@@ -77,6 +102,20 @@ static void be_arm64_print_context(HANDLE hThread, const dbg_ctx_t *ctx, int all
+     }
+ 
+     dbg_printf("Register dump:\n");
++    if (is_x86_64_code(ctx->ctx.Pc))
++    {
++        /* the registers of x86-64 code have fixed places in the ARM64 ones */
++        dbg_printf("x86-64 code\n");
++        dbg_printf(" rip:%016I64x rsp:%016I64x rbp:%016I64x\n", ctx->ctx.Pc, ctx->ctx.Sp, ctx->ctx.Fp);
++        dbg_printf(" rax:%016I64x rbx:%016I64x rcx:%016I64x rdx:%016I64x\n",
++                   ctx->ctx.X8, ctx->ctx.X27, ctx->ctx.X0, ctx->ctx.X1);
++        dbg_printf(" rsi:%016I64x rdi:%016I64x  r8:%016I64x  r9:%016I64x\n",
++                   ctx->ctx.X25, ctx->ctx.X26, ctx->ctx.X2, ctx->ctx.X3);
++        dbg_printf(" r10:%016I64x r11:%016I64x r12:%016I64x r13:%016I64x\n",
++                   ctx->ctx.X4, ctx->ctx.X5, ctx->ctx.X19, ctx->ctx.X20);
++        dbg_printf(" r14:%016I64x r15:%016I64x\n", ctx->ctx.X21, ctx->ctx.X22);
++        return;
++    }
+     dbg_printf("%s %s Mode\n", (ctx->ctx.Cpsr & 0x10) ? "ARM" : "ARM64", buf);
+ 
+     strcpy(buf, condflags);
+@@ -239,6 +278,12 @@ void be_arm64_disasm_one_insn(ADDRESS64 *addr, int display)
+     unsigned char buffer[4];
+     SIZE_T count, len;
+ 
++    if (is_x86_64_code(addr->Offset))
++    {
++        memory_disasm_one_x86_insn( addr, display );
++        return;
++    }
++
+     if (display)
+     {
+         if (!dbg_curr_process->process_io->read( dbg_curr_process->handle, memory_to_linear_addr(addr),
+@@ -250,7 +295,12 @@ void be_arm64_disasm_one_insn(ADDRESS64 *addr, int display)
+             cs_open( CS_ARCH_ARM64, 0, &handle );
+         }
+         cs_option( handle, CS_OPT_DETAIL, CS_OPT_ON );
+-        count = cs_disasm( handle, buffer, len, addr->Offset, 0, &insn );
++        if (!(count = cs_disasm( handle, buffer, len, addr->Offset, 0, &insn )))
++        {
++            dbg_printf( "-- no code --" );
++            addr->Offset += 4;
++            return;
++        }
+         dbg_printf( "%s %s", insn[0].mnemonic, insn[0].op_str );
+         if (insn[0].id == ARM64_INS_B || insn[0].id == ARM64_INS_BL)
+         {
+diff --git a/programs/winedbg/info.c b/programs/winedbg/info.c
+index feeaf42..4ba5e79 100644
+--- a/programs/winedbg/info.c
++++ b/programs/winedbg/info.c
+@@ -256,6 +256,14 @@ static BOOL CALLBACK info_mod_cb(PCSTR mod_name, DWORD64 base, PVOID ctx)
+     return TRUE;
+ }
+ 
++/* an x86-64 process on ARM64 has modules of both machines */
++static BOOL is_same_machine(DWORD machine1, DWORD machine2)
++{
++    if (machine1 == machine2) return TRUE;
++    return (machine1 == IMAGE_FILE_MACHINE_AMD64 && machine2 == IMAGE_FILE_MACHINE_ARM64) ||
++           (machine1 == IMAGE_FILE_MACHINE_ARM64 && machine2 == IMAGE_FILE_MACHINE_AMD64);
++}
++
+ /***********************************************************************
+  *           info_win32_module
+  *
+@@ -303,7 +311,7 @@ void info_win32_module(DWORD64 base, BOOL multi_machine)
+     {
+         unsigned same_machine = 0;
+         for (i = 0; i < im.num_used; i++)
+-            if (machine == im.modules[i].mi.MachineType) same_machine++;
++            if (is_same_machine(machine, im.modules[i].mi.MachineType)) same_machine++;
+         dbg_printf("%-8s%-*s%-16sName (%d modules",
+                    "Module", ADDRWIDTH == 16 ? 40 : 24, "Address", "Debug info", same_machine);
+         if (same_machine != im.num_used)
+@@ -316,7 +324,7 @@ void info_win32_module(DWORD64 base, BOOL multi_machine)
+         if (base &&
+             (base < im.modules[i].mi.BaseOfImage || base >= im.modules[i].mi.BaseOfImage + im.modules[i].mi.ImageSize))
+             continue;
+-        if (!multi_machine && machine != im.modules[i].mi.MachineType) continue;
++        if (!multi_machine && !is_same_machine(machine, im.modules[i].mi.MachineType)) continue;
+         if (!im.modules[i].ext_module_info.has_file_image) has_missing_filename = TRUE;
+         if (im.modules[i].ext_module_info.type == DMT_ELF || im.modules[i].ext_module_info.type == DMT_MACHO)
+         {
+diff --git a/programs/winedbg/memory.c b/programs/winedbg/memory.c
+index 3da70e1..ca2747d 100644
+--- a/programs/winedbg/memory.c
++++ b/programs/winedbg/memory.c
+@@ -790,7 +790,12 @@ void memory_disasm_one_x86_insn(ADDRESS64 *addr, int display)
+     }
+     cs_option( handle, CS_OPT_SYNTAX, CS_OPT_SYNTAX_ATT );
+     cs_option( handle, CS_OPT_DETAIL, CS_OPT_ON );
+-    count = cs_disasm( handle, buffer, len, addr->Offset, 0, &insn );
++    if (!(count = cs_disasm( handle, buffer, len, addr->Offset, 0, &insn )))
++    {
++        if (display) dbg_printf( "-- no code --" );
++        addr->Offset++;
++        return;
++    }
+ 
+     if (display)
+     {
+diff --git a/programs/winedbg/tgt_active.c b/programs/winedbg/tgt_active.c
+index f3041e3..388393b 100644
+--- a/programs/winedbg/tgt_active.c
++++ b/programs/winedbg/tgt_active.c
+@@ -1072,7 +1072,9 @@ static BOOL tgt_process_active_close_process(struct dbg_process* pcs, BOOL kill)
+         if (dbg_curr_thread->in_exception)
+         {
+             dbg_curr_process->be_cpu->set_context(dbg_curr_thread->handle, &dbg_context);
+-            ContinueDebugEvent(dbg_curr_pid, dbg_curr_tid, DBG_CONTINUE);
++            /* nobody has handled a second chance exception, so the process ends with its code */
++            ContinueDebugEvent(dbg_curr_pid, dbg_curr_tid,
++                               dbg_curr_thread->first_chance ? DBG_CONTINUE : DBG_EXCEPTION_NOT_HANDLED);
+         }
+     }
+ 

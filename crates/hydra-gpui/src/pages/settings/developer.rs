@@ -183,7 +183,7 @@ fn running_row() -> gpui::Div {
         .child(
             text_column().child(row_title(title)).child(
                 meta_line()
-                    .child(SharedString::from(config::app_version()))
+                    .child(SharedString::from(config::shown_version()))
                     .when_some(commit, |d, commit| d.child(commit_chip(&commit)))
                     .child(environment_status()),
             ),

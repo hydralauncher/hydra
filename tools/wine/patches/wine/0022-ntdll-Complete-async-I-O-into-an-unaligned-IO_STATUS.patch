@@ -1,0 +1,175 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Alexander=20Thei=C3=9Fen?= <alex@theissen.io>
+Date: Mon, 7 Dec 2026 06:01:40 -0500
+Subject: [PATCH] ntdll: Complete async I/O into an unaligned IO_STATUS_BLOCK.
+
+set_async_iosb() wrote the status with a store-release, and
+GetOverlappedResult(), GetOverlappedResultEx() and
+WSAGetOverlappedResult() read it with a load-acquire. On ARM64 both can
+fault when the status is not aligned; Apple CPUs fault when its four
+bytes span a 16-byte boundary. A program may keep its OVERLAPPED at any
+address, and Windows completes such a read.
+
+Write the status with a release fence and a plain store, and read it
+with a plain load and an acquire fence. Information stays visible before
+Status.
+---
+ dlls/kernel32/tests/pipe.c     | 41 ++++++++++++++++++++++++++++++++++
+ dlls/kernelbase/file.c         | 16 ++++++++-----
+ dlls/ntdll/unix/unix_private.h | 17 +++++++++-----
+ dlls/ws2_32/socket.c           |  8 ++++---
+ 4 files changed, 68 insertions(+), 14 deletions(-)
+
+diff --git a/dlls/kernel32/tests/pipe.c b/dlls/kernel32/tests/pipe.c
+index 0476b69..422cb1a 100644
+--- a/dlls/kernel32/tests/pipe.c
++++ b/dlls/kernel32/tests/pipe.c
+@@ -4146,6 +4146,46 @@ static void test_GetOverlappedResultEx(void)
+     CloseHandle(server);
+ }
+ 
++static void test_unaligned_overlapped(void)
++{
++    static char storage[128];
++    char *base = (char *)(((ULONG_PTR)storage + 63) & ~(ULONG_PTR)63);
++    HANDLE client, server;
++    unsigned int offset;
++    OVERLAPPED *ovl;
++    char buf[4];
++    DWORD result;
++    BOOL ret;
++
++    /* A program may keep an OVERLAPPED at any address. The read is pending
++     * when the client writes, so its IOSB is filled when it completes. */
++    for (offset = 0; offset < 16; offset++)
++    {
++        winetest_push_context("offset %u", offset);
++        ovl = (OVERLAPPED *)(base + offset);
++        create_overlapped_pipe(PIPE_TYPE_BYTE, &client, &server);
++
++        memset(buf, 0, sizeof(buf));
++        overlapped_read_async(server, buf, sizeof(buf), ovl);
++        overlapped_write_sync(client, "abcd", 4);
++        test_overlapped_result(server, ovl, 4, FALSE);
++        ok(!ovl->Internal, "got Internal %#Ix\n", ovl->Internal);
++        ok(!memcmp(buf, "abcd", 4), "got %.4s\n", buf);
++
++        if (pGetOverlappedResultEx)
++        {
++            result = 0xdeadbeef;
++            ret = pGetOverlappedResultEx(server, ovl, &result, 0, FALSE);
++            ok(ret, "GetOverlappedResultEx failed: %lu\n", GetLastError());
++            ok(result == 4, "got %lu bytes\n", result);
++        }
++
++        CloseHandle(client);
++        CloseHandle(server);
++        winetest_pop_context();
++    }
++}
++
+ static void child_process_exit_process_async(DWORD parent_pid, HANDLE parent_pipe)
+ {
+     OVERLAPPED overlapped = {0};
+@@ -4450,6 +4490,7 @@ START_TEST(pipe)
+     test_nowait(PIPE_TYPE_BYTE);
+     test_nowait(PIPE_TYPE_MESSAGE);
+     test_GetOverlappedResultEx();
++    test_unaligned_overlapped();
+     test_exit_process_async();
+     test_CancelSynchronousIo();
+     test_GetNamedPipeClientComputerName();
+diff --git a/dlls/kernelbase/file.c b/dlls/kernelbase/file.c
+index 7b0f0a6..9bd01e0 100644
+--- a/dlls/kernelbase/file.c
++++ b/dlls/kernelbase/file.c
+@@ -3358,9 +3358,11 @@ BOOL WINAPI DECLSPEC_HOTPATCH GetOverlappedResult( HANDLE file, LPOVERLAPPED ove
+ 
+     TRACE( "(%p %p %p %d)\n", file, overlapped, result, wait );
+ 
+-    /* Paired with the write-release in set_async_iosb() in ntdll; see the
+-     * latter for details. */
+-    status = ReadAcquire( (LONG *)&overlapped->Internal );
++    /* Paired with the release fence in set_async_iosb() in ntdll; see the
++     * latter for details. A plain load and a fence, since the OVERLAPPED may
++     * be at any address. */
++    status = ReadNoFence( (LONG *)&overlapped->Internal );
++    __atomic_thread_fence( __ATOMIC_ACQUIRE );
+     if (status == STATUS_PENDING)
+     {
+         if (!wait)
+@@ -3402,9 +3404,11 @@ BOOL WINAPI DECLSPEC_HOTPATCH GetOverlappedResultEx( HANDLE file, OVERLAPPED *ov
+     compat_mode = (ULONG_PTR)file & 1;
+     if (compat_mode || !timeout)
+     {
+-        /* Paired with the write-release in set_async_iosb() in ntdll; see the
+-         * latter for details. */
+-        status = ReadAcquire( (LONG *)&overlapped->Internal );
++        /* Paired with the release fence in set_async_iosb() in ntdll; see the
++         * latter for details. A plain load and a fence, since the OVERLAPPED
++         * may be at any address. */
++        status = ReadNoFence( (LONG *)&overlapped->Internal );
++        __atomic_thread_fence( __ATOMIC_ACQUIRE );
+     }
+ 
+     if (timeout && status == STATUS_PENDING)
+diff --git a/dlls/ntdll/unix/unix_private.h b/dlls/ntdll/unix/unix_private.h
+index 5d0b196..f4fbed9 100644
+--- a/dlls/ntdll/unix/unix_private.h
++++ b/dlls/ntdll/unix/unix_private.h
+@@ -562,24 +562,31 @@ static inline void set_async_iosb( client_ptr_t iosb, NTSTATUS status, ULONG_PTR
+      * ===========================       ===========================
+      * write buffer
+      * write Information
+-     * WriteRelease(Status) <--------.
++     * release fence
++     * write Status <----------------.
+      *                               |
+-     *                               |
+-     *                (paired with)  `-> ReadAcquire(Status)
++     *                (paired with)  `-> read Status
++     *                                   acquire fence
+      *                                   read Information
++     *
++     * The program may keep the IOSB at any address, and an unaligned
++     * store-release can fault on ARM64 (on Apple CPUs when it spans a
++     * 16-byte boundary), so the release is a fence before a plain store.
+      */
+ 
+     if (in_wow64_call())
+     {
+         IO_STATUS_BLOCK32 *io = wine_server_get_ptr( iosb );
+         io->Information = info;
+-        WriteRelease( &io->Status, status );
++        __atomic_thread_fence( __ATOMIC_RELEASE );
++        WriteNoFence( &io->Status, status );
+     }
+     else
+     {
+         IO_STATUS_BLOCK *io = wine_server_get_ptr( iosb );
+         io->Information = info;
+-        WriteRelease( &io->Status, status );
++        __atomic_thread_fence( __ATOMIC_RELEASE );
++        WriteNoFence( &io->Status, status );
+     }
+ }
+ 
+diff --git a/dlls/ws2_32/socket.c b/dlls/ws2_32/socket.c
+index 8ed9742..1c55f12 100644
+--- a/dlls/ws2_32/socket.c
++++ b/dlls/ws2_32/socket.c
+@@ -4019,9 +4019,11 @@ BOOL WINAPI WSAGetOverlappedResult( SOCKET s, LPWSAOVERLAPPED lpOverlapped,
+         return FALSE;
+     }
+ 
+-    /* Paired with the write-release in set_async_iosb() in ntdll; see the
+-     * latter for details. */
+-    status = ReadAcquire( (LONG *)&lpOverlapped->Internal );
++    /* Paired with the release fence in set_async_iosb() in ntdll; see the
++     * latter for details. A plain load and a fence, since the OVERLAPPED may
++     * be at any address. */
++    status = ReadNoFence( (LONG *)&lpOverlapped->Internal );
++    __atomic_thread_fence( __ATOMIC_ACQUIRE );
+     if (status == STATUS_PENDING)
+     {
+         if (!fWait)

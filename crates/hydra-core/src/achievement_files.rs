@@ -111,10 +111,14 @@ impl Folders {
     pub fn wine_user(prefix: &Path, user: &str) -> String {
         let users = prefix.join("drive_c").join("users");
         if !user.is_empty() && users.join(user).is_dir() {
-            user.to_string()
-        } else {
-            PROTON_USER.to_string()
+            return user.to_string();
         }
+        if cfg!(target_os = "macos") {
+            // Hydra's Wine names it after the login, which the home folder
+            // needn't be; before the first launch there is none yet
+            return crate::wine::own_user_folder(prefix).unwrap_or_else(|| user.to_string());
+        }
+        PROTON_USER.to_string()
     }
 
     pub fn wine(prefix: &Path, user: &str) -> Self {
@@ -747,5 +751,27 @@ pub fn parse_checked(path: &Path, source: AchievementSource) -> Option<Vec<Unloc
             log::warn!(target: "achievements", "Error parsing {source:?} - {}: {error}", path.display());
             Some(Vec::new())
         }
+    }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use super::Folders;
+
+    #[test]
+    fn the_wine_user_on_macos_is_the_login_before_and_after_the_first_launch() {
+        let prefix = std::env::temp_dir().join(format!("hydra-wine-user-{}", uuid::Uuid::new_v4()));
+        assert_eq!(Folders::wine_user(&prefix, "ana"), "ana");
+        let users = prefix.join("drive_c/users");
+        for nobody in ["Public", "Default"] {
+            std::fs::create_dir_all(users.join(nobody)).unwrap();
+        }
+        assert_eq!(Folders::wine_user(&prefix, "ana"), "ana");
+        // a home folder that isn't named after the login
+        std::fs::create_dir(users.join("ana.souza")).unwrap();
+        assert_eq!(Folders::wine_user(&prefix, "ana"), "ana.souza");
+        std::fs::create_dir(users.join("ana")).unwrap();
+        assert_eq!(Folders::wine_user(&prefix, "ana"), "ana");
+        std::fs::remove_dir_all(&prefix).unwrap();
     }
 }

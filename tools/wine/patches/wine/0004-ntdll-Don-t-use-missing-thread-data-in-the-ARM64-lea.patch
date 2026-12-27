@@ -1,0 +1,31 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Alexander=20Thei=C3=9Fen?= <alex@theissen.io>
+Date: Tue, 1 Dec 2026 11:24:44 -0500
+Subject: [PATCH] ntdll: Don't use missing thread data in the ARM64
+ leave_handler().
+
+get_thread_data() returns NULL on a thread that Wine did not create,
+and on macOS on the main thread, which runs the Cocoa run loop. A signal
+handled there, such as the emulated "mrs xN, CurrentEL" in ill_handler(),
+reached leave_handler(), which passed the NULL data to
+is_inside_signal_stack() and is_inside_syscall() and faulted inside the
+handler. Such a thread never runs PE code, so restore the x18 ABI state
+it had when the signal was raised.
+---
+ dlls/ntdll/unix/signal_arm64.c | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/dlls/ntdll/unix/signal_arm64.c b/dlls/ntdll/unix/signal_arm64.c
+index 421a0e9..f3ce176 100644
+--- a/dlls/ntdll/unix/signal_arm64.c
++++ b/dlls/ntdll/unix/signal_arm64.c
+@@ -331,7 +331,8 @@ static inline struct thread_data *init_handler( ucontext_t *sigcontext )
+ static inline void leave_handler( struct thread_data *data, ucontext_t *sigcontext )
+ {
+ #ifdef __APPLE__
+-    if (!is_inside_signal_stack( data, (void *)SP_sig(sigcontext )) &&
++    /* a thread without thread data, such as the main thread on macOS, never runs PE code */
++    if (data && !is_inside_signal_stack( data, (void *)SP_sig(sigcontext )) &&
+         !is_inside_syscall( data, SP_sig(sigcontext )))
+     {
+         os_set_custom_x18_abi_enabled( true );

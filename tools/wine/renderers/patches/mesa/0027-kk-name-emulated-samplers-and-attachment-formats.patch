@@ -1,0 +1,558 @@
+kk: name emulated samplers and attachment formats
+
+MESA_KK_DEBUG=passes gave a compute encoder the shader and the draws of the
+render pass before it, as both used one record. Each has its own now. The log
+also has the samplers that shaders have to emulate (min/max reduction, custom
+and opaque black borders), when the first ones are made, how many are static
+ones of D3D12, what is loaded and stored by format and usage, and when the
+vertex work of a pass ends.
+
+For measuring only, no_minmax and no_custom_border leave one emulation out of
+the shaders. The picture is wrong with either, and the log says so.
+
+Ours; not sent upstream.
+
+diff --git a/src/kosmickrisp/vulkan/kk_cmd_dispatch.c b/src/kosmickrisp/vulkan/kk_cmd_dispatch.c
+index 43e062d..dad21aa 100644
+--- a/src/kosmickrisp/vulkan/kk_cmd_dispatch.c
++++ b/src/kosmickrisp/vulkan/kk_cmd_dispatch.c
+@@ -205,7 +205,7 @@ kk_CmdDispatchBase(VkCommandBuffer commandBuffer, uint32_t baseGroupX,
+    }
+ 
+    KK_COUNT_ADD(cmd, DISPATCHES, 1u);
+-   kk_passes_use_shader(cmd, &cs->info.name);
++   kk_passes_use_shader(cmd, &cs->info.name, true);
+    kk_cmd_barrier_chain_clear_stage(cmd, MTL_STAGE_DISPATCH);
+ }
+ 
+@@ -251,7 +251,7 @@ kk_CmdDispatchIndirect2KHR(VkCommandBuffer commandBuffer,
+    }
+ 
+    KK_COUNT_ADD(cmd, DISPATCHES, 1u);
+-   kk_passes_use_shader(cmd, &cs->info.name);
++   kk_passes_use_shader(cmd, &cs->info.name, true);
+    kk_cmd_barrier_chain_clear_stage(cmd, MTL_STAGE_DISPATCH);
+ }
+ 
+diff --git a/src/kosmickrisp/vulkan/kk_cmd_draw.c b/src/kosmickrisp/vulkan/kk_cmd_draw.c
+index 14f025b..fbf72a2 100644
+--- a/src/kosmickrisp/vulkan/kk_cmd_draw.c
++++ b/src/kosmickrisp/vulkan/kk_cmd_draw.c
+@@ -2257,8 +2257,8 @@ kk_dispatch_draw(struct kk_cmd_buffer *cmd, struct kk_draw_data data)
+       const struct kk_shader *fs = cmd->state.shaders[MESA_SHADER_FRAGMENT];
+       const struct kk_shader *vs = cmd->state.shaders[MESA_SHADER_VERTEX];
+       KK_COUNT_ADD(cmd, DRAWS, 1u);
+-      kk_passes_use_shader(cmd, fs ? &fs->info.name : vs ? &vs->info.name
+-                                                         : NULL);
++      kk_passes_use_shader(
++         cmd, fs ? &fs->info.name : vs ? &vs->info.name : NULL, false);
+    }
+ 
+    if (kk_grid_is_indirect(data.grid)) {
+diff --git a/src/kosmickrisp/vulkan/kk_debug.c b/src/kosmickrisp/vulkan/kk_debug.c
+index 597d646..179d44a 100644
+--- a/src/kosmickrisp/vulkan/kk_debug.c
++++ b/src/kosmickrisp/vulkan/kk_debug.c
+@@ -3,6 +3,7 @@
+  * SPDX-License-Identifier: MIT
+  */
+ #include "kk_debug.h"
++#include "util/log.h"
+ #include "util/macros.h"
+ #include "util/u_debug.h"
+ 
+@@ -16,6 +17,8 @@ const struct debug_named_value debug_flags[] = {
+    {"memory", KK_DEBUG_MEMORY},
+    {"no_specialization", KK_DEBUG_NO_SPECIALIZATION},
+    {"passes", KK_DEBUG_PASSES},
++   {"no_minmax", KK_DEBUG_NO_MINMAX},
++   {"no_custom_border", KK_DEBUG_NO_CUSTOM_BORDER},
+    {NULL, 0},
+ };
+ 
+@@ -42,5 +45,10 @@ kk_process_debug_variable(void)
+       debug_get_num_option("MESA_KK_ALLOCATOR_BUDGET_MB", 2048);
+    kk_mesa_allocator_budget = (uint64_t)MAX2(budget_mb, 0) << 20;
+    kk_mesa_debug_flags = debug_get_option_mesa_kk_debug();
++   if (KK_DEBUG(NO_MINMAX) || KK_DEBUG(NO_CUSTOM_BORDER))
++      mesa_logw("MESA_KK_DEBUG: %s%s off for a measurement, the picture is "
++                "wrong",
++                KK_DEBUG(NO_MINMAX) ? " min/max samplers" : "",
++                KK_DEBUG(NO_CUSTOM_BORDER) ? " custom borders" : "");
+    kk_mesa_experimental_flags = debug_get_option_mesa_kk_experimental();
+ }
+diff --git a/src/kosmickrisp/vulkan/kk_debug.h b/src/kosmickrisp/vulkan/kk_debug.h
+index e514aba..62afbd7 100644
+--- a/src/kosmickrisp/vulkan/kk_debug.h
++++ b/src/kosmickrisp/vulkan/kk_debug.h
+@@ -24,6 +24,11 @@ enum kk_debug {
+    /* Logs what the frames are made of, and every so often the GPU's time for
+     * each pass (kk_passes.h) */
+    KK_DEBUG_PASSES = 1ull << 6,
++   /* For measuring only, the picture is wrong with either: samplers with a
++    * min/max reduction filter as any other, and custom and opaque black
++    * borders are opaque white */
++   KK_DEBUG_NO_MINMAX = 1ull << 7,
++   KK_DEBUG_NO_CUSTOM_BORDER = 1ull << 8,
+ };
+ 
+ extern enum kk_debug kk_mesa_debug_flags;
+diff --git a/src/kosmickrisp/vulkan/kk_descriptor_set_layout.c b/src/kosmickrisp/vulkan/kk_descriptor_set_layout.c
+index 74f9d5e..ddf0a70 100644
+--- a/src/kosmickrisp/vulkan/kk_descriptor_set_layout.c
++++ b/src/kosmickrisp/vulkan/kk_descriptor_set_layout.c
+@@ -10,6 +10,7 @@
+ #include "kk_descriptor_types.h"
+ #include "kk_device.h"
+ #include "kk_entrypoints.h"
++#include "kk_passes.h"
+ #include "kk_physical_device.h"
+ #include "kk_sampler.h"
+ 
+@@ -236,6 +237,7 @@ kk_CreateDescriptorSetLayout(VkDevice device,
+          for (uint32_t i = 0; i < binding->descriptorCount; i++) {
+             VK_FROM_HANDLE(kk_sampler, sampler, binding->pImmutableSamplers[i]);
+             layout->binding[b].immutable_samplers[i] = sampler;
++            kk_passes_count_static_sampler(sampler);
+             const uint8_t sampler_plane_count =
+                sampler->vk.ycbcr_conversion
+                   ? vk_format_get_plane_count(
+diff --git a/src/kosmickrisp/vulkan/kk_passes.c b/src/kosmickrisp/vulkan/kk_passes.c
+index 7815883..e2fac63 100644
+--- a/src/kosmickrisp/vulkan/kk_passes.c
++++ b/src/kosmickrisp/vulkan/kk_passes.c
+@@ -12,6 +12,7 @@
+ #include "kk_image_view.h"
+ #include "kk_physical_device.h"
+ #include "kk_queue.h"
++#include "kk_sampler.h"
+ #include "kk_shader.h"
+ #include "vk_format.h"
+ 
+@@ -81,6 +82,67 @@ kk_passes_count_texture(const struct kk_image_layout *layout, int sign)
+    p_atomic_add(&textures[i].bytes, sign * (int64_t)layout->size_B);
+ }
+ 
++/* Samplers made so far: all of them, and the uses of samplers as immutable
++ * ones in set layouts, which are the static samplers of D3D12 */
++static struct {
++   uint32_t count;
++   uint32_t minmax;
++   uint32_t custom_border;
++   uint32_t black_border;
++} samplers[2];
++
++static void
++count_sampler(const struct kk_sampler *sampler, unsigned list, bool black)
++{
++   p_atomic_inc(&samplers[list].count);
++   if (sampler->minmax_flags & KK_SAMPLER_MINMAX_MODE_MASK)
++      p_atomic_inc(&samplers[list].minmax);
++   if (sampler->has_border && black)
++      p_atomic_inc(&samplers[list].black_border);
++   else if (sampler->has_border)
++      p_atomic_inc(&samplers[list].custom_border);
++}
++
++void
++kk_passes_count_sampler(const struct kk_sampler *sampler,
++                        const VkSamplerCreateInfo *info)
++{
++   static uint32_t special;
++
++   if (!KK_DEBUG(PASSES))
++      return;
++
++   const uint32_t mode = sampler->minmax_flags & KK_SAMPLER_MINMAX_MODE_MASK;
++   count_sampler(sampler, 0u,
++                 info->borderColor == VK_BORDER_COLOR_FLOAT_OPAQUE_BLACK);
++   if ((!mode && !sampler->has_border) || p_atomic_inc_return(&special) > 16)
++      return;
++
++   /* A game that makes the first one late draws until then without any. */
++   mesa_logi("passes: sampler %u is emulated: reduction %s, filters %u %u %u, "
++             "addresses %u %u %u, compare %u, border %s",
++             p_atomic_read(&samplers[0].count),
++             mode == KK_SAMPLER_MINMAX_MIN   ? "min"
++             : mode == KK_SAMPLER_MINMAX_MAX ? "max"
++                                             : "average",
++             info->minFilter, info->magFilter, info->mipmapMode,
++             info->addressModeU, info->addressModeV, info->addressModeW,
++             info->compareEnable,
++             !sampler->has_border ? "native"
++             : info->borderColor == VK_BORDER_COLOR_FLOAT_OPAQUE_BLACK
++                ? "opaque black"
++                : "custom");
++}
++
++void
++kk_passes_count_static_sampler(const struct kk_sampler *sampler)
++{
++   if (KK_DEBUG(PASSES))
++      count_sampler(sampler, 1u,
++                    sampler->vk.border_color ==
++                       VK_BORDER_COLOR_FLOAT_OPAQUE_BLACK);
++}
++
+ void
+ kk_cmd_passes_create(struct kk_cmd_buffer *cmd)
+ {
+@@ -134,6 +196,48 @@ attachment_bytes(const struct kk_rendering_state *render,
+           layers * image->vk.samples * size_B;
+ }
+ 
++static const char *const usage_names[8] = {
++   "plain", "views", "writes", "views, writes",
++   "atomics", "views, atomics", "writes, atomics", "views, writes, atomics",
++};
++
++/* The usage of an attachment's texture as an index of usage_names */
++static unsigned
++attachment_usage(const struct kk_attachment *att)
++{
++   const struct kk_image *image =
++      container_of(att->iview->vk.image, struct kk_image, vk);
++   const uint32_t usage = image->planes[0].layout.usage;
++   return (usage & MTL_TEXTURE_USAGE_PIXEL_FORMAT_VIEW ? 1u : 0u) |
++          (usage & MTL_TEXTURE_USAGE_SHADER_WRITE ? 2u : 0u) |
++          (usage & MTL_TEXTURE_USAGE_SHADER_ATOMIC ? 4u : 0u);
++}
++
++/* Adds to the entry of key, or to the last one when there are too many */
++static void
++add_attachment_bytes(struct kk_attachment_bytes *list, unsigned count,
++                     uint32_t key, uint64_t load_B, uint64_t store_B)
++{
++   unsigned i = 0u;
++   while (i < count && list[i].key && list[i].key != key)
++      i++;
++   if (i == count) {
++      i = count - 1u;
++      list[i].key = UINT32_MAX;
++   } else {
++      list[i].key = key;
++   }
++   list[i].load_B += load_B;
++   list[i].store_B += store_B;
++}
++
++static uint32_t
++attachment_key(const struct kk_attachment *att)
++{
++   return 1u << 31 | attachment_usage(att) << 16 |
++          vk_format_to_pipe_format(att->iview->vk.format);
++}
++
+ static void
+ count_load(struct kk_cmd_passes *p, const struct kk_rendering_state *render,
+            const struct kk_attachment *att, bool stencil)
+@@ -155,7 +259,9 @@ count_load(struct kk_cmd_passes *p, const struct kk_rendering_state *render,
+       p->n[KK_COUNT_LOADS_RESTART] += restart;
+       p->n[KK_COUNT_LOADS_PARTIAL] += !restart && partial;
+       p->n[KK_COUNT_LOAD_BYTES] += bytes;
+-      p->open.load_B += bytes;
++      add_attachment_bytes(p->attachments, ARRAY_SIZE(p->attachments),
++                           attachment_key(att), bytes, 0u);
++      p->render.load_B += bytes;
+    } else if (att->load_op == VK_ATTACHMENT_LOAD_OP_CLEAR) {
+       p->n[KK_COUNT_CLEARS]++;
+    } else {
+@@ -224,23 +330,24 @@ kk_passes_begin_render(struct kk_cmd_buffer *cmd)
+ 
+    const struct kk_rendering_state *render = &cmd->state.gfx.render;
+ 
+-   memset(&p->open, 0, sizeof(p->open));
++   memset(&p->render, 0, sizeof(p->render));
+    p->n[KK_COUNT_RENDER_ENCODERS]++;
+    for (uint32_t i = 0u; i < render->color_att_count; i++)
+       count_load(p, render, &render->color_att[i], false);
+    count_load(p, render, &render->depth_att, false);
+    count_load(p, render, &render->stencil_att, true);
+ 
+-   p->open.restart = p->started;
+-   p->open.width = MIN2(render->area.extent.width, UINT16_MAX);
+-   p->open.height = MIN2(render->area.extent.height, UINT16_MAX);
+-   p->open.samples = MAX2(render->samples, 1u);
+-   p->open.depth = render->depth_att.iview != NULL;
++   p->render.restart = p->started;
++   p->render.width = MIN2(render->area.extent.width, UINT16_MAX);
++   p->render.height = MIN2(render->area.extent.height, UINT16_MAX);
++   p->render.samples = MAX2(render->samples, 1u);
++   p->render.depth = render->depth_att.iview != NULL;
+    for (uint32_t i = 0u; i < render->color_att_count; i++) {
+       if (!render->color_att[i].iview)
+          continue;
+-      if (!p->open.color_count++)
+-         p->open.format = vk_format_to_pipe_format(
++      p->render.loose_count += attachment_usage(&render->color_att[i]) != 0u;
++      if (!p->render.color_count++)
++         p->render.format = vk_format_to_pipe_format(
+             render->color_att[i].iview->vk.view_format);
+    }
+ 
+@@ -295,17 +402,20 @@ kk_passes_store(struct kk_cmd_buffer *cmd, enum mtl_store_action action,
+    p->n[KK_COUNT_STORES_PARTIAL] +=
+       !forced && !render->rendering_to_whole_framebuffer;
+    p->n[KK_COUNT_STORE_BYTES] += bytes;
+-   p->open.store_B += bytes;
++   add_attachment_bytes(p->attachments, ARRAY_SIZE(p->attachments),
++                        attachment_key(attachment), 0u, bytes);
++   p->render.store_B += bytes;
+ }
+ 
+ static bool
+-take_entries(struct kk_cmd_buffer *cmd, uint32_t count)
++take_entries(struct kk_cmd_buffer *cmd, struct kk_pass_sample *s,
++             uint32_t count)
+ {
+    struct kk_queue_passes *q = &kk_cmd_buffer_device(cmd)->queue.passes;
+    const uint32_t entry = p_atomic_fetch_add(&q->next_entry, count);
+    if (entry + count > KK_PASSES_HEAP_ENTRIES)
+       return false;
+-   cmd->passes->open.entry = entry;
++   s->entry = entry;
+    return true;
+ }
+ 
+@@ -313,15 +423,15 @@ void
+ kk_passes_end_render(struct kk_cmd_buffer *cmd)
+ {
+    struct kk_cmd_passes *p = cmd->passes;
+-   if (likely(!p) || !p->epoch || !take_entries(cmd, 2u))
++   if (likely(!p) || !p->epoch || !take_entries(cmd, &p->render, 2u))
+       return;
+ 
+    mtl_counter_heap *heap = kk_cmd_buffer_device(cmd)->queue.passes.heap;
+    mtl_render_write_timestamp(cmd->metal.render, MTL_RENDER_STAGE_VERTEX, heap,
+-                              p->open.entry);
++                              p->render.entry);
+    mtl_render_write_timestamp(cmd->metal.render, MTL_RENDER_STAGE_FRAGMENT,
+-                              heap, p->open.entry + 1u);
+-   util_dynarray_append(&p->samples, p->open);
++                              heap, p->render.entry + 1u);
++   util_dynarray_append(&p->samples, p->render);
+ }
+ 
+ void
+@@ -338,27 +448,29 @@ kk_passes_end_compute(struct kk_cmd_buffer *cmd)
+    } else {
+       p->work_after = true;
+       /* Metal samples only after a dispatch (mtl_compute_write_timestamp). */
+-      if (p->epoch && (used & MTL_STAGE_DISPATCH) && take_entries(cmd, 1u)) {
+-         p->open.compute = true;
++      if (p->epoch && (used & MTL_STAGE_DISPATCH) &&
++          take_entries(cmd, &p->compute, 1u)) {
++         p->compute.compute = true;
+          mtl_compute_write_timestamp(
+             cmd->metal.compute, kk_cmd_buffer_device(cmd)->queue.passes.heap,
+-            p->open.entry);
+-         util_dynarray_append(&p->samples, p->open);
++            p->compute.entry);
++         util_dynarray_append(&p->samples, p->compute);
+       }
+    }
+-   memset(&p->open, 0, sizeof(p->open));
++   memset(&p->compute, 0, sizeof(p->compute));
+ }
+ 
+ void
+ kk_passes_use_shader(struct kk_cmd_buffer *cmd,
+-                     const struct kk_shader_name *name)
++                     const struct kk_shader_name *name, bool compute)
+ {
+    struct kk_cmd_passes *p = cmd->passes;
+    if (likely(!p))
+       return;
+-   p->open.work++;
++   struct kk_pass_sample *s = compute ? &p->compute : &p->render;
++   s->work++;
+    if (name && name->hash)
+-      p->open.shader = name->hash;
++      s->shader = name->hash;
+ }
+ 
+ void
+@@ -488,13 +600,15 @@ report_sample(struct kk_queue *queue)
+                    ms, at, s->work, s->shader);
+       else
+          mesa_logi("passes:   %6.2f ms, ends at %7.2f, render %ux%u%s, %u "
+-                   "colors (%s), %s, %u draws, load %.1f MB, store %.1f MB, "
++                   "colors (%s), %u of them with views or writes, %s, %u draws, "
++                   "vertex work ends at %.2f, load %.1f MB, store %.1f MB, "
+                    "last shader %016" PRIx64 "%s",
+                    ms, at, s->width, s->height,
+                    s->samples > 1u ? " multisampled" : "", s->color_count,
+                    s->color_count ? util_format_short_name(s->format) : "none",
+-                   s->depth ? "depth" : "no depth", s->work, s->load_B / 1e6,
+-                   s->store_B / 1e6, s->shader,
++                   s->loose_count, s->depth ? "depth" : "no depth", s->work,
++                   ((double)ticks[s->entry] - (double)first) * ms_per_tick,
++                   s->load_B / 1e6, s->store_B / 1e6, s->shader,
+                    s->restart ? ", restarted" : "");
+    }
+ 
+@@ -545,6 +659,14 @@ report_barriers(double frames)
+    }
+ }
+ 
++static int
++compare_bytes(const void *a, const void *b)
++{
++   const struct kk_attachment_bytes *x = a, *y = b;
++   const uint64_t tx = x->load_B + x->store_B, ty = y->load_B + y->store_B;
++   return tx > ty ? -1 : tx < ty;
++}
++
+ static void
+ report(struct kk_queue *queue, uint64_t now_ns)
+ {
+@@ -616,6 +738,18 @@ report(struct kk_queue *queue, uint64_t now_ns)
+              PER(STORES_PARTIAL), PER(STORE_DONT_CARES), PER(PARTIAL_PASSES));
+ #undef PER
+ 
++   qsort(q->attachments, ARRAY_SIZE(q->attachments), sizeof(*q->attachments),
++         compare_bytes);
++   for (unsigned i = 0u; i < 12u && q->attachments[i].key; i++) {
++      const struct kk_attachment_bytes *a = &q->attachments[i];
++      const bool rest = a->key == UINT32_MAX;
++      mesa_logi("passes:   load %6.1f MB, store %6.1f MB: %s, %s",
++                a->load_B / 1e6 / frames, a->store_B / 1e6 / frames,
++                rest ? "other" : util_format_short_name(a->key & 0xffffu),
++                rest ? "any" : usage_names[(a->key >> 16) & 7u]);
++   }
++   memset(q->attachments, 0, sizeof(q->attachments));
++
+    report_barriers(frames);
+ 
+    for (unsigned i = 0u; i < ARRAY_SIZE(textures); i++) {
+@@ -629,6 +763,14 @@ report(struct kk_queue *queue, uint64_t now_ns)
+                 i & 30u ? "" : " plain");
+    }
+ 
++   for (unsigned i = 0u; i < ARRAY_SIZE(samplers); i++)
++      mesa_logi("passes: %s samplers since the start: %u, %u with min or max, "
++                "%u with a custom border, %u with an opaque black border",
++                i ? "static" : "all", p_atomic_read(&samplers[i].count),
++                p_atomic_read(&samplers[i].minmax),
++                p_atomic_read(&samplers[i].custom_border),
++                p_atomic_read(&samplers[i].black_border));
++
+    memset(q->n, 0, sizeof(q->n));
+    q->frames = 0u;
+    q->plain_ns = q->sampled_ns = 0u;
+@@ -698,6 +840,12 @@ kk_queue_passes_submit(struct kk_queue *queue, struct kk_cmd_buffer *cmd,
+ 
+    for (unsigned i = 0u; i < KK_COUNT_COUNT; i++)
+       q->n[i] += p->n[i];
++   for (unsigned i = 0u; i < ARRAY_SIZE(p->attachments); i++) {
++      const struct kk_attachment_bytes *a = &p->attachments[i];
++      if (a->key)
++         add_attachment_bytes(q->attachments, ARRAY_SIZE(q->attachments),
++                              a->key, a->load_B, a->store_B);
++   }
+    q->n[KK_COUNT_SUBMITS] += index == 0u;
+    q->n[KK_COUNT_COMMITS]++;
+    const uint32_t done =
+diff --git a/src/kosmickrisp/vulkan/kk_passes.h b/src/kosmickrisp/vulkan/kk_passes.h
+index b12a803..df70ea4 100644
+--- a/src/kosmickrisp/vulkan/kk_passes.h
++++ b/src/kosmickrisp/vulkan/kk_passes.h
+@@ -108,6 +108,9 @@ struct kk_pass_sample {
+    bool restart;
+    uint8_t samples;
+    uint8_t color_count;
++   /* Color attachments that have views in other formats, shader writes or
++    * atomics, which cost them their compression */
++   uint8_t loose_count;
+    bool depth;
+    uint16_t width;
+    uint16_t height;
+@@ -118,6 +121,14 @@ struct kk_pass_sample {
+    uint64_t store_B;
+ };
+ 
++/* What render passes load and store of attachments with one format and usage */
++struct kk_attachment_bytes {
++   /* The format and the usage (attachment_key), 0 for a free entry */
++   uint32_t key;
++   uint64_t load_B;
++   uint64_t store_B;
++};
++
+ struct kk_cmd_passes {
+    uint64_t n[KK_COUNT_COUNT];
+    enum kk_break_reason reason;
+@@ -133,13 +144,18 @@ struct kk_cmd_passes {
+ 
+    /* Not 0 when the encoders write timestamps */
+    uint32_t epoch;
+-   struct kk_pass_sample open;
++   /* The encoders that are open. Both can be: draws with tessellation or
++    * geometry shaders have a compute encoder beside the render encoder. */
++   struct kk_pass_sample render;
++   struct kk_pass_sample compute;
++   struct kk_attachment_bytes attachments[16];
+    struct util_dynarray samples;
+ };
+ 
+ struct kk_queue_passes {
+    uint64_t n[KK_COUNT_COUNT];
+    uint32_t frames;
++   struct kk_attachment_bytes attachments[32];
+    uint64_t start_ns;
+    uint64_t frame_ns;
+    /* Frame times without and with timestamps */
+@@ -194,7 +210,13 @@ void kk_passes_store(struct kk_cmd_buffer *cmd, enum mtl_store_action action,
+ void kk_passes_end_render(struct kk_cmd_buffer *cmd);
+ void kk_passes_end_compute(struct kk_cmd_buffer *cmd);
+ void kk_passes_use_shader(struct kk_cmd_buffer *cmd,
+-                          const struct kk_shader_name *name);
++                          const struct kk_shader_name *name, bool compute);
++
++/* Samplers that shaders have to emulate */
++struct kk_sampler;
++void kk_passes_count_sampler(const struct kk_sampler *sampler,
++                             const VkSamplerCreateInfo *info);
++void kk_passes_count_static_sampler(const struct kk_sampler *sampler);
+ 
+ /* Adds or removes a texture with memory of its own or shared */
+ struct kk_image_layout;
+diff --git a/src/kosmickrisp/vulkan/kk_sampler.c b/src/kosmickrisp/vulkan/kk_sampler.c
+index 3d834de..b5f5f9a 100644
+--- a/src/kosmickrisp/vulkan/kk_sampler.c
++++ b/src/kosmickrisp/vulkan/kk_sampler.c
+@@ -8,6 +8,7 @@
+ #include "kk_sampler.h"
+ 
+ #include "kk_entrypoints.h"
++#include "kk_passes.h"
+ #include "kk_physical_device.h"
+ #include "kk_shader.h"
+ 
+@@ -318,6 +319,7 @@ kk_CreateSampler(VkDevice device, const VkSamplerCreateInfo *pCreateInfo,
+             ? KK_SAMPLER_MINMAX_MIN
+             : KK_SAMPLER_MINMAX_MAX;
+    }
++   kk_passes_count_sampler(sampler, pCreateInfo);
+ 
+    *pSampler = kk_sampler_to_handle(sampler);
+ 
+diff --git a/src/kosmickrisp/vulkan/kk_shader.c b/src/kosmickrisp/vulkan/kk_shader.c
+index 433bbad..b4258ae 100644
+--- a/src/kosmickrisp/vulkan/kk_shader.c
++++ b/src/kosmickrisp/vulkan/kk_shader.c
+@@ -330,11 +330,12 @@ kk_make_feature_key(const struct vk_features *feats,
+                     const struct kk_physical_device *pdev)
+ {
+    enum kk_feature_key key = 0;
+-   if (feats->samplerFilterMinmax && !kk_has_native_sampler_minmax(pdev))
++   if (feats->samplerFilterMinmax && !kk_has_native_sampler_minmax(pdev) &&
++       !KK_DEBUG(NO_MINMAX))
+       key |= KK_FEAT_SAMPLER_MINMAX;
+    if (feats->sparseResidencyBuffer)
+       key |= KK_FEAT_SPARSE_RESIDENCY;
+-   if (feats->customBorderColors)
++   if (feats->customBorderColors && !KK_DEBUG(NO_CUSTOM_BORDER))
+       key |= KK_FEAT_CUSTOM_BORDER;
+    if (feats->nullDescriptor)
+       key |= KK_FEAT_NULL_DESCRIPTOR;

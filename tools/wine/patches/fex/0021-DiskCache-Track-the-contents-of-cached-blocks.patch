@@ -1,0 +1,309 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Fri, 25 Dec 2026 22:23:38 +0000
+Subject: [PATCH] DiskCache: Track the contents of cached blocks
+
+Store the exits of the entry points and the guest code a block was made from, so that a block from the cache is revalidated and replaced like one that was just compiled. Also leave out code that has to check itself for changes, and threads with hardware breakpoints.
+---
+ FEXCore/Source/Interface/Core/Core.cpp      | 27 +++++--
+ FEXCore/Source/Interface/Core/DiskCache.cpp | 89 ++++++++++++++++-----
+ FEXCore/Source/Interface/Core/DiskCache.h   | 16 +++-
+ 3 files changed, 101 insertions(+), 31 deletions(-)
+
+diff --git a/FEXCore/Source/Interface/Core/Core.cpp b/FEXCore/Source/Interface/Core/Core.cpp
+index 54d0a225f..bd2112218 100644
+--- a/FEXCore/Source/Interface/Core/Core.cpp
++++ b/FEXCore/Source/Interface/Core/Core.cpp
+@@ -907,6 +907,9 @@ uintptr_t ContextImpl::CompileBlock(FEXCore::Core::CpuStateFrame* Frame, uint64_
+     return HostCode;
+   }
+ 
++  // Another thread may write to the code while it is decoded, before its pages are tracked. That write goes unnoticed, and
++  // the instructions can even be a mix of old and new bytes.
++  static constexpr uint32_t MaxAttempts = 8;
+   uint32_t Attempts {};
+ Retry:
+   Thread->FrontendDecoder->SetupDecodeInstructionsAtEntry(Thread, GuestRIP, MaxInst);
+@@ -920,18 +923,29 @@ Retry:
+     if (Hit && !DiskCache.IsValidating()) {
+       auto LoadedCode = Thread->CPUBackend->LoadCachedCode(Hit->HostCode);
+       if (LoadedCode.BlockBegin) {
+-        for (auto& CodePage : Hit->GuestPages) {
+-          if (Thread->LookupCache->AddBlockExecutableRange(Thread, Hit->EntryPointRIPs, CodePage, FEXCore::Utils::FEX_PAGE_SIZE)) {
+-            SyscallHandler->MarkGuestExecutableRange(Thread, CodePage, FEXCore::Utils::FEX_PAGE_SIZE);
++        {
++          auto TrackingLock = GuardSignalDeferringSection<std::unique_lock>(CodeTrackingMutex, Thread);
++          for (auto& CodePage : Hit->GuestPages) {
++            if (Thread->LookupCache->AddBlockExecutableRange(Thread, Hit->EntryPointRIPs, CodePage, FEXCore::Utils::FEX_PAGE_SIZE)) {
++              SyscallHandler->MarkGuestExecutableRange(Thread, CodePage, FEXCore::Utils::FEX_PAGE_SIZE);
++            }
+           }
+         }
+ 
++        if (!Hit->Code->MatchesMemory() && ++Attempts < MaxAttempts) {
++          Thread->FrontendDecoder->DelayedDisownBuffer();
++          Thread->FrontendDecoder->ValidateDisownedOrFree();
++          Thread->OpDispatcher->ValidateDisownedOrFree();
++          goto Retry;
++        }
++
+         LOGMAN_THROW_A_FMT(Hit->EntryPointRIPs.size() == Hit->EntryPointHostOffsets.size(), "Mismatched Disk Cache entrypoint pairs!");
+ 
+         uintptr_t CachedHostCode = 0;
+         for (size_t i = 0; i < Hit->EntryPointRIPs.size(); i++) {
+           void* HostAddr = LoadedCode.BlockBegin + Hit->EntryPointHostOffsets[i];
+-          Thread->LookupCache->AddBlockMapping(Thread, Hit->EntryPointRIPs[i], Hit->GuestPages, HostAddr);
++          Thread->LookupCache->AddBlockMapping(Thread, Hit->EntryPointRIPs[i], Hit->GuestPages, HostAddr, Hit->Code,
++                                               LoadedCode.BlockBegin + Hit->EntryPointExitOffsets[i]);
+           if (Hit->EntryPointRIPs[i] == GuestRIP) {
+             CachedHostCode = reinterpret_cast<uintptr_t>(HostAddr);
+           }
+@@ -1028,9 +1042,6 @@ Retry:
+     }
+   }
+ 
+-  // Another thread may have written to the code while it was decoded, before its pages were tracked. That write went
+-  // unnoticed, and the instructions can even be a mix of old and new bytes.
+-  static constexpr uint32_t MaxAttempts = 8;
+   if (Code && !Code->MatchesMemory() && ++Attempts < MaxAttempts) {
+     if (!CodeCache.IsGeneratingCache) {
+       Thread->CPUBackend->ClearRelocations();
+@@ -1050,7 +1061,7 @@ Retry:
+       std::span<const uint8_t> GuestCode = {reinterpret_cast<const uint8_t*>(StartAddr), Length};
+       const Frontend::Decoder::DecodedBlockInformation* BlockInfo =
+         NeedsAddGuestCodeRanges ? Thread->FrontendDecoder->GetDecodedBlockInfo() : nullptr;
+-      DiskCache.Store(Thread, Region, GuestRIP, *DiskCacheGuestCodeKey, GuestCode, CompiledCode, Relocations, BlockInfo);
++      DiskCache.Store(Thread, Region, GuestRIP, *DiskCacheGuestCodeKey, GuestCode, CompiledCode, Relocations, BlockInfo, Code);
+     }
+ 
+     if (CodeMapWriter && Region && Region->FileStartVA != 0) {
+diff --git a/FEXCore/Source/Interface/Core/DiskCache.cpp b/FEXCore/Source/Interface/Core/DiskCache.cpp
+index 668f001f5..ee6b53707 100644
+--- a/FEXCore/Source/Interface/Core/DiskCache.cpp
++++ b/FEXCore/Source/Interface/Core/DiskCache.cpp
+@@ -571,6 +571,10 @@ namespace DiskCache {
+     if (!IsReadingDiskCache() || Paused.load(std::memory_order_acquire)) {
+       return std::nullopt;
+     }
++    if (Thread->CurrentFrame->State.Dr7 & 0xFF) {
++      // Blocks are cached without the checks for hardware breakpoints
++      return std::nullopt;
++    }
+     if (Region && Region->FileStartVA) {
+       struct __attribute__((packed)) {
+         uint64_t GuestOffset;
+@@ -780,23 +784,11 @@ namespace DiskCache {
+ 
+     IndexEntry& Entry = *EntryUnderReview;
+ 
+-    fextl::vector<uint64_t> GuestPages;
+-    for (uint32_t i = 0; i < Entry.GuestExtents.size(); i += 2) {
+-      uint64_t FirstPage = (Entry.GuestExtents[i] + GuestRIP) & Utils::FEX_PAGE_MASK;
+-      uint64_t LastPage = (Entry.GuestExtents[i] + GuestRIP + Entry.GuestExtents[i + 1] - 1) & Utils::FEX_PAGE_MASK;
+-      for (uint64_t Page = FirstPage; Page <= LastPage; Page += Utils::FEX_PAGE_SIZE) {
+-        if (GuestPages.size() == 0 || Page != GuestPages.back()) {
+-          GuestPages.push_back(Page);
+-        }
+-      }
+-    }
+-
+     // this seems to be a full hit, pull from disk and check the entry is big enough to have everything (except GuestCode)
+     CodeHitData HitData;
+     uint32_t EntrySizeWithoutGuestCode = Entry.Size - Entry.GuestSize;
+-    HitData.Blob.resize(GuestPages.size() * sizeof(uint64_t) + EntrySizeWithoutGuestCode);
+-    memcpy(HitData.Blob.data(), GuestPages.data(), GuestPages.size() * sizeof(uint64_t));
+-    uint32_t BlobOffset = GuestPages.size() * sizeof(uint64_t);
++    HitData.Blob.resize(EntrySizeWithoutGuestCode);
++    uint32_t BlobOffset = 0;
+     bool FoundInLRU = false;
+     if (BlobRef && BlobRef->size() >= EntrySizeWithoutGuestCode) {
+       FoundInLRU = true;
+@@ -818,8 +810,9 @@ namespace DiskCache {
+     memcpy(&Header, HitData.Blob.data() + BlobOffset, sizeof(Header));
+     BlobOffset += sizeof(Header);
+ 
+-    uint32_t SizeNeeded = sizeof(Header) + Header.HostSize + Header.EntryPointCount * (sizeof(uint64_t) + sizeof(uint32_t));
++    uint32_t SizeNeeded = sizeof(Header) + Header.HostSize + Header.EntryPointCount * (sizeof(uint64_t) + 2 * sizeof(uint32_t));
+     SizeNeeded += Header.SmallRelocCount * sizeof(BlobSmallRelocation) + Header.ThunkRelocCount * sizeof(BlobThunkRelocation);
++    SizeNeeded += Header.CodeRangeCount * sizeof(BlobCodeRange);
+     if (EntrySizeWithoutGuestCode != SizeNeeded) {
+       return std::nullopt;
+     }
+@@ -857,6 +850,8 @@ namespace DiskCache {
+     BlobOffset += Header.EntryPointCount * sizeof(uint64_t);
+     HitData.EntryPointHostOffsets = {reinterpret_cast<const uint32_t*>(HitData.Blob.data() + BlobOffset), Header.EntryPointCount};
+     BlobOffset += Header.EntryPointCount * sizeof(uint32_t);
++    HitData.EntryPointExitOffsets = {reinterpret_cast<const uint32_t*>(HitData.Blob.data() + BlobOffset), Header.EntryPointCount};
++    BlobOffset += Header.EntryPointCount * sizeof(uint32_t);
+     std::span<const BlobSmallRelocation> SmallRelocs = {reinterpret_cast<const BlobSmallRelocation*>(HitData.Blob.data() + BlobOffset),
+                                                         Header.SmallRelocCount};
+     BlobOffset += Header.SmallRelocCount * sizeof(BlobSmallRelocation);
+@@ -864,7 +859,39 @@ namespace DiskCache {
+                                                         Header.ThunkRelocCount};
+     BlobOffset += Header.ThunkRelocCount * sizeof(BlobThunkRelocation);
+ 
+-    HitData.GuestPages = {reinterpret_cast<uint64_t*>(HitData.Blob.data()), GuestPages.size()};
++    std::span<const BlobCodeRange> CodeRanges = {reinterpret_cast<const BlobCodeRange*>(HitData.Blob.data() + BlobOffset), Header.CodeRangeCount};
++    BlobOffset += Header.CodeRangeCount * sizeof(BlobCodeRange);
++
++    // The extents that were compared leave out the fields that the relocations below read from guest memory, and the caller
++    // has to know whether any of it changes until the pages are tracked: from here on it must stay what Code holds.
++    HitData.Code = fextl::make_shared<GuestCode>();
++    for (const auto& Range : CodeRanges) {
++      if (Range.Size == 0 || static_cast<uint64_t>(Range.Offset) + Range.Size > Available) {
++        return std::nullopt;
++      }
++      const uint64_t Start = GuestRIP + Range.Offset;
++      HitData.Code->Ranges.push_back({Start, Range.Size});
++      HitData.Code->Hash = GuestCode::HashRange(HitData.Code->Hash, reinterpret_cast<const void*>(Start), Range.Size);
++      for (uint64_t Page = Start & Utils::FEX_PAGE_MASK; Page < Start + Range.Size; Page += Utils::FEX_PAGE_SIZE) {
++        if (std::ranges::find(HitData.GuestPages, Page) == HitData.GuestPages.end()) {
++          if (CTX->SyscallHandler->QueryGuestExecutableRange(Thread, Page).WritesUndetected) {
++            // The code would have to check itself for changes
++            return std::nullopt;
++          }
++          HitData.GuestPages.push_back(Page);
++        }
++      }
++    }
++    {
++      XXH3_state_t HashState;
++      XXH3_128bits_reset(&HashState);
++      for (uint32_t i = 0; i < Entry.GuestExtents.size(); i += 2) {
++        XXH3_128bits_update(&HashState, reinterpret_cast<uint8_t*>(GuestRIP) + Entry.GuestExtents[i], Entry.GuestExtents[i + 1]);
++      }
++      if (CodeRanges.empty() || !XXH128_isEqual(XXH3_128bits_digest(&HashState), Entry.GuestHash)) {
++        return std::nullopt;
++      }
++    }
+ 
+     for (auto& EntryPointRip : HitData.EntryPointRIPs) {
+       EntryPointRip += GuestRIP;
+@@ -996,13 +1023,19 @@ namespace DiskCache {
+ 
+   bool DiskCache::Store(Core::InternalThreadState* Thread, std::optional<ExecutableFileSectionInfo> Region, uint64_t GuestRIP,
+                         uint64_t GuestCodeKey, std::span<const uint8_t> GuestCode, const CPU::CPUBackend::CompiledCode& CompiledCode,
+-                        std::span<const FEXCore::CPU::Relocation> Relocations, const Frontend::Decoder::DecodedBlockInformation* DecodedBlockInfo) {
++                        std::span<const FEXCore::CPU::Relocation> Relocations, const Frontend::Decoder::DecodedBlockInformation* DecodedBlockInfo,
++                        const fextl::shared_ptr<FEXCore::GuestCode>& Code) {
+     if (!IsWritingDiskCache() || Paused.load(std::memory_order_acquire)) {
+       return false;
+     }
+-    if (!DecodedBlockInfo) {
++    if (!DecodedBlockInfo || !Code || CompiledCode.EntryExits.size() != CompiledCode.EntryPoints.size()) {
+       return false;
+     }
++    for (const auto Page : DecodedBlockInfo->CodePages) {
++      if (CTX->SyscallHandler->QueryGuestExecutableRange(Thread, Page).WritesUndetected) {
++        return false;
++      }
++    }
+     // check for any reloc targets outside of our jurisdiction
+     // todo what are they exactly? caching those blocks is great when it works, so need to figure this out and make finer-grained if we can
+     if (RelocationFilter && Region) {
+@@ -1043,9 +1076,11 @@ namespace DiskCache {
+     const size_t HostCodeOffset = HeaderOffset + sizeof(BlobFixedHeader);
+     const size_t EntryPointRIPsOffset = HostCodeOffset + CompiledCode.Size;
+     const size_t EntryPointHostOffsetsOffset = EntryPointRIPsOffset + EntryPointCount * sizeof(uint64_t);
+-    const size_t SmallRelocsOffset = EntryPointHostOffsetsOffset + EntryPointCount * sizeof(uint32_t);
++    const size_t EntryPointExitOffsetsOffset = EntryPointHostOffsetsOffset + EntryPointCount * sizeof(uint32_t);
++    const size_t SmallRelocsOffset = EntryPointExitOffsetsOffset + EntryPointCount * sizeof(uint32_t);
+     const size_t ThunkRelocsOffset = SmallRelocsOffset + SmallRelocCount * sizeof(BlobSmallRelocation);
+-    const size_t GuestCodeOffset = ThunkRelocsOffset + ThunkRelocCount * sizeof(BlobThunkRelocation);
++    const size_t CodeRangesOffset = ThunkRelocsOffset + ThunkRelocCount * sizeof(BlobThunkRelocation);
++    const size_t GuestCodeOffset = CodeRangesOffset + Code->Ranges.size() * sizeof(BlobCodeRange);
+     const size_t TotalSize = GuestCodeOffset + GuestCode.size();
+ 
+     // we'll copy everything into here and pass it to the Writer, then return to caller quickly
+@@ -1058,6 +1093,7 @@ namespace DiskCache {
+       .EntryPointCount = EntryPointCount,
+       .SmallRelocCount = SmallRelocCount,
+       .ThunkRelocCount = ThunkRelocCount,
++      .CodeRangeCount = (uint32_t)Code->Ranges.size(),
+     };
+ 
+     memcpy(BlobData + HostCodeOffset, CompiledCode.BlockBegin, CompiledCode.Size);
+@@ -1065,10 +1101,19 @@ namespace DiskCache {
+     // pack and relocate entrypoints
+     auto* EntryRIPs = reinterpret_cast<uint64_t*>(BlobData + EntryPointRIPsOffset);
+     auto* EntryHostOffsets = reinterpret_cast<uint32_t*>(BlobData + EntryPointHostOffsetsOffset);
++    auto* EntryExitOffsets = reinterpret_cast<uint32_t*>(BlobData + EntryPointExitOffsetsOffset);
++    auto* CodeRanges = reinterpret_cast<BlobCodeRange*>(BlobData + CodeRangesOffset);
++    for (const auto& Range : Code->Ranges) {
++      if (Range.Start < GuestRIP) {
++        return false;
++      }
++      *CodeRanges++ = {uint32_t(Range.Start - GuestRIP), uint32_t(Range.Size)};
++    }
+     uint32_t EntryIdx = 0;
+     for (auto [GuestAddr, HostAddr] : CompiledCode.EntryPoints) {
+       EntryRIPs[EntryIdx] = GuestAddr - GuestRIP;
+       EntryHostOffsets[EntryIdx] = uint32_t(HostAddr - CompiledCode.BlockBegin);
++      EntryExitOffsets[EntryIdx] = uint32_t(CompiledCode.EntryExits.at(GuestAddr) - CompiledCode.BlockBegin);
+       EntryIdx++;
+     }
+ 
+@@ -1197,6 +1242,10 @@ namespace DiskCache {
+       }
+       Header.GuestHash = XXH3_128bits_digest(&HashState);
+     }
++    if (!Code->MatchesMemory()) {
++      // The guest is changing the code, so the hash may be of other bytes than the ones that were translated
++      return false;
++    }
+     memcpy(BlobData + HeaderOffset, &Header, sizeof(Header));
+ 
+     auto RangeInfo = CTX->SyscallHandler->QueryGuestExecutableRange(Thread, GuestRIP);
+diff --git a/FEXCore/Source/Interface/Core/DiskCache.h b/FEXCore/Source/Interface/Core/DiskCache.h
+index 71fbe5e0c..3ebe253e2 100644
+--- a/FEXCore/Source/Interface/Core/DiskCache.h
++++ b/FEXCore/Source/Interface/Core/DiskCache.h
+@@ -81,6 +81,7 @@ namespace DiskCache {
+     uint32_t EntryPointCount;
+     uint32_t SmallRelocCount;
+     uint32_t ThunkRelocCount;
++    uint32_t CodeRangeCount;
+     XXH128_hash_t GuestHash;
+   };
+ 
+@@ -114,12 +115,20 @@ namespace DiskCache {
+     uint8_t SymbolHash[32]; // sha256sum in the real RelocNamedThunkMove
+   };
+ 
++  // A GuestCode::Range, relative to the address of the block
++  struct __attribute__((packed)) BlobCodeRange {
++    uint32_t Offset;
++    uint32_t Size;
++  };
++
+   struct CodeHitData {
+     fextl::vector<uint8_t> Blob;
+     std::span<uint8_t> HostCode;
+-    std::span<const uint64_t> GuestPages;
++    fextl::vector<uint64_t> GuestPages;
++    fextl::shared_ptr<GuestCode> Code;
+     std::span<uint64_t> EntryPointRIPs;
+     std::span<const uint32_t> EntryPointHostOffsets;
++    std::span<const uint32_t> EntryPointExitOffsets; // See CompiledCode::EntryExits
+ 
+     // the spans above point to memory owned by the Blob vec, so it's important this can't be copied
+     CodeHitData() = default;
+@@ -198,7 +207,8 @@ namespace DiskCache {
+                   std::optional<ExecutableFileSectionInfo> Region);
+     bool Store(Core::InternalThreadState* Thread, std::optional<ExecutableFileSectionInfo> Region, uint64_t GuestRIP, uint64_t GuestCodeKey,
+                std::span<const uint8_t> GuestCode, const CPU::CPUBackend::CompiledCode& CompiledCode,
+-               std::span<const FEXCore::CPU::Relocation> Relocations, const Frontend::Decoder::DecodedBlockInformation* DecodedBlockInfo);
++               std::span<const FEXCore::CPU::Relocation> Relocations, const Frontend::Decoder::DecodedBlockInformation* DecodedBlockInfo,
++               const fextl::shared_ptr<FEXCore::GuestCode>& Code);
+ 
+     bool IsWritingDiskCache() const {
+       return WritingDiskCache;
+@@ -261,7 +271,7 @@ namespace DiskCache {
+   // The current version of the diskcache.
+   // This must be changed any time codegen changes occur!
+   // Be aware of the impact of changing this frequently!
+-  static constexpr uint16_t FormatVersion = 52;
++  static constexpr uint16_t FormatVersion = 53;
+ 
+   static constexpr uint32_t LOOKUP_KEY_MAX_BUCKET_DEPTH = 500;
+ 

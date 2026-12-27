@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Fri, 25 Dec 2026 18:40:48 +0000
+Subject: [PATCH] CMake: Don't use preserve_all on MinGW
+
+Clang 23.1.8 allocates 0x20 bytes of locals below the saved registers of
+OpHandlers<OP_F80SINCOS>::handle, then stores the frame pointer at
+[sp, #0x20], which is where the prologue saved x19. On ARM64EC that is
+the guest's R12, so FSINCOS returned with a wrong R12 and Godot, whose
+sincosf uses FSINCOS, crashed in the next loop.
+---
+ CMakeLists.txt | 5 +++--
+ 1 file changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 562b35f3a..24ab04135 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -255,8 +255,9 @@ check_cxx_source_compiles(
+ unset(CMAKE_REQUIRED_FLAGS)
+ if (HAS_CLANG_PRESERVE_ALL)
+   message(STATUS "Clang version ${CMAKE_CXX_COMPILER_VERSION}")
+-  set(CLANG_MINIMUM_VERSION 22.1)
+-  if (MINGW AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS ${CLANG_MINIMUM_VERSION})
++  # Clang 23.1.8 still places a local over the saved x19 in a preserve_all function that saves an
++  # odd number of registers. In the FSINCOS handler that overwrites the guest's R12.
++  if (MINGW)
+     message(STATUS "Ignoring broken clang::preserve_all support")
+     set(HAS_CLANG_PRESERVE_ALL FALSE)
+   else()

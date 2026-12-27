@@ -1,0 +1,564 @@
+kk: Compile shaders several times faster
+
+A new shader froze a game for 0.1 to 5 seconds, nearly all of it inside Metal's
+newLibraryWithSource. Two things made the source slow.
+
+Every texture type that a shader names cost about 100 ms, because Metal's class
+templates are instantiated whole. msl_textures.h has thin types over the same
+builtins, with only the calls that we write; they give the same AIR. The
+builtins are not documented, so kk_msl_new_library() goes back to Metal's types
+for good once ours are refused. Storage, multisampled and buffer textures, and
+shaders with sparse calls, always use Metal's.
+
+The emulated minimum and maximum filters, which D3D12's feature level 12_0
+needs, were written out in full at every sample: a blur of 25 samples was 1.3 MB
+of source. They are now one function with a loop. It may be inlined: a real call
+made drawing about a tenth slower.
+
+--- a/src/kosmickrisp/clc/kk_clc.c
++++ b/src/kosmickrisp/clc/kk_clc.c
+@@ -315,8 +315,10 @@ main(int argc, char **argv)
+          nir_shader_gather_info(s, nir_shader_get_entrypoint(s));
+          /* KK_WORKAROUND_19 No precompiled shader will be dispatched with the
+           * buggy Metal entry point. */
+-         struct nir_to_msl_options options = {.disabled_workarounds =
+-                                                 BITFIELD64_BIT(19)};
++         struct nir_to_msl_options options = {
++            .disabled_workarounds = BITFIELD64_BIT(19),
++            .metal_textures = true,
++         };
+          const char *msl = nir_to_msl(s, &options);
+          print_shader(fp_c, libfunc->name, target, v, msl, s);
+          ralloc_free((void *)msl);
+--- /dev/null
++++ b/src/kosmickrisp/compiler/msl_textures.h
+@@ -0,0 +1,257 @@
++/*
++ * SPDX-License-Identifier: MIT
++ */
++#ifndef MSL_TEXTURES_H
++#define MSL_TEXTURES_H
++
++/* Metal's compiler takes about 100 ms for each kind of texture that a shader
++ * names, since it instantiates every overload of texture2d<float> and its like
++ * for every address space. That is most of the time a small shader needs. The
++ * types here have only the members nir_to_msl() writes, over the same compiler
++ * builtins, and give the same AIR.
++ *
++ * Those builtins are not documented. With KK_METAL_TEXTURES defined, the names
++ * stand for Metal's own types, for a compiler that refuses ours.
++ */
++static const char msl_texture_types[] =
++   "#ifdef KK_METAL_TEXTURES\n"
++   "#define kk_texture2d texture2d\n"
++   "#define kk_texture2d_array texture2d_array\n"
++   "#define kk_texture3d texture3d\n"
++   "#define kk_texturecube texturecube\n"
++   "#define kk_texturecube_array texturecube_array\n"
++   "#define kk_depth2d depth2d\n"
++   "#define kk_depth2d_array depth2d_array\n"
++   "#define kk_depthcube depthcube\n"
++   "#define kk_depthcube_array depthcube_array\n"
++   "#else\n"
++   "struct kk_sampler { __metal_sampler_t s; };\n"
++   "#define KK_S (*(const thread kk_sampler *)&s).s\n"
++   "#define KK_N static_cast<thread bool *>(nullptr)\n"
++   "#define KK_C int(memory_coherence_threadgroup)\n"
++   "#define KK_NONE\n"
++   "#define KK_LAYER_P , uint layer\n"
++   "#define KK_LAYER , layer\n"
++   "#define KK_OFFSET2_P , int2 offset = int2(0)\n"
++   "#define KK_OFFSET3_P , int3 offset = int3(0)\n"
++   "#define KK_OFFSET true, offset,\n"
++   "#define KK_VALUE , V()\n"
++   "#define KK_SIZES(B) \\\n"
++   "  uint get_width(uint l = 0) const thread { return __metal_get_width_##B##_t(t, l); } \\\n"
++   "  uint get_height(uint l = 0) const thread { return __metal_get_height_##B##_t(t, l); } \\\n"
++   "  uint get_num_mip_levels() const thread { return __metal_get_num_mip_levels_##B##_t(t); }\n"
++   "#define KK_LAYERS(B) \\\n"
++   "  uint get_array_size() const thread { return __metal_get_array_size_##B##_t(t); }\n"
++   /* F: name, C: arguments before the options, R: result, V: end of the call */
++   "#define KK_SAMPLES(F, B, R, P, C, G, OP, O, V) \\\n"
++   "  R F(sampler s P OP) const thread { return __metal_##F##_##B##_t(t, KK_S C, O false, 0.0f, 0.0f, 0, KK_N V); } \\\n"
++   "  R F(sampler s P, bias b OP) const thread { return __metal_##F##_##B##_t(t, KK_S C, O false, b.value, 0.0f, 0, KK_N V); } \\\n"
++   "  R F(sampler s P, level l OP) const thread { return __metal_##F##_##B##_t(t, KK_S C, O true, l.lod, 0.0f, 0, KK_N V); } \\\n"
++   "  R F(sampler s P, min_lod_clamp m OP) const thread { return __metal_##F##_##B##_t(t, KK_S C, O false, 0.0f, m.value, 0, KK_N V); } \\\n"
++   "  R F(sampler s P, bias b, min_lod_clamp m OP) const thread { return __metal_##F##_##B##_t(t, KK_S C, O false, b.value, m.value, 0, KK_N V); } \\\n"
++   "  R F(sampler s P, G g OP) const thread { return __metal_##F##_##B##_t_grad(t, KK_S C, g.dPdx, g.dPdy, 0.0f, O 0, KK_N V); } \\\n"
++   "  R F(sampler s P, G g, min_lod_clamp m OP) const thread { return __metal_##F##_##B##_t_grad(t, KK_S C, g.dPdx, g.dPdy, m.value, O 0, KK_N V); }\n"
++   "#define KK_LOD(B, C) \\\n"
++   "  float calculate_unclamped_lod(sampler s, C p) const thread { return __metal_calculate_unclamped_lod_##B##_t(t, KK_S, p, 0); }\n"
++   "#define KK_GATHER(B, P, C, OP, O) \\\n"
++   "  V gather(sampler s P OP, component c = component::x) const thread { \\\n"
++   "    switch (c) { \\\n"
++   "    case component::x: return __metal_gather_##B##_t(t, KK_S C, O 0, 0, KK_N, V()); \\\n"
++   "    case component::y: return __metal_gather_##B##_t(t, KK_S C, O 1, 0, KK_N, V()); \\\n"
++   "    case component::z: return __metal_gather_##B##_t(t, KK_S C, O 2, 0, KK_N, V()); \\\n"
++   "    default: return __metal_gather_##B##_t(t, KK_S C, O 3, 0, KK_N, V()); \\\n"
++   "    } \\\n"
++   "  }\n"
++   "#define KK_GATHER_DEPTH(B, P, C, OP, O) \\\n"
++   "  V gather(sampler s P OP) const thread { return __metal_gather_##B##_t(t, KK_S C, O 0, KK_N); } \\\n"
++   "  V gather_compare(sampler s P, float r OP) const thread { return __metal_gather_compare_##B##_t(t, KK_S C, r, O 0, KK_N); }\n"
++   "#define KK_P2 , float2 p\n"
++   "#define KK_P2L , float2 p, uint layer\n"
++   "#define KK_P3 , float3 p\n"
++   "#define KK_P3L , float3 p, uint layer\n"
++   "#define KK_P2R , float2 p, float r\n"
++   "#define KK_P2LR , float2 p, uint layer, float r\n"
++   "#define KK_P3R , float3 p, float r\n"
++   "#define KK_P3LR , float3 p, uint layer, float r\n"
++   "#define KK_A , p\n"
++   "#define KK_AL , p, layer\n"
++   "#define KK_AR , p, r\n"
++   "#define KK_ALR , p, layer, r\n";
++
++/* One type each, written only if the shader names it. */
++enum msl_texture_kind {
++   MSL_TEXTURE_2D,
++   MSL_TEXTURE_2D_ARRAY,
++   MSL_TEXTURE_3D,
++   MSL_TEXTURE_CUBE,
++   MSL_TEXTURE_CUBE_ARRAY,
++   MSL_DEPTH_2D,
++   MSL_DEPTH_2D_ARRAY,
++   MSL_DEPTH_CUBE,
++   MSL_DEPTH_CUBE_ARRAY,
++   MSL_TEXTURE_KINDS,
++};
++
++static const char *const msl_texture_kinds[MSL_TEXTURE_KINDS] = {
++   [MSL_TEXTURE_2D] =
++      "template <typename T> struct kk_texture2d {\n"
++      "  typedef vec<T, 4> V;\n"
++      "  __metal_texture_2d_t t;\n"
++      "  KK_SIZES(texture_2d) KK_LOD(texture_2d, float2)\n"
++      "  KK_SAMPLES(sample, texture_2d, V, KK_P2, KK_A, gradient2d, KK_OFFSET2_P, KK_OFFSET, KK_VALUE)\n"
++      "  KK_GATHER(texture_2d, KK_P2, KK_A, KK_OFFSET2_P, KK_OFFSET)\n"
++      "  V read(uint2 p, uint l = 0) const thread { return __metal_read_texture_2d_t(t, __metal_get_read_sampler(), p, uint2(0), l, 0, KK_C, KK_N, V()); }\n"
++      "};\n",
++   [MSL_TEXTURE_2D_ARRAY] =
++      "template <typename T> struct kk_texture2d_array {\n"
++      "  typedef vec<T, 4> V;\n"
++      "  __metal_texture_2d_array_t t;\n"
++      "  KK_SIZES(texture_2d_array) KK_LAYERS(texture_2d_array) KK_LOD(texture_2d_array, float2)\n"
++      "  KK_SAMPLES(sample, texture_2d_array, V, KK_P2L, KK_AL, gradient2d, KK_OFFSET2_P, KK_OFFSET, KK_VALUE)\n"
++      "  KK_GATHER(texture_2d_array, KK_P2L, KK_AL, KK_OFFSET2_P, KK_OFFSET)\n"
++      "  V read(uint2 p, uint a, uint l = 0) const thread { return __metal_read_texture_2d_array_t(t, __metal_get_read_sampler(), p, a, uint2(0), l, 0, KK_C, KK_N, V()); }\n"
++      "};\n",
++   [MSL_TEXTURE_3D] =
++      "template <typename T> struct kk_texture3d {\n"
++      "  typedef vec<T, 4> V;\n"
++      "  __metal_texture_3d_t t;\n"
++      "  KK_SIZES(texture_3d) KK_LOD(texture_3d, float3)\n"
++      "  uint get_depth(uint l = 0) const thread { return __metal_get_depth_texture_3d_t(t, l); }\n"
++      "  KK_SAMPLES(sample, texture_3d, V, KK_P3, KK_A, gradient3d, KK_OFFSET3_P, KK_OFFSET, KK_VALUE)\n"
++      "  V read(uint3 p, uint l = 0) const thread { return __metal_read_texture_3d_t(t, __metal_get_read_sampler(), p, uint3(0), l, 0, KK_C, KK_N, V()); }\n"
++      "};\n",
++   [MSL_TEXTURE_CUBE] =
++      "template <typename T> struct kk_texturecube {\n"
++      "  typedef vec<T, 4> V;\n"
++      "  __metal_texture_cube_t t;\n"
++      "  KK_SIZES(texture_cube) KK_LOD(texture_cube, float3)\n"
++      "  KK_SAMPLES(sample, texture_cube, V, KK_P3, KK_A, gradientcube, KK_NONE, KK_NONE, KK_VALUE)\n"
++      "  KK_GATHER(texture_cube, KK_P3, KK_A, KK_NONE, KK_NONE)\n"
++      "};\n",
++   [MSL_TEXTURE_CUBE_ARRAY] =
++      "template <typename T> struct kk_texturecube_array {\n"
++      "  typedef vec<T, 4> V;\n"
++      "  __metal_texture_cube_array_t t;\n"
++      "  KK_SIZES(texture_cube_array) KK_LAYERS(texture_cube_array) KK_LOD(texture_cube_array, float3)\n"
++      "  KK_SAMPLES(sample, texture_cube_array, V, KK_P3L, KK_AL, gradientcube, KK_NONE, KK_NONE, KK_VALUE)\n"
++      "  KK_GATHER(texture_cube_array, KK_P3L, KK_AL, KK_NONE, KK_NONE)\n"
++      "};\n",
++   [MSL_DEPTH_2D] =
++      "template <typename T> struct kk_depth2d {\n"
++      "  typedef vec<T, 4> V;\n"
++      "  __metal_depth_2d_t t;\n"
++      "  KK_SIZES(depth_2d) KK_LOD(depth_2d, float2)\n"
++      "  KK_SAMPLES(sample, depth_2d, T, KK_P2, KK_A, gradient2d, KK_OFFSET2_P, KK_OFFSET, KK_NONE)\n"
++      "  KK_SAMPLES(sample_compare, depth_2d, T, KK_P2R, KK_AR, gradient2d, KK_OFFSET2_P, KK_OFFSET, KK_NONE)\n"
++      "  KK_GATHER_DEPTH(depth_2d, KK_P2, KK_A, KK_OFFSET2_P, KK_OFFSET)\n"
++      "  T read(uint2 p, uint l = 0) const thread { return __metal_read_depth_2d_t(t, __metal_get_read_sampler(), p, uint2(0), l, 0, KK_C, KK_N); }\n"
++      "};\n",
++   [MSL_DEPTH_2D_ARRAY] =
++      "template <typename T> struct kk_depth2d_array {\n"
++      "  typedef vec<T, 4> V;\n"
++      "  __metal_depth_2d_array_t t;\n"
++      "  KK_SIZES(depth_2d_array) KK_LAYERS(depth_2d_array) KK_LOD(depth_2d_array, float2)\n"
++      "  KK_SAMPLES(sample, depth_2d_array, T, KK_P2L, KK_AL, gradient2d, KK_OFFSET2_P, KK_OFFSET, KK_NONE)\n"
++      "  KK_SAMPLES(sample_compare, depth_2d_array, T, KK_P2LR, KK_ALR, gradient2d, KK_OFFSET2_P, KK_OFFSET, KK_NONE)\n"
++      "  KK_GATHER_DEPTH(depth_2d_array, KK_P2L, KK_AL, KK_OFFSET2_P, KK_OFFSET)\n"
++      "  T read(uint2 p, uint a, uint l = 0) const thread { return __metal_read_depth_2d_array_t(t, __metal_get_read_sampler(), p, a, uint2(0), l, 0, KK_C, KK_N); }\n"
++      "};\n",
++   [MSL_DEPTH_CUBE] =
++      "template <typename T> struct kk_depthcube {\n"
++      "  typedef vec<T, 4> V;\n"
++      "  __metal_depth_cube_t t;\n"
++      "  KK_SIZES(depth_cube) KK_LOD(depth_cube, float3)\n"
++      "  KK_SAMPLES(sample, depth_cube, T, KK_P3, KK_A, gradientcube, KK_NONE, KK_NONE, KK_NONE)\n"
++      "  KK_SAMPLES(sample_compare, depth_cube, T, KK_P3R, KK_AR, gradientcube, KK_NONE, KK_NONE, KK_NONE)\n"
++      "  KK_GATHER_DEPTH(depth_cube, KK_P3, KK_A, KK_NONE, KK_NONE)\n"
++      "};\n",
++   [MSL_DEPTH_CUBE_ARRAY] =
++      "template <typename T> struct kk_depthcube_array {\n"
++      "  typedef vec<T, 4> V;\n"
++      "  __metal_depth_cube_array_t t;\n"
++      "  KK_SIZES(depth_cube_array) KK_LAYERS(depth_cube_array) KK_LOD(depth_cube_array, float3)\n"
++      "  KK_SAMPLES(sample, depth_cube_array, T, KK_P3L, KK_AL, gradientcube, KK_NONE, KK_NONE, KK_NONE)\n"
++      "  KK_SAMPLES(sample_compare, depth_cube_array, T, KK_P3LR, KK_ALR, gradientcube, KK_NONE, KK_NONE, KK_NONE)\n"
++      "  KK_GATHER_DEPTH(depth_cube_array, KK_P3L, KK_AL, KK_NONE, KK_NONE)\n"
++      "};\n",
++};
++
++/* Minimum and maximum over the texels a linear filter would blend, where the
++ * GPU has no reduction samplers: kk_nir_lower_sampler_minmax() decides when and
++ * passes the first level and MSL_REDUCE_*. These are functions of their own, not
++ * inlined, because a shader may sample dozens of times and would otherwise hold
++ * up to 16 samples for each. */
++static const char msl_reduce_common[] =
++   "template <typename V> static V kk_reduced(V a, V b, uint bits) { return bits & 1 ? fmin(a, b) : fmax(a, b); }\n"
++   "#define KK_REDUCE(N, DIMS, SIZE, FROM, TO, C, S) \\\n"
++   "  { \\\n"
++   "    vec<T, 4> all = vec<T, 4>(0); \\\n"
++   "    bool any_yet = false; \\\n"
++   "    for (uint n = 0; n <= (bits >> 2 & 1); ++n) { \\\n"
++   "      const float at = l + float(n); \\\n"
++   "      const uint i = uint(at); \\\n"
++   "      const N size = bits & 8 ? N(1) : N(SIZE); \\\n"
++   "      N x = (FROM) * size + N(offset); \\\n"
++   "      if (bits & 2) x -= 0.5f; \\\n"
++   "      const N low = floor(x), part = bits & 2 ? x - low : N(0); \\\n"
++   "      for (uint c = 0; c < 1u << DIMS; ++c) { \\\n"
++   "        const N up = N((uint3(c) >> uint3(0, 1, 2) & 1).C); \\\n"
++   "        if (any(up > 0 && !(part > 0))) continue; \\\n"
++   "        const N uv = (low + 0.5f + up) / size; \\\n"
++   "        const vec<T, 4> v = t.sample(s, TO S, level(at)); \\\n"
++   "        all = any_yet ? kk_reduced(all, v, bits) : v; \\\n"
++   "        any_yet = true; \\\n"
++   "      } \\\n"
++   "    } \\\n"
++   "    return all; \\\n"
++   "  }\n";
++
++static const char msl_reduce_cube[] =
++   "struct kk_face { bool x, y; float3 d; float ma; };\n"
++   "static kk_face kk_face_of(float3 d) {\n"
++   "  kk_face f; const float3 a = fabs(d);\n"
++   "  f.d = d; f.x = a.x >= a.y && a.x >= a.z; f.y = !f.x && a.y >= a.z;\n"
++   "  f.ma = f.x ? a.x : f.y ? a.y : a.z;\n"
++   "  return f;\n"
++   "}\n"
++   "static float2 kk_face_uv(kk_face f) {\n"
++   "  const float3 d = f.d, g = sign(d);\n"
++   "  const float2 st = float2(f.x ? -d.z * g.x : f.y ? d.x : d.x * g.z, f.y ? d.z * g.y : -d.y);\n"
++   "  return (st / f.ma + 1) * 0.5f;\n"
++   "}\n"
++   "static float3 kk_face_dir(kk_face f, float2 uv) {\n"
++   "  const float3 g = sign(f.d);\n"
++   "  float2 st = uv * 2 - 1; const float2 over = max(fabs(st) - 1, 0.0f);\n"
++   "  const float major = 1 - (over.x + over.y);\n"
++   "  st = clamp(st, -1.0f, 1.0f);\n"
++   "  return f.x ? float3(major * g.x, -st.y, -st.x * g.x) : f.y ? float3(st.x, major * g.y, st.y * g.y) : float3(st.x * g.z, -st.y, major * g.z);\n"
++   "}\n";
++
++static const char *const msl_reduce_kinds[MSL_TEXTURE_KINDS] = {
++   [MSL_TEXTURE_2D] =
++      "template <typename T> static vec<T, 4> kk_reduce(kk_texture2d<T> t, sampler s, float2 p, float l, uint bits, int2 offset = int2(0))\n"
++      "  KK_REDUCE(float2, 2, float2(t.get_width(i), t.get_height(i)), p, uv, xy, )\n",
++   [MSL_TEXTURE_2D_ARRAY] =
++      "#define KK_REDUCE_LAYER , layer\n"
++      "template <typename T> static vec<T, 4> kk_reduce(kk_texture2d_array<T> t, sampler s, float2 p, uint layer, float l, uint bits, int2 offset = int2(0))\n"
++      "  KK_REDUCE(float2, 2, float2(t.get_width(i), t.get_height(i)), p, uv, xy, KK_REDUCE_LAYER)\n",
++   [MSL_TEXTURE_3D] =
++      "template <typename T> static vec<T, 4> kk_reduce(kk_texture3d<T> t, sampler s, float3 p, float l, uint bits, int3 offset = int3(0))\n"
++      "  KK_REDUCE(float3, 3, float3(t.get_width(i), t.get_height(i), t.get_depth(i)), p, uv, xyz, )\n",
++   [MSL_TEXTURE_CUBE] =
++      "template <typename T> static vec<T, 4> kk_reduce(kk_texturecube<T> t, sampler s, float3 p, float l, uint bits)\n"
++      "  { const kk_face face = kk_face_of(p); const int offset = 0;\n"
++      "  KK_REDUCE(float2, 2, float2(t.get_width(i), t.get_height(i)), kk_face_uv(face), kk_face_dir(face, uv), xy, ) }\n",
++   [MSL_TEXTURE_CUBE_ARRAY] =
++      "#define KK_REDUCE_FACE_LAYER , layer\n"
++      "template <typename T> static vec<T, 4> kk_reduce(kk_texturecube_array<T> t, sampler s, float3 p, uint layer, float l, uint bits)\n"
++      "  { const kk_face face = kk_face_of(p); const int offset = 0;\n"
++      "  KK_REDUCE(float2, 2, float2(t.get_width(i), t.get_height(i)), kk_face_uv(face), kk_face_dir(face, uv), xy, KK_REDUCE_FACE_LAYER) }\n",
++};
++
++static const char *const msl_texture_names[MSL_TEXTURE_KINDS] = {
++   "texture2d", "texture2d_array", "texture3d",       "texturecube", "texturecube_array",
++   "depth2d",   "depth2d_array",   "depthcube",       "depthcube_array",
++};
++
++#endif
+--- a/src/kosmickrisp/compiler/nir_to_msl.c
++++ b/src/kosmickrisp/compiler/nir_to_msl.c
+@@ -6,6 +6,7 @@
+ 
+ #include "nir_to_msl.h"
+ #include "msl_private.h"
++#include "msl_textures.h"
+ #include "nir.h"
+ #include "nir_builder.h"
+ #include "nir_range_analysis.h"
+@@ -1265,6 +1266,86 @@ msl_interpolant_method(struct nir_to_msl_ctx *ctx, nir_src *src)
+    }
+ }
+ 
++/* The type of ours that serves a texture, or MSL_TEXTURE_KINDS if only Metal's
++ * own one does: storage, multisampled and buffer textures. */
++static enum msl_texture_kind
++msl_texture_kind(nir_intrinsic_instr *instr)
++{
++   const bool depth = instr->intrinsic == nir_intrinsic_load_depth_texture_kk;
++   if (!depth && (nir_intrinsic_flags(instr) != MSL_ACCESS_SAMPLE ||
++                  nir_intrinsic_access(instr) & ACCESS_COHERENT))
++      return MSL_TEXTURE_KINDS;
++
++   const bool array = nir_intrinsic_image_array(instr);
++   switch (nir_intrinsic_image_dim(instr)) {
++   case GLSL_SAMPLER_DIM_2D:
++      return (depth ? MSL_DEPTH_2D : MSL_TEXTURE_2D) + array;
++   case GLSL_SAMPLER_DIM_CUBE:
++      return (depth ? MSL_DEPTH_CUBE : MSL_TEXTURE_CUBE) + array;
++   case GLSL_SAMPLER_DIM_3D:
++      return depth || array ? MSL_TEXTURE_KINDS : MSL_TEXTURE_3D;
++   default:
++      return MSL_TEXTURE_KINDS;
++   }
++}
++
++static bool
++msl_tex_is_reduce(const nir_tex_instr *tex)
++{
++   return tex->op == nir_texop_txl &&
++          nir_tex_instr_src_index(tex, nir_tex_src_max_lod_kk) >= 0;
++}
++
++static void
++msl_emit_texture_types(struct nir_to_msl_ctx *ctx, nir_function_impl *impl,
++                       bool metal_textures)
++{
++   uint32_t kinds = 0, reduces = 0;
++   nir_foreach_block(block, impl) {
++      nir_foreach_instr(instr, block) {
++         if (instr->type == nir_instr_type_tex) {
++            nir_tex_instr *tex = nir_instr_as_tex(instr);
++            /* Only Metal's types have the sparse calls. */
++            metal_textures |= tex->is_sparse;
++            if (msl_tex_is_reduce(tex)) {
++               reduces |= BITFIELD_BIT(
++                  tex->sampler_dim == GLSL_SAMPLER_DIM_3D ? MSL_TEXTURE_3D
++                  : (tex->sampler_dim == GLSL_SAMPLER_DIM_CUBE
++                        ? MSL_TEXTURE_CUBE
++                        : MSL_TEXTURE_2D) +
++                       tex->is_array);
++            }
++         } else if (instr->type == nir_instr_type_intrinsic) {
++            nir_intrinsic_instr *intrin = nir_instr_as_intrinsic(instr);
++            if (intrin->intrinsic == nir_intrinsic_load_texture_handle_kk ||
++                intrin->intrinsic == nir_intrinsic_load_depth_texture_kk)
++               kinds |= BITFIELD_BIT(msl_texture_kind(intrin));
++            metal_textures |=
++               intrin->intrinsic == nir_intrinsic_bindless_image_sparse_load;
++         }
++      }
++   }
++   kinds &= BITFIELD_MASK(MSL_TEXTURE_KINDS);
++   if (!kinds)
++      return;
++
++   if (metal_textures)
++      P(ctx, "#define KK_METAL_TEXTURES\n");
++   P(ctx, "%s", msl_texture_types);
++   u_foreach_bit(kind, kinds)
++      P(ctx, "%s", msl_texture_kinds[kind]);
++   P(ctx, "#endif\n");
++
++   if (!reduces)
++      return;
++   P(ctx, "%s", msl_reduce_common);
++   if (reduces & (BITFIELD_BIT(MSL_TEXTURE_CUBE) |
++                  BITFIELD_BIT(MSL_TEXTURE_CUBE_ARRAY)))
++      P(ctx, "%s", msl_reduce_cube);
++   u_foreach_bit(kind, reduces)
++      P(ctx, "%s", msl_reduce_kinds[kind]);
++}
++
+ static void
+ msl_emit_texture_type(struct nir_to_msl_ctx *ctx, nir_intrinsic_instr *instr)
+ {
+@@ -1274,6 +1355,15 @@ msl_emit_texture_type(struct nir_to_msl_ctx *ctx, nir_intrinsic_instr *instr)
+    const char *dim = texture_dim(nir_intrinsic_image_dim(instr));
+    const char *arrayed = nir_intrinsic_image_array(instr) ? "_array" : "";
+ 
++   const enum msl_texture_kind kind = msl_texture_kind(instr);
++   if (kind != MSL_TEXTURE_KINDS) {
++      P(ctx, "kk_%s<%s>", msl_texture_names[kind],
++        instr->intrinsic == nir_intrinsic_load_depth_texture_kk
++           ? "float"
++           : tex_type_name(nir_intrinsic_dest_type(instr)));
++      return;
++   }
++
+    if (instr->intrinsic == nir_intrinsic_load_texture_handle_kk) {
+       const char *access = "";
+       const char *coherent = nir_intrinsic_access(instr) & ACCESS_COHERENT
+@@ -2226,6 +2316,27 @@ tex_to_msl(struct nir_to_msl_ctx *ctx, nir_tex_instr *tex)
+       P_IND(ctx, "t%d = ", tex->def.index);
+    }
+ 
++   if (msl_tex_is_reduce(tex)) {
++      nir_src *offset = nir_tex_get_src(tex, nir_tex_src_offset);
++      P(ctx, "kk_reduce(");
++      src_to_msl(ctx, texhandle);
++      P(ctx, ", ");
++      src_to_msl(ctx, sampler);
++      P(ctx, ", ");
++      tex_coord_swizzle(ctx, tex);
++      P(ctx, ", ");
++      src_to_msl(ctx, nir_tex_get_src(tex, nir_tex_src_lod));
++      P(ctx, ", uint(");
++      src_to_msl(ctx, nir_tex_get_src(tex, nir_tex_src_max_lod_kk));
++      P(ctx, ")");
++      if (offset) {
++         P(ctx, ", ");
++         src_to_msl(ctx, offset);
++      }
++      P(ctx, ");\n");
++      return;
++   }
++
+    switch (tex->op) {
+    case nir_texop_tex:
+    case nir_texop_txb:
+@@ -3083,6 +3194,7 @@ nir_to_msl(nir_shader *shader, struct nir_to_msl_options *options)
+    P(&ctx, "#include <metal_stdlib>\n");
+    P(&ctx, "using namespace metal;\n");
+ 
++   msl_emit_texture_types(&ctx, impl, options->metal_textures);
+    msl_emit_constant_data(&ctx, shader);
+ 
+    msl_emit_io_blocks(&ctx, shader);
+--- a/src/kosmickrisp/compiler/nir_to_msl.h
++++ b/src/kosmickrisp/compiler/nir_to_msl.h
+@@ -23,6 +23,10 @@ struct nir_to_msl_options {
+     * the render target has. This leads to an incorrect calculation of the
+     * component count for the render target formats. */
+    uint8_t rts_component_count[MAX_DRAW_BUFFERS];
++
++   /* Write Metal's own texture types, for code that is compiled without a
++    * second try. See msl_textures.h. */
++   bool metal_textures;
+ };
+ 
+ /* Assumes nir_shader_gather_info has been called beforehand. */
+@@ -40,6 +44,16 @@ void msl_preprocess_nir(struct nir_shader *nir);
+ void msl_preprocess_nir_workarounds(struct nir_shader *nir,
+                                     uint64_t disabled_workarounds);
+ 
++/* A txl whose nir_tex_src_max_lod_kk holds these bits, as a float, takes the
++ * minimum or maximum of the texels around the coordinate instead of a sample.
++ * The lod is a whole number then. */
++enum msl_reduce_bits {
++   MSL_REDUCE_MIN = 1 << 0,
++   MSL_REDUCE_LINEAR = 1 << 1,
++   MSL_REDUCE_TWO_LEVELS = 1 << 2,
++   MSL_REDUCE_UNNORMALIZED = 1 << 3,
++};
++
+ enum msl_tex_access_flag {
+    MSL_ACCESS_SAMPLE = 0,
+    MSL_ACCESS_READ,
+--- a/src/kosmickrisp/vulkan/kk_nir_lower_sampler_minmax.c
++++ b/src/kosmickrisp/vulkan/kk_nir_lower_sampler_minmax.c
+@@ -6,6 +6,7 @@
+ #include "kk_shader.h"
+ 
+ #include "nir_builder.h"
++#include "kosmickrisp/compiler/nir_to_msl.h"
+ 
+ static nir_tex_instr *
+ kk_new_tex(nir_builder *b, const nir_tex_instr *tex, nir_texop op,
+@@ -116,6 +117,35 @@ kk_implicit_lod(nir_builder *b, const nir_tex_instr *tex, nir_def *coord,
+    return nir_channel(b, &s->def, 0);
+ }
+ 
++/* The whole of kk_reduce_level(), for one or two levels, as one instruction. */
++static struct kk_texel
++kk_reduce_call(nir_builder *b, const nir_tex_instr *tex, nir_def *coord,
++               nir_def *offset, nir_def *level, nir_def *is_min,
++               nir_def *linear, nir_def *two_levels, nir_def *unnormalized)
++{
++   nir_def *bits = nir_ior(
++      b,
++      nir_ior(b, nir_bcsel(b, is_min, nir_imm_int(b, MSL_REDUCE_MIN),
++                           nir_imm_int(b, 0)),
++              nir_bcsel(b, linear, nir_imm_int(b, MSL_REDUCE_LINEAR),
++                        nir_imm_int(b, 0))),
++      nir_ior(b, nir_bcsel(b, two_levels, nir_imm_int(b, MSL_REDUCE_TWO_LEVELS),
++                           nir_imm_int(b, 0)),
++              nir_bcsel(b, unnormalized,
++                        nir_imm_int(b, MSL_REDUCE_UNNORMALIZED),
++                        nir_imm_int(b, 0))));
++   nir_tex_instr *s = kk_new_tex(b, tex, nir_texop_txl, offset ? 4 : 3,
++                                 tex->dest_type, tex->def.num_components);
++   s->src[0] = nir_tex_src_for_ssa(nir_tex_src_coord, coord);
++   s->src[1] = nir_tex_src_for_ssa(nir_tex_src_lod, level);
++   s->src[2] =
++      nir_tex_src_for_ssa(nir_tex_src_max_lod_kk, nir_u2f32(b, bits));
++   if (offset)
++      s->src[3] = nir_tex_src_for_ssa(nir_tex_src_offset, offset);
++   nir_builder_instr_insert(b, &s->instr);
++   return (struct kk_texel){.value = &s->def};
++}
++
+ struct kk_cube_face {
+    nir_def *x_major, *y_major;
+    nir_def *x, *y, *z, *ma;
+@@ -367,7 +397,10 @@ lower_sampler_minmax(nir_builder *b, nir_tex_instr *tex, void *data)
+ 
+       struct kk_texel inner;
+       nir_push_if(b, nir_ior(b, linear, two_levels));
+-      {
++      if (!tex->is_sparse) {
++         inner = kk_reduce_call(b, tex, coord, offset, level0, is_min, linear,
++                                two_levels, unnormalized);
++      } else {
+          struct kk_texel r0 =
+             kk_reduce_level(b, tex, coord, offset, level0, is_min, linear,
+                             unnormalized, dims);
+--- a/src/kosmickrisp/vulkan/kk_shader.c
++++ b/src/kosmickrisp/vulkan/kk_shader.c
+@@ -1575,10 +1575,28 @@ kk_msl_new_library(struct kk_device *device,
+       msl = variant;
+    }
+ 
+-   mtl_library *library = mtl_new_library(
+-      device->mtl_compiler_handle, msl, pdev->info.msl_version,
+-      MTL_MATH_MODE_FAST, MTL_MATH_FLOATING_POINT_FUNCTIONS_FAST,
+-      preserve_invariance);
++   /* Our texture types stand on builtins that a new macOS may change. Once it
++    * has refused them, use Metal's. */
++   static _Atomic bool metal_textures;
++   mtl_library *library = NULL;
++   for (bool retry = false; library == NULL; retry = true) {
++      const bool ours = strstr(msl, "struct kk_sampler") != NULL;
++      const bool metal = ours && (retry || metal_textures);
++      if (retry && !ours)
++         break;
++      char *plain = metal ? ralloc_asprintf(
++                               NULL, "#define KK_METAL_TEXTURES\n%s", msl)
++                          : NULL;
++      library = mtl_new_library(
++         device->mtl_compiler_handle, plain ? plain : msl,
++         pdev->info.msl_version, MTL_MATH_MODE_FAST,
++         MTL_MATH_FLOATING_POINT_FUNCTIONS_FAST, preserve_invariance);
++      ralloc_free(plain);
++      if (library != NULL && metal)
++         metal_textures = true;
++      if (metal)
++         break;
++   }
+    ralloc_free(variant);
+    free(text);
+ 

@@ -23,7 +23,8 @@ pub struct ProcessInfo {
     /// Linux: WINEPREFIX, STEAM_COMPAT_DATA_PATH, APPIMAGE and
     /// HYDRA_EPIC_INVOCATION_ID only (linux_process.rs ENV_ALLOWLIST).
     pub environ: HashMap<String, String>,
-    /// Linux process evidence for Epic launches: the kernel start ticks,
+    /// Linux process evidence for Epic launches (macOS fills in the Wine
+    /// prefix and the Windows executable too): the kernel start ticks,
     /// the invocation marker, the canonical prefix, the Windows executable
     /// a Wine process runs and whether the inspection completed.
     pub start_time: Option<String>,
@@ -83,6 +84,8 @@ pub fn list() -> Vec<ProcessInfo> {
                 info.inspection_complete = Some(inspection.complete);
             }
             info.name = name;
+            #[cfg(target_os = "macos")]
+            crate::mac_wine::processes::inspect(&mut info);
             info
         })
         .collect();
@@ -111,6 +114,11 @@ pub fn process_map(processes: &[ProcessInfo]) -> HashMap<String, HashSet<String>
     let mut map: HashMap<String, HashSet<String>> = HashMap::new();
     for p in processes {
         let key = p.name.to_lowercase();
+        // A Windows program on macOS is matched by its prefix (mac_wine): the
+        // same file may run in another Wine, such as CrossOver
+        if cfg!(target_os = "macos") && p.pe_executable_path.is_some() {
+            continue;
+        }
         let Some(value) = map_value(p) else {
             continue;
         };

@@ -1,0 +1,53 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sun, 27 Dec 2026 00:51:09 +0000
+Subject: [PATCH] ntdll: Find the time zone by its name on macOS.
+
+/usr/share/zoneinfo is a symlink there, so the path of /etc/localtime
+never began with it, and the first zone of the registry with the same
+rules was used: the right offset, often with a wrong name. The registry
+knows UTC and GMT by their full names only.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ6rXe6qTpv4SbQBzxD
+---
+ dlls/ntdll/unix/system.c | 12 +++++++++---
+ 1 file changed, 9 insertions(+), 3 deletions(-)
+
+diff --git a/dlls/ntdll/unix/system.c b/dlls/ntdll/unix/system.c
+index d103144..232da70 100644
+--- a/dlls/ntdll/unix/system.c
++++ b/dlls/ntdll/unix/system.c
+@@ -3152,6 +3152,10 @@ static BOOL get_tz_info_from_zoneinfo_name( RTL_DYNAMIC_TIME_ZONE_INFORMATION *t
+ 
+     TRACE( "name %s.\n", debugstr_a( name ));
+ 
++    /* the registry only knows the full names */
++    if (!strcmp( name, "UTC" )) name = "Etc/UTC";
++    if (!strcmp( name, "GMT" )) name = "Etc/GMT";
++
+     if (strlen(name) >= ARRAY_SIZE(nameW)) return FALSE;
+ 
+     if (!tzinfo_dir) tzinfo_dir = default_tzinfo_dir;
+@@ -3184,7 +3188,7 @@ static BOOL get_tz_info_from_zoneinfo_name( RTL_DYNAMIC_TIME_ZONE_INFORMATION *t
+ 
+ static BOOL get_system_config_tz_info( RTL_DYNAMIC_TIME_ZONE_INFORMATION *tzi, int year )
+ {
+-    char path[PATH_MAX];
++    char path[PATH_MAX], dir[PATH_MAX];
+     const char *str;
+     int len;
+ 
+@@ -3195,8 +3199,10 @@ static BOOL get_system_config_tz_info( RTL_DYNAMIC_TIME_ZONE_INFORMATION *tzi, i
+     }
+ 
+     if (!realpath( "/etc/localtime", path )) return FALSE;
+-    len = sizeof( default_tzinfo_dir ) - 1;
+-    if (strncmp( path, default_tzinfo_dir, len )) return FALSE;
++    /* the directory is a symlink itself on macOS */
++    if (!realpath( default_tzinfo_dir, dir )) return FALSE;
++    len = strlen( dir );
++    if (strncmp( path, dir, len )) return FALSE;
+     if (path[len] != '/') return FALSE;
+     return get_tz_info_from_zoneinfo_name( tzi, path + len + 1, year );
+ }

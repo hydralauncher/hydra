@@ -1,0 +1,63 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sun, 27 Dec 2026 06:11:19 +0000
+Subject: [PATCH] ntdll: Also read with a bounce buffer when a page becomes
+ write-watched during the read.
+
+The bits of a page only tell whether it is write-watched now. Another thread can reset the watch, as a garbage
+collector does, between the check and the write of the kernel, and the data was lost as before: up to 2 of 400
+reads. Remember where write-watched views were, and use the bounce buffer for all reads into that range.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ6rXe6qTpv4SbQBzxD
+---
+ dlls/ntdll/unix/virtual.c | 16 ++++++++++++++--
+ 1 file changed, 14 insertions(+), 2 deletions(-)
+
+diff --git a/dlls/ntdll/unix/virtual.c b/dlls/ntdll/unix/virtual.c
+index 35a229e..6e979db 100644
+--- a/dlls/ntdll/unix/virtual.c
++++ b/dlls/ntdll/unix/virtual.c
+@@ -236,6 +236,8 @@ static BYTE *pages_vprot;
+ #endif
+ 
+ static int use_kernel_writewatch;
++/* The addresses between which there ever was a write-watched view, see kernel_write_may_fail. */
++static char *writewatch_start = (char *)~(UINT_PTR)0, *writewatch_end;
+ #ifdef USE_UFFD_WRITEWATCH
+ static int uffd_fd, pagemap_fd;
+ #endif
+@@ -1828,6 +1830,11 @@ static NTSTATUS create_view( struct file_view **view_ret, void *base, size_t siz
+ 
+     register_view( view );
+     kernel_writewatch_register_range( view, view->base, view->size );
++    if (view->protect & VPROT_WRITEWATCH)
++    {
++        if ((char *)base < writewatch_start) WritePointerRelease( (void **)&writewatch_start, base );
++        if ((char *)base + size > writewatch_end) WritePointerRelease( (void **)&writewatch_end, (char *)base + size );
++    }
+ 
+     *view_ret = view;
+     return STATUS_SUCCESS;
+@@ -5333,14 +5340,19 @@ static NTSTATUS check_write_access( void *base, size_t size, BOOL *has_write_wat
+ /***********************************************************************
+  *           kernel_write_may_fail
+  *
+- * Whether the kernel may not be able to write to a range that the application can write to: a page in it
+- * is write-watched, or exec+write, which W^X can map executable at any time. Doesn't take virtual_mutex.
++ * Whether the kernel may not be able to write to a range that the application can write to: it is in memory
++ * whose writes are watched, or in an exec+write page, which W^X can map executable at any time. The bits of a
++ * page don't tell whether it can become write-watched before the kernel gets to it, as another thread may
++ * reset the watch, so the address decides. Doesn't take virtual_mutex.
+  */
+ static BOOL kernel_write_may_fail( const void *base, size_t size )
+ {
+     const char *addr = ROUND_ADDR( base, host_page_mask );
+     const char *end = addr + ROUND_SIZE( base, size, host_page_mask );
+ 
++    if (!use_kernel_writewatch && addr < (char *)ReadPointerAcquire( (void **)&writewatch_end ) &&
++        end > (char *)ReadPointerAcquire( (void **)&writewatch_start )) return TRUE;
++
+     for ( ; addr < end; addr += host_page_size)
+     {
+         BYTE vprot = get_host_page_vprot( addr );

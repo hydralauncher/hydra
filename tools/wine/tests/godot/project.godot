@@ -1,0 +1,15 @@
+config_version=5
+
+[application]
+config/name="Hydra runtime test"
+run/main_scene="res://main.tscn"
+
+[display]
+window/size/viewport_width=480
+window/size/viewport_height=240
+
+[rendering]
+renderer/rendering_method="forward_plus"
+rendering_device/driver.windows="vulkan"
+rendering_device/fallback_to_d3d12=false
+rendering_device/fallback_to_opengl3=false

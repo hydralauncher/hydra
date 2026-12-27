@@ -1,0 +1,209 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sun, 27 Dec 2026 05:27:55 +0000
+Subject: [PATCH] dsound: Protect the lists of buffers with the lock of the
+ device.
+
+Moving the listener walked the list of the device while other threads added and freed buffers, and so wrote into
+freed ones. Copies of a buffer share its memory: they counted themselves without a lock, and entered the list of
+the copies before their own lock was initialized. A buffer is now also made and listed in one step, so that the
+format of the device can't change in between, and a copy no longer frees the effects of its original.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ6rXe6qTpv4SbQBzxD
+---
+ dlls/dsound/buffer.c  | 38 +++++++++++++++++++++++++++-----------
+ dlls/dsound/dsound.c  |  6 +-----
+ dlls/dsound/sound3d.c |  3 +++
+ 3 files changed, 31 insertions(+), 16 deletions(-)
+
+diff --git a/dlls/dsound/buffer.c b/dlls/dsound/buffer.c
+index 06f3487..444af16 100644
+--- a/dlls/dsound/buffer.c
++++ b/dlls/dsound/buffer.c
+@@ -502,16 +502,16 @@ static HRESULT WINAPI IDirectSoundBufferImpl_Lock(IDirectSoundBuffer8 *iface, DW
+ 		TRACE("Locked %p (%lu bytes) and %p (%lu bytes) writecursor=%lu\n",
+ 		  *(LPBYTE*)lplpaudioptr1, *audiobytes1, lplpaudioptr2 ? *(LPBYTE*)lplpaudioptr2 : NULL, audiobytes2 ? *audiobytes2: 0, writecursor);
+ 		TRACE("->%lu\n", writebytes);
+-		This->buffer->lockedbytes += writebytes;
++		InterlockedExchangeAdd(&This->buffer->lockedbytes, writebytes);
+ 	} else {
+ 		*(LPBYTE*)lplpaudioptr1 = This->buffer->memory+writecursor;
+ 		*audiobytes1 = This->buflen-writecursor;
+-		This->buffer->lockedbytes += *audiobytes1;
++		InterlockedExchangeAdd(&This->buffer->lockedbytes, *audiobytes1);
+ 		if (lplpaudioptr2)
+ 			*(LPBYTE*)lplpaudioptr2 = This->buffer->memory;
+ 		if (audiobytes2) {
+ 			*audiobytes2 = writebytes-(This->buflen-writecursor);
+-			This->buffer->lockedbytes += *audiobytes2;
++			InterlockedExchangeAdd(&This->buffer->lockedbytes, *audiobytes2);
+ 		}
+ 		TRACE("Locked %p (%lu bytes) and %p (%lu bytes) writecursor=%lu\n",
+                       *(LPBYTE*)lplpaudioptr1, *audiobytes1, lplpaudioptr2 ? *(LPBYTE*)lplpaudioptr2 : NULL,
+@@ -626,7 +626,7 @@ static HRESULT WINAPI IDirectSoundBufferImpl_Unlock(IDirectSoundBuffer8 *iface,
+ 			    if(x1 + (DWORD_PTR)p1 - (DWORD_PTR)iter->buffer->memory > iter->buflen)
+ 			      hres = DSERR_INVALIDPARAM;
+ 			    else
+-			      iter->buffer->lockedbytes -= x1;
++			      InterlockedExchangeAdd(&iter->buffer->lockedbytes, -(LONG)x1);
+                         }
+ 
+ 			if (x2)
+@@ -634,7 +634,7 @@ static HRESULT WINAPI IDirectSoundBufferImpl_Unlock(IDirectSoundBuffer8 *iface,
+ 			    if(x2 + (DWORD_PTR)p2 - (DWORD_PTR)iter->buffer->memory > iter->buflen)
+ 			      hres = DSERR_INVALIDPARAM;
+ 			    else
+-			      iter->buffer->lockedbytes -= x2;
++			      InterlockedExchangeAdd(&iter->buffer->lockedbytes, -(LONG)x2);
+ 			}
+ 			ReleaseSRWLockShared(&iter->lock);
+ 		}
+@@ -1056,6 +1056,11 @@ HRESULT secondarybuffer_create(DirectSoundDevice *device, const DSBUFFERDESC *ds
+ 	dsb->sec_playpos = 0;
+ 	dsb->state = STATE_STOPPED;
+ 
++	InitializeSRWLock(&dsb->lock);
++
++	/* The format of the device must stay the same until the buffer is in the list. */
++	AcquireSRWLockExclusive(&device->buffer_list_lock);
++
+ 	if (dsb->dsbd.dwFlags & DSBCAPS_CTRL3D) {
+ 		dsb->ds3db_ds3db.dwSize = sizeof(DS3DBUFFER);
+ 		dsb->ds3db_ds3db.vPosition.x = 0.0;
+@@ -1087,14 +1092,14 @@ HRESULT secondarybuffer_create(DirectSoundDevice *device, const DSBUFFERDESC *ds
+ 
+ 	dsb->input_tail = malloc(dsb->pwfx->nChannels * dsb->input_delay * sizeof(float));
+ 	if(!dsb->input_tail) {
++		ReleaseSRWLockExclusive(&device->buffer_list_lock);
+ 		IDirectSoundBuffer8_Release(&dsb->IDirectSoundBuffer8_iface);
+ 		return DSERR_OUTOFMEMORY;
+ 	}
+ 
+-        InitializeSRWLock(&dsb->lock);
+-
+         /* register buffer */
+         err = DirectSoundDevice_AddBuffer(device, dsb);
++        ReleaseSRWLockExclusive(&device->buffer_list_lock);
+         if (err == DS_OK)
+                 *buffer = (IDirectSoundBuffer*)&dsb->IDirectSoundBuffer8_iface;
+         else
+@@ -1115,9 +1120,12 @@ void secondarybuffer_destroy(IDirectSoundBufferImpl *This)
+ 
+     DirectSoundDevice_RemoveBuffer(This->device, This);
+ 
+-    This->buffer->ref--;
++    /* the lock of the device also protects what copies of a buffer share */
++    AcquireSRWLockExclusive(&This->device->buffer_list_lock);
++    ref = --This->buffer->ref;
+     list_remove(&This->entry);
+-    if (This->buffer->ref == 0)
++    ReleaseSRWLockExclusive(&This->device->buffer_list_lock);
++    if (!ref)
+         free(This->buffer);
+ 
+     free(This->notifies);
+@@ -1167,8 +1175,11 @@ HRESULT IDirectSoundBufferImpl_Duplicate(
+         return DSERR_OUTOFMEMORY;
+     }
+ 
++    AcquireSRWLockExclusive(&device->buffer_list_lock);
++
+     input_tail = malloc(pdsb->pwfx->nChannels * pdsb->input_delay * sizeof(float));
+     if (input_tail == NULL) {
++        ReleaseSRWLockExclusive(&device->buffer_list_lock);
+         free(dsb);
+         *ppdsb = NULL;
+         return DSERR_OUTOFMEMORY;
+@@ -1183,12 +1194,15 @@ HRESULT IDirectSoundBufferImpl_Duplicate(
+     ReleaseSRWLockShared(&pdsb->lock);
+ 
+     if (dsb->pwfx == NULL) {
++        ReleaseSRWLockExclusive(&device->buffer_list_lock);
+         free(input_tail);
+         free(dsb);
+         *ppdsb = NULL;
+         return DSERR_OUTOFMEMORY;
+     }
+ 
++    /* the copied lock may be held */
++    InitializeSRWLock(&dsb->lock);
+     dsb->buffer->ref++;
+     list_add_head(&dsb->buffer->buffers, &dsb->entry);
+     dsb->ref = 0;
+@@ -1201,12 +1215,12 @@ HRESULT IDirectSoundBufferImpl_Duplicate(
+     dsb->sec_playpos = 0;
+     dsb->notifies = NULL;
+     dsb->nrofnotifies = 0;
++    dsb->filters = NULL;
++    dsb->num_filters = 0;
+     dsb->device = device;
+     dsb->input_tail = input_tail;
+     DSOUND_RecalcFormat(dsb);
+ 
+-    InitializeSRWLock(&dsb->lock);
+-
+     /* register buffer */
+     hres = DirectSoundDevice_AddBuffer(device, dsb);
+     if (hres != DS_OK) {
+@@ -1219,6 +1233,8 @@ HRESULT IDirectSoundBufferImpl_Duplicate(
+     }else
+         IDirectSoundBuffer8_AddRef(&dsb->IDirectSoundBuffer8_iface);
+ 
++    ReleaseSRWLockExclusive(&device->buffer_list_lock);
++
+     *ppdsb = dsb;
+     return hres;
+ }
+diff --git a/dlls/dsound/dsound.c b/dlls/dsound/dsound.c
+index f070398..68bcb9b 100644
+--- a/dlls/dsound/dsound.c
++++ b/dlls/dsound/dsound.c
+@@ -530,7 +530,7 @@ static HRESULT DirectSoundDevice_DuplicateSoundBuffer(
+ 
+ /*
+  * Add secondary buffer to buffer list.
+- * Gets exclusive access to buffer for writing.
++ * The caller holds buffer_list_lock.
+  */
+ HRESULT DirectSoundDevice_AddBuffer(
+     DirectSoundDevice * device,
+@@ -541,8 +541,6 @@ HRESULT DirectSoundDevice_AddBuffer(
+ 
+     TRACE("(%p, %p)\n", device, pDSB);
+ 
+-    AcquireSRWLockExclusive(&device->buffer_list_lock);
+-
+     newbuffers = realloc(device->buffers, sizeof(IDirectSoundBufferImpl*) * (device->nrofbuffers + 1));
+ 
+     if (newbuffers) {
+@@ -555,8 +553,6 @@ HRESULT DirectSoundDevice_AddBuffer(
+         hr = DSERR_OUTOFMEMORY;
+     }
+ 
+-    ReleaseSRWLockExclusive(&device->buffer_list_lock);
+-
+     return hr;
+ }
+ 
+diff --git a/dlls/dsound/sound3d.c b/dlls/dsound/sound3d.c
+index 554d1de..ec06b93 100644
+--- a/dlls/dsound/sound3d.c
++++ b/dlls/dsound/sound3d.c
+@@ -372,6 +372,8 @@ static void DSOUND_ChangeListener(IDirectSoundBufferImpl *ds3dl)
+ {
+ 	int i;
+ 	TRACE("(%p)\n",ds3dl);
++	/* other threads may add and free buffers */
++	AcquireSRWLockShared(&ds3dl->device->buffer_list_lock);
+ 	for (i = 0; i < ds3dl->device->nrofbuffers; i++)
+ 	{
+ 		AcquireSRWLockExclusive(&ds3dl->device->buffers[i]->lock);
+@@ -382,6 +384,7 @@ static void DSOUND_ChangeListener(IDirectSoundBufferImpl *ds3dl)
+ 		}
+ 		ReleaseSRWLockExclusive(&ds3dl->device->buffers[i]->lock);
+ 	}
++	ReleaseSRWLockShared(&ds3dl->device->buffer_list_lock);
+ }
+ 
+ /*******************************************************************************

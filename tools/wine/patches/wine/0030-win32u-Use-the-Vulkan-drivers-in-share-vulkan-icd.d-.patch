@@ -1,0 +1,58 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Fri, 25 Dec 2026 18:45:52 +0000
+Subject: [PATCH] win32u: Use the Vulkan drivers in share/vulkan/icd.d of the
+ Wine folder by default.
+
+The Vulkan loader looks in the system's folders, which on macOS have no
+driver. VK_DRIVER_FILES and VK_ICD_FILENAMES still take precedence.
+---
+ dlls/win32u/vulkan.c | 20 ++++++++++++++++++++
+ 1 file changed, 20 insertions(+)
+
+diff --git a/dlls/win32u/vulkan.c b/dlls/win32u/vulkan.c
+index a71436c..0e29e6a 100644
+--- a/dlls/win32u/vulkan.c
++++ b/dlls/win32u/vulkan.c
+@@ -25,7 +25,9 @@
+ #include "config.h"
+ 
+ #include <dlfcn.h>
++#include <limits.h>
+ #include <pthread.h>
++#include <stdlib.h>
+ #include <unistd.h>
+ 
+ #include "ntstatus.h"
+@@ -3166,6 +3168,22 @@ static const struct vulkan_driver_funcs lazydrv_funcs =
+     .p_map_device_extensions = lazydrv_map_device_extensions,
+ };
+ 
++/* Have the Vulkan loader use the drivers that come with Wine, unless the user chose some. */
++static void set_default_vulkan_drivers(void)
++{
++#ifdef __APPLE__
++    static const char icd_dir[] = "/../../../share/vulkan/icd.d";
++    char path[PATH_MAX], *p;
++    Dl_info info;
++
++    if (getenv( "VK_DRIVER_FILES" ) || getenv( "VK_ICD_FILENAMES" )) return;
++    if (!dladdr( set_default_vulkan_drivers, &info ) || !realpath( info.dli_fname, path )) return;
++    if (!(p = strrchr( path, '/' )) || p - path + sizeof(icd_dir) > sizeof(path)) return;
++    strcpy( p, icd_dir );
++    if (!access( path, R_OK )) setenv( "VK_DRIVER_FILES", path, 0 );
++#endif
++}
++
+ static void vulkan_init_once(void)
+ {
+     struct vulkan_instance_extensions extensions = {0};
+@@ -3173,6 +3191,8 @@ static void vulkan_init_once(void)
+     uint32_t count = 0;
+     VkResult res;
+ 
++    set_default_vulkan_drivers();
++
+ #ifdef SONAME_LIBVULKAN
+     vulkan_handle = dlopen( SONAME_LIBVULKAN, RTLD_NOW );
+     if (!vulkan_handle) ERR( "Failed to load %s\n", SONAME_LIBVULKAN );

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- the official Legendary unpacks its Python runtime, which our
+       certificate doesn't sign, and loads it from a temporary folder -->
+  <key>com.apple.security.cs.disable-library-validation</key><true/>
+</dict>
+</plist>

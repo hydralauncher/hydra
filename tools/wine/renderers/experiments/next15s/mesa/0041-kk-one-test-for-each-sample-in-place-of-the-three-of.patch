@@ -1,0 +1,282 @@
+From d06d0cbef79671494b0f07d2dfa7cf4d9c34ff83 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sun, 27 Dec 2026 16:16:14 +0000
+Subject: [PATCH 41/43] kk: one test for each sample in place of the three of
+ the sampler emulations
+
+The emulations of min/max reduction samplers and of custom border colours
+wrap every sample in tests of the sampler's flags: the min/max mode, a
+second test that guards the ordinary sample, and the custom border. A
+sampler that needs neither runs through all three.
+
+kk_nir_split_special_samplers runs before the two passes and gives a sample
+two arms on one test of the sampler's flags word, which now also says
+whether the sampler has an emulated border (KK_SAMPLER_CUSTOM_BORDER). The
+two passes only lower the arm for samplers that need them; the other arm is
+the plain sample. The flags still come from the descriptor, so every shader
+stays right for every sampler, whenever the sampler is made.
+
+Sparse samples are not split. MESA_KK_DEBUG=no_sampler_split turns it off,
+and the feature key keeps both kinds of shaders apart in the cache.
+
+Checked with -fsyntax-only only: not built into a driver and not run yet.
+
+Generated-by: LLM
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ6rXe6qTpv4SbQBzxD
+---
+ src/kosmickrisp/vulkan/kk_debug.c             |   1 +
+ src/kosmickrisp/vulkan/kk_debug.h             |   3 +
+ .../vulkan/kk_nir_split_special_samplers.c    | 114 ++++++++++++++++++
+ src/kosmickrisp/vulkan/kk_sampler.c           |   3 +-
+ src/kosmickrisp/vulkan/kk_shader.c            |  13 ++
+ src/kosmickrisp/vulkan/kk_shader.h            |   7 ++
+ src/kosmickrisp/vulkan/meson.build            |   1 +
+ 7 files changed, 141 insertions(+), 1 deletion(-)
+ create mode 100644 src/kosmickrisp/vulkan/kk_nir_split_special_samplers.c
+
+diff --git a/src/kosmickrisp/vulkan/kk_debug.c b/src/kosmickrisp/vulkan/kk_debug.c
+index dba481e..e7a4dae 100644
+--- a/src/kosmickrisp/vulkan/kk_debug.c
++++ b/src/kosmickrisp/vulkan/kk_debug.c
+@@ -21,6 +21,7 @@ const struct debug_named_value debug_flags[] = {
+    {"no_custom_border", KK_DEBUG_NO_CUSTOM_BORDER},
+    {"no_static_samplers", KK_DEBUG_NO_STATIC_SAMPLERS},
+    {"no_load_merge", KK_DEBUG_NO_LOAD_MERGE},
++   {"no_sampler_split", KK_DEBUG_NO_SAMPLER_SPLIT},
+    {NULL, 0},
+ };
+ 
+diff --git a/src/kosmickrisp/vulkan/kk_debug.h b/src/kosmickrisp/vulkan/kk_debug.h
+index dc6d721..a507385 100644
+--- a/src/kosmickrisp/vulkan/kk_debug.h
++++ b/src/kosmickrisp/vulkan/kk_debug.h
+@@ -35,6 +35,9 @@ enum kk_debug {
+    /* Leaves the loads of a descriptor where each use made them, see
+     * kk_nir_merge_descriptor_loads */
+    KK_DEBUG_NO_LOAD_MERGE = 1ull << 21,
++   /* Every sample runs through the tests of both sampler emulations, see
++    * kk_nir_split_special_samplers */
++   KK_DEBUG_NO_SAMPLER_SPLIT = 1ull << 23,
+ };
+ 
+ extern enum kk_debug kk_mesa_debug_flags;
+diff --git a/src/kosmickrisp/vulkan/kk_nir_split_special_samplers.c b/src/kosmickrisp/vulkan/kk_nir_split_special_samplers.c
+new file mode 100644
+index 0000000..2b0c3d9
+--- /dev/null
++++ b/src/kosmickrisp/vulkan/kk_nir_split_special_samplers.c
+@@ -0,0 +1,114 @@
++/*
++ * Copyright 2026 Hydra Launcher
++ * SPDX-License-Identifier: MIT
++ */
++
++/* One test for each sample instead of three.
++ *
++ * The emulations of min/max reduction samplers and of custom border colours
++ * each wrap every sample in tests of the sampler's flags, and a sampler that
++ * needs neither, which is nearly every one, runs through all of them. This
++ * pass runs before the two and gives each sample two arms on one test of the
++ * sampler's flags word:
++ *
++ *    if (flags & (min/max mode | custom border))
++ *       the sample as it was, which the two passes then lower as before
++ *    else
++ *       the sample, marked as needing neither
++ *
++ * Every shader stays right for every sampler, whenever the sampler is made:
++ * the flags come from the descriptor, as they did before. A sampler takes the
++ * first arm exactly when one of the two passes would have emulated it.
++ */
++
++#include "kk_shader.h"
++
++#include "nir_builder.h"
++#include "nir_builtin_builder.h"
++
++struct split_ctx {
++   bool border;
++   bool minmax;
++};
++
++/* Whether kk_nir_lower_custom_border changes the instruction. Its test of the
++ * uses of a sparse sample is left to it: sparse samples are not split. */
++static bool
++border_applies(const nir_tex_instr *tex)
++{
++   return nir_tex_instr_need_sampler(tex) && !nir_tex_instr_is_query(tex) &&
++          !(tex->backend_flags & KK_TEXTURE_FLAG_NO_BORDER);
++}
++
++/* Whether kk_nir_lower_sampler_minmax changes the instruction */
++static bool
++minmax_applies(const nir_tex_instr *tex)
++{
++   if (tex->op != nir_texop_tex && tex->op != nir_texop_txb &&
++       tex->op != nir_texop_txl && tex->op != nir_texop_txd)
++      return false;
++
++   if (tex->is_shadow || (tex->backend_flags & KK_TEXTURE_FLAG_MINMAX_DONE) ||
++       nir_alu_type_get_base_type(tex->dest_type) != nir_type_float)
++      return false;
++
++   return tex->sampler_dim == GLSL_SAMPLER_DIM_2D ||
++          tex->sampler_dim == GLSL_SAMPLER_DIM_3D ||
++          tex->sampler_dim == GLSL_SAMPLER_DIM_CUBE;
++}
++
++static bool
++split(nir_builder *b, nir_tex_instr *tex, void *data)
++{
++   const struct split_ctx *ctx = data;
++
++   if (tex->backend_flags & KK_TEXTURE_FLAG_SPLIT)
++      return false;
++
++   if (tex->is_sparse ||
++       nir_tex_instr_src_index(tex, nir_tex_src_texture_deref) < 0 ||
++       nir_tex_instr_src_index(tex, nir_tex_src_sampler_deref) < 0)
++      return false;
++
++   const uint32_t mask =
++      (ctx->border && border_applies(tex) ? KK_SAMPLER_CUSTOM_BORDER : 0u) |
++      (ctx->minmax && minmax_applies(tex) ? KK_SAMPLER_MINMAX_MODE_MASK : 0u);
++   if (!mask)
++      return false;
++
++   b->cursor = nir_before_instr(&tex->instr);
++
++   nir_def *query = nir_build_texture_query(
++      b, tex, nir_texop_sampler_minmax_kk, 3, nir_type_uint32, false, false);
++   nir_def *special = nir_test_mask(b, nir_channel(b, query, 0), mask);
++
++   nir_tex_instr *slow, *plain;
++   nir_push_if(b, special);
++   {
++      slow = nir_instr_as_tex(nir_instr_clone(b->shader, &tex->instr));
++      slow->backend_flags |= KK_TEXTURE_FLAG_SPLIT;
++      nir_builder_instr_insert(b, &slow->instr);
++   }
++   nir_push_else(b, NULL);
++   {
++      plain = nir_instr_as_tex(nir_instr_clone(b->shader, &tex->instr));
++      plain->backend_flags |= KK_TEXTURE_FLAG_SPLIT |
++                              KK_TEXTURE_FLAG_NO_BORDER |
++                              KK_TEXTURE_FLAG_MINMAX_DONE;
++      nir_builder_instr_insert(b, &plain->instr);
++   }
++   nir_pop_if(b, NULL);
++
++   nir_def_replace(&tex->def, nir_if_phi(b, &slow->def, &plain->def));
++   return true;
++}
++
++bool
++kk_nir_split_special_samplers(nir_shader *nir, bool border, bool minmax)
++{
++   struct split_ctx ctx = {
++      .border = border,
++      .minmax = minmax,
++   };
++   return nir_shader_tex_pass(nir, split, nir_metadata_none, &ctx);
++}
+diff --git a/src/kosmickrisp/vulkan/kk_sampler.c b/src/kosmickrisp/vulkan/kk_sampler.c
+index b5f5f9a..8a4bf97 100644
+--- a/src/kosmickrisp/vulkan/kk_sampler.c
++++ b/src/kosmickrisp/vulkan/kk_sampler.c
+@@ -306,7 +306,8 @@ kk_CreateSampler(VkDevice device, const VkSamplerCreateInfo *pCreateInfo,
+       ((pCreateInfo->flags & VK_SAMPLER_CREATE_NON_SEAMLESS_CUBE_MAP_BIT_EXT)
+           ? KK_SAMPLER_NON_SEAMLESS_CUBE
+           : 0) |
+-      (rounds_mips_up(pCreateInfo) ? KK_SAMPLER_ROUNDS_MIPS_UP : 0);
++      (rounds_mips_up(pCreateInfo) ? KK_SAMPLER_ROUNDS_MIPS_UP : 0) |
++      (sampler->has_border ? KK_SAMPLER_CUSTOM_BORDER : 0);
+ 
+    const VkSamplerReductionModeCreateInfo *reduction_info =
+       vk_find_struct_const(pCreateInfo->pNext,
+diff --git a/src/kosmickrisp/vulkan/kk_shader.c b/src/kosmickrisp/vulkan/kk_shader.c
+index a382298..9f01886 100644
+--- a/src/kosmickrisp/vulkan/kk_shader.c
++++ b/src/kosmickrisp/vulkan/kk_shader.c
+@@ -294,6 +294,8 @@ enum kk_feature_key {
+    KK_FEAT_STATIC_SAMPLERS = BITFIELD_BIT(11),
+    /* kk_nir_merge_descriptor_loads */
+    KK_FEAT_MERGE_DESCRIPTOR_LOADS = BITFIELD_BIT(12),
++   /* kk_nir_split_special_samplers */
++   KK_FEAT_SPLIT_SPECIAL_SAMPLERS = BITFIELD_BIT(14),
+ };
+ 
+ /* Whether a draw may have a forced UNORM depth bias with depth clip off, whose
+@@ -344,6 +346,9 @@ kk_make_feature_key(const struct vk_features *feats,
+       key |= KK_FEAT_STATIC_SAMPLERS;
+    if (!KK_DEBUG(NO_LOAD_MERGE))
+       key |= KK_FEAT_MERGE_DESCRIPTOR_LOADS;
++   if (!KK_DEBUG(NO_SAMPLER_SPLIT) &&
++       (key & (KK_FEAT_CUSTOM_BORDER | KK_FEAT_SAMPLER_MINMAX)))
++      key |= KK_FEAT_SPLIT_SPECIAL_SAMPLERS;
+    if (feats->nullDescriptor)
+       key |= KK_FEAT_NULL_DESCRIPTOR;
+    /* Emulated in shader on M5 and below */
+@@ -1539,6 +1544,14 @@ kk_lower_nir(struct kk_device *dev, nir_shader *nir, bool emulated_stage,
+    if (features & KK_FEAT_NON_SEAMLESS_CUBE)
+       NIR_PASS(_, nir, kk_nir_lower_non_seamless_cube);
+ 
++   /* After the pass above, so that both of its samples are split, and
++    * before the two emulations, which then only see the arm for the samplers
++    * that need them */
++   if (features & KK_FEAT_SPLIT_SPECIAL_SAMPLERS)
++      NIR_PASS(_, nir, kk_nir_split_special_samplers,
++               features & KK_FEAT_CUSTOM_BORDER,
++               features & KK_FEAT_SAMPLER_MINMAX);
++
+    if (features & KK_FEAT_CUSTOM_BORDER)
+       NIR_PASS(_, nir, kk_nir_lower_custom_border);
+ 
+diff --git a/src/kosmickrisp/vulkan/kk_shader.h b/src/kosmickrisp/vulkan/kk_shader.h
+index 19c79f9..ab9982e 100644
+--- a/src/kosmickrisp/vulkan/kk_shader.h
++++ b/src/kosmickrisp/vulkan/kk_shader.h
+@@ -299,6 +299,7 @@ bool kk_nir_lower_float64(nir_shader *nir, struct kk_physical_device *pdev);
+ 
+ bool kk_nir_lower_null_images(nir_shader *nir);
+ bool kk_nir_merge_descriptor_loads(nir_shader *nir, bool hoist_handles);
++bool kk_nir_split_special_samplers(nir_shader *nir, bool border, bool minmax);
+ 
+ bool kk_nir_order_stores_after_atomics(nir_shader *nir);
+ bool kk_nir_order_loads(nir_shader *nir);
+@@ -316,6 +317,8 @@ bool kk_nir_lower_fs_multiview(nir_shader *nir, uint32_t view_mask);
+ #define KK_TEXTURE_FLAG_CUBE_AS_ARRAY (1 << 2)
+ /* The sampler has no custom border */
+ #define KK_TEXTURE_FLAG_NO_BORDER (1 << 3)
++/* kk_nir_split_special_samplers has seen the instruction */
++#define KK_TEXTURE_FLAG_SPLIT (1 << 4)
+ 
+ #define KK_SAMPLER_MINMAX_MODE_MASK  0x3
+ #define KK_SAMPLER_MINMAX_MIN        0x1
+@@ -330,6 +333,10 @@ bool kk_nir_lower_fs_multiview(nir_shader *nir, uint32_t view_mask);
+ /* The sampler has KK_LOD_STEP added to its LOD bias and its LOD clamps. The
+  * clamps in the descriptor do not have it. */
+ #define KK_SAMPLER_ROUNDS_MIPS_UP 0x400
++/* The sampler has a border colour that kk_nir_lower_custom_border emulates:
++ * what has_custom_border_color tells, in the word the min/max mode is in, so
++ * that one test finds the samplers that need either emulation */
++#define KK_SAMPLER_CUSTOM_BORDER 0x800
+ /* The GPU keeps LODs in steps of this, rounded down */
+ #define KK_LOD_STEP (1.0f / 64.0f)
+ 
+diff --git a/src/kosmickrisp/vulkan/meson.build b/src/kosmickrisp/vulkan/meson.build
+index d1a5208..3e28532 100644
+--- a/src/kosmickrisp/vulkan/meson.build
++++ b/src/kosmickrisp/vulkan/meson.build
+@@ -107,6 +107,7 @@ kk_files = files(
+   'kk_nir_lower_non_seamless_cube.c',
+   'kk_nir_lower_null_images.c',
+   'kk_nir_merge_descriptor_loads.c',
++  'kk_nir_split_special_samplers.c',
+   'kk_nir_lower_pixel_subgroups.c',
+   'kk_nir_lower_pixel_writes.c',
+   'kk_nir_lower_textures.c',
+-- 
+2.54.0 (Apple Git-157)
+

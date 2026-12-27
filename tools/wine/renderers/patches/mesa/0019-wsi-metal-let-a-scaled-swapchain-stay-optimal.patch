@@ -1,0 +1,49 @@
+wsi/metal: let a scaled swapchain stay optimal
+
+Every present of a swapchain that is smaller than its layer said
+VK_SUBOPTIMAL_KHR. DOOM Eternal then creates a surface and a swapchain
+again, each frame, and leaves the old surfaces behind: 40 GB in a minute.
+Core Animation scales such a picture. Now only a layer that has changed its
+size since the swapchain was created makes it suboptimal.
+
+Ours; not sent upstream.
+
+diff --git a/src/vulkan/wsi/wsi_common_metal.c b/src/vulkan/wsi/wsi_common_metal.c
+index 16332bb..ade64cd 100644
+--- a/src/vulkan/wsi/wsi_common_metal.c
++++ b/src/vulkan/wsi/wsi_common_metal.c
+@@ -455,6 +455,8 @@ struct wsi_metal_swapchain {
+    struct wsi_swapchain base;
+ 
+    VkExtent2D extent;
++   /* The layer's size when the swapchain was created */
++   VkExtent2D layer_extent;
+    VkFormat vk_format;
+ 
+    /* The layer of the surface, with a reference of the swapchain's own so
+@@ -1203,7 +1205,15 @@ wsi_metal_swapchain_queue_present(struct wsi_swapchain *wsi_chain,
+ 
+    uint32_t width = 0u, height = 0u;
+    wsi_metal_layer_size(chain->layer, &width, &height);
+-   bool is_optimal = (width == chain->extent.width && height == chain->extent.height);
++   /* A swapchain that had another size than the layer from the start is
++    * meant to be scaled, which Core Animation does. Games that render below
++    * the size of their window get such swapchains, and some create a new one
++    * for every VK_SUBOPTIMAL_KHR, which would then be every frame. So only a
++    * layer that has changed its size since makes the swapchain suboptimal. */
++   bool is_optimal =
++      (width == chain->extent.width && height == chain->extent.height) ||
++      (width == chain->layer_extent.width &&
++       height == chain->layer_extent.height);
+    return is_optimal ? VK_SUCCESS : VK_SUBOPTIMAL_KHR;
+ }
+ 
+@@ -1507,6 +1517,8 @@ wsi_metal_surface_create_swapchain(VkIcdSurfaceBase *icd_surface,
+    chain->base.present_mode = wsi_swapchain_get_present_mode(wsi_device, pCreateInfo);
+    chain->base.image_count = num_images;
+    chain->extent = pCreateInfo->imageExtent;
++   wsi_metal_layer_size(metal_surface->pLayer, &chain->layer_extent.width,
++                        &chain->layer_extent.height);
+    chain->vk_format = pCreateInfo->imageFormat;
+    chain->layer = wsi_metal_layer_retain(metal_surface->pLayer);
+    chain->current_image_index = 0;

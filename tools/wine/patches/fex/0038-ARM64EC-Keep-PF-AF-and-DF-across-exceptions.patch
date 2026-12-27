@@ -1,0 +1,58 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sat, 26 Dec 2026 07:34:41 +0000
+Subject: [PATCH] ARM64EC: Keep PF, AF and DF across exceptions
+
+ntdll carries them in the context, but FEX neither gave nor took them:
+code that a handler continued went on with the handler's flags.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ7hp3wBgr6WfPdBbDj
+---
+ Source/Windows/ARM64EC/Module.cpp | 12 +++++++++---
+ 1 file changed, 9 insertions(+), 3 deletions(-)
+
+diff --git a/Source/Windows/ARM64EC/Module.cpp b/Source/Windows/ARM64EC/Module.cpp
+index 3e253925d..8915688da 100644
+--- a/Source/Windows/ARM64EC/Module.cpp
++++ b/Source/Windows/ARM64EC/Module.cpp
+@@ -835,8 +835,8 @@ static ARM64_NT_CONTEXT StoreStateToPackedECContext(FEXCore::Core::InternalThrea
+   ECContext.X24 = 0;
+   ECContext.X28 = 0;
+ 
+-  // NZCV+SS will be converted into EFlags by ntdll, the rest are lost during exception handling.
+-  // See HandleGuestException
++  // NZCV+SS will be converted into EFlags by ntdll. So will the last three below, which Wine carries in bits that are
++  // RES0, see eflags_to_cpsr there. The rest are lost during exception handling.
+   uint32_t EFlags = CTX->ReconstructCompactedEFLAGS(Thread, false, nullptr, 0);
+   ECContext.Cpsr = 0;
+   ECContext.Cpsr |= (EFlags & (1U << FEXCore::X86State::RFLAG_TF_RAW_LOC)) ? (1U << 21) : 0;
+@@ -844,6 +844,9 @@ static ARM64_NT_CONTEXT StoreStateToPackedECContext(FEXCore::Core::InternalThrea
+   ECContext.Cpsr |= (EFlags & (1U << FEXCore::X86State::RFLAG_CF_RAW_LOC)) ? (1U << 29) : 0;
+   ECContext.Cpsr |= (EFlags & (1U << FEXCore::X86State::RFLAG_ZF_RAW_LOC)) ? (1U << 30) : 0;
+   ECContext.Cpsr |= (EFlags & (1U << FEXCore::X86State::RFLAG_SF_RAW_LOC)) ? (1U << 31) : 0;
++  ECContext.Cpsr |= (EFlags & (1U << FEXCore::X86State::RFLAG_PF_RAW_LOC)) ? (1U << 14) : 0;
++  ECContext.Cpsr |= (EFlags & (1U << FEXCore::X86State::RFLAG_AF_RAW_LOC)) ? (1U << 15) : 0;
++  ECContext.Cpsr |= (EFlags & (1U << FEXCore::X86State::RFLAG_DF_RAW_LOC)) ? (1U << 5) : 0;
+ 
+   ECContext.Fpcr = FPCR;
+   ECContext.Fpsr = FPSR;
+@@ -870,6 +873,8 @@ static void RaiseException(FEXCore::Core::InternalThreadState* Thread, const EXC
+   // TODO: Can extend wine to support this by mapping the remaining EFlags into reserved cpsr members.
+   uint32_t EFlags = CTX->ReconstructCompactedEFLAGS(Thread, false, nullptr, 0);
+   EFlags &= ~(1 << FEXCore::X86State::RFLAG_TF_RAW_LOC);
++  // Handlers start with DF clear. The faulting code gets its own back from the context.
++  EFlags &= ~(1 << FEXCore::X86State::RFLAG_DF_RAW_LOC);
+   CTX->SetFlagsFromCompactedEFLAGS(Thread, EFlags);
+ 
+   BOOL FirstChance = TRUE;
+@@ -977,7 +982,8 @@ extern "C" void SyncThreadContext(CONTEXT* Context) {
+   // This is advisable over dropping their values as thread suspend/resume uses this function, and that can happen at any point in guest code.
+   static constexpr uint32_t ECValidEFlagsMask {(1U << FEXCore::X86State::RFLAG_OF_RAW_LOC) | (1U << FEXCore::X86State::RFLAG_CF_RAW_LOC) |
+                                                (1U << FEXCore::X86State::RFLAG_ZF_RAW_LOC) | (1U << FEXCore::X86State::RFLAG_SF_RAW_LOC) |
+-                                               (1U << FEXCore::X86State::RFLAG_TF_RAW_LOC)};
++                                               (1U << FEXCore::X86State::RFLAG_PF_RAW_LOC) | (1U << FEXCore::X86State::RFLAG_AF_RAW_LOC) |
++                                               (1U << FEXCore::X86State::RFLAG_DF_RAW_LOC) | (1U << FEXCore::X86State::RFLAG_TF_RAW_LOC)};
+ 
+   uint32_t StateEFlags = CTX->ReconstructCompactedEFLAGS(Thread, false, nullptr, 0);
+   Context->EFlags = (Context->EFlags & ECValidEFlagsMask) | (StateEFlags & ~ECValidEFlagsMask);

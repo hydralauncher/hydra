@@ -1,0 +1,70 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Fri, 25 Dec 2026 23:33:52 +0000
+Subject: [PATCH] ntdll: End processes when the server is killed on macOS
+
+Threads that wait for the server read from pipes whose other end their own
+process has open as well, so they never notice that the server is gone and
+stay as orphans, some of them using a whole core.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ7hp3wBgr6WfPdBbDj
+---
+ dlls/ntdll/unix/server.c | 30 ++++++++++++++++++++++++++++++
+ 1 file changed, 30 insertions(+)
+
+diff --git a/dlls/ntdll/unix/server.c b/dlls/ntdll/unix/server.c
+index 9c6fd97..50fdec0 100644
+--- a/dlls/ntdll/unix/server.c
++++ b/dlls/ntdll/unix/server.c
+@@ -64,6 +64,7 @@
+ #endif
+ #include <unistd.h>
+ #ifdef __APPLE__
++#include <dispatch/dispatch.h>
+ #include <crt_externs.h>
+ #include <spawn.h>
+ #ifndef _POSIX_SPAWN_DISABLE_ASLR
+@@ -1715,6 +1716,31 @@ void process_exit_wrapper( int status )
+ }
+ 
+ 
++#ifdef __APPLE__
++/***********************************************************************
++ *           exit_with_server
++ *
++ * End this process when the server ends. A server that is killed cannot wake the threads that wait for it: they read
++ * from pipes whose other end this process has open too, so they would stay forever.
++ *
++ * The other end of the socket may have been made by the parent process, but the peer is the last process that used it,
++ * and the server has to receive the request pipe from it before it answers the first request.
++ */
++static void exit_with_server(void)
++{
++    dispatch_source_t source;
++    pid_t server_pid;
++    socklen_t size = sizeof(server_pid);
++
++    if (getsockopt( fd_socket, SOL_LOCAL, LOCAL_PEERPID, &server_pid, &size ) == -1) return;
++    if (!(source = dispatch_source_create( DISPATCH_SOURCE_TYPE_PROC, server_pid, DISPATCH_PROC_EXIT,
++                                           dispatch_get_global_queue( QOS_CLASS_UTILITY, 0 )))) return;
++    dispatch_source_set_event_handler( source, ^{ _exit( 1 ); } );
++    dispatch_resume( source );
++}
++#endif
++
++
+ /***********************************************************************
+  *           server_init_process
+  *
+@@ -1822,6 +1848,10 @@ void server_init_process( struct thread_data *data )
+ 
+     if (ret) server_protocol_error( "init_first_thread failed with status %x\n", ret );
+ 
++#ifdef __APPLE__
++    exit_with_server();
++#endif
++
+     if (!virtual_has_low_memory())
+     {
+         unsigned int count = 0;

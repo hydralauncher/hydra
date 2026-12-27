@@ -1,0 +1,446 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sun, 27 Dec 2026 04:10:08 +0000
+Subject: [PATCH] mfreadwrite: Expose a transform for streams that the source
+ decodes itself.
+
+Unity asks the reader for the transform of the video stream, and sets with the attributes of its output that
+the textures of the frames can be opened on its second device. Our source hands out decoded frames, so there
+was no transform and no shared texture, and the film stayed black.
+
+Return a transform that stands for the decoder, and set the allocator of the reader up with what the program
+asked for. Where the renderer can't create such textures, the frames come in ordinary ones as before.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ6rXe6qTpv4SbQBzxD
+---
+ dlls/mfreadwrite/reader.c | 348 +++++++++++++++++++++++++++++++++++++-
+ 1 file changed, 347 insertions(+), 1 deletion(-)
+
+diff --git a/dlls/mfreadwrite/reader.c b/dlls/mfreadwrite/reader.c
+index 3f5ee0d..c0ff002 100644
+--- a/dlls/mfreadwrite/reader.c
++++ b/dlls/mfreadwrite/reader.c
+@@ -32,6 +32,7 @@
+ #include "mfreadwrite.h"
+ #include "d3d9.h"
+ #include "initguid.h"
++#include "d3d11.h"
+ #include "dxva2api.h"
+ 
+ #include "wine/debug.h"
+@@ -92,6 +93,11 @@ struct transform_entry
+     enum transform_entry_state state;
+ };
+ 
++struct texture_flags
++{
++    UINT32 usage, bind_flags, shared, shared_without_mutex;
++};
++
+ struct media_stream
+ {
+     IMFMediaStream *stream;
+@@ -99,6 +105,8 @@ struct media_stream
+     struct list transforms;
+     IMFVideoSampleAllocatorEx *allocator;
+     IMFTransform *transform_service;
++    IMFTransform *passthrough;
++    struct texture_flags texture_flags;
+     DWORD id;
+     unsigned int index;
+     enum media_stream_state state;
+@@ -236,6 +244,8 @@ static void media_stream_destroy(struct media_stream *stream)
+ 
+     if (stream->transform_service)
+         IMFTransform_Release(stream->transform_service);
++    if (stream->passthrough)
++        IMFTransform_Release(stream->passthrough);
+     if (stream->stream)
+         IMFMediaStream_Release(stream->stream);
+     if (stream->current)
+@@ -1294,6 +1304,285 @@ static struct stream_response * media_stream_detach_response(struct source_reade
+     return response;
+ }
+ 
++/* Our media source decodes itself, where the one of Windows leaves that to a transform in the reader. Programs ask for
++ * this transform to tell with the attributes of its output what textures they need: Unity opens the frames on a second
++ * device. This transform stands for the decoder. It only holds the attributes, which the reader uses for its allocator. */
++struct passthrough
++{
++    IMFTransform IMFTransform_iface;
++    LONG refcount;
++    IMFAttributes *attributes;
++    IMFAttributes *output_attributes;
++    IMFMediaType *type;
++};
++
++static struct passthrough *impl_from_IMFTransform(IMFTransform *iface)
++{
++    return CONTAINING_RECORD(iface, struct passthrough, IMFTransform_iface);
++}
++
++static HRESULT WINAPI passthrough_QueryInterface(IMFTransform *iface, REFIID riid, void **out)
++{
++    if (IsEqualIID(riid, &IID_IMFTransform) || IsEqualIID(riid, &IID_IUnknown))
++    {
++        *out = iface;
++        IMFTransform_AddRef(iface);
++        return S_OK;
++    }
++
++    WARN("Unsupported interface %s.\n", debugstr_guid(riid));
++    *out = NULL;
++    return E_NOINTERFACE;
++}
++
++static ULONG WINAPI passthrough_AddRef(IMFTransform *iface)
++{
++    return InterlockedIncrement(&impl_from_IMFTransform(iface)->refcount);
++}
++
++static ULONG WINAPI passthrough_Release(IMFTransform *iface)
++{
++    struct passthrough *transform = impl_from_IMFTransform(iface);
++    ULONG refcount = InterlockedDecrement(&transform->refcount);
++
++    if (!refcount)
++    {
++        IMFAttributes_Release(transform->attributes);
++        IMFAttributes_Release(transform->output_attributes);
++        IMFMediaType_Release(transform->type);
++        free(transform);
++    }
++    return refcount;
++}
++
++static HRESULT WINAPI passthrough_GetStreamLimits(IMFTransform *iface, DWORD *input_min, DWORD *input_max,
++        DWORD *output_min, DWORD *output_max)
++{
++    *input_min = *input_max = *output_min = *output_max = 1;
++    return S_OK;
++}
++
++static HRESULT WINAPI passthrough_GetStreamCount(IMFTransform *iface, DWORD *inputs, DWORD *outputs)
++{
++    *inputs = *outputs = 1;
++    return S_OK;
++}
++
++static HRESULT WINAPI passthrough_GetStreamIDs(IMFTransform *iface, DWORD input_size, DWORD *inputs,
++        DWORD output_size, DWORD *outputs)
++{
++    return E_NOTIMPL;
++}
++
++static HRESULT WINAPI passthrough_GetInputStreamInfo(IMFTransform *iface, DWORD id, MFT_INPUT_STREAM_INFO *info)
++{
++    memset(info, 0, sizeof(*info));
++    return id ? MF_E_INVALIDSTREAMNUMBER : S_OK;
++}
++
++static HRESULT WINAPI passthrough_GetOutputStreamInfo(IMFTransform *iface, DWORD id, MFT_OUTPUT_STREAM_INFO *info)
++{
++    memset(info, 0, sizeof(*info));
++    info->dwFlags = MFT_OUTPUT_STREAM_WHOLE_SAMPLES | MFT_OUTPUT_STREAM_SINGLE_SAMPLE_PER_BUFFER
++            | MFT_OUTPUT_STREAM_PROVIDES_SAMPLES;
++    return id ? MF_E_INVALIDSTREAMNUMBER : S_OK;
++}
++
++static HRESULT WINAPI passthrough_GetAttributes(IMFTransform *iface, IMFAttributes **attributes)
++{
++    IMFAttributes_AddRef((*attributes = impl_from_IMFTransform(iface)->attributes));
++    return S_OK;
++}
++
++static HRESULT WINAPI passthrough_GetInputStreamAttributes(IMFTransform *iface, DWORD id, IMFAttributes **attributes)
++{
++    return E_NOTIMPL;
++}
++
++static HRESULT WINAPI passthrough_GetOutputStreamAttributes(IMFTransform *iface, DWORD id, IMFAttributes **attributes)
++{
++    TRACE("%p, %lu, %p.\n", iface, id, attributes);
++
++    if (id)
++        return MF_E_INVALIDSTREAMNUMBER;
++    IMFAttributes_AddRef((*attributes = impl_from_IMFTransform(iface)->output_attributes));
++    return S_OK;
++}
++
++static HRESULT WINAPI passthrough_DeleteInputStream(IMFTransform *iface, DWORD id)
++{
++    return E_NOTIMPL;
++}
++
++static HRESULT WINAPI passthrough_AddInputStreams(IMFTransform *iface, DWORD count, DWORD *ids)
++{
++    return E_NOTIMPL;
++}
++
++static HRESULT passthrough_copy_type(struct passthrough *transform, IMFMediaType **type)
++{
++    HRESULT hr;
++
++    if (SUCCEEDED(hr = MFCreateMediaType(type)) && FAILED(hr = IMFMediaType_CopyAllItems(transform->type, (IMFAttributes *)*type)))
++        IMFMediaType_Release(*type);
++    return hr;
++}
++
++static HRESULT WINAPI passthrough_GetAvailableType(IMFTransform *iface, DWORD id, DWORD index, IMFMediaType **type)
++{
++    if (id)
++        return MF_E_INVALIDSTREAMNUMBER;
++    return index ? MF_E_NO_MORE_TYPES : passthrough_copy_type(impl_from_IMFTransform(iface), type);
++}
++
++static HRESULT WINAPI passthrough_SetType(IMFTransform *iface, DWORD id, IMFMediaType *type, DWORD flags)
++{
++    FIXME("%p, %lu, %p, %#lx: the reader sets the types.\n", iface, id, type, flags);
++    return MF_E_TRANSFORM_CANNOT_CHANGE_MEDIATYPE_WHILE_PROCESSING;
++}
++
++static HRESULT WINAPI passthrough_GetCurrentType(IMFTransform *iface, DWORD id, IMFMediaType **type)
++{
++    return id ? MF_E_INVALIDSTREAMNUMBER : passthrough_copy_type(impl_from_IMFTransform(iface), type);
++}
++
++static HRESULT WINAPI passthrough_GetInputStatus(IMFTransform *iface, DWORD id, DWORD *flags)
++{
++    return E_NOTIMPL;
++}
++
++static HRESULT WINAPI passthrough_GetOutputStatus(IMFTransform *iface, DWORD *flags)
++{
++    return E_NOTIMPL;
++}
++
++static HRESULT WINAPI passthrough_SetOutputBounds(IMFTransform *iface, LONGLONG lower, LONGLONG upper)
++{
++    return E_NOTIMPL;
++}
++
++static HRESULT WINAPI passthrough_ProcessEvent(IMFTransform *iface, DWORD id, IMFMediaEvent *event)
++{
++    return E_NOTIMPL;
++}
++
++static HRESULT WINAPI passthrough_ProcessMessage(IMFTransform *iface, MFT_MESSAGE_TYPE message, ULONG_PTR param)
++{
++    FIXME("%p, %#x, %#Ix ignored.\n", iface, message, param);
++    return S_OK;
++}
++
++static HRESULT WINAPI passthrough_ProcessInput(IMFTransform *iface, DWORD id, IMFSample *sample, DWORD flags)
++{
++    return E_NOTIMPL;
++}
++
++static HRESULT WINAPI passthrough_ProcessOutput(IMFTransform *iface, DWORD flags, DWORD count,
++        MFT_OUTPUT_DATA_BUFFER *samples, DWORD *status)
++{
++    return E_NOTIMPL;
++}
++
++static const IMFTransformVtbl passthrough_vtbl =
++{
++    passthrough_QueryInterface,
++    passthrough_AddRef,
++    passthrough_Release,
++    passthrough_GetStreamLimits,
++    passthrough_GetStreamCount,
++    passthrough_GetStreamIDs,
++    passthrough_GetInputStreamInfo,
++    passthrough_GetOutputStreamInfo,
++    passthrough_GetAttributes,
++    passthrough_GetInputStreamAttributes,
++    passthrough_GetOutputStreamAttributes,
++    passthrough_DeleteInputStream,
++    passthrough_AddInputStreams,
++    passthrough_GetAvailableType,
++    passthrough_GetAvailableType,
++    passthrough_SetType,
++    passthrough_SetType,
++    passthrough_GetCurrentType,
++    passthrough_GetCurrentType,
++    passthrough_GetInputStatus,
++    passthrough_GetOutputStatus,
++    passthrough_SetOutputBounds,
++    passthrough_ProcessEvent,
++    passthrough_ProcessMessage,
++    passthrough_ProcessInput,
++    passthrough_ProcessOutput,
++};
++
++static HRESULT passthrough_create(IMFMediaType *type, IMFTransform **out)
++{
++    struct passthrough *transform;
++    HRESULT hr;
++
++    if (!(transform = calloc(1, sizeof(*transform))))
++        return E_OUTOFMEMORY;
++    transform->IMFTransform_iface.lpVtbl = &passthrough_vtbl;
++    transform->refcount = 1;
++
++    if (FAILED(hr = MFCreateAttributes(&transform->attributes, 1))
++            || FAILED(hr = MFCreateAttributes(&transform->output_attributes, 4)))
++    {
++        if (transform->attributes)
++            IMFAttributes_Release(transform->attributes);
++        free(transform);
++        return hr;
++    }
++    IMFMediaType_AddRef((transform->type = type));
++    IMFAttributes_SetUINT32(transform->attributes, &MF_SA_D3D11_AWARE, TRUE);
++    *out = &transform->IMFTransform_iface;
++    return S_OK;
++}
++
++/* What the program asked for with the attributes of the transform that stands for the decoder */
++static BOOL media_stream_get_texture_flags(struct media_stream *stream, struct texture_flags *flags)
++{
++    IMFAttributes *attributes;
++
++    memset(flags, 0, sizeof(*flags));
++    if (stream->transform_service || !stream->passthrough)
++        return FALSE;
++
++    attributes = impl_from_IMFTransform(stream->passthrough)->output_attributes;
++    IMFAttributes_GetUINT32(attributes, &MF_SA_D3D11_USAGE, &flags->usage);
++    IMFAttributes_GetUINT32(attributes, &MF_SA_D3D11_BINDFLAGS, &flags->bind_flags);
++    IMFAttributes_GetUINT32(attributes, &MF_SA_D3D11_SHARED, &flags->shared);
++    IMFAttributes_GetUINT32(attributes, &MF_SA_D3D11_SHARED_WITHOUT_MUTEX, &flags->shared_without_mutex);
++    return flags->usage || flags->bind_flags || flags->shared || flags->shared_without_mutex;
++}
++
++/* Another device sees a shared texture only after the commands that write it were submitted. */
++static void flush_shared_sample(IMFSample *sample)
++{
++    ID3D11DeviceContext *context;
++    ID3D11Texture2D *texture;
++    IMFDXGIBuffer *dxgi_buffer;
++    IMFMediaBuffer *buffer;
++    ID3D11Device *device;
++
++    if (FAILED(IMFSample_GetBufferByIndex(sample, 0, &buffer)))
++        return;
++    if (SUCCEEDED(IMFMediaBuffer_QueryInterface(buffer, &IID_IMFDXGIBuffer, (void **)&dxgi_buffer)))
++    {
++        if (SUCCEEDED(IMFDXGIBuffer_GetResource(dxgi_buffer, &IID_ID3D11Texture2D, (void **)&texture)))
++        {
++            ID3D11Texture2D_GetDevice(texture, &device);
++            ID3D11Device_GetImmediateContext(device, &context);
++            ID3D11DeviceContext_Flush(context);
++            ID3D11DeviceContext_Release(context);
++            ID3D11Device_Release(device);
++            ID3D11Texture2D_Release(texture);
++        }
++        IMFDXGIBuffer_Release(dxgi_buffer);
++    }
++    IMFMediaBuffer_Release(buffer);
++}
++
++static HRESULT source_reader_setup_sample_allocator(struct source_reader *reader, unsigned int index);
++
+ static struct stream_response *media_stream_pop_response(struct source_reader *reader, struct media_stream *stream)
+ {
+     struct stream_response *response;
+@@ -1310,10 +1599,18 @@ static struct stream_response *media_stream_pop_response(struct source_reader *r
+ 
+         if (response->sample && stream->allocator)
+         {
++            struct texture_flags flags;
++
++            media_stream_get_texture_flags(stream, &flags);
++            if (memcmp(&flags, &stream->texture_flags, sizeof(flags)))
++                source_reader_setup_sample_allocator(reader, stream->index);
++
+             /* Return allocation error to the caller, while keeping original response sample in for later. */
+             if (SUCCEEDED(hr = IMFVideoSampleAllocatorEx_AllocateSample(stream->allocator, &sample)))
+             {
+                 source_reader_copy_sample_buffer(response->sample, sample);
++                if (flags.shared || flags.shared_without_mutex)
++                    flush_shared_sample(sample);
+                 IMFSample_Release(response->sample);
+                 response->sample = sample;
+             }
+@@ -2072,8 +2369,11 @@ static HRESULT source_reader_setup_sample_allocator(struct source_reader *reader
+     struct media_stream *stream = &reader->streams[index];
+     IMFAttributes *attributes = NULL;
+     GUID major = { 0 };
++    BOOL has_flags;
+     HRESULT hr;
+ 
++    has_flags = media_stream_get_texture_flags(stream, &stream->texture_flags);
++
+     IMFMediaType_GetMajorType(stream->current, &major);
+     if (!IsEqualGUID(&major, &MFMediaType_Video))
+         return S_OK;
+@@ -2100,12 +2400,46 @@ static HRESULT source_reader_setup_sample_allocator(struct source_reader *reader
+     if (FAILED(hr = source_reader_create_sample_allocator_attributes(reader, &attributes)))
+         WARN("Failed to create allocator attributes, hr %#lx.\n", hr);
+ 
++    if (has_flags && attributes)
++    {
++        const struct texture_flags *flags = &stream->texture_flags;
++
++        IMFAttributes_SetUINT32(attributes, &MF_SA_D3D11_USAGE, flags->usage);
++        if (flags->bind_flags)
++            IMFAttributes_SetUINT32(attributes, &MF_SA_D3D11_BINDFLAGS, flags->bind_flags);
++        if (flags->shared_without_mutex)
++            IMFAttributes_SetUINT32(attributes, &MF_SA_D3D11_SHARED_WITHOUT_MUTEX, TRUE);
++        else if (flags->shared)
++            IMFAttributes_SetUINT32(attributes, &MF_SA_D3D11_SHARED, TRUE);
++
++        if (SUCCEEDED(hr = IMFVideoSampleAllocatorEx_InitializeSampleAllocatorEx(stream->allocator, 2, 8,
++                attributes, stream->current)))
++            goto done;
++
++        /* No decoder of the device writes these textures. */
++        if (flags->bind_flags & D3D11_BIND_DECODER)
++        {
++            IMFAttributes_SetUINT32(attributes, &MF_SA_D3D11_BINDFLAGS, flags->bind_flags & ~D3D11_BIND_DECODER);
++            if (SUCCEEDED(hr = IMFVideoSampleAllocatorEx_InitializeSampleAllocatorEx(stream->allocator, 2, 8,
++                    attributes, stream->current)))
++                goto done;
++        }
++
++        WARN("No textures with usage %u, bind flags %#x, shared %u, without mutex %u, hr %#lx.\n", flags->usage,
++                flags->bind_flags, flags->shared, flags->shared_without_mutex, hr);
++        IMFAttributes_Release(attributes);
++        attributes = NULL;
++        if (FAILED(hr = source_reader_create_sample_allocator_attributes(reader, &attributes)))
++            WARN("Failed to create allocator attributes, hr %#lx.\n", hr);
++    }
++
+     if (FAILED(hr = IMFVideoSampleAllocatorEx_InitializeSampleAllocatorEx(stream->allocator, 2, 8,
+             attributes, stream->current)))
+     {
+         WARN("Failed to initialize sample allocator, hr %#lx.\n", hr);
+     }
+ 
++done:
+     if (attributes)
+         IMFAttributes_Release(attributes);
+ 
+@@ -2729,7 +3063,19 @@ static HRESULT WINAPI src_reader_GetServiceForStream(IMFSourceReaderEx *iface, D
+             if (index >= reader->stream_count)
+                 hr = MF_E_INVALIDSTREAMNUMBER;
+             else if (!(obj = (IUnknown *)reader->streams[index].transform_service))
+-                hr = E_NOINTERFACE;
++            {
++                struct media_stream *stream = &reader->streams[index];
++                GUID major = { 0 };
++
++                if ((reader->flags & SOURCE_READER_DXGI_DEVICE_MANAGER) && IsEqualGUID(service, &GUID_NULL)
++                        && IsEqualGUID(riid, &IID_IMFTransform)
++                        && SUCCEEDED(IMFMediaType_GetMajorType(stream->current, &major))
++                        && IsEqualGUID(&major, &MFMediaType_Video)
++                        && (stream->passthrough || SUCCEEDED(passthrough_create(stream->current, &stream->passthrough))))
++                    obj = (IUnknown *)stream->passthrough;
++                else
++                    hr = E_NOINTERFACE;
++            }
+             break;
+     }
+ 

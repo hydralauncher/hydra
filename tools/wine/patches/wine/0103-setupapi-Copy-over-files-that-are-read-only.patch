@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sun, 27 Dec 2026 04:10:08 +0000
+Subject: [PATCH] setupapi: Copy over files that are read-only.
+
+A copy takes the attribute over from its source. With Wine in a folder that nobody may write to, the next
+update of the prefix could not replace those files.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ6rXe6qTpv4SbQBzxD
+---
+ dlls/setupapi/queue.c | 12 ++++++++++++
+ 1 file changed, 12 insertions(+)
+
+diff --git a/dlls/setupapi/queue.c b/dlls/setupapi/queue.c
+index bea6817..918512d 100644
+--- a/dlls/setupapi/queue.c
++++ b/dlls/setupapi/queue.c
+@@ -1171,6 +1171,18 @@ static BOOL do_file_copyW( LPCWSTR source, LPCWSTR target, DWORD style,
+     if (docopy)
+     {
+         rc = copy_file( source, target );
++        if (!rc && GetLastError() == ERROR_ACCESS_DENIED)
++        {
++            /* An earlier copy took the attribute over from a source that nobody may write to. */
++            DWORD attributes = GetFileAttributesW( target );
++
++            if (attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_READONLY) &&
++                !(attributes & FILE_ATTRIBUTE_DIRECTORY) &&
++                SetFileAttributesW( target, attributes & ~FILE_ATTRIBUTE_READONLY ))
++                rc = copy_file( source, target );
++            else
++                SetLastError( ERROR_ACCESS_DENIED );
++        }
+         if (!rc && GetLastError() == ERROR_SHARING_VIOLATION &&
+             (style & SP_COPY_IN_USE_NEEDS_REBOOT))
+         {

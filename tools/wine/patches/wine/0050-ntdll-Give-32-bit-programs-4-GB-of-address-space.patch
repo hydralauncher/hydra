@@ -1,0 +1,72 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sat, 26 Dec 2026 07:47:38 +0000
+Subject: [PATCH] ntdll: Give 32-bit programs 4 GB of address space
+
+Games that aren't marked as large address aware run out of 2 GB, more so
+with a renderer that keeps its memory in the process. Proton does this by
+default since 2018; WINE_LARGE_ADDRESS_AWARE=0 turns it off, as there.
+GlobalMemoryStatus still reports at most 2 GB of RAM to such programs:
+Vampire: The Masquerade - Bloodlines takes more for -1.
+
+Based on patches by Steven Noonan <steven@valvesoftware.com> (Proton,
+799e5f0f) and GloriousEggroll (Proton-GE).
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ7hp3wBgr6WfPdBbDj
+---
+ dlls/kernel32/heap.c      |  6 +++---
+ dlls/ntdll/unix/virtual.c | 11 ++++++++++-
+ 2 files changed, 13 insertions(+), 4 deletions(-)
+
+diff --git a/dlls/kernel32/heap.c b/dlls/kernel32/heap.c
+index 1ec2f5c..7d0a2cf 100644
+--- a/dlls/kernel32/heap.c
++++ b/dlls/kernel32/heap.c
+@@ -461,14 +461,14 @@ VOID WINAPI GlobalMemoryStatus( LPMEMORYSTATUS lpBuffer )
+         lpBuffer->dwAvailVirtual = min( memstatus.ullAvailVirtual, MAXDWORD );
+     }
+ 
+-    /* values are limited to 2Gb unless the app has the IMAGE_FILE_LARGE_ADDRESS_AWARE flag */
++    /* values are limited to 2Gb unless the app has the IMAGE_FILE_LARGE_ADDRESS_AWARE flag: 4Gb of RAM would
++     * be -1 for apps that take them as signed. The address space may be larger all the same, see
++     * set_large_address_space() in ntdll. */
+     /* page file sizes are not limited (Adobe Illustrator 8 depends on this) */
+     if (!(nt->FileHeader.Characteristics & IMAGE_FILE_LARGE_ADDRESS_AWARE))
+     {
+         if (lpBuffer->dwTotalPhys > MAXLONG) lpBuffer->dwTotalPhys = MAXLONG;
+         if (lpBuffer->dwAvailPhys > MAXLONG) lpBuffer->dwAvailPhys = MAXLONG;
+-        if (lpBuffer->dwTotalVirtual > MAXLONG) lpBuffer->dwTotalVirtual = MAXLONG;
+-        if (lpBuffer->dwAvailVirtual > MAXLONG) lpBuffer->dwAvailVirtual = MAXLONG;
+     }
+ 
+     /* work around for broken photoshop 4 installer */
+diff --git a/dlls/ntdll/unix/virtual.c b/dlls/ntdll/unix/virtual.c
+index 82fecdb..3e34636 100644
+--- a/dlls/ntdll/unix/virtual.c
++++ b/dlls/ntdll/unix/virtual.c
+@@ -4192,6 +4192,15 @@ static struct thread_data *init_thread_data( void *ptr )
+     return data;
+ }
+ 
++/* 32-bit programs get 4 GB of address space even if they don't ask for it, as on Proton; many games run out of 2 GB */
++static BOOL is_large_address_aware(void)
++{
++    const char *str = getenv( "WINE_LARGE_ADDRESS_AWARE" );
++
++    if (main_image_info.ImageCharacteristics & IMAGE_FILE_LARGE_ADDRESS_AWARE) return TRUE;
++    return main_image_info.Machine == IMAGE_FILE_MACHINE_I386 && (!str || atoi( str ) == 1);
++}
++
+ /* enable use of a large address space when allowed by the application */
+ static void set_large_address_space(void)
+ {
+@@ -4209,7 +4218,7 @@ static void set_large_address_space(void)
+ 
+     if (is_win64)
+     {
+-        if (main_image_info.ImageCharacteristics & IMAGE_FILE_LARGE_ADDRESS_AWARE)
++        if (is_large_address_aware())
+         {
+             user_space_wow_limit = limit_4g - 1;
+             /* block a bit of top memory: some apps break if the entire high 2G is available */

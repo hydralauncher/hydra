@@ -1,0 +1,92 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: hydra <hydra@localhost>
+Date: Sat, 26 Dec 2026 07:08:03 +0000
+Subject: [PATCH] strmbase: Don't ask for the stop position in the streaming
+ thread.
+
+At the end of a stream a renderer sent EC_COMPLETE and then asked the filters
+upstream for the stop position, below the stream_cs of the decoder. That takes
+the filter_cs of the decoder. An application that stops the graph on EC_COMPLETE
+holds that one and waits for the stream_cs: a film that ended never closed.
+
+Remember that the stream ended, and read the stop position when somebody asks
+for the current position.
+---
+ include/wine/strmbase.h |  2 +-
+ libs/strmbase/pospass.c | 22 +++++++++++-----------
+ 2 files changed, 12 insertions(+), 12 deletions(-)
+
+diff --git a/include/wine/strmbase.h b/include/wine/strmbase.h
+index a8b8527..21cb9bb 100644
+--- a/include/wine/strmbase.h
++++ b/include/wine/strmbase.h
+@@ -244,7 +244,7 @@ struct strmbase_passthrough
+     IUnknown *outer_unk;
+     IPin *pin;
+     BOOL renderer;
+-    BOOL timevalid;
++    BOOL timevalid, eos;
+     CRITICAL_SECTION time_cs;
+     REFERENCE_TIME time_earliest;
+ };
+diff --git a/libs/strmbase/pospass.c b/libs/strmbase/pospass.c
+index 3a35847..8ec4612 100644
+--- a/libs/strmbase/pospass.c
++++ b/libs/strmbase/pospass.c
+@@ -270,15 +270,19 @@ static HRESULT WINAPI MediaSeekingPassThru_GetCurrentPosition(IMediaSeeking * if
+     struct strmbase_passthrough *This = impl_from_IMediaSeeking(iface);
+     IMediaSeeking *seek;
+     HRESULT hr = S_OK;
++    BOOL eos;
+     TRACE("(%p/%p)->(%p)\n", iface, This, pCurrent);
+     if (!pCurrent)
+         return E_POINTER;
+     EnterCriticalSection(&This->time_cs);
++    eos = This->eos;
+     if (This->timevalid)
+         *pCurrent = This->time_earliest;
+     else
+         hr = E_FAIL;
+     LeaveCriticalSection(&This->time_cs);
++    if (eos)
++        hr = IMediaSeeking_GetStopPosition(iface, pCurrent);
+     if (SUCCEEDED(hr)) {
+         hr = IMediaSeeking_ConvertTimeFormat(iface, pCurrent, NULL, *pCurrent, &TIME_FORMAT_MEDIA_TIME);
+         return hr;
+@@ -748,6 +752,7 @@ void strmbase_passthrough_update_time(struct strmbase_passthrough *passthrough,
+     EnterCriticalSection(&passthrough->time_cs);
+     passthrough->time_earliest = time;
+     passthrough->timevalid = TRUE;
++    passthrough->eos = FALSE;
+     LeaveCriticalSection(&passthrough->time_cs);
+ }
+ 
+@@ -755,22 +760,17 @@ void strmbase_passthrough_invalidate_time(struct strmbase_passthrough *passthrou
+ {
+     EnterCriticalSection(&passthrough->time_cs);
+     passthrough->timevalid = FALSE;
++    passthrough->eos = FALSE;
+     LeaveCriticalSection(&passthrough->time_cs);
+ }
+ 
++/* This runs in the streaming thread, below the stream_cs of the filters. Asking
++ * them for the stop position here takes their filter_cs, and deadlocks with an
++ * application that stops the graph as soon as it gets EC_COMPLETE. */
+ void strmbase_passthrough_eos(struct strmbase_passthrough *passthrough)
+ {
+-    REFERENCE_TIME time;
+-    HRESULT hr;
+-
+-    hr = IMediaSeeking_GetStopPosition(&passthrough->IMediaSeeking_iface, &time);
+     EnterCriticalSection(&passthrough->time_cs);
+-    if (SUCCEEDED(hr))
+-    {
+-        passthrough->timevalid = TRUE;
+-        passthrough->time_earliest = time;
+-    }
+-    else
+-        passthrough->timevalid = FALSE;
++    passthrough->timevalid = FALSE;
++    passthrough->eos = TRUE;
+     LeaveCriticalSection(&passthrough->time_cs);
+ }

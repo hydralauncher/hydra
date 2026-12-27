@@ -1,0 +1,118 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sat, 26 Dec 2026 07:52:00 +0000
+Subject: [PATCH] ntdll: Show Battle.net and Ubisoft Connect the pages of their
+ images as copied
+
+A page of an image counts as copied, so as PAGE_READWRITE instead of
+PAGE_WRITECOPY, once its protection was changed. WINE_SIMULATE_WRITECOPY
+turns this on and off for other programs.
+
+Based on patches by Paul Gofman <pgofman@codeweavers.com> (Proton,
+334f7a78, 3edbb08c and 10a46db3), with a bitmap as the bits that describe
+a page are all in use here.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ7hp3wBgr6WfPdBbDj
+---
+ dlls/ntdll/unix/virtual.c | 58 +++++++++++++++++++++++++++++++++++++--
+ 1 file changed, 56 insertions(+), 2 deletions(-)
+
+diff --git a/dlls/ntdll/unix/virtual.c b/dlls/ntdll/unix/virtual.c
+index 3e34636..1966fd5 100644
+--- a/dlls/ntdll/unix/virtual.c
++++ b/dlls/ntdll/unix/virtual.c
+@@ -1699,6 +1699,42 @@ static void unregister_view( struct file_view *view )
+ }
+ 
+ 
++/* Windows gives a program its own copy of a page of an image once it writes to it, and from then on the page is
++ * PAGE_READWRITE instead of PAGE_WRITECOPY. The protections of the launchers of Battle.net and Ubisoft look for that.
++ * We don't see the writes. For these programs, a page counts as copied once its protection has been changed. */
++static BYTE copied_pages[(1 << 20) / 8];  /* both are 32-bit */
++
++static BOOL simulate_writecopy(void)
++{
++    static const WCHAR battle_net[] = {'B','a','t','t','l','e','.','n','e','t','.','e','x','e',0};
++    static const WCHAR uplay[] = {'U','p','l','a','y','W','e','b','C','o','r','e','.','e','x','e',0};
++    static int simulate = -1;
++    const char *str;
++    WCHAR *name;
++
++    if (simulate != -1) return simulate;
++    if ((str = getenv( "WINE_SIMULATE_WRITECOPY" ))) return simulate = atoi( str );
++    if (!main_wargv) return FALSE;
++    name = (name = wcsrchr( main_wargv[0], '\\' )) ? name + 1 : main_wargv[0];
++    return simulate = !wcsicmp( name, battle_net ) || !wcsicmp( name, uplay );
++}
++
++static BOOL is_copied_page( const void *addr )
++{
++    ULONG_PTR page = (ULONG_PTR)addr >> page_shift;
++    return page < 1 << 20 && (copied_pages[page / 8] & (1 << (page % 8)));
++}
++
++static void set_copied_pages( const void *addr, SIZE_T size, BOOL copied )
++{
++    ULONG_PTR page = (ULONG_PTR)addr >> page_shift, end = page + (size >> page_shift);
++
++    for (; page < min( end, 1 << 20 ); page++)
++        if (copied) copied_pages[page / 8] |= 1 << (page % 8);
++        else copied_pages[page / 8] &= ~(1 << (page % 8));
++}
++
++
+ /***********************************************************************
+  *           delete_view
+  *
+@@ -1711,6 +1747,7 @@ static void delete_view( struct file_view *view ) /* [in] View */
+ #endif
+     if (!(view->protect & VPROT_SYSTEM)) unmap_area( view->base, view->size );
+     reset_page_vprot( view->base, view->size );
++    if (simulate_writecopy()) set_copied_pages( view->base, view->size, FALSE );
+     if (view->protect & VPROT_ARM64EC) clear_arm64ec_range( view->base, view->size );
+     unregister_view( view );
+     free_view( view );
+@@ -1795,6 +1832,12 @@ static DWORD get_win32_prot( BYTE vprot, unsigned int map_prot )
+     return ret;
+ }
+ 
++static DWORD get_page_win32_prot( const void *addr, BYTE vprot, unsigned int map_prot )
++{
++    if ((vprot & VPROT_WRITECOPY) && is_copied_page( addr )) vprot = (vprot & ~VPROT_WRITECOPY) | VPROT_WRITE;
++    return get_win32_prot( vprot, map_prot );
++}
++
+ 
+ /***********************************************************************
+  *           get_vprot_flags
+@@ -5939,8 +5982,13 @@ NTSTATUS WINAPI NtProtectVirtualMemory( HANDLE process, PVOID *addr_ptr, SIZE_T
+         /* Make sure all the pages are committed */
+         if (get_committed_size( view, base, size, &vprot, VPROT_COMMITTED ) >= size && (vprot & VPROT_COMMITTED))
+         {
+-            old = get_win32_prot( vprot, view->protect );
++            old = get_page_win32_prot( base, vprot, view->protect );
+             status = set_protection( view, base, size, new_prot );
++            if (!status && (vprot & VPROT_WRITECOPY) && simulate_writecopy())
++            {
++                set_copied_pages( base, size, TRUE );
++                old = get_page_win32_prot( base, vprot, view->protect );
++            }
+         }
+         else status = STATUS_NOT_COMMITTED;
+     }
+@@ -6137,7 +6185,13 @@ static unsigned int fill_basic_memory_info( const void *addr, MEMORY_BASIC_INFOR
+         info->AllocationBase = alloc_base;
+         info->RegionSize = get_committed_size( view, base, ~(size_t)0, &vprot, (BYTE)~(VPROT_WRITEWATCH | VPROT_EXECMODE) );
+         info->State = (vprot & VPROT_COMMITTED) ? MEM_COMMIT : MEM_RESERVE;
+-        info->Protect = (vprot & VPROT_COMMITTED) ? get_win32_prot( vprot, view->protect ) : 0;
++        info->Protect = (vprot & VPROT_COMMITTED) ? get_page_win32_prot( base, vprot, view->protect ) : 0;
++        if ((vprot & VPROT_WRITECOPY) && simulate_writecopy())
++        {
++            SIZE_T size = page_size;
++            while (size < info->RegionSize && is_copied_page( base + size ) == is_copied_page( base )) size += page_size;
++            info->RegionSize = size;
++        }
+         info->AllocationProtect = get_win32_prot( view->protect, view->protect );
+         if (view->protect & SEC_IMAGE) info->Type = MEM_IMAGE;
+         else if (view->protect & (SEC_FILE | SEC_RESERVE | SEC_COMMIT)) info->Type = MEM_MAPPED;

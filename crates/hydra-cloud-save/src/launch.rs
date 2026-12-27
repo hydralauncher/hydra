@@ -128,6 +128,10 @@ pub fn prefix_ready_for_restore(prefix: &str) -> bool {
     if !context::validate_wine_prefix(prefix) {
         return false;
     }
+    // Hydra's Wine on macOS makes a `Default` too
+    if cfg!(target_os = "macos") {
+        return !hydra_core::wine::user_folders(std::path::Path::new(prefix)).is_empty();
+    }
     std::fs::read_dir(std::path::Path::new(prefix).join("drive_c").join("users"))
         .map(|entries| {
             entries.flatten().any(|e| {

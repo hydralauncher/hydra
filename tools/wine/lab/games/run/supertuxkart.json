@@ -1,0 +1,319 @@
+{
+  "about": "The proof that the lab can play a game: free, GPL-3.0, drives itself on a fixed track with a fixed seed. Its own 'number of frames' counts physics steps, so it can't check the capture; its benchmark can. Unpack the zip into build/lab/games/supertuxkart-1.5. The 32-bit version loads for up to 45 s, so its window comes later. The two \"-free\" programs run without vsync, by a settings file of their own; the game's limit of 120 fps doesn't apply in profile mode (src/main_loop.cpp). CrossOver 26.3 gives the game OpenGL 2.1 and Hydra 4.1, so \"supertuxkart\" is drawn simply on one side and with all effects on the other: don't compare its speed. \"supertuxkart-free\" asks for OpenGL 2 on both. It never moves its race by more than 50 ms for a frame (MainLoop::getLimitedDt), so below 20 fps the race falls behind the clock; \"supertuxkart-same-race\" measures both sides from second 3 to 8 of the race",
+  "programs": [
+    {
+      "id": "supertuxkart",
+      "game": {
+        "folder": "supertuxkart-1.5/SuperTuxKart-1.5-win",
+        "anti_cheat": {
+          "value": "none",
+          "source": "open source: https://github.com/supertuxkart/stk-code"
+        }
+      },
+      "protocol": "exit-code",
+      "own_folders": [
+        "AppData/Roaming/supertuxkart"
+      ],
+      "exe": {
+        "x86_64": "stk-code/build-x86_64/bin/supertuxkart.exe",
+        "i386": "stk-code/build-i686/bin/supertuxkart.exe"
+      },
+      "args": [
+        "--render-driver=gl",
+        "--windowed",
+        "--screensize=640x360",
+        "--track=lighthouse",
+        "--numkarts=5",
+        "--seed=1",
+        "--xmas=0",
+        "--easter=0",
+        "--profile-time=150"
+      ],
+      "env": {
+        "ALSOFT_DRIVERS": "null"
+      },
+      "measure_s": {
+        "x86_64": [
+          5,
+          25
+        ],
+        "i386": [
+          60,
+          80
+        ]
+      },
+      "timeout_s": 120,
+      "logs": [
+        "user/AppData/Roaming/supertuxkart/**/stdout.log*"
+      ],
+      "title": "SuperTuxKart",
+      "api": "OpenGL",
+      "play_args": [
+        "--render-driver=gl",
+        "--fullscreen"
+      ],
+      "same": "OpenGL version: \\S+|Using renderer: .+|Using the fixed pipeline|Nb of karts=\\d+|You choose to use \\S+|scene complexity estimated at \\d+"
+    },
+    {
+      "id": "supertuxkart-d3d9",
+      "game": {
+        "folder": "supertuxkart-1.5/SuperTuxKart-1.5-win",
+        "anti_cheat": {
+          "value": "none",
+          "source": "open source: https://github.com/supertuxkart/stk-code"
+        }
+      },
+      "protocol": "exit-code",
+      "own_folders": [
+        "AppData/Roaming/supertuxkart"
+      ],
+      "exe": {
+        "x86_64": "stk-code/build-x86_64/bin/supertuxkart.exe",
+        "i386": "stk-code/build-i686/bin/supertuxkart.exe"
+      },
+      "args": [
+        "--render-driver=directx9",
+        "--windowed",
+        "--screensize=640x360",
+        "--track=lighthouse",
+        "--numkarts=5",
+        "--seed=1",
+        "--xmas=0",
+        "--easter=0",
+        "--profile-time=150"
+      ],
+      "env": {
+        "ALSOFT_DRIVERS": "null"
+      },
+      "measure_s": {
+        "x86_64": [
+          5,
+          25
+        ],
+        "i386": [
+          45,
+          60
+        ]
+      },
+      "timeout_s": 120,
+      "logs": [
+        "user/AppData/Roaming/supertuxkart/**/stdout.log*"
+      ],
+      "title": "SuperTuxKart",
+      "api": "Direct3D 9",
+      "play_args": [
+        "--render-driver=directx9",
+        "--fullscreen"
+      ],
+      "same": "OpenGL version: \\S+|Using renderer: .+|Using the fixed pipeline|Nb of karts=\\d+|You choose to use \\S+|scene complexity estimated at \\d+"
+    },
+    {
+      "id": "supertuxkart-d3d9-free",
+      "game": {
+        "folder": "supertuxkart-1.5/SuperTuxKart-1.5-win",
+        "anti_cheat": {
+          "value": "none",
+          "source": "open source: https://github.com/supertuxkart/stk-code"
+        }
+      },
+      "protocol": "exit-code",
+      "exe": {
+        "x86_64": "stk-code/build-x86_64/bin/supertuxkart.exe"
+      },
+      "args": [
+        "--render-driver=directx9",
+        "--windowed",
+        "--screensize=1600x900",
+        "--track=lighthouse",
+        "--numkarts=12",
+        "--seed=1",
+        "--xmas=0",
+        "--easter=0",
+        "--profile-time=150",
+        "--enable-hd-textures"
+      ],
+      "env": {
+        "ALSOFT_DRIVERS": "null",
+        "SUPERTUXKART_SAVEDIR": "hydra-config"
+      },
+      "measure_s": [
+        10,
+        40
+      ],
+      "timeout_s": 120,
+      "logs": [
+        "game/stk-code/build-x86_64/bin/hydra-config/config-0.10/stdout.log*"
+      ],
+      "title": "SuperTuxKart",
+      "api": "Direct3D 9",
+      "play_args": [
+        "--render-driver=directx9",
+        "--fullscreen"
+      ],
+      "only": "asked",
+      "files": {
+        "stk-code/build-x86_64/bin/hydra-config/config-0.10/config.xml": "supertuxkart-no-limit.xml"
+      },
+      "same": "OpenGL version: \\S+|Using renderer: .+|Using the fixed pipeline|Nb of karts=\\d+|You choose to use \\S+|scene complexity estimated at \\d+"
+    },
+    {
+      "id": "supertuxkart-free",
+      "game": {
+        "folder": "supertuxkart-1.5/SuperTuxKart-1.5-win",
+        "anti_cheat": {
+          "value": "none",
+          "source": "open source: https://github.com/supertuxkart/stk-code"
+        }
+      },
+      "protocol": "exit-code",
+      "exe": {
+        "x86_64": "stk-code/build-x86_64/bin/supertuxkart.exe"
+      },
+      "args": [
+        "--render-driver=gl",
+        "--windowed",
+        "--screensize=1600x900",
+        "--track=lighthouse",
+        "--numkarts=12",
+        "--seed=1",
+        "--xmas=0",
+        "--easter=0",
+        "--profile-time=150",
+        "--enable-hd-textures"
+      ],
+      "env": {
+        "ALSOFT_DRIVERS": "null",
+        "SUPERTUXKART_SAVEDIR": "hydra-config"
+      },
+      "measure_s": [
+        10,
+        40
+      ],
+      "timeout_s": 120,
+      "logs": [
+        "game/stk-code/build-x86_64/bin/hydra-config/config-0.10/stdout.log*"
+      ],
+      "title": "SuperTuxKart",
+      "api": "OpenGL",
+      "play_args": [
+        "--render-driver=gl",
+        "--fullscreen"
+      ],
+      "only": "asked",
+      "files": {
+        "stk-code/build-x86_64/bin/hydra-config/config-0.10/config.xml": "supertuxkart-old-gl.xml"
+      },
+      "same": "OpenGL version: \\S+|Using renderer: .+|Using the fixed pipeline|Nb of karts=\\d+|You choose to use \\S+|scene complexity estimated at \\d+"
+    },
+    {
+      "id": "supertuxkart-cpu",
+      "game": {
+        "folder": "supertuxkart-1.5/SuperTuxKart-1.5-win",
+        "anti_cheat": {
+          "value": "none",
+          "source": "open source: https://github.com/supertuxkart/stk-code"
+        }
+      },
+      "protocol": "exit-code",
+      "exe": {
+        "x86_64": "stk-code/build-x86_64/bin/supertuxkart.exe",
+        "i386": "stk-code/build-i686/bin/supertuxkart.exe"
+      },
+      "args": [
+        "--render-driver=directx9",
+        "--windowed",
+        "--screensize=640x360",
+        "--track=lighthouse",
+        "--numkarts=12",
+        "--seed=1",
+        "--xmas=0",
+        "--easter=0",
+        "--profile-time=150"
+      ],
+      "env": {
+        "ALSOFT_DRIVERS": "null",
+        "SUPERTUXKART_SAVEDIR": "hydra-config"
+      },
+      "measure_s": [
+        15,
+        30
+      ],
+      "timeout_s": 120,
+      "logs": [
+        "game/stk-code/*/bin/hydra-config/config-0.10/stdout.log*"
+      ],
+      "title": "SuperTuxKart",
+      "api": "Direct3D 9",
+      "only": "asked",
+      "files": {
+        "stk-code/build-x86_64/bin/hydra-config/config-0.10/config.xml": "supertuxkart-no-limit.xml",
+        "stk-code/build-i686/bin/hydra-config/config-0.10/config.xml": "supertuxkart-no-limit.xml"
+      },
+      "same": "OpenGL version: \\S+|Using renderer: .+|Using the fixed pipeline|Nb of karts=\\d+|You choose to use \\S+|scene complexity estimated at \\d+"
+    },
+    {
+      "id": "supertuxkart-same-race",
+      "game": {
+        "folder": "supertuxkart-1.5/SuperTuxKart-1.5-win",
+        "anti_cheat": {
+          "value": "none",
+          "source": "open source: https://github.com/supertuxkart/stk-code"
+        }
+      },
+      "protocol": "exit-code",
+      "own_folders": [
+        "AppData/Roaming/supertuxkart"
+      ],
+      "exe": {
+        "i386": "stk-code/build-i686/bin/supertuxkart.exe"
+      },
+      "args": [
+        "--render-driver=directx9",
+        "--windowed",
+        "--screensize=640x360",
+        "--track=lighthouse",
+        "--numkarts=5",
+        "--seed=1",
+        "--xmas=0",
+        "--easter=0",
+        "--profile-time=150"
+      ],
+      "env": {
+        "ALSOFT_DRIVERS": "null"
+      },
+      "measure_s": [
+        0,
+        88
+      ],
+      "timeout_s": 120,
+      "logs": [
+        "user/AppData/Roaming/supertuxkart/**/stdout.log*"
+      ],
+      "title": "SuperTuxKart",
+      "api": "Direct3D 9",
+      "same": "OpenGL version: \\S+|Using renderer: .+|Using the fixed pipeline|Nb of karts=\\d+|You choose to use \\S+|scene complexity estimated at \\d+",
+      "only": "asked",
+      "clock": {
+        "after": "Overall scene complexity",
+        "step_ms": 50,
+        "from_s": 3,
+        "to_s": 8,
+        "stop_s": {
+          "crossover": 88,
+          "wine": 22
+        }
+      }
+    }
+  ],
+  "packages": [
+    {
+      "url": "https://github.com/supertuxkart/stk-code/releases/download/1.5/SuperTuxKart-1.5-win.zip",
+      "sha256": "9df7e2d67e8562127a3bb633030f1bd4ee77fa9e7f0ae110897473025af8acdc",
+      "sha256_source": "the release's own list on GitHub, and the download agrees",
+      "version": "1.5",
+      "bytes": 922430727,
+      "unpack_into": "build/lab/games/supertuxkart-1.5"
+    }
+  ],
+  "licence": "GPL-3.0-or-later; art under free licences"
+}

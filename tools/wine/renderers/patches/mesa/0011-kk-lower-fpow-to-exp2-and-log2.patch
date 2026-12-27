@@ -1,0 +1,53 @@
+From: Sercan Firat (nivogli)
+Source: https://github.com/nivogli/nivovk, src/mesa-patches/0024; MIT, as the files it changes
+Date: Tue, 17 Nov 2026 19:34:59 +0300
+Subject: [PATCH 024/109] kk: Lower fpow to exp2(log2(a) * b)
+
+Shaders that preserve inf and NaN get pow as Metal's precise::pow, which
+is several times slower than the precise::exp2 and precise::log2 it can
+be built from.  Vulkan defines the precision of pow as inherited from
+exp2(y * log2(x)), so let NIR lower fpow to that form.
+
+Special values follow the lowered expression: pow(0, 0), pow(inf, 0),
+pow(NaN, 0), pow(1, inf) and pow(x, y) with x < 0 return NaN.
+
+Assisted-by: LLM
+---
+ src/kosmickrisp/compiler/nir_to_msl.c | 2 ++
+ src/kosmickrisp/compiler/nir_to_msl.h | 7 +++++++
+ 2 files changed, 9 insertions(+)
+
+diff --git a/src/kosmickrisp/compiler/nir_to_msl.c b/src/kosmickrisp/compiler/nir_to_msl.c
+index 1bb3951104d..8a42ab770d4 100644
+--- a/src/kosmickrisp/compiler/nir_to_msl.c
++++ b/src/kosmickrisp/compiler/nir_to_msl.c
+@@ -639,6 +639,8 @@ alu_to_msl(struct nir_to_msl_ctx *ctx, nir_alu_instr *instr)
+       alu_funclike_precise(ctx, instr, "fmod");
+       break;
+    case nir_op_fpow:
++      /* lower_fpow removes fpow in nir_opt_algebraic; this only handles an
++       * fpow created after the last algebraic pass. */
+       alu_funclike_precise(ctx, instr, "pow");
+       break;
+    case nir_op_fround_even:
+diff --git a/src/kosmickrisp/compiler/nir_to_msl.h b/src/kosmickrisp/compiler/nir_to_msl.h
+index 4747551234d..e93143f05e1 100644
+--- a/src/kosmickrisp/compiler/nir_to_msl.h
++++ b/src/kosmickrisp/compiler/nir_to_msl.h
+@@ -118,6 +118,13 @@ static const nir_shader_compiler_options kk_nir_options = {
+    .lower_insert_word = true,
+    .lower_insert_byte = true,
+    .lower_fmod = true,
++   /* Metal's precise::pow is several times slower than precise::exp2 and
++    * precise::log2. Vulkan defines the precision of pow as inherited from
++    * exp2(y * log2(x)), so lower it to that. Special values follow the same
++    * expression, so pow(0, 0), pow(inf, 0), pow(NaN, 0), pow(1, inf) and
++    * pow(x, y) with x < 0 return NaN.
++    */
++   .lower_fpow = true,
+    .discard_is_demote = true,
+    .lower_device_index_to_zero = true,
+    .lower_pack_64_2x32_split = true,
+-- 
+2.52.0
+

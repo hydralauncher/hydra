@@ -270,9 +270,7 @@ impl Config {
             None
         }
         .unwrap_or_else(|| Layout::Wine {
-            roots: cfg!(target_os = "linux")
-                .then(wine::Roots::current)
-                .flatten(),
+            roots: wine::Roots::current(),
             user: std::env::var("HOME")
                 .ok()
                 .and_then(|h| h.rsplit('/').next().map(str::to_string))
@@ -1862,4 +1860,85 @@ fn revision() -> String {
         ((b >> 48) as u16 & 0x3fff) | 0x8000,
         b & 0xffff_ffff_ffff
     )
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[derive(Default)]
+    struct Seen(Mutex<Vec<String>>);
+
+    impl Events for Seen {
+        fn unlocked(&self, notice: UnlockNotice) {
+            let names = notice.achievements.into_iter().map(|a| a.title);
+            self.0.lock().unwrap().extend(names);
+        }
+        fn combined(&self, _: usize, _: usize) {}
+        fn updated(&self, _: &str, _: &str, _: Vec<Achievement>) {}
+    }
+
+    /// What a Windows game's Steam emulator writes into the prefix Hydra's
+    /// Wine made is announced, once.
+    #[test]
+    fn unlocks_in_a_mac_prefix_are_announced() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let folder =
+            std::env::temp_dir().join(format!("hydra-mac-unlocks-{}", uuid::Uuid::new_v4()));
+        let object_id = "999999991";
+        let prefix = folder.join("wine-prefixes").join(object_id);
+        let public = prefix.join("drive_c/users/Public/Documents/Steam/CODEX/999999991");
+        let own =
+            prefix.join("drive_c/users/joao/AppData/Roaming/Goldberg SteamEmu Saves/999999991");
+        std::fs::create_dir_all(&public).unwrap();
+        std::fs::create_dir_all(&own).unwrap();
+        let db = Arc::new(Db::open(folder.join("db")).unwrap());
+        let game = json!({"shop": "steam", "objectId": object_id, "title": "Outro"});
+        db.put_in(keys::GAMES, &keys::game("steam", object_id), &game)
+            .unwrap();
+        let definition = |name: &str| json!({"name": name, "displayName": name, "hidden": false});
+        achievement_store::memory().set(
+            "steam",
+            object_id,
+            achievement_store::Entry {
+                definitions: vec![definition("ACH_ONE"), definition("ACH_TWO")],
+                ..Default::default()
+            },
+        );
+        let mut config = Config::detect(None);
+        let Layout::Wine { roots, .. } = &mut config.layout else {
+            panic!("a Mac runs Windows games in prefixes");
+        };
+        *roots = Some(wine::Roots {
+            user_data: folder.clone(),
+            electron_user_data: None,
+        });
+        config.sync_disabled = true;
+        let seen = Arc::new(Seen::default());
+        let api = Arc::new(HydraApi::new(db.clone(), Default::default()));
+        let watcher = Watcher::new(api, db, config, seen.clone());
+        watcher.pre_search();
+        let names = || std::mem::take(&mut *seen.0.lock().unwrap());
+        assert!(names().is_empty());
+
+        std::fs::write(
+            public.join("achievements.ini"),
+            "[ACH_ONE]\r\nAchieved=1\r\nUnlockTime=1766600000\r\n",
+        )
+        .unwrap();
+        watcher.watch();
+        assert_eq!(names(), ["ACH_ONE"]);
+        std::fs::write(
+            own.join("achievements.json"),
+            r#"{"ACH_TWO": {"earned": true, "earned_time": 1766600100}}"#,
+        )
+        .unwrap();
+        watcher.watch();
+        assert_eq!(names(), ["ACH_TWO"]);
+        watcher.watch();
+        assert!(names().is_empty());
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
 }

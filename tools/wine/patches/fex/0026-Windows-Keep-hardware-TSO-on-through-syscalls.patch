@@ -1,0 +1,149 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sat, 26 Dec 2026 00:26:07 +0000
+Subject: [PATCH] Windows: Keep hardware TSO on through syscalls
+
+---
+ Source/Windows/ARM64EC/Module.S     | 29 +++++++++++------------------
+ Source/Windows/ARM64EC/Module.cpp   | 20 +++++---------------
+ Source/Windows/Common/HardwareTSO.h |  9 +++++----
+ Source/Windows/WOW64/Module.cpp     |  1 -
+ 4 files changed, 21 insertions(+), 38 deletions(-)
+
+diff --git a/Source/Windows/ARM64EC/Module.S b/Source/Windows/ARM64EC/Module.S
+index 7ea06ef7d..200f9ec7e 100644
+--- a/Source/Windows/ARM64EC/Module.S
++++ b/Source/Windows/ARM64EC/Module.S
+@@ -168,18 +168,15 @@ ExitFunctionSuspendPoint:
+   brk #0xCAFE
+   // Resume will jump back to `ExitFunctionSuspendResumePoint`
+ 
+-  // Wrappers around ntdll's __wine_syscall_dispatcher and __wine_unix_call_dispatcher_arm64ec, installed by
+-  // InstallHardwareTSOHooks. They switch the calling thread off before native code handles the call if it is On and
+-  // InSimulation is clear. InSimulation is set while FEX itself runs inside JIT execution (compiling, handling a
+-  // fault) and returns straight into JIT code without passing an entry point; all of FEX's syscalls other than the
+-  // *Native ones go through these wrappers and stay on only because of that check, which code that calls ntdll and
+-  // then resumes JIT code must keep. Everything the original dispatchers read (x0-x9, x30, sp) is passed on unchanged,
+-  // and x10-x17 are free as the originals overwrite them. The stack pointer is 16-byte aligned as these are called
+-  // from ARM64EC code. There is no unwind information: nothing can raise an exception here, and only a stack walk of
+-  // a thread suspended at the trap would see the caller's stack pointer 0x70 off, as with ExitFunctionEC.
+-.macro TSO_DISPATCHER_WRAPPER Name, Orig
+-.global \Name
+-\Name:
++  // A wrapper around ntdll's __wine_unix_call_dispatcher_arm64ec, installed by InstallHardwareTSOHook. It switches the
++  // calling thread off before native code handles the call if it is On and InSimulation is clear. InSimulation is set
++  // while FEX itself runs inside JIT execution (compiling, handling a fault) and returns straight into JIT code without
++  // passing an entry point. Everything the original dispatcher reads (x0-x9, x30, sp) is passed on unchanged, and
++  // x10-x17 are free as the original overwrites them. The stack pointer is 16-byte aligned as this is called from
++  // ARM64EC code. There is no unwind information: nothing can raise an exception here, and only a stack walk of a thread
++  // suspended at the trap would see the caller's stack pointer 0x70 off, as with ExitFunctionEC.
++.global TSOUnixCallDispatcher
++TSOUnixCallDispatcher:
+   hint 34 // bti c
+   ldr x16, [x18, #0x1788] // TEB->ChpeV2CpuAreaInfo
+   cbz x16, 2f
+@@ -211,13 +208,9 @@ ExitFunctionSuspendPoint:
+   ldp x8, x9, [sp, #0x50]
+   ldp x29, x30, [sp], #0x70
+ 2:
+-  adrp x16, \Orig
+-  ldr x16, [x16, #:lo12:\Orig]
++  adrp x16, TSOOrigUnixCallDispatcher
++  ldr x16, [x16, #:lo12:TSOOrigUnixCallDispatcher]
+   br x16
+-.endm
+-
+-TSO_DISPATCHER_WRAPPER TSOSyscallDispatcher, TSOOrigSyscallDispatcher
+-TSO_DISPATCHER_WRAPPER TSOUnixCallDispatcher, TSOOrigUnixCallDispatcher
+ 
+   // This table will contain all of the possible SVC #x instructions that we might need.
+   // We index into this table in DIRECT_SYSCALL_WRAPPER based on the syscall number we find
+diff --git a/Source/Windows/ARM64EC/Module.cpp b/Source/Windows/ARM64EC/Module.cpp
+index ebc41acb9..5c946848d 100644
+--- a/Source/Windows/ARM64EC/Module.cpp
++++ b/Source/Windows/ARM64EC/Module.cpp
+@@ -102,9 +102,7 @@ NTSTATUS NtRaiseExceptionNative(EXCEPTION_RECORD*, ARM64_NT_CONTEXT*, BOOL);
+ static fextl::string AppConfigName {};
+ 
+ // Hardware TSO hooks, see Module.S
+-extern void* TSOSyscallDispatcher;
+ extern void* TSOUnixCallDispatcher;
+-void* TSOOrigSyscallDispatcher;
+ void* TSOOrigUnixCallDispatcher;
+ 
+ [[noreturn]]
+@@ -444,22 +442,14 @@ bool InitSyscalls() {
+ }
+ 
+ // Switches threads off hardware TSO where native code does real work, see HardwareTSO.h. The JIT entry points switch
+-// them on again. Only the *Native syscalls (WineSyscallDispatcher) and FEX's unix calls (UnixLib::Init) bypass these
+-// hooks. FEX's other syscalls go through them and leave the thread on only because InSimulation is set while FEX runs
+-// inside JIT execution: code that makes an ntdll call and then resumes JIT code without an entry point must keep
+-// InSimulation set (see TSOSyscallDispatcher in Module.S).
+-void InstallHardwareTSOHooks(HMODULE NtDll) {
++// them on again. FEX's own unix calls (UnixLib::Init) bypass the hook.
++void InstallHardwareTSOHook(HMODULE NtDll) {
+   if (!FEX::Windows::HardwareTSO::PerThread()) {
+     return;
+   }
+ 
+-  // Both are writable ntdll data that the ARM64EC syscall and unix call thunks load on every call. Modules that copy
+-  // them before this point bypass the hooks, which only keeps their threads on longer.
+-  if (const auto Ptr = reinterpret_cast<void**>(GetProcAddress(NtDll, "__wine_syscall_dispatcher"))) {
+-    TSOOrigSyscallDispatcher = *Ptr;
+-    *Ptr = &TSOSyscallDispatcher;
+-  }
+-
++  // This is writable ntdll data that the ARM64EC unix call thunks load on every call. A module that copies it before
++  // this point bypasses the hook, which only keeps its threads on longer.
+   if (const auto Ptr = reinterpret_cast<void**>(GetProcAddress(NtDll, "__wine_unix_call_dispatcher_arm64ec"))) {
+     TSOOrigUnixCallDispatcher = *Ptr;
+     *Ptr = &TSOUnixCallDispatcher;
+@@ -980,7 +970,7 @@ NTSTATUS ProcessInit() {
+     std::this_thread::sleep_for(std::chrono::seconds(StartupSleep()));
+   }
+ 
+-  InstallHardwareTSOHooks(NtDll);
++  InstallHardwareTSOHook(NtDll);
+   return STATUS_SUCCESS;
+ }
+ 
+diff --git a/Source/Windows/Common/HardwareTSO.h b/Source/Windows/Common/HardwareTSO.h
+index b399f1cd2..eabb7e744 100644
+--- a/Source/Windows/Common/HardwareTSO.h
++++ b/Source/Windows/Common/HardwareTSO.h
+@@ -10,9 +10,10 @@ struct CpuStateFrame;
+ // Hardware TSO on hosts that switch it per thread (macOS).
+ //
+ // FEX compiles code once for the whole process, so code compiled without TSO barriers is only correct on a thread
+-// that runs with hardware TSO. Every entry into JIT code therefore switches the thread on (EnsureOn), and the places
+-// where native code does real work switch it off again (EnsureOff), since native code is slower under TSO. If the
+-// host cannot switch threads, software TSO stays in use. If switching a thread on fails later, the process is
++// that runs with hardware TSO. Every entry into JIT code therefore switches the thread on (EnsureOn), and unix calls,
++// where native code may do real work, switch it off again (EnsureOff), since native code is slower under TSO. Syscalls
++// leave it on: the two traps of a switch cost more than 200 ns, several times what a short syscall takes, and a long one
++// mostly waits. If the host cannot switch threads, software TSO stays in use. If switching a thread on fails later, the process is
+ // terminated, as it cannot run its code safely.
+ //
+ // The state of each thread is kept in CpuStateFrame::HardwareTSOState. Only this file and the ARM64EC assembly in
+@@ -45,7 +46,7 @@ void InitThread(FEXCore::Core::CpuStateFrame* Frame);
+ // Switches the calling thread on if it is off. Terminates the process if that fails.
+ void EnsureOn(FEXCore::Core::CpuStateFrame* Frame);
+ 
+-// Switches the calling thread off if it is on. Called before native code handles a guest syscall or unix call.
++// Switches the calling thread off if it is on. Called before native code handles a unix call.
+ void EnsureOff(FEXCore::Core::CpuStateFrame* Frame);
+ } // namespace FEX::Windows::HardwareTSO
+ 
+diff --git a/Source/Windows/WOW64/Module.cpp b/Source/Windows/WOW64/Module.cpp
+index 1a7942acc..034cfdb01 100644
+--- a/Source/Windows/WOW64/Module.cpp
++++ b/Source/Windows/WOW64/Module.cpp
+@@ -766,7 +766,6 @@ public:
+       // while another thread terminates the process, as in PreCompile.
+       ProcessCrossProcessWork();
+       Context::UnlockJITContext();
+-      FEX::Windows::HardwareTSO::EnsureOff(Frame);
+       ReturnRAX = static_cast<uint32_t>(Wow64SystemServiceEx(static_cast<UINT>(EntryRAX), reinterpret_cast<UINT*>(ReturnRSP + 4)));
+       Context::LockJITContext();
+       Frame->State.gregs[FEXCore::X86State::REG_RAX] = ReturnRAX;

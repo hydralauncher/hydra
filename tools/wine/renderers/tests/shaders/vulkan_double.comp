@@ -1,0 +1,29 @@
+#version 460
+#extension GL_EXT_shader_explicit_arithmetic_types_int64 : require
+// 64-bit floats, which Metal has not, in a program that never asks whether the driver has them,
+// as DOOM Eternal. The numbers come from a buffer, so that no compiler knows them.
+layout(local_size_x = 64) in;
+layout(set = 0, binding = 0) buffer O { uint o[]; };
+layout(set = 0, binding = 1) readonly buffer D { uint d[]; };
+layout(push_constant) uniform P { uint rounds, unused; };
+uint to;
+void put(double v) { uvec2 bits = unpackDouble2x32(v); o[to++] = bits.x, o[to++] = bits.y; }
+void main() {
+    uint i = gl_GlobalInvocationID.x;
+    float x = uintBitsToFloat(d[i * 4 + 2]), y = uintBitsToFloat(d[i * 4 + 3]);
+    to = i * 48;
+    // What that game does: two floats multiplied as doubles.
+    double wide = double(x) * double(y);
+    o[to++] = floatBitsToUint(float(wide)), o[to++] = uint(abs(wide));
+    precise double a = double(x) + double(d[i * 4]) / 4294967296.0LF, b = double(y);
+    put(a + b), put(a - b), put(a * b), put(a / b), put(sqrt(abs(a)));
+    put(min(a, b)), put(max(a, b)), put(floor(a)), put(ceil(a)), put(trunc(a));
+    put(abs(a)), put(-a), put(sign(a));
+    put(double(int(d[i * 4]))), put(double(d[i * 4 + 1]));
+    dvec3 v = dvec3(a, b, 0.5LF);
+    v = v * v + dvec3(1, 2, 3);
+    put(v.x + v.y * v.z);
+    int64_t whole = int64_t(a * 65536.0LF);
+    o[to++] = uint(whole), o[to++] = uint(whole >> 32);
+    o[to++] = int(a), o[to++] = uint(a < b) | uint(a <= b) << 1 | uint(a == b) << 2 | uint(a != a + 1.0LF) << 3;
+}

@@ -1,0 +1,121 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sat, 26 Dec 2026 15:50:53 +0000
+Subject: [PATCH] winemac.drv: Quit the programs of a launcher together.
+
+Only the program that owns the window is in the Dock. When it was told
+to quit, the launcher or its web helper stayed behind without a window.
+
+The programs that belong together are those of CodeWeavers' CrossOver
+26.3 (LGPL), hacks 22310, 23655 and 24199. It asks them by a
+notification of macOS; this asks their windows. The window for the
+status icon is left out as in hack 26261.
+---
+ dlls/winemac.drv/dllmain.c | 71 +++++++++++++++++++++++++++++++++++++-
+ 1 file changed, 70 insertions(+), 1 deletion(-)
+
+diff --git a/dlls/winemac.drv/dllmain.c b/dlls/winemac.drv/dllmain.c
+index bbd528d..483cd74 100644
+--- a/dlls/winemac.drv/dllmain.c
++++ b/dlls/winemac.drv/dllmain.c
+@@ -41,16 +41,83 @@ struct quit_info {
+     DWORD               flags;
+     BOOL                result;
+     BOOL                replied;
++    DWORD               partners[32];
++    UINT                partner_count;
+ };
+ 
++/* A launcher's window and the launcher are often two programs, and only the one that owns the window is in the Dock.
++ * When one of them is told to quit, the others have to go with it, or they stay behind without a window. */
++static const struct { const WCHAR *dir, *names[3]; } launchers[] =
++{
++    { L"\\", { L"steam.exe", L"steamwebhelper.exe" } },
++    { L"\\", { L"EpicGamesLauncher.exe", L"EpicWebHelper.exe" } },
++    { L"\\Rockstar Games\\", { L"Launcher.exe", L"SocialClubHelper.exe" } },
++};
++
++static int launcher_from_process(HANDLE process)
++{
++    WCHAR path[MAX_PATH], *name;
++    DWORD len = ARRAY_SIZE(path);
++    UINT i, j;
++
++    if (!QueryFullProcessImageNameW(process, 0, path, &len) || !(name = wcsrchr(path, '\\'))) return -1;
++    for (i = 0; i < ARRAY_SIZE(launchers); i++)
++    {
++        if (!wcsstr(path, launchers[i].dir)) continue;
++        for (j = 0; j < ARRAY_SIZE(launchers[i].names) && launchers[i].names[j]; j++)
++            if (!wcsicmp(name + 1, launchers[i].names[j])) return i;
++    }
++    return -1;
++}
++
++static BOOL is_partner(struct quit_info *qi, HWND hwnd, DWORD pid)
++{
++    int ours = launcher_from_process(GetCurrentProcess()), theirs = -1;
++    HANDLE process;
++    UINT i;
++
++    if (ours == -1) return FALSE;
++    for (i = 0; i < qi->partner_count; i++) if (qi->partners[i] == pid) break;
++    if (i == ARRAY_SIZE(qi->partners)) return FALSE;
++    if (i == qi->partner_count)
++    {
++        if ((process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid)))
++        {
++            theirs = launcher_from_process(process);
++            CloseHandle(process);
++        }
++        if (theirs != ours) return FALSE;
++        qi->partners[qi->partner_count++] = pid;
++    }
++    return !IsHungAppWindow(hwnd);  /* it would never answer */
++}
++
++static void terminate_partners(struct quit_info *qi)
++{
++    HANDLE process;
++    UINT i;
++
++    for (i = 0; i < qi->partner_count; i++)
++    {
++        if (!(process = OpenProcess(PROCESS_TERMINATE, FALSE, qi->partners[i]))) continue;
++        TRACE("terminating process %04lx of the same launcher\n", qi->partners[i]);
++        TerminateProcess(process, 0);
++        CloseHandle(process);
++    }
++}
++
+ 
+ static BOOL CALLBACK get_process_windows(HWND hwnd, LPARAM lp)
+ {
+     struct quit_info *qi = (struct quit_info*)lp;
++    WCHAR class[32];
+     DWORD pid;
+ 
++    /* Chromium's window for its status icon refuses to end the session */
++    if (GetClassNameW(hwnd, class, ARRAY_SIZE(class)) && !wcscmp(class, L"Chrome_StatusTrayWindow")) return TRUE;
++
+     NtUserGetWindowThread(hwnd, &pid);
+-    if (pid == GetCurrentProcessId())
++    if (pid == GetCurrentProcessId() || is_partner(qi, hwnd, pid))
+     {
+         if (qi->count >= qi->capacity)
+         {
+@@ -160,6 +227,7 @@ static void CALLBACK quit_callback(HWND hwnd, UINT msg, ULONG_PTR data, LRESULT
+ 
+         if (qi->done >= qi->count)
+         {
++            if (qi->result) terminate_partners(qi);
+             if (!qi->replied)
+             {
+                 TRACE("giving quit reply %d\n", qi->result);
+@@ -193,6 +261,7 @@ NTSTATUS WINAPI macdrv_app_quit_request(void *arg, ULONG size)
+     qi->capacity = 32;
+     qi->wins = HeapAlloc(GetProcessHeap(), 0, qi->capacity * sizeof(*qi->wins));
+     qi->count = qi->done = 0;
++    qi->partner_count = 0;
+ 
+     if (!qi->wins || !EnumWindows(get_process_windows, (LPARAM)qi))
+         goto fail;

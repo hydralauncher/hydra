@@ -1,0 +1,201 @@
+winemetal: Keep the colours of a display
+
+Each IDXGIOutput, and so each EnumOutputs or GetContainingOutput, read the ColorSync
+profile of its display, which takes about a millisecond and several round trips to another
+process. Lethal Company, a Unity game, spends 6% of its main thread in it. The colours are
+kept now until macOS tells of a new profile, colour space or arrangement of the displays.
+The EDR values are read each time as before, since they follow the brightness.
+
+--- /dev/null
++++ b/src/winemetal/unix/display_color.c
+@@ -0,0 +1,97 @@
++#import <Cocoa/Cocoa.h>
++#import <ColorSync/ColorSync.h>
++#include <pthread.h>
++#include <stdatomic.h>
++#include "display_color.h"
++
++/*
++Making the profile of a display takes ColorSync several round trips to another
++process, about a millisecond, and a game may ask for the description of its display in
++every frame. The colours are therefore kept until macOS says that a display or its
++profile has changed. The EDR values, which follow the brightness, are not kept.
++*/
++
++#ifndef DISPLAY_PROFILE_NOTIFICATION
++#define DISPLAY_PROFILE_NOTIFICATION kColorSyncDisplayDeviceProfilesNotification
++#endif
++
++static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
++static struct {
++  CGDirectDisplayID display;
++  uint64_t generation; // 0: empty
++  struct display_colors colors;
++} kept[8];
++// Changes since the notifications arrive. 0: they do not yet, so nothing is kept.
++static _Atomic uint64_t generation = 0;
++
++static void
++display_changed(void) {
++  if (atomic_load(&generation))
++    atomic_fetch_add(&generation, 1);
++}
++
++static void
++profile_changed(CFNotificationCenterRef center, void *observer, CFNotificationName name, const void *object, CFDictionaryRef info) {
++  display_changed();
++}
++
++static void
++display_reconfigured(CGDirectDisplayID display, CGDisplayChangeSummaryFlags flags, void *context) {
++  display_changed();
++}
++
++static void
++watch_displays(void) {
++  // They are delivered by the run loop of the main thread, so a process that does not
++  // run it never gets here, and never keeps anything.
++  dispatch_async(dispatch_get_main_queue(), ^{
++    CFNotificationCenterAddObserver(
++        CFNotificationCenterGetDistributedCenter(), &generation, profile_changed, DISPLAY_PROFILE_NOTIFICATION, NULL,
++        CFNotificationSuspensionBehaviorDeliverImmediately
++    );
++    [[NSNotificationCenter defaultCenter] addObserverForName:NSScreenColorSpaceDidChangeNotification
++                                                      object:nil
++                                                       queue:nil
++                                                  usingBlock:^(NSNotification *note) {
++                                                    display_changed();
++                                                  }];
++    if (CGDisplayRegisterReconfigurationCallback(display_reconfigured, NULL) == kCGErrorSuccess)
++      atomic_store(&generation, 1);
++  });
++}
++
++void
++get_display_colors(CGDirectDisplayID display, struct display_colors *colors, display_colors_reader read) {
++  static pthread_once_t once = PTHREAD_ONCE_INIT;
++  pthread_once(&once, watch_displays);
++
++  // From before the reading: a change during it makes the result old at once.
++  uint64_t now = atomic_load(&generation);
++  int slot = -1;
++  if (now) {
++    pthread_mutex_lock(&lock);
++    for (int i = 0; i < 8; i++) {
++      if (kept[i].generation == now && kept[i].display == display) {
++        *colors = kept[i].colors;
++        pthread_mutex_unlock(&lock);
++        return;
++      }
++    }
++    pthread_mutex_unlock(&lock);
++  }
++
++  if (!read(display, colors) || !now)
++    return;
++
++  pthread_mutex_lock(&lock);
++  for (int i = 0; i < 8 && slot < 0; i++) {
++    if (kept[i].generation != now)
++      slot = i;
++  }
++  if (slot >= 0) {
++    kept[slot].display = display;
++    kept[slot].generation = now;
++    kept[slot].colors = *colors;
++  }
++  pthread_mutex_unlock(&lock);
++}
+--- /dev/null
++++ b/src/winemetal/unix/display_color.h
+@@ -0,0 +1,13 @@
++#pragma once
++
++#include <CoreGraphics/CoreGraphics.h>
++#include <stdbool.h>
++
++struct display_colors {
++  float red[2], green[2], blue[2], white[2];
++};
++
++/* Returns false if what it gives is only a stand-in, which is then not kept. */
++typedef bool (*display_colors_reader)(CGDirectDisplayID display, struct display_colors *colors);
++
++void get_display_colors(CGDirectDisplayID display, struct display_colors *colors, display_colors_reader read);
+--- a/src/winemetal/unix/meson.build
++++ b/src/winemetal/unix/meson.build
+@@ -1,6 +1,7 @@
+ winemetal_unix_src = [
+   'winemetal_unix.c',
+   'cache.c',
++  'display_color.c',
+ ]
+ 
+ winemetal_unix_ld_args = [
+--- a/src/winemetal/unix/winemetal_unix.c
++++ b/src/winemetal/unix/winemetal_unix.c
+@@ -18,6 +18,7 @@
+ #define WINEMETAL_API
+ #include "../winemetal_thunks.h"
+ #include "../airconv_thunks.h"
++#include "display_color.h"
+ 
+ typedef int NTSTATUS;
+ #define STATUS_SUCCESS 0
+@@ -2380,18 +2381,38 @@
+   return nil;
+ }
+ 
++static bool
++ReadDisplayColors(CGDirectDisplayID display_id, struct display_colors *colors) {
++  struct WMTDisplayDescription desc = {0};
++  ColorSyncProfileRef profile = ColorSyncProfileCreateWithDisplayID(display_id);
++  bool found = profile && GetDisplayColorGamut(profile, &desc);
++  if (!found) {
++    ColorSyncProfileRef fallback = ColorSyncProfileCreateWithName(kColorSyncGenericRGBProfile);
++    if (fallback) {
++      GetDisplayColorGamut(fallback, &desc);
++      CFRelease(fallback);
++    }
++  }
++  if (profile)
++    CFRelease(profile);
++  memcpy(colors->red, desc.red_primaries, sizeof colors->red);
++  memcpy(colors->green, desc.green_primaries, sizeof colors->green);
++  memcpy(colors->blue, desc.blue_primaries, sizeof colors->blue);
++  memcpy(colors->white, desc.white_points, sizeof colors->white);
++  return found;
++}
++
+ static NTSTATUS
+ _WMTGetDisplayDescription(void *obj) {
+   struct unixcall_generic_obj_ptr_noret *params = obj;
+   CGDirectDisplayID display_id = params->handle;
+   struct WMTDisplayDescription *desc_out = params->arg.ptr;
+-  ColorSyncProfileRef profile = ColorSyncProfileCreateWithDisplayID(display_id);
+-  ColorSyncProfileRef fallback = NULL;
+-  if (!profile || !GetDisplayColorGamut(profile, desc_out)) {
+-    fallback = ColorSyncProfileCreateWithName(kColorSyncGenericRGBProfile);
+-    if (fallback)
+-      GetDisplayColorGamut(fallback, desc_out);
+-  }
++  struct display_colors colors = {0};
++  get_display_colors(display_id, &colors, ReadDisplayColors);
++  memcpy(desc_out->red_primaries, colors.red, sizeof colors.red);
++  memcpy(desc_out->green_primaries, colors.green, sizeof colors.green);
++  memcpy(desc_out->blue_primaries, colors.blue, sizeof colors.blue);
++  memcpy(desc_out->white_points, colors.white, sizeof colors.white);
+   @autoreleasepool {
+   NSScreen *screen = GetNSScreenForDisplayID(display_id);
+   if (screen) {
+@@ -2406,10 +2427,6 @@
+     desc_out->maximum_potential_edr_color_component_value = 1.0;
+   }
+   }
+-  if (profile)
+-    CFRelease(profile);
+-  if (fallback)
+-    CFRelease(fallback);
+   return STATUS_SUCCESS;
+ }
+ 

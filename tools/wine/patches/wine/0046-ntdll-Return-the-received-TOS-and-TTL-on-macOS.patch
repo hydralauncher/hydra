@@ -1,0 +1,39 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sat, 26 Dec 2026 01:35:06 +0000
+Subject: [PATCH] ntdll: Return the received TOS and TTL on macOS.
+
+---
+ dlls/ntdll/unix/socket.c | 11 +++++++++--
+ 1 file changed, 9 insertions(+), 2 deletions(-)
+
+diff --git a/dlls/ntdll/unix/socket.c b/dlls/ntdll/unix/socket.c
+index b8e1166..8157292 100644
+--- a/dlls/ntdll/unix/socket.c
++++ b/dlls/ntdll/unix/socket.c
+@@ -442,6 +442,9 @@ static int convert_unix_control_headers(struct msghdr *hdr, WSABUF *control, uns
+ 
+ #if defined(IP_TOS)
+                     case IP_TOS:
++#ifdef __APPLE__
++                    case IP_RECVTOS:
++#endif
+                     {
+                         INT tos = *(unsigned char *)CMSG_DATA(cmsg_unix);
+                         if (ctrlrecv_options & SERVER_SOCKET_RECV_TOS)
+@@ -463,9 +466,13 @@ static int convert_unix_control_headers(struct msghdr *hdr, WSABUF *control, uns
+ 
+ #if defined(IP_TTL)
+                     case IP_TTL:
++#ifdef __APPLE__
++                    case IP_RECVTTL:
++#endif
+                     {
+-                        ptr = fill_win_control_message( WS_IPPROTO_IP, WS_IP_TTL, ptr, &ctlsize,
+-                                                        CMSG_DATA(cmsg_unix), sizeof(INT) );
++                        INT ttl = cmsg_unix->cmsg_len < CMSG_LEN(sizeof(INT)) ? *(unsigned char *)CMSG_DATA(cmsg_unix)
++                                                                              : *(INT *)CMSG_DATA(cmsg_unix);
++                        ptr = fill_win_control_message( WS_IPPROTO_IP, WS_IP_TTL, ptr, &ctlsize, &ttl, sizeof(INT) );
+                         if (!ptr) goto error;
+                         break;
+                     }

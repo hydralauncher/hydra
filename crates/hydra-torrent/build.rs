@@ -15,12 +15,18 @@ fn main() {
             prebuilt.join("x64-linux/lib"),
             prebuilt.join("x64-linux/lib/libhydra_torrent_bridge.so"),
         ),
+        "macos" => (
+            prebuilt.join("arm64-osx/lib"),
+            prebuilt.join("arm64-osx/lib/libhydra_torrent_bridge.dylib"),
+        ),
         other => panic!("no prebuilt torrent bridge for {other}"),
     };
     println!("cargo:rustc-link-search=native={}", lib_dir.display());
     println!("cargo:rerun-if-changed={}", shared.display());
     if target_os == "linux" {
         println!("cargo:rustc-link-arg=-Wl,-rpath,$ORIGIN");
+    } else if target_os == "macos" {
+        println!("cargo:rustc-link-arg=-Wl,-rpath,@executable_path");
     }
     // target/<profile>: the parent of OUT_DIR's `build` folder, in both
     // layouts (target/<profile>/build/<pkg>-<hash>/out and

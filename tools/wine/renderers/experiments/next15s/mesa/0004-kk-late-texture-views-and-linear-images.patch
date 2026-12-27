@@ -1,0 +1,157 @@
+kk: See late texture views, accept linear images that Metal lacks
+
+A view that was created after the command buffer that reads it was recorded came
+out as zeros. Update-after-bind allows that, and vkd3d-proton relies on it for
+Direct3D 12's volatile descriptors. Metal encodes the table of texture handles
+of that moment into each dispatch and replaces the table when it is full; plain
+Metal programs show the same, with 977 of 1000 views lost. The table never
+shrinks, so the device fills it once up front.
+
+Red Dead Redemption 2 creates linear 3D, mipmapped and array images without
+asking whether they exist. Metal ended the process or refused the memory. They
+are optimal images now. That this is what the game needs was found by
+Gauthier Piarrette for MoltenVK (KhronosGroup/MoltenVK#2825).
+
+--- a/src/kosmickrisp/bridge/mtl_device.h
++++ b/src/kosmickrisp/bridge/mtl_device.h
+@@ -60,6 +60,9 @@ void mtl_heap_texture_size_and_align_with_descriptor(
+    uint64_t *align_B);
+ 
+ uint32_t mtl_sparse_tile_size_in_bytes(mtl_device *device);
++
++/* Makes room for the handles of that many textures. */
++void mtl_device_reserve_texture_handles(mtl_device *device, uint32_t count);
+ struct mtl_size mtl_sparse_page_tile_size(mtl_device *device,
+                                           enum mtl_texture_type type,
+                                           enum mtl_pixel_format format,
+--- a/src/kosmickrisp/bridge/mtl_device.m
++++ b/src/kosmickrisp/bridge/mtl_device.m
+@@ -325,6 +325,30 @@
+    }
+ }
+ 
++void
++mtl_device_reserve_texture_handles(mtl_device *device, uint32_t count)
++{
++   @autoreleasepool {
++      id<MTLDevice> dev = (id<MTLDevice>)device;
++      MTLTextureDescriptor *descriptor = [MTLTextureDescriptor
++         texture2DDescriptorWithPixelFormat:MTLPixelFormatR8Unorm
++                                      width:1
++                                     height:1
++                                  mipmapped:NO];
++      descriptor.usage = MTLTextureUsageShaderRead | MTLTextureUsagePixelFormatView;
++      id<MTLTexture> texture = [dev newTextureWithDescriptor:descriptor];
++      id<MTLTexture> *views = calloc(count, sizeof(*views));
++      if (texture && views) {
++         for (uint32_t i = 0; i < count; i++)
++            views[i] = [texture newTextureViewWithPixelFormat:MTLPixelFormatR8Uint];
++         for (uint32_t i = 0; i < count; i++)
++            [views[i] release];
++      }
++      free(views);
++      [texture release];
++   }
++}
++
+ uint32_t
+ mtl_sparse_tile_size_in_bytes(mtl_device *device) {
+    @autoreleasepool {
+--- a/src/kosmickrisp/bridge/stubs/mtl_device.c
++++ b/src/kosmickrisp/bridge/stubs/mtl_device.c
+@@ -143,6 +143,11 @@ mtl_heap_texture_size_and_align_with_descriptor(mtl_device *device,
+ {
+ }
+ 
++void
++mtl_device_reserve_texture_handles(mtl_device *device, uint32_t count)
++{
++}
++
+ uint32_t
+ mtl_sparse_tile_size_in_bytes(mtl_device *device)
+ {
+--- a/src/kosmickrisp/vulkan/00-kk-defaults.conf
++++ b/src/kosmickrisp/vulkan/00-kk-defaults.conf
+@@ -26,6 +26,13 @@
+            <option name="force_vk_vendor" value="0x8086" />
+         </application>
+ 
++        <application name="Red Dead Redemption 2" application_name_match="^Red Dead Redemption 2$">
++           <!--
++              Its FSR 2 looks for a memory type that is not host visible and crashes without one.
++           -->
++           <option name="kk_expose_device_local_only_memory_type" value="true" />
++        </application>
++
+         <engine engine_name_match="^vkd3d$">
+            <!--
+               D3D12 orders the writes of consecutive render passes to the same render target.
+--- a/src/kosmickrisp/vulkan/kk_device.c
++++ b/src/kosmickrisp/vulkan/kk_device.c
+@@ -32,6 +32,7 @@
+ #include "vk_pipeline_cache.h"
+ 
+ #include "util/u_atomic.h"
++#include "util/u_call_once.h"
+ 
+ #include <time.h>
+ 
+@@ -375,6 +376,12 @@ kk_device_finish_sparse_spare(struct kk_device *dev)
+    kk_destroy_bo(dev, dev->sparse_spare.bo);
+ }
+ 
++static void
++kk_reserve_texture_handles(const void *mtl_handle)
++{
++   mtl_device_reserve_texture_handles((mtl_device *)mtl_handle, 32768);
++}
++
+ VKAPI_ATTR VkResult VKAPI_CALL
+ kk_CreateDevice(VkPhysicalDevice physicalDevice,
+                 const VkDeviceCreateInfo *pCreateInfo,
+@@ -422,6 +429,15 @@ kk_CreateDevice(VkPhysicalDevice physicalDevice,
+    dev->vk.check_status = kk_check_status;
+    kk_device_init_timestamps(dev);
+ 
++   /* A Metal command buffer keeps the table of texture handles that was there
++    * when a dispatch or draw was encoded. The table is replaced by a larger one
++    * when it is full, so a shader reads zeros through the handle of a texture
++    * view made after that, which update-after-bind allows. It holds a few dozen
++    * views at first and does not shrink: make it large once, at a cost of about
++    * 35 ms. Views made later than the next growth are still not seen. */
++   static util_once_flag reserve_once = UTIL_ONCE_FLAG_INIT;
++   util_call_once_data(&reserve_once, kk_reserve_texture_handles, dev->mtl_handle);
++
+    /* Create a new Metal pipeline compiler for the device */
+    dev->mtl_compiler_handle = kk_acquire_compiler(dev);
+    if (dev->mtl_compiler_handle == NULL)
+--- a/src/kosmickrisp/vulkan/kk_image.c
++++ b/src/kosmickrisp/vulkan/kk_image.c
+@@ -17,6 +17,7 @@
+ #include "kosmickrisp/bridge/mtl_bridge.h"
+ #include "kosmickrisp/bridge/vk_to_mtl_map.h"
+ 
++#include "util/log.h"
+ #include "vk_enum_defines.h"
+ #include "vk_enum_to_str.h"
+ #include "vk_format.h"
+@@ -835,6 +836,18 @@ kk_image_init(struct kk_device *dev, struct kk_image *image,
+ {
+    vk_image_init(&dev->vk, &image->vk, pCreateInfo);
+ 
++   /* Metal has only plain 2D textures in linear memory and ends the process for
++    * others. The format query refuses them, but Red Dead Redemption 2 creates
++    * linear 3D, mipmapped and array images without asking and quits when that
++    * fails. It works with optimal ones. */
++   if (image->vk.tiling == VK_IMAGE_TILING_LINEAR &&
++       (image->vk.image_type == VK_IMAGE_TYPE_3D || image->vk.mip_levels > 1 ||
++        image->vk.array_layers > 1 ||
++        vk_format_is_compressed(image->vk.format))) {
++      mesa_logw_once("linear image that Metal does not have: optimal instead");
++      image->vk.tiling = VK_IMAGE_TILING_OPTIMAL;
++   }
++
+    if ((image->vk.usage & (VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
+                            VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT)) &&
+        image->vk.samples > 1) {

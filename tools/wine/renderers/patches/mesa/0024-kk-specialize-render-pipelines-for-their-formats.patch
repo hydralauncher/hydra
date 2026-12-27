@@ -1,0 +1,662 @@
+kk: specialize render pipelines for their formats
+
+Games draw with the same two shaders to many color formats, and Metal's back
+end compiled them anew for each. Resident Evil Requiem makes 15147 pipelines
+of 4455 pairs of shaders and compiles for an hour. Metal 4 can compile a pair
+without the formats and add them in a few milliseconds, so shaders with the
+same text and state now share such a pipeline. MESA_KK_DEBUG=no_specialization
+goes back to compiling each one whole.
+
+A specialized pipeline draws the same, byte for byte, but 0 to 5 % slower in
+tests/native/specialized.m. Where Metal blends, which it only does with alpha
+to coverage, float targets differ in a few pixels, so those pipelines are
+still compiled whole.
+
+Ours; not sent upstream.
+
+diff --git a/src/kosmickrisp/bridge/mtl_compiler.h b/src/kosmickrisp/bridge/mtl_compiler.h
+index 4d2b4e2..9aa8540 100644
+--- a/src/kosmickrisp/bridge/mtl_compiler.h
++++ b/src/kosmickrisp/bridge/mtl_compiler.h
+@@ -104,4 +104,12 @@ mtl_new_render_pipeline(mtl_compiler *compiler,
+                         mtl_render_pass_descriptor *descriptor,
+                         bool report_failure);
+ 
++/* The pipeline of descriptor from generic, which was made with
++ * MTL_PIXEL_FORMAT_UNSPECIALIZED for the color attachments and otherwise the
++ * same. The descriptor needs no shaders. Reports no failure. */
++mtl_render_pipeline_state *
++mtl_new_specialized_render_pipeline(mtl_compiler *compiler,
++                                    mtl_render_pass_descriptor *descriptor,
++                                    mtl_render_pipeline_state *generic);
++
+ #endif /* MTL_COMPILER_H */
+diff --git a/src/kosmickrisp/bridge/mtl_compiler.m b/src/kosmickrisp/bridge/mtl_compiler.m
+index d6c12b5..59a095d 100644
+--- a/src/kosmickrisp/bridge/mtl_compiler.m
++++ b/src/kosmickrisp/bridge/mtl_compiler.m
+@@ -469,3 +469,26 @@
+       return pipeline;
+    }
+ }
++
++mtl_render_pipeline_state *
++mtl_new_specialized_render_pipeline(mtl_compiler *compiler, mtl_render_pass_descriptor *descriptor,
++                                    mtl_render_pipeline_state *generic)
++{
++   @autoreleasepool {
++      id<MTL4Compiler> comp = (id<MTL4Compiler>)compiler;
++      MTL4RenderPipelineDescriptor *desc = (MTL4RenderPipelineDescriptor *)descriptor;
++
++      NSError *error = nil;
++      return compile_with_retry(
++         MTL_COMPILE_SPECIALIZATION,
++         ^{
++            return [NSString stringWithFormat:@"specialization of pipeline %p with options %016" PRIx64,
++                                              generic, render_options_hash(desc)];
++         },
++         &error, ^id(NSError **err) {
++            return [comp newRenderPipelineStateBySpecializationWithDescriptor:desc
++                                                                     pipeline:(id<MTLRenderPipelineState>)generic
++                                                                        error:err];
++         });
++   }
++}
+diff --git a/src/kosmickrisp/bridge/mtl_format.h b/src/kosmickrisp/bridge/mtl_format.h
+index f8a36a5..5b62400 100644
+--- a/src/kosmickrisp/bridge/mtl_format.h
++++ b/src/kosmickrisp/bridge/mtl_format.h
+@@ -11,6 +11,8 @@
+  */
+ enum mtl_pixel_format {
+    MTL_PIXEL_FORMAT_INVALID = 0,
++   /* Of a color attachment in a pipeline to specialize */
++   MTL_PIXEL_FORMAT_UNSPECIALIZED = 263,
+ 
+    /* Normal 8 bit formats */
+    MTL_PIXEL_FORMAT_A8_UNORM = 1,
+diff --git a/src/kosmickrisp/bridge/stubs/mtl_compiler.c b/src/kosmickrisp/bridge/stubs/mtl_compiler.c
+index 262aebd..d5d0628 100644
+--- a/src/kosmickrisp/bridge/stubs/mtl_compiler.c
++++ b/src/kosmickrisp/bridge/stubs/mtl_compiler.c
+@@ -139,3 +139,11 @@ mtl_new_render_pipeline(mtl_compiler *compiler,
+ {
+    return NULL;
+ }
++
++mtl_render_pipeline_state *
++mtl_new_specialized_render_pipeline(mtl_compiler *compiler,
++                                    mtl_render_pass_descriptor *descriptor,
++                                    mtl_render_pipeline_state *generic)
++{
++   return NULL;
++}
+diff --git a/src/kosmickrisp/vulkan/kk_debug.c b/src/kosmickrisp/vulkan/kk_debug.c
+index e3a8f24..99bf28c 100644
+--- a/src/kosmickrisp/vulkan/kk_debug.c
++++ b/src/kosmickrisp/vulkan/kk_debug.c
+@@ -14,6 +14,7 @@ const struct debug_named_value debug_flags[] = {
+    {"force_robustness", KK_DEBUG_FORCE_ROBUSTNESS},
+    {"force_icb", KK_DEBUG_FORCE_ICB},
+    {"memory", KK_DEBUG_MEMORY},
++   {"no_specialization", KK_DEBUG_NO_SPECIALIZATION},
+    {NULL, 0},
+ };
+ 
+diff --git a/src/kosmickrisp/vulkan/kk_debug.h b/src/kosmickrisp/vulkan/kk_debug.h
+index f7a8431..290fc6d 100644
+--- a/src/kosmickrisp/vulkan/kk_debug.h
++++ b/src/kosmickrisp/vulkan/kk_debug.h
+@@ -19,6 +19,8 @@ enum kk_debug {
+    KK_DEBUG_FORCE_ICB = 1ull << 3,
+    /* Logs memory, command allocators and the GPU's time every few seconds */
+    KK_DEBUG_MEMORY = 1ull << 4,
++   /* Compiles every render pipeline whole, see struct kk_generic_pipeline */
++   KK_DEBUG_NO_SPECIALIZATION = 1ull << 5,
+ };
+ 
+ extern enum kk_debug kk_mesa_debug_flags;
+diff --git a/src/kosmickrisp/vulkan/kk_device.c b/src/kosmickrisp/vulkan/kk_device.c
+index f90eb21..5b219b5 100644
+--- a/src/kosmickrisp/vulkan/kk_device.c
++++ b/src/kosmickrisp/vulkan/kk_device.c
+@@ -443,6 +443,7 @@ kk_CreateDevice(VkPhysicalDevice physicalDevice,
+    dev->mtl_compiler_handle = kk_acquire_compiler(dev);
+    if (dev->mtl_compiler_handle == NULL)
+       goto fail_init;
++   simple_mtx_init(&dev->generic_pipelines.lock, mtx_plain);
+ 
+    /* We need to initialize the device residency set before any bo is created. */
+    simple_mtx_init(&dev->residency_set.mutex, mtx_plain);
+@@ -557,6 +558,7 @@ fail_vab_memory:
+    mtl_release(dev->residency_set.handle);
+    simple_mtx_destroy(&dev->residency_set.mutex);
+ fail_compiler:
++   kk_device_finish_generic_pipelines(dev);
+    kk_release_compiler(dev);
+ fail_init:
+    kk_device_finish_timestamps(dev);
+@@ -616,6 +618,7 @@ kk_DestroyDevice(VkDevice _device, const VkAllocationCallbacks *pAllocator)
+    mtl_release(dev->residency_set.handle);
+    simple_mtx_destroy(&dev->residency_set.mutex);
+ 
++   kk_device_finish_generic_pipelines(dev);
+    kk_release_compiler(dev);
+ 
+    vk_device_finish(&dev->vk);
+diff --git a/src/kosmickrisp/vulkan/kk_device.h b/src/kosmickrisp/vulkan/kk_device.h
+index c941216..5b1484d 100644
+--- a/src/kosmickrisp/vulkan/kk_device.h
++++ b/src/kosmickrisp/vulkan/kk_device.h
+@@ -121,6 +121,13 @@ struct kk_device {
+       struct util_queue compiler;
+    } icbs;
+ 
++   /* The struct kk_generic_pipeline of all shaders, by their keys
++    * (kk_shader.c) */
++   struct {
++      simple_mtx_t lock;
++      struct hash_table *ht;
++   } generic_pipelines;
++
+    /* Track all heaps the user allocated so we can set them all as resident when
+     * recording as required by Metal. */
+    struct kk_residency_set residency_set;
+diff --git a/src/kosmickrisp/vulkan/kk_shader.c b/src/kosmickrisp/vulkan/kk_shader.c
+index a3d6908..433bbad 100644
+--- a/src/kosmickrisp/vulkan/kk_shader.c
++++ b/src/kosmickrisp/vulkan/kk_shader.c
+@@ -1703,6 +1703,106 @@ kk_msl_new_library(struct kk_device *device,
+    return library;
+ }
+ 
++/* A render pipeline without the formats of its color attachments. The driver
++ * lowers blending and format conversion itself, so a format is one of the few
++ * things Metal does last, and games draw with the same two shaders to many
++ * formats. Metal compiles the shaders once for this pipeline, and specializes
++ * it for each set of formats in a few milliseconds.
++ *
++ * Shaders with the same texts and state share one, which the last of them
++ * frees. */
++struct kk_generic_pipeline {
++   blake3_hash key;
++   /* Protected by the device's generic_pipelines.lock */
++   uint32_t refcount;
++
++   /* Held while Metal compiles: the others who need the pipeline wait */
++   simple_mtx_t lock;
++   bool compiled;
++   /* NULL when Metal refused it */
++   mtl_render_pipeline_state *render;
++};
++
++static uint32_t
++kk_generic_pipeline_hash(const void *key)
++{
++   return *(const uint32_t *)key;
++}
++
++static bool
++kk_generic_pipeline_equal(const void *a, const void *b)
++{
++   return memcmp(a, b, sizeof(blake3_hash)) == 0;
++}
++
++/* NULL when out of memory */
++static struct kk_generic_pipeline *
++kk_generic_pipeline_ref(struct kk_device *dev, const blake3_hash key)
++{
++   struct kk_generic_pipeline *generic = NULL;
++
++   simple_mtx_lock(&dev->generic_pipelines.lock);
++   if (dev->generic_pipelines.ht == NULL)
++      dev->generic_pipelines.ht = _mesa_hash_table_create(
++         NULL, kk_generic_pipeline_hash, kk_generic_pipeline_equal);
++   if (dev->generic_pipelines.ht == NULL)
++      goto out;
++
++   struct hash_entry *entry =
++      _mesa_hash_table_search(dev->generic_pipelines.ht, key);
++   if (entry) {
++      generic = entry->data;
++   } else {
++      generic = calloc(1, sizeof(*generic));
++      if (generic == NULL)
++         goto out;
++      memcpy(generic->key, key, sizeof(generic->key));
++      simple_mtx_init(&generic->lock, mtx_plain);
++      if (!_mesa_hash_table_insert(dev->generic_pipelines.ht, generic->key,
++                                   generic)) {
++         simple_mtx_destroy(&generic->lock);
++         free(generic);
++         generic = NULL;
++         goto out;
++      }
++   }
++   generic->refcount++;
++out:
++   simple_mtx_unlock(&dev->generic_pipelines.lock);
++   return generic;
++}
++
++static void
++kk_generic_pipeline_unref(struct kk_device *dev,
++                          struct kk_generic_pipeline *generic)
++{
++   if (generic == NULL)
++      return;
++
++   simple_mtx_lock(&dev->generic_pipelines.lock);
++   const bool last = --generic->refcount == 0u;
++   if (last)
++      _mesa_hash_table_remove_key(dev->generic_pipelines.ht, generic->key);
++   simple_mtx_unlock(&dev->generic_pipelines.lock);
++
++   if (last) {
++      if (generic->render)
++         mtl_release(generic->render);
++      simple_mtx_destroy(&generic->lock);
++      free(generic);
++   }
++}
++
++void
++kk_device_finish_generic_pipelines(struct kk_device *dev)
++{
++   if (dev->generic_pipelines.ht) {
++      assert(_mesa_hash_table_num_entries(dev->generic_pipelines.ht) == 0u);
++      _mesa_hash_table_destroy(dev->generic_pipelines.ht, NULL);
++   }
++   simple_mtx_destroy(&dev->generic_pipelines.lock);
++}
++
+ static void
+ kk_shader_destroy(struct vk_device *vk_dev, struct kk_shader *shader,
+                   const VkAllocationCallbacks *pAllocator)
+@@ -1724,6 +1824,8 @@ kk_shader_destroy(struct vk_device *vk_dev, struct kk_shader *shader,
+ 
+       /* Graphics pipeline. */
+       mtl_release(pipe->gfx.render);
++      kk_generic_pipeline_unref(dev, pipe->gfx.generic);
++      pipe->gfx.generic = NULL;
+       while (pipe->gfx.variants) {
+          struct kk_render_variant *variant = pipe->gfx.variants;
+          pipe->gfx.variants = variant->next;
+@@ -1733,6 +1835,7 @@ kk_shader_destroy(struct vk_device *vk_dev, struct kk_shader *shader,
+          }
+          if (variant->render)
+             mtl_release(variant->render);
++         kk_generic_pipeline_unref(dev, variant->generic);
+          free(variant);
+       }
+       for (uint32_t i = 0u; i < ARRAY_SIZE(pipe->gfx.ds_missing); ++i) {
+@@ -2779,55 +2882,29 @@ gather_graphics_pipeline_create_info(
+       vk_primitive_topology_to_mtl_primitive_topology_class(topology);
+ }
+ 
+-/* The pipeline names the color attachments of color_formats. It does not write
+- * the ones vs has no format for, and the ones only vs has a format for are
+- * missing. */
+-static mtl_render_pipeline_state *
+-kk_new_render_pipeline(struct kk_device *device, struct kk_shader *vs,
+-                       const enum mtl_pixel_format *color_formats,
+-                       enum kk_render_variant_kind kind)
+-{
+-   mtl_render_pipeline_state *render = NULL;
+-   uint8_t missing_colors = 0u;
+-   for (uint32_t i = 0u; i < MAX_DRAW_BUFFERS; ++i) {
+-      if (vs->info.vs.rt_formats[i] != MTL_PIXEL_FORMAT_INVALID &&
+-          color_formats[i] == MTL_PIXEL_FORMAT_INVALID)
+-         missing_colors |= BITFIELD_BIT(i);
+-   }
+-
+-   uint32_t raster_stages = vs->info.vs.additional_stages_bits &
+-                            BITFIELD_MASK(MESA_SHADER_FRAGMENT);
+-   mesa_shader_stage vs_stage =
+-      raster_stages ? util_last_bit(raster_stages) - 1u : MESA_SHADER_VERTEX;
+-   const struct msl_compile_data *vs_data = &vs->msl_data[vs_stage];
+-   /* The vertex function's position is [[invariant]] */
+-   mtl_library *vertex_library =
+-      kk_msl_new_library(device, vs_data, 0u, false, true);
+-   if (vertex_library == NULL)
+-      return NULL;
+-
+-   mtl_function_descriptor *vertex_function =
+-      mtl_new_library_function_descriptor(vertex_library, kk_msl_entrypoint);
+-
+-   mtl_library *fragment_library =
+-      kk_msl_new_library(device, &vs->msl_data[MESA_SHADER_FRAGMENT],
+-                         missing_colors, kind == KK_RENDER_VARIANT_FS_STATS,
+-                         false);
+-   if (fragment_library == NULL)
+-      goto destroy_vertex;
+-   mtl_function_descriptor *fragment_function =
+-      mtl_new_library_function_descriptor(fragment_library, kk_msl_entrypoint);
++/* What a render pipeline of vs takes its shaders from */
++struct kk_render_texts {
++   const struct msl_compile_data *vertex;
++   const struct msl_compile_data *fragment;
++   uint8_t missing_colors;
++   bool count_invocations;
++};
+ 
+-   mtl_render_pipeline_descriptor *pipeline_descriptor =
++/* Everything of a render pipeline but the shaders and whether it supports
++ * indirect command buffers. The pipeline names the color attachments of
++ * color_formats, as unspecialized with generic. It does not write the ones vs
++ * has no format for. */
++static mtl_render_pipeline_descriptor *
++kk_describe_render_pipeline(const struct kk_shader *vs,
++                            const enum mtl_pixel_format *color_formats,
++                            bool generic)
++{
++   mtl_render_pipeline_descriptor *descriptor =
+       mtl_new_render_pipeline_descriptor();
+-   mtl_render_pipeline_descriptor_set_vertex_shader(pipeline_descriptor,
+-                                                    vertex_function);
+-   mtl_render_pipeline_descriptor_set_fragment_shader(pipeline_descriptor,
+-                                                      fragment_function);
+ 
+    /* Layered rendering in Metal requires setting primitive topology class */
+    mtl_render_pipeline_descriptor_set_input_primitive_topology(
+-      pipeline_descriptor, vs->info.vs.topology);
++      descriptor, vs->info.vs.topology);
+ 
+    /* If color attachments are reordered there might be unused / invalid gaps
+     * in the array so need to check them all, not just first
+@@ -2837,48 +2914,114 @@ kk_new_render_pipeline(struct kk_device *device, struct kk_shader *vs,
+       if (color_formats[i] == MTL_PIXEL_FORMAT_INVALID)
+          continue;
+       mtl_render_pipeline_descriptor_set_color_attachment_format(
+-         pipeline_descriptor, i, color_formats[i]);
++         descriptor, i,
++         generic ? MTL_PIXEL_FORMAT_UNSPECIALIZED : color_formats[i]);
+       if (vs->info.vs.rt_formats[i] == MTL_PIXEL_FORMAT_INVALID) {
+          const struct mtl_color_attachment_blend no_write = {
+             .write_mask = MTL_COLOR_WRITE_MASK_NONE,
+          };
+          mtl_render_pipeline_descriptor_set_color_attachment_blend(
+-            pipeline_descriptor, i, &no_write);
++            descriptor, i, &no_write);
+       }
+    }
+ 
+    if (vs->info.vs.view_mask) {
+       uint32_t max_amplification = util_bitcount(vs->info.vs.view_mask);
+       mtl_render_pipeline_descriptor_set_max_vertex_amplification_count(
+-         pipeline_descriptor, max_amplification);
++         descriptor, max_amplification);
+    }
+ 
+    if (vs->info.vs.has_ms) {
+       mtl_render_pipeline_descriptor_set_raster_sample_count(
+-         pipeline_descriptor, vs->info.vs.sample_count);
++         descriptor, vs->info.vs.sample_count);
+    }
+ 
+    if (vs->info.vs.alpha_to_coverage) {
+-      mtl_render_pipeline_descriptor_set_alpha_to_coverage(pipeline_descriptor,
+-                                                           true);
++      mtl_render_pipeline_descriptor_set_alpha_to_coverage(descriptor, true);
+       mtl_render_pipeline_descriptor_set_alpha_to_one(
+-         pipeline_descriptor, vs->info.vs.alpha_to_one);
+-      if (!(missing_colors & 1u))
++         descriptor, vs->info.vs.alpha_to_one);
++      if (vs->info.vs.rt_formats[0] == MTL_PIXEL_FORMAT_INVALID ||
++          color_formats[0] != MTL_PIXEL_FORMAT_INVALID)
+          mtl_render_pipeline_descriptor_set_color_attachment_blend(
+-            pipeline_descriptor, 0, &vs->info.vs.rt0_blend);
++            descriptor, 0, &vs->info.vs.rt0_blend);
++   }
++
++   return descriptor;
++}
++
++/* Everything kk_describe_render_pipeline sets for a generic pipeline, and the
++ * texts */
++static void
++kk_generic_pipeline_key(const struct kk_shader *vs,
++                        const enum mtl_pixel_format *color_formats,
++                        const struct kk_render_texts *texts, blake3_hash key)
++{
++   uint8_t slots = 0u, written = 0u;
++   for (uint32_t i = 0u; i < MAX_DRAW_BUFFERS; ++i) {
++      if (color_formats[i] != MTL_PIXEL_FORMAT_INVALID)
++         slots |= BITFIELD_BIT(i);
++      if (vs->info.vs.rt_formats[i] != MTL_PIXEL_FORMAT_INVALID)
++         written |= BITFIELD_BIT(i);
+    }
+ 
+-   /* Metal refuses indirect command buffers for some shaders ("AGX:
+-    * second-level indirections not handled in EI uniform ABI"). Their draws go
+-    * without. */
+-   const bool icb = kind == KK_RENDER_VARIANT_ICB;
+-   if (icb)
+-      mtl_render_pipeline_descriptor_set_support_indirect_command_buffers(
+-         pipeline_descriptor, true);
+-   render = mtl_new_render_pipeline(device->mtl_compiler_handle,
+-                                    pipeline_descriptor, !icb);
++   const uint32_t state[] = {
++      vs->info.vs.topology,
++      vs->info.vs.view_mask,
++      vs->info.vs.has_ms ? vs->info.vs.sample_count : 0u,
++      vs->info.vs.alpha_to_coverage,
++      vs->info.vs.alpha_to_one,
++      slots,
++      written,
++      texts->missing_colors,
++      texts->count_invocations,
++      texts->vertex->code_size,
++      texts->fragment->code_size,
++   };
++
++   struct mesa_blake3 ctx;
++   _mesa_blake3_init(&ctx);
++   _mesa_blake3_update(&ctx, state, sizeof(state));
++   if (vs->info.vs.alpha_to_coverage)
++      _mesa_blake3_update(&ctx, &vs->info.vs.rt0_blend,
++                          sizeof(vs->info.vs.rt0_blend));
++   _mesa_blake3_update(&ctx, texts->vertex->code, texts->vertex->code_size);
++   _mesa_blake3_update(&ctx, texts->fragment->code, texts->fragment->code_size);
++   _mesa_blake3_final(&ctx, key);
++}
++
++/* Compiles the texts and the pipeline of descriptor */
++static mtl_render_pipeline_state *
++kk_compile_render_pipeline(struct kk_device *device,
++                           mtl_render_pipeline_descriptor *descriptor,
++                           const struct kk_render_texts *texts,
++                           bool report_failure)
++{
++   mtl_render_pipeline_state *render = NULL;
++
++   /* The vertex function's position is [[invariant]] */
++   mtl_library *vertex_library =
++      kk_msl_new_library(device, texts->vertex, 0u, false, true);
++   if (vertex_library == NULL)
++      return NULL;
++
++   mtl_function_descriptor *vertex_function =
++      mtl_new_library_function_descriptor(vertex_library, kk_msl_entrypoint);
++
++   mtl_library *fragment_library =
++      kk_msl_new_library(device, texts->fragment, texts->missing_colors,
++                         texts->count_invocations, false);
++   if (fragment_library == NULL)
++      goto destroy_vertex;
++   mtl_function_descriptor *fragment_function =
++      mtl_new_library_function_descriptor(fragment_library, kk_msl_entrypoint);
++
++   mtl_render_pipeline_descriptor_set_vertex_shader(descriptor,
++                                                    vertex_function);
++   mtl_render_pipeline_descriptor_set_fragment_shader(descriptor,
++                                                      fragment_function);
++   render = mtl_new_render_pipeline(device->mtl_compiler_handle, descriptor,
++                                    report_failure);
+ 
+-   mtl_release(pipeline_descriptor);
+    mtl_release(fragment_function);
+    mtl_release(fragment_library);
+ destroy_vertex:
+@@ -2888,6 +3031,86 @@ destroy_vertex:
+    return render;
+ }
+ 
++/* The render pipeline of vs for render passes with the color attachments of
++ * color_formats. The ones only vs has a format for are missing. *generic is
++ * what the pipeline was specialized from, if it was, and stays with it. */
++static mtl_render_pipeline_state *
++kk_new_render_pipeline(struct kk_device *device, struct kk_shader *vs,
++                       const enum mtl_pixel_format *color_formats,
++                       enum kk_render_variant_kind kind,
++                       struct kk_generic_pipeline **generic)
++{
++   uint32_t raster_stages = vs->info.vs.additional_stages_bits &
++                            BITFIELD_MASK(MESA_SHADER_FRAGMENT);
++   mesa_shader_stage vs_stage =
++      raster_stages ? util_last_bit(raster_stages) - 1u : MESA_SHADER_VERTEX;
++   struct kk_render_texts texts = {
++      .vertex = &vs->msl_data[vs_stage],
++      .fragment = &vs->msl_data[MESA_SHADER_FRAGMENT],
++      .count_invocations = kind == KK_RENDER_VARIANT_FS_STATS,
++   };
++   bool has_colors = false;
++   for (uint32_t i = 0u; i < MAX_DRAW_BUFFERS; ++i) {
++      if (color_formats[i] != MTL_PIXEL_FORMAT_INVALID)
++         has_colors = true;
++      else if (vs->info.vs.rt_formats[i] != MTL_PIXEL_FORMAT_INVALID)
++         texts.missing_colors |= BITFIELD_BIT(i);
++   }
++   if (texts.vertex->code == NULL || texts.fragment->code == NULL)
++      return NULL;
++
++   mtl_render_pipeline_state *render = NULL;
++   mtl_render_pipeline_descriptor *descriptor =
++      kk_describe_render_pipeline(vs, color_formats, false);
++
++   /* What Metal blends itself can differ in the last bit from a pipeline that
++    * was compiled whole. */
++   const bool metal_blends =
++      vs->info.vs.alpha_to_coverage && vs->info.vs.rt0_blend.blend_enable;
++
++   *generic = NULL;
++   if (has_colors && !metal_blends && kind != KK_RENDER_VARIANT_ICB &&
++       !KK_DEBUG(NO_SPECIALIZATION)) {
++      blake3_hash key;
++      kk_generic_pipeline_key(vs, color_formats, &texts, key);
++      *generic = kk_generic_pipeline_ref(device, key);
++   }
++   if (*generic) {
++      simple_mtx_lock(&(*generic)->lock);
++      if (!(*generic)->compiled) {
++         mtl_render_pipeline_descriptor *open =
++            kk_describe_render_pipeline(vs, color_formats, true);
++         (*generic)->render =
++            kk_compile_render_pipeline(device, open, &texts, false);
++         (*generic)->compiled = true;
++         mtl_release(open);
++      }
++      simple_mtx_unlock(&(*generic)->lock);
++
++      if ((*generic)->render)
++         render = mtl_new_specialized_render_pipeline(
++            device->mtl_compiler_handle, descriptor, (*generic)->render);
++      if (render == NULL) {
++         kk_generic_pipeline_unref(device, *generic);
++         *generic = NULL;
++      }
++   }
++
++   if (render == NULL) {
++      /* Metal refuses indirect command buffers for some shaders ("AGX:
++       * second-level indirections not handled in EI uniform ABI"). Their draws
++       * go without. */
++      const bool icb = kind == KK_RENDER_VARIANT_ICB;
++      if (icb)
++         mtl_render_pipeline_descriptor_set_support_indirect_command_buffers(
++            descriptor, true);
++      render = kk_compile_render_pipeline(device, descriptor, &texts, !icb);
++   }
++
++   mtl_release(descriptor);
++   return render;
++}
++
+ static VkResult
+ kk_compile_graphics_pipeline(struct kk_device *device, struct kk_shader *vs)
+ {
+@@ -2945,7 +3168,8 @@ kk_compile_graphics_pipeline(struct kk_device *device, struct kk_shader *vs)
+    }
+ 
+    pipe->gfx.render = kk_new_render_pipeline(
+-      device, vs, vs->info.vs.rt_formats, KK_RENDER_VARIANT_PLAIN);
++      device, vs, vs->info.vs.rt_formats, KK_RENDER_VARIANT_PLAIN,
++      &pipe->gfx.generic);
+    if (pipe->gfx.render == NULL)
+       result = VK_ERROR_INVALID_SHADER_NV;
+ 
+@@ -3021,7 +3245,8 @@ kk_shader_get_render_variant(struct kk_device *dev, struct kk_shader *vs,
+ 
+    variant->kind = kind;
+    memcpy(variant->color_formats, pass_formats, sizeof(variant->color_formats));
+-   variant->render = kk_new_render_pipeline(dev, vs, pass_formats, kind);
++   variant->render =
++      kk_new_render_pipeline(dev, vs, pass_formats, kind, &variant->generic);
+    if (variant->render == NULL) {
+       free(variant);
+       return NULL;
+@@ -3030,6 +3255,7 @@ kk_shader_get_render_variant(struct kk_device *dev, struct kk_shader *vs,
+    found = kk_add_render_variant(vs, head, variant);
+    if (found != variant) {
+       mtl_release(variant->render);
++      kk_generic_pipeline_unref(dev, variant->generic);
+       free(variant);
+    }
+    return found;
+@@ -3041,7 +3267,8 @@ kk_compile_icb_variant(void *job, void *device, UNUSED int thread_index)
+    struct kk_render_variant *variant = job;
+ 
+    variant->render = kk_new_render_pipeline(
+-      device, variant->vs, variant->color_formats, variant->kind);
++      device, variant->vs, variant->color_formats, variant->kind,
++      &variant->generic);
+    p_atomic_set(&variant->ready, 1u);
+ }
+ 
+diff --git a/src/kosmickrisp/vulkan/kk_shader.h b/src/kosmickrisp/vulkan/kk_shader.h
+index 3b1ce42..88cf304 100644
+--- a/src/kosmickrisp/vulkan/kk_shader.h
++++ b/src/kosmickrisp/vulkan/kk_shader.h
+@@ -24,6 +24,7 @@
+ 
+ struct kk_cmd_buffer;
+ struct kk_physical_device;
++struct kk_generic_pipeline;
+ 
+ struct kk_tess_info {
+    enum tess_primitive_mode mode : 8;
+@@ -185,6 +186,7 @@ enum kk_render_variant_kind {
+ struct kk_render_variant {
+    struct kk_render_variant *next;
+    mtl_render_pipeline_state *render;
++   struct kk_generic_pipeline *generic;
+    enum mtl_pixel_format color_formats[MAX_DRAW_BUFFERS];
+    enum kk_render_variant_kind kind;
+ 
+@@ -201,6 +203,8 @@ struct kk_pipeline_handles {
+    union {
+       struct {
+          mtl_render_pipeline_state *render;
++         /* What render was specialized from, NULL if it was compiled whole */
++         struct kk_generic_pipeline *generic;
+          struct kk_render_variant *variants;
+          /* VS, TCS, TES and the GS compute pass at most run before the render
+           * pipeline. */
+@@ -283,6 +287,7 @@ const struct kk_render_variant *
+ kk_shader_get_render_variant(struct kk_device *dev, struct kk_shader *vs,
+                              const enum mtl_pixel_format *pass_formats,
+                              enum kk_render_variant_kind kind);
++void kk_device_finish_generic_pipelines(struct kk_device *dev);
+ mtl_render_pipeline_state *
+ kk_shader_get_icb_pipeline(struct kk_device *dev, struct kk_shader *vs,
+                            const enum mtl_pixel_format *pass_formats);

@@ -1,0 +1,222 @@
+From 91df76f48d35da34ee74d3c27ed7a1b48c948578 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sun, 27 Dec 2026 17:56:51 +0000
+Subject: [PATCH] kk: a word that tells whether any sampler needs the emulation
+
+Shaders can then carry a lean body without the emulations of min/max
+reduction and custom borders beside the full one, and choose when they
+run: a draw recorded before the first such sampler was made and executed
+after it takes the full body.
+
+The word is right behind the sampler table, which every shader has. It is
+set before vkCreateSampler returns, so before the application can write
+the sampler's descriptor. MESA_KK_DEBUG=no_special_word leaves it at 0,
+for the counter-check of the tests. Nothing reads the word yet.
+
+Generated-by: LLM
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ6rXe6qTpv4SbQBzxD
+---
+ src/kosmickrisp/compiler/nir_to_msl.h   |  6 ++++++
+ src/kosmickrisp/vulkan/kk_debug.c       |  1 +
+ src/kosmickrisp/vulkan/kk_debug.h       |  3 +++
+ src/kosmickrisp/vulkan/kk_device.c      | 25 +++++++++++++++++++++++--
+ src/kosmickrisp/vulkan/kk_device.h      |  2 ++
+ src/kosmickrisp/vulkan/kk_query_table.c | 10 ++++++----
+ src/kosmickrisp/vulkan/kk_query_table.h |  3 ++-
+ src/kosmickrisp/vulkan/kk_sampler.c     |  4 ++++
+ 8 files changed, 47 insertions(+), 7 deletions(-)
+
+diff --git a/src/kosmickrisp/compiler/nir_to_msl.h b/src/kosmickrisp/compiler/nir_to_msl.h
+index c0cc418..2fa132d 100644
+--- a/src/kosmickrisp/compiler/nir_to_msl.h
++++ b/src/kosmickrisp/compiler/nir_to_msl.h
+@@ -10,6 +10,12 @@
+ 
+ #define MSL_MAX_SAMPLERS 4096
+ 
++/* Where, from the start of the sampler table, a 32-bit word tells whether the
++ * device has ever had a sampler that shaders emulate: 0 before the first one,
++ * 1 for good after it. The word changes while the GPU runs, so shaders read it
++ * once and as device memory. */
++#define MSL_SPECIAL_SAMPLERS_OFFSET (MSL_MAX_SAMPLERS * 8)
++
+ enum pipe_format;
+ struct vk_input_attachment_location_state;
+ struct vk_color_attachment_location_state;
+diff --git a/src/kosmickrisp/vulkan/kk_debug.c b/src/kosmickrisp/vulkan/kk_debug.c
+index 64de3bd..e56eec7 100644
+--- a/src/kosmickrisp/vulkan/kk_debug.c
++++ b/src/kosmickrisp/vulkan/kk_debug.c
+@@ -20,6 +20,7 @@ const struct debug_named_value debug_flags[] = {
+    {"no_minmax", KK_DEBUG_NO_MINMAX},
+    {"no_custom_border", KK_DEBUG_NO_CUSTOM_BORDER},
+    {"no_static_samplers", KK_DEBUG_NO_STATIC_SAMPLERS},
++   {"no_special_word", KK_DEBUG_NO_SPECIAL_WORD},
+    {"no_load_merge", KK_DEBUG_NO_LOAD_MERGE},
+    {"no_sampler_split", KK_DEBUG_NO_SAMPLER_SPLIT},
+    {"no_quad_gradients", KK_DEBUG_NO_QUAD_GRADIENTS},
+diff --git a/src/kosmickrisp/vulkan/kk_debug.h b/src/kosmickrisp/vulkan/kk_debug.h
+index 57582a1..738b5f9 100644
+--- a/src/kosmickrisp/vulkan/kk_debug.h
++++ b/src/kosmickrisp/vulkan/kk_debug.h
+@@ -32,6 +32,9 @@ enum kk_debug {
+    /* Treats immutable samplers like any other, see
+     * kk_nir_mark_static_samplers */
+    KK_DEBUG_NO_STATIC_SAMPLERS = 1ull << 9,
++   /* For tests only, the picture is wrong: shaders never hear of samplers that
++    * need the emulation, see kk_sampler_heap_set_special */
++   KK_DEBUG_NO_SPECIAL_WORD = 1ull << 17,
+    /* Leaves the loads of a descriptor where each use made them, see
+     * kk_nir_merge_descriptor_loads */
+    KK_DEBUG_NO_LOAD_MERGE = 1ull << 21,
+diff --git a/src/kosmickrisp/vulkan/kk_device.c b/src/kosmickrisp/vulkan/kk_device.c
+index 5b219b5..8517f76 100644
+--- a/src/kosmickrisp/vulkan/kk_device.c
++++ b/src/kosmickrisp/vulkan/kk_device.c
+@@ -10,6 +10,7 @@
+ #include "kk_buffer.h"
+ #include "kk_buffer_view.h"
+ #include "kk_cmd_buffer.h"
++#include "kk_debug.h"
+ #include "kk_entrypoints.h"
+ #include "kk_icb.h"
+ #include "kk_image.h"
+@@ -133,7 +134,11 @@ kk_init_sampler_heap(struct kk_device *dev, struct kk_sampler_heap *h)
+    /* We optimistically size the table to fit the maximum number of samplers we
+     * advertise. If this exceeds the hardware sampler limit, it is handled by
+     * additional checks in `kk_sampler_heap_add_locked` */
+-   VkResult result = kk_query_table_init(dev, &h->table, MSL_MAX_SAMPLERS);
++   VkResult result =
++      kk_query_table_init(dev, &h->table, MSL_MAX_SAMPLERS, sizeof(uint32_t));
++   static_assert(MSL_SPECIAL_SAMPLERS_OFFSET ==
++                    MSL_MAX_SAMPLERS * sizeof(uint64_t),
++                 "the word is right after the table");
+ 
+    if (result != VK_SUCCESS) {
+       ralloc_free(h->ht);
+@@ -158,6 +163,22 @@ kk_destroy_sampler_heap(struct kk_device *dev, struct kk_sampler_heap *h)
+    simple_mtx_destroy(&h->lock);
+ }
+ 
++/* Before a sampler that shaders emulate gets out to the application: whatever
++ * makes its descriptor visible to the GPU comes after this, so no shader reads
++ * the descriptor and still finds the word 0. */
++void
++kk_sampler_heap_set_special(struct kk_device *dev)
++{
++   uint32_t *word = (uint32_t *)((char *)dev->samplers.table.bo->cpu +
++                                 MSL_SPECIAL_SAMPLERS_OFFSET);
++
++   if (KK_DEBUG(NO_SPECIAL_WORD) || p_atomic_xchg(word, 1) != 0)
++      return;
++
++   mesa_logi("The first sampler with a min/max filter or a custom border: "
++             "shaders run their emulation from now on");
++}
++
+ static VkResult
+ kk_sampler_heap_add_locked(struct kk_device *dev, struct kk_sampler_heap *h,
+                            struct mtl_sampler_packed desc,
+@@ -476,7 +497,7 @@ kk_CreateDevice(VkPhysicalDevice physicalDevice,
+       goto fail_mem_cache;
+ 
+    result = kk_query_table_init(dev, &dev->occlusion_queries,
+-                                KK_MAX_OCCLUSION_QUERIES);
++                                KK_MAX_OCCLUSION_QUERIES, 0);
+    if (result != VK_SUCCESS)
+       goto fail_meta;
+ 
+diff --git a/src/kosmickrisp/vulkan/kk_device.h b/src/kosmickrisp/vulkan/kk_device.h
+index 5b1484d..304f1b2 100644
+--- a/src/kosmickrisp/vulkan/kk_device.h
++++ b/src/kosmickrisp/vulkan/kk_device.h
+@@ -235,6 +235,8 @@ mtl_sampler *kk_sampler_create(struct kk_device *dev,
+ VkResult kk_sampler_heap_add(struct kk_device *dev,
+                              struct mtl_sampler_packed desc,
+                              struct kk_rc_sampler **out);
++void kk_sampler_heap_set_special(struct kk_device *dev);
++
+ void kk_sampler_heap_remove(struct kk_device *dev, struct kk_rc_sampler *rc);
+ 
+ #endif // KK_DEVICE_H
+diff --git a/src/kosmickrisp/vulkan/kk_query_table.c b/src/kosmickrisp/vulkan/kk_query_table.c
+index 8a0833e..31d4548 100644
+--- a/src/kosmickrisp/vulkan/kk_query_table.c
++++ b/src/kosmickrisp/vulkan/kk_query_table.c
+@@ -14,7 +14,7 @@ static uint32_t query_size = sizeof(uint64_t);
+ 
+ static VkResult
+ kk_query_table_grow_locked(struct kk_device *dev, struct kk_query_table *table,
+-                           uint32_t new_alloc)
++                           uint32_t new_alloc, uint32_t tail_size)
+ {
+    struct kk_bo *bo;
+    BITSET_WORD *new_in_use;
+@@ -23,7 +23,7 @@ kk_query_table_grow_locked(struct kk_device *dev, struct kk_query_table *table,
+ 
+    assert(new_alloc <= table->max_alloc);
+ 
+-   const uint32_t new_mem_size = new_alloc * query_size;
++   const uint32_t new_mem_size = new_alloc * query_size + tail_size;
+    result = kk_alloc_bo(dev, &dev->vk.base, new_mem_size, 256, &bo);
+    if (result != VK_SUCCESS)
+       return result;
+@@ -31,6 +31,8 @@ kk_query_table_grow_locked(struct kk_device *dev, struct kk_query_table *table,
+    /* We don't allow resize */
+    assert(table->bo == NULL);
+    table->bo = bo;
++   if (tail_size)
++      memset((char *)bo->cpu + new_alloc * query_size, 0, tail_size);
+ 
+    assert((new_alloc % BITSET_WORDBITS) == 0);
+    const size_t new_in_use_size = BITSET_BYTES(new_alloc);
+@@ -59,7 +61,7 @@ kk_query_table_grow_locked(struct kk_device *dev, struct kk_query_table *table,
+ 
+ VkResult
+ kk_query_table_init(struct kk_device *dev, struct kk_query_table *table,
+-                    uint32_t query_count)
++                    uint32_t query_count, uint32_t tail_size)
+ {
+    memset(table, 0, sizeof(*table));
+    VkResult result;
+@@ -72,7 +74,7 @@ kk_query_table_init(struct kk_device *dev, struct kk_query_table *table,
+    table->next_query = 0;
+    table->free_count = 0;
+ 
+-   result = kk_query_table_grow_locked(dev, table, query_count);
++   result = kk_query_table_grow_locked(dev, table, query_count, tail_size);
+    if (result != VK_SUCCESS) {
+       kk_query_table_finish(dev, table);
+       return result;
+diff --git a/src/kosmickrisp/vulkan/kk_query_table.h b/src/kosmickrisp/vulkan/kk_query_table.h
+index a7d0be2..fbaec04 100644
+--- a/src/kosmickrisp/vulkan/kk_query_table.h
++++ b/src/kosmickrisp/vulkan/kk_query_table.h
+@@ -38,9 +38,10 @@ struct kk_query_table {
+    uint32_t *free_table;
+ };
+ 
++/* tail_size: bytes of the memory after the queries, zero, for the caller */
+ VkResult kk_query_table_init(struct kk_device *dev,
+                              struct kk_query_table *table,
+-                             uint32_t query_count);
++                             uint32_t query_count, uint32_t tail_size);
+ 
+ void kk_query_table_finish(struct kk_device *dev, struct kk_query_table *table);
+ 
+diff --git a/src/kosmickrisp/vulkan/kk_sampler.c b/src/kosmickrisp/vulkan/kk_sampler.c
+index 8a4bf97..8994f55 100644
+--- a/src/kosmickrisp/vulkan/kk_sampler.c
++++ b/src/kosmickrisp/vulkan/kk_sampler.c
+@@ -322,6 +322,10 @@ kk_CreateSampler(VkDevice device, const VkSamplerCreateInfo *pCreateInfo,
+    }
+    kk_passes_count_sampler(sampler, pCreateInfo);
+ 
++   if (sampler->minmax_flags &
++       (KK_SAMPLER_CUSTOM_BORDER | KK_SAMPLER_MINMAX_MODE_MASK))
++      kk_sampler_heap_set_special(dev);
++
+    *pSampler = kk_sampler_to_handle(sampler);
+ 
+    return VK_SUCCESS;

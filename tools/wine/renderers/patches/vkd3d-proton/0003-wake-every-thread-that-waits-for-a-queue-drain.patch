@@ -1,0 +1,245 @@
+From: Alexander Theißen (athei)
+Source: https://github.com/athei/vkd3d-proton/commit/1a7ecf691fd9f4976e513430fb96957af135c7fb; LGPL-2.1
+Date: Thu, 24 Dec 2026 02:41:52 -0600
+Subject: [PATCH] vkd3d: Wake every thread that waits for a queue drain.
+
+The submission thread and all threads that drain a queue waited on one
+condition variable that was signaled for one waiter at a time. With two or
+more threads draining a queue, a signal could go to the wrong one:
+
+- The signal for a finished drain goes to a thread whose drain has not run
+  yet. The thread it was for sleeps until the next submission.
+- The signal for a submission goes to a draining thread. The submission
+  thread sleeps with work queued, and everything that waits for that work
+  hangs.
+
+The drains have a condition variable of their own now, which a finished
+drain broadcasts. A submission still wakes the submission thread alone.
+---
+ libs/vkd3d/command.c              |  13 ++-
+ libs/vkd3d/vkd3d_private.h        |   3 +
+ tests/d3d12_dxvk_interop_device.c | 131 ++++++++++++++++++++++++++++++
+ tests/d3d12_tests.h               |   1 +
+ 4 files changed, 146 insertions(+), 2 deletions(-)
+
+diff --git a/libs/vkd3d/command.c b/libs/vkd3d/command.c
+index 654d4fa6eb..6251c5d5d9 100644
+--- a/libs/vkd3d/command.c
++++ b/libs/vkd3d/command.c
+@@ -23652,6 +23652,7 @@ VKD3D_METHODENTRY_NONSTATIC(ULONG) d3d12_command_queue_Release(ID3D12CommandQueu
+         pthread_join(command_queue->submission_thread, NULL);
+         pthread_mutex_destroy(&command_queue->queue_lock);
+         pthread_cond_destroy(&command_queue->queue_cond);
++        pthread_cond_destroy(&command_queue->drain_cond);
+ 
+         vkd3d_fence_worker_stop(&command_queue->fence_worker, device);
+ 
+@@ -26572,7 +26573,7 @@ static void d3d12_command_queue_acquire_serialized(struct d3d12_command_queue *q
+     d3d12_command_queue_add_submission_locked(queue, &sub);
+ 
+     while (current_drain > queue->queue_drain_count)
+-        pthread_cond_wait(&queue->queue_cond, &queue->queue_lock);
++        pthread_cond_wait(&queue->drain_cond, &queue->queue_lock);
+ }
+ 
+ static void d3d12_command_queue_release_serialized(struct d3d12_command_queue *queue)
+@@ -26742,7 +26743,7 @@ static void *d3d12_command_queue_submission_worker_main(void *userdata)
+ 
+             pthread_mutex_lock(&queue->queue_lock);
+             queue->queue_drain_count++;
+-            pthread_cond_signal(&queue->queue_cond);
++            pthread_cond_broadcast(&queue->drain_cond);
+             pthread_mutex_unlock(&queue->queue_lock);
+             break;
+ 
+@@ -26815,6 +26816,13 @@ static HRESULT d3d12_command_queue_init(struct d3d12_command_queue *queue,
+         goto fail_pthread_cond;
+     }
+ 
++    if ((rc = pthread_cond_init(&queue->drain_cond, NULL)) < 0)
++    {
++        hr = hresult_from_errno(rc);
++        pthread_cond_destroy(&queue->queue_cond);
++        goto fail_pthread_cond;
++    }
++
+     if (desc->Priority == D3D12_COMMAND_QUEUE_PRIORITY_GLOBAL_REALTIME)
+         FIXME("Global realtime priority is not implemented.\n");
+     if (desc->Priority)
+@@ -26855,6 +26863,7 @@ fail_fence_worker_start:;
+ fail_swapchain_factory:
+     vkd3d_private_store_destroy(&queue->private_store);
+ fail_private_store:
++    pthread_cond_destroy(&queue->drain_cond);
+     pthread_cond_destroy(&queue->queue_cond);
+ fail_create_semaphore:
+     VK_CALL(vkDestroySemaphore(device->vk_device, queue->serializing_semaphore, NULL));
+diff --git a/libs/vkd3d/vkd3d_private.h b/libs/vkd3d/vkd3d_private.h
+index dae2a44a29..046b60871c 100644
+--- a/libs/vkd3d/vkd3d_private.h
++++ b/libs/vkd3d/vkd3d_private.h
+@@ -3953,7 +3953,10 @@ struct d3d12_command_queue
+     struct d3d12_device *device;
+ 
+     pthread_mutex_t queue_lock;
++    /* Only the submission thread waits on queue_cond, so a signal always reaches it. */
+     pthread_cond_t queue_cond;
++    /* Any number of threads can wait for different drains. */
++    pthread_cond_t drain_cond;
+     pthread_t submission_thread;
+ 
+     struct d3d12_command_queue_submission *submissions;
+diff --git a/tests/d3d12_dxvk_interop_device.c b/tests/d3d12_dxvk_interop_device.c
+index e83ddb389b..60bb6c031d 100644
+--- a/tests/d3d12_dxvk_interop_device.c
++++ b/tests/d3d12_dxvk_interop_device.c
+@@ -165,6 +165,137 @@ void test_vkd3d_dxvk_cmdbuf_interop(void)
+     destroy_test_context(&context);
+ }
+ 
++struct queue_lock_thread_data
++{
++    ID3D12DXVKInteropDevice *interop_device;
++    ID3D12CommandQueue *queue;
++    HANDLE start_event;
++    HANDLE done_event;
++    bool stop;
++};
++
++static void queue_lock_thread_main(void *userdata)
++{
++    struct queue_lock_thread_data *data = userdata;
++
++    for (;;)
++    {
++        wait_event(data->start_event, INFINITE);
++        if (data->stop)
++            return;
++        ID3D12DXVKInteropDevice_LockCommandQueue(data->interop_device, data->queue);
++        ID3D12DXVKInteropDevice_UnlockCommandQueue(data->interop_device, data->queue);
++        signal_event(data->done_event);
++    }
++}
++
++/* A thread that missed its wakeup gets another chance with every submission. */
++static bool wake_queue_lock_thread(struct queue_lock_thread_data *data, ID3D12Fence *fence, UINT64 *value)
++{
++    unsigned int i;
++
++    for (i = 0; i < 300; i++)
++    {
++        queue_signal(data->queue, fence, ++*value);
++        if (wait_event(data->done_event, 10) == WAIT_OBJECT_0)
++            return true;
++    }
++
++    return false;
++}
++
++void test_vkd3d_queue_lock_multithread(void)
++{
++    static const unsigned int thread_counts[] = { 2, 4, 8 };
++    struct queue_lock_thread_data *thread_data;
++    ID3D12DXVKInteropDevice *interop_device;
++    unsigned int i, j, round, blocked;
++    ID3D12CommandQueue *queue;
++    unsigned int refcount;
++    ID3D12Device *device;
++    ID3D12Fence *fence;
++    HANDLE threads[8];
++    bool stuck = false;
++    UINT64 value = 0;
++    HRESULT hr;
++
++    if (!(device = create_device()))
++    {
++        skip("Failed to create device.\n");
++        return;
++    }
++
++    if (FAILED(ID3D12Device_QueryInterface(device, &IID_ID3D12DXVKInteropDevice, (void **)&interop_device)))
++    {
++        skip("ID3D12DXVKInteropDevice not implemented.\n");
++        ID3D12Device_Release(device);
++        return;
++    }
++
++    queue = create_command_queue(device, D3D12_COMMAND_LIST_TYPE_DIRECT, D3D12_COMMAND_QUEUE_PRIORITY_NORMAL);
++    hr = ID3D12Device_CreateFence(device, 0, D3D12_FENCE_FLAG_NONE, &IID_ID3D12Fence, (void **)&fence);
++    ok(hr == S_OK, "Failed to create fence, hr %#x.\n", (int)hr);
++
++    thread_data = calloc(ARRAY_SIZE(threads), sizeof(*thread_data));
++    for (i = 0; i < ARRAY_SIZE(threads); i++)
++    {
++        thread_data[i].interop_device = interop_device;
++        thread_data[i].queue = queue;
++        thread_data[i].start_event = create_event();
++        thread_data[i].done_event = create_event();
++        threads[i] = create_thread(queue_lock_thread_main, &thread_data[i]);
++        ok(threads[i], "Failed to create thread.\n");
++    }
++
++    for (i = 0; i < ARRAY_SIZE(thread_counts); i++)
++    {
++        vkd3d_test_set_context("%u threads", thread_counts[i]);
++        blocked = 0;
++
++        /* A lock waits for the submission thread to reach it. Nothing else is submitted,
++         * so a thread that misses its wakeup stays blocked. */
++        for (round = 0; round < 2000 && !blocked; round++)
++        {
++            for (j = 0; j < thread_counts[i]; j++)
++                signal_event(thread_data[j].start_event);
++
++            for (j = 0; j < thread_counts[i] && !stuck; j++)
++            {
++                if (wait_event(thread_data[j].done_event, 2000) == WAIT_OBJECT_0)
++                    continue;
++                blocked++;
++                stuck = !wake_queue_lock_thread(&thread_data[j], fence, &value);
++            }
++        }
++
++        ok(!blocked, "Round %u: %u threads did not lock the queue.\n", round, blocked);
++
++        /* The thread still uses the queue and its data, so nothing can be released or freed. */
++        if (stuck)
++        {
++            vkd3d_test_set_context(NULL);
++            return;
++        }
++    }
++    vkd3d_test_set_context(NULL);
++
++    for (i = 0; i < ARRAY_SIZE(threads); i++)
++    {
++        thread_data[i].stop = true;
++        signal_event(thread_data[i].start_event);
++        ok(join_thread(threads[i]), "Failed to join thread.\n");
++        destroy_event(thread_data[i].start_event);
++        destroy_event(thread_data[i].done_event);
++    }
++    free(thread_data);
++
++    ID3D12Fence_Release(fence);
++    ID3D12CommandQueue_Release(queue);
++    ID3D12DXVKInteropDevice_Release(interop_device);
++    refcount = ID3D12Device_Release(device);
++    ok(!refcount, "ID3D12Device has %u references left.\n", refcount);
++}
++
+ void test_vkd3d_out_of_band_interop(void)
+ {
+     /* Just verify that it doesn't explode. */
+diff --git a/tests/d3d12_tests.h b/tests/d3d12_tests.h
+index 21114b4254..014b0981ce 100644
+--- a/tests/d3d12_tests.h
++++ b/tests/d3d12_tests.h
+@@ -492,6 +492,7 @@ decl_test(test_sm68_wave_size_range);
+ decl_test(test_sm68_sample_cmp_bias_grad);
+ decl_test(test_planar_video_formats);
+ decl_test(test_vkd3d_dxvk_cmdbuf_interop);
++decl_test(test_vkd3d_queue_lock_multithread);
+ decl_test(test_vkd3d_out_of_band_interop);
+ decl_test(test_large_texel_buffer_view);
+ decl_test(test_destruction_notifier_callback);

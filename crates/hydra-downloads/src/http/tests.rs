@@ -46,9 +46,16 @@ struct Server {
 impl Server {
     /// Each test has its own `address`: downloads remember a server's limits.
     fn start(address: &str, size: usize, rules: Rules) -> Server {
-        let listener = TcpListener::bind((address, 0)).unwrap();
+        // macOS only has 127.0.0.1: there each test gets a name of its own
+        let (bind, host) = if cfg!(target_os = "macos") {
+            let name = address.replace('.', "-");
+            ("127.0.0.1", format!("server-{name}.localhost"))
+        } else {
+            (address, address.to_string())
+        };
+        let listener = TcpListener::bind((bind, 0)).unwrap();
         let address = listener.local_addr().unwrap();
-        let url = format!("http://{address}/file.bin");
+        let url = format!("http://{host}:{}/file.bin", address.port());
         let data: Arc<Vec<u8>> = Arc::new(
             (0..size as u32)
                 .map(|i| (i.wrapping_mul(2_654_435_761) >> 24) as u8)

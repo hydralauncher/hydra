@@ -1,0 +1,55 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sun, 27 Dec 2026 02:02:23 +0000
+Subject: [PATCH] ntdll: Say what the address of an unhandled exception belongs
+ to.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ6rXe6qTpv4SbQBzxD
+---
+ dlls/ntdll/unix/thread.c | 23 +++++++++++++++++++++++
+ 1 file changed, 23 insertions(+)
+
+diff --git a/dlls/ntdll/unix/thread.c b/dlls/ntdll/unix/thread.c
+index b605e2d..eeb7ebd 100644
+--- a/dlls/ntdll/unix/thread.c
++++ b/dlls/ntdll/unix/thread.c
+@@ -1732,6 +1732,26 @@ NTSTATUS send_debug_event( struct thread_data *data, EXCEPTION_RECORD *rec,
+ }
+ 
+ 
++/* say what an address of an exception belongs to, and what is there */
++static void describe_address( void *addr )
++{
++    char buffer[sizeof(MEMORY_SECTION_NAME) + MAX_PATH * sizeof(WCHAR)];
++    MEMORY_SECTION_NAME *name = (MEMORY_SECTION_NAME *)buffer;
++    MEMORY_BASIC_INFORMATION info;
++    unsigned char code[16] = { 0 };
++    SIZE_T len, i;
++    char hex[3 * sizeof(code) + 1] = "";
++
++    if (NtQueryVirtualMemory( NtCurrentProcess(), addr, MemoryBasicInformation, &info, sizeof(info), NULL )) return;
++    len = virtual_uninterrupted_read_memory( addr, code, sizeof(code) );
++    for (i = 0; i < len; i++) snprintf( hex + 3 * i, 4, " %02x", code[i] );
++    if (NtQueryVirtualMemory( NtCurrentProcess(), addr, MemoryMappedFilenameInformation, name, sizeof(buffer), NULL ))
++        name->SectionFileName.Length = 0;
++    ERR_(seh)( "at %s+%lx, state %x type %x protection %x, bytes%s\n", debugstr_us( &name->SectionFileName ),
++               (unsigned long)((char *)addr - (char *)info.AllocationBase), info.State, info.Type, info.Protect, hex );
++}
++
++
+ /*******************************************************************
+  *		NtRaiseException (NTDLL.@)
+  */
+@@ -1750,8 +1770,11 @@ NTSTATUS WINAPI NtRaiseException( EXCEPTION_RECORD *rec, CONTEXT *context, BOOL
+     else if (rec->ExceptionCode == STATUS_NONCONTINUABLE_EXCEPTION)
+         ERR_(seh)("Process attempted to continue execution after noncontinuable exception.\n");
+     else
++    {
+         ERR_(seh)("Unhandled exception code %x flags %x addr %p\n",
+                   rec->ExceptionCode, rec->ExceptionFlags, rec->ExceptionAddress );
++        describe_address( rec->ExceptionAddress );
++    }
+ 
+     NtTerminateProcess( NtCurrentProcess(), rec->ExceptionCode );
+     return STATUS_SUCCESS;

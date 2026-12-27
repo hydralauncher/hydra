@@ -1,0 +1,87 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sat, 26 Dec 2026 04:18:22 +0000
+Subject: [PATCH] Windows: Add an option to keep hardware TSO on in unix calls
+
+---
+ FEXCore/Source/Interface/Config/Config.json.in |  9 +++++++++
+ Source/Windows/ARM64EC/Module.cpp              |  2 +-
+ Source/Windows/Common/HardwareTSO.cpp          | 10 +++++++++-
+ Source/Windows/Common/HardwareTSO.h            |  3 +++
+ 4 files changed, 22 insertions(+), 2 deletions(-)
+
+diff --git a/FEXCore/Source/Interface/Config/Config.json.in b/FEXCore/Source/Interface/Config/Config.json.in
+index 256f31e3d..991a48481 100644
+--- a/FEXCore/Source/Interface/Config/Config.json.in
++++ b/FEXCore/Source/Interface/Config/Config.json.in
+@@ -736,6 +736,15 @@
+           "as after every call in code that Mono generates."
+         ]
+       },
++      "TSOInUnixCalls": {
++        "Type": "bool",
++        "Default": "false",
++        "AffectsCodeGen": "false",
++        "Desc": [
++          "macOS only: threads keep the memory ordering of x86 while Wine's Unix libraries handle a call.",
++          "That saves two switches for each call, but native code runs slower with it."
++        ]
++      },
+       "MonoHacks": {
+         "Type": "bool",
+         "Default": "true",
+diff --git a/Source/Windows/ARM64EC/Module.cpp b/Source/Windows/ARM64EC/Module.cpp
+index b328a44cd..d0b7708fc 100644
+--- a/Source/Windows/ARM64EC/Module.cpp
++++ b/Source/Windows/ARM64EC/Module.cpp
+@@ -444,7 +444,7 @@ bool InitSyscalls() {
+ // Switches threads off hardware TSO where native code does real work, see HardwareTSO.h. The JIT entry points switch
+ // them on again. FEX's own unix calls (UnixLib::Init) bypass the hook.
+ void InstallHardwareTSOHook(HMODULE NtDll) {
+-  if (!FEX::Windows::HardwareTSO::PerThread()) {
++  if (!FEX::Windows::HardwareTSO::OffInUnixCalls()) {
+     return;
+   }
+ 
+diff --git a/Source/Windows/Common/HardwareTSO.cpp b/Source/Windows/Common/HardwareTSO.cpp
+index c1f732093..934433361 100644
+--- a/Source/Windows/Common/HardwareTSO.cpp
++++ b/Source/Windows/Common/HardwareTSO.cpp
+@@ -71,6 +71,14 @@ bool PerThread() {
+   return HardwareTSOTrap != 0;
+ }
+ 
++bool OffInUnixCalls() {
++  static const bool Off = [] {
++    FEX_CONFIG_OPT(TSOInUnixCalls, TSOINUNIXCALLS);
++    return PerThread() && !TSOInUnixCalls();
++  }();
++  return Off;
++}
++
+ void InitThread(FEXCore::Core::CpuStateFrame* Frame) {
+   // A new thread starts off: whether it inherits its creator's state is up to the host, and a thread that is on while
+   // its state says off only costs one redundant trap at its first JIT entry.
+@@ -89,7 +97,7 @@ void EnsureOn(FEXCore::Core::CpuStateFrame* Frame) {
+ }
+ 
+ void EnsureOff(FEXCore::Core::CpuStateFrame* Frame) {
+-  if (Frame->HardwareTSOState != FEXCore::ToUnderlying(State::On)) {
++  if (Frame->HardwareTSOState != FEXCore::ToUnderlying(State::On) || !OffInUnixCalls()) {
+     return;
+   }
+ 
+diff --git a/Source/Windows/Common/HardwareTSO.h b/Source/Windows/Common/HardwareTSO.h
+index eabb7e744..baac250c0 100644
+--- a/Source/Windows/Common/HardwareTSO.h
++++ b/Source/Windows/Common/HardwareTSO.h
+@@ -40,6 +40,9 @@ bool Init();
+ // Whether threads are switched individually, which requires the hooks in this file.
+ bool PerThread();
+ 
++// Whether unix calls switch the thread off, see FEX_TSOINUNIXCALLS.
++bool OffInUnixCalls();
++
+ // Sets the state of a new thread.
+ void InitThread(FEXCore::Core::CpuStateFrame* Frame);
+ 

@@ -1,0 +1,256 @@
+d3d11: Count the calls of a frame in the profile
+
+How many draws, maps, updates, and changes of shaders, bindings, states and targets a
+game made. With what each costs, that tells DXMT's share of a frame from the game's own.
+
+--- a/src/d3d11/d3d11_context_def.cpp
++++ b/src/d3d11/d3d11_context_def.cpp
+@@ -147,6 +147,7 @@
+   STDMETHODCALLTYPE
+   Map(ID3D11Resource *pResource, UINT Subresource, D3D11_MAP MapType, UINT MapFlags,
+       D3D11_MAPPED_SUBRESOURCE *pMappedResource) override {
++    profile::count(profile::Maps);
+     UINT buffer_length = 0, &row_pitch = buffer_length;
+     UINT bind_flag = 0, &depth_pitch = bind_flag;
+     if (unlikely(!pResource))
+--- a/src/d3d11/d3d11_context_imm.cpp
++++ b/src/d3d11/d3d11_context_imm.cpp
+@@ -143,6 +143,7 @@
+   STDMETHODCALLTYPE
+   Map(ID3D11Resource *pResource, UINT Subresource, D3D11_MAP MapType, UINT MapFlags,
+       D3D11_MAPPED_SUBRESOURCE *pMappedResource) override {
++    profile::count(profile::Maps);
+     std::lock_guard<d3d11_device_mutex> lock(mutex);
+ 
+     if (unlikely(!pResource))
+--- a/src/d3d11/d3d11_context_impl.cpp
++++ b/src/d3d11/d3d11_context_impl.cpp
+@@ -20,6 +20,7 @@
+  * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
+  */
+ 
++#include "dxmt_profile.hpp"
+ #include "Metal.hpp"
+ #include "d3d11_annotation.hpp"
+ #include "d3d11_context.hpp"
+@@ -1050,6 +1051,7 @@
+   void
+   STDMETHODCALLTYPE
+   CopyResource(ID3D11Resource *pDstResource, ID3D11Resource *pSrcResource) override {
++    profile::count(profile::Copies);
+     std::lock_guard<mutex_t> lock(mutex);
+ 
+     if (!pDstResource || !pSrcResource || (pDstResource == pSrcResource))
+@@ -1109,6 +1111,7 @@
+       ID3D11Resource *pDstResource, UINT DstSubresource, UINT DstX, UINT DstY, UINT DstZ, ID3D11Resource *pSrcResource,
+       UINT SrcSubresource, const D3D11_BOX *pSrcBox, UINT CopyFlags
+   ) override {
++    profile::count(profile::Copies);
+     std::lock_guard<mutex_t> lock(mutex);
+ 
+     if (!pDstResource)
+@@ -1196,6 +1199,7 @@
+       ID3D11Resource *pDstResource, UINT DstSubresource, const D3D11_BOX *pDstBox, const void *pSrcData,
+       UINT SrcRowPitch, UINT SrcDepthPitch, UINT CopyFlags
+   ) override {
++    profile::count(profile::Updates);
+     std::lock_guard<mutex_t> lock(mutex);
+ 
+     if (!pDstResource)
+@@ -1918,6 +1922,7 @@
+   void
+   STDMETHODCALLTYPE
+   IASetInputLayout(ID3D11InputLayout *pInputLayout) override {
++    profile::count(profile::States);
+     std::lock_guard<mutex_t> lock(mutex);
+ 
+     if (auto expected = com_cast<IMTLD3D11InputLayout>(pInputLayout)) {
+@@ -1963,6 +1968,7 @@
+   void
+   STDMETHODCALLTYPE
+   IASetIndexBuffer(ID3D11Buffer *pIndexBuffer, DXGI_FORMAT Format, UINT Offset) override {
++    profile::count(profile::Bindings);
+     std::lock_guard<mutex_t> lock(mutex);
+ 
+     auto pBuffer = GetResourceCommon(pIndexBuffer);
+@@ -1998,6 +2004,7 @@
+   void
+   STDMETHODCALLTYPE
+   IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY Topology) override {
++    profile::count(profile::States);
+     std::lock_guard<mutex_t> lock(mutex);
+ 
+     if (state_.InputAssembler.Topology != Topology) {
+@@ -2495,6 +2502,7 @@
+       UINT StartSlot, UINT NumUAVs, ID3D11UnorderedAccessView *const *ppUnorderedAccessViews,
+       const UINT *pUAVInitialCounts
+   ) override {
++    profile::count(profile::Bindings);
+     std::lock_guard<mutex_t> lock(mutex);
+ 
+     if (StartSlot + NumUAVs > D3D11_1_UAV_SLOT_COUNT)
+@@ -2833,6 +2841,7 @@
+       UINT UAVStartSlot, UINT NumUAVs, ID3D11UnorderedAccessView *const *ppUnorderedAccessViews,
+       const UINT *pUAVInitialCounts
+   ) override {
++    profile::count(profile::Targets);
+     std::lock_guard<mutex_t> lock(mutex);
+ 
+     if (!ValidateMultiOutput(NumRTVs, ppRenderTargetViews, NumUAVs, ppUnorderedAccessViews))
+@@ -2971,6 +2980,7 @@
+   void
+   STDMETHODCALLTYPE
+   OMSetBlendState(ID3D11BlendState *pBlendState, const FLOAT BlendFactor[4], UINT SampleMask) override {
++    profile::count(profile::States);
+     std::lock_guard<mutex_t> lock(mutex);
+ 
+     bool should_invalidate_pipeline = false;
+@@ -3025,6 +3035,7 @@
+   void
+   STDMETHODCALLTYPE
+   OMSetDepthStencilState(ID3D11DepthStencilState *pDepthStencilState, UINT StencilRef) override {
++    profile::count(profile::States);
+     std::lock_guard<mutex_t> lock(mutex);
+ 
+     if (auto expected = com_cast<IMTLD3D11DepthStencilState>(pDepthStencilState)) {
+@@ -3060,6 +3071,7 @@
+   void
+   STDMETHODCALLTYPE
+   RSSetState(ID3D11RasterizerState *pRasterizerState) override {
++    profile::count(profile::States);
+     std::lock_guard<mutex_t> lock(mutex);
+ 
+     if (pRasterizerState) {
+@@ -3104,6 +3116,7 @@
+   void
+   STDMETHODCALLTYPE
+   RSSetViewports(UINT NumViewports, const D3D11_VIEWPORT *pViewports) override {
++    profile::count(profile::States);
+     std::lock_guard<mutex_t> lock(mutex);
+ 
+     if (NumViewports > 16)
+@@ -3148,6 +3161,7 @@
+   void
+   STDMETHODCALLTYPE
+   RSSetScissorRects(UINT NumRects, const D3D11_RECT *pRects) override {
++    profile::count(profile::States);
+     std::lock_guard<mutex_t> lock(mutex);
+ 
+     if (NumRects > 16)
+@@ -3388,6 +3402,7 @@
+   template <PipelineStage stage, typename IShader>
+   void
+   SetShader(IShader *pShader, ID3D11ClassInstance *const *ppClassInstances, UINT NumClassInstances) {
++    profile::count(profile::Shaders);
+     std::lock_guard<mutex_t> lock(mutex);
+ 
+     auto &ShaderStage = state_.ShaderStages[stage];
+@@ -3454,6 +3469,7 @@
+       UINT StartSlot, UINT NumBuffers, ID3D11Buffer *const *ppConstantBuffers, const UINT *pFirstConstant,
+       const UINT *pNumConstants
+   ) {
++    profile::count(profile::Bindings);
+     std::lock_guard<mutex_t> lock(mutex);
+ 
+     auto &ShaderStage = state_.ShaderStages[Stage];
+@@ -3580,6 +3596,7 @@
+   template <PipelineStage Stage>
+   void
+   SetShaderResource(UINT StartSlot, UINT NumViews, ID3D11ShaderResourceView *const *ppShaderResourceViews) {
++    profile::count(profile::Bindings);
+     std::lock_guard<mutex_t> lock(mutex);
+ 
+ 
+@@ -3634,6 +3651,7 @@
+   template <PipelineStage Stage>
+   void
+   SetSamplers(UINT StartSlot, UINT NumSamplers, ID3D11SamplerState *const *ppSamplers) {
++    profile::count(profile::Bindings);
+     std::lock_guard<mutex_t> lock(mutex);
+ 
+     auto &ShaderStage = state_.ShaderStages[Stage];
+@@ -3727,6 +3745,7 @@
+   SetVertexBuffers(
+       UINT StartSlot, UINT NumBuffers, ID3D11Buffer *const *ppVertexBuffers, const UINT *pStrides, const UINT *pOffsets
+   ) {
++    profile::count(profile::Bindings);
+     std::lock_guard<mutex_t> lock(mutex);
+ 
+     auto &VertexBuffers = state_.InputAssembler.VertexBuffers;
+@@ -4857,6 +4876,7 @@
+   template <bool IndexedDraw>
+   DrawCallStatus
+   PreDraw() {
++    profile::count(profile::Draws);
+     DrawCallStatus status;
+     if constexpr (IndexedDraw) {
+       if (!state_.InputAssembler.IndexBuffer)
+@@ -5007,6 +5027,7 @@
+ 
+   bool
+   PreDispatch() {
++    profile::count(profile::Dispatches);
+     if (!FinalizeCurrentComputePipeline()) {
+       return false;
+     }
+--- a/src/dxmt/dxmt_profile.cpp
++++ b/src/dxmt/dxmt_profile.cpp
+@@ -33,6 +33,7 @@
+ std::atomic_uint64_t drawable_wait_ns = 0;
+ std::atomic_uint64_t create_shader_ns = 0;
+ std::atomic_uint64_t encode_cpu_ns = 0, finish_cpu_ns = 0;
++std::atomic_uint32_t d3d_calls[Calls] = {};
+ 
+ static std::atomic_uint32_t shaders = 0, pipelines = 0, early = 0;
+ static thread_local bool is_early = false;
+@@ -173,6 +174,9 @@
+   uint64_t encode_now = encode_cpu_ns, finish_now = finish_cpu_ns;
+   uint32_t new_shaders = shaders.exchange(0), new_pipelines = pipelines.exchange(0);
+   auto calls = unix_calls();
++  uint32_t d3d[Calls];
++  for (int i = 0; i < Calls; i++)
++    d3d[i] = d3d_calls[i].exchange(0, std::memory_order_relaxed);
+   if (last != clock::time_point{})
+     line(
+         "\"e\":\"frame\",\"n\":%llu,\"ms\":%.2f,\"thread\":%u,\"thread_cpu_ms\":%.2f,\"gpu_wait_ms\":%.2f,\"commit_wait_ms\":%.2f,"
+@@ -182,7 +186,9 @@
+         "\"encode_cpu_ms\":%.2f,\"finish_cpu_ms\":%.2f,\"profile_ms\":%.3f,"
+         "\"render_passes\":%u,\"render_merged\":%u,\"clear_passes\":%u,\"clear_merged\":%u,\"resolve_merged\":%u,"
+         "\"compute_passes\":%u,\"blit_passes\":%u,\"command_buffers\":%u,"
+-        "\"present_calls\":%u,\"encode_calls\":%u,\"finish_calls\":%u,\"other_calls\":%u",
++        "\"present_calls\":%u,\"encode_calls\":%u,\"finish_calls\":%u,\"other_calls\":%u,"
++        "\"draws\":%u,\"dispatches\":%u,\"maps\":%u,\"updates\":%u,\"copies\":%u,\"set_shaders\":%u,"
++        "\"set_bindings\":%u,\"set_states\":%u,\"set_targets\":%u",
+         (unsigned long long)number, ms(end - last), (unsigned)usage.thread,
+         usage.thread == before.thread ? (usage.thread_cpu_ns - before.thread_cpu_ns) / 1e6 : -1.0, ms(gpu_wait), ms(commit_wait),
+         ms(map_wait), (pipeline_now - pipeline_before) / 1e6, (drawable_now - drawable_before) / 1e6,
+@@ -194,7 +200,9 @@
+         (finish_now - finish_before) / 1e6, spent, encoded.render_pass_count, encoded.render_pass_optimized,
+         encoded.clear_pass_count, encoded.clear_pass_optimized, encoded.resolve_pass_optimized,
+         encoded.compute_pass_count, encoded.blit_pass_count, encoded.command_buffer_count,
+-        calls[Present], calls[Encode], calls[Finish], calls[Others]
++        calls[Present], calls[Encode], calls[Finish], calls[Others],
++        d3d[Draws], d3d[Dispatches], d3d[Maps], d3d[Updates], d3d[Copies], d3d[Shaders], d3d[Bindings], d3d[States],
++        d3d[Targets]
+     );
+   last = end;
+   before = usage;
+--- a/src/dxmt/dxmt_profile.hpp
++++ b/src/dxmt/dxmt_profile.hpp
+@@ -47,6 +47,16 @@
+   return enabled ? clock::now() : clock::time_point{};
+ }
+ 
++/** What a game calls of D3D11, for each frame. A call that is not valid counts too. */
++enum Call { Draws, Dispatches, Maps, Updates, Copies, Shaders, Bindings, States, Targets, Calls };
++extern std::atomic_uint32_t d3d_calls[Calls];
++
++inline void
++count(Call call) {
++  if (enabled)
++    d3d_calls[call].fetch_add(1, std::memory_order_relaxed);
++}
++
+ /** A DXBC shader made an MTLFunction. `translated` is false if the cache had it. */
+ void shader(const std::string &name, bool translated, clock::time_point start, clock::time_point library_start);
+ 

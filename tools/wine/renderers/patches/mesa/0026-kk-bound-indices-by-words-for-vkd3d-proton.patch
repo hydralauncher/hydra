@@ -1,0 +1,84 @@
+kk: bound indices by words for vkd3d-proton
+
+With robustBufferAccess2, an indirect draw whose index buffer does not start
+and end on 4 bytes had its indices copied by a compute shader first
+(KK_WORKAROUND_13), which ends the render pass and begins it again. Most
+index buffers of D3D12 games have 16-bit indices. Metal does check the range,
+but by whole words: it reads the other half of the last word and nothing
+after it. That half is part of the same allocation, so for vkd3d-proton
+(kk_index_range_in_words) the range now ends with the word and nothing is
+copied. An index in that half is read where D3D12 wants a 0. Others past the
+range still are 0, which tests/native/passes.m checks.
+
+Ours; not sent upstream.
+
+diff --git a/src/kosmickrisp/vulkan/00-kk-defaults.conf b/src/kosmickrisp/vulkan/00-kk-defaults.conf
+index e97e1af..d5f4711 100644
+--- a/src/kosmickrisp/vulkan/00-kk-defaults.conf
++++ b/src/kosmickrisp/vulkan/00-kk-defaults.conf
+@@ -50,6 +50,11 @@
+               vkd3d-proton only has a barrier between them when the image layout changes.
+            -->
+            <option name="kk_sync_render_passes" value="true" />
++           <!--
++              Its robust access would have the indices of nearly every indirect draw with 16 bit indices
++              copied, which splits the render pass.
++           -->
++           <option name="kk_index_range_in_words" value="true" />
+         </engine>
+ 
+         <application name="DOOM (2016)" application_name_match="DOOM$">
+diff --git a/src/kosmickrisp/vulkan/kk_cmd_draw.c b/src/kosmickrisp/vulkan/kk_cmd_draw.c
+index a61bf17..14f025b 100644
+--- a/src/kosmickrisp/vulkan/kk_cmd_draw.c
++++ b/src/kosmickrisp/vulkan/kk_cmd_draw.c
+@@ -16,6 +16,7 @@
+ #include "kk_format.h"
+ #include "kk_icb.h"
+ #include "kk_image_view.h"
++#include "kk_instance.h"
+ #include "kk_physical_device.h"
+ #include "kk_query_pool.h"
+ 
+@@ -2234,7 +2235,10 @@ kk_sanitize_index_range(struct kk_cmd_buffer *cmd, struct kk_addr_range range)
+     */
+    struct kk_physical_device *pdev =
+       kk_device_physical(kk_cmd_buffer_device(cmd));
+-   if (!(pdev->settings.disabled_workarounds & BITFIELD64_BIT(12)))
++   const struct kk_instance *instance =
++      (const struct kk_instance *)pdev->vk.instance;
++   if (!(pdev->settings.disabled_workarounds & BITFIELD64_BIT(12)) ||
++       instance->drirc.misc.index_range_in_words)
+       range.range = align64(range.addr + range.range, 4u) - range.addr;
+ 
+    return range;
+@@ -2332,6 +2336,15 @@ requires_unroll_robustness(struct kk_cmd_buffer *cmd,
+    bool workaround_13 =
+       !(pdev->settings.disabled_workarounds & BITFIELD64_BIT(13));
+ 
++   /* Metal checks indices by whole words: with a range that does not end on a
++    * word it reads up to 2 bytes more and nothing after them. The rest of a
++    * word is always part of the same allocation, so this is safe, only not
++    * exact. */
++   const struct kk_instance *instance =
++      (const struct kk_instance *)pdev->vk.instance;
++   if (instance->drirc.misc.index_range_in_words)
++      workaround_13 = false;
++
+    /* Do nothing if both workarounds are disabled */
+    if (!workaround_12 && !workaround_13)
+       return false;
+diff --git a/src/kosmickrisp/vulkan/kk_drirc_gen.py b/src/kosmickrisp/vulkan/kk_drirc_gen.py
+index ec5a778..99b12b2 100644
+--- a/src/kosmickrisp/vulkan/kk_drirc_gen.py
++++ b/src/kosmickrisp/vulkan/kk_drirc_gen.py
+@@ -28,6 +28,9 @@ def declare_options():
+         B("kk_sync_render_passes", False,
+           "Orders render passes that draw to the same memory to work around game bugs",
+           c_name="sync_render_passes"),
++        B("kk_index_range_in_words", False,
++          "Bounds indices by whole 4 byte words. An index past the bound range but in its last word is read instead of being 0, and indirect draws need no copy of their indices",
++          c_name="index_range_in_words"),
+         B("kk_expose_device_local_only_memory_type", False,
+           "Expose an extra DEVICE_LOCAL-only memory type on the same heap. Some applications expect memory that is not HOST_VISIBLE, but its presence makes vkd3d-proton treat the device as non-UMA.",
+           c_name="expose_device_local_only_memory_type"),

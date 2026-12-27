@@ -1,0 +1,18 @@
+spirv: Leave the signal mask alone when a shader is read
+
+On macOS setjmp() and longjmp() save and restore the signal mask, each with a system
+call, and longjmp() may put back a mask that is out of date by then. _setjmp() and
+_longjmp() do neither. They have to be used together.
+
+--- a/src/compiler/spirv/vtn_private.h
++++ b/src/compiler/spirv/vtn_private.h
+@@ -34,6 +34,9 @@
+ #if defined(__MINGW32__) && !defined(_UCRT)
+   #define vtn_setjmp __builtin_setjmp
+   #define vtn_longjmp __builtin_longjmp
++#elif defined(__APPLE__)
++  #define vtn_setjmp _setjmp
++  #define vtn_longjmp _longjmp
+ #else
+   #define vtn_setjmp setjmp
+   #define vtn_longjmp longjmp

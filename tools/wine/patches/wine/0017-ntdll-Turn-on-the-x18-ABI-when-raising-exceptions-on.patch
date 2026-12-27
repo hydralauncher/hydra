@@ -1,0 +1,82 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Alexander=20Thei=C3=9Fen?= <alex@theissen.io>
+Date: Tue, 1 Dec 2026 22:23:50 -0500
+Subject: [PATCH] ntdll: Turn on the x18 ABI when raising exceptions on ARM64
+ macOS.
+
+setup_raise_exception() leaves the handler through leave_handler(), which
+keeps the x18 ABI off when the new stack pointer is on the syscall stack.
+That is the case for an exception raised in host code inside a syscall,
+such as an abort() in a unix library, whose exception frame is built on
+the syscall stack. KiUserExceptionDispatcher then runs with the ABI off,
+the kernel does not preserve x18, and its first syscall faults reading
+the TEB through x18 = 0. handle_syscall_fault() takes that fault for one
+of the unix call and returns STATUS_ACCESS_VIOLATION from it, so the
+unix library continues as if its call had failed, with whatever locks it
+held, instead of the process ending with EXCEPTION_WINE_ASSERTION.
+Always turn the ABI on there, since the context goes to PE code in every
+case.
+
+call_user_mode_callback() turned the ABI on before calling
+trace_usercall(), which calls into the system libraries; turn it off
+around that call.
+---
+ dlls/ntdll/unix/signal_arm64.c | 27 ++++++++++++++++++++++++++-
+ 1 file changed, 26 insertions(+), 1 deletion(-)
+
+diff --git a/dlls/ntdll/unix/signal_arm64.c b/dlls/ntdll/unix/signal_arm64.c
+index b5c975e..8020a28 100644
+--- a/dlls/ntdll/unix/signal_arm64.c
++++ b/dlls/ntdll/unix/signal_arm64.c
+@@ -351,6 +351,22 @@ static inline void leave_handler( struct thread_data *data, ucontext_t *sigconte
+ }
+ 
+ 
++/***********************************************************************
++ *           leave_handler_to_pe
++ *
++ * Leave a signal handler that redirected the context to PE code, also from
++ * host code inside a syscall, where leave_handler() would keep the x18 ABI
++ * off and the kernel would not preserve x18.
++ */
++static inline void leave_handler_to_pe( ucontext_t *sigcontext )
++{
++#ifdef __APPLE__
++    os_set_custom_x18_abi_enabled( true );
++    sigcontext->uc_link = (void *)((uintptr_t)sigcontext->uc_link & ~0x1);
++#endif
++}
++
++
+ /***********************************************************************
+  *           save_context
+  *
+@@ -896,7 +912,7 @@ static void setup_raise_exception( struct thread_data *data, ucontext_t *sigcont
+     SP_sig(sigcontext) = (ULONG_PTR)stack;
+     PC_sig(sigcontext) = (ULONG_PTR)pKiUserExceptionDispatcher;
+     REGn_sig(18, sigcontext) = (ULONG_PTR)data->teb;
+-    leave_handler( data, sigcontext );
++    leave_handler_to_pe( sigcontext );
+ }
+ 
+ 
+@@ -1044,10 +1060,19 @@ __ASM_GLOBAL_FUNC( call_user_mode_callback,
+                    "mov x20, x0\n\t"              /* user_sp */
+                    "mov x21, x3\n\t"              /* func */
+                    "mov sp, x1\n\t"
++#ifdef __APPLE__
++                   /* trace_usercall() calls into the system libraries */
++                   "mov x0, xzr\n\t"
++                   "bl " __ASM_NAME("os_set_custom_x18_abi_enabled") "\n\t"
++#endif
+                    "ldr x1, [x20]\n\t"            /* args */
+                    "ldp w2, w0, [x20, #8]\n\t"    /* len, id */
+                    "str x0, [x29, #0xc0]\n\t"     /* id */
+                    "bl " __ASM_NAME("trace_usercall") "\n\t"
++#ifdef __APPLE__
++                   "mov x0, #1\n\t"
++                   "bl " __ASM_NAME("os_set_custom_x18_abi_enabled") "\n\t"
++#endif
+                    "mov x18, x19\n\t"             /* teb */
+                    "mov x0, x20\n\t"              /* user_sp */
+                    "mov x3, x21\n\t"

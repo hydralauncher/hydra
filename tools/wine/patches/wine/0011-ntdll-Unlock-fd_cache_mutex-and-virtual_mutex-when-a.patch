@@ -1,0 +1,147 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Alexander=20Thei=C3=9Fen?= <alex@theissen.io>
+Date: Sun, 15 Nov 2026 02:03:39 +0400
+Subject: [PATCH] ntdll: Unlock fd_cache_mutex and virtual_mutex when a thread
+ is killed in a server call.
+
+An uninterrupted section blocks SIGQUIT, but that does not keep a thread
+alive in it: the server closes the request and reply pipes of a thread
+it kills without waiting for a request in flight, and send_request() and
+read_reply_data() then call abort_thread() on EPIPE or at the end of the
+file. A thread that TerminateThread() caught in NtClose(), or in another
+server call made under fd_cache_mutex, died with the mutex held, and the
+next thread that closed a handle or used one that was not cached waited
+for ever (Wine bug 54807). With virtual_mutex, which is taken the same
+way, every later allocation, mapping or protection change of the process
+waited for ever; VirtualQuery() of a view of a SEC_RESERVE section calls
+the server under it.
+
+The thread data now says whether the thread holds fd_cache_mutex, and
+abort_thread() unlocks it. The sections of this mutex leave the fd cache
+and the inproc sync cache consistent before they call the server, so
+nothing else has to be undone. A descriptor NtClose() had taken out of
+the cache stays open, and the handle may stay open on the server.
+
+virtual_mutex is recursive, so abort_thread() unlocks it until unlocking
+fails, which it does once the thread holds it no more; no section has to
+count its depth, and a thread that does not hold it pays one failed
+unlock. The sections that call the server with it held have the views
+consistent by then: the mapping paths have created and mapped the view
+and only tell the server about it, unmap_view_of_section() changes the
+view only after the reply, and the others query the server or have it
+fill a buffer. A view the killed thread was mapping stays mapped, one it
+was unmapping stays in place. What a kill leaves besides:
+
+- in virtual_locked_server_call() on a write-watched buffer, pages that
+  check_write_access() made writable while their protection still has
+  VPROT_WRITEWATCH, so writes to them are not recorded until the next
+  reset;
+- in a commit of a SEC_RESERVE view with MEM_EXTENDED_PARAMETER_EC_CODE,
+  pages committed without commit_arm64ec_map() and set_arm64ec_range().
+
+Both mutexes are unlocked only for a thread the server killed, which
+ends in abort_thread(0) from send_request() or read_reply_data(). A
+crash of the unix side (abort_thread(1) from virtual_setup_exception()
+or a server protocol error) may have been anywhere in a section, with a
+cache or the view tree half changed, so it keeps both held as before.
+
+[wine-macos-arm64: adapted to WineHQ without the msync (2771f78e9a) and ARM64EC breakpoint (7e3acbb8f6) commits of Mach9. Only the context changed: abort_thread() without msync_abort_thread() and thread_data without breakpoint_pc/msync_wait.]
+---
+ dlls/ntdll/unix/server.c       |  3 +++
+ dlls/ntdll/unix/thread.c       | 14 ++++++++++++++
+ dlls/ntdll/unix/unix_private.h |  2 ++
+ dlls/ntdll/unix/virtual.c      | 13 +++++++++++++
+ 4 files changed, 32 insertions(+)
+
+diff --git a/dlls/ntdll/unix/server.c b/dlls/ntdll/unix/server.c
+index 17848a1..f0cd099 100644
+--- a/dlls/ntdll/unix/server.c
++++ b/dlls/ntdll/unix/server.c
+@@ -328,6 +328,8 @@ void server_enter_uninterrupted_section( pthread_mutex_t *mutex, sigset_t *sigse
+ {
+     pthread_sigmask( SIG_BLOCK, &server_block_set, sigset );
+     mutex_lock( mutex );
++    /* for abort_thread() */
++    if (mutex == &fd_cache_mutex) get_thread_data()->fd_cache_locked = TRUE;
+ }
+ 
+ 
+@@ -336,6 +338,7 @@ void server_enter_uninterrupted_section( pthread_mutex_t *mutex, sigset_t *sigse
+  */
+ void server_leave_uninterrupted_section( pthread_mutex_t *mutex, sigset_t *sigset )
+ {
++    if (mutex == &fd_cache_mutex) get_thread_data()->fd_cache_locked = FALSE;
+     mutex_unlock( mutex );
+     pthread_sigmask( SIG_SETMASK, sigset, NULL );
+ }
+diff --git a/dlls/ntdll/unix/thread.c b/dlls/ntdll/unix/thread.c
+index 0e6c589..634586e 100644
+--- a/dlls/ntdll/unix/thread.c
++++ b/dlls/ntdll/unix/thread.c
+@@ -1535,8 +1535,22 @@ NTSTATUS WINAPI PsCreateSystemThread( HANDLE *handle, ACCESS_MASK access, OBJECT
+  */
+ void abort_thread( int status )
+ {
++    struct thread_data *data = get_thread_data();
++
+     pthread_sigmask( SIG_BLOCK, &server_block_set, NULL );
+     if (InterlockedDecrement( &nb_threads ) <= 0) abort_process( status );
++    /* An uninterrupted section blocks the signal that kills the thread, but
++     * the server also closes the pipes of a thread it kills, without waiting
++     * for a request in flight, and the server call of the section then ends
++     * here. Each section of fd_cache_mutex leaves the caches consistent
++     * before it calls the server, and each of virtual_mutex the views. That
++     * end has status 0; status 1 is a crash of the unix side, which may
++     * have been anywhere in a section, so both mutexes stay held then. */
++    if (!status)
++    {
++        if (data->fd_cache_locked) mutex_unlock( &fd_cache_mutex );
++        virtual_abort_thread();
++    }
+     pthread_exit_wrapper( status );
+ }
+ 
+diff --git a/dlls/ntdll/unix/unix_private.h b/dlls/ntdll/unix/unix_private.h
+index 319dc6a..96854b3 100644
+--- a/dlls/ntdll/unix/unix_private.h
++++ b/dlls/ntdll/unix/unix_private.h
+@@ -127,6 +127,7 @@ struct thread_data
+     void        *start;             /* thread entry point */
+     void        *param;             /* thread entry point parameter */
+     struct list  entry;             /* entry in TEB list */
++    BOOL         fd_cache_locked;   /* the thread holds fd_cache_mutex */
+     char         debug_info[0x800]; /* debug_info structure */
+     char         signal_stack[];    /* signal stack */
+     /* char kernel_stack[] */
+@@ -323,6 +324,7 @@ extern void virtual_alloc_first_teb(void);
+ extern NTSTATUS virtual_alloc_teb( struct thread_data *data );
+ struct thread_data *virtual_alloc_thread_data(void);
+ extern void virtual_free_thread_data( struct thread_data *data );
++extern void virtual_abort_thread(void);
+ extern NTSTATUS virtual_clear_tls_index( ULONG index );
+ extern NTSTATUS virtual_alloc_thread_stack( INITIAL_TEB *stack, ULONG_PTR limit_low, ULONG_PTR limit_high,
+                                             SIZE_T reserve_size, SIZE_T commit_size, BOOL guard_page );
+diff --git a/dlls/ntdll/unix/virtual.c b/dlls/ntdll/unix/virtual.c
+index 3646805..313e2d6 100644
+--- a/dlls/ntdll/unix/virtual.c
++++ b/dlls/ntdll/unix/virtual.c
+@@ -4374,6 +4374,19 @@ struct thread_data *virtual_alloc_thread_data(void)
+ }
+ 
+ 
++/***********************************************************************
++ *           virtual_abort_thread
++ *
++ * Called by abort_thread() for a thread that is killed, to release
++ * virtual_mutex if the thread holds it.
++ */
++void virtual_abort_thread(void)
++{
++    /* the mutex is recursive, so unlocking it fails once this thread holds it no more */
++    while (!pthread_mutex_unlock( &virtual_mutex ));
++}
++
++
+ /***********************************************************************
+  *           virtual_free_thread_data
+  */

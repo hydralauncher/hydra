@@ -1,0 +1,75 @@
+util: let the disk decide how large the shader cache may be
+
+The pipelines of one large game can need more than 1 GB: Detroit: Become Human
+filled it with 61 % of its shaders, and would compile the rest again at every
+start. Without MESA_SHADER_CACHE_MAX_SIZE the limit is now 8 GB, and never more
+than a tenth of what would be free without the cache.
+
+diff -ruN a/src/util/disk_cache.c b/src/util/disk_cache.c
+--- a/src/util/disk_cache.c	2026-12-27 05:12:29
++++ b/src/util/disk_cache.c	2026-12-27 06:05:47
+@@ -283,16 +283,22 @@
+       }
+    }
+ 
+-   /* Default to 1GB for maximum cache size. */
+-   if (max_size == 0) {
+-      max_size = 1024*1024*1024;
+-   }
++   /* The pipelines of one large game can need more than the 1GB that other
++    * systems use, and a cache that is too small compiles them again at every
++    * start. Without a size from outside, let the disk decide. */
++   const bool fit_to_disk = max_size == 0;
++   if (fit_to_disk)
++      max_size = DISK_CACHE_DEFAULT_MAX_SIZE;
+ 
+    /* Create main writable cache. */
+    cache = disk_cache_type_create(gpu_name, driver_id, NULL, driver_flags,
+                                   cache_type, max_size);
+    if (!cache)
+       return NULL;
++
++   if (fit_to_disk && cache_type == DISK_CACHE_MULTI_FILE &&
++       !cache->path_init_failed)
++      disk_cache_fit_to_disk(cache);
+ 
+    /* If MESA_DISK_CACHE_SINGLE_FILE is unset and MESA_DISK_CACHE_COMBINE_RW_WITH_RO_FOZ
+     * is set, then enable additional Fossilize RO caches together with the RW
+diff -ruN a/src/util/disk_cache_os.c b/src/util/disk_cache_os.c
+--- a/src/util/disk_cache_os.c	2026-12-27 05:12:29
++++ b/src/util/disk_cache_os.c	2026-12-27 06:05:47
+@@ -550,6 +550,18 @@
+    return true;
+ }
+ 
++void
++disk_cache_fit_to_disk(struct disk_cache *cache)
++{
++   struct statvfs vfs;
++   if (statvfs(cache->path, &vfs) != 0)
++      return;
++
++   const uint64_t available = (uint64_t)vfs.f_bavail * vfs.f_frsize +
++                              p_atomic_read_relaxed(&cache->size->value);
++   cache->max_size = MIN2(cache->max_size, available / 10);
++}
++
+ #define DISK_CACHE_STALE_TMP_AGE (60 * 60)
+ 
+ void
+diff -ruN a/src/util/disk_cache_os.h b/src/util/disk_cache_os.h
+--- a/src/util/disk_cache_os.h	2026-12-27 05:12:29
++++ b/src/util/disk_cache_os.h	2026-12-27 06:05:47
+@@ -151,6 +151,12 @@
+ void
+ disk_cache_recompute_size(struct disk_cache *cache);
+ 
++#define DISK_CACHE_DEFAULT_MAX_SIZE (8ull << 30)
++
++/* Lowers the size limit to a tenth of what would be free without the cache. */
++void
++disk_cache_fit_to_disk(struct disk_cache *cache);
++
+ void
+ disk_cache_evict_item(struct disk_cache *cache, char *filename);
+ 

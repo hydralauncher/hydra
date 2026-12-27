@@ -275,15 +275,13 @@ fn resolve_custom_path(raw_path: &str, context: &PathResolutionContext) -> Resol
         None => return unresolved_custom_path("cloud_save_custom_path_invalid"),
     };
     if decoded.platform == "windows" {
-        if context.platform != "windows"
-            && !(context.platform == "linux" && context.windows_compatibility)
-        {
+        if context.platform != "windows" && !context.windows_compatibility {
             return unresolved_custom_path("cloud_save_custom_path_foreign_platform");
         }
-        if context.platform == "linux" && !decoded.path.starts_with('<') {
+        if context.windows_compatibility && !decoded.path.starts_with('<') {
             return unresolved_custom_path("cloud_save_custom_path_non_portable");
         }
-        if context.platform == "linux" && decoded.path.starts_with("<root>") {
+        if context.windows_compatibility && decoded.path.starts_with("<root>") {
             let mut paths = Vec::new();
             let mut seen = HashSet::new();
             if let Some(root) = &context.derived_steam_root {

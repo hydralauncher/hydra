@@ -1,0 +1,298 @@
+{
+  "about": "Real-time strategy, own engine. Plays its own test match by itself: eight computer players on Sk-MizaMaze, at up to 500 times the normal speed, so its frame times say as much about the CPU as about the renderer. The match differs each time and can be over within 40 s, so it compares nothing fairly. \"warzone2100-replay\" does: it plays warzone2100-match.wzrp, a match that \"warzone2100-record\" recorded, at normal speed and without vsync, and on both CrossOver 26.3 and Hydra it gets OpenGL 4.1. The whole match would take about 20 minutes; the first 6.5 played on both. DirectX is through ANGLE. Under Wine it first says so in a message box and then opens a web page. The lab doesn't let it open the page, which the game reports in a second box, and presses Enter on both",
+  "licence": "GPL-2.0-or-later, data included; exceptions in doc/COPYING.NONGPL.txt",
+  "packages": [
+    {
+      "url": "https://github.com/Warzone2100/warzone2100/releases/download/4.7.0/warzone2100_win_x64_archive.zip",
+      "version": "4.7.0",
+      "bytes": 392936210,
+      "sha256": "2deed0a8cfe30a188681f1fea11d75fdcdef30075254b1cd90799868ce1c6104",
+      "sha256_source": "GitHub's own digest of the release file; the download agrees",
+      "unpack_into": "build/lab/games/warzone2100-4.7.0/x64"
+    },
+    {
+      "url": "https://github.com/Warzone2100/warzone2100/releases/download/4.7.0/warzone2100_win_x86_archive.zip",
+      "version": "4.7.0",
+      "bytes": 393747010,
+      "sha256": "39cdce8e6dede25623aecb48878c9ef74b19f0bcecb7eed55a8b5fe28174caac",
+      "sha256_source": "GitHub's own digest of the release file; the download agrees",
+      "unpack_into": "build/lab/games/warzone2100-4.7.0/x86"
+    }
+  ],
+  "programs": [
+    {
+      "id": "warzone2100",
+      "protocol": "exit-code",
+      "timeout_s": 150,
+      "over": "Game ended \\(duration",
+      "title": "Warzone 2100",
+      "game": {
+        "folder": "warzone2100-4.7.0",
+        "anti_cheat": {
+          "value": "none",
+          "source": "open source: https://github.com/Warzone2100/warzone2100"
+        }
+      },
+      "exe": {
+        "x86_64": "x64/bin/warzone2100.exe",
+        "i386": "x86/bin/warzone2100.exe"
+      },
+      "measure_s": [
+        25,
+        55
+      ],
+      "api": "OpenGL",
+      "args": [
+        "--gfxbackend=opengl",
+        "--window",
+        "--resolution=1280x720",
+        "--nosound",
+        "--configdir=hydra-config",
+        "--autogame",
+        "--skirmish=miza.json"
+      ],
+      "play_args": [
+        "--fullscreen",
+        "--gfxbackend=opengl"
+      ],
+      "enter_on": [
+        "Warzone 2100 under Wine",
+        "Error"
+      ],
+      "without": [
+        "winebrowser.exe"
+      ],
+      "files": {
+        "x64/bin/hydra-config/config": "warzone2100.config",
+        "x86/bin/hydra-config/config": "warzone2100.config"
+      }
+    },
+    {
+      "id": "warzone2100-d3d11",
+      "protocol": "exit-code",
+      "timeout_s": 150,
+      "over": "Game ended \\(duration",
+      "title": "Warzone 2100",
+      "game": {
+        "folder": "warzone2100-4.7.0",
+        "anti_cheat": {
+          "value": "none",
+          "source": "open source: https://github.com/Warzone2100/warzone2100"
+        }
+      },
+      "exe": {
+        "x86_64": "x64/bin/warzone2100.exe",
+        "i386": "x86/bin/warzone2100.exe"
+      },
+      "measure_s": [
+        25,
+        55
+      ],
+      "api": "Direct3D 11",
+      "args": [
+        "--gfxbackend=directx",
+        "--window",
+        "--resolution=1280x720",
+        "--nosound",
+        "--configdir=hydra-config",
+        "--autogame",
+        "--skirmish=miza.json"
+      ],
+      "play_args": [
+        "--fullscreen",
+        "--gfxbackend=directx"
+      ],
+      "enter_on": [
+        "Warzone 2100 under Wine",
+        "Error"
+      ],
+      "without": [
+        "winebrowser.exe"
+      ],
+      "files": {
+        "x64/bin/hydra-config/config": "warzone2100.config",
+        "x86/bin/hydra-config/config": "warzone2100.config"
+      }
+    },
+    {
+      "id": "warzone2100-vulkan",
+      "protocol": "exit-code",
+      "timeout_s": 150,
+      "over": "Game ended \\(duration",
+      "title": "Warzone 2100",
+      "game": {
+        "folder": "warzone2100-4.7.0",
+        "anti_cheat": {
+          "value": "none",
+          "source": "open source: https://github.com/Warzone2100/warzone2100"
+        }
+      },
+      "exe": {
+        "x86_64": "x64/bin/warzone2100.exe",
+        "i386": "x86/bin/warzone2100.exe"
+      },
+      "measure_s": [
+        25,
+        55
+      ],
+      "api": "Vulkan",
+      "args": [
+        "--gfxbackend=vulkan",
+        "--window",
+        "--resolution=1280x720",
+        "--nosound",
+        "--configdir=hydra-config",
+        "--autogame",
+        "--skirmish=miza.json"
+      ],
+      "play_args": [
+        "--fullscreen",
+        "--gfxbackend=vulkan"
+      ],
+      "enter_on": [
+        "Warzone 2100 under Wine",
+        "Error"
+      ],
+      "without": [
+        "winebrowser.exe"
+      ],
+      "files": {
+        "x64/bin/hydra-config/config": "warzone2100.config",
+        "x86/bin/hydra-config/config": "warzone2100.config"
+      }
+    },
+    {
+      "id": "warzone2100-record",
+      "protocol": "exit-code",
+      "timeout_s": 150,
+      "title": "Warzone 2100",
+      "game": {
+        "folder": "warzone2100-4.7.0",
+        "anti_cheat": {
+          "value": "none",
+          "source": "open source: https://github.com/Warzone2100/warzone2100"
+        }
+      },
+      "exe": {
+        "x86_64": "x64/bin/warzone2100.exe"
+      },
+      "args": [
+        "--nosound",
+        "--configdir=hydra-config",
+        "--headless",
+        "--autogame",
+        "--skirmish=miza.json"
+      ],
+      "enter_on": [
+        "Error"
+      ],
+      "without": [
+        "winebrowser.exe"
+      ],
+      "files": {
+        "x64/bin/hydra-config/config": "warzone2100.config"
+      },
+      "only": "asked",
+      "window": false,
+      "logs": [
+        "game/x64/bin/hydra-config/replay/skirmish/*.wzrp"
+      ]
+    },
+    {
+      "id": "warzone2100-replay",
+      "protocol": "exit-code",
+      "timeout_s": 150,
+      "title": "Warzone 2100",
+      "game": {
+        "folder": "warzone2100-4.7.0",
+        "anti_cheat": {
+          "value": "none",
+          "source": "open source: https://github.com/Warzone2100/warzone2100"
+        }
+      },
+      "exe": {
+        "x86_64": "x64/bin/warzone2100.exe",
+        "i386": "x86/bin/warzone2100.exe"
+      },
+      "measure_s": [
+        45,
+        70
+      ],
+      "api": "OpenGL",
+      "args": [
+        "--gfxbackend=opengl",
+        "--window",
+        "--resolution=1280x720",
+        "--nosound",
+        "--configdir=hydra-config",
+        "--loadreplay=lab-match"
+      ],
+      "enter_on": [
+        "Warzone 2100 under Wine",
+        "Error"
+      ],
+      "without": [
+        "winebrowser.exe"
+      ],
+      "files": {
+        "x64/bin/hydra-config/config": "warzone2100-no-vsync.config",
+        "x64/bin/hydra-config/replay/skirmish/lab-match.wzrp": "warzone2100-match.wzrp",
+        "x86/bin/hydra-config/config": "warzone2100-no-vsync.config",
+        "x86/bin/hydra-config/replay/skirmish/lab-match.wzrp": "warzone2100-match.wzrp"
+      },
+      "only": "asked",
+      "logs": [
+        "game/*/bin/hydra-config/logs/*.txt"
+      ],
+      "same": "OpenGL Version: .+"
+    },
+    {
+      "id": "warzone2100-d3d11-replay",
+      "protocol": "exit-code",
+      "timeout_s": 150,
+      "title": "Warzone 2100",
+      "game": {
+        "folder": "warzone2100-4.7.0",
+        "anti_cheat": {
+          "value": "none",
+          "source": "open source: https://github.com/Warzone2100/warzone2100"
+        }
+      },
+      "exe": {
+        "x86_64": "x64/bin/warzone2100.exe",
+        "i386": "x86/bin/warzone2100.exe"
+      },
+      "measure_s": [
+        45,
+        70
+      ],
+      "api": "Direct3D 11",
+      "args": [
+        "--gfxbackend=directx",
+        "--window",
+        "--resolution=1280x720",
+        "--nosound",
+        "--configdir=hydra-config",
+        "--loadreplay=lab-match"
+      ],
+      "enter_on": [
+        "Warzone 2100 under Wine",
+        "Error"
+      ],
+      "without": [
+        "winebrowser.exe"
+      ],
+      "files": {
+        "x64/bin/hydra-config/config": "warzone2100-no-vsync.config",
+        "x64/bin/hydra-config/replay/skirmish/lab-match.wzrp": "warzone2100-match.wzrp",
+        "x86/bin/hydra-config/config": "warzone2100-no-vsync.config",
+        "x86/bin/hydra-config/replay/skirmish/lab-match.wzrp": "warzone2100-match.wzrp"
+      },
+      "only": "asked",
+      "logs": [
+        "game/*/bin/hydra-config/logs/*.txt"
+      ],
+      "same": "OpenGL Version: .+"
+    }
+  ]
+}

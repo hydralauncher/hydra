@@ -1,0 +1,49 @@
+#version 460
+#extension GL_EXT_nonuniform_qualifier : require
+#extension GL_EXT_samplerless_texture_functions : require
+// Reads and queries of every kind of texture, each of which may be a null descriptor.
+layout(local_size_x = 1) in;
+layout(set = 0, binding = 0) buffer Out { uint words[]; };
+layout(set = 0, binding = 1) uniform sampler plain;
+layout(set = 0, binding = 2) uniform texture2D flat_[4];
+layout(set = 0, binding = 3) uniform itexture2D ints;
+layout(set = 0, binding = 4) uniform utexture2D uints;
+layout(set = 0, binding = 5) uniform texture2DArray layers;
+layout(set = 0, binding = 6) uniform texture3D volume;
+layout(set = 0, binding = 7) uniform textureCube cube;
+layout(set = 0, binding = 8) uniform textureCubeArray cubes;
+layout(set = 0, binding = 9) uniform texture2DMS samples;
+layout(set = 0, binding = 10, r32f) uniform readonly image2D stored;
+layout(set = 0, binding = 11) uniform texture2D depth;
+layout(set = 0, binding = 12) uniform samplerShadow compare;
+layout(push_constant) uniform Push { uint index; };
+void main() {
+    vec4 f = textureLod(sampler2D(flat_[nonuniformEXT(index)], plain), vec2(0.5), 0);
+    words[0] = floatBitsToUint(f.r); words[1] = floatBitsToUint(f.g); words[2] = floatBitsToUint(f.b); words[3] = floatBitsToUint(f.a);
+    ivec2 s2 = textureSize(flat_[nonuniformEXT(index)], 0);
+    words[4] = s2.x; words[5] = s2.y; words[6] = textureQueryLevels(flat_[nonuniformEXT(index)]);
+    words[7] = texelFetch(ints, ivec2(0), 0).r; words[8] = textureSize(ints, 0).x;
+    words[9] = texelFetch(uints, ivec2(0), 0).r; words[10] = textureSize(uints, 0).x;
+    words[11] = floatBitsToUint(textureLod(sampler2DArray(layers, plain), vec3(0.5, 0.5, 1), 0).r);
+    ivec3 s3 = textureSize(layers, 0);
+    words[12] = s3.x; words[13] = s3.y; words[14] = s3.z;
+    words[15] = floatBitsToUint(textureLod(sampler3D(volume, plain), vec3(0.5), 0).r);
+    s3 = textureSize(volume, 0);
+    words[16] = s3.x; words[17] = s3.y; words[18] = s3.z;
+    words[19] = floatBitsToUint(textureLod(samplerCube(cube, plain), vec3(1, 0, 0), 0).r);
+    s2 = textureSize(cube, 0);
+    words[20] = s2.x; words[21] = s2.y;
+    words[22] = floatBitsToUint(textureLod(samplerCubeArray(cubes, plain), vec4(0, 1, 0, 1), 0).r);
+    s3 = textureSize(cubes, 0);
+    words[23] = s3.x; words[24] = s3.y; words[25] = s3.z;
+    words[26] = floatBitsToUint(texelFetch(samples, ivec2(1), 2).r);
+    s2 = textureSize(samples);
+    words[27] = s2.x; words[28] = s2.y; words[29] = textureSamples(samples);
+    words[30] = floatBitsToUint(imageLoad(stored, ivec2(1)).r);
+    s2 = imageSize(stored);
+    words[31] = s2.x; words[32] = s2.y;
+    words[33] = floatBitsToUint(textureLod(sampler2DShadow(depth, compare), vec3(0.5, 0.5, 0.25), 0));
+    s2 = textureSize(depth, 0);
+    words[34] = s2.x; words[35] = s2.y;
+    for (uint i = 0; i < 4; i++) words[36 + i] = floatBitsToUint(texelFetch(flat_[nonuniformEXT(i)], ivec2(0), 0).r);
+}

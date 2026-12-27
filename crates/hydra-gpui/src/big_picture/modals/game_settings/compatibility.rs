@@ -2,6 +2,9 @@
 //! field, Select through Big Picture's file explorer, Clear), the Proton
 //! version radios and the GameMode / MangoHud / Proton logs checkboxes.
 //!
+//! For a Windows game on macOS: the prefix, the Direct3D renderer and frame
+//! rate radios and the Retina, Steam and Wine logs checkboxes.
+//!
 //! Shown on Linux: the main window's `game::compat::available()`, which
 //! `HYDRA_DEV_SHOW_COMPATIBILITY=1` also turns on, to see the layout on
 //! another system. Its loads and writes are
@@ -40,6 +43,8 @@ const WINE_CLEAR_ID: &str = "game-compatibility-settings-wine-clear";
 const PROTON_AUTO_ID: &str = "game-compatibility-settings-proton-auto";
 const GAMEMODE_ID: &str = "game-compatibility-settings-gamemode";
 const MANGOHUD_ID: &str = "game-compatibility-settings-mangohud";
+const RETINA_ID: &str = "game-compatibility-settings-retina";
+const STEAM_ID: &str = "game-compatibility-settings-steam";
 const PROTON_LOG_ID: &str = "game-compatibility-settings-proton-log";
 
 /// A Proton version's focus id.
@@ -102,11 +107,16 @@ impl CompatibilityState {
                 .map(str::to_string)
         };
         let wine_prefix = text("winePrefixPath");
-        let selected_proton = text("protonPath").unwrap_or_default();
+        let mac = crate::game::compat::is_mac();
+        let selected_proton = crate::game::compat::selected_option(record);
         // the shown prefix: the record's, else the resolved one
         let displayed = wine_prefix
             .clone()
             .or_else(|| compatibility.as_ref().map(|c| c.wine_prefix_path.clone()))
+            .or_else(|| {
+                mac.then(|| crate::game::compat::displayed_prefix(&shop, &object_id, record))
+                    .flatten()
+            })
             .unwrap_or_default();
         // the field stays read-only: it shows the path again on any edit
         let field = self.field.get_or_insert_with(|| InputState::new(cx));
@@ -118,19 +128,33 @@ impl CompatibilityState {
         let global = |k: &str| preferences.get(k).and_then(Value::as_bool) == Some(true);
         let (global_gamemode, global_mangohud) =
             (global("autoRunGamemode"), global("autoRunMangohud"));
-        let flag = |k: &str| record.get(k).and_then(Value::as_bool) == Some(true);
+        let flag = |k: &str| match k {
+            hydra_launch::STEAM_FIELD => hydra_launch::runs_with_steam(record),
+            _ => record.get(k).and_then(Value::as_bool) == Some(true),
+        };
 
         // the Proton options: Auto first
         let auto_description: SharedString = compatibility
             .as_ref()
             .map(|c| SharedString::from(c.proton_name.clone()))
             .unwrap_or_else(|| t("game_details.proton_source_umu_default"));
-        let mut options: Vec<(String, SharedString, String, SharedString)> = vec![(
-            PROTON_AUTO_ID.to_string(),
-            t("game_details.proton_version_auto"),
-            String::new(),
-            auto_description,
-        )];
+        let mut options: Vec<(String, SharedString, String, SharedString)> = if mac {
+            versions
+                .first()
+                .map(|(name, path, renderers)| {
+                    let id = PROTON_AUTO_ID.to_string();
+                    (id, name.clone(), path.clone(), renderers.clone())
+                })
+                .into_iter()
+                .collect()
+        } else {
+            vec![(
+                PROTON_AUTO_ID.to_string(),
+                t("game_details.proton_version_auto"),
+                String::new(),
+                auto_description,
+            )]
+        };
         for (name, path, description) in versions.into_iter().skip(1) {
             options.push((proton_focus_id(&path), name, path, description));
         }
@@ -164,7 +188,7 @@ impl CompatibilityState {
                                 })
                             }))
                             .render(window);
-                        let clear = wine_prefix.is_some().then(|| {
+                        let clear = (wine_prefix.is_some() && !mac).then(|| {
                             Button::new(WINE_CLEAR_ID, "Clear")
                                 .variant(Variant::Danger)
                                 .icon("trash", 16.)
@@ -202,7 +226,8 @@ impl CompatibilityState {
                                     .render(window),
                                 ),
                             )
-                            .child(select)
+                            // Hydra only uses prefixes it made on macOS
+                            .children((!mac).then_some(select))
                             .children(clear)
                     });
                 let wine = settings_section(
@@ -221,33 +246,75 @@ impl CompatibilityState {
                 let radios: Vec<AnyElement> = options
                     .iter()
                     .map(|(focus_id, title, path, description)| {
+                        let choice = path.clone();
                         radio_row(
                             focus_id,
                             title.clone(),
-                            description.clone(),
+                            Some(description.clone()),
                             selected_proton == *path,
-                            path.clone(),
-                            window,
+                            move |cx| {
+                                crate::game::compat::bp_select_proton(choice.clone(), cx);
+                            },
                         )
                     })
                     .collect();
                 let proton_h = options.len() as f32 * radio_h
                     + options.len().saturating_sub(1) as f32 * theme::spacing(2.);
-                let proton = settings_section(
-                    tr("game_details.proton_version"),
-                    tr("game_details.proton_version_description"),
-                    width,
-                    &mut flow,
-                    proton_h,
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap(px(theme::spacing(2.)))
-                        .w_full()
-                        .children(radios),
-                    window,
-                );
-                flow.advance(theme::spacing(6.));
+                let proton = (!options.is_empty()).then(|| {
+                    let section = settings_section(
+                        tr(crate::game::compat::options_header().0),
+                        tr(crate::game::compat::options_header().1),
+                        width,
+                        &mut flow,
+                        proton_h,
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(theme::spacing(2.)))
+                            .w_full()
+                            .children(radios),
+                        window,
+                    );
+                    flow.advance(theme::spacing(6.));
+                    section
+                });
+
+                // The most frames in a second, on macOS
+                let rates = if mac {
+                    crate::game::compat::frame_rates(record)
+                } else {
+                    Vec::new()
+                };
+                let frame_rate = (!rates.is_empty()).then(|| {
+                    let chosen = crate::game::compat::frame_rate(record);
+                    let count = rates.len() as f32;
+                    let rows = rates.into_iter().map(|(label, rate)| {
+                        let id = rate.map_or("off".to_string(), |rate| rate.to_string());
+                        radio_row(
+                            &format!("game-compatibility-settings-frame-rate-{id}"),
+                            label,
+                            None,
+                            rate == chosen,
+                            move |cx| crate::game::compat::select_frame_rate(rate, cx),
+                        )
+                    });
+                    let section = settings_section(
+                        tr("game_details.frame_rate"),
+                        tr("game_details.frame_rate_description"),
+                        width,
+                        &mut flow,
+                        count * (16. + line14.max(16.)) + (count - 1.) * theme::spacing(2.),
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(theme::spacing(2.)))
+                            .w_full()
+                            .children(rows),
+                        window,
+                    );
+                    flow.advance(theme::spacing(6.));
+                    section
+                });
 
                 // Additional options
                 let secondary = |available: bool, global: bool, kind: &str| {
@@ -266,8 +333,7 @@ impl CompatibilityState {
                              key: &'static str,
                              available: bool,
                              global: bool,
-                             kind: &str| {
-                    let note = secondary(available, global, kind);
+                             note: Option<SharedString>| {
                     let lines = note
                         .as_ref()
                         .map_or(0, |n| super::line_count(n, 14., width - 40., window));
@@ -293,7 +359,7 @@ impl CompatibilityState {
                     "autoRunGamemode",
                     gamemode_available,
                     global_gamemode,
-                    "gamemode",
+                    secondary(gamemode_available, global_gamemode, "gamemode"),
                 );
                 let (mangohud, mangohud_h) = check(
                     MANGOHUD_ID,
@@ -301,17 +367,33 @@ impl CompatibilityState {
                     "autoRunMangohud",
                     mangohud_available,
                     global_mangohud,
-                    "mangohud",
+                    secondary(mangohud_available, global_mangohud, "mangohud"),
                 );
+                // on macOS each option's note tells what it does
+                let mac_check = |id, key, name: &str| {
+                    let label = exact(&tr(&format!("game_details.{name}")));
+                    let note = tr(&format!("game_details.{name}_description"));
+                    check(id, label, key, true, false, Some(note))
+                };
+                let retina =
+                    mac.then(|| mac_check(RETINA_ID, hydra_launch::RETINA_FIELD, "wine_retina"));
+                let steam = crate::game::compat::offers_steam(&shop, record)
+                    .then(|| mac_check(STEAM_ID, hydra_launch::STEAM_FIELD, "run_with_steam"));
+                let (mac_options, mac_heights): (Vec<_>, Vec<_>) =
+                    retina.into_iter().chain(steam).unzip();
                 let proton_log =
                     (!crate::game::compat::is_managed_epic(&shop, record)).then(|| {
                         check(
                             PROTON_LOG_ID,
-                            t("game_details.save_proton_logs"),
+                            exact(&crate::game::compat::log_label()),
                             "protonLogEnabled",
                             true,
                             global("protonLogEnabled"),
-                            "proton_logs",
+                            secondary(
+                                true,
+                                global("protonLogEnabled"),
+                                if mac { "wine_logs" } else { "proton_logs" },
+                            ),
                         )
                     });
                 let (proton_log, proton_log_h) = proton_log.unzip();
@@ -320,11 +402,16 @@ impl CompatibilityState {
                     tr("big_picture.additional_options_description"),
                     width,
                     &mut flow,
-                    gamemode_h + mangohud_h + proton_log_h.unwrap_or_default(),
+                    if mac {
+                        mac_heights.iter().sum::<f32>()
+                    } else {
+                        gamemode_h + mangohud_h
+                    } + proton_log_h.unwrap_or_default(),
                     div()
                         .w_full()
-                        .child(gamemode)
-                        .child(mangohud)
+                        .children((!mac).then_some(gamemode))
+                        .children((!mac).then_some(mangohud))
+                        .children(mac_options)
                         .children(proton_log),
                     window,
                 );
@@ -341,21 +428,21 @@ impl CompatibilityState {
                         "game-compatibility-settings-tab",
                     ))
                     .child(wine)
-                    .child(proton)
+                    .children(proton)
+                    .children(frame_rate)
                     .child(additional)
                     .into_any_element()
             })
     }
 }
 
-/// A block radio with a two-line label.
+/// A block radio with a label, and a second line under it.
 fn radio_row(
     focus_id: &str,
     title: SharedString,
-    description: SharedString,
+    description: Option<SharedString>,
     checked: bool,
-    path: String,
-    window: &mut Window,
+    on_pick: impl Fn(&mut gpui::App) + 'static,
 ) -> AnyElement {
     let pointer = nav::pointer_events();
     let focus_visible = nav::is_focus_visible(focus_id);
@@ -364,7 +451,7 @@ fn radio_row(
         if checked {
             return;
         }
-        crate::game::compat::bp_select_proton(path.clone(), cx);
+        on_pick(cx);
         crate::big_picture::library::reload(cx);
     });
     let circle = div()
@@ -379,7 +466,6 @@ fn radio_row(
         .when(checked, |d| {
             d.child(div().size(px(8.)).rounded_full().bg(theme::primary()))
         });
-    let _ = window;
     FocusItem::new(focus_id)
         .primary(pick.clone())
         .on_click(pick)
@@ -413,13 +499,13 @@ fn radio_row(
                                 .text_color(theme::text())
                                 .child(title),
                         )
-                        .child(
+                        .children(description.map(|description| {
                             div()
                                 .text_size(px(12.))
                                 .line_height(theme::normal_line_height(12.))
                                 .text_color(theme::text_secondary())
-                                .child(description),
-                        ),
+                                .child(description)
+                        })),
                 )
                 .when(focus_visible, |d| {
                     // a 1px primary outline, 2px out

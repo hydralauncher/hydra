@@ -1,0 +1,328 @@
+kk: join the loads of neighbouring words of a buffer
+
+vkd3d-proton gives the driver a load of its own for each 32-bit value of a
+structured or raw buffer, and each gets a check of its own against the end of the
+buffer. Metal's compiler does not join loads behind different checks. In a test
+with cached data, four such loads took four times as long as one of four values.
+
+Joins loads of one buffer whose offsets differ by constants, up to four words
+each, inside a block and not across anything that writes or orders memory. When
+not all of the words are below the end of the buffer, each is loaded with its own
+check, as before, so every one keeps the value that it had. Loads that are
+coherent, volatile or atomic stay as they are.
+
+diff --color -ruN -x *.orig -x *.rej -x __pycache__ b/src/kosmickrisp/compiler/meson.build c/src/kosmickrisp/compiler/meson.build
+--- a/src/kosmickrisp/compiler/meson.build
++++ b/src/kosmickrisp/compiler/meson.build
+@@ -7,6 +7,7 @@
+     'msl_type_inference.c',
+     'msl_iomap.c',
+     'msl_nir_gather_common.c',
++    'msl_nir_join_loads.c',
+     'msl_nir_lower_common.c',
+     'msl_nir_lower_input_attachments.c',
+     'msl_nir_lower_nesting.c',
+diff --color -ruN -x *.orig -x *.rej -x __pycache__ b/src/kosmickrisp/compiler/msl_nir_join_loads.c c/src/kosmickrisp/compiler/msl_nir_join_loads.c
+--- a/src/kosmickrisp/compiler/msl_nir_join_loads.c
++++ b/src/kosmickrisp/compiler/msl_nir_join_loads.c
+@@ -0,0 +1,226 @@
++/*
++ * SPDX-License-Identifier: MIT
++ */
++
++/* Direct3D shaders reach the driver with a load of its own for each 32-bit
++ * value of a structured or raw buffer. Each has a check of its own against the
++ * end of the buffer, and Metal's compiler does not join loads behind different
++ * checks. This pass joins those of neighbouring values into one load of up to
++ * four, which nir_to_msl prints as one check and one load. Values that straddle
++ * the end of the buffer still come one by one, so that each keeps the result
++ * that it had (ACCESS_KEEP_SCALAR). */
++
++#include "msl_private.h"
++
++#include "nir.h"
++#include "nir_builder.h"
++#include "util/u_dynarray.h"
++
++struct member {
++   nir_intrinsic_instr *load;
++   int32_t offset;
++   uint32_t order;
++};
++
++/* Loads of one buffer at constant distances from one offset */
++struct group {
++   nir_scalar base, bound, index;
++   nir_intrinsic_op op;
++   enum gl_access_qualifier access;
++   struct util_dynarray members;
++};
++
++/* Groups that a load is compared with, the latest ones. Bounds the time that
++ * long blocks take. */
++#define MAX_COMPARED 64
++
++static bool
++can_join(const nir_intrinsic_instr *intr)
++{
++   if (intr->intrinsic != nir_intrinsic_load_global_bounded &&
++       intr->intrinsic != nir_intrinsic_load_global_constant_bounded)
++      return false;
++
++   return intr->def.bit_size == 32 && intr->def.num_components < 4 &&
++          nir_intrinsic_align(intr) >= 4 &&
++          !(nir_intrinsic_access(intr) &
++            (ACCESS_COHERENT | ACCESS_VOLATILE | ACCESS_ATOMIC |
++             ACCESS_KEEP_SCALAR));
++}
++
++/* Splits an offset into another one and a constant. */
++static nir_scalar
++split_offset(nir_scalar offset, int32_t *constant)
++{
++   *constant = 0;
++   if (nir_scalar_is_alu(offset) &&
++       nir_scalar_alu_op(offset) == nir_op_iadd) {
++      for (unsigned i = 0; i < 2; i++) {
++         nir_scalar src = nir_scalar_chase_alu_src(offset, i);
++         if (nir_scalar_is_const(src)) {
++            *constant = nir_scalar_as_int(src);
++            return nir_scalar_chase_alu_src(offset, 1 - i);
++         }
++      }
++   }
++   return offset;
++}
++
++static int
++compare_members(const void *a, const void *b)
++{
++   const struct member *x = a, *y = b;
++   if (x->offset != y->offset)
++      return x->offset < y->offset ? -1 : 1;
++   return x->order < y->order ? -1 : x->order > y->order;
++}
++
++static void
++join(struct group *group, struct member *members, unsigned count,
++     unsigned num_components)
++{
++   struct member *first = &members[0];
++   for (unsigned i = 1; i < count; i++) {
++      if (members[i].order < first->order)
++         first = &members[i];
++   }
++
++   /* The base, the bound and the index are there for the first load. */
++   nir_builder b = nir_builder_at(nir_before_instr(&first->load->instr));
++   nir_def *offset = nir_iadd_imm(&b, nir_mov_scalar(&b, group->index),
++                                  members[0].offset);
++
++   nir_intrinsic_instr *load =
++      nir_intrinsic_instr_create(b.shader, group->op);
++   load->num_components = num_components;
++   load->src[0] = nir_src_for_ssa(first->load->src[0].ssa);
++   load->src[1] = nir_src_for_ssa(offset);
++   load->src[2] = nir_src_for_ssa(first->load->src[2].ssa);
++   nir_intrinsic_copy_const_indices(load, members[0].load);
++   nir_intrinsic_set_access(load, group->access | ACCESS_KEEP_SCALAR);
++   nir_def_init(&load->instr, &load->def, num_components, 32);
++   nir_builder_instr_insert(&b, &load->instr);
++
++   for (unsigned i = 0; i < count; i++) {
++      const unsigned at = (members[i].offset - members[0].offset) / 4;
++      nir_def *old = &members[i].load->def;
++      nir_def_replace(old, nir_channels(&b, &load->def,
++                                        BITFIELD_RANGE(at, old->num_components)));
++   }
++}
++
++static bool
++join_group(struct group *group)
++{
++   struct member *members = util_dynarray_begin(&group->members);
++   const unsigned count =
++      util_dynarray_num_elements(&group->members, struct member);
++   bool progress = false;
++
++   if (count > 1)
++      qsort(members, count, sizeof(*members), compare_members);
++
++   for (unsigned i = 0; i < count;) {
++      const int64_t start = members[i].offset;
++      int64_t end = start + 4 * members[i].load->def.num_components;
++      unsigned next = i + 1;
++      for (; next < count; next++) {
++         const int64_t offset = members[next].offset;
++         const int64_t last =
++            offset + 4 * members[next].load->def.num_components;
++         if (offset > end || (offset - start) % 4 || last > start + 16)
++            break;
++         end = MAX2(end, last);
++      }
++      if (next - i > 1) {
++         join(group, &members[i], next - i, (end - start) / 4);
++         progress = true;
++      }
++      i = next;
++   }
++   return progress;
++}
++
++static bool
++join_groups(struct util_dynarray *groups)
++{
++   bool progress = false;
++   util_dynarray_foreach(groups, struct group, group) {
++      progress |= join_group(group);
++      util_dynarray_fini(&group->members);
++   }
++   util_dynarray_clear(groups);
++   return progress;
++}
++
++static void
++add_load(struct util_dynarray *groups, nir_intrinsic_instr *load,
++         uint32_t order)
++{
++   struct member member = {.load = load, .order = order};
++   const nir_scalar base = nir_scalar_resolved(load->src[0].ssa, 0);
++   const nir_scalar index =
++      split_offset(nir_scalar_resolved(load->src[1].ssa, 0), &member.offset);
++   const nir_scalar bound = nir_scalar_resolved(load->src[2].ssa, 0);
++
++   const unsigned count = util_dynarray_num_elements(groups, struct group);
++   for (unsigned i = count; i > 0 && count - i < MAX_COMPARED; i--) {
++      struct group *group =
++         util_dynarray_element(groups, struct group, i - 1);
++      if (group->op == load->intrinsic &&
++          group->access == nir_intrinsic_access(load) &&
++          nir_scalar_equal(group->base, base) &&
++          nir_scalar_equal(group->bound, bound) &&
++          nir_scalar_equal(group->index, index)) {
++         util_dynarray_append(&group->members, member);
++         return;
++      }
++   }
++
++   struct group group = {
++      .base = base,
++      .bound = bound,
++      .index = index,
++      .op = load->intrinsic,
++      .access = nir_intrinsic_access(load),
++      .members = UTIL_DYNARRAY_INIT,
++   };
++   util_dynarray_append(&group.members, member);
++   util_dynarray_append(groups, group);
++}
++
++bool
++msl_nir_join_loads(nir_shader *nir)
++{
++   bool progress = false;
++   struct util_dynarray groups = UTIL_DYNARRAY_INIT;
++
++   nir_foreach_function_impl(impl, nir) {
++      bool impl_progress = false;
++      nir_foreach_block(block, impl) {
++         uint32_t order = 0;
++         nir_foreach_instr_safe(instr, block) {
++            order++;
++            if (instr->type == nir_instr_type_call) {
++               impl_progress |= join_groups(&groups);
++               continue;
++            }
++            if (instr->type != nir_instr_type_intrinsic)
++               continue;
++
++            /* Stores, atomics and barriers: no load moves across them. */
++            nir_intrinsic_instr *intr = nir_instr_as_intrinsic(instr);
++            if (!(nir_intrinsic_infos[intr->intrinsic].flags &
++                  NIR_INTRINSIC_CAN_ELIMINATE))
++               impl_progress |= join_groups(&groups);
++            else if (can_join(intr))
++               add_load(&groups, intr, order);
++         }
++         impl_progress |= join_groups(&groups);
++      }
++      progress |=
++         nir_progress(impl_progress, impl, nir_metadata_control_flow);
++   }
++   util_dynarray_fini(&groups);
++   return progress;
++}
+diff --color -ruN -x *.orig -x *.rej -x __pycache__ b/src/kosmickrisp/compiler/msl_private.h c/src/kosmickrisp/compiler/msl_private.h
+--- a/src/kosmickrisp/compiler/msl_private.h
++++ b/src/kosmickrisp/compiler/msl_private.h
+@@ -109,4 +109,6 @@
+ 
+ bool msl_nir_opt_known_branches(nir_shader *nir);
+ 
++bool msl_nir_join_loads(nir_shader *nir);
++
+ bool msl_nir_lower_algebraic_late(nir_shader *shader);
+diff --color -ruN -x *.orig -x *.rej -x __pycache__ b/src/kosmickrisp/compiler/nir_to_msl.c c/src/kosmickrisp/compiler/nir_to_msl.c
+--- a/src/kosmickrisp/compiler/nir_to_msl.c
++++ b/src/kosmickrisp/compiler/nir_to_msl.c
+@@ -1469,6 +1469,31 @@
+    return access & ACCESS_COHERENT ? "coherent device" : "device";
+ }
+ 
++/* For the loads that msl_nir_join_loads() joined, when not all of their values
++ * are below the bound: each one as it was, with its own check. Their offsets
++ * can wrap around, as that of the first need not be the lowest. */
++static void
++separate_loads_to_msl(struct nir_to_msl_ctx *ctx, nir_intrinsic_instr *instr,
++                      const char *qualifier, const char *type)
++{
++   const char *component = msl_component_type_for_def(ctx->types, &instr->def);
++   const char *space = strstr(qualifier, "constant") ? "constant" : "device";
++
++   P(ctx, " : %s(", type);
++   for (unsigned i = 0; i < instr->def.num_components; i++) {
++      P(ctx, "%s((", i ? ", " : "");
++      src_to_msl(ctx, &instr->src[1]);
++      P(ctx, " + %uu) >> 2u) < (", i * 4);
++      src_to_msl(ctx, &instr->src[2]);
++      P(ctx, " >> 2u) ? *(%s %s*)((%s uint*)", qualifier, component, space);
++      src_to_msl(ctx, &instr->src[0]);
++      P(ctx, " + ((");
++      src_to_msl(ctx, &instr->src[1]);
++      P(ctx, " + %uu) >> 2u)) : %s(0)", i * 4, component);
++   }
++   P(ctx, ");\n");
++}
++
+ /* Prints "<condition> ? <load> : 0" for a bounded load: the load happens only
+  * when its last byte is below the bound. When the size of the load is a
+  * multiple of the units the address is printed in, the check counts in those
+@@ -1526,7 +1551,10 @@
+    } else {
+       src_to_packed_load_offset(ctx, instr, qualifier, type, shift);
+    }
+-   P(ctx, " : %s(0);\n", type);
++   if (nir_intrinsic_access(instr) & ACCESS_KEEP_SCALAR && num_components > 1)
++      separate_loads_to_msl(ctx, instr, qualifier, type);
++   else
++      P(ctx, " : %s(0);\n", type);
+ }
+ 
+ static void
+@@ -3048,6 +3076,16 @@
+       NIR_PASS(progress, nir, nir_lower_alu_to_scalar, kk_scalarize_filter,
+                NULL);
+    } while (progress);
++
++   bool joined = false;
++   NIR_PASS(joined, nir, msl_nir_join_loads);
++   if (joined) {
++      NIR_PASS(_, nir, nir_opt_copy_prop);
++      NIR_PASS(_, nir, nir_opt_constant_folding);
++      NIR_PASS(_, nir, nir_opt_cse);
++      NIR_PASS(_, nir, nir_opt_dce);
++   }
++
+    /* nir_opt_shrink_stores needs to go after nir_opt_remove_phis since
+     * writes may be dependent on phis. We could have a situation such that the
+     * stored vector can be (valid,undef,undef,undef) or

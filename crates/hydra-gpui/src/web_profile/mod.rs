@@ -56,7 +56,7 @@ pub fn prepare() {
 }
 
 fn configured() -> bool {
-    !hydra_core::config::web_url().is_empty()
+    backend::AVAILABLE && !hydra_core::config::web_url().is_empty()
 }
 
 pub fn enabled() -> bool {

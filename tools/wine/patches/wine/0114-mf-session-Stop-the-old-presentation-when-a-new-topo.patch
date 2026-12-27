@@ -1,0 +1,44 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sun, 27 Dec 2026 08:03:55 +0000
+Subject: [PATCH] mf/session: Stop the old presentation when a new topology
+ replaces it.
+
+With MFSESSION_SETTOPOLOGY_IMMEDIATE the nodes of a running presentation
+were dropped while its source and the clock went on and the session still
+counted as started. The next Start() then waited for the end of a stop
+that nothing could report any more.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ6rXe6qTpv4SbQBzxD
+---
+ dlls/mf/session.c | 9 +++++++++
+ 1 file changed, 9 insertions(+)
+
+diff --git a/dlls/mf/session.c b/dlls/mf/session.c
+index 2fabf86..7fc46ad 100644
+--- a/dlls/mf/session.c
++++ b/dlls/mf/session.c
+@@ -2203,6 +2203,7 @@ static HRESULT session_set_current_topology(struct media_session *session, IMFTo
+ static void session_set_topology(struct media_session *session, DWORD flags, IMFTopology *topology)
+ {
+     IMFTopology *resolved_topology = NULL;
++    struct media_source *source;
+     HRESULT hr = S_OK;
+ 
+     /* Resolve unless claimed to be full. */
+@@ -2239,6 +2240,14 @@ static void session_set_topology(struct media_session *session, DWORD flags, IMF
+     else if (topology && flags & MFSESSION_SETTOPOLOGY_IMMEDIATE)
+     {
+         session_clear_queued_topologies(session);
++        if (session->state == SESSION_STATE_STARTED || session->state == SESSION_STATE_PAUSED)
++        {
++            /* The nodes that would report the end of a stop are about to go, so don't wait for it. */
++            IMFPresentationClock_Stop(session->clock);
++            LIST_FOR_EACH_ENTRY(source, &session->presentation.sources, struct media_source, entry)
++                IMFMediaSource_Stop(source->source);
++            session->state = SESSION_STATE_STOPPED;
++        }
+         session_clear_presentation(session);
+     }
+ 

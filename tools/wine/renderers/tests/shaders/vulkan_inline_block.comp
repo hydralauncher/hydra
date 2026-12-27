@@ -1,0 +1,6 @@
+#version 460
+#extension GL_EXT_buffer_reference : require
+#extension GL_EXT_scalar_block_layout : require
+layout(local_size_x = 64) in; layout(buffer_reference, scalar) readonly buffer R { uint v[]; };
+layout(set = 0, binding = 0) buffer O { uint o[]; }; layout(set = 1, binding = 0, scalar) uniform U { uint u[60]; R r; };
+void main() { uint i = gl_GlobalInvocationID.x; o[i] = i < 60 ? u[i] + r.v[i] : 7; }

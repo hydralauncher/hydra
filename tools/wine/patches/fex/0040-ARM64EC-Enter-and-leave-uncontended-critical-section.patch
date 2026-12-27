@@ -1,0 +1,133 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sat, 26 Dec 2026 07:07:21 +0000
+Subject: [PATCH] ARM64EC: Enter and leave uncontended critical sections within
+ translated code
+
+Wine's RtlEnterCriticalSection and RtlLeaveCriticalSection are the native
+functions that translated code calls most: 5 million times a second in a
+Mono level generator. A section that nobody else holds or waits for is now
+taken and given up in the translated code, with the same writes as Wine's;
+every other case goes to the native function with the section unchanged.
+This also saves the two FPCR writes around the call in float code.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ7hp3wBgr6WfPdBbDj
+---
+ .../Interface/Core/OpcodeDispatcher.cpp       | 68 +++++++++++++++++++
+ FEXCore/include/FEXCore/HLE/SyscallHandler.h  |  2 +
+ Source/Windows/ARM64EC/Module.cpp             |  2 +
+ 3 files changed, 72 insertions(+)
+
+diff --git a/FEXCore/Source/Interface/Core/OpcodeDispatcher.cpp b/FEXCore/Source/Interface/Core/OpcodeDispatcher.cpp
+index 32a7d0cb3..c8901dbad 100644
+--- a/FEXCore/Source/Interface/Core/OpcodeDispatcher.cpp
++++ b/FEXCore/Source/Interface/Core/OpcodeDispatcher.cpp
+@@ -850,6 +850,10 @@ bool OpDispatchBuilder::InlineNativeFunction(OpcodeArgs, uint64_t Target, int64_
+   constexpr int64_t TEBLastError = 0x68;
+   constexpr int64_t TEBTlsSlots = 0x1480;
+   constexpr uint32_t TlsSlotBits = 6;
++  // RTL_CRITICAL_SECTION
++  constexpr int64_t CSLockCount = 0x8;
++  constexpr int64_t CSRecursionCount = 0xc;
++  constexpr int64_t CSOwningThread = 0x10;
+ 
+   const auto GetTEB = [&]() -> Ref {
+     return _LoadContextGPR(OpSize::i64Bit, offsetof(FEXCore::Core::CPUState, gs_cached));
+@@ -873,6 +877,70 @@ bool OpDispatchBuilder::InlineNativeFunction(OpcodeArgs, uint64_t Target, int64_
+     Return(Constant(1));
+     break;
+   }
++  // The two below are Wine's RtlEnterCriticalSection and RtlLeaveCriticalSection for a section that nobody else holds
++  // or waits for. Anything else is left to the native function, with the section as it was found. Wine's layout:
++  // LockCount is -1 when free, and counts the owner's further entries and the waiters.
++  case HLE::NativeFunction::Id::EnterCriticalSection: {
++    auto Section = LoadGPRRegister(X86State::REG_RCX);
++    auto Old = _CAS(OpSize::i32Bit, Constant(0xFFFF'FFFF), Constant(0), Add(OpSize::i64Bit, Section, CSLockCount));
++    auto Taken = CondJump(Add(OpSize::i32Bit, Old, 1), CondClass::NEQ);
++    auto Inline = CreateNewCodeBlockAfter(GetCurrentBlock());
++    SetFalseJumpTarget(Taken, Inline);
++    SetCurrentCodeBlock(Inline);
++    StartNewBlock();
++    Section = LoadGPRRegister(X86State::REG_RCX);
++    auto ThreadId = _LoadMemGPR(OpSize::i32Bit, Add(OpSize::i64Bit, GetTEB(), TEBThreadId), OpSize::i32Bit);
++    _StoreMemGPRAutoTSO(OpSize::i64Bit, Add(OpSize::i64Bit, Section, CSOwningThread), ThreadId);
++    _StoreMemGPRAutoTSO(OpSize::i32Bit, Add(OpSize::i64Bit, Section, CSRecursionCount), Constant(1), OpSize::i32Bit);
++    Return(Constant(0));
++
++    auto Call = CreateNewCodeBlockAtEnd();
++    SetTrueJumpTarget(Taken, Call);
++    SetCurrentCodeBlock(Call);
++    StartNewBlock();
++    ExitRelocatedPC(Op, TargetOffset);
++    break;
++  }
++  case HLE::NativeFunction::Id::LeaveCriticalSection: {
++    auto Section = LoadGPRRegister(X86State::REG_RCX);
++    auto Count = _LoadMemGPRAutoTSO(OpSize::i32Bit, Add(OpSize::i64Bit, Section, CSRecursionCount), OpSize::i32Bit);
++    auto Nested = CondJump(_Xor(OpSize::i32Bit, Count, Constant(1)), CondClass::NEQ);
++    auto Inline = CreateNewCodeBlockAfter(GetCurrentBlock());
++    SetFalseJumpTarget(Nested, Inline);
++    SetCurrentCodeBlock(Inline);
++    StartNewBlock();
++    // The owner and the count are cleared before the section is given up, as the next owner sets them. If a thread
++    // waits, the section stays ours, they are put back, and the native function does it all.
++    Section = LoadGPRRegister(X86State::REG_RCX);
++    _StoreMemGPRAutoTSO(OpSize::i32Bit, Add(OpSize::i64Bit, Section, CSRecursionCount), Constant(0), OpSize::i32Bit);
++    _StoreMemGPRAutoTSO(OpSize::i64Bit, Add(OpSize::i64Bit, Section, CSOwningThread), Constant(0));
++    auto Old = _CAS(OpSize::i32Bit, Constant(0), Constant(0xFFFF'FFFF), Add(OpSize::i64Bit, Section, CSLockCount));
++    auto Waiters = CondJump(Old, CondClass::NEQ);
++    auto Done = CreateNewCodeBlockAfter(GetCurrentBlock());
++    SetFalseJumpTarget(Waiters, Done);
++    SetCurrentCodeBlock(Done);
++    StartNewBlock();
++    Return(Constant(0));
++
++    auto PutBack = CreateNewCodeBlockAtEnd();
++    SetTrueJumpTarget(Waiters, PutBack);
++    SetCurrentCodeBlock(PutBack);
++    StartNewBlock();
++    Section = LoadGPRRegister(X86State::REG_RCX);
++    // Values don't live across blocks. The owner is this thread, or the program is wrong and the native function
++    // clears the owner again all the same.
++    _StoreMemGPRAutoTSO(OpSize::i64Bit, Add(OpSize::i64Bit, Section, CSOwningThread),
++                        _LoadMemGPR(OpSize::i32Bit, Add(OpSize::i64Bit, GetTEB(), TEBThreadId), OpSize::i32Bit));
++    _StoreMemGPRAutoTSO(OpSize::i32Bit, Add(OpSize::i64Bit, Section, CSRecursionCount), Constant(1), OpSize::i32Bit);
++    ExitRelocatedPC(Op, TargetOffset);
++
++    auto Call = CreateNewCodeBlockAtEnd();
++    SetTrueJumpTarget(Nested, Call);
++    SetCurrentCodeBlock(Call);
++    StartNewBlock();
++    ExitRelocatedPC(Op, TargetOffset);
++    break;
++  }
+   case HLE::NativeFunction::Id::TlsGetValue: {
+     // The slots after the first 64 are left to the native function
+     auto High = _Lshr(OpSize::i32Bit, LoadGPRRegister(X86State::REG_RCX), Constant(TlsSlotBits));
+diff --git a/FEXCore/include/FEXCore/HLE/SyscallHandler.h b/FEXCore/include/FEXCore/HLE/SyscallHandler.h
+index 9b8d3d663..55f8902d0 100644
+--- a/FEXCore/include/FEXCore/HLE/SyscallHandler.h
++++ b/FEXCore/include/FEXCore/HLE/SyscallHandler.h
+@@ -35,6 +35,8 @@ struct NativeFunction {
+     GetCurrentThreadId,
+     TlsGetValue,
+     QueryPerformanceCounter,
++    EnterCriticalSection,
++    LeaveCriticalSection,
+   };
+   Id Function;
+   // For QueryPerformanceCounter: the value is the high half of the cycle counter times this.
+diff --git a/Source/Windows/ARM64EC/Module.cpp b/Source/Windows/ARM64EC/Module.cpp
+index 8915688da..c5de5427d 100644
+--- a/Source/Windows/ARM64EC/Module.cpp
++++ b/Source/Windows/ARM64EC/Module.cpp
+@@ -477,6 +477,8 @@ namespace NativeFunctions {
+     Export {"kernel32.dll", "GetCurrentThreadId", Id::GetCurrentThreadId},
+     Export {"kernelbase.dll", "TlsGetValue", Id::TlsGetValue},
+     Export {"ntdll.dll", "RtlQueryPerformanceCounter", Id::QueryPerformanceCounter},
++    Export {"ntdll.dll", "RtlEnterCriticalSection", Id::EnterCriticalSection},
++    Export {"ntdll.dll", "RtlLeaveCriticalSection", Id::LeaveCriticalSection},
+   };
+   // Address of the native code. Each DLL is loaded once, before any code that calls it is compiled.
+   std::array<std::atomic<uint64_t>, Exports.size()> Addresses;

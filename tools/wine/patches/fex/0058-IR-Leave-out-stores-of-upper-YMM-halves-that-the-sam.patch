@@ -1,0 +1,444 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sat, 26 Dec 2026 14:45:08 +0000
+Subject: [PATCH] IR: Leave out stores of upper YMM halves that the same
+ translation overwrites
+
+Hosts without 256-bit vectors keep the upper half of each YMM register in
+the context. The dispatcher writes every half that a block touched back at
+the block's end, so a loop stores them in each round although the next
+round sets them again before anything reads them.
+
+The new pass computes, over the blocks of one translation, which upper
+halves can still be read, and removes the stores of the others. Whatever
+leaves the translation or may look at the whole context (exits, system
+calls, thunks, CPUID, XGETBV, breaks, the x87 helpers, any operation the
+pass does not know) counts as a reader of all halves.
+
+What the guest computes is unchanged. An exception handler or a debugger
+that stops a thread between such a store and the one that overwrites it
+sees the older value of that half; inside one block the register cache
+already behaves like that.
+
+Option AVXHighDeadStores (FEX_AVXHIGHDEADSTORES), off by default, affects
+code generation.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ7hp3wBgr6WfPdBbDj
+---
+ FEXCore/Source/CMakeLists.txt                 |   1 +
+ .../Source/Interface/Config/Config.json.in    |  10 +
+ FEXCore/Source/Interface/Context/Context.h    |   1 +
+ FEXCore/Source/Interface/IR/PassManager.cpp   |   4 +
+ FEXCore/Source/Interface/IR/Passes.h          |   1 +
+ .../IR/Passes/DeadAVXHighStoreElimination.cpp | 329 ++++++++++++++++++
+ 6 files changed, 346 insertions(+)
+ create mode 100644 FEXCore/Source/Interface/IR/Passes/DeadAVXHighStoreElimination.cpp
+
+diff --git a/FEXCore/Source/CMakeLists.txt b/FEXCore/Source/CMakeLists.txt
+index 86a3ad6..f722617 100644
+--- a/FEXCore/Source/CMakeLists.txt
++++ b/FEXCore/Source/CMakeLists.txt
+@@ -66,6 +66,7 @@ set(SRCS
+   Interface/IR/PassManager.cpp
+   Interface/IR/Passes/IRDumperPass.cpp
+   Interface/IR/Passes/IRValidation.cpp
++  Interface/IR/Passes/DeadAVXHighStoreElimination.cpp
+   Interface/IR/Passes/RedundantFlagCalculationElimination.cpp
+   Interface/IR/Passes/RegisterAllocationPass.cpp
+   Interface/IR/Passes/x87StackOptimizationPass.cpp
+diff --git a/FEXCore/Source/Interface/Config/Config.json.in b/FEXCore/Source/Interface/Config/Config.json.in
+index 785be2d..3d67df0 100644
+--- a/FEXCore/Source/Interface/Config/Config.json.in
++++ b/FEXCore/Source/Interface/Config/Config.json.in
+@@ -754,6 +754,16 @@
+           "instead of translating the code around it again."
+         ]
+       },
++      "AVXHighDeadStores": {
++        "Type": "bool",
++        "Default": "false",
++        "AffectsCodeGen": "true",
++        "Desc": [
++          "On hosts without 256-bit vectors: leave out the stores of upper YMM halves that the same translation",
++          "overwrites before anything reads them. An exception handler or debugger may then see the older value",
++          "of such a half."
++        ]
++      },
+       "MonoPastCalls": {
+         "Type": "bool",
+         "Default": "false",
+diff --git a/FEXCore/Source/Interface/Context/Context.h b/FEXCore/Source/Interface/Context/Context.h
+index 004b0b2..18d28c2 100644
+--- a/FEXCore/Source/Interface/Context/Context.h
++++ b/FEXCore/Source/Interface/Context/Context.h
+@@ -389,6 +389,7 @@ public:
+     FEX_CONFIG_OPT(MonoHacks, MONOHACKS);
+     FEX_CONFIG_OPT(CallReturnStubs, CALLRETURNSTUBS);
+     FEX_CONFIG_OPT(MonoPastCalls, MONOPASTCALLS);
++    FEX_CONFIG_OPT(AVXHighDeadStores, AVXHIGHDEADSTORES);
+     FEX_CONFIG_OPT(MonoCallRepatch, MONOCALLREPATCH);
+     FEX_CONFIG_OPT(JITFeatures, JITFEATURES);
+   } Config;
+diff --git a/FEXCore/Source/Interface/IR/PassManager.cpp b/FEXCore/Source/Interface/IR/PassManager.cpp
+index 5d3bcec..d379003 100644
+--- a/FEXCore/Source/Interface/IR/PassManager.cpp
++++ b/FEXCore/Source/Interface/IR/PassManager.cpp
+@@ -75,6 +75,10 @@ void PassManager::AddDefaultPasses(Context::ContextImpl* ctx) {
+   if (!DisablePasses()) {
+     InsertPass(CreateX87StackOptimizationPass(ctx->HostFeatures, ctx->Config.Is64BitMode ? IR::OpSize::i64Bit : IR::OpSize::i32Bit));
+     InsertPass(CreateDeadFlagCalculationEliminination());
++    // Only hosts that split 256-bit registers keep upper halves in the context
++    if (ctx->Config.AVXHighDeadStores() && ctx->HostFeatures.SupportsAVX() && !ctx->HostFeatures.SupportsSVE256()) {
++      InsertPass(CreateDeadAVXHighStoreElimination());
++    }
+   }
+ 
+   InsertPass(IR::CreateRegisterAllocationPass(&ctx->CPUID), "RA");
+diff --git a/FEXCore/Source/Interface/IR/Passes.h b/FEXCore/Source/Interface/IR/Passes.h
+index 213967a..2d3e7c5 100644
+--- a/FEXCore/Source/Interface/IR/Passes.h
++++ b/FEXCore/Source/Interface/IR/Passes.h
+@@ -12,6 +12,7 @@ namespace FEXCore::IR {
+ class Pass;
+ 
+ fextl::unique_ptr<Pass> CreateDeadFlagCalculationEliminination();
++fextl::unique_ptr<Pass> CreateDeadAVXHighStoreElimination();
+ fextl::unique_ptr<Pass> CreateRegisterAllocationPass(const CPUIDEmu* CPUID);
+ fextl::unique_ptr<Pass> CreateX87StackOptimizationPass(const HostFeatures&, OpSize GPROpSize);
+ 
+diff --git a/FEXCore/Source/Interface/IR/Passes/DeadAVXHighStoreElimination.cpp b/FEXCore/Source/Interface/IR/Passes/DeadAVXHighStoreElimination.cpp
+new file mode 100644
+index 0000000..c4b42a3
+--- /dev/null
++++ b/FEXCore/Source/Interface/IR/Passes/DeadAVXHighStoreElimination.cpp
+@@ -0,0 +1,329 @@
++// SPDX-License-Identifier: MIT
++/*
++$info$
++tags: ir|opts
++desc: Removes stores of the upper halves of YMM registers that a later store in the same translation overwrites
++$end_info$
++*/
++
++// Hosts without 256-bit vectors keep the upper half of each YMM register in the context. The opcode dispatcher holds
++// such a half in a register while it translates one block and writes it back at the block's end, so a loop writes
++// every upper half that it touches back in each round, also those that the next round sets again before anything reads
++// them.
++//
++// This pass finds, over all blocks of one translation, the stores of an upper half whose value nothing can read: on
++// every way on from the store another store or a clear covers the whole half before a load of it, and before anything
++// that leaves the translation or that may look at the context as a whole. Those stores go.
++//
++// What the guest computes does not change. What changes is the content of the context between such a store and the one
++// that follows it: an observer from outside the guest's own flow (an exception handler, a debugger or
++// GetThreadContext on a thread stopped at a loop's head) sees the older value of an upper half which the code was
++// about to overwrite without reading. Inside one block the dispatcher's register cache already has that property.
++
++#include "Interface/IR/IR.h"
++#include "Interface/IR/IREmitter.h"
++#include "Interface/IR/PassManager.h"
++
++#include <FEXCore/Core/CoreState.h>
++#include <FEXCore/Utils/Profiler.h>
++#include <FEXCore/fextl/deque.h>
++#include <FEXCore/fextl/vector.h>
++
++#include <cstddef>
++#include <cstdint>
++
++namespace FEXCore::IR {
++namespace {
++  constexpr uint32_t AllHalves = 0xffff;
++  constexpr uint32_t HighBase = offsetof(Core::CPUState, avx_high);
++  constexpr uint32_t HalfSize = sizeof(Core::CPUState::avx_high[0]);
++  constexpr uint32_t HighEnd = HighBase + 16 * HalfSize;
++
++  // The halves that [Offset, Offset + Size) touches at all
++  constexpr uint32_t Touched(uint32_t Offset, uint32_t Size) {
++    uint32_t Mask = 0;
++    for (uint32_t i = 0; i < 16; ++i) {
++      const uint32_t Begin = HighBase + i * HalfSize;
++      if (Offset < Begin + HalfSize && Offset + Size > Begin) {
++        Mask |= 1u << i;
++      }
++    }
++    return Mask;
++  }
++
++  // The halves that [Offset, Offset + Size) covers whole
++  constexpr uint32_t Covered(uint32_t Offset, uint32_t Size) {
++    uint32_t Mask = 0;
++    for (uint32_t i = 0; i < 16; ++i) {
++      const uint32_t Begin = HighBase + i * HalfSize;
++      if (Offset <= Begin && Offset + Size >= Begin + HalfSize) {
++        Mask |= 1u << i;
++      }
++    }
++    return Mask;
++  }
++
++  struct Effect {
++    uint32_t Reads;  // halves whose value the operation may use
++    uint32_t Writes; // halves that the operation sets whole
++  };
++
++  // Operations with side effects that neither read the upper halves nor leave the translation: memory accesses,
++  // flags, the stack, atomics. Everything else that has side effects counts as a reader of all halves: exits, system
++  // calls, thunks, CPUID, XGETBV, breaks, code validation, the x87 helpers and whatever is added later.
++  constexpr bool LeavesHalvesAlone(IROps Op) {
++    switch (Op) {
++    case OP_STOREREGISTER:
++    case OP_SPILLREGISTER:
++    case OP_LOADMEM:
++    case OP_LOADMEMTSO:
++    case OP_LOADMEMPAIR:
++    case OP_VLOADNONTEMPORAL:
++    case OP_VLOADVECTORELEMENT:
++    case OP_VLOADVECTORMASKED:
++    case OP_VLOADVECTORGATHERMASKED:
++    case OP_VLOADVECTORGATHERMASKEDQPS:
++    case OP_PUSH:
++    case OP_PUSHTWO:
++    case OP_POP:
++    case OP_POPTWO:
++    case OP_RMWHANDLE:
++    case OP_MEMCPY:
++    case OP_MEMSET:
++    case OP_CAS:
++    case OP_CASPAIR:
++    case OP_ATOMICSWAP:
++    case OP_ATOMICFETCHADD:
++    case OP_ATOMICFETCHSUB:
++    case OP_ATOMICFETCHAND:
++    case OP_ATOMICFETCHCLR:
++    case OP_ATOMICFETCHOR:
++    case OP_ATOMICFETCHXOR:
++    case OP_ATOMICFETCHNEG:
++    case OP_CACHELINECLEAR:
++    case OP_CACHELINECLEAN:
++    case OP_CACHELINEZERO:
++    case OP_DIV:
++    case OP_UDIV:
++    case OP_ADDWITHFLAGS:
++    case OP_SUBWITHFLAGS:
++    case OP_ADCWITHFLAGS:
++    case OP_ADCZEROWITHFLAGS:
++    case OP_SBBWITHFLAGS:
++    case OP_ANDWITHFLAGS:
++    case OP_SHIFTFLAGS:
++    case OP_STOREMEM:
++    case OP_STOREMEMTSO:
++    case OP_STOREMEMPAIR:
++    case OP_VSTORENONTEMPORAL:
++    case OP_VSTORENONTEMPORALPAIR:
++    case OP_VSTOREVECTORELEMENT:
++    case OP_VSTOREVECTORMASKED:
++    case OP_STORENZCV:
++    case OP_STOREPF:
++    case OP_STOREAF:
++    case OP_INVALIDATEFLAGS:
++    case OP_ADDNZCV:
++    case OP_SUBNZCV:
++    case OP_ADCNZCV:
++    case OP_SBBNZCV:
++    case OP_CONDADDNZCV:
++    case OP_CONDSUBNZCV:
++    case OP_RMIFNZCV:
++    case OP_SETSMALLNZV:
++    case OP_ROTATEFLAGS:
++    case OP_AXFLAG:
++    case OP_CARRYINVERT:
++    case OP_CMPPAIRZ:
++    case OP_TESTNZ:
++    case OP_TESTZ:
++    case OP_FCMP:
++    case OP_PREFETCH:
++    case OP_FENCE:
++    case OP_JUMP:
++    case OP_CONDJUMP:
++    case OP_BEGINBLOCK:
++    case OP_ENDBLOCK:
++    case OP_DUMMY:
++    case OP_GUESTOPCODE:
++    case OP_INLINECONSTANT:
++    case OP_INLINEENTRYPOINTOFFSET: return true;
++    default: return false;
++    }
++  }
++
++  Effect Classify(const IROp_Header* IROp) {
++    switch (IROp->Op) {
++    case OP_LOADCONTEXT: {
++      const auto Op = IROp->C<IROp_LoadContext>();
++      return {Touched(Op->Offset, IR::OpSizeToSize(IROp->Size)), 0};
++    }
++    case OP_LOADCONTEXTPAIR: {
++      const auto Op = IROp->C<IROp_LoadContextPair>();
++      return {Touched(Op->Offset, IR::OpSizeToSize(IROp->Size) * 2), 0};
++    }
++    case OP_STORECONTEXT: {
++      const auto Op = IROp->C<IROp_StoreContext>();
++      return {0, Covered(Op->Offset, IR::OpSizeToSize(IROp->Size))};
++    }
++    case OP_STORECONTEXTPAIR: {
++      const auto Op = IROp->C<IROp_StoreContextPair>();
++      return {0, Covered(Op->Offset, IR::OpSizeToSize(IROp->Size) * 2)};
++    }
++    case OP_CONTEXTCLEAR: {
++      const auto Op = IROp->C<IROp_ContextClear>();
++      return {0, Covered(Op->Offset, Op->Size)};
++    }
++    case OP_LOADCONTEXTINDEXED: return {AllHalves, 0};
++    default: return {IR::HasSideEffects(IROp->Op) && !LeavesHalvesAlone(IROp->Op) ? AllHalves : 0, 0};
++    }
++  }
++
++  struct BlockInfo {
++    fextl::vector<uint32_t> Predecessors;
++    Ref Node {};
++    uint32_t LiveIn {};
++    bool InWorklist {};
++  };
++
++  class DeadAVXHighStoreElimination final : public FEXCore::IR::Pass {
++  public:
++    void Run(IREmitter* IREmit) override;
++
++  private:
++    // The halves that something after the block may read, from what is known about its successors so far
++    uint32_t LiveOut(const IRListView& CurrentIR, const fextl::vector<BlockInfo>& Blocks, const IROp_Header* ExitOp) const {
++      if (ExitOp->Op == OP_CONDJUMP) {
++        const auto Op = ExitOp->C<IROp_CondJump>();
++        return Blocks[CurrentIR.GetOp<IROp_CodeBlock>(Op->TrueBlock)->ID].LiveIn | Blocks[CurrentIR.GetOp<IROp_CodeBlock>(Op->FalseBlock)->ID].LiveIn;
++      } else if (ExitOp->Op == OP_JUMP) {
++        return Blocks[CurrentIR.GetOp<IROp_CodeBlock>(ExitOp->Args[0])->ID].LiveIn;
++      }
++      // Leaves the translation: Classify makes everything live at the exit itself
++      return AllHalves;
++    }
++
++    // Walks a block backwards. Returns what is live at its start; with Remove, takes the dead stores out.
++    uint32_t WalkBlock(IREmitter* IREmit, IRListView& CurrentIR, const fextl::vector<BlockInfo>& Blocks, Ref Block, bool Remove) const;
++  };
++
++  uint32_t DeadAVXHighStoreElimination::WalkBlock(IREmitter* IREmit, IRListView& CurrentIR, const fextl::vector<BlockInfo>& Blocks, Ref Block,
++                                                  bool Remove) const {
++    const auto BlockIROp = CurrentIR.GetOp<IROp_CodeBlock>(Block);
++    const auto CodeBegin = CurrentIR.at(BlockIROp->Begin);
++    auto CodeLast = CurrentIR.at(BlockIROp->Last);
++
++    // Past EndBlock to the exit
++    --CodeLast;
++    auto [ExitNode, ExitOp] = CodeLast();
++    uint32_t Live = LiveOut(CurrentIR, Blocks, ExitOp);
++
++    while (true) {
++      auto [CodeNode, IROp] = CodeLast();
++      const auto Info = Classify(IROp);
++
++      if (Info.Writes) {
++        const bool Store = IROp->Op == OP_STORECONTEXT || IROp->Op == OP_STORECONTEXTPAIR;
++        // A store that sets nothing but upper halves, none of which is read afterwards. A pair of which one half is
++        // still needed stays as it is.
++        const bool OnlyHalves = Store && [&] {
++          const uint32_t Offset = IROp->Op == OP_STORECONTEXT ? IROp->C<IROp_StoreContext>()->Offset : IROp->C<IROp_StoreContextPair>()->Offset;
++          const uint32_t Size = IR::OpSizeToSize(IROp->Size) * (IROp->Op == OP_STORECONTEXT ? 1 : 2);
++          return Offset >= HighBase && Offset + Size <= HighEnd && (Offset - HighBase) % HalfSize == 0 && Size % HalfSize == 0;
++        }();
++
++        if (Remove && OnlyHalves && (Info.Writes & Live) == 0) {
++          IREmit->Remove(CodeNode);
++        } else {
++          Live &= ~Info.Writes;
++        }
++      }
++      Live |= Info.Reads;
++
++      if (CodeLast == CodeBegin) {
++        break;
++      }
++      --CodeLast;
++    }
++
++    return Live;
++  }
++
++  void DeadAVXHighStoreElimination::Run(IREmitter* IREmit) {
++    FEXCORE_PROFILE_SCOPED("PassManager::AVXHighDSE");
++
++    auto CurrentIR = IREmit->ViewIR();
++    const uint32_t BlockCount = CurrentIR.GetHeader()->BlockCount;
++
++    // Most translations hold no 256-bit code at all: look for a store before building anything
++    bool AnyStore = false;
++    for (auto [BlockNode, BlockHeader] : CurrentIR.GetBlocks()) {
++      for (auto [CodeNode, IROp] : CurrentIR.GetCode(BlockNode)) {
++        if (IROp->Op == OP_STORECONTEXT && Covered(IROp->C<IROp_StoreContext>()->Offset, IR::OpSizeToSize(IROp->Size))) {
++          AnyStore = true;
++        } else if (IROp->Op == OP_STORECONTEXTPAIR && Covered(IROp->C<IROp_StoreContextPair>()->Offset, IR::OpSizeToSize(IROp->Size) * 2)) {
++          AnyStore = true;
++        }
++      }
++      if (AnyStore) {
++        break;
++      }
++    }
++    if (!AnyStore) {
++      return;
++    }
++
++    fextl::vector<BlockInfo> Blocks(BlockCount);
++    fextl::deque<uint32_t> Worklist;
++
++    for (auto [BlockNode, BlockHeader] : CurrentIR.GetBlocks()) {
++      const auto Block = BlockHeader->C<IROp_CodeBlock>();
++      auto CodeLast = CurrentIR.at(Block->Last);
++      --CodeLast;
++      auto [ExitNode, ExitOp] = CodeLast();
++      if (ExitOp->Op == OP_CONDJUMP) {
++        const auto Op = ExitOp->C<IROp_CondJump>();
++        Blocks[CurrentIR.GetOp<IROp_CodeBlock>(Op->TrueBlock)->ID].Predecessors.push_back(Block->ID);
++        Blocks[CurrentIR.GetOp<IROp_CodeBlock>(Op->FalseBlock)->ID].Predecessors.push_back(Block->ID);
++      } else if (ExitOp->Op == OP_JUMP) {
++        Blocks[CurrentIR.GetOp<IROp_CodeBlock>(ExitOp->Args[0])->ID].Predecessors.push_back(Block->ID);
++      }
++
++      Blocks[Block->ID].Node = BlockNode;
++      Blocks[Block->ID].InWorklist = true;
++      Worklist.push_back(Block->ID);
++    }
++
++    // Liveness grows from nothing to its least fixed point: a half is live at a block's start only if some way on
++    // from there reads it.
++    for (; !Worklist.empty();) {
++      const auto ID = Worklist.back();
++      Worklist.pop_back();
++      auto& Info = Blocks[ID];
++      Info.InWorklist = false;
++
++      const uint32_t LiveIn = WalkBlock(IREmit, CurrentIR, Blocks, Info.Node, false);
++      if (LiveIn != Info.LiveIn) {
++        Info.LiveIn = LiveIn;
++        for (auto Pred : Info.Predecessors) {
++          if (!Blocks[Pred].InWorklist) {
++            Blocks[Pred].InWorklist = true;
++            Worklist.push_front(Pred);
++          }
++        }
++      }
++    }
++
++    for (auto& Info : Blocks) {
++      if (Info.Node) {
++        WalkBlock(IREmit, CurrentIR, Blocks, Info.Node, true);
++      }
++    }
++  }
++} // namespace
++
++fextl::unique_ptr<Pass> CreateDeadAVXHighStoreElimination() {
++  return fextl::make_unique<DeadAVXHighStoreElimination>();
++}
++
++} // namespace FEXCore::IR

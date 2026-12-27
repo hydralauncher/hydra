@@ -11,6 +11,10 @@
 //! - Linux AppImage: the new file takes the running one's place (renaming
 //!   over a running AppImage is fine: its mount keeps the old inode), under
 //!   the new name when the old name carried a version.
+//! - macOS app bundle: the new bundle is copied next to the running one,
+//!   its signature checked once more there, and the two exchange places in
+//!   one step (a running app keeps its open files). The old one waits
+//!   hidden beside it.
 //!
 //! `last-result.json` tells the next start how it went.
 
@@ -147,8 +151,8 @@ pub fn appimage_destination(current: &Path, staged: &Path) -> PathBuf {
     }
 }
 
-/// The running AppImage's kept copy: hidden, next to it.
-fn appimage_old_name(current: &Path) -> PathBuf {
+/// The kept copy of the running AppImage or app bundle: hidden, next to it.
+fn hidden_old_name(current: &Path) -> PathBuf {
     let name = current
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -181,7 +185,7 @@ pub fn replace_appimage(staged: &Path, current: &Path) -> Result<(PathBuf, PathB
                 .map_err(|e| format!("{}: {e}", temp.display()))?;
         }
         // renaming the running AppImage is fine: its mount keeps the inode
-        let old = appimage_old_name(current);
+        let old = hidden_old_name(current);
         let _ = std::fs::remove_file(&old);
         std::fs::rename(current, &old).map_err(|e| format!("{}: {e}", current.display()))?;
         if let Err(e) = std::fs::rename(&temp, &destination) {
@@ -197,6 +201,73 @@ pub fn replace_appimage(staged: &Path, current: &Path) -> Result<(PathBuf, PathB
             Err(e)
         }
     }
+}
+
+/// Deletes a file, or a folder with everything in it.
+pub(crate) fn remove(path: &Path) -> std::io::Result<()> {
+    if std::fs::symlink_metadata(path)?.is_dir() {
+        std::fs::remove_dir_all(path)
+    } else {
+        std::fs::remove_file(path)
+    }
+}
+
+/// Two paths on the same volume trade places, in one step.
+#[cfg(target_os = "macos")]
+pub(crate) fn exchange(a: &Path, b: &Path) -> std::io::Result<()> {
+    use std::os::unix::ffi::OsStrExt;
+    let a = std::ffi::CString::new(a.as_os_str().as_bytes())?;
+    let b = std::ffi::CString::new(b.as_os_str().as_bytes())?;
+    // SAFETY: both are C strings that outlive the call.
+    match unsafe { libc::renamex_np(a.as_ptr(), b.as_ptr(), libc::RENAME_SWAP) } {
+        0 => Ok(()),
+        _ => Err(std::io::Error::last_os_error()),
+    }
+}
+
+/// Copies a folder of plain files (staging refuses links).
+#[cfg(target_os = "macos")]
+fn copy_folder(from: &Path, to: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(to).map_err(|e| format!("{}: {e}", to.display()))?;
+    for entry in std::fs::read_dir(from).map_err(|e| format!("{}: {e}", from.display()))? {
+        let entry = entry.map_err(|e| format!("{}: {e}", from.display()))?;
+        let (source, target) = (entry.path(), to.join(entry.file_name()));
+        let kind = entry
+            .file_type()
+            .map_err(|e| format!("{}: {e}", source.display()))?;
+        if kind.is_dir() {
+            copy_folder(&source, &target)?;
+        } else if kind.is_file() {
+            std::fs::copy(&source, &target).map_err(|e| format!("{}: {e}", target.display()))?;
+        } else {
+            return Err(format!("{}: not a file", source.display()));
+        }
+    }
+    Ok(())
+}
+
+/// Puts the staged bundle in place of `current`. Returns where the old one
+/// is kept: hidden, next to it.
+#[cfg(target_os = "macos")]
+pub fn replace_bundle(staged: &Path, current: &Path, version: &str) -> Result<PathBuf, String> {
+    let old = hidden_old_name(current);
+    if old.exists() {
+        remove(&old).map_err(|e| format!("{}: {e}", old.display()))?;
+    }
+    let result = copy_folder(staged, &old)
+        // it waited on disk since staging checked it
+        .and_then(|()| crate::bundle::verify(&old, current, version))
+        .and_then(|()| exchange(&old, current).map_err(|e| format!("{}: {e}", current.display())));
+    if let Err(e) = result {
+        let _ = remove(&old);
+        return Err(e);
+    }
+    Ok(old)
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn replace_bundle(_: &Path, _: &Path, _: &str) -> Result<PathBuf, String> {
+    Err("app bundles install on macOS only".into())
 }
 
 /// The installer's arguments: `--updated`, plus `/S` when silent and
@@ -233,7 +304,7 @@ fn old_files_path(updater_dir: &Path) -> PathBuf {
 #[derive(Debug)]
 pub struct Applied {
     /// The program to start for a restart (the new AppImage, or the
-    /// folder's executable); none for an installer (it starts the app).
+    /// folder's or bundle's executable); none for an installer (it starts the app).
     pub relaunch: Option<PathBuf>,
 }
 
@@ -327,6 +398,24 @@ pub fn apply(
                     relaunch: Some(destination),
                 })
             }),
+        (Kind::Bundle, Target::Bundle { path, exe_name }) => {
+            replace_bundle(&staged.path, path, &staged.version).and_then(|old| {
+                let relaunch = path.join("Contents/MacOS").join(exe_name);
+                arm_or_undo(
+                    updater_dir,
+                    &staged.version,
+                    from,
+                    health::Plan {
+                        restore: vec![(path.clone(), old)],
+                        remove: Vec::new(),
+                        relaunch: relaunch.clone(),
+                    },
+                )?;
+                Ok(Applied {
+                    relaunch: Some(relaunch),
+                })
+            })
+        }
         _ => Err(format!(
             "a {:?} update can't be installed into {target:?}",
             staged.kind
@@ -363,7 +452,7 @@ pub fn finish_previous(updater_dir: &Path, current_version: &str) -> Option<Last
         let old: Vec<PathBuf> = serde_json::from_slice(&bytes).unwrap_or_default();
         let left: Vec<PathBuf> = old
             .into_iter()
-            .filter(|p| p.exists() && std::fs::remove_file(p).is_err())
+            .filter(|p| p.exists() && remove(p).is_err())
             .collect();
         if left.is_empty() {
             let _ = std::fs::remove_file(old_files_path(updater_dir));

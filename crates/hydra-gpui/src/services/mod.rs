@@ -5,6 +5,8 @@ pub mod achievement_export;
 pub mod achievement_setup;
 pub mod achievements;
 pub mod analytics;
+#[cfg(target_os = "macos")]
+pub mod app_menu;
 pub mod app_update;
 pub mod auth;
 #[cfg(target_os = "linux")]
@@ -52,6 +54,11 @@ pub mod instance;
 pub mod leaderboard_notifications;
 pub mod leaderboards;
 pub mod library_sync;
+#[cfg(target_os = "macos")]
+pub mod mac_front;
+pub mod mac_runs;
+pub mod mac_steam;
+pub mod mac_wine;
 pub mod main_window;
 pub mod mem_stats;
 pub mod network_watch;

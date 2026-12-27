@@ -1,0 +1,88 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Fri, 25 Dec 2026 19:12:43 +0000
+Subject: [PATCH] Windows: Fix a deadlock when a block finds that its code
+ changed
+
+With SMCChecks=full, and for Mono's tail calls, a block checks its code when
+it runs and drops itself if it changed. That frees memory, Wine notifies FEX
+of it, and the handler waits for the lock that the thread already holds. Take
+the locks as the fault handler does, with notifications off.
+---
+ Source/Windows/ARM64EC/Module.cpp | 34 ++++++++++++++++---------------
+ Source/Windows/WOW64/Module.cpp   |  3 +++
+ 2 files changed, 21 insertions(+), 16 deletions(-)
+
+diff --git a/Source/Windows/ARM64EC/Module.cpp b/Source/Windows/ARM64EC/Module.cpp
+index f3fcc1b0c..a9ddde3d7 100644
+--- a/Source/Windows/ARM64EC/Module.cpp
++++ b/Source/Windows/ARM64EC/Module.cpp
+@@ -484,6 +484,21 @@ void HandleImageMap(uint64_t Address, bool MainImage = false) {
+ void HandleImageUnmap(uint64_t Address, uint64_t Size) {
+   ImageTracker->HandleImageUnmap(Address, Size);
+ }
++class ScopedCallbackDisable {
++private:
++  bool Prev;
++
++public:
++  ScopedCallbackDisable() {
++    const auto CPUArea = GetCPUArea();
++    Prev = CPUArea.Area->InSyscallCallback;
++    CPUArea.Area->InSyscallCallback = true;
++  }
++
++  ~ScopedCallbackDisable() {
++    GetCPUArea().Area->InSyscallCallback = Prev;
++  }
++};
+ } // namespace
+ 
+ namespace Exception {
+@@ -826,6 +841,9 @@ public:
+   }
+ 
+   void InvalidateGuestCodeRange(FEXCore::Core::InternalThreadState* Thread, uint64_t Start, uint64_t Length) override {
++    // Called from the JIT. Dropping cached code frees memory, and Wine's notification of that must not come back here.
++    ScopedCallbackDisable guard;
++    std::scoped_lock Lock(ThreadCreationMutex);
+     InvalidationTracker->InvalidateAlignedInterval(Start, Length, false);
+   }
+ 
+@@ -1034,22 +1052,6 @@ void ProcessTerm(HANDLE Handle, BOOL After, NTSTATUS Status) {
+   GetCPUArea().Area->InSyscallCallback = Prev;
+ }
+ 
+-class ScopedCallbackDisable {
+-private:
+-  bool Prev;
+-
+-public:
+-  ScopedCallbackDisable() {
+-    const auto CPUArea = GetCPUArea();
+-    Prev = CPUArea.Area->InSyscallCallback;
+-    CPUArea.Area->InSyscallCallback = true;
+-  }
+-
+-  ~ScopedCallbackDisable() {
+-    GetCPUArea().Area->InSyscallCallback = Prev;
+-  }
+-};
+-
+ // Returns true if exception dispatch should be halted and the execution context restored to NativeContext
+ bool ResetToConsistentStateImpl(const ThreadCPUArea CPUArea, EXCEPTION_RECORD* Exception, CONTEXT* GuestContext, ARM64_NT_CONTEXT* NativeContext) {
+   auto Thread = CPUArea.ThreadState();
+diff --git a/Source/Windows/WOW64/Module.cpp b/Source/Windows/WOW64/Module.cpp
+index f10bf6258..a90b92d0e 100644
+--- a/Source/Windows/WOW64/Module.cpp
++++ b/Source/Windows/WOW64/Module.cpp
+@@ -779,6 +779,9 @@ public:
+   }
+ 
+   void InvalidateGuestCodeRange(FEXCore::Core::InternalThreadState* Thread, uint64_t Start, uint64_t Length) override {
++    // Called from the JIT. Dropping cached code frees memory, and Wine's notification of that must not come back here.
++    ScopedSyscallCallback Callback;
++    std::scoped_lock Lock(ThreadCreationMutex);
+     InvalidationTracker->InvalidateAlignedInterval(Start, Length, false);
+   }
+ 

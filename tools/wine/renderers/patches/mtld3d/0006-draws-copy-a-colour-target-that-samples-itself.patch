@@ -1,0 +1,432 @@
+draws: Offer a draw that samples its own colour target a copy of it
+
+Metal leaves a draw that reads the colour target it draws into undefined. An
+Apple GPU answers the read from memory while finished tiles of the same pass
+are written there. In tests/src/selfread.cpp, pixels along the tile edges come
+out wrong when the draw reads half a pixel beside the one it writes, most of
+them on the last row of every 32. Depth already had a copy for this case.
+color.copySelfRead = true gives colour one, taken ahead of each such draw. It
+is off by default, since a draw that reads its own pixel is right without. The
+log names every texture it happens to, and vertex shaders that sample an
+attachment, which stay as they were.
+
+--- a/mtld3d.conf
++++ b/mtld3d.conf
+@@ -316,8 +316,24 @@
+ # Supported values: true, false
+ 
+ # depth.aliasSameSize = false
++
++
++# Give a draw that samples the colour target it draws into a copy of that
++# target, taken right before the draw.
++#
++# Metal leaves such a read undefined: an Apple GPU answers it from memory
++# while parts of the running pass are already written there, so pixels along
++# the edges of its tiles come out wrong when a draw reads beside the pixel it
++# writes. The copy costs one full-surface GPU copy and one pass break per such
++# draw, for nothing where a draw reads only its own pixel. Either way the log
++# names the first such draw of each texture.
++#
++# Default: false
++# Supported values: true, false
+ 
++# color.copySelfRead = false
+ 
++
+ ###########
+ # Buffers #
+ ###########
+--- a/unix/unix/src/draw.rs
++++ b/unix/unix/src/draw.rs
+@@ -830,6 +830,14 @@
+                     *handle = snapshot;
+                 }
+             }
++        }
++    }
++    // The same for a colour target the draw both samples and draws into.
++    for (stage, b) in stage_bindings {
++        let handle = stage_texture_handles[stage as usize];
++        if handle != 0 {
++            stage_texture_handles[stage as usize] =
++                enc.color_snapshot_for_sampling(b.texture_id, handle);
+         }
+     }
+     if !depth_attachment.is_null() && render_state.depth_enable() && render_state.depth_write() {
+@@ -1381,6 +1389,14 @@
+                 // Slot indices 16..19: past the fragment-stage memo range,
+                 // so vertex samplers never collide with a stage's memo entry.
+                 let sampler = enc.get_or_create_sampler(16 + slot, &ss, false, false);
++                if enc.is_attached(handle) {
++                    mtld3d_shared::log_once_warn_by!(
++                        target: crate::LOG_TARGET,
++                        key: handle,
++                        "vertex self-read: a vertex shader samples an attachment of its own pass \
++                         (slot {slot}, not copied)"
++                    );
++                }
+                 if enc.last_bound().vertex_texture_changed(slot, handle) {
+                     enc.emit_command(Command::set_vertex_texture(handle, slot));
+                 }
+--- a/unix/unix/src/encoder.rs
++++ b/unix/unix/src/encoder.rs
+@@ -519,8 +519,20 @@
+     /// proportionally smaller step, which still settles an on-edge sample,
+     /// since the interpolation error it covers shrinks the same way.
+     pub subtexel: [f32; 2],
++    /// The channel swizzle of a 2D texture with one level, `None` for any other texture.
++    ///
++    /// What [`FrameEncoder::color_snapshot_for_sampling`] needs to make a copy
++    /// that samples as the texture does.
++    pub plain_2d: Option<[Swizzle; 4]>,
+ }
+ 
++/// A scratch copy of a colour target handed to draws that sample the target they draw into.
++struct ColorSnapshot {
++    views: TextureViews,
++    size: (u32, u32),
++    format: PixelFormat,
++}
++
+ impl TextureGpuState {
+     /// The sRGB twin view, or the linear one for a format without an sRGB encoding.
+     fn srgb_sample_view(&self, texture_id: mtld3d_core::ids::TextureId) -> u64 {
+@@ -969,6 +981,8 @@
+     depth_write_epoch: u64,
+     /// Scratch copies of depth attachments that draws sampled while bound, by source handle.
+     depth_snapshots: FxHashMap<u64, DepthSnapshot>,
++    /// Copies of colour targets that draws sampled while drawing into them, by source handle.
++    color_snapshots: FxHashMap<u64, ColorSnapshot>,
+     /// The depth plane of an open span over a level of a sampleable depth texture.
+     depth_stand_in: Option<DepthStandIn>,
+     /// Scratch textures staging same-texture `StretchRect` copies, by source handle.
+@@ -1722,6 +1736,7 @@
+             depth_attachment_desc: (0, 0, mtld3d_shared::mtl::PixelFormat::Depth32Float),
+             depth_write_epoch: 0,
+             depth_snapshots: FxHashMap::default(),
++            color_snapshots: FxHashMap::default(),
+             depth_stand_in: None,
+             stretch_scratch: FxHashMap::default(),
+             perf: EncoderPerfState::new(),
+@@ -3482,6 +3497,137 @@
+             );
+         }
+         dst.raw()
++    }
++
++    /// What a draw that samples the colour target it draws into reads instead of it.
++    ///
++    /// `handle` is the view the draw would bind. Unless it names an attached
++    /// colour target, or when the read cannot be served from a copy, the
++    /// answer is `handle` itself. The copy holds the target as it was before
++    /// the draw. It is taken anew ahead of every such draw, since the draw
++    /// itself writes the target and so leaves the copy stale at once.
++    pub fn color_snapshot_for_sampling(&mut self, texture_id: TextureId, handle: u64) -> u64 {
++        // SAFETY: `handle` is the raw value of a texture view this encoder
++        // resolved from its cache; the lookup only hashes it.
++        let view = unsafe { MetalHandle::<MTLTextureKind>::new(handle) };
++        let src = self.pass_state.identity_of(view);
++        let Some((subresource, size, format)) = self.pass_state.attached_color_target(src) else {
++            return handle;
++        };
++        let copies = self.config.color_copy_self_read;
++        let Some(state) = self.texture_cache.get(&texture_id) else {
++            return handle;
++        };
++        let srgb = !state.views.sample_srgb.is_null() && state.views.sample_srgb == view;
++        let swizzle = state.plain_2d.filter(|_| copies && subresource == 0);
++        mtld3d_shared::log_once_warn_by!(
++            target: LOG_TARGET,
++            key: texture_id.raw(),
++            "color self-read: a draw samples the {}x{} {format:?} target it draws into \
++             (texture {:#x}, subresource {subresource:#x}, copied={})",
++            size.0,
++            size.1,
++            texture_id.raw(),
++            swizzle.is_some()
++        );
++        let Some(swizzle) = swizzle else {
++            return handle;
++        };
++        if self
++            .color_snapshots
++            .get(&src.raw())
++            .is_none_or(|snap| snap.size != size || snap.format != format)
++        {
++            if let Some(old) = self.color_snapshots.remove(&src.raw()) {
++                self.retire_scratch_views(&old.views);
++            }
++            let desc = TextureCreateDesc {
++                tex_id: src.raw(),
++                width: size.0,
++                height: size.1,
++                depth: 1,
++                levels: 1,
++                pixel_format: format,
++                storage_mode: StorageMode::Private,
++                flags: TextureCreateFlags::empty(),
++                swizzle_r: swizzle[0],
++                swizzle_g: swizzle[1],
++                swizzle_b: swizzle[2],
++                swizzle_a: swizzle[3],
++                usage_flags: TextureUsage::RENDER_TARGET,
++            };
++            let mut views = [TextureViews::EMPTY];
++            let status = self.batch_create_textures(&[desc], &mut views);
++            let [views] = views;
++            if status != 0 || views.linear.is_null() {
++                mtld3d_shared::log_once_warn!(
++                    target: LOG_TARGET,
++                    "color self-read: creating the copy failed ({status:#x}); the draw samples \
++                     the live target"
++                );
++                return handle;
++            }
++            self.color_snapshots.insert(
++                src.raw(),
++                ColorSnapshot {
++                    views,
++                    size,
++                    format,
++                },
++            );
++        }
++        let views = &self.color_snapshots[&src.raw()].views;
++        self.pass_state.push_leading_blit_after_clears(
++            BlitCommand {
++                cmd: BlitCommandType::CopyTextureToTexture as u32,
++                mip_level: 0,
++                src_handle: src.raw(),
++                dst_handle: views.linear.raw(),
++                src_offset: 0,
++                bytes_per_row: 0,
++                origin_x: 0,
++                origin_y: 0,
++                region_w: size.0,
++                region_h: size.1,
++                dst_offset: 0,
++                byte_size: 0,
++                depth: 1,
++                bytes_per_image: 0,
++                dst_mip_level: 0,
++                dst_slice: 0,
++                src_slice: 0,
++            },
++            "color_snapshot",
++        );
++        if srgb && !views.sample_srgb.is_null() {
++            views.sample_srgb.raw()
++        } else {
++            views.sample_linear.raw()
++        }
++    }
++
++    /// Whether the view `handle` names a colour or depth attachment of the pass.
++    pub fn is_attached(&self, handle: u64) -> bool {
++        // SAFETY: as in `color_snapshot_for_sampling`.
++        let view = unsafe { MetalHandle::<MTLTextureKind>::new(handle) };
++        let texture = self.pass_state.identity_of(view);
++        texture == self.pass_state.current_depth_texture()
++            || self.pass_state.attached_color_target(texture).is_some()
++    }
++
++    /// Park every view of a scratch copy on the retention queue.
++    fn retire_scratch_views(&mut self, views: &TextureViews) {
++        for handle in views.owned_handles() {
++            self.pending_resource_retention
++                .push_back(PendingResourceRetention {
++                    kind: DestroyKind::Texture,
++                    handle: handle.raw(),
++                    page_box: None,
++                    staging_arc: None,
++                    seq: self.current_submit_seq,
++                    from_texture: false,
++                });
++        }
+     }
+ 
+     /// Scratch texture staging a `StretchRect` whose two endpoints are one texture.
+@@ -6246,6 +6392,10 @@
+                 views,
+                 mip_staging_buffers: vec![MipStagingBuffer::default(); staging_slots],
+                 subtexel: sampler_state::subtexel_offset(info.width(), info.height()),
++                plain_2d: (info.levels() == 1
++                    && info.depth() <= 1
++                    && !info.create_flags().contains(TextureCreateFlags::TYPE_CUBE))
++                .then(|| info.swizzle()),
+             },
+         );
+         handle.raw()
+@@ -6953,6 +7103,9 @@
+         self.cleared_targets.forget(texture);
+         #[cfg(debug_assertions)]
+         self.versioned_handles.remove(&handle);
++        if let Some(copy) = self.color_snapshots.remove(&handle) {
++            self.retire_scratch_views(&copy.views);
++        }
+         let copies =
+             take_source_scratch(&mut self.depth_snapshots, &mut self.stretch_scratch, handle);
+         for copy in copies.into_iter().flatten() {
+@@ -9054,6 +9207,9 @@
+                 .into_iter()
+                 .map(MetalHandle::raw),
+         );
++        for (_, copy) in self.color_snapshots.drain() {
++            textures.extend(copy.views.owned_handles().map(MetalHandle::raw));
++        }
+         let write_back = core::mem::replace(&mut self.dc_write_back_scratch, MetalHandle::NULL);
+         if !write_back.is_null() {
+             textures.push(write_back.raw());
+--- a/unix/unix/src/encoder/tests.rs
++++ b/unix/unix/src/encoder/tests.rs
+@@ -553,6 +553,7 @@
+         views: mtld3d_shared::texture_views::TextureViews::EMPTY,
+         mip_staging_buffers: levels,
+         subtexel: [0.0; 2],
++        plain_2d: None,
+     }
+ }
+ 
+--- a/windows/core/src/config.rs
++++ b/windows/core/src/config.rs
+@@ -44,7 +44,7 @@
+ /// A variable name has lost the case of its key, so finding the key takes
+ /// this list. [`apply`] refuses a key that is missing here, whatever source
+ /// names it.
+-const KEYS: [&str; 31] = [
++const KEYS: [&str; 32] = [
+     "debug.capsAll",
+     "debug.mainThreadChecker",
+     "debug.failNextSubmit",
+@@ -62,6 +62,7 @@
+     "query.flushImmediate",
+     "query.eventImmediate",
+     "depth.aliasSameSize",
++    "color.copySelfRead",
+     "buffer.ignoreLockBounds",
+     "buffer.drawTimeUpload",
+     "memory.vbibRetentionCapMB",
+@@ -234,6 +235,17 @@
+     /// target before use (the common case) would pay one full-surface
+     /// copy per switch for nothing. File key: `depth.aliasSameSize`.
+     pub depth_alias_same_size: bool,
++    /// Give a draw that samples the colour target it draws into a copy of it.
++    ///
++    /// Metal leaves such a read undefined. An Apple GPU answers it from
++    /// memory, which holds what earlier passes left there, mixed with the
++    /// tiles of the running pass that are already finished: the error shows
++    /// as runs of pixels along tile edges. When enabled, the draw reads a copy
++    /// taken right before it. Default: `false`: a draw that reads only the
++    /// pixel it writes is right without, and each one would cost a
++    /// full-surface copy and a pass break. Either way the first such draw of
++    /// a texture is logged. File key: `color.copySelfRead`.
++    pub color_copy_self_read: bool,
+     /// Disbelieve the `[OffsetToLock, SizeToLock)` window a `Lock` on a static VB/IB announces.
+     ///
+     /// Every vertex or index buffer except a `DEFAULT` + `DYNAMIC` one
+@@ -457,6 +469,7 @@
+             query_flush_immediate: false,
+             query_event_immediate: false,
+             depth_alias_same_size: false,
++            color_copy_self_read: false,
+             buffer_ignore_lock_bounds: false,
+             buffer_draw_time_upload: false,
+             vbib_retention_cap_bytes: 512 * 1024 * 1024,
+@@ -651,6 +664,10 @@
+     );
+     info!(
+         target: crate::LOG_TARGET,
++        "config: color.copySelfRead = {}", cfg.color_copy_self_read
++    );
++    info!(
++        target: crate::LOG_TARGET,
+         "config: buffer.ignoreLockBounds = {}", cfg.buffer_ignore_lock_bounds
+     );
+     info!(
+@@ -782,6 +799,7 @@
+         "query.flushImmediate" => assign_bool(source, key, value, &mut cfg.query_flush_immediate),
+         "query.eventImmediate" => assign_bool(source, key, value, &mut cfg.query_event_immediate),
+         "depth.aliasSameSize" => assign_bool(source, key, value, &mut cfg.depth_alias_same_size),
++        "color.copySelfRead" => assign_bool(source, key, value, &mut cfg.color_copy_self_read),
+         "buffer.ignoreLockBounds" => {
+             assign_bool(source, key, value, &mut cfg.buffer_ignore_lock_bounds);
+         }
+--- a/windows/core/src/config/tests.rs
++++ b/windows/core/src/config/tests.rs
+@@ -310,6 +310,14 @@
+     assert!(!cfg.depth_alias_same_size);
+     let cfg = parse(None, "depth.aliasSameSize = true\n", None);
+     assert!(cfg.depth_alias_same_size);
++}
++
++#[test]
++fn color_copy_self_read_defaults_off_and_round_trips() {
++    let cfg = parse(None, "", None);
++    assert!(!cfg.color_copy_self_read);
++    let cfg = parse(None, "color.copySelfRead = true\n", None);
++    assert!(cfg.color_copy_self_read);
+ }
+ 
+ #[test]
+--- a/windows/core/src/encoder_config.rs
++++ b/windows/core/src/encoder_config.rs
+@@ -35,6 +35,7 @@
+         self.query_flush_immediate.write_wire(writer)?;
+         self.query_event_immediate.write_wire(writer)?;
+         self.depth_alias_same_size.write_wire(writer)?;
++        self.color_copy_self_read.write_wire(writer)?;
+         self.buffer_ignore_lock_bounds.write_wire(writer)?;
+         self.buffer_draw_time_upload.write_wire(writer)?;
+         self.vbib_retention_cap_bytes.write_wire(writer)?;
+@@ -71,6 +72,7 @@
+             query_flush_immediate: <bool>::read_wire(reader)?,
+             query_event_immediate: <bool>::read_wire(reader)?,
+             depth_alias_same_size: <bool>::read_wire(reader)?,
++            color_copy_self_read: <bool>::read_wire(reader)?,
+             buffer_ignore_lock_bounds: <bool>::read_wire(reader)?,
+             buffer_draw_time_upload: <bool>::read_wire(reader)?,
+             vbib_retention_cap_bytes: <u64>::read_wire(reader)?,
+--- a/windows/core/src/encoder_config/tests.rs
++++ b/windows/core/src/encoder_config/tests.rs
+@@ -36,6 +36,7 @@
+     value.query_flush_immediate = !value.query_flush_immediate;
+     value.query_event_immediate = !value.query_event_immediate;
+     value.depth_alias_same_size = !value.depth_alias_same_size;
++    value.color_copy_self_read = !value.color_copy_self_read;
+     value.buffer_ignore_lock_bounds = !value.buffer_ignore_lock_bounds;
+     value.buffer_draw_time_upload = !value.buffer_draw_time_upload;
+     value.vbib_retention_cap_bytes = u64::MAX - 123;
+--- a/windows/core/src/passes.rs
++++ b/windows/core/src/passes.rs
+@@ -2454,7 +2454,30 @@
+         attaches.then_some(rt0).into_iter().chain(extras)
+     }
+ 
++    /// Subresource, allocated extent and format of attached colour target `texture`.
++    ///
++    /// `None` when the next pass does not attach it as a colour target.
+     #[must_use]
++    pub fn attached_color_target(
++        &self,
++        texture: MetalHandle<MTLTextureKind>,
++    ) -> Option<(u32, (u32, u32), PixelFormat)> {
++        self.attached_color_targets()
++            .position(|(target, _)| target == texture)?;
++        if texture == self.current_color_texture {
++            return Some((
++                self.current_color_subresource,
++                self.current_color_size,
++                self.current_color_format,
++            ));
++        }
++        self.current_extra_color
++            .iter()
++            .find(|slot| slot.texture == texture)
++            .map(|slot| (slot.subresource, slot.size, slot.format))
++    }
++
++    #[must_use]
+     pub const fn current_depth_texture(&self) -> MetalHandle<MTLTextureKind> {
+         self.current_depth_texture
+     }

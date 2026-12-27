@@ -1,0 +1,363 @@
+#!/usr/bin/env python3
+"""The macOS compatibility lab: the same Windows programs under CrossOver and
+under our runtime, measured from outside in the same way.
+
+  lab quick                 one round, about half a minute for each runner: does it work?
+  lab full --when-idle      15 rounds, for final numbers: waits for a quiet, unlocked
+                            Mac, and the report says whether it stayed that way
+  lab game supertuxkart     an installed game (games/run): clone, start, measure a
+                            fixed stretch after its first frame, stop
+  lab play warzone2100      the same game for a person: full screen, sound, nothing
+                            measured; --runner crossover for the other side
+  lab starters              write files to double-click for that
+  lab quick --no-windows    opens nothing on the screen: for while someone uses the Mac
+  lab windowed              everything that waits for a free screen, one after another;
+                            no game that needs a person, unless --lethal-company
+  lab night                 our runtime against CrossOver with its best renderer: first
+                            starts with empty caches, then warm runs, A B B A
+                            (hydralab/night.py); --rehearse stops before any game
+  lab starts <id/arch>      one program started again and again until one start hangs;
+                            then every thread's stack is kept (hydralab/starts.py)
+  lab report <results>      write the report of a run again
+  lab played <log>...       frame times of games that a person played, from the log of
+                            Metal's HUD (hydralab/played.py says how to play them)
+  lab memory <file> --watch what the game, Steam and the rest of Wine take, every 10 s
+  lab doctor                what is here, and what is in the way
+  lab selftest              prove the lab catches crashes, lies and noise
+
+  --runner crossover --runner hydra-renderers    which to compare (default: all
+                                        there are); the first one is the baseline
+      hydra-renderers   our runtime as the app starts a game: mtld3d and DXMT,
+                        or vkd3d-proton for a Direct3D 12 game
+      hydra             our runtime alone, with wined3d
+      hydra-vulkan      the app's other preset, DXVK and vkd3d-proton; only by name
+      hydra-dxmt        DXMT for Direct3D 12 too; only by name
+  --runner crossover --runner crossover@2    a runner with itself: shows the noise
+  --program cpu_int --program seh/i386  only these
+  --runners file.json                   other runners, such as one for each renderer
+  --manifest file.json                  more programs (see hydralab/programs.py)
+
+Results, logs and reports go to build/lab, beside the repository
+(HYDRA_LAB_OUTPUT). HYDRA_LAB_RUNTIME points at another build of our runtime,
+and HYDRA_RENDERERS at another folder of renderers than out/renderers.
+"""
+
+import argparse
+import json
+import os
+import shlex
+import subprocess
+import signal
+import sys
+import time
+from pathlib import Path
+
+from hydralab import HERE, LabError, build, frames, games, idle, memory, night, output_folder, played, programs, renderers, report, runners, session, starts
+from hydralab.agent import Agent
+from hydralab.lock import only_one
+
+
+def measure(options):
+    picked = runners.pick(options.runner, options.runners)
+    if not picked:
+        raise LabError("no runner is installed")
+    manifests, only = options.manifest, options.program
+    if options.command == "game":
+        manifests = [games.manifest(name) for name in options.name]
+        only = only or [entry["id"] for manifest in manifests for entry in json.loads(manifest.read_text())["programs"]]
+    # Building comes after the lock, so that it can't disturb another lab. No
+    # sleep and no screen saver while measuring; the settings stay as they are.
+    with only_one(options.wait, beside=options.beside), subprocess.Popen(["/usr/bin/caffeinate", "-dims", "-w", str(os.getpid())]) as awake:
+        try:
+            return measure_alone(options, picked, manifests, only)
+        finally:
+            awake.terminate()
+
+
+def measure_alone(options, picked, manifests, only):
+    chosen, left_out = programs.choose_by_window(programs.load(manifests, only, options.arch, options.command), options.windows)
+    for runner in picked:
+        runner.no_windows = options.windows == "none"
+    with Agent(build.build_agent()) as agent:
+        if options.when_idle:
+            idle.wait(agent, session.host)
+        folder, result = session.run(agent, picked, chosen, options.command, options.rounds, options.seed, left_out, not options.no_warm_up)
+    text = report.write(folder, result)
+    print("\n" + text)
+    print(f"{folder}/report.md\n{folder}/results.json")
+    return 0 if all(run["passed"] for run in result["runs"]) and result["runs"] else 1
+
+
+def play(options):
+    """A game for a person: its own settings, sound and full screen, nothing measured."""
+    if session.output_of("/bin/launchctl", "managername") != "Aqua":
+        raise LabError("start this from Terminal on the Mac itself: a remote shell can't open the game's window")
+    entries = json.loads(games.manifest(options.name).read_text())["programs"]
+    ids = [entry["id"] for entry in entries]
+    if options.program and options.program not in ids:
+        raise LabError(f"{options.name} has {', '.join(ids)}")
+    runner = runners.pick([options.runner], options.runners)[0]
+    with only_one():
+        program = programs.load([games.manifest(options.name)], [options.program or ids[0]], [options.arch] if options.arch else None)[0]
+        print(f"{program.entry.get('title', options.name)}, {program.key}, with {runner.id}. The first start takes longer.")
+        with Agent(build.build_agent()) as agent:
+            runner.prepare(agent)
+        executable = games.to_play(program, runner)
+        env = {name: value for name, value in program.env.items() if name not in frames.HUD and name != "ALSOFT_DRIVERS"}
+        log = output_folder() / "games" / "play" / f"{runner.id}-{program.id}.log"
+        with open(log, "wb") as file:
+            code = subprocess.run(runner.command(executable, [str(value) for value in program.entry.get("play_args", [])]), cwd=executable.parent, env=runner.environment(env, (), program.api),
+                                  stdin=subprocess.DEVNULL, stdout=file, stderr=subprocess.STDOUT).returncode
+    print(f"It ended with exit code {code}. Its messages: {log}")
+    return 0 if code == 0 else 1
+
+
+def starters(_):
+    """Files to double-click, one for each game and runner."""
+    folder = output_folder() / "games" / "start"
+    folder.mkdir(parents=True, exist_ok=True)
+    for path in sorted((HERE / "games/run").glob("*.json")):
+        entry = json.loads(path.read_text()).get("programs", [{}])[0]  # a match file has none
+        if "title" not in entry:
+            continue
+        for label, runner in (("Hydra", "hydra-renderers"), ("CrossOver", "crossover")):
+            file = folder / f"{entry['title']} ({label}).command"
+            file.write_text(f"#!/bin/bash\n# Written by `lab starters`.\nexec {shlex.quote(str(HERE / 'lab'))} play {path.stem} --runner {runner}\n")
+            file.chmod(0o755)
+            print(file)
+    return 0
+
+
+def windowed(options):
+    """What waits for a free screen. Each step is a run of its own, with its own report."""
+    both = ["--runner", "crossover", "--runner", "hydra-renderers"]
+    steps = [["quick", "--only-windows"], ["quick", "--runner", "crossover", "--arch", "x86_64", "--program", "framepace-hud"],
+             ["game", "supertuxkart", "--rounds", "1", *both], ["game", "supertuxkart-benchmark", "--rounds", "1", "--arch", "x86_64", *both]]
+    if options.lethal_company:
+        steps.append(["game", "lethal-company", "--rounds", "1", *both])
+    results = {}
+    for step in steps:
+        print(f"\n==== lab {' '.join(step)}\n")
+        results[" ".join(step)] = subprocess.run([sys.executable, __file__, *step, *(["--wait"] if options.wait else [])]).returncode
+    said = {0: "all passed", 1: "some failed"}
+    print("\nSteps: " + "; ".join(f"{step}: {said.get(code, 'could not run')}" for step, code in results.items()))
+    return 0 if not any(results.values()) else 1
+
+
+def show(options):
+    folder = Path(options.results)
+    folder = folder.parent if folder.is_file() else folder
+    if (folder / "INVALID.txt").exists():
+        raise LabError(f"{folder.name}: {(folder / 'INVALID.txt').read_text().strip()}")
+    if not (folder / "results.json").exists():
+        raise LabError(f"{folder} has no results")
+    print(report.write(folder, json.loads((folder / "results.json").read_text())))
+    return 0
+
+
+def played_games(options):
+    print(played.table([played.summary(log, options.seconds, options.leave_out, options.started) for log in options.log]))
+    return 0
+
+
+def memory_use(options):
+    if options.watch:
+        try:
+            memory.watch(options.file, options.every)
+        except KeyboardInterrupt:
+            pass
+    print(memory.summary(options.file))
+    return 0
+
+
+NIGHT = [("supertuxkart", "supertuxkart-same-race/i386"), ("chocolate-doom", "chocolate-doom/i386"), ("supertux", "supertux-d3d9/i386"),
+         ("supertuxkart", "supertuxkart-d3d9-free/x86_64"), ("warzone2100", "warzone2100-replay/x86_64"), ("supertuxkart", "supertuxkart-free/x86_64"),
+         ("thrive", "thrive-d3d12/x86_64"), ("veloren", "veloren-vulkan/x86_64"), ("supertux", "supertux-d3d11/x86_64"), ("thrive", "thrive/x86_64"), ("supertux", "supertux-d3d12/x86_64")]
+
+# Only by name: Warzone's own match isn't the same twice, and through Direct3D 11
+# CrossOver's shader compiler fails on it; SuperTuxKart runs into the 120 Hz of
+# vsync, or is for comparing settings of our own; Orbiter works on neither side yet.
+ON_REQUEST = [("warzone2100", "warzone2100-d3d11/x86_64"), ("warzone2100", "warzone2100-d3d11/i386"), ("warzone2100", "warzone2100/i386"),
+              ("warzone2100", "warzone2100-d3d11-replay/x86_64"), ("warzone2100", "warzone2100-d3d11-replay/i386"),
+              ("supertuxkart", "supertuxkart-d3d9/x86_64"), ("supertuxkart", "supertuxkart-d3d9/i386"), ("supertuxkart", "supertuxkart-cpu/x86_64"), ("supertuxkart", "supertuxkart-cpu/i386"),
+              ("orbiter", "orbiter/i386")]
+
+
+def overnight(options):
+    theirs, ours = runners.pick(options.sides.split(",") if options.sides else ["crossover-msync", "hydra-renderers"], options.runners)
+    third = runners.pick([options.third], options.runners)[0] if options.third else None
+    known = NIGHT + ON_REQUEST
+    wanted = [key for _, key in (known if options.program else NIGHT) if not options.program or key in options.program]
+    if not wanted or set(options.program) - set(wanted):
+        raise LabError(f"there are {', '.join(key for _, key in known)}")
+    until = None
+    if options.until:
+        hour, minute = map(int, options.until.split(":"))
+        now = time.localtime()
+        until = time.mktime((*now[:3], hour, minute, 0, 0, 0, -1))
+        until += 86400 if until <= time.time() else 0
+    with only_one(beside=options.beside), subprocess.Popen(["/usr/bin/caffeinate", "-dims", "-w", str(os.getpid())]) as awake:
+        try:
+            found = {program.key: program for program in programs.load([games.manifest(name) for name in dict.fromkeys(name for name, key in known if key in wanted)], wanted)}
+            order, tries = [found[key] for key in wanted], theirs.entry["kind"] == "crossover"
+            print(f"{theirs.id} against {ours.id}{f' and, over OpenGL, {third.id}' if third else ''}, {ours.build}\nrenderers from {renderers.installed()}\n{len(order)} programs, {options.passes} passes: about {night.plan(order, options.passes, tries, third) / 60:.0f} minutes, and {night.plan(order, 1, tries, third) / 60:.0f} for the first pass")
+            others = night.running_wines()
+            if others and not options.rehearse:
+                raise LabError("another Wine is running, and a run would take its shader caches away and share the Mac with it: " + "; ".join(others))
+            with Agent(build.build_agent()) as agent:
+                for runner in filter(None, (theirs, ours, third)):
+                    runner.no_windows = options.rehearse
+                run = night.Night(agent, theirs, ours, order, options.passes, until, third=third, beside_dialog=options.beside_dialog)
+                if options.rehearse:
+                    why = night.in_the_way(agent.machine(), run.open_before, run.dialogs)
+                    print("\n".join(night.rehearse(run)))
+                    print(f"in the way now: {why or 'nothing'}\nNo game was started.")
+                    return 0
+                folder, result = run.run()
+        finally:
+            awake.terminate()
+    print("\n" + report.write(folder, result))
+    print(f"{folder}/report.md")
+    return 0 if result["complete"] else 3
+
+
+def again_and_again(options):
+    runner = runners.pick([options.runner], options.runners)[0]
+    names = [name for name, key in NIGHT + ON_REQUEST if key == options.program]
+    if not names:
+        raise LabError(f"there are {', '.join(key for _, key in NIGHT + ON_REQUEST)}")
+    with only_one(beside=options.beside), subprocess.Popen(["/usr/bin/caffeinate", "-dims", "-w", str(os.getpid())]) as awake:
+        try:
+            program = programs.load([games.manifest(names[0])], [options.program])[0]
+            others = night.running_wines()
+            if others and not options.rehearse:
+                raise LabError("another Wine is running, and this would take its shader caches away: " + "; ".join(others))
+            with Agent(build.build_agent()) as agent:
+                runner.no_windows = options.rehearse
+                run = starts.Starts(agent, runner, program, options.count, options.seconds, None, beside_dialog=options.beside_dialog)
+                if options.rehearse:
+                    print("\n".join(night.rehearse(run)) + f"\nin the way now: {night.in_the_way(agent.machine(), run.open_before, run.dialogs) or 'nothing'}\nNo game was started.")
+                    return 0
+                folder, result = run.run()
+        finally:
+            awake.terminate()
+    print("\n" + starts.summary(folder, result) + f"\n{folder}/report.md")
+    return 0 if result["complete"] else 4 if any(run["hung"] for run in result["runs"]) else 3
+
+
+def put_back(_):
+    with only_one():
+        print(f"{night.Caches([], []).put_back()} folders put back")
+    return 0
+
+
+def doctor(_):
+    print(f"compiler   {build.compiler_version()}")
+    with only_one(), Agent(build.build_agent()) as agent:
+        state = agent.machine(timers=True)
+        for name, runner in runners.load().items():
+            problem = runner.missing()
+            print(f"runner     {name}: {problem or 'ready'}")
+    print(f"load       {state['load'][0]:.1f}, thermal state {state['thermal']}")
+    print(f"screen     {'locked' if state['locked'] else 'unlocked'}, {'awake' if state['display_awake'] else 'asleep'}")
+    print(f"pictures   {'allowed' if state['screen_recording'] else 'no screen recording permission: windows are timed, not photographed'}")
+    timers = state["timer_control"]
+    print(f"timers     a native 1 ms sleep is {timers['sleep_1ms_late_us']:.0f} us late, 16 ms {timers['sleep_16ms_late_us']:.0f} us, "
+          f"1 ms on a realtime thread {timers['realtime_1ms_late_us']:.0f} us")
+    return 0
+
+
+def selftest(options):
+    from hydralab import selftest as tests
+
+    return tests.main(options.no_runners, options.beside)
+
+
+def main():
+    sys.stdout.reconfigure(line_buffering=True)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    commands = parser.add_subparsers(dest="command", required=True, metavar="command")
+    for mode in session.MODES:
+        command = commands.add_parser(mode)
+        if mode == "game":
+            command.add_argument("name", nargs="+")
+        command.add_argument("--wait", action="store_true", help="wait for another lab run to end, rather than refuse")
+        command.add_argument("--beside", type=int, metavar="pid", help="go on though this process holds the lab's lock: one that only waits for an answer")
+        command.add_argument("--when-idle", action="store_true", help="start once the Mac has been quiet, awake and unlocked for a minute")
+        command.add_argument("--runner", action="append", default=[])
+        command.add_argument("--runners", metavar="file.json", help="another list of runners than runners.json")
+        command.add_argument("--program", action="append", default=[])
+        command.add_argument("--arch", action="append", default=[], choices=list(build.ARCHES))
+        command.add_argument("--manifest", action="append", default=[])
+        command.add_argument("--rounds", type=int)
+        command.add_argument("--no-warm-up", action="store_true", help="leave out the round that fills shader caches: to see quickly what works")
+        command.add_argument("--no-windows", dest="windows", action="store_const", const="none", default="all",
+                             help="leave out every program that opens one, for while someone uses the Mac")
+        command.add_argument("--only-windows", dest="windows", action="store_const", const="only", help="the rest: what --no-windows leaves out")
+        command.add_argument("--seed", type=int)
+        command.set_defaults(run=measure)
+    command = commands.add_parser("report")
+    command.add_argument("results")
+    command.set_defaults(run=show)
+    command = commands.add_parser("night")
+    command.add_argument("--passes", type=int, default=3, help="how often to go through A B B A for each program (3)")
+    command.add_argument("--program", action="append", default=[], metavar="id/arch")
+    command.add_argument("--sides", metavar="a,b", help="two runners to compare, the baseline first (crossover-msync,hydra-renderers)")
+    command.add_argument("--beside-dialog", action="store_true", help="go on though a question of macOS is open: one that someone has looked into. The report says so")
+    command.add_argument("--third", metavar="runner", help="one more side, for the OpenGL programs only")
+    command.add_argument("--until", metavar="HH:MM", help="start no run after this")
+    command.add_argument("--rehearse", action="store_true", help="do everything up to starting a game; opens no window")
+    command.add_argument("--beside", type=int, metavar="pid", help="go on though this process holds the lab's lock: one that only waits for an answer")
+    command.add_argument("--runners", metavar="file.json")
+    command.set_defaults(run=overnight)
+    command = commands.add_parser("starts")
+    command.add_argument("program", metavar="id/arch")
+    command.add_argument("--runner", default="hydra-renderers")
+    command.add_argument("--runners", metavar="file.json")
+    command.add_argument("--count", type=int, default=40)
+    command.add_argument("--seconds", type=float, default=8, help="how long it may draw before it is ended (8)")
+    command.add_argument("--beside-dialog", action="store_true", help="as for night")
+    command.add_argument("--beside", type=int, metavar="pid", help="as for night")
+    command.add_argument("--rehearse", action="store_true", help="do everything up to starting it; opens no window")
+    command.set_defaults(run=again_and_again)
+    commands.add_parser("put-caches-back").set_defaults(run=put_back)
+    command = commands.add_parser("played")
+    command.add_argument("log", nargs="+")
+    command.add_argument("--seconds", type=float, default=played.MEASURED_S, help="how much to measure")
+    command.add_argument("--leave-out", type=float, default=played.LEFT_OUT_S, help="how many seconds before the end to leave out")
+    command.add_argument("--started", type=float, help="when the game's process started, in seconds since 1970; for one log")
+    command.set_defaults(run=played_games)
+    command = commands.add_parser("memory")
+    command.add_argument("file")
+    command.add_argument("--watch", action="store_true", help="write samples into it until stopped; otherwise sum it up")
+    command.add_argument("--every", type=float, default=10, help="seconds between samples")
+    command.set_defaults(run=memory_use)
+    command = commands.add_parser("play")
+    command.add_argument("name")
+    command.add_argument("--program", help="another of its entries, such as one for another API")
+    command.add_argument("--arch", choices=list(build.ARCHES))
+    command.add_argument("--runner", default="hydra-renderers")
+    command.add_argument("--runners", metavar="file.json")
+    command.set_defaults(run=play)
+    commands.add_parser("starters").set_defaults(run=starters)
+    command = commands.add_parser("windowed")
+    command.add_argument("--wait", action="store_true")
+    command.add_argument("--lethal-company", action="store_true", help="that game's title screen too; best with someone there")
+    command.set_defaults(run=windowed)
+    commands.add_parser("doctor").set_defaults(run=doctor)
+    command = commands.add_parser("selftest")
+    command.add_argument("--no-runners", action="store_true", help="only what starts no Windows program")
+    command.add_argument("--beside", type=int, metavar="pid", help="go on though this process holds the lab's lock: one that only waits for an answer")
+    command.set_defaults(run=selftest)
+    options = parser.parse_args()
+    # A shell starts a job in the background with Ctrl-C ignored, and a run must end cleanly when asked.
+    signal.signal(signal.SIGINT, signal.default_int_handler)
+    try:
+        return options.run(options)
+    except LabError as error:
+        print(f"lab: {error}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

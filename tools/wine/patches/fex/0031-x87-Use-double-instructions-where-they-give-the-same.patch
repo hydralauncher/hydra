@@ -1,0 +1,1493 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sat, 26 Dec 2026 03:45:38 +0000
+Subject: [PATCH] x87: Use double instructions where they give the same bits
+
+Windows programs run the x87 with results rounded to 53 or 24 bits. A double
+then has the same result as an 80-bit float unless its exponent matters, so
+keep values as doubles where they are exact, and use the 80-bit routines for
+everything else. FEX_X87DOUBLES=0 turns it off.
+---
+ FEXCore/Source/CMakeLists.txt                 |   1 +
+ .../Source/Interface/Config/Config.json.in    |   9 +
+ .../Interface/Core/Dispatcher/Dispatcher.cpp  | 291 ++++++++++++++++-
+ .../Interface/Core/Dispatcher/Dispatcher.h    |   7 +
+ FEXCore/Source/Interface/Core/JIT/JIT.cpp     |   7 +-
+ FEXCore/Source/Interface/Core/JIT/JITClass.h  |  19 ++
+ FEXCore/Source/Interface/Core/JIT/X87Ops.cpp  | 297 ++++++++++++++++++
+ .../Source/Interface/Core/OpcodeDispatcher.h  |  20 ++
+ .../Core/OpcodeDispatcher/Vector.cpp          |   1 +
+ .../Interface/Core/OpcodeDispatcher/X87.cpp   |  71 +++--
+ FEXCore/Source/Interface/IR/IR.json           |  49 +++
+ .../IR/Passes/x87StackOptimizationPass.cpp    | 116 ++++++-
+ FEXCore/include/FEXCore/Core/CoreState.h      |  48 ++-
+ Source/Windows/ARM64EC/Module.cpp             |  25 +-
+ Source/Windows/WOW64/Module.cpp               |   9 +-
+ 15 files changed, 920 insertions(+), 50 deletions(-)
+ create mode 100644 FEXCore/Source/Interface/Core/JIT/X87Ops.cpp
+
+diff --git a/FEXCore/Source/CMakeLists.txt b/FEXCore/Source/CMakeLists.txt
+index c7a74bbe4..86a3ad635 100644
+--- a/FEXCore/Source/CMakeLists.txt
++++ b/FEXCore/Source/CMakeLists.txt
+@@ -48,6 +48,7 @@ set(SRCS
+   Interface/Core/JIT/MiscOps.cpp
+   Interface/Core/JIT/MoveOps.cpp
+   Interface/Core/JIT/VectorOps.cpp
++  Interface/Core/JIT/X87Ops.cpp
+   Interface/Core/JIT/Arm64Relocations.cpp
+   Interface/Core/X86Tables/BaseTables.cpp
+   Interface/Core/X86Tables/DDDTables.cpp
+diff --git a/FEXCore/Source/Interface/Config/Config.json.in b/FEXCore/Source/Interface/Config/Config.json.in
+index 422d0fcd5..db97fb243 100644
+--- a/FEXCore/Source/Interface/Config/Config.json.in
++++ b/FEXCore/Source/Interface/Config/Config.json.in
+@@ -674,6 +674,15 @@
+           "Emulates X87 floating point using 64-bit precision. This reduces emulation accuracy and may result in rendering bugs."
+         ]
+       },
++      "X87Doubles": {
++        "Type": "bool",
++        "Default": "true",
++        "AffectsCodeGen": "true",
++        "Desc": [
++          "Windows only: keeps x87 values as doubles while they are exactly that, and computes with doubles where that",
++          "gives the same bits as the 80-bit routines."
++        ]
++      },
+       "StallProcess": {
+         "Type": "bool",
+         "Default": "false",
+diff --git a/FEXCore/Source/Interface/Core/Dispatcher/Dispatcher.cpp b/FEXCore/Source/Interface/Core/Dispatcher/Dispatcher.cpp
+index 12fae768e..b74f5c779 100644
+--- a/FEXCore/Source/Interface/Core/Dispatcher/Dispatcher.cpp
++++ b/FEXCore/Source/Interface/Core/Dispatcher/Dispatcher.cpp
+@@ -35,7 +35,7 @@ static void SleepThread(FEXCore::Context::ContextImpl* CTX, FEXCore::Core::CpuSt
+   CTX->SyscallHandler->SleepThread(CTX, Frame);
+ }
+ 
+-constexpr size_t MAX_DISPATCHER_CODE_SIZE = FEXCore::Utils::FEX_PAGE_SIZE * 4;
++constexpr size_t MAX_DISPATCHER_CODE_SIZE = FEXCore::Utils::FEX_PAGE_SIZE * 8;
+ 
+ Dispatcher::Dispatcher(FEXCore::Context::ContextImpl* ctx)
+   : Arm64Emitter(ctx, FEXCore::Allocator::VirtualAlloc(MAX_DISPATCHER_CODE_SIZE, true), MAX_DISPATCHER_CODE_SIZE)
+@@ -664,6 +664,7 @@ void Dispatcher::EmitDispatcher() {
+     (void)b(&LoopTop);
+   }
+ 
++  EmitX87Handlers();
+   EmitF64Sin();
+   EmitF64Cos();
+   EmitF64Tan();
+@@ -976,6 +977,293 @@ void Dispatcher::EmitF64ToExtF80() {
+   (void)Bind(&Done);
+ }
+ 
++// NZCV holds guest flags, so nothing here may touch it.
++
++// X87 value to 80-bit float
++void Dispatcher::EmitX87Unbox(ARMEmitter::VRegister Reg) {
++  using namespace ARMEmitter;
++  ForwardLabel Zero, NotDouble, Done;
++  fmov(Size::i64Bit, TMP1, Reg.D());
++  ubfx(Size::i64Bit, TMP2, TMP1, 52, 11);
++  (void)cbz(Size::i64Bit, TMP2, &Zero);
++  sub(Size::i64Bit, TMP3, TMP2, 0x7ff);
++  (void)cbz(Size::i64Bit, TMP3, &NotDouble);
++
++  lsl(Size::i64Bit, TMP3, TMP1, 11);
++  orr(Size::i64Bit, TMP3, TMP3, 1ULL << 63);
++  add(Size::i64Bit, TMP2, TMP2, 0x3000);
++  add(Size::i64Bit, TMP2, TMP2, 0xc00);
++  (void)b(&Done);
++
++  (void)Bind(&NotDouble);
++  umov<SubRegSize::i64Bit>(TMP3, Reg, 1);
++  and_(Size::i64Bit, TMP2, TMP1, 0x7fff);
++  (void)b(&Done);
++
++  (void)Bind(&Zero);
++  mov(Size::i64Bit, TMP3, 0);
++
++  (void)Bind(&Done);
++  lsr(Size::i64Bit, TMP1, TMP1, 63);
++  orr(Size::i64Bit, TMP2, TMP2, TMP1, ShiftType::LSL, 15);
++  fmov(Size::i64Bit, Reg.D(), TMP3);
++  ins(SubRegSize::i64Bit, Reg, 1, TMP2);
++}
++
++// 80-bit float to X87 value
++void Dispatcher::EmitX87Box(ARMEmitter::VRegister Reg) {
++  using namespace ARMEmitter;
++  ForwardLabel NotZero, NotDouble, Done;
++  umov<SubRegSize::i64Bit>(TMP2, Reg, 1);
++  fmov(Size::i64Bit, TMP1, Reg.D());
++  ubfx(Size::i64Bit, TMP3, TMP2, 0, 15);
++  (void)cbnz(Size::i64Bit, TMP1, &NotZero);
++  (void)cbnz(Size::i64Bit, TMP3, &NotDouble);
++  ubfx(Size::i64Bit, TMP2, TMP2, 15, 1);
++  lsl(Size::i64Bit, TMP2, TMP2, 63);
++  fmov(Size::i64Bit, Reg.D(), TMP2);
++  (void)b(&Done);
++
++  (void)Bind(&NotZero);
++  // Significand of at most 53 bits, with its highest bit set
++  (void)tbz(TMP1, 63, &NotDouble);
++  and_(Size::i64Bit, TMP4, TMP1, 0x7ff);
++  (void)cbnz(Size::i64Bit, TMP4, &NotDouble);
++  // Exponent of 1 to 0x7fe
++  sub(Size::i64Bit, TMP3, TMP3, 0x3000);
++  sub(Size::i64Bit, TMP3, TMP3, 0xc00);
++  sub(Size::i64Bit, TMP4, TMP3, 1);
++  (void)tbnz(TMP4, 63, &NotDouble);
++  sub(Size::i64Bit, TMP4, TMP4, 0x7fe);
++  (void)tbz(TMP4, 63, &NotDouble);
++  ubfx(Size::i64Bit, TMP1, TMP1, 11, 52);
++  orr(Size::i64Bit, TMP1, TMP1, TMP3, ShiftType::LSL, 52);
++  lsr(Size::i64Bit, TMP2, TMP2, 15);
++  bfi(Size::i64Bit, TMP1, TMP2, 63, 1);
++  fmov(Size::i64Bit, Reg.D(), TMP1);
++  (void)b(&Done);
++
++  (void)Bind(&NotDouble);
++  ubfx(Size::i64Bit, TMP3, TMP2, 0, 15);
++  lsr(Size::i64Bit, TMP2, TMP2, 15);
++  bfi(Size::i64Bit, TMP3, TMP2, 63, 1);
++  orr(Size::i64Bit, TMP3, TMP3, 0x7ff8000000000000ULL);
++  fmov(Size::i64Bit, Reg.D(), TMP3);
++  ins(SubRegSize::i64Bit, Reg, 1, TMP1);
++  (void)Bind(&Done);
++}
++
++void Dispatcher::EmitX87Call(Core::FallbackHandlerIndex Index) {
++  str<ARMEmitter::IndexType::PRE>(ARMEmitter::XReg::lr, ARMEmitter::Reg::rsp, -16);
++  ldr(TMP1, STATE, offsetof(Core::CpuStateFrame, Pointers.FallbackHandlerPointers) + Index * sizeof(Core::FallbackABIInfo) +
++                     offsetof(Core::FallbackABIInfo, ABIHandler));
++  ldr(TMP4, STATE, offsetof(Core::CpuStateFrame, Pointers.FallbackHandlerPointers) + Index * sizeof(Core::FallbackABIInfo) +
++                     offsetof(Core::FallbackABIInfo, Func));
++  blr(TMP1);
++  ldr<ARMEmitter::IndexType::POST>(ARMEmitter::XReg::lr, ARMEmitter::Reg::rsp, 16);
++}
++
++// Arguments in VTMP1 and VTMP2, or TMP1. Result in VTMP1 or TMP1.
++void Dispatcher::EmitX87Handlers() {
++  using namespace ARMEmitter;
++  const auto Begin = [this](Core::X87Handler Handler) {
++    Align(16);
++    X87HandlerAddresses[Handler] = GetCursorAddress<uint64_t>();
++  };
++  // Goes on unless both the x87 and SSE round to nearest, and SSE does not flush denormals to zero
++  const auto CheckNearest = [this](ForwardLabel* Other) {
++    ldrh(TMP1.W(), STATE, offsetof(Core::CPUState, FCW));
++    mrs(TMP2, SystemRegister::FPCR);
++    and_(Size::i64Bit, TMP1, TMP1, 0xc00);
++    and_(Size::i64Bit, TMP2, TMP2, 0x1C00000);
++    orr(Size::i64Bit, TMP1, TMP1, TMP2);
++    (void)cbnz(Size::i64Bit, TMP1, Other);
++  };
++
++  constexpr std::array Binary = {Core::OPINDEX_F80ADD, Core::OPINDEX_F80SUB, Core::OPINDEX_F80MUL, Core::OPINDEX_F80DIV};
++  for (size_t i = 0; i < Binary.size(); ++i) {
++    Begin(static_cast<Core::X87Handler>(Core::X87_ADD + i));
++    // Zeros are common. The sum or difference of two doubles is zero only if that is exact. A product or quotient has to
++    // come from a zero. Values that are no doubles give a NaN.
++    ForwardLabel General, IsZero;
++    CheckNearest(&General);
++    fmov(Size::i64Bit, TMP1, VTMP1.D());
++    fmov(Size::i64Bit, TMP2, VTMP2.D());
++    if (i == Core::X87_ADD || i == Core::X87_SUB) {
++      // Without the instruction itself, which would flag what it does to other numbers
++      if (i == Core::X87_ADD) {
++        eor(Size::i64Bit, TMP2, TMP2, 1ULL << 63);
++      }
++      ubfx(Size::i64Bit, TMP3, TMP1, 52, 11);
++      sub(Size::i64Bit, TMP3, TMP3, 0x7ff);
++      (void)cbz(Size::i64Bit, TMP3, &General);
++      eor(Size::i64Bit, TMP3, TMP1, TMP2);
++      (void)cbz(Size::i64Bit, TMP3, &IsZero);
++      // Zeros of different signs
++      orr(Size::i64Bit, TMP3, TMP1, TMP2);
++      lsl(Size::i64Bit, TMP3, TMP3, 1);
++      (void)cbnz(Size::i64Bit, TMP3, &General);
++      ret();
++      (void)Bind(&IsZero);
++      movi(SubRegSize::i64Bit, VTMP1.Q(), 0);
++      ret();
++    } else {
++      // The other value must not be a NaN, nor the divisor zero
++      ForwardLabel Second;
++      lsl(Size::i64Bit, TMP3, TMP1, 1);
++      (void)cbnz(Size::i64Bit, TMP3, &Second);
++      ubfx(Size::i64Bit, TMP3, TMP2, 52, 11);
++      if (i == Core::X87_DIV) {
++        (void)cbz(Size::i64Bit, TMP3, &General);
++      }
++      sub(Size::i64Bit, TMP3, TMP3, 0x7ff);
++      (void)cbnz(Size::i64Bit, TMP3, &IsZero);
++      (void)b(&General);
++      (void)Bind(&Second);
++      if (i == Core::X87_MUL) {
++        lsl(Size::i64Bit, TMP3, TMP2, 1);
++        (void)cbnz(Size::i64Bit, TMP3, &General);
++        ubfx(Size::i64Bit, TMP3, TMP1, 52, 11);
++        sub(Size::i64Bit, TMP3, TMP3, 0x7ff);
++        (void)cbnz(Size::i64Bit, TMP3, &IsZero);
++      }
++      (void)b(&General);
++      (void)Bind(&IsZero);
++      eor(Size::i64Bit, TMP1, TMP1, TMP2);
++      and_(Size::i64Bit, TMP1, TMP1, 1ULL << 63);
++      fmov(Size::i64Bit, VTMP1.D(), TMP1);
++      ret();
++    }
++    (void)Bind(&General);
++    EmitX87Unbox(VTMP1);
++    EmitX87Unbox(VTMP2);
++    EmitX87Call(Binary[i]);
++    EmitX87Box(VTMP1);
++    ret();
++  }
++
++  {
++    Begin(Core::X87_ROOT);
++    EmitX87Unbox(VTMP1);
++    EmitX87Call(Core::OPINDEX_F80SQRT);
++    EmitX87Box(VTMP1);
++    ret();
++  }
++
++  Begin(Core::X87_BOX);
++  EmitX87Box(VTMP1);
++  ret();
++
++  Begin(Core::X87_UNBOX);
++  EmitX87Unbox(VTMP1);
++  ret();
++
++  {
++    Begin(Core::X87_NORMALIZE);
++    for (size_t i = 0; i < 8; ++i) {
++      ForwardLabel Next;
++      const auto Offset = offsetof(Core::CpuStateFrame, State.mm) + i * 16;
++      ldr(TMP1, STATE, Offset + 8);
++      (void)tbz(TMP1, 63, &Next);
++      ldr(VTMP1.Q(), STATE, Offset);
++      EmitX87Unbox(VTMP1);
++      str(VTMP1.Q(), STATE, Offset);
++      (void)Bind(&Next);
++    }
++    strb(WReg::zr, STATE, offsetof(Core::CPUState, X87HasDoubles));
++    ret();
++  }
++
++  for (const bool Double : {false, true}) {
++    Begin(Double ? Core::X87_FROM_DOUBLE : Core::X87_FROM_FLOAT);
++    ForwardLabel General;
++    if (Double) {
++      fmov(Size::i64Bit, TMP1, VTMP1.D());
++      lsl(Size::i64Bit, TMP2, TMP1, 1);
++    } else {
++      fmov(Size::i32Bit, TMP1, VTMP1.S());
++      lsl(Size::i64Bit, TMP1, TMP1, 32);
++      lsl(Size::i64Bit, TMP2, TMP1, 1);
++    }
++    (void)cbnz(Size::i64Bit, TMP2, &General);
++    fmov(Size::i64Bit, VTMP1.D(), TMP1);
++    ret();
++    (void)Bind(&General);
++    EmitX87Call(Double ? Core::OPINDEX_F80CVTTO_8 : Core::OPINDEX_F80CVTTO_4);
++    EmitX87Box(VTMP1);
++    ret();
++  }
++
++  {
++    Begin(Core::X87_FROM_INTEGER);
++    // Not zero
++    asr(Size::i64Bit, TMP2, TMP1, 63);
++    eor(Size::i64Bit, TMP1, TMP1, TMP2);
++    sub(Size::i64Bit, TMP1, TMP1, TMP2);
++    clz(Size::i64Bit, TMP3, TMP1);
++    lslv(Size::i64Bit, TMP1, TMP1, TMP3);
++    fmov(Size::i64Bit, VTMP1.D(), TMP1);
++    mov(Size::i64Bit, TMP1, 0x3fff + 63);
++    sub(Size::i64Bit, TMP1, TMP1, TMP3);
++    bfi(Size::i64Bit, TMP1, TMP2, 15, 1);
++    ins(SubRegSize::i64Bit, VTMP1, 1, TMP1);
++    EmitX87Box(VTMP1);
++    ret();
++  }
++
++  {
++    Begin(Core::X87_TO_FLOAT);
++    ForwardLabel General;
++    CheckNearest(&General);
++    fmov(Size::i64Bit, TMP1, VTMP1.D());
++    ubfx(Size::i64Bit, TMP1, TMP1, 52, 11);
++    sub(Size::i64Bit, TMP1, TMP1, 0x7ff);
++    (void)cbz(Size::i64Bit, TMP1, &General);
++    fcvt(VTMP1.S(), VTMP1.D());
++    ret();
++    (void)Bind(&General);
++    EmitX87Unbox(VTMP1);
++    EmitX87Call(Core::OPINDEX_F80CVT_4);
++    ret();
++  }
++
++  Begin(Core::X87_TO_DOUBLE);
++  EmitX87Unbox(VTMP1);
++  EmitX87Call(Core::OPINDEX_F80CVT_8);
++  ret();
++
++  constexpr std::array Integer = {Core::OPINDEX_F80CVTINT_2,      Core::OPINDEX_F80CVTINT_4,      Core::OPINDEX_F80CVTINT_8,
++                                  Core::OPINDEX_F80CVTINT_TRUNC2, Core::OPINDEX_F80CVTINT_TRUNC4, Core::OPINDEX_F80CVTINT_TRUNC8};
++  for (size_t i = 0; i < Integer.size(); ++i) {
++    Begin(static_cast<Core::X87Handler>(Core::X87_TO_INT16 + i));
++    if (i < 3) {
++      // Compilers used to set the control word to truncation around FISTP
++      const auto Bits = 16U << i;
++      const auto GPRSize = Bits == 64 ? Size::i64Bit : Size::i32Bit;
++      ForwardLabel General;
++      ldrh(TMP1.W(), STATE, offsetof(Core::CPUState, FCW));
++      (void)tbz(TMP1, 10, &General);
++      (void)tbz(TMP1, 11, &General);
++      fmov(Size::i64Bit, TMP1, VTMP1.D());
++      ubfx(Size::i64Bit, TMP1, TMP1, 52, 11);
++      sub(Size::i64Bit, TMP1, TMP1, 1023 + Bits - 1);
++      (void)tbz(TMP1, 63, &General);
++      fcvtzs(GPRSize, TMP1, VTMP1.D());
++      ret();
++      (void)Bind(&General);
++    }
++    EmitX87Unbox(VTMP1);
++    EmitX87Call(Integer[i]);
++    ret();
++  }
++
++  Begin(Core::X87_COMPARE);
++  EmitX87Unbox(VTMP1);
++  EmitX87Unbox(VTMP2);
++  EmitX87Call(Core::OPINDEX_F80CMP);
++  ret();
++}
++
+ void Dispatcher::EmitF64Sin() {
+   F64SinHandlerAddress = GetCursorAddress<uint64_t>();
+ 
+@@ -2745,6 +3033,7 @@ void Dispatcher::InitThreadPointers(FEXCore::Core::InternalThreadState* Thread)
+     Ptrs.GuestSignal_SynchronousFault = GuestSignal_SynchronousFault;
+     Ptrs.SignalReturnHandler = SignalHandlerReturnAddress;
+     Ptrs.SignalReturnHandlerRT = SignalHandlerReturnAddressRT;
++    std::copy(X87HandlerAddresses.begin(), X87HandlerAddresses.end(), Ptrs.X87Handlers);
+     Ptrs.F64SinHandler = F64SinHandlerAddress;
+     Ptrs.F64CosHandler = F64CosHandlerAddress;
+     Ptrs.F64TanHandler = F64TanHandlerAddress;
+diff --git a/FEXCore/Source/Interface/Core/Dispatcher/Dispatcher.h b/FEXCore/Source/Interface/Core/Dispatcher/Dispatcher.h
+index 649d5f755..0e256aa16 100644
+--- a/FEXCore/Source/Interface/Core/Dispatcher/Dispatcher.h
++++ b/FEXCore/Source/Interface/Core/Dispatcher/Dispatcher.h
+@@ -126,6 +126,13 @@ private:
+     ARMEmitter::ForwardLabel Table;
+   };
+ 
++  // Out of line parts of the X87 operations, see JIT/X87Ops.cpp
++  std::array<uint64_t, Core::X87_HANDLER_MAX> X87HandlerAddresses {};
++  void EmitX87Handlers();
++  void EmitX87Unbox(ARMEmitter::VRegister Reg);
++  void EmitX87Box(ARMEmitter::VRegister Reg);
++  void EmitX87Call(Core::FallbackHandlerIndex Index);
++
+   void EmitF64Sin();
+   void EmitF64Cos();
+   void EmitF64Tan();
+diff --git a/FEXCore/Source/Interface/Core/JIT/JIT.cpp b/FEXCore/Source/Interface/Core/JIT/JIT.cpp
+index 3e73830f2..ed02fb50b 100644
+--- a/FEXCore/Source/Interface/Core/JIT/JIT.cpp
++++ b/FEXCore/Source/Interface/Core/JIT/JIT.cpp
+@@ -1060,7 +1060,7 @@ CPUBackend::CompiledCode Arm64JITCore::EmitJITCode(uint64_t Entry, uint64_t Size
+   this->DebugData = DebugData;
+   this->IR = IR;
+   RequiresFarARM64Jumps = false;
+-  SSANodeMultiplier = 24;
++  SSANodeMultiplier = IR->GetHeader()->HasX87 ? 72 : 24;
+ 
+   // Prepare restart via long jump in case branch encoding fails.
+   // This uses UncheckedLongJump since we don't implement std::longjmp in WoA setups
+@@ -1165,6 +1165,9 @@ CPUBackend::CompiledCode Arm64JITCore::EmitJITCode(uint64_t Entry, uint64_t Size
+ #endif
+ 
+   FindAFPChecks();
++  PendingX87.clear();
++  // A guess: with other settings, the code uses the 80-bit routines
++  X87Single = (ThreadState->CurrentFrame->State.FCW & 0x300) == 0;
+ 
+   for (auto [BlockNode, BlockHeader] : IR->GetBlocks()) {
+     auto BlockIROp = BlockHeader->CW<FEXCore::IR::IROp_CodeBlock>();
+@@ -1277,6 +1280,8 @@ CPUBackend::CompiledCode Arm64JITCore::EmitJITCode(uint64_t Entry, uint64_t Size
+   }
+   PendingTargetLabel = nullptr;
+ 
++  EmitPendingX87();
++
+   ARMEmitter::ForwardLabel l_ExitLink;
+   for (auto& PendingJumpThunk : PendingJumpThunks) {
+     // Align as 64-bit atomics are used on the HostCode field.
+diff --git a/FEXCore/Source/Interface/Core/JIT/JITClass.h b/FEXCore/Source/Interface/Core/JIT/JITClass.h
+index 362ae8811..2d5aa7068 100644
+--- a/FEXCore/Source/Interface/Core/JIT/JITClass.h
++++ b/FEXCore/Source/Interface/Core/JIT/JITClass.h
+@@ -667,6 +667,25 @@ private:
+   fextl::vector<PendingEntry> PendingEntries;
+   fextl::map<uint64_t, uint8_t*> EntryNops;
+ 
++  // x87, see X87Ops.cpp
++  struct PendingX87Code {
++    ARMEmitter::ForwardLabel Slow;
++    ARMEmitter::BackwardLabel Return;
++    Core::X87Handler Handler;
++    std::optional<ARMEmitter::VRegister> Src1, Src2;
++    std::optional<ARMEmitter::Register> SrcGPR;
++    std::optional<ARMEmitter::VRegister> Dst;
++    std::optional<ARMEmitter::Register> DstGPR;
++  };
++  fextl::vector<PendingX87Code> PendingX87;
++  // Results are rounded to 24 bits instead of 53
++  bool X87Single {};
++  void X87OutOfLine(ARMEmitter::ForwardLabel&& Slow, Core::X87Handler Handler, std::optional<ARMEmitter::VRegister> Src1,
++                    std::optional<ARMEmitter::VRegister> Src2, std::optional<ARMEmitter::Register> SrcGPR,
++                    std::optional<ARMEmitter::VRegister> Dst, std::optional<ARMEmitter::Register> DstGPR);
++  void X87Result(ARMEmitter::ForwardLabel* Slow, ARMEmitter::VRegister Dst, ARMEmitter::Register Mode);
++  void EmitPendingX87();
++
+   void FindAFPChecks();
+   void EmitAFPCheck();
+ 
+diff --git a/FEXCore/Source/Interface/Core/JIT/X87Ops.cpp b/FEXCore/Source/Interface/Core/JIT/X87Ops.cpp
+new file mode 100644
+index 000000000..a5a72d4f0
+--- /dev/null
++++ b/FEXCore/Source/Interface/Core/JIT/X87Ops.cpp
+@@ -0,0 +1,297 @@
++// SPDX-License-Identifier: MIT
++/*
++$info$
++tags: backend|arm64
++desc: x87 with doubles where that gives the same bits as 80-bit floats
++$end_info$
++*/
++
++#include "Interface/Context/Context.h"
++#include "Interface/Core/JIT/JITClass.h"
++
++#include <FEXCore/Core/CoreState.h>
++
++// Windows programs run the x87 with results rounded to 53 bits, or to 24 once Direct3D 9 is set up. A double instruction
++// then gives the same bits, except where the wider exponent of the x87 matters. So the values of X87 operations are:
++//
++// - a double, if the value is a normal number or zero that a double holds exactly;
++// - else a quiet NaN in the low half, with the sign and exponent of the 80-bit float in bits 63 and 14:0, and the
++//   significand in the high half.
++//
++// Every operation runs the double instruction and looks at the exponent of its result. NaN, infinity, zero and very small
++// numbers take the way out of line, in Dispatcher.cpp, that ends in the 80-bit routines if need be. As the second kind of
++// value is a NaN, the result tells about the operands too.
++//
++// An x87 register in the context is an 80-bit float, or a double with CPUState::X87DoubleMark in the high half.
++//
++// Unlike the 80-bit routines, the double instructions raise flags in FPSR, which the guest sees in MXCSR: "inexact", and
++// "overflow" or "underflow" if a result does not fit a double. Restoring FPSR would cost more than most operations.
++
++namespace FEXCore::CPU {
++using namespace ARMEmitter;
++
++// Goes out of line unless the exponent in the given number is in the range of normal numbers. A result of the smallest of
++// them may have been rounded as a denormal: Mask leaves out exponents 1 and 2, or everything.
++#define X87_CHECK(Slow, ...) cbz_OrRestart(Size::i64Bit, __VA_ARGS__, Slow)
++
++void Arm64JITCore::X87OutOfLine(ForwardLabel&& Slow, Core::X87Handler Handler, std::optional<VRegister> Src1, std::optional<VRegister> Src2,
++                                std::optional<Register> SrcGPR, std::optional<VRegister> Dst, std::optional<Register> DstGPR) {
++  PendingX87.push_back({std::move(Slow), {GetCursorAddress<uint8_t*>()}, Handler, Src1, Src2, SrcGPR, Dst, DstGPR});
++}
++
++void Arm64JITCore::EmitPendingX87() {
++  for (auto& Pending : PendingX87) {
++    BindOrRestart(&Pending.Slow);
++    if (Pending.Src1) {
++      mov(VTMP1.Q(), Pending.Src1->Q());
++    }
++    if (Pending.Src2) {
++      mov(VTMP2.Q(), Pending.Src2->Q());
++    }
++    if (Pending.SrcGPR) {
++      mov(Size::i64Bit, TMP1, *Pending.SrcGPR);
++    }
++    str<IndexType::PRE>(XReg::lr, Reg::rsp, -16);
++    ldr(TMP4, STATE, offsetof(Core::CpuStateFrame, Pointers.X87Handlers) + Pending.Handler * sizeof(uint64_t));
++    blr(TMP4);
++    ldr<IndexType::POST>(XReg::lr, Reg::rsp, 16);
++    if (Pending.Dst) {
++      mov(Pending.Dst->Q(), VTMP1.Q());
++    }
++    if (Pending.DstGPR) {
++      mov(Size::i64Bit, *Pending.DstGPR, TMP1);
++    }
++    b_OrRestart(&Pending.Return);
++  }
++  PendingX87.clear();
++}
++
++DEF_OP(X87Mode) {
++  const auto Dst = GetReg(Node);
++  // Precision and rounding control have to be those of this translation and "nearest"
++  ldrh(TMP1.W(), STATE, offsetof(Core::CPUState, FCW));
++  ubfx(Size::i64Bit, TMP1, TMP1, 8, 4);
++  if (!X87Single) {
++    eor(Size::i64Bit, TMP1, TMP1, 2);
++  }
++  // FPCR has the rounding mode and "flush to zero" of SSE
++  mrs(TMP2, SystemRegister::FPCR);
++  and_(Size::i64Bit, TMP2, TMP2, 0x1C00000);
++  orr(Size::i64Bit, TMP1, TMP1, TMP2);
++  sub(Size::i64Bit, TMP1, TMP1, 1);
++  asr(Size::i64Bit, TMP1, TMP1, 63);
++  and_(Size::i64Bit, Dst, TMP1, X87Single ? 0xfc : 0x7fc);
++}
++
++DEF_OP(X87Box) {
++  const auto Op = IROp->C<IR::IROp_X87Box>();
++  const auto Dst = GetVReg(Node), Src = GetVReg(Op->Src);
++  ForwardLabel Slow;
++  if (Op->Slot) {
++    umov<SubRegSize::i64Bit>(TMP1, Src, 1);
++    tbz_OrRestart(TMP1, 63, &Slow);
++    if (Dst != Src) {
++      mov(Dst.Q(), Src.Q());
++    }
++  } else {
++    b_OrRestart(&Slow);
++  }
++  X87OutOfLine(std::move(Slow), Core::X87_BOX, Src, {}, {}, Dst, {});
++}
++
++DEF_OP(X87Unbox) {
++  const auto Op = IROp->C<IR::IROp_X87Unbox>();
++  ForwardLabel Slow;
++  b_OrRestart(&Slow);
++  X87OutOfLine(std::move(Slow), Core::X87_UNBOX, GetVReg(Op->Src), {}, {}, GetVReg(Node), {});
++}
++
++DEF_OP(X87ToSlot) {
++  const auto Op = IROp->C<IR::IROp_X87ToSlot>();
++  const auto Dst = GetVReg(Node), Src = GetVReg(Op->Src);
++  ForwardLabel Slow;
++  fmov(Size::i64Bit, TMP1, Src.D());
++  static_assert(Core::CPUState::X87DoubleMark == 0x8000ULL << 48);
++  movz(Size::i64Bit, TMP2, 0x8000, 48);
++  lsr(Size::i64Bit, TMP1, TMP1, 52);
++  add(Size::i64Bit, TMP1, TMP1, 1);
++  and_(Size::i64Bit, TMP1, TMP1, 0x7ff);
++  X87_CHECK(&Slow, TMP1);
++  if (Dst != Src) {
++    fmov(Dst.D(), Src.D());
++  }
++  ins(SubRegSize::i64Bit, Dst, 1, TMP2);
++  X87OutOfLine(std::move(Slow), Core::X87_UNBOX, Src, {}, {}, Dst, {});
++}
++
++DEF_OP(X87Normalize) {
++  ForwardLabel Slow;
++  ldrb(TMP1.W(), STATE, offsetof(Core::CPUState, X87HasDoubles));
++  cbnz_OrRestart(Size::i32Bit, TMP1, &Slow);
++  X87OutOfLine(std::move(Slow), Core::X87_NORMALIZE, {}, {}, {}, {}, {});
++}
++
++// Takes the result in VTMP1 to Dst
++void Arm64JITCore::X87Result(ForwardLabel* Slow, VRegister Dst, Register Mode) {
++  if (X87Single) {
++    // Rounding to 53 and then to 24 bits is wrong only if the first gives the middle of two floats
++    fmov(Size::i64Bit, TMP1, VTMP1.D());
++    fcvt(VTMP1.S(), VTMP1.D());
++    and_(Size::i64Bit, TMP1, TMP1, 0x1fffffff);
++    eor(Size::i64Bit, TMP1, TMP1, 0x10000000);
++    X87_CHECK(Slow, TMP1);
++    fmov(Size::i32Bit, TMP1, VTMP1.S());
++    lsr(Size::i32Bit, TMP1, TMP1, 23);
++    add(Size::i32Bit, TMP1, TMP1, 1);
++    and_(Size::i64Bit, TMP1, TMP1, Mode);
++    X87_CHECK(Slow, TMP1);
++    fcvt(Dst.D(), VTMP1.S());
++  } else {
++    fmov(Size::i64Bit, TMP1, VTMP1.D());
++    lsr(Size::i64Bit, TMP1, TMP1, 52);
++    add(Size::i64Bit, TMP1, TMP1, 1);
++    and_(Size::i64Bit, TMP1, TMP1, Mode);
++    X87_CHECK(Slow, TMP1);
++    fmov(Dst.D(), VTMP1.D());
++  }
++}
++
++DEF_OP(X87Binary) {
++  const auto Op = IROp->C<IR::IROp_X87Binary>();
++  const auto Dst = GetVReg(Node), Src1 = GetVReg(Op->Src1), Src2 = GetVReg(Op->Src2);
++  ForwardLabel Slow;
++  switch (Op->Kind) {
++  case Core::X87_ADD: fadd(VTMP1.D(), Src1.D(), Src2.D()); break;
++  case Core::X87_SUB: fsub(VTMP1.D(), Src1.D(), Src2.D()); break;
++  case Core::X87_MUL: fmul(VTMP1.D(), Src1.D(), Src2.D()); break;
++  case Core::X87_DIV: fdiv(VTMP1.D(), Src1.D(), Src2.D()); break;
++  default: FEX_UNREACHABLE;
++  }
++  X87Result(&Slow, Dst, GetReg(Op->Mode));
++  X87OutOfLine(std::move(Slow), static_cast<Core::X87Handler>(Op->Kind), Src1, Src2, {}, Dst, {});
++}
++
++DEF_OP(X87Root) {
++  const auto Op = IROp->C<IR::IROp_X87Root>();
++  const auto Dst = GetVReg(Node), Src = GetVReg(Op->Src);
++  ForwardLabel Slow;
++  fsqrt(VTMP1.D(), Src.D());
++  X87Result(&Slow, Dst, GetReg(Op->Mode));
++  X87OutOfLine(std::move(Slow), Core::X87_ROOT, Src, {}, {}, Dst, {});
++}
++
++DEF_OP(X87FromFloat) {
++  const auto Op = IROp->C<IR::IROp_X87FromFloat>();
++  const auto Dst = GetVReg(Node), Src = GetVReg(Op->Src);
++  const bool Double = Op->SrcSize == IR::OpSize::i64Bit;
++  ForwardLabel Slow;
++  if (Double) {
++    fmov(Size::i64Bit, TMP1, Src.D());
++  } else {
++    fmov(Size::i32Bit, TMP1, Src.S());
++  }
++  lsr(Size::i64Bit, TMP1, TMP1, Double ? 52 : 23);
++  add(Size::i64Bit, TMP1, TMP1, 1);
++  and_(Size::i64Bit, TMP1, TMP1, Double ? 0x7fe : 0xfe);
++  X87_CHECK(&Slow, TMP1);
++  if (!Double) {
++    fcvt(Dst.D(), Src.S());
++  } else if (Dst != Src) {
++    fmov(Dst.D(), Src.D());
++  }
++  X87OutOfLine(std::move(Slow), Double ? Core::X87_FROM_DOUBLE : Core::X87_FROM_FLOAT, Src, {}, {}, Dst, {});
++}
++
++DEF_OP(X87ToFloat) {
++  const auto Op = IROp->C<IR::IROp_X87ToFloat>();
++  const auto Dst = GetVReg(Node), Src = GetVReg(Op->Src);
++  ForwardLabel Slow;
++  X87_CHECK(&Slow, GetReg(Op->Mode));
++  fmov(Size::i64Bit, TMP1, Src.D());
++  lsr(Size::i64Bit, TMP1, TMP1, 52);
++  add(Size::i64Bit, TMP1, TMP1, 1);
++  and_(Size::i64Bit, TMP1, TMP1, 0x7ff);
++  X87_CHECK(&Slow, TMP1);
++  fcvt(Dst.S(), Src.D());
++  X87OutOfLine(std::move(Slow), Core::X87_TO_FLOAT, Src, {}, {}, Dst, {});
++}
++
++DEF_OP(X87ToDouble) {
++  const auto Op = IROp->C<IR::IROp_X87ToDouble>();
++  const auto Dst = GetVReg(Node), Src = GetVReg(Op->Src);
++  ForwardLabel Slow;
++  fmov(Size::i64Bit, TMP1, Src.D());
++  lsr(Size::i64Bit, TMP1, TMP1, 52);
++  add(Size::i64Bit, TMP1, TMP1, 1);
++  and_(Size::i64Bit, TMP1, TMP1, 0x7ff);
++  X87_CHECK(&Slow, TMP1);
++  if (Dst != Src) {
++    fmov(Dst.D(), Src.D());
++  }
++  X87OutOfLine(std::move(Slow), Core::X87_TO_DOUBLE, Src, {}, {}, Dst, {});
++}
++
++DEF_OP(X87FromInteger) {
++  const auto Op = IROp->C<IR::IROp_X87FromInteger>();
++  const auto Dst = GetVReg(Node);
++  const auto Src = GetReg(Op->Src);
++  if (Op->SrcSize == IR::OpSize::i16Bit) {
++    sxth(Size::i32Bit, TMP1, Src);
++    scvtf(Size::i32Bit, Dst.D(), TMP1);
++  } else if (Op->SrcSize == IR::OpSize::i32Bit) {
++    scvtf(Size::i32Bit, Dst.D(), Src);
++  } else {
++    // At most 53 bits
++    ForwardLabel Slow;
++    asr(Size::i64Bit, TMP1, Src, 53);
++    add(Size::i64Bit, TMP1, TMP1, 1);
++    lsr(Size::i64Bit, TMP1, TMP1, 1);
++    cbnz_OrRestart(Size::i64Bit, TMP1, &Slow);
++    scvtf(Size::i64Bit, Dst.D(), Src);
++    X87OutOfLine(std::move(Slow), Core::X87_FROM_INTEGER, {}, {}, Src, Dst, {});
++  }
++}
++
++DEF_OP(X87ToInteger) {
++  const auto Op = IROp->C<IR::IROp_X87ToInteger>();
++  const auto Dst = GetReg(Node);
++  const auto Src = GetVReg(Op->Src);
++  const auto Bits = IR::OpSizeAsBits(Op->Header.Size);
++  const auto GPRSize = Bits == 64 ? Size::i64Bit : Size::i32Bit;
++  ForwardLabel Slow;
++  if (!Op->Truncate) {
++    ldrh(TMP1.W(), STATE, offsetof(Core::CPUState, FCW));
++    and_(Size::i32Bit, TMP1, TMP1, 0xc00);
++    cbnz_OrRestart(Size::i32Bit, TMP1, &Slow);
++  }
++  // Fits for sure, also after rounding
++  fmov(Size::i64Bit, TMP1, Src.D());
++  ubfx(Size::i64Bit, TMP1, TMP1, 52, 11);
++  sub(Size::i64Bit, TMP1, TMP1, 1023 + Bits - 2);
++  tbz_OrRestart(TMP1, 63, &Slow);
++  if (Op->Truncate) {
++    fcvtzs(GPRSize, Dst, Src.D());
++  } else {
++    fcvtns(GPRSize, Dst, Src.D());
++  }
++  const auto Index = Bits == 16 ? 0 : Bits == 32 ? 1 : 2;
++  X87OutOfLine(std::move(Slow), static_cast<Core::X87Handler>((Op->Truncate ? Core::X87_TRUNCATE16 : Core::X87_TO_INT16) + Index), Src, {},
++               {}, {}, Dst);
++}
++
++DEF_OP(X87Compare) {
++  const auto Op = IROp->C<IR::IROp_X87Compare>();
++  const auto Dst = GetReg(Node);
++  const auto Src1 = GetVReg(Op->Src1), Src2 = GetVReg(Op->Src2);
++  ForwardLabel Slow;
++  fcmp(Src1.D(), Src2.D());
++  mrs(TMP1, SystemRegister::NZCV);
++  tbnz_OrRestart(TMP1, 28, &Slow);
++  static_assert(IR::FCMP_FLAG_EQ == 0 && IR::FCMP_FLAG_LT == 1);
++  // Z and N are next to each other in the same order
++  lsr(Size::i32Bit, Dst, TMP1, 30);
++  X87OutOfLine(std::move(Slow), Core::X87_COMPARE, Src1, Src2, {}, {}, Dst);
++}
++#undef X87_CHECK
++
++} // namespace FEXCore::CPU
+diff --git a/FEXCore/Source/Interface/Core/OpcodeDispatcher.h b/FEXCore/Source/Interface/Core/OpcodeDispatcher.h
+index c3c9b2d9b..3dafe0d66 100644
+--- a/FEXCore/Source/Interface/Core/OpcodeDispatcher.h
++++ b/FEXCore/Source/Interface/Core/OpcodeDispatcher.h
+@@ -2607,9 +2607,29 @@ private:
+     }
+   }
+ 
++  // Values on the x87 stack are doubles if possible, see X87Ops.cpp. The 80-bit formats are at the edges only.
++#ifdef _WIN32
++  FEX_CONFIG_OPT(X87DoublesOption, X87DOUBLES);
++  const bool X87Doubles = X87DoublesOption() && !ReducedPrecisionMode();
++#else
++  static constexpr bool X87Doubles = false; // The signal handling reads the registers from the context
++#endif
++  Ref X87FromMemory(Ref Data, IR::OpSize Width) {
++    return X87Doubles ? _X87FromFloat(Width, Data) : _F80CVTTo(Data, Width);
++  }
++  Ref X87As80Bit(Ref Value) {
++    return X87Doubles ? _X87Unbox(Value) : Value;
++  }
++  void X87Normalize() {
++    if (X87Doubles) {
++      _X87Normalize();
++    }
++  }
++
+   void ChgStateX87_MMX() override {
+     LOGMAN_THROW_A_FMT(MMXState == MMXState_X87, "Expected state to be x87");
+     _StackForceSlow();
++    X87Normalize();
+     SetX87Top(Constant(0)); // top reset to zero
+     _StoreContextGPR(OpSize::i8Bit, Constant(0xFFFFUL), offsetof(FEXCore::Core::CPUState, AbridgedFTW));
+     MMXState = MMXState_MMX;
+diff --git a/FEXCore/Source/Interface/Core/OpcodeDispatcher/Vector.cpp b/FEXCore/Source/Interface/Core/OpcodeDispatcher/Vector.cpp
+index 836ddb02d..b238ce961 100644
+--- a/FEXCore/Source/Interface/Core/OpcodeDispatcher/Vector.cpp
++++ b/FEXCore/Source/Interface/Core/OpcodeDispatcher/Vector.cpp
+@@ -3058,6 +3058,7 @@ void OpDispatchBuilder::XSaveOpImpl(OpcodeArgs) {
+ 
+ void OpDispatchBuilder::SaveX87State(OpcodeArgs, Ref MemBase) {
+   _SyncStackToSlow();
++  X87Normalize();
+ 
+   // Saves 512bytes to the memory location provided
+   // Header changes depending on if REX.W is set or not
+diff --git a/FEXCore/Source/Interface/Core/OpcodeDispatcher/X87.cpp b/FEXCore/Source/Interface/Core/OpcodeDispatcher/X87.cpp
+index 7cb516d00..140a90966 100644
+--- a/FEXCore/Source/Interface/Core/OpcodeDispatcher/X87.cpp
++++ b/FEXCore/Source/Interface/Core/OpcodeDispatcher/X87.cpp
+@@ -64,7 +64,9 @@ void OpDispatchBuilder::FLD(OpcodeArgs, IR::OpSize Width) {
+   Ref ConvertedData = Data;
+   // Convert to 80bit float
+   if (Width == OpSize::i32Bit || Width == OpSize::i64Bit) {
+-    ConvertedData = _F80CVTTo(Data, Width);
++    ConvertedData = X87FromMemory(Data, Width);
++  } else if (X87Doubles) {
++    ConvertedData = _X87Box(Data, false);
+   }
+   _PushStack(ConvertedData, Data, Width);
+   StoreX87FIP(Op);
+@@ -80,12 +82,15 @@ void OpDispatchBuilder::FBLD(OpcodeArgs) {
+   // Read from memory
+   Ref Data = LoadSourceFPR_WithOpSize(Op, Op->Src[0], OpSize::f80Bit, Op->Flags);
+   Ref ConvertedData = _F80BCDLoad(Data);
++  if (X87Doubles) {
++    ConvertedData = _X87Box(ConvertedData, false);
++  }
+   _PushStack(ConvertedData, Invalid(), OpSize::iInvalid);
+   StoreX87FIP(Op);
+ }
+ 
+ void OpDispatchBuilder::FBSTP(OpcodeArgs) {
+-  Ref converted = _F80BCDStore(_ReadStackValue(0));
++  Ref converted = _F80BCDStore(X87As80Bit(_ReadStackValue(0)));
+   StoreResultFPR_WithOpSize(Op, Op->Dest, converted, OpSize::f80Bit, OpSize::i8Bit);
+   _PopStackDestroy();
+   StoreX87FIP(Op);
+@@ -94,7 +99,15 @@ void OpDispatchBuilder::FBSTP(OpcodeArgs) {
+ void OpDispatchBuilder::FLD_Const(OpcodeArgs, NamedVectorConstant K) {
+   // Update TOP
+   Ref Data = LoadAndCacheNamedVectorConstant(OpSize::i128Bit, K);
+-  _PushStack(Data, Data, OpSize::f80Bit);
++  Ref ConvertedData = Data;
++  if (X87Doubles) {
++    if (K == NamedVectorConstant::NAMED_VECTOR_X87_ONE) {
++      ConvertedData = _VCastFromGPR(OpSize::i64Bit, OpSize::i64Bit, Constant(0x3FF0000000000000));
++    } else if (K != NamedVectorConstant::NAMED_VECTOR_ZERO) {
++      ConvertedData = _X87Box(Data, false);
++    }
++  }
++  _PushStack(ConvertedData, Data, OpSize::f80Bit);
+   StoreX87FIP(Op);
+ }
+ 
+@@ -103,6 +116,12 @@ void OpDispatchBuilder::FILD(OpcodeArgs) {
+   // Read from memory
+   Ref Data = LoadSourceGPR_WithOpSize(Op, Op->Src[0], ReadWidth, Op->Flags);
+ 
++  if (X87Doubles) {
++    _PushStack(_X87FromInteger(ReadWidth, Data), Invalid(), OpSize::iInvalid);
++    StoreX87FIP(Op);
++    return;
++  }
++
+   // Sign extend to 64bits
+   if (ReadWidth != OpSize::i64Bit) {
+     Data = _Sbfe(OpSize::i64Bit, IR::OpSizeAsBits(ReadWidth), 0, Data);
+@@ -164,7 +183,7 @@ void OpDispatchBuilder::FIST(OpcodeArgs, bool Truncate) {
+   if (Size == OpSize::i16Bit) {
+     // Extract the 80-bit float value to check for special cases
+     // Get the upper 64 bits which contain sign and exponent and then the exponent from upper.
+-    Ref Upper = _VExtractToGPR(OpSize::i128Bit, OpSize::i64Bit, Data, 1);
++    Ref Upper = _VExtractToGPR(OpSize::i128Bit, OpSize::i64Bit, X87As80Bit(Data), 1);
+     Ref Exponent = _And(OpSize::i64Bit, Upper, Constant(0x7fff));
+ 
+     // Check for NaN/Infinity: exponent = 0x7fff
+@@ -183,7 +202,7 @@ void OpDispatchBuilder::FIST(OpcodeArgs, bool Truncate) {
+     SetRFLAG<FEXCore::X86State::X87FLAG_IE_LOC>(_Or(OpSize::i32Bit, GetRFLAG(FEXCore::X86State::X87FLAG_IE_LOC), InvalidFlag));
+   }
+ 
+-  Data = _F80CVTInt(Size, Data, Truncate);
++  Data = X87Doubles ? _X87ToInteger(Size, Data, Truncate) : _F80CVTInt(Size, Data, Truncate);
+ 
+   StoreResultGPR_WithOpSize(Op, Op->Dest, Data, Size, OpSize::i8Bit,
+                             CTX->IsVectorAtomicTSOEnabled() ? MemoryAccessType::DEFAULT : MemoryAccessType::NONTSO);
+@@ -215,10 +234,10 @@ void OpDispatchBuilder::FADD(OpcodeArgs, IR::OpSize Width, bool Integer, OpDispa
+   Ref Arg {};
+   if (Integer) {
+     Arg = LoadSourceGPR(Op, Op->Src[0], Op->Flags);
+-    Arg = _F80CVTToInt(Arg, Width);
++    Arg = X87Doubles ? _X87FromInteger(Width, Arg) : _F80CVTToInt(Arg, Width);
+   } else {
+     Arg = LoadSourceFPR(Op, Op->Src[0], Op->Flags);
+-    Arg = _F80CVTTo(Arg, Width);
++    Arg = X87FromMemory(Arg, Width);
+   }
+ 
+   // top of stack is at offset zero
+@@ -247,10 +266,10 @@ void OpDispatchBuilder::FMUL(OpcodeArgs, IR::OpSize Width, bool Integer, OpDispa
+   Ref arg {};
+   if (Integer) {
+     arg = LoadSourceGPR(Op, Op->Src[0], Op->Flags);
+-    arg = _F80CVTToInt(arg, Width);
++    arg = X87Doubles ? _X87FromInteger(Width, arg) : _F80CVTToInt(arg, Width);
+   } else {
+     arg = LoadSourceFPR(Op, Op->Src[0], Op->Flags);
+-    arg = _F80CVTTo(arg, Width);
++    arg = X87FromMemory(arg, Width);
+   }
+ 
+   // top of stack is at offset zero
+@@ -286,10 +305,10 @@ void OpDispatchBuilder::FDIV(OpcodeArgs, IR::OpSize Width, bool Integer, bool Re
+   Ref arg {};
+   if (Integer) {
+     arg = LoadSourceGPR(Op, Op->Src[0], Op->Flags);
+-    arg = _F80CVTToInt(arg, Width);
++    arg = X87Doubles ? _X87FromInteger(Width, arg) : _F80CVTToInt(arg, Width);
+   } else {
+     arg = LoadSourceFPR(Op, Op->Src[0], Op->Flags);
+-    arg = _F80CVTTo(arg, Width);
++    arg = X87FromMemory(arg, Width);
+   }
+ 
+   // top of stack is at offset zero
+@@ -329,10 +348,10 @@ void OpDispatchBuilder::FSUB(OpcodeArgs, IR::OpSize Width, bool Integer, bool Re
+   Ref Arg {};
+   if (Integer) {
+     Arg = LoadSourceGPR(Op, Op->Src[0], Op->Flags);
+-    Arg = _F80CVTToInt(Arg, Width);
++    Arg = X87Doubles ? _X87FromInteger(Width, Arg) : _F80CVTToInt(Arg, Width);
+   } else {
+     Arg = LoadSourceFPR(Op, Op->Src[0], Op->Flags);
+-    Arg = _F80CVTTo(Arg, Width);
++    Arg = X87FromMemory(Arg, Width);
+   }
+ 
+   // top of stack is at offset zero
+@@ -476,6 +495,7 @@ void OpDispatchBuilder::X87LDENV(OpcodeArgs) {
+ 
+ void OpDispatchBuilder::X87FNSAVE(OpcodeArgs) {
+   _SyncStackToSlow();
++  X87Normalize();
+ 
+   // 14 bytes for 16bit
+   // 2 Bytes : FCW
+@@ -664,20 +684,26 @@ void OpDispatchBuilder::FCOMI(OpcodeArgs, IR::OpSize Width, bool Integer, OpDisp
+   if (Op->Src[0].IsNone()) {
+     // Implicit arg
+     uint8_t Offset = Op->OP & 7;
++    if (X87Doubles) {
++      SaveNZCV();
++    }
+     Res = _F80CmpStack(Offset);
+   } else {
+     if (Width == OpSize::i16Bit || Width == OpSize::i32Bit || Width == OpSize::i64Bit) {
+       // Memory arg
+       if (Integer) {
+         arg = LoadSourceGPR(Op, Op->Src[0], Op->Flags);
+-        b = _F80CVTToInt(arg, Width);
++        b = X87Doubles ? _X87FromInteger(Width, arg) : _F80CVTToInt(arg, Width);
+       } else {
+         arg = LoadSourceFPR(Op, Op->Src[0], Op->Flags);
+-        b = _F80CVTTo(arg, Width);
++        b = X87FromMemory(arg, Width);
+       }
+     } else {
+       FEX_UNREACHABLE;
+     }
++    if (X87Doubles) {
++      SaveNZCV();
++    }
+     Res = _F80CmpValue(b);
+   }
+ 
+@@ -722,6 +748,9 @@ void OpDispatchBuilder::FCOMI(OpcodeArgs, IR::OpSize Width, bool Integer, OpDisp
+ }
+ 
+ void OpDispatchBuilder::FTST(OpcodeArgs) {
++  if (X87Doubles) {
++    SaveNZCV();
++  }
+   Ref Res = _F80StackTest(0);
+ 
+   Ref HostFlag_CF = _Bfe(OpSize::i64Bit, 1, FCMP_FLAG_LT, Res);
+@@ -896,7 +925,7 @@ void OpDispatchBuilder::X87FCMOV(OpcodeArgs) {
+ }
+ 
+ void OpDispatchBuilder::X87FXAM(OpcodeArgs) {
+-  auto a = _ReadStackValue(0);
++  auto a = X87As80Bit(_ReadStackValue(0));
+   Ref Value = ReducedPrecisionMode ? _VExtractToGPR(OpSize::i64Bit, OpSize::i64Bit, a, 0) : _VExtractToGPR(OpSize::i128Bit, OpSize::i64Bit, a, 1);
+ 
+   // Extract the sign bit, which goes in C1
+@@ -1001,11 +1030,15 @@ void OpDispatchBuilder::X87FXAM(OpcodeArgs) {
+ }
+ 
+ void OpDispatchBuilder::X87FXTRACT(OpcodeArgs) {
+-  auto Top = _ReadStackValue(0);
++  auto Top = X87As80Bit(_ReadStackValue(0));
+ 
+   _PopStackDestroy();
+-  auto Exp = _F80XTRACT_EXP(Top);
+-  auto Sig = _F80XTRACT_SIG(Top);
++  Ref Exp = _F80XTRACT_EXP(Top);
++  Ref Sig = _F80XTRACT_SIG(Top);
++  if (X87Doubles) {
++    Exp = _X87Box(Exp, false);
++    Sig = _X87Box(Sig, false);
++  }
+   _PushStack(Exp, Invalid(), OpSize::iInvalid);
+   _PushStack(Sig, Invalid(), OpSize::iInvalid);
+   StoreX87FIP(Op);
+diff --git a/FEXCore/Source/Interface/IR/IR.json b/FEXCore/Source/Interface/IR/IR.json
+index 3823f2187..4897391d1 100644
+--- a/FEXCore/Source/Interface/IR/IR.json
++++ b/FEXCore/Source/Interface/IR/IR.json
+@@ -3430,6 +3430,55 @@
+         "DestSize": "OpSize::i128Bit",
+         "JITDispatch": false
+       },
++      "GPR = X87Mode": {
++        "Desc": ["Mask for the results of X87Binary and the like: zero if the x87 control word or FPCR has settings that",
++                 "the double instructions of this translation don't have"],
++        "DestSize": "OpSize::i64Bit"
++      },
++      "FPR = X87Box FPR:$Src, i1:$Slot": {
++        "Desc": ["80-bit float to the format of the X87 operations, see X87Ops.cpp.",
++                 "With $Slot, the source is the content of an x87 register in the context"],
++        "DestSize": "OpSize::i128Bit"
++      },
++      "FPR = X87Unbox FPR:$Src": {
++        "Desc": ["The format of the X87 operations to 80-bit float"],
++        "DestSize": "OpSize::i128Bit"
++      },
++      "FPR = X87ToSlot FPR:$Src": {
++        "Desc": ["The format of the X87 operations to that of an x87 register in the context"],
++        "DestSize": "OpSize::i128Bit"
++      },
++      "X87Normalize": {
++        "Desc": ["Makes all x87 registers in the context 80-bit floats"],
++        "HasSideEffects": true
++      },
++      "FPR = X87Binary u8:$Kind, GPR:$Mode, FPR:$Src1, FPR:$Src2": {
++        "Desc": ["$Src1 + - * / $Src2, for $Kind 0 to 3"],
++        "DestSize": "OpSize::i128Bit"
++      },
++      "FPR = X87Root GPR:$Mode, FPR:$Src": {
++        "DestSize": "OpSize::i128Bit"
++      },
++      "FPR = X87FromFloat OpSize:$SrcSize, FPR:$Src": {
++        "DestSize": "OpSize::i128Bit"
++      },
++      "FPR = X87ToFloat GPR:$Mode, FPR:$Src": {
++        "DestSize": "OpSize::i32Bit"
++      },
++      "FPR = X87ToDouble FPR:$Src": {
++        "DestSize": "OpSize::i64Bit"
++      },
++      "FPR = X87FromInteger OpSize:$SrcSize, GPR:$Src": {
++        "DestSize": "OpSize::i128Bit"
++      },
++      "GPR = X87ToInteger OpSize:#Size, FPR:$Src, i1:$Truncate": {
++        "DestSize": "Size"
++      },
++      "GPR = X87Compare FPR:$Src1, FPR:$Src2": {
++        "Desc": ["Like F80Cmp"],
++        "ImplicitFlagClobber": true,
++        "DestSize": "OpSize::i32Bit"
++      },
+       "FPR = F80FYL2XStack": {
+         "Desc": [
+           "Computes ST1 * log2(ST0)",
+diff --git a/FEXCore/Source/Interface/IR/Passes/x87StackOptimizationPass.cpp b/FEXCore/Source/Interface/IR/Passes/x87StackOptimizationPass.cpp
+index f205097a1..2c7eaaf18 100644
+--- a/FEXCore/Source/Interface/IR/Passes/x87StackOptimizationPass.cpp
++++ b/FEXCore/Source/Interface/IR/Passes/x87StackOptimizationPass.cpp
+@@ -156,6 +156,10 @@ public:
+     , GPROpSize(GPROpSize) {
+     FEX_CONFIG_OPT(ReducedPrecision, X87REDUCEDPRECISION);
+     ReducedPrecisionMode = ReducedPrecision;
++#ifdef _WIN32
++    FEX_CONFIG_OPT(X87Doubles, X87DOUBLES);
++    Doubles = X87Doubles && !ReducedPrecision;
++#endif
+   }
+   void Run(IREmitter* Emit) override;
+ 
+@@ -163,6 +167,37 @@ private:
+   const FEXCore::HostFeatures& Features;
+   const OpSize GPROpSize;
+   bool ReducedPrecisionMode;
++  // The values are those of the X87 operations, see X87Ops.cpp
++  bool Doubles {};
++
++  // Whether the settings of the x87 and SSE allow for double instructions. They don't change within a block, except by
++  // operations that reset this.
++  Ref ModeCached {};
++  Ref GetMode() {
++    if (!ModeCached) {
++      ModeCached = IREmit->_X87Mode();
++    }
++    return ModeCached;
++  }
++  Ref As80Bit(Ref Value) {
++    return Doubles ? IREmit->_X87Unbox(Value) : Value;
++  }
++  Ref From80Bit(Ref Value) {
++    return Doubles ? IREmit->_X87Box(Value, false) : Value;
++  }
++  Ref Compare(Ref Value1, Ref Value2) {
++    if (Doubles) {
++      return IREmit->_X87Compare(Value1, Value2);
++    }
++    return IREmit->_F80Cmp(Value1, Value2);
++  }
++  // The sign has the same place in all kinds of values
++  Ref SignMask() {
++    if (Doubles) {
++      return IREmit->_VCastFromGPR(OpSize::i128Bit, OpSize::i64Bit, GetConstant(static_cast<ssize_t>(1ULL << 63)));
++    }
++    return IREmit->_LoadNamedVectorConstant(OpSize::i128Bit, IR::NamedVectorConstant::NAMED_VECTOR_F80_SIGN_MASK);
++  }
+   FEX_CONFIG_OPT(DisableVixlIndirectCalls, DISABLE_VIXL_INDIRECT_RUNTIME_CALLS);
+ 
+   // Helpers
+@@ -212,13 +247,19 @@ private:
+     switch (Op->StoreSize) {
+     case OpSize::i32Bit:
+     case OpSize::i64Bit: {
+-      StackNode = IREmit->_F80CVT(Op->StoreSize, StackNode);
++      if (!Doubles) {
++        StackNode = IREmit->_F80CVT(Op->StoreSize, StackNode);
++      } else if (Op->StoreSize == OpSize::i32Bit) {
++        StackNode = IREmit->_X87ToFloat(GetMode(), StackNode);
++      } else {
++        StackNode = IREmit->_X87ToDouble(StackNode);
++      }
+       IREmit->_StoreMemFPR(Op->StoreSize, StackNode, AddrNode, Offset, Align, OffsetType, OffsetScale);
+       break;
+     }
+ 
+     case OpSize::f80Bit: {
+-      Store80BitToMem(Op, StackNode, AddrNode, Offset, Align, OffsetType, OffsetScale);
++      Store80BitToMem(Op, As80Bit(StackNode), AddrNode, Offset, Align, OffsetType, OffsetScale);
+       break;
+     }
+     default: ERROR_AND_DIE_FMT("Unsupported x87 size");
+@@ -378,6 +419,7 @@ inline void X87StackOptimization::InvalidateCachedRegs() {
+ 
+ inline void X87StackOptimization::Reset() {
+   SlowPath = false;
++  ModeCached = {};
+   StackData.clear();
+   InvalidateCaches();
+ }
+@@ -473,6 +515,9 @@ inline Ref X87StackOptimization::LoadStackValueAtOffset_Slow(uint8_t Offset) {
+   auto Size = ReducedPrecisionMode ? OpSize::i64Bit : OpSize::i128Bit;
+   if (!TopValueCache[Offset]) {
+     TopValueCache[Offset] = IREmit->_LoadMemFPR(Size, TopOffsetAddress, IREmit->_InlineConstant(MMBaseOffset()), Size, MemOffsetType::SXTX, 1);
++    if (Doubles) {
++      TopValueCache[Offset] = IREmit->_X87Box(TopValueCache[Offset], true);
++    }
+   }
+   return TopValueCache[Offset];
+ }
+@@ -533,7 +578,12 @@ void X87StackOptimization::HandleUnop(IROps Op64, bool VFOp64, IROps Op80) {
+       DeriveOp(Value, Op64, IREmit->_F64SIN(St0));
+     }
+   } else {
+-    DeriveOp(Value, Op80, IREmit->_F80SQRT(St0));
++    if (Doubles && Op80 == OP_F80SQRT) {
++      Value = IREmit->_X87Root(GetMode(), St0);
++    } else {
++      DeriveOp(Value, Op80, IREmit->_F80SQRT(As80Bit(St0)));
++      Value = From80Bit(Value);
++    }
+   }
+ 
+   StoreStackValue(Value);
+@@ -558,9 +608,14 @@ void X87StackOptimization::HandleBinopValue(IROps Op64, bool VFOp64, IROps Op80,
+     }
+   } else {
+     if (Reverse) {
+-      DeriveOp(Node, Op80, IREmit->_F80Add(ValueNode, StackNode));
++      std::swap(StackNode, ValueNode);
++    }
++    if (Doubles && VFOp64) {
++      const auto Kind = Op80 == OP_F80ADD ? Core::X87_ADD : Op80 == OP_F80SUB ? Core::X87_SUB : Op80 == OP_F80MUL ? Core::X87_MUL : Core::X87_DIV;
++      Node = IREmit->_X87Binary(Kind, GetMode(), StackNode, ValueNode);
+     } else {
+-      DeriveOp(Node, Op80, IREmit->_F80Add(StackNode, ValueNode));
++      DeriveOp(Node, Op80, IREmit->_F80Add(As80Bit(StackNode), As80Bit(ValueNode)));
++      Node = From80Bit(Node);
+     }
+   }
+ 
+@@ -616,14 +671,23 @@ void X87StackOptimization::FlushCachedRegs() {
+   }
+ 
+   auto Size = ReducedPrecisionMode ? OpSize::i64Bit : OpSize::i128Bit;
++  bool HasDoubles = false;
+   for (size_t i = 0; i < FlushValuesPending.size(); i++) {
+     if (FlushValuesPending[i]) {
+       OrderedNode* TopOffsetAddress = GetOffsetTopAddressWithCache_Slow(i);
+-      IREmit->_StoreMemFPR(Size, TopValueCache[i], TopOffsetAddress, IREmit->_InlineConstant(MMBaseOffset()), Size, MemOffsetType::SXTX, 1);
++      Ref Value = TopValueCache[i];
++      if (Doubles) {
++        Value = IREmit->_X87ToSlot(Value);
++        HasDoubles = true;
++      }
++      IREmit->_StoreMemFPR(Size, Value, TopOffsetAddress, IREmit->_InlineConstant(MMBaseOffset()), Size, MemOffsetType::SXTX, 1);
+       // store
+       FlushValuesPending[i] = false;
+     }
+   }
++  if (HasDoubles) {
++    IREmit->_StoreContextGPR(OpSize::i8Bit, GetConstant(1), offsetof(FEXCore::Core::CPUState, X87HasDoubles));
++  }
+ 
+   if (FlushValidPending) {
+     uint8_t ValidMask = 0;
+@@ -746,6 +810,24 @@ void X87StackOptimization::Run(IREmitter* Emit) {
+ 
+     IREmit->SetCurrentCodeBlock(BlockNode);
+     for (auto [CodeNode, IROp] : CurrentIR.GetCode(BlockNode)) {
++      switch (IROp->Op) {
++      case OP_SETROUNDINGMODE:
++      case OP_PUSHROUNDINGMODE:
++      case OP_POPROUNDINGMODE:
++      case OP_STACKFORCESLOW:
++      case OP_INITSTACK:
++      case OP_SYNCSTACKTOSLOW: ModeCached = {}; break;
++      case OP_X87TOINTEGER: {
++        // FILD and FISTP to copy 64 bits
++        const auto* Op = IROp->C<IROp_X87ToInteger>();
++        const auto* Source = CurrentIR.GetOp<IROp_Header>(Op->Src);
++        if (IROp->Size == OpSize::i64Bit && Source->Op == OP_X87FROMINTEGER && Source->C<IROp_X87FromInteger>()->SrcSize == OpSize::i64Bit) {
++          IREmit->ReplaceUsesWithAfter(CodeNode, CurrentIR.GetNode(Source->C<IROp_X87FromInteger>()->Src), CodeNode);
++        }
++        break;
++      }
++      default: break;
++      }
+       if (!LoweredX87(IROp->Op)) {
+         continue;
+       }
+@@ -858,7 +940,7 @@ void X87StackOptimization::Run(IREmitter* Emit) {
+       case OP_F80PTANSTACK: {
+         HandleUnop(OP_F64TAN, false, OP_F80TAN);
+         Ref OneConst {};
+-        if (ReducedPrecisionMode) {
++        if (ReducedPrecisionMode || Doubles) {
+           OneConst = IREmit->_VCastFromGPR(OpSize::i64Bit, OpSize::i64Bit, GetConstant(0x3FF0000000000000));
+         } else {
+           OneConst = IREmit->_LoadNamedVectorConstant(OpSize::i128Bit, NamedVectorConstant::NAMED_VECTOR_X87_ONE);
+@@ -885,14 +967,16 @@ void X87StackOptimization::Run(IREmitter* Emit) {
+         }
+ #ifdef VIXL_SIMULATOR
+         else if (DisableVixlIndirectCalls() == 0) {
+-          SinValue = IREmit->_F80SIN(St0);
+-          CosValue = IREmit->_F80COS(St0);
++          SinValue = From80Bit(IREmit->_F80SIN(As80Bit(St0)));
++          CosValue = From80Bit(IREmit->_F80COS(As80Bit(St0)));
+         }
+ #endif
+         else {
+           SinValue = IREmit->_AllocateFPR(OpSize::i128Bit, OpSize::i128Bit);
+           CosValue = IREmit->_AllocateFPR(OpSize::i128Bit, OpSize::i128Bit);
+-          IREmit->_F80SINCOS(St0, SinValue, CosValue);
++          IREmit->_F80SINCOS(As80Bit(St0), SinValue, CosValue);
++          SinValue = From80Bit(SinValue);
++          CosValue = From80Bit(CosValue);
+         }
+ 
+         // Push values
+@@ -1091,7 +1175,7 @@ void X87StackOptimization::Run(IREmitter* Emit) {
+         if (ReducedPrecisionMode) {
+           ResultNode = IREmit->_VFNeg(OpSize::i64Bit, OpSize::i64Bit, Value);
+         } else {
+-          Ref HelperNode = IREmit->_LoadNamedVectorConstant(OpSize::i128Bit, IR::NamedVectorConstant::NAMED_VECTOR_F80_SIGN_MASK);
++          Ref HelperNode = SignMask();
+           ResultNode = IREmit->_VXor(OpSize::i128Bit, Value, HelperNode);
+         }
+         StoreStackValue(ResultNode);
+@@ -1106,7 +1190,7 @@ void X87StackOptimization::Run(IREmitter* Emit) {
+           ResultNode = IREmit->_VFAbs(OpSize::i64Bit, OpSize::i64Bit, Value);
+         } else {
+           // Intermediate insts
+-          Ref HelperNode = IREmit->_LoadNamedVectorConstant(OpSize::i128Bit, IR::NamedVectorConstant::NAMED_VECTOR_F80_SIGN_MASK);
++          Ref HelperNode = SignMask();
+           ResultNode = IREmit->_VAndn(OpSize::i128Bit, Value, HelperNode);
+         }
+         StoreStackValue(ResultNode);
+@@ -1123,7 +1207,7 @@ void X87StackOptimization::Run(IREmitter* Emit) {
+         if (ReducedPrecisionMode) {
+           CmpNode = IREmit->_FCmp(OpSize::i64Bit, StackValue1, StackValue2);
+         } else {
+-          CmpNode = IREmit->_F80Cmp(StackValue1, StackValue2);
++          CmpNode = Compare(StackValue1, StackValue2);
+         }
+ 
+         IREmit->ReplaceUsesWithAfter(CodeNode, CmpNode, CodeNode);
+@@ -1139,7 +1223,7 @@ void X87StackOptimization::Run(IREmitter* Emit) {
+         if (ReducedPrecisionMode) {
+           CmpNode = IREmit->_FCmp(OpSize::i64Bit, StackNode, ZeroConst);
+         } else {
+-          CmpNode = IREmit->_F80Cmp(StackNode, ZeroConst);
++          CmpNode = Compare(StackNode, ZeroConst);
+         }
+         IREmit->ReplaceUsesWithAfter(CodeNode, CmpNode, CodeNode);
+         break;
+@@ -1155,7 +1239,7 @@ void X87StackOptimization::Run(IREmitter* Emit) {
+         if (ReducedPrecisionMode) {
+           CmpNode = IREmit->_FCmp(OpSize::i64Bit, StackNode, Value);
+         } else {
+-          CmpNode = IREmit->_F80Cmp(StackNode, Value);
++          CmpNode = Compare(StackNode, Value);
+         }
+         IREmit->ReplaceUsesWithAfter(CodeNode, CmpNode, CodeNode);
+         break;
+@@ -1200,7 +1284,7 @@ void X87StackOptimization::Run(IREmitter* Emit) {
+         if (ReducedPrecisionMode) {
+           Value = IREmit->_Vector_FToI(OpSize::i64Bit, OpSize::i64Bit, St0, RoundMode::Host);
+         } else {
+-          Value = IREmit->_F80Round(St0);
++          Value = From80Bit(IREmit->_F80Round(As80Bit(St0)));
+         }
+         StoreStackValue(Value);
+         break;
+diff --git a/FEXCore/include/FEXCore/Core/CoreState.h b/FEXCore/include/FEXCore/Core/CoreState.h
+index 88e14bd23..d27a7d02f 100644
+--- a/FEXCore/include/FEXCore/Core/CoreState.h
++++ b/FEXCore/include/FEXCore/Core/CoreState.h
+@@ -142,6 +142,23 @@ struct alignas(64) CPUState {
+   uint8_t flags[48] {};
+   uint64_t mm[8][2] {};
+ 
++  // Translated code stores an x87 register as a double with this next to it if it can, instead of an 80-bit float.
++  static constexpr uint64_t X87DoubleMark = 1ULL << 63;
++
++  // All x87 registers as 80-bit floats
++  void X87Registers(uint64_t (&Out)[8][2]) const {
++    for (size_t i = 0; i < 8; ++i) {
++      const uint64_t Low = mm[i][0], High = mm[i][1];
++      Out[i][0] = Low;
++      Out[i][1] = High;
++      if (High & X87DoubleMark) {
++        const uint64_t Exponent = (Low >> 52) & 0x7ff;
++        Out[i][0] = Exponent ? (1ULL << 63) | (Low << 11) : 0;
++        Out[i][1] = (Low >> 63) << 15 | (Exponent ? Exponent + 0x3c00 : 0);
++      }
++    }
++  }
++
+   // 32bit x86 state
+   struct gdt_segment {
+     uint16_t Limit0;
+@@ -225,7 +242,10 @@ struct alignas(64) CPUState {
+   uint16_t FCW {0x37F};
+   uint8_t AbridgedFTW {};
+ 
+-  uint8_t _pad2[5];
++  // Not zero if registers in mm may be doubles, see X87Registers
++  uint8_t X87HasDoubles {};
++
++  uint8_t _pad2[4];
+   uint64_t FIP {};
+ 
+   // Debug registers 0-3 are addresses.
+@@ -311,6 +331,31 @@ static_assert(offsetof(CPUState, pf_raw) % 8 == 0, "pf_raw must be 8-byte aligne
+ 
+ struct InternalThreadState;
+ 
++// Out of line parts of the X87 operations
++enum X87Handler {
++  X87_ADD, // in the order of X87Binary's kinds
++  X87_SUB,
++  X87_MUL,
++  X87_DIV,
++  X87_ROOT,
++  X87_BOX,
++  X87_UNBOX,
++  X87_NORMALIZE,
++  X87_FROM_FLOAT,
++  X87_FROM_DOUBLE,
++  X87_FROM_INTEGER,
++  X87_TO_FLOAT,
++  X87_TO_DOUBLE,
++  X87_TO_INT16,
++  X87_TO_INT32,
++  X87_TO_INT64,
++  X87_TRUNCATE16,
++  X87_TRUNCATE32,
++  X87_TRUNCATE64,
++  X87_COMPARE,
++  X87_HANDLER_MAX,
++};
++
+ enum FallbackHandlerIndex {
+   OPINDEX_F80CVTTO_4 = 0,
+   OPINDEX_F80CVTTO_8,
+@@ -435,6 +480,7 @@ struct JITPointers {
+   uint64_t F64FYL2XP1Handler {};
+   uint64_t F64FPREMHandler {};
+   uint64_t F64FPREM1Handler {};
++  uint64_t X87Handlers[X87_HANDLER_MAX] {};
+   /**  @} */
+ 
+   // Copy of process-wide named vector constants data.
+diff --git a/Source/Windows/ARM64EC/Module.cpp b/Source/Windows/ARM64EC/Module.cpp
+index c25f52e5a..86a1fae36 100644
+--- a/Source/Windows/ARM64EC/Module.cpp
++++ b/Source/Windows/ARM64EC/Module.cpp
+@@ -669,6 +669,9 @@ static void LoadStateFromECContext(FEXCore::Core::InternalThreadState* Thread, C
+       CTX->SetXMMRegistersFromState(Thread, reinterpret_cast<const __uint128_t*>(Context.FltSave.XmmRegisters), nullptr);
+     }
+     memcpy(State.mm, Context.FltSave.FloatRegisters, sizeof(State.mm));
++    for (auto& Register : State.mm) {
++      Register[1] &= 0xffff;
++    }
+ 
+     // FPCR was set from the context already. Its copy of "denormals are zero" can't be trusted, as native code that captures
+     // a context doesn't know about it.
+@@ -806,16 +809,18 @@ static ARM64_NT_CONTEXT StoreStateToPackedECContext(FEXCore::Core::InternalThrea
+ 
+   CTX->ReconstructXMMRegisters(Thread, reinterpret_cast<__uint128_t*>(&ECContext.V[0]), reinterpret_cast<__uint128_t*>(&ECContext.V[16]));
+ 
+-  ECContext.Lr = State.mm[0][0];
+-  ECContext.X6 = State.mm[1][0];
+-  ECContext.X7 = State.mm[2][0];
+-  ECContext.X9 = State.mm[3][0];
+-  ECContext.X16 = (State.mm[3][1] & 0xffff) << 48 | (State.mm[2][1] & 0xffff) << 32 | (State.mm[1][1] & 0xffff) << 16 | (State.mm[0][1] & 0xffff);
+-  ECContext.X10 = State.mm[4][0];
+-  ECContext.X11 = State.mm[5][0];
+-  ECContext.X12 = State.mm[6][0];
+-  ECContext.X15 = State.mm[7][0];
+-  ECContext.X17 = (State.mm[7][1] & 0xffff) << 48 | (State.mm[6][1] & 0xffff) << 32 | (State.mm[5][1] & 0xffff) << 16 | (State.mm[4][1] & 0xffff);
++  uint64_t X87[8][2];
++  State.X87Registers(X87);
++  ECContext.Lr = X87[0][0];
++  ECContext.X6 = X87[1][0];
++  ECContext.X7 = X87[2][0];
++  ECContext.X9 = X87[3][0];
++  ECContext.X16 = (X87[3][1] & 0xffff) << 48 | (X87[2][1] & 0xffff) << 32 | (X87[1][1] & 0xffff) << 16 | (X87[0][1] & 0xffff);
++  ECContext.X10 = X87[4][0];
++  ECContext.X11 = X87[5][0];
++  ECContext.X12 = X87[6][0];
++  ECContext.X15 = X87[7][0];
++  ECContext.X17 = (X87[7][1] & 0xffff) << 48 | (X87[6][1] & 0xffff) << 32 | (X87[5][1] & 0xffff) << 16 | (X87[4][1] & 0xffff);
+ 
+   // An ARM64 context has no room for the x87 control, status and tag words. ntdll takes them from two of the disallowed
+   // registers, see context_arm_to_x64 in Wine.
+diff --git a/Source/Windows/WOW64/Module.cpp b/Source/Windows/WOW64/Module.cpp
+index 8841ed3e3..a7581be73 100644
+--- a/Source/Windows/WOW64/Module.cpp
++++ b/Source/Windows/WOW64/Module.cpp
+@@ -425,6 +425,9 @@ void LoadStateFromWowContext(FEXCore::Core::InternalThreadState* Thread) {
+   }
+   CTX->SetXMMRegistersFromState(Thread, reinterpret_cast<const __uint128_t*>(XSave->XmmRegisters), Ymm);
+   memcpy(State.mm, XSave->FloatRegisters, sizeof(State.mm));
++  for (auto& Register : State.mm) {
++    Register[1] &= 0xffff;
++  }
+ 
+   if ((State.mxcsr ^ XSave->MxCsr) & 0xFFC0) {
+     // The JIT keeps the rounding mode and flush to zero in FPCR, and reads the rest from the state
+@@ -540,7 +543,9 @@ void StoreWowContextFromState(WOW64_CONTEXT* Context) {
+     Ymm = reinterpret_cast<__uint128_t*>(&XState->YmmContext);
+   }
+   CTX->ReconstructXMMRegisters(Thread, reinterpret_cast<__uint128_t*>(XSave->XmmRegisters), Ymm);
+-  memcpy(XSave->FloatRegisters, State.mm, sizeof(State.mm));
++  uint64_t X87[8][2];
++  State.X87Registers(X87);
++  memcpy(XSave->FloatRegisters, X87, sizeof(X87));
+ 
+   XSave->MxCsr = State.mxcsr;
+   XSave->ControlWord = State.FCW;
+@@ -551,7 +556,7 @@ void StoreWowContextFromState(WOW64_CONTEXT* Context) {
+ 
+   Context->FloatSave.ControlWord = XSave->ControlWord;
+   Context->FloatSave.StatusWord = XSave->StatusWord;
+-  Context->FloatSave.TagWord = FEXCore::FPState::ConvertFromAbridgedFTW(XSave->StatusWord, State.mm, XSave->TagWord);
++  Context->FloatSave.TagWord = FEXCore::FPState::ConvertFromAbridgedFTW(XSave->StatusWord, X87, XSave->TagWord);
+   Context->FloatSave.ErrorOffset = XSave->ErrorOffset;
+   Context->FloatSave.ErrorSelector = XSave->ErrorSelector | (XSave->ErrorOpcode << 16);
+   Context->FloatSave.DataOffset = XSave->DataOffset;

@@ -1,0 +1,790 @@
+Video textures in D3D11: NV12, P010 and P016.
+
+Media Foundation decodes a game's films into NV12 textures of the game's device. DXMT refused
+them, and Resident Evil 2 then waits for its film for ever (3Shain/dxmt#229 describes it; this
+is written from scratch). Such a texture is two of Metal's behind one of D3D11, brightness and
+colour, and a view takes the one that its format fits. In memory the colour follows the
+brightness, so staging and dynamic textures keep one piece of memory. Copies and updates are
+made once for each plane.
+
+Not there: more than one level, several samples, sharing between processes, and the video
+processor (ID3D11VideoDevice).
+
+--- a/src/d3d11/d3d11_context_def.cpp
++++ b/src/d3d11/d3d11_context_def.cpp
+@@ -279,9 +279,7 @@
+     if (unlikely(!pResource))
+       return;
+     if (auto dynamic = GetDynamicTexture(pResource, Subresource, &row_pitch, &depth_pitch)) {
+-      BlitObject texture(device, pResource);
+-      UpdateTexture(TextureUpdateCommand(texture, Subresource, nullptr),
+-                    dynamic->buffer, row_pitch, depth_pitch);
++      UpdateDynamicTexture(pResource, Subresource, dynamic->buffer, row_pitch, depth_pitch);
+     }
+   }
+ 
+--- a/src/d3d11/d3d11_context_imm.cpp
++++ b/src/d3d11/d3d11_context_imm.cpp
+@@ -313,9 +313,7 @@
+       staging->unmap();
+     };
+     if (auto dynamic = GetDynamicTexture(pResource, Subresource, &row_pitch, &depth_pitch)) {
+-      BlitObject texture(device, pResource);
+-      UpdateTexture(TextureUpdateCommand(texture, Subresource, nullptr),
+-                    dynamic->buffer, row_pitch, depth_pitch);
++      UpdateDynamicTexture(pResource, Subresource, dynamic->buffer, row_pitch, depth_pitch);
+     }
+   }
+ 
+--- a/src/d3d11/d3d11_context_impl.cpp
++++ b/src/d3d11/d3d11_context_impl.cpp
+@@ -282,7 +282,34 @@
+     D3D11_BUFFER_DESC BufferDesc;
+   };
+ 
+-  BlitObject(MTLD3D11Device *pDevice, ID3D11Resource *pResource) : pResource(pResource) {
++  /// Of a video texture: which of its planes this is, and how many rows of memory are above it.
++  unsigned Plane = 0;
++  uint32_t RowsAbove = 0;
++
++  bool
++  IsPlanar() const {
++    uint32_t formats[2];
++    return Dimension == D3D11_RESOURCE_DIMENSION_TEXTURE2D && GetPlaneFormats(Texture2DDesc.Format, formats);
++  }
++
++  /// One plane of a video texture, to be copied like a texture of its own.
++  BlitObject
++  GetPlane(MTLD3D11Device *pDevice, unsigned plane) const {
++    BlitObject object = *this;
++    object.Texture2DDesc = GetPlaneDescription(Texture2DDesc, plane);
++    object.Plane = plane;
++    object.RowsAbove = plane ? Texture2DDesc.Height : 0;
++    MTLQueryDXGIFormat(pDevice->GetMTLDevice(), object.Texture2DDesc.Format, object.FormatDescription);
++    return object;
++  }
++
++  /// The part of a plane that belongs to a part of the picture.
++  static D3D11_BOX
++  GetPlaneBox(const D3D11_BOX &box, unsigned plane) {
++    return {box.left >> plane, box.top >> plane, box.front, (box.right + plane) >> plane, (box.bottom + plane) >> plane, box.back};
++  }
++
++  BlitObject(MTLD3D11Device *pDevice, ID3D11Resource *pResource) : pResource(pResource), FormatDescription{} {
+     pResource->GetType(&Dimension);
+     switch (Dimension) {
+     case D3D11_RESOURCE_DIMENSION_UNKNOWN:
+@@ -325,6 +352,11 @@
+   bool DimensionIncompatible;
+   bool Invalid = true;
+ 
++  unsigned SrcPlane;
++  unsigned DstPlane;
++  uint32_t SrcRowsAbove;
++  uint32_t DstRowsAbove;
++
+   TextureCopyCommand(
+       BlitObject &Dst_, UINT DstSubresource, UINT DstX, UINT DstY, UINT DstZ, BlitObject &Src_, UINT SrcSubresource,
+       const D3D11_BOX *pSrcBox
+@@ -335,7 +367,11 @@
+       DstSubresource(DstSubresource),
+       SrcFormat(Src_.FormatDescription),
+       DstFormat(Dst_.FormatDescription),
+-      DimensionIncompatible(Dst_.Dimension != Src_.Dimension) {
++      DimensionIncompatible(Dst_.Dimension != Src_.Dimension),
++      SrcPlane(Src_.Plane),
++      DstPlane(Dst_.Plane),
++      SrcRowsAbove(Src_.RowsAbove),
++      DstRowsAbove(Dst_.RowsAbove) {
+ 
+     if (SrcFormat.PixelFormat == WMTPixelFormatInvalid)
+       return;
+@@ -498,10 +534,15 @@
+ 
+   bool Invalid = true;
+ 
++  unsigned DstPlane;
++  uint32_t DstRowsAbove;
++
+   TextureUpdateCommand(BlitObject &Dst_, UINT DstSubresource, const D3D11_BOX *pDstBox) :
+       pDst(Dst_.pResource),
+       DstSubresource(DstSubresource),
+-      DstFormat(Dst_.FormatDescription) {
++      DstFormat(Dst_.FormatDescription),
++      DstPlane(Dst_.Plane),
++      DstRowsAbove(Dst_.RowsAbove) {
+ 
+     if (DstFormat.PixelFormat == WMTPixelFormatInvalid || DstFormat.BytesPerTexel == 0)
+       return;
+@@ -1011,7 +1052,7 @@
+       return;
+ 
+     if (Src.Texture2DDesc.SampleDesc.Count == 1)
+-      return CopyTexture(TextureCopyCommand(Dst, DstSubresource, 0, 0, 0, Src, SrcSubresource, nullptr));
++      return CopyTexture(Dst, DstSubresource, 0, 0, 0, Src, SrcSubresource, nullptr);
+ 
+ 
+     MTL_DXGI_FORMAT_DESC format_desc;
+@@ -1073,7 +1114,7 @@
+       D3D11_TEXTURE1D_DESC desc;
+       ((ID3D11Texture1D *)pSrcResource)->GetDesc(&desc);
+       for (auto sub : EnumerateSubresources(desc)) {
+-        CopyTexture(TextureCopyCommand(Dst, sub.SubresourceId, 0, 0, 0, Src, sub.SubresourceId, nullptr));
++        CopyTexture(Dst, sub.SubresourceId, 0, 0, 0, Src, sub.SubresourceId, nullptr);
+       }
+       break;
+     }
+@@ -1081,7 +1122,7 @@
+       D3D11_TEXTURE2D_DESC1 desc;
+       ((ID3D11Texture2D1 *)pSrcResource)->GetDesc1(&desc);
+       for (auto sub : EnumerateSubresources(desc)) {
+-        CopyTexture(TextureCopyCommand(Dst, sub.SubresourceId, 0, 0, 0, Src, sub.SubresourceId, nullptr));
++        CopyTexture(Dst, sub.SubresourceId, 0, 0, 0, Src, sub.SubresourceId, nullptr);
+       }
+       break;
+     }
+@@ -1089,7 +1130,7 @@
+       D3D11_TEXTURE3D_DESC1 desc;
+       ((ID3D11Texture3D1 *)pSrcResource)->GetDesc1(&desc);
+       for (auto sub : EnumerateSubresources(desc)) {
+-        CopyTexture(TextureCopyCommand(Dst, sub.SubresourceId, 0, 0, 0, Src, sub.SubresourceId, nullptr));
++        CopyTexture(Dst, sub.SubresourceId, 0, 0, 0, Src, sub.SubresourceId, nullptr);
+       }
+       break;
+     }
+@@ -1137,7 +1178,7 @@
+     default:
+       if (Src.Dimension == D3D11_RESOURCE_DIMENSION_BUFFER)
+         return;
+-      CopyTexture(TextureCopyCommand(Dst, DstSubresource, DstX, DstY, DstZ, Src, SrcSubresource, pSrcBox));
++      CopyTexture(Dst, DstSubresource, DstX, DstY, DstZ, Src, SrcSubresource, pSrcBox);
+       break;
+     }
+   }
+@@ -1269,6 +1310,18 @@
+       return;
+     }
+ 
++    if (Dst.IsPlanar()) {
++      for (unsigned plane = 0; plane < 2; plane++) {
++        auto part = Dst.GetPlane(device, plane);
++        D3D11_BOX box = {0, 0, 0, Dst.Texture2DDesc.Width, Dst.Texture2DDesc.Height, 1};
++        if (pDstBox)
++          box = *pDstBox;
++        auto data = ptr_add(pSrcData, plane ? size_t(SrcRowPitch) * (box.bottom - box.top) : 0);
++        box = BlitObject::GetPlaneBox(box, plane);
++        UpdateTexture(TextureUpdateCommand(part, DstSubresource, &box), data, SrcRowPitch, SrcDepthPitch, CopyFlags);
++      }
++      return;
++    }
+     UpdateTexture(TextureUpdateCommand(Dst, DstSubresource, pDstBox), pSrcData, SrcRowPitch, SrcDepthPitch, CopyFlags);
+   }
+ 
+@@ -3926,6 +3979,40 @@
+   }
+ 
+   void
++  CopyTexture(
++      BlitObject &Dst, UINT DstSubresource, UINT DstX, UINT DstY, UINT DstZ, BlitObject &Src, UINT SrcSubresource,
++      const D3D11_BOX *pSrcBox
++  ) {
++    if (likely(!Dst.IsPlanar() && !Src.IsPlanar()))
++      return CopyTexture(TextureCopyCommand(Dst, DstSubresource, DstX, DstY, DstZ, Src, SrcSubresource, pSrcBox));
++    if (Dst.Dimension != Src.Dimension || Dst.Texture2DDesc.Format != Src.Texture2DDesc.Format)
++      UNIMPLEMENTED("a copy between a video format and another one");
++    for (unsigned plane = 0; plane < 2; plane++) {
++      auto dst = Dst.GetPlane(device, plane), src = Src.GetPlane(device, plane);
++      D3D11_BOX box;
++      if (pSrcBox)
++        box = BlitObject::GetPlaneBox(*pSrcBox, plane);
++      CopyTexture(TextureCopyCommand(
++          dst, DstSubresource, DstX >> plane, DstY >> plane, DstZ, src, SrcSubresource, pSrcBox ? &box : nullptr
++      ));
++    }
++  }
++
++  /// What was written into a dynamic texture's memory goes into the texture.
++  void
++  UpdateDynamicTexture(
++      ID3D11Resource *pResource, UINT Subresource, const Rc<Buffer> &memory, UINT RowPitch, UINT DepthPitch
++  ) {
++    BlitObject texture(device, pResource);
++    if (!texture.IsPlanar())
++      return UpdateTexture(TextureUpdateCommand(texture, Subresource, nullptr), Rc<Buffer>(memory), RowPitch, DepthPitch);
++    for (unsigned plane = 0; plane < 2; plane++) {
++      auto part = texture.GetPlane(device, plane);
++      UpdateTexture(TextureUpdateCommand(part, Subresource, nullptr), Rc<Buffer>(memory), RowPitch, DepthPitch);
++    }
++  }
++
++  void
+   CopyTexture(TextureCopyCommand &&cmd) {
+     if (cmd.Invalid)
+       return;
+@@ -3957,10 +4044,10 @@
+           for (unsigned offset_z = 0; offset_z < cmd.SrcSize.depth; offset_z++) {
+             for (unsigned offset_y = 0; offset_y < cmd.SrcSize.height; offset_y++) {
+               auto src_offset = (cmd.SrcOrigin.z + offset_z) * src_->bytesPerImage +
+-                                (cmd.SrcOrigin.y + offset_y) * src_->bytesPerRow +
++                                (cmd.SrcRowsAbove + cmd.SrcOrigin.y + offset_y) * src_->bytesPerRow +
+                                 cmd.SrcOrigin.x * cmd.SrcFormat.BytesPerTexel;
+               auto dst_offset = (cmd.DstOrigin.z + offset_z) * dst_->bytesPerImage +
+-                                (cmd.DstOrigin.y + offset_y) * dst_->bytesPerRow +
++                                (cmd.DstRowsAbove + cmd.DstOrigin.y + offset_y) * dst_->bytesPerRow +
+                                 cmd.DstOrigin.x * cmd.DstFormat.BytesPerTexel;
+               auto &cmdcp = enc.encodeBlitCommand<wmtcmd_blit_copy_from_buffer_to_buffer>();
+               cmdcp.type = WMTBlitCommandCopyFromBufferToBuffer;
+@@ -3973,7 +4060,7 @@
+           }
+         });
+         promote_flush = true;
+-      } else if (auto src = GetTexture(cmd.pSrc)) {
++      } else if (auto src = GetTexture(cmd.pSrc, cmd.SrcPlane)) {
+         if (cmd.DstFormat.Flag & MTL_DXGI_FORMAT_EMULATED_LINEAR_DEPTH_STENCIL) {
+           InvalidateCurrentPass(true);
+           UseCopyDestination(staging_dst);
+@@ -3993,7 +4080,7 @@
+               cmd = std::move(cmd)](ArgumentEncodingContext &enc) {
+           auto src = enc.access(src_, cmd.Src.MipLevel, cmd.Src.ArraySlice, ResourceAccess::Read);
+           auto [dst, dst_offset] = enc.access(dst_->buffer(), 0, dst_->length, ResourceAccess::Write);
+-          auto offset = cmd.DstOrigin.z * dst_->bytesPerImage + cmd.DstOrigin.y * dst_->bytesPerRow +
++          auto offset = cmd.DstOrigin.z * dst_->bytesPerImage + (cmd.DstRowsAbove + cmd.DstOrigin.y) * dst_->bytesPerRow +
+                         cmd.DstOrigin.x * cmd.DstFormat.BytesPerTexel;
+           auto &cmd_cpbuf = enc.encodeBlitCommand<wmtcmd_blit_copy_from_texture_to_buffer>();
+           cmd_cpbuf.type = WMTBlitCommandCopyFromTextureToBuffer;
+@@ -4011,7 +4098,7 @@
+       } else {
+         UNREACHABLE
+       }
+-    } else if (auto dst = GetTexture(cmd.pDst)) {
++    } else if (auto dst = GetTexture(cmd.pDst, cmd.DstPlane)) {
+       if (auto staging_src = GetStagingResource(cmd.pSrc, cmd.SrcSubresource)) {
+         if (cmd.SrcFormat.Flag & MTL_DXGI_FORMAT_EMULATED_LINEAR_DEPTH_STENCIL) {
+           InvalidateCurrentPass(true);
+@@ -4037,7 +4124,7 @@
+             offset = cmd.SrcOrigin.z * src_->bytesPerImage + (cmd.SrcOrigin.y >> 2) * src_->bytesPerRow +
+                      (cmd.SrcOrigin.x >> 2) * cmd.SrcFormat.BytesPerTexel;
+           } else {
+-            offset = cmd.SrcOrigin.z * src_->bytesPerImage + cmd.SrcOrigin.y * src_->bytesPerRow +
++            offset = cmd.SrcOrigin.z * src_->bytesPerImage + (cmd.SrcRowsAbove + cmd.SrcOrigin.y) * src_->bytesPerRow +
+                      cmd.SrcOrigin.x * cmd.SrcFormat.BytesPerTexel;
+           }
+           auto &cmd_cptex = enc.encodeBlitCommand<wmtcmd_blit_copy_from_buffer_to_texture>();
+@@ -4052,7 +4139,7 @@
+           cmd_cptex.level = cmd.Dst.MipLevel;
+           cmd_cptex.origin = cmd.DstOrigin;
+         });
+-      } else if (auto src = GetTexture(cmd.pSrc)) {
++      } else if (auto src = GetTexture(cmd.pSrc, cmd.SrcPlane)) {
+         // on-device copy
+         SwitchToBlitEncoder(CommandBufferState::BlitEncoderActive);
+         EmitOP([dst_ = std::move(dst), src_ = std::move(src), cmd = std::move(cmd)](ArgumentEncodingContext &enc) {
+@@ -4259,7 +4346,7 @@
+ 
+     std::lock_guard<mutex_t> lock(mutex);
+ 
+-    if (auto dst = GetTexture(cmd.pDst)) {
++    if (auto dst = GetTexture(cmd.pDst, cmd.DstPlane)) {
+       auto bytes_per_depth_slice = cmd.EffectiveRows * cmd.EffectiveBytesPerRow;
+       auto [staging_buffer, offset] = AllocateStagingBuffer(bytes_per_depth_slice * cmd.DstSize.depth, 16);
+       if (cmd.EffectiveBytesPerRow == SrcRowPitch) {
+@@ -4304,7 +4391,7 @@
+           );
+       const uint32_t block = cmd.DstFormat.Flag & MTL_DXGI_FORMAT_BC ? 4 : 1;
+       const uint64_t dst_offset = uint64_t(cmd.DstOrigin.z) * staging_dst->bytesPerImage +
+-                                  uint64_t(cmd.DstOrigin.y / block) * staging_dst->bytesPerRow +
++                                  uint64_t(cmd.DstRowsAbove + cmd.DstOrigin.y / block) * staging_dst->bytesPerRow +
+                                   cmd.DstOrigin.x / block * cmd.DstFormat.BytesPerTexel;
+       CopyRowsToStaging(
+           std::move(staging_dst), staging_buffer, offset, cmd.EffectiveBytesPerRow, bytes_per_depth_slice, dst_offset,
+@@ -4324,7 +4411,7 @@
+ 
+     std::lock_guard<mutex_t> lock(mutex);
+ 
+-    if (auto dst = GetTexture(cmd.pDst)) {
++    if (auto dst = GetTexture(cmd.pDst, cmd.DstPlane)) {
+ 
+       SwitchToBlitEncoder(CommandBufferState::UpdateBlitEncoderActive);
+       EmitOP([=, src = std::move(src), dst = std::move(dst), cmd = std::move(cmd)](ArgumentEncodingContext &enc) {
+@@ -4333,7 +4420,7 @@
+         auto &cmd_cptex = enc.encodeBlitCommand<wmtcmd_blit_copy_from_buffer_to_texture>();
+         cmd_cptex.type = WMTBlitCommandCopyFromBufferToTexture;
+         cmd_cptex.src = src_buffer->buffer();
+-        cmd_cptex.src_offset = src_offset;
++        cmd_cptex.src_offset = src_offset + uint64_t(cmd.DstRowsAbove) * SrcRowPitch;
+         cmd_cptex.bytes_per_row = SrcRowPitch;
+         cmd_cptex.bytes_per_image = SrcDepthPitch;
+         cmd_cptex.size = cmd.DstSize;
+--- a/src/d3d11/d3d11_device.cpp
++++ b/src/d3d11/d3d11_device.cpp
+@@ -472,6 +472,16 @@
+       return S_OK;
+     }
+ 
++    if (uint32_t planes[2]; GetPlaneFormats(Format, planes)) {
++      // Both planes can do this, seen through views of their own formats.
++      if (pFormatSupport)
++        *pFormatSupport = D3D11_FORMAT_SUPPORT_TEXTURE2D | D3D11_FORMAT_SUPPORT_SHADER_LOAD |
++                          D3D11_FORMAT_SUPPORT_SHADER_SAMPLE | D3D11_FORMAT_SUPPORT_SHADER_GATHER |
++                          D3D11_FORMAT_SUPPORT_RENDER_TARGET | D3D11_FORMAT_SUPPORT_BLENDABLE |
++                          D3D11_FORMAT_SUPPORT_CPU_LOCKABLE;
++      return S_OK;
++    }
++
+     MTL_DXGI_FORMAT_DESC metal_format;
+     if (FAILED(MTLQueryDXGIFormat(GetMTLDevice(), Format, metal_format))) {
+       return E_INVALIDARG;
+@@ -854,9 +864,11 @@
+       case D3D11_USAGE_IMMUTABLE:
+         return CreateDeviceTexture2D(this, pDesc, pInitialData, ppTexture2D);
+       case D3D11_USAGE_DYNAMIC: {
+-        HRESULT hr = CreateDynamicLinearTexture2D(this, pDesc, pInitialData, ppTexture2D);
+-        if (SUCCEEDED(hr))
+-          return hr;
++        if (uint32_t planes[2]; !GetPlaneFormats(pDesc->Format, planes)) {
++          HRESULT hr = CreateDynamicLinearTexture2D(this, pDesc, pInitialData, ppTexture2D);
++          if (SUCCEEDED(hr))
++            return hr;
++        }
+         return CreateDynamicTexture2D(this, pDesc, pInitialData, ppTexture2D);
+       }
+       case D3D11_USAGE_STAGING:
+--- a/src/d3d11/d3d11_resource.hpp
++++ b/src/d3d11/d3d11_resource.hpp
+@@ -139,6 +139,8 @@
+ 
+   Rc<Buffer> buffer_{};
+   Rc<Texture> texture_{};
++  /// The colour of a video texture (NV12 and its like), whose brightness is `texture_`.
++  Rc<Texture> chroma_{};
+   uint32_t bind_flags_{};
+   Rc<KeyedMutex> keyed_mutex_{};
+ 
+@@ -148,6 +150,34 @@
+   const Rc<Texture> &texture() const {
+     return texture_;
+   }
++  /// What a view of this format shows: the plane that it fits, if there are two. Null if none does.
++  Texture *
++  textureForView(DXGI_FORMAT format) const {
++    if (!chroma_)
++      return texture_.ptr();
++    WMTPixelFormat wanted;
++    switch (format) {
++    case DXGI_FORMAT_R8_UNORM:
++    case DXGI_FORMAT_R8_UINT:
++      wanted = WMTPixelFormatR8Unorm;
++      break;
++    case DXGI_FORMAT_R8G8_UNORM:
++    case DXGI_FORMAT_R8G8_UINT:
++      wanted = WMTPixelFormatRG8Unorm;
++      break;
++    case DXGI_FORMAT_R16_UNORM:
++    case DXGI_FORMAT_R16_UINT:
++      wanted = WMTPixelFormatR16Unorm;
++      break;
++    case DXGI_FORMAT_R16G16_UNORM:
++    case DXGI_FORMAT_R16G16_UINT:
++      wanted = WMTPixelFormatRG16Unorm;
++      break;
++    default:
++      return nullptr;
++    }
++    return texture_->pixelFormat() == wanted ? texture_.ptr() : chroma_->pixelFormat() == wanted ? chroma_.ptr() : nullptr;
++  }
+   uint32_t bindFlags() const {
+     return bind_flags_;
+   }
+@@ -183,9 +213,26 @@
+   return static_cast<D3D11ResourceCommon *>(pResource)->staging(Subresource);
+ };
+ inline Rc<Texture>
+-GetTexture(ID3D11Resource *pResource) {
+-  return static_cast<D3D11ResourceCommon *>(pResource)->texture();
++GetTexture(ID3D11Resource *pResource, unsigned Plane = 0) {
++  auto resource = static_cast<D3D11ResourceCommon *>(pResource);
++  return Plane ? resource->chroma_ : resource->texture();
+ }
++
++/// Can there be a texture of this video format, with these other properties?
++bool CheckPlanarTexture(const D3D11_TEXTURE2D_DESC1 &Desc);
++
++/// One plane of a video texture, as a texture of its own.
++D3D11_TEXTURE2D_DESC1 GetPlaneDescription(const D3D11_TEXTURE2D_DESC1 &Desc, unsigned Plane);
++
++/// In memory the colour follows the brightness, with the same length of a row.
++HRESULT CreatePlaneTextures(
++    MTLD3D11Device *pDevice, const D3D11_TEXTURE2D_DESC1 &Desc, Flags<TextureAllocationFlag> flags,
++    const D3D11_SUBRESOURCE_DATA *pInitialData, Rc<Texture> (&planes)[2]
++);
++
++void GetPlanarLayout(
++    const D3D11_TEXTURE2D_DESC1 &Desc, uint32_t &BytesPerRow, uint32_t &BytesPerImage
++);
+ 
+ template <typename tag, typename... Base>
+ class TResourceBase : public MTLD3D11DeviceChild<D3D11ResourceCommon, Base...> {
+--- a/src/d3d11/d3d11_resource_helper.cpp
++++ b/src/d3d11/d3d11_resource_helper.cpp
+@@ -516,6 +516,72 @@
+   return hr;
+ }
+ 
++bool
++CheckPlanarTexture(const D3D11_TEXTURE2D_DESC1 &Desc) {
++  constexpr UINT refused_misc = D3D11_RESOURCE_MISC_SHARED | D3D11_RESOURCE_MISC_SHARED_NTHANDLE |
++                                D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX | D3D11_RESOURCE_MISC_TEXTURECUBE |
++                                D3D11_RESOURCE_MISC_GENERATE_MIPS;
++  if (Desc.Width && Desc.Height && Desc.ArraySize && !(Desc.Width & 1) && !(Desc.Height & 1) && Desc.MipLevels == 1 &&
++      Desc.SampleDesc.Count == 1 && !(Desc.MiscFlags & refused_misc) && !(Desc.BindFlags & D3D11_BIND_DEPTH_STENCIL))
++    return true;
++  UNIMPLEMENTED(
++      str::format(
++          "a video texture of ", Desc.Width, "x", Desc.Height, " with ", Desc.MipLevels, " levels, ", Desc.SampleDesc.Count,
++          " samples, bind flags ", Desc.BindFlags, " and other flags ", Desc.MiscFlags
++      ),
++      false
++  );
++}
++
++D3D11_TEXTURE2D_DESC1
++GetPlaneDescription(const D3D11_TEXTURE2D_DESC1 &Desc, unsigned Plane) {
++  auto plane_desc = Desc;
++  uint32_t formats[2];
++  if (GetPlaneFormats(Desc.Format, formats)) {
++    plane_desc.Format = (DXGI_FORMAT)formats[Plane];
++    plane_desc.Width >>= Plane;
++    plane_desc.Height >>= Plane;
++  }
++  return plane_desc;
++}
++
++void
++GetPlanarLayout(const D3D11_TEXTURE2D_DESC1 &Desc, uint32_t &BytesPerRow, uint32_t &BytesPerImage) {
++  BytesPerRow = Desc.Width * (Desc.Format == DXGI_FORMAT_NV12 ? 1 : 2);
++  BytesPerImage = BytesPerRow * (Desc.Height + Desc.Height / 2);
++}
++
++HRESULT
++CreatePlaneTextures(
++    MTLD3D11Device *pDevice, const D3D11_TEXTURE2D_DESC1 &Desc, Flags<TextureAllocationFlag> flags,
++    const D3D11_SUBRESOURCE_DATA *pInitialData, Rc<Texture> (&planes)[2]
++) {
++  auto &initializer = pDevice->GetDXMTDevice().queue().initializer;
++  for (unsigned plane = 0; plane < 2; plane++) {
++    auto plane_desc = GetPlaneDescription(Desc, plane), final_desc = plane_desc;
++    WMTTextureInfo info;
++    if (FAILED(CreateMTLTextureDescriptor(pDevice, &plane_desc, &final_desc, &info)))
++      return E_INVALIDARG;
++    // A view may read the numbers of a plane as they are.
++    info.usage = (WMTTextureUsage)(info.usage | WMTTextureUsagePixelFormatView);
++    auto texture = Rc<Texture>(new Texture(info, pDevice->GetMTLDevice()));
++    texture->rename(texture->allocate(flags));
++    for (UINT slice = 0; slice < Desc.ArraySize; slice++) {
++      if (pInitialData) {
++        auto &data = pInitialData[slice];
++        initializer.initWithData(
++            texture.ptr(), texture->current(), slice, 0,
++            ptr_add(data.pSysMem, plane ? size_t(data.SysMemPitch) * Desc.Height : 0), data.SysMemPitch, 0, 0
++        );
++      } else {
++        initializer.initWithZero(texture.ptr(), texture->current(), slice, 0);
++      }
++    }
++    planes[plane] = std::move(texture);
++  }
++  return S_OK;
++}
++
+ template <>
+ void GetMipmapSize(const D3D11_TEXTURE1D_DESC *pDesc, uint32_t level,
+                    uint32_t *pWidth, uint32_t *pHeight, uint32_t *pDepth) {
+--- a/src/d3d11/d3d11_resource_staging.cpp
++++ b/src/d3d11/d3d11_resource_staging.cpp
+@@ -172,6 +172,29 @@
+                        const D3D11_TEXTURE2D_DESC1 *pDesc,
+                        const D3D11_SUBRESOURCE_DATA *pInitialData,
+                        ID3D11Texture2D1 **ppTexture) {
++  if (uint32_t formats[2]; GetPlaneFormats(pDesc->Format, formats)) {
++    if (!CheckPlanarTexture(*pDesc))
++      return E_INVALIDARG;
++    uint32_t bytes_per_row, bytes_per_image;
++    GetPlanarLayout(*pDesc, bytes_per_row, bytes_per_image);
++    std::vector<Rc<StagingResource>> subresources;
++    for (UINT slice = 0; slice < pDesc->ArraySize; slice++) {
++      auto buffer =
++          new StagingResource(pDevice->GetMTLDevice(), bytes_per_image, bytes_per_row, bytes_per_image);
++      if (pInitialData)
++        for (uint32_t row = 0; row < bytes_per_image / bytes_per_row; row++)
++          memcpy(
++              ptr_add(buffer->mappedImmediateMemory(), row * bytes_per_row),
++              ptr_add(pInitialData[slice].pSysMem, size_t(row) * pInitialData[slice].SysMemPitch),
++              std::min(bytes_per_row, pInitialData[slice].SysMemPitch)
++          );
++      subresources.push_back(buffer);
++    }
++    *ppTexture = reinterpret_cast<ID3D11Texture2D1 *>(
++        ref(new StagingTexture<tag_texture_2d>(pDesc, pDevice, std::move(subresources)))
++    );
++    return S_OK;
++  }
+   return CreateStagingTextureInternal<tag_texture_2d>(pDevice, pDesc,
+                                                       pInitialData, ppTexture);
+ }
+--- a/src/d3d11/d3d11_texture_device.cpp
++++ b/src/d3d11/d3d11_texture_device.cpp
+@@ -47,7 +47,7 @@
+                const tag_shader_resource_view<>::DESC1 *pDesc,
+                DeviceTexture *pResource, MTLD3D11Device *pDevice)
+         : SRVBase(pDesc, pResource, pDevice) {
+-      this->texture_ = pResource->texture_.ptr();
++      this->texture_ = pResource->textureForView(pDesc->Format);
+       this->view_id_ = this->texture_->createView(descriptor);
+       this->subset_ = ResourceSubsetState(
+         &descriptor,
+@@ -66,7 +66,7 @@
+                const tag_unordered_access_view<>::DESC1 *pDesc,
+                DeviceTexture *pResource, MTLD3D11Device *pDevice)
+         : UAVBase(pDesc, pResource, pDevice) {
+-      this->texture_ = pResource->texture_.ptr();
++      this->texture_ = pResource->textureForView(pDesc->Format);
+       this->view_id_ = this->texture_->createView(descriptor);
+       this->subset_ = ResourceSubsetState(
+         &descriptor,
+@@ -85,7 +85,7 @@
+         DeviceTexture *pResource, MTLD3D11Device *pDevice, const MTL_RENDER_PASS_ATTACHMENT_DESC &mtl_rtv_desc
+     ) :
+         RTVBase(pDesc, pResource, pDevice) {
+-      this->texture_ = pResource->texture_.ptr();
++      this->texture_ = pResource->textureForView(pDesc->Format);
+       this->view_id_ = this->texture_->createView(descriptor);
+       this->format_ = view_format;
+       this->pass_desc_ = mtl_rtv_desc;
+@@ -106,7 +106,7 @@
+         DeviceTexture *pResource, MTLD3D11Device *pDevice, const MTL_RENDER_PASS_ATTACHMENT_DESC &attachment_desc
+     ) :
+         DSVBase(pDesc, pResource, pDevice) {
+-      this->texture_ = pResource->texture_.ptr();
++      this->texture_ = pResource->textureForView(pDesc->Format);
+       this->view_id_ = this->texture_->createView(descriptor);
+       this->format_ = view_format;
+       this->pass_desc_ = attachment_desc;
+@@ -176,6 +176,9 @@
+                                                     &finalDesc))) {
+       return E_INVALIDARG;
+     }
++    auto texture = this->textureForView(finalDesc.Format);
++    if (!texture)
++      return E_INVALIDARG;
+     TextureViewDescriptor descriptor;
+     uint32_t arraySize;
+     if constexpr (std::is_same_v<typename tag_texture::DESC1, D3D11_TEXTURE3D_DESC1>) {
+@@ -185,7 +188,7 @@
+     }
+     MTL_RENDER_PASS_ATTACHMENT_DESC attachment_desc;
+     if (FAILED(InitializeAndNormalizeViewDescriptor(
+-            this->m_parent, this->desc.MipLevels, arraySize, this->texture_.ptr(), finalDesc,
++            this->m_parent, this->desc.MipLevels, arraySize, texture, finalDesc,
+             attachment_desc, descriptor
+         ))) {
+       return E_FAIL;
+@@ -235,6 +238,9 @@
+       ERR("DeviceTexture: Failed to create SRV descriptor");
+       return E_INVALIDARG;
+     }
++    auto texture = this->textureForView(finalDesc.Format);
++    if (!texture)
++      return E_INVALIDARG;
+     TextureViewDescriptor descriptor;
+     uint32_t arraySize;
+     if constexpr (std::is_same_v<typename tag_texture::DESC1, D3D11_TEXTURE3D_DESC1>) {
+@@ -243,7 +249,7 @@
+       arraySize = this->desc.ArraySize;
+     }
+     if (FAILED(InitializeAndNormalizeViewDescriptor(
+-            this->m_parent, this->desc.MipLevels, arraySize, this->texture_.ptr(), finalDesc, descriptor
++            this->m_parent, this->desc.MipLevels, arraySize, texture, finalDesc, descriptor
+         ))) {
+       ERR("DeviceTexture: Failed to create texture SRV");
+       return E_FAIL;
+@@ -264,6 +270,9 @@
+                                                     &finalDesc))) {
+       return E_INVALIDARG;
+     }
++    auto texture = this->textureForView(finalDesc.Format);
++    if (!texture)
++      return E_INVALIDARG;
+     TextureViewDescriptor descriptor;
+     uint32_t arraySize;
+     if constexpr (std::is_same_v<typename tag_texture::DESC1, D3D11_TEXTURE3D_DESC1>) {
+@@ -272,7 +281,7 @@
+       arraySize = this->desc.ArraySize;
+     }
+     if (FAILED(InitializeAndNormalizeViewDescriptor(
+-            this->m_parent, this->desc.MipLevels, arraySize, this->texture_.ptr(), finalDesc, descriptor
++            this->m_parent, this->desc.MipLevels, arraySize, texture, finalDesc, descriptor
+         ))) {
+       ERR("DeviceTexture: Failed to create texture UAV");
+       return E_FAIL;
+@@ -492,6 +501,23 @@
+                       const D3D11_TEXTURE2D_DESC1 *pDesc,
+                       const D3D11_SUBRESOURCE_DATA *pInitialData,
+                       ID3D11Texture2D1 **ppTexture) {
++  if (uint32_t formats[2]; GetPlaneFormats(pDesc->Format, formats)) {
++    if (!CheckPlanarTexture(*pDesc))
++      return E_INVALIDARG;
++    Flags<TextureAllocationFlag> flags;
++    flags.set(pDesc->CPUAccessFlags ? TextureAllocationFlag::GpuManaged : TextureAllocationFlag::GpuPrivate);
++    if (!(pDesc->BindFlags & (D3D11_BIND_UNORDERED_ACCESS | D3D11_BIND_RENDER_TARGET)))
++      flags.set(TextureAllocationFlag::ShaderReadonly);
++    if (pDesc->Usage == D3D11_USAGE_IMMUTABLE)
++      flags.set(TextureAllocationFlag::GpuReadonly);
++    Rc<Texture> planes[2];
++    if (auto hr = CreatePlaneTextures(pDevice, *pDesc, flags, pInitialData, planes); FAILED(hr))
++      return hr;
++    auto texture = new DeviceTexture<tag_texture_2d>(pDesc, std::move(planes[0]), pDevice);
++    texture->chroma_ = std::move(planes[1]);
++    *ppTexture = reinterpret_cast<ID3D11Texture2D1 *>(ref(texture));
++    return S_OK;
++  }
+   return CreateDeviceTextureInternal<tag_texture_2d>(pDevice, pDesc,
+                                                      pInitialData, ppTexture);
+ }
+--- a/src/d3d11/d3d11_texture_dynamic.cpp
++++ b/src/d3d11/d3d11_texture_dynamic.cpp
+@@ -33,7 +33,7 @@
+                const tag_shader_resource_view<>::DESC1 *pDesc,
+                DynamicTexture *pResource, MTLD3D11Device *pDevice)
+         : SRVBase(pDesc, pResource, pDevice) {
+-      this->texture_ = pResource->texture_.ptr();
++      this->texture_ = pResource->textureForView(pDesc->Format);
+       this->view_id_ = this->texture_->createView(descriptor);
+       this->subset_ = ResourceSubsetState(
+         &descriptor,
+@@ -74,6 +74,9 @@
+       ERR("DynamicTexture: Failed to create SRV descriptor");
+       return E_INVALIDARG;
+     }
++    auto texture = this->textureForView(finalDesc.Format);
++    if (!texture)
++      return E_INVALIDARG;
+     TextureViewDescriptor descriptor;
+     uint32_t arraySize;
+     if constexpr (std::is_same_v<typename tag_texture::DESC1, D3D11_TEXTURE3D_DESC1>) {
+@@ -82,7 +85,7 @@
+       arraySize = this->desc.ArraySize;
+     }
+     if (FAILED(InitializeAndNormalizeViewDescriptor(
+-            this->m_parent, this->desc.MipLevels, arraySize, this->texture_.ptr(), finalDesc, descriptor
++            this->m_parent, this->desc.MipLevels, arraySize, texture, finalDesc, descriptor
+         ))) {
+       ERR("DynamicTexture: Failed to create texture SRV");
+       return E_FAIL;
+@@ -111,6 +114,22 @@
+   }
+ };
+ 
++static Subresource
++CreateSubresource(MTLD3D11Device *pDevice, uint32_t bytes_per_row, uint32_t bytes_per_depth, uint32_t length) {
++  Flags<BufferAllocationFlag> buffer_flags;
++  buffer_flags.set(BufferAllocationFlag::CpuWriteCombined, BufferAllocationFlag::SuballocateFromOnePage);
++#ifdef __i386__
++  buffer_flags.set(BufferAllocationFlag::CpuPlaced);
++#endif
++  Subresource subresource;
++  subresource.buffer = new Buffer(length, pDevice->GetMTLDevice());
++  subresource.buffer->rename(subresource.buffer->allocate(buffer_flags));
++  subresource.dynamic = new DynamicBuffer(subresource.buffer.ptr(), buffer_flags);
++  subresource.bytes_per_row = bytes_per_row;
++  subresource.bytes_per_depth = bytes_per_depth;
++  return subresource;
++}
++
+ template <typename tag>
+ HRESULT CreateDynamicTextureInternal(MTLD3D11Device *pDevice,
+                                     const typename tag::DESC1 *pDesc,
+@@ -128,17 +147,7 @@
+     if (FAILED(GetLinearTextureLayout(pDevice, finalDesc, sub.MipLevel, bpr, bpi, buf_len))) {
+       return E_FAIL;
+     }
+-    Flags<BufferAllocationFlag> buffer_flags;
+-    buffer_flags.set(BufferAllocationFlag::CpuWriteCombined, BufferAllocationFlag::SuballocateFromOnePage);
+-#ifdef __i386__
+-    buffer_flags.set(BufferAllocationFlag::CpuPlaced);
+-#endif
+-    Subresource subresource;
+-    subresource.buffer = new Buffer(buf_len, pDevice->GetMTLDevice());
+-    subresource.buffer->rename(subresource.buffer->allocate(buffer_flags));
+-    subresource.dynamic = new DynamicBuffer(subresource.buffer.ptr(), buffer_flags);
+-    subresource.bytes_per_row = bpr;
+-    subresource.bytes_per_depth = bpi;
++    auto subresource = CreateSubresource(pDevice, bpr, bpi, buf_len);
+ 
+     D3D11_ASSERT(subresources.size() == sub.SubresourceId);
+     if (pInitialData) {
+@@ -180,6 +189,26 @@
+                       const D3D11_TEXTURE2D_DESC1 *pDesc,
+                       const D3D11_SUBRESOURCE_DATA *pInitialData,
+                       ID3D11Texture2D1 **ppTexture) {
++  if (uint32_t formats[2]; GetPlaneFormats(pDesc->Format, formats)) {
++    if (!CheckPlanarTexture(*pDesc))
++      return E_INVALIDARG;
++    std::vector<Subresource> subresources;
++    for (UINT slice = 0; slice < pDesc->ArraySize; slice++) {
++      uint32_t bytes_per_row, bytes_per_image;
++      GetPlanarLayout(*pDesc, bytes_per_row, bytes_per_image);
++      subresources.push_back(CreateSubresource(pDevice, bytes_per_row, bytes_per_image, bytes_per_image));
++    }
++    Flags<TextureAllocationFlag> flags;
++    flags.set(TextureAllocationFlag::GpuManaged);
++    flags.set(TextureAllocationFlag::ShaderReadonly);
++    Rc<Texture> planes[2];
++    if (auto hr = CreatePlaneTextures(pDevice, *pDesc, flags, pInitialData, planes); FAILED(hr))
++      return hr;
++    auto texture = new DynamicTexture<tag_texture_2d>(pDesc, std::move(planes[0]), pDevice, std::move(subresources));
++    texture->chroma_ = std::move(planes[1]);
++    *ppTexture = reinterpret_cast<ID3D11Texture2D1 *>(ref(texture));
++    return S_OK;
++  }
+   return CreateDynamicTextureInternal<tag_texture_2d>(pDevice, pDesc,
+                                                      pInitialData, ppTexture);
+ }
+--- a/src/dxmt/dxmt_format.cpp
++++ b/src/dxmt/dxmt_format.cpp
+@@ -434,6 +434,23 @@
+   }
+ }
+ 
++bool
++GetPlaneFormats(uint32_t format, uint32_t planes[2]) {
++  switch (format) {
++  case DXGI_FORMAT_NV12:
++    planes[0] = DXGI_FORMAT_R8_UNORM;
++    planes[1] = DXGI_FORMAT_R8G8_UNORM;
++    return true;
++  case DXGI_FORMAT_P010:
++  case DXGI_FORMAT_P016:
++    planes[0] = DXGI_FORMAT_R16_UNORM;
++    planes[1] = DXGI_FORMAT_R16G16_UNORM;
++    return true;
++  default:
++    return false;
++  }
++}
++
+ int32_t
+ MTLQueryDXGIFormat(WMT::Device device, uint32_t format, MTL_DXGI_FORMAT_DESC &description) {
+   description.PixelFormat = WMTPixelFormatInvalid;
+--- a/src/dxmt/dxmt_format.hpp
++++ b/src/dxmt/dxmt_format.hpp
+@@ -61,6 +61,10 @@
+ 
+ int32_t MTLQueryDXGIFormat(WMT::Device device, uint32_t format, MTL_DXGI_FORMAT_DESC &description);
+ 
++/// The DXGI formats of the two planes of a 4:2:0 video format such as NV12: brightness, and
++/// colour at half the width and height. False for any other format.
++bool GetPlaneFormats(uint32_t format, uint32_t planes[2]);
++
+ uint32_t MTLGetTexelSize(WMTPixelFormat format);
+ 
+ WMTPixelFormat MTLGetUnsignedIntegerFormat(WMTPixelFormat format);

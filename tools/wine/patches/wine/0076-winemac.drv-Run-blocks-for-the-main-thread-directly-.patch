@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sat, 26 Dec 2026 14:40:09 +0000
+Subject: [PATCH] winemac.drv: Run blocks for the main thread directly when on
+ it.
+
+viewWillDraw updates pending OpenGL contexts through OnMainThread(). When
+AppKit draws a view after its context was added and before the thread that
+adds it has set the latent view, the main thread queues a block for itself
+and waits for it forever.
+---
+ dlls/winemac.drv/cocoa_event.m | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/dlls/winemac.drv/cocoa_event.m b/dlls/winemac.drv/cocoa_event.m
+index 266655f..d3846f8 100644
+--- a/dlls/winemac.drv/cocoa_event.m
++++ b/dlls/winemac.drv/cocoa_event.m
+@@ -441,6 +441,14 @@ void OnMainThread(dispatch_block_t block)
+ {
+ @autoreleasepool
+ {
++    /* AppKit calls some methods of ours on the main thread, which has no event queue. The block could only run once this
++     * returned. */
++    if ([NSThread isMainThread])
++    {
++        block();
++        return;
++    }
++
+     NSMutableDictionary* threadDict = [[NSThread currentThread] threadDictionary];
+     WineEventQueue* queue = threadDict[WineEventQueueThreadDictionaryKey];
+     dispatch_semaphore_t semaphore = NULL;

@@ -1,0 +1,237 @@
+{
+  "sources": {
+    "llvm-15": {
+      "url": "https://github.com/llvm/llvm-project",
+      "commit": "8dfdcc7b7bf66834a761bd8de445840ef68e4d1a",
+      "version": "llvmorg-15.0.7",
+      "license": "Apache-2.0 WITH LLVM-exception",
+      "sha256": "a09b2a7d41eb2f0c51472efba6d46c23bf3d97beffdb1b62d3c5dfa5ed5271cb"
+    },
+    "wine": {
+      "url": "https://dl.winehq.org/wine/source/11.x/wine-11.23.tar.xz",
+      "version": "11.23",
+      "sha256": "b3eeee8837383b3eefb65e5b95851a2568d1dc54702cb100207dd0082b1a227f",
+      "license": "LGPL-2.1-or-later"
+    },
+    "dxmt": {
+      "url": "https://github.com/3Shain/dxmt",
+      "commit": "f9bff574266e135291e00099de2268738b1f72ce",
+      "version": "v0.81-2-gf9bff57",
+      "submodules": true,
+      "license": "LGPL-2.1-or-later",
+      "sha256": "cff325a40990b4aaaa5c94ba98719dd064a1d168c2ce1d90133422e1c6f8379c"
+    },
+    "mtld3d": {
+      "url": "https://github.com/athei/mtld3d",
+      "commit": "63ce85b411e657a353a6419381a0a092689dbbd3",
+      "version": "v0.20.1",
+      "license": "Zlib",
+      "sha256": "883ca1073ce8a5987a3c98d68782038394f983152d66d4848289f58309df9aff"
+    },
+    "d9mt": {
+      "url": "https://github.com/jdrly/d9mt",
+      "commit": "7c27bdc15fc5710e40156c673b92a182d6271f31",
+      "version": "arm64-builds-14-g7c27bdc",
+      "license": "Zlib AND LGPL-2.1-or-later",
+      "sha256": "ca780963d888fca7df156a3e5f91951a6719a6399cce711e8c46cae736f0c1c6"
+    },
+    "dxbc-spirv": {
+      "url": "https://github.com/doitsujin/dxbc-spirv",
+      "commit": "76236b827e95381aa1b37bccfb31642896c427f8",
+      "submodules": true,
+      "license": "MIT",
+      "sha256": "bfe4d4677e7bac63e1532263fd9e706d31c5be7db99bdffd3533bca233016d87"
+    },
+    "mesa": {
+      "url": "https://github.com/athei/mesa",
+      "commit": "260cbd27c97fb33345379f2ceeeef9631fca52c9",
+      "version": "macos-patched-20261226",
+      "license": "MIT",
+      "sha256": "f39259e9723dd7f655446da2756fcf0c3477af2c890244b5a6b0ab275b711280"
+    },
+    "vulkan-headers": {
+      "url": "https://github.com/KhronosGroup/Vulkan-Headers",
+      "commit": "ca4ece43971296ea761ab4d80425b2bdc142db71",
+      "version": "vulkan-sdk-1.4.370.0",
+      "license": "Apache-2.0 OR MIT",
+      "sha256": "e184db7bb7058cedb5efbe1ae00565bfa897aa141430bec9951d1bcf81b894cb"
+    },
+    "vulkan-loader": {
+      "url": "https://github.com/KhronosGroup/Vulkan-Loader",
+      "commit": "664d675319b3b59671709f9af46563ac65a51e6b",
+      "version": "vulkan-sdk-1.4.370.0",
+      "license": "Apache-2.0",
+      "sha256": "9a199105ef86190ea83d1136db4505381b600fac65fd5b8568536dddb7af1410"
+    },
+    "vkd3d-proton": {
+      "url": "https://github.com/HansKristian-Work/vkd3d-proton",
+      "commit": "f5210c14b390d2d8000f5d234a3e4d97b3e6d415",
+      "version": "v3.2-4-gf5210c14",
+      "submodules": true,
+      "license": "LGPL-2.1-or-later",
+      "sha256": "d0b64f57a4e9bce95a6398236ac392a29f37ac39d3831601439f27ad0cdbdfb8"
+    },
+    "dxvk": {
+      "url": "https://github.com/doitsujin/dxvk",
+      "commit": "104cf5c72298db77b12e86bb5159b1b6c077c1dc",
+      "version": "v3.2.1-11-g104cf5c7",
+      "submodules": true,
+      "license": "Zlib",
+      "sha256": "04ee1426439f8f3d241bac31e5be236d73f7ec041db8a05e714f1db04371300f"
+    },
+    "moltenvk": {
+      "url": "https://github.com/KhronosGroup/MoltenVK",
+      "commit": "5189f8de86ec365860f63bf1da736815cfaea5cd",
+      "version": "v1.4.2-58-g5189f8de",
+      "license": "Apache-2.0",
+      "sha256": "cec32b4cdf6c2840db06e4fec970b2feb130b77f208d47cf1b40667922a07859"
+    }
+  },
+  "renderers": {
+    "dxmt": {
+      "apis": {
+        "d3d10": [
+          "dxgi.dll",
+          "d3d10core.dll",
+          "d3d11.dll"
+        ],
+        "d3d11": [
+          "dxgi.dll",
+          "d3d11.dll"
+        ],
+        "d3d12": [
+          "dxgi.dll",
+          "d3d12.dll"
+        ]
+      },
+      "support": [
+        "winemetal.dll"
+      ],
+      "sources": [
+        "dxmt",
+        "llvm-15",
+        "wine"
+      ],
+      "cache": {
+        "DXMT_SHADER_CACHE_PATH": "."
+      }
+    },
+    "mtld3d": {
+      "apis": {
+        "d3d8": [
+          "d3d8.dll",
+          "d3d9.dll"
+        ],
+        "d3d9": [
+          "d3d9.dll"
+        ]
+      },
+      "support": [
+        "mtld3d.dll"
+      ],
+      "sources": [
+        "mtld3d",
+        "wine"
+      ],
+      "env": {
+        "MTLD3D_CONFIG_COLOR_HDR_ENABLE": "false",
+        "MTLD3D_CONFIG_COLOR_SPACE": "accurate"
+      },
+      "cache": {
+        "MTLD3D_SHADER_CACHE_PATH": "."
+      }
+    },
+    "d9mt": {
+      "apis": {
+        "d3d9": [
+          "d3d9.dll"
+        ]
+      },
+      "support": [
+        "d9mtmetal.dll"
+      ],
+      "sources": [
+        "d9mt",
+        "dxbc-spirv",
+        "llvm-15"
+      ],
+      "cache": {
+        "D9MT_AIR_CACHE": "air.sqlite3",
+        "D9MT_PSO_ARCHIVE_DIR": "pso",
+        "D9MT_STATE_CACHE": "state"
+      }
+    },
+    "kosmickrisp": {
+      "apis": {},
+      "vulkan": "share/vulkan/icd.d/kosmickrisp_mesa_icd.aarch64.json",
+      "sources": [
+        "mesa",
+        "vulkan-loader",
+        "vulkan-headers"
+      ],
+      "cache": {
+        "MESA_SHADER_CACHE_DIR": "."
+      }
+    },
+    "vkd3d-proton": {
+      "apis": {
+        "d3d12": [
+          "d3d12.dll",
+          "d3d12core.dll"
+        ]
+      },
+      "support": [],
+      "needs": [
+        "kosmickrisp",
+        "dxvk"
+      ],
+      "sources": [
+        "vkd3d-proton"
+      ],
+      "cache": {
+        "VKD3D_SHADER_CACHE_PATH": "."
+      }
+    },
+    "dxvk": {
+      "apis": {
+        "d3d8": [
+          "d3d8.dll",
+          "d3d9.dll"
+        ],
+        "d3d9": [
+          "d3d9.dll"
+        ],
+        "d3d10": [
+          "dxgi.dll",
+          "d3d10core.dll",
+          "d3d11.dll"
+        ],
+        "d3d11": [
+          "dxgi.dll",
+          "d3d11.dll"
+        ]
+      },
+      "support": [],
+      "needs": [
+        "kosmickrisp"
+      ],
+      "sources": [
+        "dxvk"
+      ],
+      "cache": {
+        "DXVK_SHADER_CACHE_PATH": "."
+      }
+    },
+    "moltenvk": {
+      "apis": {},
+      "vulkan": "share/vulkan/icd.d/MoltenVK_icd.json",
+      "sources": [
+        "moltenvk"
+      ]
+    },
+    "frames": {
+      "apis": {},
+      "sources": []
+    }
+  }
+}

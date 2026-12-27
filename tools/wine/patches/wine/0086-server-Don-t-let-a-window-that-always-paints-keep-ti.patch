@@ -1,0 +1,45 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sat, 26 Dec 2026 18:34:48 +0000
+Subject: [PATCH] server: Don't let a window that always paints keep timers
+ waiting for ever.
+
+The installer of Rockstar's launcher invalidates its status text while it
+paints, and goes on with a timer. WM_TIMER comes after WM_PAINT, so it
+stayed at "Installing" for ever. A timer that has been waiting for more
+than 100 ms comes first now.
+---
+ server/queue.c | 11 ++++++++++-
+ 1 file changed, 10 insertions(+), 1 deletion(-)
+
+diff --git a/server/queue.c b/server/queue.c
+index 156fa21..39d5dda 100644
+--- a/server/queue.c
++++ b/server/queue.c
+@@ -1583,6 +1583,14 @@ static struct timer *find_expired_timer( struct msg_queue *queue, user_handle_t
+     return NULL;
+ }
+ 
++/* check if the timer that is next has been kept waiting, by a window that invalidates itself whenever it paints */
++static int has_starved_timer( struct msg_queue *queue, user_handle_t win,
++                              unsigned int get_first, unsigned int get_last )
++{
++    struct timer *timer = find_expired_timer( queue, win, get_first, get_last, 0 );
++    return timer && -timer->when + 100 * 10000 < monotonic_time;
++}
++
+ /* add a timer */
+ static struct timer *set_timer( struct msg_queue *queue, unsigned int rate )
+ {
+@@ -3359,9 +3367,10 @@ DECL_HANDLER(get_message)
+         get_hardware_message( current, req->hw_id, get_win, req->get_first, req->get_last, req->flags, reply ))
+         return;
+ 
+-    /* now check for WM_PAINT */
++    /* now check for WM_PAINT, but let a timer pass that has been waiting for long */
+     if ((filter & QS_PAINT) &&
+         queue->paint_count &&
++        !((filter & QS_TIMER) && has_starved_timer( queue, get_win, req->get_first, req->get_last )) &&
+         check_msg_filter( WM_PAINT, req->get_first, req->get_last ) &&
+         (reply->win = find_window_to_repaint( get_win, current )))
+     {

@@ -1,0 +1,311 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sat, 26 Dec 2026 07:34:15 +0000
+Subject: [PATCH] Core: Give contexts the carry flag that the program has
+
+Within a block the host's carry flag is the opposite of the guest's or the
+same, and a fault always took it for the opposite. Blocks now list where
+it changes.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ7hp3wBgr6WfPdBbDj
+---
+ FEXCore/Source/Interface/Context/Context.h    |  3 +-
+ FEXCore/Source/Interface/Core/CPUBackend.h    |  6 ++++
+ FEXCore/Source/Interface/Core/Core.cpp        | 33 ++++++++++++++++---
+ FEXCore/Source/Interface/Core/JIT/DebugData.h |  1 +
+ FEXCore/Source/Interface/Core/JIT/JIT.cpp     | 24 ++++++++++++++
+ FEXCore/Source/Interface/Core/JIT/JITClass.h  |  5 +++
+ FEXCore/Source/Interface/Core/JIT/MiscOps.cpp |  1 +
+ .../Source/Interface/Core/OpcodeDispatcher.h  |  4 +++
+ FEXCore/Source/Interface/IR/IR.json           |  4 +--
+ FEXCore/include/FEXCore/Core/Context.h        |  5 +--
+ .../LinuxSyscalls/SignalDelegator.cpp         |  3 +-
+ Source/Windows/ARM64EC/Module.cpp             |  2 +-
+ Source/Windows/WOW64/Module.cpp               |  2 +-
+ 13 files changed, 81 insertions(+), 12 deletions(-)
+
+diff --git a/FEXCore/Source/Interface/Context/Context.h b/FEXCore/Source/Interface/Context/Context.h
+index 012107c8f..194a8092f 100644
+--- a/FEXCore/Source/Interface/Context/Context.h
++++ b/FEXCore/Source/Interface/Context/Context.h
+@@ -153,7 +153,8 @@ public:
+ 
+   uint64_t RestoreRIPFromHostPC(FEXCore::Core::InternalThreadState* Thread, uint64_t HostPC) override;
+   void ReconstructX87State(FEXCore::Core::InternalThreadState* Thread, uint64_t HostPC, const __uint128_t* HostFPRs, uint64_t HostSP) override;
+-  uint32_t ReconstructCompactedEFLAGS(FEXCore::Core::InternalThreadState* Thread, bool WasInJIT, const uint64_t* HostGPRs, uint64_t PSTATE) override;
++  uint32_t ReconstructCompactedEFLAGS(FEXCore::Core::InternalThreadState* Thread, bool WasInJIT, const uint64_t* HostGPRs, uint64_t PSTATE,
++                                      uint64_t HostPC) override;
+   void SetFlagsFromCompactedEFLAGS(FEXCore::Core::InternalThreadState* Thread, uint32_t EFLAGS) override;
+ 
+   void ReconstructXMMRegisters(const FEXCore::Core::InternalThreadState* Thread, __uint128_t* XMM_Low, __uint128_t* YMM_High) override;
+diff --git a/FEXCore/Source/Interface/Core/CPUBackend.h b/FEXCore/Source/Interface/Core/CPUBackend.h
+index 185a59819..d2e5d7bd6 100644
+--- a/FEXCore/Source/Interface/Core/CPUBackend.h
++++ b/FEXCore/Source/Interface/Core/CPUBackend.h
+@@ -93,6 +93,12 @@ namespace CPU {
+       // Offset after this block to the start of the RIP entries.
+       uint32_t OffsetToRIPEntries;
+ 
++      // Offset after this block to the places where the carry flag of the host changes between that of the guest and its
++      // opposite, which it is at the start, and the size of the list. Each is the distance from the last one in
++      // instructions, in 7 bits per byte, from the lowest, with bit 7 set if there are more.
++      uint32_t OffsetToCarryChanges;
++      uint32_t SizeOfCarryChanges;
++
+       // Offset after this block to the x87 registers that the context lacks at operations that can fault, and their size.
+       // Each entry is an X87StateHeader with its X87StateValues, and counts up to the next one.
+       uint32_t OffsetToX87States;
+diff --git a/FEXCore/Source/Interface/Core/Core.cpp b/FEXCore/Source/Interface/Core/Core.cpp
+index e970d2455..db75f6b25 100644
+--- a/FEXCore/Source/Interface/Core/Core.cpp
++++ b/FEXCore/Source/Interface/Core/Core.cpp
+@@ -285,8 +285,33 @@ void ContextImpl::ReconstructX87State(FEXCore::Core::InternalThreadState* Thread
+   }
+ }
+ 
++static bool IsCarryInverted(FEXCore::Core::InternalThreadState* Thread, uint64_t HostPC) {
++  auto [InlineHeader, InlineTail] = GetBlockInfo(Thread, HostPC);
++  const uint64_t BlockBegin = reinterpret_cast<uint64_t>(InlineHeader);
++  bool Inverted = true;
++  if (InlineHeader && HostPC >= BlockBegin && HostPC < BlockBegin + InlineTail->Size) {
++    auto Data = reinterpret_cast<const uint8_t*>(InlineTail) + InlineTail->OffsetToCarryChanges;
++    const auto End = Data + InlineTail->SizeOfCarryChanges;
++    uint64_t Position = BlockBegin;
++    while (Data < End) {
++      uint64_t Distance = 0;
++      uint32_t Shift = 0;
++      do {
++        Distance |= uint64_t {*Data & 0x7fU} << Shift;
++        Shift += 7;
++      } while (*Data++ & 0x80);
++      Position += Distance * 4;
++      if (HostPC < Position) {
++        break;
++      }
++      Inverted ^= true;
++    }
++  }
++  return Inverted;
++}
++
+ uint32_t ContextImpl::ReconstructCompactedEFLAGS(FEXCore::Core::InternalThreadState* Thread, bool WasInJIT, const uint64_t* HostGPRs,
+-                                                 uint64_t PSTATE) {
++                                                 uint64_t PSTATE, uint64_t HostPC) {
+   const auto Frame = Thread->CurrentFrame;
+   uint32_t EFLAGS {};
+ 
+@@ -329,8 +354,8 @@ uint32_t ContextImpl::ReconstructCompactedEFLAGS(FEXCore::Core::InternalThreadSt
+   uint32_t ZF = (Packed_NZCV >> IR::OpDispatchBuilder::IndexNZCV(X86State::RFLAG_ZF_RAW_LOC)) & 1;
+   uint32_t SF = (Packed_NZCV >> IR::OpDispatchBuilder::IndexNZCV(X86State::RFLAG_SF_RAW_LOC)) & 1;
+ 
+-  // CF is inverted in our representation, undo the invert here.
+-  CF ^= 1;
++  // CF is inverted in our representation, undo the invert here. Within a block it may not be.
++  CF ^= !WasInJIT || IsCarryInverted(Thread, HostPC);
+ 
+   // Pack in to EFLAGS
+   EFLAGS |= OF << X86State::RFLAG_OF_RAW_LOC;
+@@ -742,7 +767,7 @@ ContextImpl::GenerateIR(FEXCore::Core::InternalThreadState* Thread, uint64_t Gue
+ 
+         // The JIT may have to check for a suspend request at the start of a block, which needs the exact address
+         if (ExtendedDebugInfo || i == 0 || Thread->OpDispatcher->CanHaveSideEffects(TableInfo, DecodedInfo)) {
+-          Thread->OpDispatcher->_GuestOpcode(InstAddress - GuestRIP);
++          Thread->OpDispatcher->_GuestOpcode(InstAddress - GuestRIP, Thread->OpDispatcher->IsCarryInverted());
+         }
+ 
+         if (Config.SMCChecks == FEXCore::Config::CONFIG_SMC_FULL || Block.ForceFullSMCDetection) {
+diff --git a/FEXCore/Source/Interface/Core/JIT/DebugData.h b/FEXCore/Source/Interface/Core/JIT/DebugData.h
+index cb97b4d69..d9d3afb11 100644
+--- a/FEXCore/Source/Interface/Core/JIT/DebugData.h
++++ b/FEXCore/Source/Interface/Core/JIT/DebugData.h
+@@ -30,6 +30,7 @@ struct DebugData : public FEXCore::Allocator::FEXAllocOperators {
+   uint64_t HostCodeSize; ///< The size of the code generated in the host JIT
+   fextl::vector<DebugDataSubblock> Subblocks;
+   fextl::vector<DebugDataGuestOpcode> GuestOpcodes;
++  fextl::vector<uint8_t> CarryChanges; ///< See JITCodeTail::OffsetToCarryChanges
+   fextl::vector<uint8_t> X87States; ///< See JITCodeTail::OffsetToX87States
+   fextl::vector<FEXCore::CPU::Relocation>* Relocations;
+ };
+diff --git a/FEXCore/Source/Interface/Core/JIT/JIT.cpp b/FEXCore/Source/Interface/Core/JIT/JIT.cpp
+index bfef49d16..fadc22158 100644
+--- a/FEXCore/Source/Interface/Core/JIT/JIT.cpp
++++ b/FEXCore/Source/Interface/Core/JIT/JIT.cpp
+@@ -542,6 +542,20 @@ static void IndirectBlockDelinker(FEXCore::Context::ExitFunctionLinkData* Record
+   // No need to reset HostCode here as the exit linker pointer is stored separately, and if the block is relinked it will be updated.
+ }
+ 
++void Arm64JITCore::SetCarryInverted(bool Inverted) {
++  if (Inverted == CarryInverted) {
++    return;
++  }
++  CarryInverted = Inverted;
++  const uint32_t Position = (GetCursorAddress<uint8_t*>() - CodeData.BlockBegin) / 4;
++  uint32_t Distance = Position - LastCarryChange;
++  LastCarryChange = Position;
++  for (; Distance > 0x7f; Distance >>= 7) {
++    DebugData->CarryChanges.push_back(Distance | 0x80);
++  }
++  DebugData->CarryChanges.push_back(Distance);
++}
++
+ uint64_t Arm64JITCore::ExitFunctionLink(FEXCore::Core::CpuStateFrame* Frame, FEXCore::Context::ExitFunctionLinkData* Record) {
+   auto Thread = Frame->Thread;
+   bool TFSet = Thread->CurrentFrame->State.flags[X86State::RFLAG_TF_RAW_LOC];
+@@ -1092,6 +1106,9 @@ CPUBackend::CompiledCode Arm64JITCore::EmitJITCode(uint64_t Entry, uint64_t Size
+   DebugData->GuestOpcodes.clear();
+   DebugData->X87States.clear();
+   LastX87State.clear();
++  DebugData->CarryChanges.clear();
++  CarryInverted = true;
++  LastCarryChange = 0;
+   const auto& X87FaultStates = ThreadState->OpDispatcher->X87FaultStates;
+   DebugData->Subblocks.clear();
+ 
+@@ -1245,6 +1262,7 @@ CPUBackend::CompiledCode Arm64JITCore::EmitJITCode(uint64_t Entry, uint64_t Size
+     bool CheckAFP = AFPChecks[BlockIROp->ID];
+     // The context has all x87 registers between blocks
+     StoreX87FaultState({});
++    SetCarryInverted(true);
+ 
+     for (auto [CodeNode, IROp] : IR->GetCode(BlockNode)) {
+       // After the first GuestOpcode, so that a suspend in here finds the right guest RIP.
+@@ -1293,6 +1311,7 @@ CPUBackend::CompiledCode Arm64JITCore::EmitJITCode(uint64_t Entry, uint64_t Size
+   PendingTargetLabel = nullptr;
+ 
+   StoreX87FaultState({});
++  SetCarryInverted(true);
+   EmitPendingX87();
+ 
+   ARMEmitter::ForwardLabel l_ExitLink;
+@@ -1394,6 +1413,11 @@ CPUBackend::CompiledCode Arm64JITCore::EmitJITCode(uint64_t Entry, uint64_t Size
+     }
+   }
+ 
++  JITBlockTail.OffsetToCarryChanges = JITRIPEntriesLocation - JITBlockTailLocation;
++  JITBlockTail.SizeOfCarryChanges = DebugData->CarryChanges.size();
++  memcpy(JITRIPEntriesLocation, DebugData->CarryChanges.data(), DebugData->CarryChanges.size());
++  JITRIPEntriesLocation += DebugData->CarryChanges.size();
++
+   JITBlockTail.OffsetToX87States = JITRIPEntriesLocation - JITBlockTailLocation;
+   JITBlockTail.SizeOfX87States = DebugData->X87States.size();
+   memcpy(JITRIPEntriesLocation, DebugData->X87States.data(), DebugData->X87States.size());
+diff --git a/FEXCore/Source/Interface/Core/JIT/JITClass.h b/FEXCore/Source/Interface/Core/JIT/JITClass.h
+index 8a36bd07d..5115ba81d 100644
+--- a/FEXCore/Source/Interface/Core/JIT/JITClass.h
++++ b/FEXCore/Source/Interface/Core/JIT/JITClass.h
+@@ -682,6 +682,11 @@ private:
+   // Results are rounded to 24 bits instead of 53
+   bool X87Single {};
+ 
++  // For DebugData->CarryChanges
++  bool CarryInverted {true};
++  uint32_t LastCarryChange {};
++  void SetCarryInverted(bool Inverted);
++
+   // The last entry of DebugData->X87States without its position
+   fextl::vector<uint8_t> LastX87State;
+   void StoreX87FaultState(const IR::X87FaultState& State);
+diff --git a/FEXCore/Source/Interface/Core/JIT/MiscOps.cpp b/FEXCore/Source/Interface/Core/JIT/MiscOps.cpp
+index fcc118ac3..a2e3cfae2 100644
+--- a/FEXCore/Source/Interface/Core/JIT/MiscOps.cpp
++++ b/FEXCore/Source/Interface/Core/JIT/MiscOps.cpp
+@@ -42,6 +42,7 @@ DEF_OP(WFET) {
+ DEF_OP(GuestOpcode) {
+   auto Op = IROp->C<IR::IROp_GuestOpcode>();
+   // metadata
++  SetCarryInverted(Op->CarryInverted);
+   DebugData->GuestOpcodes.push_back({Op->GuestEntryOffset, GetCursorAddress<uint8_t*>() - CodeData.BlockBegin});
+ }
+ 
+diff --git a/FEXCore/Source/Interface/Core/OpcodeDispatcher.h b/FEXCore/Source/Interface/Core/OpcodeDispatcher.h
+index 3dafe0d66..96bdd10cf 100644
+--- a/FEXCore/Source/Interface/Core/OpcodeDispatcher.h
++++ b/FEXCore/Source/Interface/Core/OpcodeDispatcher.h
+@@ -221,6 +221,10 @@ public:
+     return _Thunk(ArgPtr, ThunkNameHash);
+   }
+ 
++  bool IsCarryInverted() const {
++    return CFInverted;
++  }
++
+   bool FinishOp(uint64_t NextRIP, bool LastOp) {
+     ++RegCache.Index;
+ 
+diff --git a/FEXCore/Source/Interface/IR/IR.json b/FEXCore/Source/Interface/IR/IR.json
+index 21e2634ea..d87acb719 100644
+--- a/FEXCore/Source/Interface/IR/IR.json
++++ b/FEXCore/Source/Interface/IR/IR.json
+@@ -190,8 +190,8 @@
+         "JITDispatchOverride": "NoOp"
+       },
+ 
+-      "GuestOpcode u32:$GuestEntryOffset": {
+-        "Desc": ["Marks the beginning of a guest opcode"],
++      "GuestOpcode u32:$GuestEntryOffset, i1:$CarryInverted": {
++        "Desc": ["Marks the beginning of a guest opcode, and whether the carry flag of the host is the opposite of the guest's there"],
+         "HasSideEffects": true
+       },
+ 
+diff --git a/FEXCore/include/FEXCore/Core/Context.h b/FEXCore/include/FEXCore/Core/Context.h
+index 6bc6432b1..a01a68c3c 100644
+--- a/FEXCore/include/FEXCore/Core/Context.h
++++ b/FEXCore/include/FEXCore/Core/Context.h
+@@ -103,13 +103,14 @@ public:
+    * @param HostGPRs The host Arm64 GPRs at the point of state inside the JIT.
+    * @param PSTATE The Arm64 PState value.
+    *
+-   * If WasInJIT is false then HostGPRs and PSTATE is ignored, with the assumption that the FEX JIT has already stored all state in to the
++   * If WasInJIT is false then HostGPRs, PSTATE and HostPC is ignored, with the assumption that the FEX JIT has already stored all state in to the
+    * ThreadState object.
+    *
+    * @return x86 EFLAGS reconstructed
+    */
+   FEX_DEFAULT_VISIBILITY virtual uint32_t
+-  ReconstructCompactedEFLAGS(FEXCore::Core::InternalThreadState* Thread, bool WasInJIT, const uint64_t* HostGPRs, uint64_t PSTATE) = 0;
++  ReconstructCompactedEFLAGS(FEXCore::Core::InternalThreadState* Thread, bool WasInJIT, const uint64_t* HostGPRs, uint64_t PSTATE,
++                             uint64_t HostPC = 0) = 0;
+   ///< Sets FEX's internal EFLAGS representation to the passed in compacted form.
+   FEX_DEFAULT_VISIBILITY virtual void SetFlagsFromCompactedEFLAGS(FEXCore::Core::InternalThreadState* Thread, uint32_t EFLAGS) = 0;
+ 
+diff --git a/Source/Tools/LinuxEmulation/LinuxSyscalls/SignalDelegator.cpp b/Source/Tools/LinuxEmulation/LinuxSyscalls/SignalDelegator.cpp
+index 345f4d834..ec03c4583 100644
+--- a/Source/Tools/LinuxEmulation/LinuxSyscalls/SignalDelegator.cpp
++++ b/Source/Tools/LinuxEmulation/LinuxSyscalls/SignalDelegator.cpp
+@@ -150,7 +150,8 @@ void SignalDelegator::SpillSRA(FEXCore::Core::InternalThreadState* Thread, void*
+   }
+ 
+   uint32_t EFlags =
+-    CTX->ReconstructCompactedEFLAGS(Thread, true, ArchHelpers::Context::GetArmGPRs(ucontext), ArchHelpers::Context::GetArmPState(ucontext));
++    CTX->ReconstructCompactedEFLAGS(Thread, true, ArchHelpers::Context::GetArmGPRs(ucontext), ArchHelpers::Context::GetArmPState(ucontext),
++                                    ArchHelpers::Context::GetPc(ucontext));
+   CTX->SetFlagsFromCompactedEFLAGS(Thread, EFlags);
+ #endif
+ }
+diff --git a/Source/Windows/ARM64EC/Module.cpp b/Source/Windows/ARM64EC/Module.cpp
+index bbeba9a54..3e253925d 100644
+--- a/Source/Windows/ARM64EC/Module.cpp
++++ b/Source/Windows/ARM64EC/Module.cpp
+@@ -764,7 +764,7 @@ static void ReconstructThreadState(FEXCore::Core::InternalThreadState* Thread, A
+   }
+ 
+   // Spill EFlags
+-  uint32_t EFlags = CTX->ReconstructCompactedEFLAGS(Thread, true, Context.X, Context.Cpsr);
++  uint32_t EFlags = CTX->ReconstructCompactedEFLAGS(Thread, true, Context.X, Context.Cpsr, Context.Pc);
+   CTX->SetFlagsFromCompactedEFLAGS(Thread, EFlags);
+ 
+   // TODO: These are super incorrect for debug registers.
+diff --git a/Source/Windows/WOW64/Module.cpp b/Source/Windows/WOW64/Module.cpp
+index 70efd4857..faf216259 100644
+--- a/Source/Windows/WOW64/Module.cpp
++++ b/Source/Windows/WOW64/Module.cpp
+@@ -595,7 +595,7 @@ void ReconstructThreadState(CONTEXT* Context) {
+   }
+ 
+   // Spill EFlags
+-  uint32_t EFlags = CTX->ReconstructCompactedEFLAGS(Thread, true, Context->X, Context->Cpsr);
++  uint32_t EFlags = CTX->ReconstructCompactedEFLAGS(Thread, true, Context->X, Context->Cpsr, Context->Pc);
+   CTX->SetFlagsFromCompactedEFLAGS(Thread, EFlags);
+ }
+ 

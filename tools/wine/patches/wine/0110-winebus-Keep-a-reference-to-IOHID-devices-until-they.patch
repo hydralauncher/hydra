@@ -1,0 +1,42 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Alexander=20Thei=C3=9Fen?= <alex@theissen.io>
+Date: Sun, 27 Dec 2026 05:48:47 +0000
+Subject: [PATCH] winebus: Keep a reference to IOHID devices until they are
+ destroyed.
+
+The IOHID manager releases a device after the removal callback returns,
+so IRP_MN_REMOVE_DEVICE then calls into a freed IOHIDDevice from
+iohid_device_stop. Retain the device when it is stored and release it
+in iohid_device_destroy.
+
+Taken from https://github.com/athei/wine, commit ce2bd99.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ6rXe6qTpv4SbQBzxD
+---
+ dlls/winebus.sys/bus_iohid.c | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/dlls/winebus.sys/bus_iohid.c b/dlls/winebus.sys/bus_iohid.c
+index ebfccd4..8466615 100644
+--- a/dlls/winebus.sys/bus_iohid.c
++++ b/dlls/winebus.sys/bus_iohid.c
+@@ -178,6 +178,9 @@ static void handle_IOHIDDeviceIOHIDReportCallback(void *context,
+ 
+ static void iohid_device_destroy(struct unix_device *iface)
+ {
++    struct iohid_device *impl = impl_from_unix_device(iface);
++
++    CFRelease(impl->device);
+ }
+ 
+ static NTSTATUS iohid_device_start(struct unix_device *iface)
+@@ -447,7 +450,7 @@ static void handle_DeviceMatchingCallback(void *context, IOReturn result, void *
+ 
+     if (!(impl = raw_device_create(&iohid_device_vtbl, sizeof(struct iohid_device)))) return;
+     list_add_tail(&device_list, &impl->unix_device.entry);
+-    impl->device = IOHIDDevice;
++    impl->device = (IOHIDDeviceRef)CFRetain(IOHIDDevice);
+     impl->buffer = NULL;
+ 
+     bus_event_queue_device_created(&event_queue, &impl->unix_device, &desc);

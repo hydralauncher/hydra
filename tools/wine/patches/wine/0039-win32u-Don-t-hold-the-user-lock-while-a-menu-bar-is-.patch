@@ -1,0 +1,156 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Fri, 25 Dec 2026 21:01:26 +0000
+Subject: [PATCH] win32u: Don't hold the user lock while a menu bar is laid out
+
+NtUserGetMenuItemRect() and NtUserMenuItemFromPoint() laid out an invalid
+menu bar with the menu locked. That sends WM_MEASUREITEM and WM_DRAWITEM
+for owner-drawn items, which stops the program with an assertion. Lay the
+bar out first and look the menu up again.
+---
+ dlls/win32u/menu.c | 59 +++++++++++++++++++++++++++++++++-------------
+ 1 file changed, 43 insertions(+), 16 deletions(-)
+
+diff --git a/dlls/win32u/menu.c b/dlls/win32u/menu.c
+index 678740a..5230c25 100644
+--- a/dlls/win32u/menu.c
++++ b/dlls/win32u/menu.c
+@@ -535,13 +535,23 @@ static void adjust_menu_item_rect( const struct menu *menu, RECT *rect )
+     OffsetRect( rect, menu->items_rect.left, menu->items_rect.top - scroll_offset );
+ }
+ 
+-/* Recompute the layout of a menu bar if its height has been invalidated */
+-static void update_invalid_menu_bar_layout( struct menu *menu, HWND hwnd )
++/* Recompute the layout of a menu bar if its height has been invalidated.
++ * This sends messages for owner-drawn items, so the caller must not hold the user lock. */
++static void update_invalid_menu_bar_layout( HMENU handle )
+ {
+-    RECT rect = menu->items_rect;
++    struct menu *menu;
++    BOOL valid;
++    RECT rect;
++    HWND hwnd;
+     HDC hdc;
+ 
+-    if ((menu->wFlags & MF_POPUP) || menu->Height) return;
++    if (!(menu = grab_menu_ptr( handle ))) return;
++    valid = (menu->wFlags & MF_POPUP) || menu->Height;
++    rect = menu->items_rect;
++    hwnd = menu->hWnd;
++    release_menu_ptr( menu );
++
++    if (valid) return;
+     hdc = NtUserGetDCEx( hwnd, 0, DCX_CACHE | DCX_WINDOW );
+     NtUserDrawMenuBarTemp( hwnd, hdc, &rect, 0, 0 );
+     NtUserReleaseDC( hwnd, hdc );
+@@ -559,29 +569,42 @@ static void update_invalid_menu_bar_layout( struct menu *menu, HWND hwnd )
+  * or ht_scroll_down then *pos will contain the position of the
+  * item that's just outside the items_rect - ie, the one that would
+  * be scrolled completely into view.
++ *
++ * The caller must not hold the user lock.
+  */
+-static enum hittest find_item_by_coords( struct menu *menu, POINT pt, UINT *pos )
++static enum hittest find_item_by_coords( HMENU handle, POINT pt, UINT *pos )
+ {
+     enum hittest ht = ht_border;
+     struct menu_item *item;
++    struct menu *menu;
+     RECT rect;
++    HWND hwnd;
+     UINT i;
+ 
+     *pos = NO_SELECTED_ITEM;
+ 
+-    if (!get_window_rect( menu->hWnd, &rect, get_thread_dpi() ) || !PtInRect( &rect, pt ))
++    if (!(menu = grab_menu_ptr( handle ))) return ht_nowhere;
++    hwnd = menu->hWnd;
++    release_menu_ptr( menu );
++
++    if (!get_window_rect( hwnd, &rect, get_thread_dpi() ) || !PtInRect( &rect, pt ))
+         return ht_nowhere;
+ 
+-    if (get_window_long( menu->hWnd, GWL_EXSTYLE ) & WS_EX_LAYOUTRTL) pt.x = rect.right - 1 - pt.x;
++    if (get_window_long( hwnd, GWL_EXSTYLE ) & WS_EX_LAYOUTRTL) pt.x = rect.right - 1 - pt.x;
+     else pt.x -= rect.left;
+     pt.y -= rect.top;
+ 
+-    update_invalid_menu_bar_layout( menu, menu->hWnd );
++    update_invalid_menu_bar_layout( handle );
++
++    if (!(menu = grab_menu_ptr( handle ))) return ht_nowhere;
+ 
+     if (!PtInRect( &menu->items_rect, pt ))
+     {
+         if (!menu->bScrolling || pt.x < menu->items_rect.left || pt.x >= menu->items_rect.right)
++        {
++            release_menu_ptr( menu );
+             return ht_border;
++        }
+ 
+         /* On a scroll arrow. Update pt so that it points to the item just outside items_rect */
+         if (pt.y < menu->items_rect.top)
+@@ -609,6 +632,7 @@ static enum hittest find_item_by_coords( struct menu *menu, POINT pt, UINT *pos
+         }
+     }
+ 
++    release_menu_ptr( menu );
+     return ht;
+ }
+ 
+@@ -854,7 +878,13 @@ BOOL WINAPI NtUserGetMenuItemRect( HWND hwnd, HMENU handle, UINT item, RECT *rec
+         return FALSE;
+     }
+ 
+-    update_invalid_menu_bar_layout( menu, menu->hWnd );
++    release_menu_ptr( menu );
++
++    update_invalid_menu_bar_layout( handle );
++
++    /* the window may have changed the menu while it was measured */
++    if (!(menu = find_menu_item( handle, item, MF_BYPOSITION, &pos )))
++        return FALSE;
+ 
+     *rect = menu->items[pos].rect;
+     OffsetRect( rect, menu->items_rect.left, menu->items_rect.top );
+@@ -1600,12 +1630,9 @@ static HMENU get_sys_menu( HWND hwnd, HMENU popup_menu )
+ INT WINAPI NtUserMenuItemFromPoint( HWND hwnd, HMENU handle, int x, int y )
+ {
+     POINT pt = { .x = x, .y = y };
+-    struct menu *menu;
+     UINT pos;
+ 
+-    if (!(menu = grab_menu_ptr(handle))) return -1;
+-    if (find_item_by_coords( menu, pt, &pos ) != ht_item) pos = -1;
+-    release_menu_ptr(menu);
++    if (find_item_by_coords( handle, pt, &pos ) != ht_item) pos = -1;
+     return pos;
+ }
+ 
+@@ -3586,7 +3613,7 @@ static BOOL menu_button_down( MTRACKER *pmt, UINT message, HMENU pt_menu, UINT f
+             pos = 0;
+         }
+         else
+-            ht = find_item_by_coords( ptmenu, pmt->pt, &pos );
++            ht = find_item_by_coords( pt_menu, pmt->pt, &pos );
+ 
+         if (pos != NO_SELECTED_ITEM)
+         {
+@@ -3624,7 +3651,7 @@ static INT menu_button_up( MTRACKER *pmt, HMENU pt_menu, UINT flags )
+ 
+         if (IS_SYSTEM_MENU( ptmenu ))
+             pos = 0;
+-        else if (find_item_by_coords( ptmenu, pmt->pt, &pos ) != ht_item)
++        else if (find_item_by_coords( pt_menu, pmt->pt, &pos ) != ht_item)
+             pos = NO_SELECTED_ITEM;
+ 
+         if (pos != NO_SELECTED_ITEM && (ptmenu->FocusedItem == pos))
+@@ -3687,7 +3714,7 @@ static BOOL menu_mouse_move( MTRACKER* pmt, HMENU pt_menu, UINT flags )
+         ptmenu = unsafe_menu_ptr( pt_menu );
+         if (IS_SYSTEM_MENU( ptmenu ))
+             id = 0;
+-        else if (find_item_by_coords( ptmenu, pmt->pt, &id ) != ht_item)
++        else if (find_item_by_coords( pt_menu, pmt->pt, &id ) != ht_item)
+             id = NO_SELECTED_ITEM;
+     }
+ 

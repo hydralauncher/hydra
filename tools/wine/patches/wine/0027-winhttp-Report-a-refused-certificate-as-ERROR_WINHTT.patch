@@ -1,0 +1,42 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Fri, 25 Dec 2026 18:30:03 +0000
+Subject: [PATCH] winhttp: Report a refused certificate as
+ ERROR_WINHTTP_SECURE_FAILURE.
+
+netconn_secure_connect() returned ERROR_WINHTTP_SECURE_CHANNEL_ERROR for
+every failure, so a program could not tell a bad certificate from a
+broken connection.
+---
+ dlls/winhttp/net.c | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/dlls/winhttp/net.c b/dlls/winhttp/net.c
+index fd35ca2..ac8b85a 100644
+--- a/dlls/winhttp/net.c
++++ b/dlls/winhttp/net.c
+@@ -322,6 +322,7 @@ DWORD netconn_secure_connect( struct netconn *conn, WCHAR *hostname, DWORD secur
+     const CERT_CONTEXT *cert;
+     SECURITY_STATUS status;
+     DWORD res = ERROR_SUCCESS;
++    BOOL bad_cert = FALSE;
+ 
+     const DWORD isc_req_flags = ISC_REQ_ALLOCATE_MEMORY|ISC_REQ_USE_SESSION_KEY|ISC_REQ_CONFIDENTIALITY
+         |ISC_REQ_SEQUENCE_DETECT|ISC_REQ_REPLAY_DETECT|ISC_REQ_MANUAL_CRED_VALIDATION;
+@@ -407,6 +408,7 @@ DWORD netconn_secure_connect( struct netconn *conn, WCHAR *hostname, DWORD secur
+                 CertFreeCertificateContext(cert);
+                 if(res != ERROR_SUCCESS) {
+                     WARN( "cert verify failed: %lu\n", res );
++                    bad_cert = TRUE;
+                     break;
+                 }
+             }else {
+@@ -436,7 +438,7 @@ DWORD netconn_secure_connect( struct netconn *conn, WCHAR *hostname, DWORD secur
+         free(conn->ssl_write_buf);
+         conn->ssl_write_buf = NULL;
+         DeleteSecurityContext(&ctx);
+-        return ERROR_WINHTTP_SECURE_CHANNEL_ERROR;
++        return bad_cert ? ERROR_WINHTTP_SECURE_FAILURE : ERROR_WINHTTP_SECURE_CHANNEL_ERROR;
+     }
+ 
+ 

@@ -420,3 +420,6 @@ async fn discover(input: BuildLocalGameSnapshotPipelineInput) -> Result<Discover
         coverage,
     })
 }
+
+#[cfg(test)]
+mod tests;

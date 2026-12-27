@@ -1,0 +1,71 @@
+kk: Log the full text of command queue errors
+
+The log had Metal's short text alone, which does not tell the errors that a program caused from
+those that another one brought upon it. Now it has the domain, the code and what lies below, the
+time on the GPU, and the first four errors after the one that lost the device. An error that the
+driver does not know was undefined behaviour.
+
+--- a/src/kosmickrisp/bridge/mtl_command_queue.m
++++ b/src/kosmickrisp/bridge/mtl_command_queue.m
+@@ -31,7 +31,7 @@
+             struct mtl_feedback_data feedback_data = (struct mtl_feedback_data){
+                .user_data = data,
+                .error_message =
+-                  error ? error.localizedDescription.UTF8String : NULL,
++                  error ? error.description.UTF8String : NULL,
+                .gpu_start = feedback.GPUStartTime,
+                .gpu_end = feedback.GPUEndTime,
+                .error = error
+--- a/src/kosmickrisp/bridge/vk_to_mtl_map.c
++++ b/src/kosmickrisp/bridge/vk_to_mtl_map.c
+@@ -327,7 +327,8 @@
+    case MTL_COMMAND_QUEUE_ERROR_INTERNAL:
+       return "MTL_COMMAND_QUEUE_ERROR_INTERNAL";
+    default:
+-      UNREACHABLE("Unsupported error value");
++      /* Metal can pass on the errors of the layers below it. */
++      return "unknown error";
+    }
+ }
+ 
+--- a/src/kosmickrisp/vulkan/kk_device.h
++++ b/src/kosmickrisp/vulkan/kk_device.h
+@@ -138,6 +138,9 @@
+    /* Set once the reason of a lost device went to the standard error */
+    uint32_t lost_logged;
+ 
++   /* Errors of command buffers since the device was lost */
++   uint32_t late_errors;
++
+    /* Set once a long wait for a semaphore value, and one for its signal to be
+     * submitted, went to the standard error (kk_sync.c) */
+    uint32_t long_wait_logged;
+--- a/src/kosmickrisp/vulkan/kk_queue.c
++++ b/src/kosmickrisp/vulkan/kk_queue.c
+@@ -340,12 +340,23 @@
+    struct kk_device *dev = kk_queue_device(commit->queue);
+ 
+    if (data->error != MTL_COMMAND_QUEUE_ERROR_NONE) {
++      const char *error = mtl_command_queue_error_to_string(data->error);
++      const char *text = data->error_message ? data->error_message : "no text";
++      const double gpu_ms = (data->gpu_end - data->gpu_start) * 1e3;
++
++      /* The first errors after the loss help to tell whose fault it was. */
++      if (vk_device_is_lost_no_report(&dev->vk) &&
++          p_atomic_inc_return(&dev->late_errors) <= 4)
++         mesa_loge("Another command queue error: %s after %.1f ms on the GPU, "
++                   "with message \"%.1500s\"", error, gpu_ms, text);
++
+       char *loops = ralloc_strdup(NULL, "");
+       if (loops != NULL)
+          kk_commit_append_loop_shaders(&loops, commit);
+-      kk_device_set_lost(dev, "Command queue error: %s, with message \"%s\"%s",
+-                         mtl_command_queue_error_to_string(data->error),
+-                         data->error_message, loops ? loops : "");
++      kk_device_set_lost(dev,
++                         "Command queue error: %s after %.1f ms on the GPU, "
++                         "with message \"%.1500s\"%s",
++                         error, gpu_ms, text, loops ? loops : "");
+       ralloc_free(loops);
+       memset((uint8_t *)dev->atomic64.bo->cpu + KK_ATOMIC64_LOCK_OFFSET, 0,
+              KK_ATOMIC64_ARENA_SIZE - KK_ATOMIC64_LOCK_OFFSET);

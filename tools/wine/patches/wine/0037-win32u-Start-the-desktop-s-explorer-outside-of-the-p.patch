@@ -1,0 +1,63 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Fri, 25 Dec 2026 20:11:33 +0000
+Subject: [PATCH] win32u: Start the desktop's explorer outside of the program's
+ job
+
+It outlives the program that needed the desktop first. A launcher that waits
+until the program's job is empty, such as Godot's, never saw that.
+---
+ dlls/win32u/winstation.c | 6 ++++--
+ include/winternl.h       | 3 +++
+ server/process.c         | 2 +-
+ 3 files changed, 8 insertions(+), 3 deletions(-)
+
+diff --git a/dlls/win32u/winstation.c b/dlls/win32u/winstation.c
+index ada0ffd..d388753 100644
+--- a/dlls/win32u/winstation.c
++++ b/dlls/win32u/winstation.c
+@@ -882,13 +882,15 @@ HWND get_desktop_window(void)
+         {
+             NtCurrentTeb64()->TlsSlots[WOW64_TLS_FILESYSREDIR] = TRUE;
+             status = NtCreateUserProcess( &process, &thread, PROCESS_ALL_ACCESS, THREAD_ALL_ACCESS,
+-                                          NULL, NULL, 0, THREAD_CREATE_FLAGS_CREATE_SUSPENDED, &params,
++                                          NULL, NULL, PROCESS_CREATE_FLAGS_WINE_NO_JOB,
++                                          THREAD_CREATE_FLAGS_CREATE_SUSPENDED, &params,
+                                           &create_info, ps_attr );
+             NtCurrentTeb64()->TlsSlots[WOW64_TLS_FILESYSREDIR] = FALSE;
+         }
+         else
+             status = NtCreateUserProcess( &process, &thread, PROCESS_ALL_ACCESS, THREAD_ALL_ACCESS,
+-                                          NULL, NULL, 0, THREAD_CREATE_FLAGS_CREATE_SUSPENDED, &params,
++                                          NULL, NULL, PROCESS_CREATE_FLAGS_WINE_NO_JOB,
++                                          THREAD_CREATE_FLAGS_CREATE_SUSPENDED, &params,
+                                           &create_info, ps_attr );
+         if (!status)
+         {
+diff --git a/include/winternl.h b/include/winternl.h
+index bb8ab7a..4de16c1 100644
+--- a/include/winternl.h
++++ b/include/winternl.h
+@@ -4112,6 +4112,9 @@ typedef struct _RTL_PROCESS_MODULES
+ } RTL_PROCESS_MODULES, *PRTL_PROCESS_MODULES;
+ 
+ #define PROCESS_CREATE_FLAGS_BREAKAWAY              0x00000001
++#ifdef __WINESRC__
++#define PROCESS_CREATE_FLAGS_WINE_NO_JOB            0x40000000  /* not in any job of the parent */
++#endif
+ #define PROCESS_CREATE_FLAGS_NO_DEBUG_INHERIT       0x00000002
+ #define PROCESS_CREATE_FLAGS_INHERIT_HANDLES        0x00000004
+ #define PROCESS_CREATE_FLAGS_OVERRIDE_ADDRESS_SPACE 0x00000008
+diff --git a/server/process.c b/server/process.c
+index c55392b..e2855a6 100644
+--- a/server/process.c
++++ b/server/process.c
+@@ -1283,7 +1283,7 @@ DECL_HANDLER(new_process)
+     process->machine = req->machine;
+     process->startup_info = (struct startup_info *)grab_object( info );
+ 
+-    job = parent->job;
++    job = (req->flags & PROCESS_CREATE_FLAGS_WINE_NO_JOB) ? NULL : parent->job;
+     while (job)
+     {
+         if (!(job->limit_flags & JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK)

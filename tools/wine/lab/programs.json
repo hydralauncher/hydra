@@ -1,0 +1,26 @@
+{
+  "programs": [
+    {"id": "cpu_int", "source": "cpu_int.c", "checks": 5, "about": "integer work"},
+    {"id": "cpu_float", "source": "cpu_float.c", "checks": 21, "about": "float, SSE and x87"},
+    {"id": "atomics", "source": "atomics.c", "checks": 12, "about": "locks and memory ordering"},
+    {"id": "sync", "source": "sync.c", "checks": 6, "about": "events, mutexes and condition variables"},
+    {"id": "jit", "source": "jit.c", "checks": 4, "about": "code written at run time"},
+    {"id": "file_io", "source": "file_io.c", "checks": 9, "about": "files"},
+    {"id": "seh", "source": "seh.cpp", "checks": {"x86_64": 18, "i386": 16}, "about": "exceptions"},
+    {"id": "timer", "source": "timer.c", "checks": 9, "about": "clocks and sleeping"},
+    {"id": "startup", "source": "startup.c", "checks": 2, "about": "starting child processes"},
+    {"id": "launch", "exe_of": "startup", "args": ["--only", "1"], "checks": 1, "launch_metric": true, "about": "starting one program, seen from the host"},
+    {"id": "window", "source": "window.c", "checks": 8, "window": true, "about": "a plain window"},
+    {"id": "xinput", "source": "xinput.c", "checks": 9, "about": "controllers"},
+    {"id": "framepace", "source": "framepace.cpp", "checks": 2, "window": true, "frames": true, "about": "a known frame schedule in Direct3D 11, to judge frame capture by"},
+    {"id": "framepace-factory", "exe_of": "framepace", "args": ["--route", "factory", "--frames", "60"], "checks": 2, "window": true, "frames": true, "only": "full"},
+    {"id": "framepace-adapter", "exe_of": "framepace", "args": ["--route", "adapter", "--frames", "60"], "checks": 2, "window": true, "frames": true, "only": "full"},
+    {"id": "framepace-present1", "exe_of": "framepace", "args": ["--route", "present1", "--frames", "60"], "checks": 2, "window": true, "frames": true, "only": "full"},
+    {"id": "framepace-d3d9", "exe_of": "framepace", "args": ["--route", "d3d9", "--frames", "60"], "checks": 2, "window": true, "frames": true, "only": "full"},
+    {"id": "framepace-d3d8", "exe_of": "framepace", "args": ["--route", "d3d8", "--frames", "60"], "checks": 2, "window": true, "frames": true, "only": "full"},
+    {"id": "renderers", "source": "renderers.cpp", "checks": 2, "images": true, "only": "asked", "about": "whose Direct3D a runner loads, without a window"},
+    {"id": "framepace-hud", "exe_of": "framepace", "checks": 2, "window": true, "frames": true, "only": "asked", "env": {"MTL_HUD_ENABLED": "1", "MTL_HUD_LOG_ENABLED": "1"},
+      "about": "does Metal's HUD log its frame times? Look for metal-HUD in the run's stderr"},
+    {"id": "framepace-opengl", "exe_of": "framepace", "args": ["--route", "opengl", "--frames", "60"], "checks": 2, "window": true, "frames": true, "only": "full"}
+  ]
+}

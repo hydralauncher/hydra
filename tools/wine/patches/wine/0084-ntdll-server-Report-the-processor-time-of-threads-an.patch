@@ -1,0 +1,689 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sat, 26 Dec 2026 15:50:53 +0000
+Subject: [PATCH] ntdll, server: Report the processor time of threads and
+ processes on macOS, also in cycles.
+
+GetThreadTimes() gave the time of the whole process for the current
+thread and 0 for others, GetProcessTimes() the caller's own time for
+every process. QueryThreadCycleTime() was a stub; QueryProcessCycleTime()
+and QueryIdleProcessorCycleTime() gave 0. A program that waits for the
+cycles of a thread to grow, as the current GTA IV is reported to do,
+waited for ever.
+
+The server has the task ports of its clients, so let it measure. It
+keeps the last times of threads and processes that ended. Cycles are
+counted at the rate that rdtsc shows.
+---
+ dlls/kernelbase/thread.c       | 11 +++--
+ dlls/ntdll/unix/process.c      | 22 ++++++++--
+ dlls/ntdll/unix/server.c       |  2 +-
+ dlls/ntdll/unix/system.c       | 19 ++++++++
+ dlls/ntdll/unix/thread.c       | 79 ++++++++++++++++++++++++++++++++--
+ dlls/ntdll/unix/unix_private.h |  2 +
+ dlls/wow64/process.c           |  1 +
+ include/wine/server_protocol.h | 23 +++++++++-
+ server/mach.c                  | 35 +++++++++++++++
+ server/process.c               | 19 ++++++++
+ server/process.h               |  2 +
+ server/protocol.def            | 13 ++++++
+ server/request_handlers.h      | 17 ++++++--
+ server/request_trace.h         | 18 ++++++++
+ server/thread.c                | 15 +++++++
+ server/thread.h                |  4 ++
+ 16 files changed, 267 insertions(+), 15 deletions(-)
+
+diff --git a/dlls/kernelbase/thread.c b/dlls/kernelbase/thread.c
+index 92ef073..a868ed3 100644
+--- a/dlls/kernelbase/thread.c
++++ b/dlls/kernelbase/thread.c
+@@ -429,10 +429,13 @@ DWORD WINAPI DECLSPEC_HOTPATCH QueueUserAPC2( PAPCFUNC func, HANDLE thread, ULON
+  */
+ BOOL WINAPI DECLSPEC_HOTPATCH QueryThreadCycleTime( HANDLE thread, ULONG64 *cycle )
+ {
+-    static int once;
+-    if (!once++) FIXME( "(%p,%p): stub!\n", thread, cycle );
+-    SetLastError( ERROR_CALL_NOT_IMPLEMENTED );
+-    return FALSE;
++    PROCESS_CYCLE_TIME_INFORMATION time;
++
++    if (!set_ntstatus( NtQueryInformationThread( thread, ThreadCycleTime, &time, sizeof(time), NULL ) ))
++        return FALSE;
++
++    *cycle = time.AccumulatedCycles;
++    return TRUE;
+ }
+ 
+ 
+diff --git a/dlls/ntdll/unix/process.c b/dlls/ntdll/unix/process.c
+index 34cb914..2abb134 100644
+--- a/dlls/ntdll/unix/process.c
++++ b/dlls/ntdll/unix/process.c
+@@ -1250,20 +1250,25 @@ NTSTATUS WINAPI NtQueryInformationProcess( HANDLE handle, PROCESSINFOCLASS class
+                     long ticks = sysconf(_SC_CLK_TCK);
+                     struct tms tms;
+ 
+-                    /* FIXME: user/kernel times only work for current process */
++                    /* where the server has no times, they are only right for the current process */
+                     if (ticks && times( &tms ) != -1)
+                     {
+                         pti.UserTime.QuadPart = (ULONGLONG)tms.tms_utime * 10000000 / ticks;
+                         pti.KernelTime.QuadPart = (ULONGLONG)tms.tms_stime * 10000000 / ticks;
+                     }
+ 
+-                    SERVER_START_REQ(get_process_info)
++                    SERVER_START_REQ(get_process_times)
+                     {
+                         req->handle = wine_server_obj_handle( handle );
+                         if ((ret = wine_server_call( req )) == STATUS_SUCCESS)
+                         {
+                             pti.CreateTime.QuadPart = reply->start_time;
+                             pti.ExitTime.QuadPart = reply->end_time;
++                            if (reply->kernel_time || reply->user_time)
++                            {
++                                pti.KernelTime.QuadPart = reply->kernel_time;
++                                pti.UserTime.QuadPart = reply->user_time;
++                            }
+                         }
+                     }
+                     SERVER_END_REQ;
+@@ -1555,8 +1560,19 @@ NTSTATUS WINAPI NtQueryInformationProcess( HANDLE handle, PROCESSINFOCLASS class
+             {
+                 PROCESS_CYCLE_TIME_INFORMATION cycles;
+ 
+-                FIXME( "ProcessCycleTime (%p,%p,0x%08x,%p) stub\n", handle, info, size, ret_len );
+                 cycles.AccumulatedCycles = 0;
++                if (handle == GetCurrentProcess())
++                {
++                    struct timespec ts;
++                    clock_gettime( CLOCK_PROCESS_CPUTIME_ID, &ts );
++                    cycles.AccumulatedCycles = get_cpu_cycles( ts.tv_sec * (ULONGLONG)1000000000 + ts.tv_nsec );
++                }
++                else
++                {
++                    KERNEL_USER_TIMES times;
++                    if ((ret = NtQueryInformationProcess( handle, ProcessTimes, &times, sizeof(times), NULL ))) return ret;
++                    cycles.AccumulatedCycles = get_cpu_cycles( (times.KernelTime.QuadPart + times.UserTime.QuadPart) * 100 );
++                }
+                 cycles.CurrentCycleCount = 0;
+ 
+                 memcpy(info, &cycles, sizeof(PROCESS_CYCLE_TIME_INFORMATION));
+diff --git a/dlls/ntdll/unix/server.c b/dlls/ntdll/unix/server.c
+index 50fdec0..5d67b32 100644
+--- a/dlls/ntdll/unix/server.c
++++ b/dlls/ntdll/unix/server.c
+@@ -1643,7 +1643,7 @@ NTSTATUS wine_server_handle_to_mach_port( HANDLE handle, unsigned int wanted_acc
+  *
+  * Retrieve the Unix tid to use on the server side for the current thread.
+  */
+-static int get_unix_tid(void)
++int get_unix_tid(void)
+ {
+     int ret = -1;
+ #ifdef HAVE_PTHREAD_GETTHREADID_NP
+diff --git a/dlls/ntdll/unix/system.c b/dlls/ntdll/unix/system.c
+index bdafa7a..d103144 100644
+--- a/dlls/ntdll/unix/system.c
++++ b/dlls/ntdll/unix/system.c
+@@ -2852,6 +2852,25 @@ static void get_cpu_idle_cycle_times( ULONG64 *times )
+ 
+     fclose( f );
+ }
++#elif defined(__APPLE__)
++
++static void get_cpu_idle_cycle_times( ULONG64 *times )
++{
++    processor_cpu_load_info_data_t *info;
++    mach_msg_type_number_t count;
++    host_name_port_t host = mach_host_self();
++    natural_t i, cpus;
++
++    memset( times, 0, cpu_count * sizeof(*times) );
++    if (!host_processor_info( host, PROCESSOR_CPU_LOAD_INFO, &cpus, (processor_info_array_t *)&info, &count ))
++    {
++        for (i = 0; i < min( cpus, cpu_count ); i++)  /* ticks of 10 ms */
++            times[i] = get_cpu_cycles( info[i].cpu_ticks[CPU_STATE_IDLE] * (ULONGLONG)10000000 );
++        vm_deallocate( mach_task_self(), (vm_address_t)info, count * sizeof(natural_t) );
++    }
++    mach_port_deallocate( mach_task_self(), host );
++}
++
+ #else
+ 
+ static void get_cpu_idle_cycle_times( ULONG64 *times )
+diff --git a/dlls/ntdll/unix/thread.c b/dlls/ntdll/unix/thread.c
+index 249872e..b605e2d 100644
+--- a/dlls/ntdll/unix/thread.c
++++ b/dlls/ntdll/unix/thread.c
+@@ -64,7 +64,9 @@
+ 
+ #ifdef __APPLE__
+ #include <CoreFoundation/CoreFoundation.h>
++#include <libproc.h>
+ #include <mach/mach.h>
++#include <mach/mach_time.h>
+ #endif
+ #ifdef __FreeBSD__
+ #include <sys/thr.h>
+@@ -2118,6 +2120,16 @@ BOOL get_thread_times(int unix_pid, int unix_tid, LARGE_INTEGER *kernel_time, LA
+     }
+     procstat_close(pstat);
+     return ret;
++#elif defined(__APPLE__)
++    mach_timebase_info_data_t timebase;
++    struct rusage_info_v0 usage;
++
++    if (unix_tid != -1) return FALSE;  /* the server knows them */
++    if (proc_pid_rusage( unix_pid, RUSAGE_INFO_V0, (rusage_info_t *)&usage )) return FALSE;
++    mach_timebase_info( &timebase );
++    kernel_time->QuadPart = usage.ri_system_time / 100 * timebase.numer / timebase.denom;
++    user_time->QuadPart = usage.ri_user_time / 100 * timebase.numer / timebase.denom;
++    return TRUE;
+ #else
+     static int once;
+     if (!once++) FIXME("not implemented on this platform\n");
+@@ -2125,6 +2137,22 @@ BOOL get_thread_times(int unix_pid, int unix_tid, LARGE_INTEGER *kernel_time, LA
+ #endif
+ }
+ 
++
++/***********************************************************************
++ *              get_cpu_cycles
++ *
++ * Convert processor time in nanoseconds to cycles. Windows counts them at the rate of the time stamp counter.
++ */
++ULONGLONG get_cpu_cycles( ULONGLONG ns )
++{
++    ULONGLONG freq = 1000000000;
++#ifdef __aarch64__
++    __asm__( "mrs %0, cntfrq_el0" : "=r" (freq) );
++    while (freq && freq < 1000000000) freq *= 2;  /* as FEX does for rdtsc */
++#endif
++    return ns / 1000000000 * freq + ns % 1000000000 * freq / 1000000000;
++}
++
+ static void set_native_thread_name( HANDLE handle, const UNICODE_STRING *name )
+ {
+ #ifdef linux
+@@ -2317,6 +2345,8 @@ NTSTATUS WINAPI NtQueryInformationThread( HANDLE handle, THREADINFOCLASS class,
+             {
+                 kusrt.CreateTime.QuadPart = reply->creation_time;
+                 kusrt.ExitTime.QuadPart = reply->exit_time;
++                kusrt.KernelTime.QuadPart = reply->kernel_time;
++                kusrt.UserTime.QuadPart = reply->user_time;
+                 unix_pid = reply->unix_pid;
+                 unix_tid = reply->unix_tid;
+             }
+@@ -2324,10 +2354,9 @@ NTSTATUS WINAPI NtQueryInformationThread( HANDLE handle, THREADINFOCLASS class,
+         SERVER_END_REQ;
+         if (status == STATUS_SUCCESS)
+         {
+-            BOOL ret = FALSE;
++            BOOL ret = kusrt.KernelTime.QuadPart || kusrt.UserTime.QuadPart;
+ 
+-            kusrt.KernelTime.QuadPart = kusrt.UserTime.QuadPart = 0;
+-            if (unix_pid != -1 && unix_tid != -1)
++            if (!ret && unix_pid != -1 && unix_tid != -1)
+                 ret = get_thread_times( unix_pid, unix_tid, &kusrt.KernelTime, &kusrt.UserTime );
+             if (!ret && handle == GetCurrentThread())
+             {
+@@ -2345,6 +2374,50 @@ NTSTATUS WINAPI NtQueryInformationThread( HANDLE handle, THREADINFOCLASS class,
+         return status;
+     }
+ 
++    case ThreadCycleTime:
++    {
++        PROCESS_CYCLE_TIME_INFORMATION cycles = { 0 };
++        BOOL self = handle == GetCurrentThread();
++
++        if (length != sizeof(cycles)) return STATUS_INFO_LENGTH_MISMATCH;
++        if (!data) return STATUS_ACCESS_VIOLATION;
++        if (!self)
++        {
++            LARGE_INTEGER kernel = {{ 0 }}, user = {{ 0 }};
++            int unix_pid = -1, unix_tid = -1;
++
++            SERVER_START_REQ( get_thread_times )
++            {
++                req->handle = wine_server_obj_handle( handle );
++                if (!(status = wine_server_call( req )))
++                {
++                    kernel.QuadPart = reply->kernel_time;
++                    user.QuadPart = reply->user_time;
++                    if (!reply->exit_time)
++                    {
++                        unix_pid = reply->unix_pid;
++                        unix_tid = reply->unix_tid;
++                    }
++                }
++            }
++            SERVER_END_REQ;
++            if (status) return status;
++            self = unix_pid == getpid() && unix_tid == get_unix_tid();
++            if (!self && !kernel.QuadPart && !user.QuadPart && unix_pid != -1 && unix_tid != -1)
++                get_thread_times( unix_pid, unix_tid, &kernel, &user );
++            cycles.AccumulatedCycles = get_cpu_cycles( (kernel.QuadPart + user.QuadPart) * 100 );
++        }
++        if (self)
++        {
++            struct timespec ts;
++            clock_gettime( CLOCK_THREAD_CPUTIME_ID, &ts );
++            cycles.AccumulatedCycles = get_cpu_cycles( ts.tv_sec * (ULONGLONG)1000000000 + ts.tv_nsec );
++        }
++        memcpy( data, &cycles, sizeof(cycles) );
++        if (ret_len) *ret_len = sizeof(cycles);
++        return STATUS_SUCCESS;
++    }
++
+     case ThreadDescriptorTableEntry:
+         status = get_thread_ldt_entry( handle, data, length );
+         if (status == STATUS_SUCCESS && ret_len) *ret_len = sizeof(LDT_ENTRY);
+diff --git a/dlls/ntdll/unix/unix_private.h b/dlls/ntdll/unix/unix_private.h
+index ae578fd..30120eb 100644
+--- a/dlls/ntdll/unix/unix_private.h
++++ b/dlls/ntdll/unix/unix_private.h
+@@ -377,6 +377,8 @@ extern BOOL is_emulated_code( ULONG_PTR ptr );
+ extern NTSTATUS get_thread_ldt_entry( HANDLE handle, THREAD_DESCRIPTOR_INFORMATION *info, ULONG len );
+ extern void *get_native_context( CONTEXT *context );
+ extern void *get_wow_context( CONTEXT *context );
++extern int get_unix_tid(void);
++extern ULONGLONG get_cpu_cycles( ULONGLONG ns );
+ extern BOOL get_thread_times( int unix_pid, int unix_tid, LARGE_INTEGER *kernel_time,
+                               LARGE_INTEGER *user_time );
+ extern NTSTATUS signal_alloc_thread( TEB *teb );
+diff --git a/dlls/wow64/process.c b/dlls/wow64/process.c
+index 16ea098..9795831 100644
+--- a/dlls/wow64/process.c
++++ b/dlls/wow64/process.c
+@@ -759,6 +759,7 @@ NTSTATUS WINAPI wow64_NtQueryInformationThread( UINT *args )
+     }
+ 
+     case ThreadTimes:  /* KERNEL_USER_TIMES */
++    case ThreadCycleTime:  /* PROCESS_CYCLE_TIME_INFORMATION */
+     case ThreadEnableAlignmentFaultFixup:  /* set only */
+     case ThreadAmILastThread:  /* ULONG */
+     case ThreadIsIoPending:  /* ULONG */
+diff --git a/include/wine/server_protocol.h b/include/wine/server_protocol.h
+index ea0bab8..38b18d7 100644
+--- a/include/wine/server_protocol.h
++++ b/include/wine/server_protocol.h
+@@ -1323,6 +1323,22 @@ struct get_process_info_reply
+ 
+ 
+ 
++struct get_process_times_request
++{
++    struct request_header __header;
++    obj_handle_t handle;
++};
++struct get_process_times_reply
++{
++    struct reply_header __header;
++    timeout_t    start_time;
++    timeout_t    end_time;
++    timeout_t    kernel_time;
++    timeout_t    user_time;
++};
++
++
++
+ struct get_process_debug_info_request
+ {
+     struct request_header __header;
+@@ -1437,6 +1453,8 @@ struct get_thread_times_reply
+     struct reply_header __header;
+     timeout_t    creation_time;
+     timeout_t    exit_time;
++    timeout_t    kernel_time;
++    timeout_t    user_time;
+     int          unix_pid;
+     int          unix_tid;
+ };
+@@ -6339,6 +6357,7 @@ enum request
+     REQ_terminate_process,
+     REQ_terminate_thread,
+     REQ_get_process_info,
++    REQ_get_process_times,
+     REQ_get_process_debug_info,
+     REQ_get_process_image_name,
+     REQ_get_process_vm_counters,
+@@ -6657,6 +6676,7 @@ union generic_request
+     struct terminate_process_request terminate_process_request;
+     struct terminate_thread_request terminate_thread_request;
+     struct get_process_info_request get_process_info_request;
++    struct get_process_times_request get_process_times_request;
+     struct get_process_debug_info_request get_process_debug_info_request;
+     struct get_process_image_name_request get_process_image_name_request;
+     struct get_process_vm_counters_request get_process_vm_counters_request;
+@@ -6973,6 +6993,7 @@ union generic_reply
+     struct terminate_process_reply terminate_process_reply;
+     struct terminate_thread_reply terminate_thread_reply;
+     struct get_process_info_reply get_process_info_reply;
++    struct get_process_times_reply get_process_times_reply;
+     struct get_process_debug_info_reply get_process_debug_info_reply;
+     struct get_process_image_name_reply get_process_image_name_reply;
+     struct get_process_vm_counters_reply get_process_vm_counters_reply;
+@@ -7276,6 +7297,6 @@ union generic_reply
+     struct alpc_create_port_reply alpc_create_port_reply;
+ };
+ 
+-#define SERVER_PROTOCOL_VERSION 996
++#define SERVER_PROTOCOL_VERSION 997
+ 
+ #endif /* __WINE_WINE_SERVER_PROTOCOL_H */
+diff --git a/server/mach.c b/server/mach.c
+index 76fcfae..37cbb95 100644
+--- a/server/mach.c
++++ b/server/mach.c
+@@ -46,6 +46,8 @@
+ #include <mach/mach_error.h>
+ #include <mach/thread_act.h>
+ #include <mach/mach_vm.h>
++#include <mach/mach_time.h>
++#include <libproc.h>
+ #include <servers/bootstrap.h>
+ 
+ static mach_port_t server_mach_port;
+@@ -533,6 +535,39 @@ int send_thread_signal( struct thread *thread, int sig )
+     return (ret != -1);
+ }
+ 
++/* measure the processor time of a thread; the times of one that ended stay as they were */
++void update_thread_cpu_time( struct thread *thread )
++{
++    mach_msg_type_number_t count = THREAD_BASIC_INFO_COUNT;
++    mach_port_t port, process_port = thread->process->process_port;
++    thread_basic_info_data_t info;
++    mach_msg_type_name_t type;
++
++    if (thread->state == TERMINATED || thread->unix_pid == -1 || !process_port) return;
++    if (mach_port_extract_right( process_port, thread->unix_tid, MACH_MSG_TYPE_COPY_SEND, &port, &type )) return;
++    if (!thread_info( port, THREAD_BASIC_INFO, (thread_info_t)&info, &count ))
++    {
++        timeout_t kernel = info.system_time.seconds * (timeout_t)TICKS_PER_SEC + info.system_time.microseconds * 10;
++        timeout_t user = info.user_time.seconds * (timeout_t)TICKS_PER_SEC + info.user_time.microseconds * 10;
++        thread->kernel_time = max( thread->kernel_time, kernel );
++        thread->user_time = max( thread->user_time, user );
++    }
++    mach_port_deallocate( mach_task_self(), port );
++}
++
++/* measure the processor time of a process with all threads that it had */
++void update_process_cpu_time( struct process *process )
++{
++    static mach_timebase_info_data_t timebase;
++    struct rusage_info_v0 usage;
++
++    if (!process->running_threads || process->unix_pid == -1) return;  /* the pid may belong to another one by now */
++    if (proc_pid_rusage( process->unix_pid, RUSAGE_INFO_V0, (rusage_info_t *)&usage )) return;
++    if (!timebase.denom) mach_timebase_info( &timebase );
++    process->kernel_time = max( process->kernel_time, usage.ri_system_time / 100 * timebase.numer / timebase.denom );
++    process->user_time = max( process->user_time, usage.ri_user_time / 100 * timebase.numer / timebase.denom );
++}
++
+ /* read data from a process memory space */
+ int read_process_memory( struct process *process, client_ptr_t ptr, data_size_t size, char *dest )
+ {
+diff --git a/server/process.c b/server/process.c
+index f47612b..1fef1b0 100644
+--- a/server/process.c
++++ b/server/process.c
+@@ -659,6 +659,8 @@ struct process *create_process( int fd, struct process *parent, unsigned int fla
+     list_init( &process->views );
+ 
+     process->end_time = 0;
++    process->kernel_time = 0;
++    process->user_time = 0;
+ 
+     if (sd && !default_set_sd( &process->obj, sd, OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION |
+                                DACL_SECURITY_INFORMATION | SACL_SECURITY_INFORMATION ))
+@@ -1494,6 +1496,23 @@ DECL_HANDLER(terminate_process)
+ }
+ 
+ /* fetch information about a process */
++/* retrieve the processor times of a process */
++DECL_HANDLER(get_process_times)
++{
++    struct process *process;
++
++    if ((process = get_process_from_handle( req->handle, PROCESS_QUERY_LIMITED_INFORMATION )))
++    {
++        update_process_cpu_time( process );
++        reply->start_time  = process->start_time;
++        reply->end_time    = process->end_time;
++        reply->kernel_time = process->kernel_time;
++        reply->user_time   = process->user_time;
++        release_object( process );
++    }
++}
++
++/* retrieve information about a process */
+ DECL_HANDLER(get_process_info)
+ {
+     struct process *process;
+diff --git a/server/process.h b/server/process.h
+index 27ae4c9..c6a92f7 100644
+--- a/server/process.h
++++ b/server/process.h
+@@ -60,6 +60,8 @@ struct process
+     int                  ending_threads;  /* number of its threads that are ending */
+     timeout_t            start_time;      /* absolute time at process start */
+     timeout_t            end_time;        /* absolute time at process end */
++    timeout_t            kernel_time;     /* processor time in the kernel when it was last measured */
++    timeout_t            user_time;       /* processor time in user mode when it was last measured */
+     affinity_t           affinity;        /* process affinity mask */
+     int                  priority;        /* priority class */
+     int                  base_priority;   /* base priority to calculate thread priority */
+diff --git a/server/protocol.def b/server/protocol.def
+index 09c9030..0160622 100644
+--- a/server/protocol.def
++++ b/server/protocol.def
+@@ -1275,6 +1275,17 @@ typedef volatile struct
+ @END
+ 
+ 
++/* Retrieve the processor times of a process */
++@REQ(get_process_times)
++    obj_handle_t handle;           /* process handle */
++@REPLY
++    timeout_t    start_time;       /* process start time */
++    timeout_t    end_time;         /* process end time */
++    timeout_t    kernel_time;      /* processor time in the kernel, 0 where the server can't measure it */
++    timeout_t    user_time;        /* processor time in user mode */
++@END
++
++
+ /* Retrieve debug information about a process */
+ @REQ(get_process_debug_info)
+     obj_handle_t handle;           /* process handle */
+@@ -1356,6 +1367,8 @@ typedef volatile struct
+ @REPLY
+     timeout_t    creation_time; /* thread creation time */
+     timeout_t    exit_time;     /* thread exit time */
++    timeout_t    kernel_time;   /* processor time in the kernel, 0 where the server can't measure it */
++    timeout_t    user_time;     /* processor time in user mode */
+     int          unix_pid;      /* thread native pid */
+     int          unix_tid;      /* thread native pid */
+ @END
+diff --git a/server/request_handlers.h b/server/request_handlers.h
+index cbabe52..9b47c76 100644
+--- a/server/request_handlers.h
++++ b/server/request_handlers.h
+@@ -17,6 +17,7 @@ DECL_HANDLER(init_thread);
+ DECL_HANDLER(terminate_process);
+ DECL_HANDLER(terminate_thread);
+ DECL_HANDLER(get_process_info);
++DECL_HANDLER(get_process_times);
+ DECL_HANDLER(get_process_debug_info);
+ DECL_HANDLER(get_process_image_name);
+ DECL_HANDLER(get_process_vm_counters);
+@@ -332,6 +333,7 @@ static const req_handler req_handlers[REQ_NB_REQUESTS] =
+     (req_handler)req_terminate_process,
+     (req_handler)req_terminate_thread,
+     (req_handler)req_get_process_info,
++    (req_handler)req_get_process_times,
+     (req_handler)req_get_process_debug_info,
+     (req_handler)req_get_process_image_name,
+     (req_handler)req_get_process_vm_counters,
+@@ -778,6 +780,13 @@ C_ASSERT( offsetof(struct get_process_info_reply, base_priority) == 58 );
+ C_ASSERT( offsetof(struct get_process_info_reply, disable_boost) == 60 );
+ C_ASSERT( offsetof(struct get_process_info_reply, machine) == 62 );
+ C_ASSERT( sizeof(struct get_process_info_reply) == 64 );
++C_ASSERT( offsetof(struct get_process_times_request, handle) == 12 );
++C_ASSERT( sizeof(struct get_process_times_request) == 16 );
++C_ASSERT( offsetof(struct get_process_times_reply, start_time) == 8 );
++C_ASSERT( offsetof(struct get_process_times_reply, end_time) == 16 );
++C_ASSERT( offsetof(struct get_process_times_reply, kernel_time) == 24 );
++C_ASSERT( offsetof(struct get_process_times_reply, user_time) == 32 );
++C_ASSERT( sizeof(struct get_process_times_reply) == 40 );
+ C_ASSERT( offsetof(struct get_process_debug_info_request, handle) == 12 );
+ C_ASSERT( sizeof(struct get_process_debug_info_request) == 16 );
+ C_ASSERT( offsetof(struct get_process_debug_info_reply, debug) == 8 );
+@@ -825,9 +834,11 @@ C_ASSERT( offsetof(struct get_thread_times_request, handle) == 12 );
+ C_ASSERT( sizeof(struct get_thread_times_request) == 16 );
+ C_ASSERT( offsetof(struct get_thread_times_reply, creation_time) == 8 );
+ C_ASSERT( offsetof(struct get_thread_times_reply, exit_time) == 16 );
+-C_ASSERT( offsetof(struct get_thread_times_reply, unix_pid) == 24 );
+-C_ASSERT( offsetof(struct get_thread_times_reply, unix_tid) == 28 );
+-C_ASSERT( sizeof(struct get_thread_times_reply) == 32 );
++C_ASSERT( offsetof(struct get_thread_times_reply, kernel_time) == 24 );
++C_ASSERT( offsetof(struct get_thread_times_reply, user_time) == 32 );
++C_ASSERT( offsetof(struct get_thread_times_reply, unix_pid) == 40 );
++C_ASSERT( offsetof(struct get_thread_times_reply, unix_tid) == 44 );
++C_ASSERT( sizeof(struct get_thread_times_reply) == 48 );
+ C_ASSERT( offsetof(struct set_thread_info_request, handle) == 12 );
+ C_ASSERT( offsetof(struct set_thread_info_request, priority) == 16 );
+ C_ASSERT( offsetof(struct set_thread_info_request, base_priority) == 20 );
+diff --git a/server/request_trace.h b/server/request_trace.h
+index 840bd93..6f2dea8 100644
+--- a/server/request_trace.h
++++ b/server/request_trace.h
+@@ -219,6 +219,19 @@ static void dump_get_process_info_reply( const struct get_process_info_reply *re
+     dump_varargs_pe_image_info( ", image=", cur_size );
+ }
+ 
++static void dump_get_process_times_request( const struct get_process_times_request *req )
++{
++    fprintf( stderr, " handle=%04x", req->handle );
++}
++
++static void dump_get_process_times_reply( const struct get_process_times_reply *req )
++{
++    dump_timeout( " start_time=", &req->start_time );
++    dump_timeout( ", end_time=", &req->end_time );
++    dump_timeout( ", kernel_time=", &req->kernel_time );
++    dump_timeout( ", user_time=", &req->user_time );
++}
++
+ static void dump_get_process_debug_info_request( const struct get_process_debug_info_request *req )
+ {
+     fprintf( stderr, " handle=%04x", req->handle );
+@@ -301,6 +314,8 @@ static void dump_get_thread_times_reply( const struct get_thread_times_reply *re
+ {
+     dump_timeout( " creation_time=", &req->creation_time );
+     dump_timeout( ", exit_time=", &req->exit_time );
++    dump_timeout( ", kernel_time=", &req->kernel_time );
++    dump_timeout( ", user_time=", &req->user_time );
+     fprintf( stderr, ", unix_pid=%d", req->unix_pid );
+     fprintf( stderr, ", unix_tid=%d", req->unix_tid );
+ }
+@@ -3583,6 +3598,7 @@ static const dump_func req_dumpers[REQ_NB_REQUESTS] =
+     (dump_func)dump_terminate_process_request,
+     (dump_func)dump_terminate_thread_request,
+     (dump_func)dump_get_process_info_request,
++    (dump_func)dump_get_process_times_request,
+     (dump_func)dump_get_process_debug_info_request,
+     (dump_func)dump_get_process_image_name_request,
+     (dump_func)dump_get_process_vm_counters_request,
+@@ -3898,6 +3914,7 @@ static const dump_func reply_dumpers[REQ_NB_REQUESTS] =
+     (dump_func)dump_terminate_process_reply,
+     (dump_func)dump_terminate_thread_reply,
+     (dump_func)dump_get_process_info_reply,
++    (dump_func)dump_get_process_times_reply,
+     (dump_func)dump_get_process_debug_info_reply,
+     (dump_func)dump_get_process_image_name_reply,
+     (dump_func)dump_get_process_vm_counters_reply,
+@@ -4213,6 +4230,7 @@ static const char * const req_names[REQ_NB_REQUESTS] =
+     "terminate_process",
+     "terminate_thread",
+     "get_process_info",
++    "get_process_times",
+     "get_process_debug_info",
+     "get_process_image_name",
+     "get_process_vm_counters",
+diff --git a/server/thread.c b/server/thread.c
+index 30b2dfd..a5bf9c7 100644
+--- a/server/thread.c
++++ b/server/thread.c
+@@ -379,6 +379,8 @@ static inline void init_thread_structure( struct thread *thread )
+ 
+     thread->creation_time = current_time;
+     thread->exit_time     = 0;
++    thread->kernel_time   = 0;
++    thread->user_time     = 0;
+     thread->completion_wait = NULL;
+     thread->end_timeout   = NULL;
+     thread->fast_wait     = 0;
+@@ -1619,6 +1621,11 @@ restart:
+     }
+ }
+ 
++#ifndef __APPLE__
++void update_thread_cpu_time( struct thread *thread ) { }
++void update_process_cpu_time( struct process *process ) { }
++#endif
++
+ /* kill a thread on the spot */
+ void kill_thread( struct thread *thread, int violent_death )
+ {
+@@ -1626,6 +1633,9 @@ void kill_thread( struct thread *thread, int violent_death )
+     enum run_state state = thread->state;
+ 
+     if (state == TERMINATED) return;  /* already killed */
++    /* keep the times for those who still have a handle */
++    update_thread_cpu_time( thread );
++    if (process->running_threads == 1) update_process_cpu_time( process );
+     cancel_fast_wait( thread );
+     thread->state = TERMINATED;
+     thread->exit_time = current_time;
+@@ -1897,6 +1907,8 @@ DECL_HANDLER(terminate_thread)
+     {
+         /* an ending thread keeps the exit code of its first termination */
+         if (thread->state != ENDING) thread->exit_code = req->exit_code;
++        update_thread_cpu_time( thread );
++        if (thread->process->running_threads == 1) update_process_cpu_time( thread->process );
+         if (thread != current) end_thread( thread );
+         else reply->self = 1;
+         cancel_terminating_thread_asyncs( thread );
+@@ -1968,6 +1980,9 @@ DECL_HANDLER(get_thread_times)
+     {
+         reply->creation_time  = thread->creation_time;
+         reply->exit_time      = thread->exit_time;
++        update_thread_cpu_time( thread );
++        reply->kernel_time    = thread->kernel_time;
++        reply->user_time      = thread->user_time;
+         reply->unix_pid       = thread->unix_pid;
+         reply->unix_tid       = thread->unix_tid;
+ 
+diff --git a/server/thread.h b/server/thread.h
+index 0d5c06c..9f6778a 100644
+--- a/server/thread.h
++++ b/server/thread.h
+@@ -106,6 +106,8 @@ struct thread
+     int                    desktop_users; /* number of objects using the thread desktop */
+     timeout_t              creation_time; /* Thread creation time */
+     timeout_t              exit_time;     /* Thread exit time */
++    timeout_t              kernel_time;   /* processor time in the kernel when it was last measured */
++    timeout_t              user_time;     /* processor time in user mode when it was last measured */
+     struct token          *token;         /* security token associated with this thread */
+     struct list            kernel_object; /* list of kernel object pointers */
+     data_size_t            desc_len;      /* thread description length in bytes */
+@@ -160,6 +162,8 @@ extern void init_thread_context( struct thread *thread );
+ extern void get_thread_context( struct thread *thread, struct context_data *context, unsigned int flags );
+ extern void set_thread_context( struct thread *thread, const struct context_data *context, unsigned int flags );
+ extern int send_thread_signal( struct thread *thread, int sig );
++extern void update_thread_cpu_time( struct thread *thread );
++extern void update_process_cpu_time( struct process *process );
+ 
+ extern unsigned int global_error;  /* global error code for when no thread is current */
+ 

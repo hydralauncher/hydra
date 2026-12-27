@@ -1,0 +1,5 @@
+#version 460
+#extension GL_EXT_samplerless_texture_functions : require
+#extension GL_EXT_nonuniform_qualifier : require
+layout(local_size_x = 64) in; layout(set = 0, binding = 0) buffer O { uint o[]; }; layout(set = 1, binding = 0) uniform texture2D t[]; layout(push_constant) uniform P { uint n, stride; };
+void main() { uint i = gl_GlobalInvocationID.x; if (i < n) o[i] = uint(texelFetch(t[nonuniformEXT(i * stride)], ivec2(0), 0).r * 255.0 + 0.5) | uint(texelFetch(t[nonuniformEXT(i * stride)], ivec2(0), 0).g * 255.0 + 0.5) << 8; }

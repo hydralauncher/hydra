@@ -130,6 +130,7 @@ fn validate_target_containment(input: &ReplaceRestoreTarget) -> Result<(), Strin
         || input.restore_root_path.is_empty()
         || !target_is_within_root(target, root)
         || target_is_symlink(target).unwrap_or(true)
+        || hydra_db::paths::is_in_mac_steam_client(target)
     {
         Err("cloud_save_restore_target_outside_root".to_string())
     } else {

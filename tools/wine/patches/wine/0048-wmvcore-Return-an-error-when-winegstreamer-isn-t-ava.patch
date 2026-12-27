@@ -1,0 +1,87 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sat, 26 Dec 2026 04:25:22 +0000
+Subject: [PATCH] wmvcore: Return an error when winegstreamer isn't available.
+
+A build without GStreamer has no winegstreamer.dll. The call to the delayed
+import then ended the process, so a program died when it only asked for a
+reader. San Andreas does this at its start.
+---
+ dlls/wmvcore/async_reader.c    |  3 ++-
+ dlls/wmvcore/wmvcore_main.c    | 18 ++++++++++++++++--
+ dlls/wmvcore/wmvcore_private.h |  2 +-
+ 3 files changed, 19 insertions(+), 4 deletions(-)
+
+diff --git a/dlls/wmvcore/async_reader.c b/dlls/wmvcore/async_reader.c
+index c41bd96..76fcd7c 100644
+--- a/dlls/wmvcore/async_reader.c
++++ b/dlls/wmvcore/async_reader.c
+@@ -1906,6 +1906,7 @@ static HRESULT WINAPI async_reader_create(IWMReader **reader)
+ 
+     TRACE("reader %p.\n", reader);
+ 
++    *reader = NULL;
+     if (!(object = calloc(1, sizeof(*object))))
+         return E_OUTOFMEMORY;
+ 
+@@ -1918,7 +1919,7 @@ static HRESULT WINAPI async_reader_create(IWMReader **reader)
+     object->IWMReaderTypeNegotiation_iface.lpVtbl = &WMReaderTypeNegotiationVtbl;
+     object->refcount = 1;
+ 
+-    if (FAILED(hr = winegstreamer_create_wm_sync_reader((IUnknown *)&object->IWMReader_iface,
++    if (FAILED(hr = create_wm_sync_reader((IUnknown *)&object->IWMReader_iface,
+             (void **)&object->reader_inner)))
+         goto failed;
+ 
+diff --git a/dlls/wmvcore/wmvcore_main.c b/dlls/wmvcore/wmvcore_main.c
+index 3b61fe1..b68882c 100644
+--- a/dlls/wmvcore/wmvcore_main.c
++++ b/dlls/wmvcore/wmvcore_main.c
+@@ -30,18 +30,32 @@
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(wmvcore);
+ 
++HRESULT WINAPI winegstreamer_create_wm_sync_reader(IUnknown *outer, void **out);
++
++HRESULT create_wm_sync_reader(IUnknown *outer, void **out)
++{
++    /* A call to a delayed import that can't be resolved ends the process. */
++    if (!LoadLibraryW(L"winegstreamer.dll"))
++    {
++        ERR("winegstreamer.dll is not available, can't read media.\n");
++        *out = NULL;
++        return REGDB_E_CLASSNOTREG;
++    }
++    return winegstreamer_create_wm_sync_reader(outer, out);
++}
++
+ HRESULT WINAPI WMCreateSyncReader(IUnknown *reserved, DWORD rights, IWMSyncReader **reader)
+ {
+     TRACE("reserved %p, rights %#lx, reader %p.\n", reserved, rights, reader);
+ 
+-    return winegstreamer_create_wm_sync_reader(NULL, (void **)reader);
++    return create_wm_sync_reader(NULL, (void **)reader);
+ }
+ 
+ HRESULT WINAPI WMCreateSyncReaderPriv(IWMSyncReader **reader)
+ {
+     TRACE("reader %p.\n", reader);
+ 
+-    return winegstreamer_create_wm_sync_reader(NULL, (void **)reader);
++    return create_wm_sync_reader(NULL, (void **)reader);
+ }
+ 
+ HRESULT WINAPI WMCheckURLExtension(const WCHAR *url)
+diff --git a/dlls/wmvcore/wmvcore_private.h b/dlls/wmvcore/wmvcore_private.h
+index a5225d7..2e08a32 100644
+--- a/dlls/wmvcore/wmvcore_private.h
++++ b/dlls/wmvcore/wmvcore_private.h
+@@ -26,7 +26,7 @@
+ 
+ #include "wine/debug.h"
+ 
+-HRESULT WINAPI winegstreamer_create_wm_sync_reader(IUnknown *outer, void **out);
++HRESULT create_wm_sync_reader(IUnknown *outer, void **out);
+ 
+ static inline const char *debugstr_time(LONGLONG time)
+ {

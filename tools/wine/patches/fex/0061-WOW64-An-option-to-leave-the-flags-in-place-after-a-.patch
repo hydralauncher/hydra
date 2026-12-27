@@ -1,0 +1,120 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sat, 26 Dec 2026 21:36:03 +0000
+Subject: [PATCH] WOW64: An option to leave the flags in place after a unix
+ call
+
+Each call of a 32-bit program into Wine's Unix libraries writes the whole CPU
+state to the WOW64 context and takes all of it back afterwards. Taking the
+flags back is the costliest single part, and nearly always the context still
+holds the value that was written from this very state.
+
+With FEX_WOWKEEPFLAGS=1 the flags are taken from the context only when that
+value changed during the call. Everything else is read as before, so a context
+that Wine or another thread wrote meanwhile is still seen in full.
+
+Experiment, off by default.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ6rXe6qTpv4SbQBzxD
+---
+ .../Source/Interface/Config/Config.json.in    |  9 ++++++++
+ Source/Windows/WOW64/Module.cpp               | 22 ++++++++++++++-----
+ 2 files changed, 26 insertions(+), 5 deletions(-)
+
+diff --git a/FEXCore/Source/Interface/Config/Config.json.in b/FEXCore/Source/Interface/Config/Config.json.in
+index 3d67df0..19d69bb 100644
+--- a/FEXCore/Source/Interface/Config/Config.json.in
++++ b/FEXCore/Source/Interface/Config/Config.json.in
+@@ -772,6 +772,15 @@
+           "Experiment: translate code that Mono generates past its calls, as other code is."
+         ]
+       },
++      "WowKeepFlags": {
++        "Type": "bool",
++        "Default": "false",
++        "AffectsCodeGen": "false",
++        "Desc": [
++          "Experiment, 32-bit programs: after a call to Wine's Unix libraries, leave the flags in place when the",
++          "context still holds the value that was written to it before the call."
++        ]
++      },
+       "TSOAdaptiveUnixCalls": {
+         "Type": "bool",
+         "Default": "false",
+diff --git a/Source/Windows/WOW64/Module.cpp b/Source/Windows/WOW64/Module.cpp
+index cd21d71..3fcd6f6 100644
+--- a/Source/Windows/WOW64/Module.cpp
++++ b/Source/Windows/WOW64/Module.cpp
+@@ -233,6 +233,8 @@ ThreadCreationMutexType ThreadCreationMutex;
+ std::unordered_map<DWORD, FEXCore::Core::InternalThreadState*> Threads;
+ 
+ decltype(__wine_unix_call_dispatcher) WineUnixCall;
++// FEX_WOWKEEPFLAGS, read once in BTCpuProcessInit
++bool KeepFlagsInUnixCalls {};
+ 
+ std::pair<NTSTATUS, TLS> GetThreadTLS(HANDLE Thread) {
+   THREAD_BASIC_INFORMATION Info;
+@@ -379,7 +381,9 @@ void HandleImageUnmap(uint64_t Address, uint64_t Size) {
+ } // namespace
+ 
+ namespace Context {
+-void LoadStateFromWowContext(FEXCore::Core::InternalThreadState* Thread) {
++// KeptEFlags: the flags that were written to the context from this very state, if the caller knows them. While the
++// context still holds that value, the flags in the state are the ones it describes and are left as they are.
++void LoadStateFromWowContext(FEXCore::Core::InternalThreadState* Thread, const uint32_t* KeptEFlags = nullptr) {
+   auto& State = Thread->CurrentFrame->State;
+   WOW64_CONTEXT* Context = GetWow64Context();
+ 
+@@ -395,7 +399,9 @@ void LoadStateFromWowContext(FEXCore::Core::InternalThreadState* Thread) {
+   State.gregs[FEXCore::X86State::REG_RSP] = Context->Esp;
+ 
+   State.rip = Context->Eip;
+-  CTX->SetFlagsFromCompactedEFLAGS(Thread, Context->EFlags);
++  if (!KeptEFlags || Context->EFlags != *KeptEFlags) {
++    CTX->SetFlagsFromCompactedEFLAGS(Thread, Context->EFlags);
++  }
+ 
+   State.es_idx = Context->SegEs & 0xffff;
+   State.cs_idx = Context->SegCs & 0xffff;
+@@ -629,11 +635,11 @@ bool HandleUnalignedAccess(CONTEXT* Context) {
+   return Result.has_value();
+ }
+ 
+-void LockJITContext() {
++void LockJITContext(const uint32_t* KeptEFlags = nullptr) {
+   TLS TLS = GetTLS();
+   FEX::Windows::HardwareTSO::EnsureOn(TLS.ThreadState()->CurrentFrame);
+   TLS.CpuArea()->InSimulation = -1;
+-  LoadStateFromWowContext(TLS.ThreadState());
++  LoadStateFromWowContext(TLS.ThreadState(), KeptEFlags);
+ }
+ 
+ void UnlockJITContext() {
+@@ -754,12 +760,16 @@ public:
+       Frame->State.rip = ReturnRIP;
+ 
+       Context::FlushThreadStateContext();
++      // FEX_WOWKEEPFLAGS: the flags are the costliest part of taking the context back, and a Unix call nearly never
++      // changes them. Everything else is taken from the context as before, so whatever Wine or another thread wrote
++      // there during the call is seen, a changed flags value included.
++      const uint32_t FlushedEFlags = GetWow64Context()->EFlags;
+       Context::UnlockJITContext();
+       uint64_t Start {};
+       const auto Heat = FEX::Windows::HardwareTSO::BeginUnixCall(Frame, StackArgs->Handle, StackArgs->ID, &Start);
+       ReturnRAX = static_cast<uint32_t>(WineUnixCall(StackArgs->Handle, StackArgs->ID, ULongToPtr(StackArgs->Args)));
+       FEX::Windows::HardwareTSO::EndUnixCall(Heat, Start);
+-      Context::LockJITContext();
++      Context::LockJITContext(KeepFlagsInUnixCalls ? &FlushedEFlags : nullptr);
+       Frame->State.gregs[FEXCore::X86State::REG_RAX] = ReturnRAX;
+     } else if (Frame->State.rip == static_cast<uint32_t>(reinterpret_cast<uintptr_t>(BridgeInstrs::Syscall))) {
+       const uint32_t EntryRAX = Frame->State.gregs[FEXCore::X86State::REG_RAX];
+@@ -900,6 +910,8 @@ void BTCpuProcessInit() {
+   FEX_CONFIG_OPT(ProfileStats, PROFILESTATS);
+   FEX_CONFIG_OPT(StartupSleep, STARTUPSLEEP);
+   FEX_CONFIG_OPT(StartupSleepProcName, STARTUPSLEEPPROCNAME);
++  FEX_CONFIG_OPT(WowKeepFlags, WOWKEEPFLAGS);
++  KeepFlagsInUnixCalls = WowKeepFlags();
+ 
+   if (IsWine && ProfileStats()) {
+     StatAllocHandler = fextl::make_unique<FEX::Windows::StatAlloc>(FEXCore::SHMStats::AppType::WIN_WOW64);

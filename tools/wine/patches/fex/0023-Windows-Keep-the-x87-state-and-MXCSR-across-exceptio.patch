@@ -1,0 +1,76 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Fri, 25 Dec 2026 22:23:38 +0000
+Subject: [PATCH] Windows: Keep the x87 state and MXCSR across exceptions
+
+An ARM64 context has no room for the x87 control, status and tag words, so an emulated thread went on with control word 0 and an empty register stack after an exception. Pass them to ntdll in two registers that ARM64EC code can't use. Also use the MXCSR of a context for the emulated register, and store it in WOW64 contexts.
+---
+ Source/Windows/ARM64EC/Module.cpp | 17 ++++++++++++++---
+ Source/Windows/WOW64/Module.cpp   | 12 ++++++++++++
+ 2 files changed, 26 insertions(+), 3 deletions(-)
+
+diff --git a/Source/Windows/ARM64EC/Module.cpp b/Source/Windows/ARM64EC/Module.cpp
+index 0d2aff07e..8d875e380 100644
+--- a/Source/Windows/ARM64EC/Module.cpp
++++ b/Source/Windows/ARM64EC/Module.cpp
+@@ -583,6 +583,10 @@ static void LoadStateFromECContext(FEXCore::Core::InternalThreadState* Thread, C
+     }
+     memcpy(State.mm, Context.FltSave.FloatRegisters, sizeof(State.mm));
+ 
++    // FPCR was set from the context already. Its copy of "denormals are zero" can't be trusted, as native code that captures
++    // a context doesn't know about it.
++    State.mxcsr = (Context.MxCsr & 0xFF80) | (State.mxcsr & 0x40);
++
+     State.FCW = Context.FltSave.ControlWord;
+     State.flags[FEXCore::X86State::X87FLAG_IE_LOC] = Context.FltSave.StatusWord & 1;
+     State.flags[FEXCore::X86State::X87FLAG_C0_LOC] = (Context.FltSave.StatusWord >> 8) & 1;
+@@ -726,9 +730,16 @@ static ARM64_NT_CONTEXT StoreStateToPackedECContext(FEXCore::Core::InternalThrea
+   ECContext.X15 = State.mm[7][0];
+   ECContext.X17 = (State.mm[7][1] & 0xffff) << 48 | (State.mm[6][1] & 0xffff) << 32 | (State.mm[5][1] & 0xffff) << 16 | (State.mm[4][1] & 0xffff);
+ 
+-  // Zero all disallowed registers
+-  ECContext.X13 = 0;
+-  ECContext.X14 = 0;
++  // An ARM64 context has no room for the x87 control, status and tag words. ntdll takes them from two of the disallowed
++  // registers, see context_arm_to_x64 in Wine.
++  static constexpr uint64_t X87StateMagic = 0x3738782d61726448ULL;
++  const uint64_t StatusWord = (State.flags[FEXCore::X86State::X87FLAG_TOP_LOC] & 0b111) << 11 | (State.flags[FEXCore::X86State::X87FLAG_IE_LOC] & 1) |
++                              (State.flags[FEXCore::X86State::X87FLAG_C0_LOC] & 1) << 8 | (State.flags[FEXCore::X86State::X87FLAG_C1_LOC] & 1) << 9 |
++                              (State.flags[FEXCore::X86State::X87FLAG_C2_LOC] & 1) << 10 | (State.flags[FEXCore::X86State::X87FLAG_C3_LOC] & 1) << 14;
++  ECContext.X13 = X87StateMagic;
++  ECContext.X14 = State.FCW | StatusWord << 16 | static_cast<uint64_t>(State.AbridgedFTW) << 32;
++
++  // Zero all other disallowed registers
+   ECContext.X18 = 0;
+   ECContext.X23 = 0;
+   ECContext.X24 = 0;
+diff --git a/Source/Windows/WOW64/Module.cpp b/Source/Windows/WOW64/Module.cpp
+index 795850ade..fbe45b41d 100644
+--- a/Source/Windows/WOW64/Module.cpp
++++ b/Source/Windows/WOW64/Module.cpp
+@@ -426,6 +426,17 @@ void LoadStateFromWowContext(FEXCore::Core::InternalThreadState* Thread) {
+   CTX->SetXMMRegistersFromState(Thread, reinterpret_cast<const __uint128_t*>(XSave->XmmRegisters), Ymm);
+   memcpy(State.mm, XSave->FloatRegisters, sizeof(State.mm));
+ 
++  if ((State.mxcsr ^ XSave->MxCsr) & 0xFFC0) {
++    // The JIT keeps the rounding mode and flush to zero in FPCR, and reads the rest from the state
++    const uint64_t MXCSR = XSave->MxCsr;
++    uint64_t FPCR;
++    __asm volatile("mrs %0, fpcr" : "=r"(FPCR));
++    FPCR &= ~((3ULL << 22) | (1ULL << 24));
++    FPCR |= ((MXCSR >> 13) & 1) << 23 | ((MXCSR >> 14) & 1) << 22 | ((MXCSR >> 15) & 1) << 24;
++    __asm volatile("msr fpcr, %0" ::"r"(FPCR));
++    State.mxcsr = MXCSR & 0xFFC0;
++  }
++
+   State.FCW = XSave->ControlWord;
+   State.flags[FEXCore::X86State::X87FLAG_IE_LOC] = XSave->StatusWord & 1;
+   State.flags[FEXCore::X86State::X87FLAG_C0_LOC] = (XSave->StatusWord >> 8) & 1;
+@@ -531,6 +542,7 @@ void StoreWowContextFromState(WOW64_CONTEXT* Context) {
+   CTX->ReconstructXMMRegisters(Thread, reinterpret_cast<__uint128_t*>(XSave->XmmRegisters), Ymm);
+   memcpy(XSave->FloatRegisters, State.mm, sizeof(State.mm));
+ 
++  XSave->MxCsr = State.mxcsr;
+   XSave->ControlWord = State.FCW;
+   XSave->StatusWord = (State.flags[FEXCore::X86State::X87FLAG_TOP_LOC] << 11) | (State.flags[FEXCore::X86State::X87FLAG_C0_LOC] << 8) |
+                       (State.flags[FEXCore::X86State::X87FLAG_C1_LOC] << 9) | (State.flags[FEXCore::X86State::X87FLAG_C2_LOC] << 10) |

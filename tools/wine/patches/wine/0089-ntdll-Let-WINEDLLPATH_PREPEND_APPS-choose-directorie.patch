@@ -1,0 +1,147 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sun, 27 Dec 2026 00:51:09 +0000
+Subject: [PATCH] ntdll: Let WINEDLLPATH_PREPEND_APPS choose directories per
+ program.
+
+A launcher and its game may need different Direct3D libraries, and both
+run in one prefix and inherit one environment. The variable names a
+program, or a directory of programs, and what takes the place of
+WINEDLLPATH_PREPEND for it.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ6rXe6qTpv4SbQBzxD
+---
+ dlls/ntdll/unix/loader.c  | 59 +++++++++++++++++++++++++++++++++++++--
+ dlls/ntdll/unix/process.c |  6 ++--
+ 2 files changed, 60 insertions(+), 5 deletions(-)
+
+diff --git a/dlls/ntdll/unix/loader.c b/dlls/ntdll/unix/loader.c
+index 0766457..ff13dd8 100644
+--- a/dlls/ntdll/unix/loader.c
++++ b/dlls/ntdll/unix/loader.c
+@@ -293,11 +293,64 @@ static WORD get_alt_machine( WORD machine )
+     }
+ }
+ 
++/* The Unix path of the program: from the parent process, or from the command line. */
++static char *get_program_path(void)
++{
++    char *p, *ret, *path = getenv( "WINEIMAGEPATH" );
++
++    if (path) return realpath( path, NULL );
++    if (main_argc < 2) return NULL;
++    path = main_argv[1];
++    if (!path[0] || path[1] != ':') return realpath( path, NULL );
++
++    if (asprintf( &p, "%s/dosdevices/%c:/%s", config_dir, tolower( path[0] ), path + 2 ) == -1) return NULL;
++    for (path = p; *path; path++) if (*path == '\\') *path = '/';
++    ret = realpath( p, NULL );
++    free( p );
++    return ret;
++}
++
++
++/* The directories for this program in WINEDLLPATH_PREPEND_APPS, which replace those in
++ * WINEDLLPATH_PREPEND: "game.exe=dir:dir;/path/of/a/game=dir". A path stands for all
++ * programs below it. The first match counts. Everything started later inherits both. */
++static char *get_app_dll_path(void)
++{
++    const char *p, *end, *sep, *name, *apps = getenv( "WINEDLLPATH_PREPEND_APPS" );
++    char *path, *ret = NULL;
++
++    if (!apps || !(path = get_program_path())) return NULL;
++    name = strrchr( path, '/' ) + 1;
++
++    for (p = apps; *p && !ret; p = *end ? end + 1 : end)
++    {
++        char *key, *dir = NULL;
++        BOOL match = FALSE;
++
++        if (!(end = strchr( p, ';' ))) end = p + strlen( p );
++        if (!(sep = memchr( p, '=', end - p )) || !(key = strndup( p, sep - p ))) continue;
++        if (!strchr( key, '/' )) match = !strcasecmp( key, name );
++        else if ((dir = realpath( key, NULL )))
++        {
++            size_t len = strlen( dir );
++            match = !strncmp( path, dir, len ) && path[len] == '/';
++        }
++        if (match) ret = strndup( sep + 1, end - sep - 1 );
++        free( dir );
++        free( key );
++    }
++    free( path );
++    return ret;
++}
++
++
+ static void set_dll_path(void)
+ {
+-    char *p, *path = getenv( "WINEDLLPATH" ), *prepend = getenv( "WINEDLLPATH_PREPEND" );
++    char *p, *path = getenv( "WINEDLLPATH" ), *prepend = get_app_dll_path();
+     int i, count = 0;
+ 
++    if (!prepend && (prepend = getenv( "WINEDLLPATH_PREPEND" ))) prepend = strdup( prepend );
++
+     if (path) for (p = path, count = 1; *p; p++) if (*p == ':') count++;
+     if (prepend) for (p = prepend, count++; *p; p++) if (*p == ':') count++;
+ 
+@@ -307,7 +360,6 @@ static void set_dll_path(void)
+     /* builtins that replace or extend Wine's own */
+     if (prepend)
+     {
+-        prepend = strdup( prepend );
+         for (p = strtok( prepend, ":" ); p; p = strtok( NULL, ":" )) dll_paths[count++] = strdup( p );
+         free( prepend );
+     }
+@@ -419,10 +471,10 @@ static void init_paths(void)
+ #endif
+     }
+ 
+-    set_dll_path();
+     set_system_dll_path();
+     set_home_dir();
+     set_config_dir();
++    set_dll_path();
+ }
+ 
+ 
+@@ -2121,6 +2173,7 @@ DECLSPEC_EXPORT void __wine_main( int argc, char *argv[] )
+     init_paths();
+     if (!getenv( "WINELOADERNOEXEC" ) || argc <= 1) check_command_line( argc, argv );
+     unsetenv( "WINELOADERNOEXEC" );
++    unsetenv( "WINEIMAGEPATH" );  /* it's only for this process */
+ 
+ #ifdef RLIMIT_NOFILE
+     set_max_limit( RLIMIT_NOFILE );
+diff --git a/dlls/ntdll/unix/process.c b/dlls/ntdll/unix/process.c
+index 2abb134..eceb37e 100644
+--- a/dlls/ntdll/unix/process.c
++++ b/dlls/ntdll/unix/process.c
+@@ -400,7 +400,8 @@ static BOOL is_unix_console_handle( HANDLE handle )
+  *           spawn_process
+  */
+ static NTSTATUS spawn_process( const RTL_USER_PROCESS_PARAMETERS *params, int socketfd,
+-                               int unixdir, char *winedebug, const struct pe_image_info *pe_info )
++                               int unixdir, char *winedebug, const char *unix_name,
++                               const struct pe_image_info *pe_info )
+ {
+     NTSTATUS status = STATUS_SUCCESS;
+     int stdin_fd = -1, stdout_fd = -1;
+@@ -434,6 +435,7 @@ static NTSTATUS spawn_process( const RTL_USER_PROCESS_PARAMETERS *params, int so
+             if (stdout_fd != -1 && stdout_fd != 1) close( stdout_fd );
+ 
+             if (winedebug) putenv( winedebug );
++            if (unix_name) setenv( "WINEIMAGEPATH", unix_name, 1 );
+             if (unixdir != -1)
+             {
+                 fchdir( unixdir );
+@@ -891,7 +893,7 @@ NTSTATUS WINAPI NtCreateUserProcess( HANDLE *process_handle_ptr, HANDLE *thread_
+ 
+     /* create the child process */
+ 
+-    if ((status = spawn_process( params, socketfd[0], unixdir, winedebug, &pe_info ))) goto done;
++    if ((status = spawn_process( params, socketfd[0], unixdir, winedebug, unix_name, &pe_info ))) goto done;
+ 
+     close( socketfd[0] );
+     socketfd[0] = -1;

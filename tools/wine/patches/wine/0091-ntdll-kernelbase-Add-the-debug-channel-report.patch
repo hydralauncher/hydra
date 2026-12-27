@@ -1,0 +1,121 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sun, 27 Dec 2026 00:51:10 +0000
+Subject: [PATCH] ntdll, kernelbase: Add the debug channel "report".
+
+It tells what is worth knowing of any run, a few lines per process:
+programs that start and end, with their exit codes, and libraries that
+could not be loaded. It has names only, no command lines or paths, as
+those can hold sign-in data. An unhandled exception now also tells the
+module and the offset in it.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ6rXe6qTpv4SbQBzxD
+---
+ dlls/kernelbase/debug.c   | 16 ++++++++++++++++
+ dlls/ntdll/loader.c       | 12 ++++++++++++
+ dlls/ntdll/unix/process.c |  9 +++++++++
+ 3 files changed, 37 insertions(+)
+
+diff --git a/dlls/kernelbase/debug.c b/dlls/kernelbase/debug.c
+index 07f64bd..7754333 100644
+--- a/dlls/kernelbase/debug.c
++++ b/dlls/kernelbase/debug.c
+@@ -453,6 +453,21 @@ static void format_exception_msg( const EXCEPTION_POINTERS *ptr, char *buffer, i
+ }
+ 
+ 
++/* an address means nothing in the log of another run or computer */
++static void print_exception_module( const EXCEPTION_RECORD *rec )
++{
++    char *addr = rec->ExceptionAddress;
++    LDR_DATA_TABLE_ENTRY *mod;
++
++    if (LdrFindEntryForAddress( addr, &mod ))
++        MESSAGE( "wine: address %p is outside of all modules\n", addr );
++    else
++        MESSAGE( "wine: address %p is %s+%#Ix\n", addr,
++                 debugstr_wn( mod->BaseDllName.Buffer, mod->BaseDllName.Length / sizeof(WCHAR) ),
++                 (ULONG_PTR)(addr - (char *)mod->DllBase) );
++}
++
++
+ /******************************************************************
+  *		start_debugger
+  *
+@@ -472,6 +487,7 @@ static BOOL start_debugger( EXCEPTION_POINTERS *epointers, HANDLE event )
+ 
+     format_exception_msg( epointers, buffer, sizeof(buffer) );
+     MESSAGE( "wine: %s (thread %04lx), starting debugger...\n", buffer, GetCurrentThreadId() );
++    print_exception_module( epointers->ExceptionRecord );
+ 
+     InitializeObjectAttributes( &attr, &nameW, 0, 0, NULL );
+     if (!NtOpenKey( &dbg_key, KEY_READ, &attr ))
+diff --git a/dlls/ntdll/loader.c b/dlls/ntdll/loader.c
+index 8fc32fa..3c014e7 100644
+--- a/dlls/ntdll/loader.c
++++ b/dlls/ntdll/loader.c
+@@ -41,6 +41,7 @@ WINE_DEFAULT_DEBUG_CHANNEL(module);
+ WINE_DECLARE_DEBUG_CHANNEL(relay);
+ WINE_DECLARE_DEBUG_CHANNEL(snoop);
+ WINE_DECLARE_DEBUG_CHANNEL(loaddll);
++WINE_DECLARE_DEBUG_CHANNEL(report);
+ WINE_DECLARE_DEBUG_CHANNEL(imports);
+ 
+ #ifdef _WIN64
+@@ -3480,6 +3481,17 @@ NTSTATUS WINAPI DECLSPEC_HOTPATCH LdrLoadDll(LPCWSTR search_path, DWORD *load_fl
+ 
+     nts = load_dll( path_name, dllname ? dllname : libname->Buffer, flags, &wm, FALSE );
+ 
++    if (nts && TRACE_ON(report))
++    {
++        const WCHAR *p, *name = dllname ? dllname : libname->Buffer;
++        static LONG count;
++
++        /* some programs try over and over */
++        for (p = name; *p; p++) if (*p == '\\' || *p == '/') name = p + 1;
++        if (InterlockedIncrement( &count ) <= 200)
++            TRACE_(report)( "%s could not be loaded, status %lx\n", debugstr_w(name), nts );
++    }
++
+     if (nts == STATUS_SUCCESS)
+     {
+         nts = process_attach( wm->ldr.DdagNode, NULL );
+diff --git a/dlls/ntdll/unix/process.c b/dlls/ntdll/unix/process.c
+index eceb37e..2ecddd3 100644
+--- a/dlls/ntdll/unix/process.c
++++ b/dlls/ntdll/unix/process.c
+@@ -71,6 +71,7 @@
+ #include "wine/debug.h"
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(process);
++WINE_DECLARE_DEBUG_CHANNEL(report);  /* what is worth knowing of any run, without paths and command lines */
+ 
+ 
+ static ULONG execute_flags = MEM_EXECUTE_OPTION_DISABLE;
+@@ -918,6 +919,12 @@ NTSTATUS WINAPI NtCreateUserProcess( HANDLE *process_handle_ptr, HANDLE *thread_
+ 
+     TRACE( "%s pid %04x tid %04x handles %p/%p\n", debugstr_us(&path),
+            process_id, thread_id, process_handle, thread_handle );
++    if (TRACE_ON(report))
++    {
++        for (i = path.Length / sizeof(WCHAR); i && path.Buffer[i - 1] != '\\'; i--) ;
++        TRACE_(report)( "started %s, pid %04x, machine %04x\n",
++                        debugstr_wn( path.Buffer + i, path.Length / sizeof(WCHAR) - i ), process_id, machine );
++    }
+ 
+     /* update output attributes */
+ 
+@@ -988,10 +995,12 @@ NTSTATUS WINAPI NtTerminateProcess( HANDLE handle, LONG exit_code )
+     SERVER_END_REQ;
+     if (self)
+     {
++        if (process_exiting || handle) TRACE_(report)( "ends with exit code %#x\n", exit_code );
+         if (process_exiting) exit_process( exit_code );
+         else if (!handle) process_exiting = TRUE;
+         else abort_process( exit_code );
+     }
++    else if (handle && !ret) TRACE_(report)( "terminated the process of handle %p with exit code %#x\n", handle, exit_code );
+     return ret;
+ }
+ 

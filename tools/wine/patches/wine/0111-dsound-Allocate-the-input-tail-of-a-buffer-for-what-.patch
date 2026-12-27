@@ -1,0 +1,149 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sun, 27 Dec 2026 06:11:19 +0000
+Subject: [PATCH] dsound: Allocate the input tail of a buffer for what the
+ mixer keeps.
+
+DSOUND_RecalcFormat() set the number of samples, and the memory for them was allocated elsewhere, before or
+after. DSOUND_Calc3DBuffer() returns before it calls DSOUND_RecalcFormat() if a buffer with
+DSBCAPS_MUTE3DATMAXDISTANCE is too far away. A buffer that was created then got memory for 0 samples, and so did
+its copies. Once it was near enough, the mixer wrote 1052 bytes or more into that.
+
+Fallout: New Vegas loads its sounds during a film, with the listener at 4.8e36, and crashed when the film was
+skipped, as the zeros of the sounds lay in the formats of others.
+
+Return the number and the memory from one function, that all three places use. Also free the old memory when the
+format of the device changes.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ6rXe6qTpv4SbQBzxD
+---
+ dlls/dsound/buffer.c         | 12 +++++++++---
+ dlls/dsound/dsound_private.h |  1 +
+ dlls/dsound/mixer.c          | 15 +++++++++++++--
+ dlls/dsound/primary.c        |  7 ++++---
+ 4 files changed, 27 insertions(+), 8 deletions(-)
+
+diff --git a/dlls/dsound/buffer.c b/dlls/dsound/buffer.c
+index 444af16..5ef3875 100644
+--- a/dlls/dsound/buffer.c
++++ b/dlls/dsound/buffer.c
+@@ -1081,6 +1081,9 @@ HRESULT secondarybuffer_create(DirectSoundDevice *device, const DSBUFFERDESC *ds
+ 
+ 		dsb->ds3db_freq = dsbd->lpwfxFormat->nSamplesPerSec;
+ 
++		/* DSOUND_Calc3DBuffer doesn't get to the format of a buffer that is too far away. */
++		DSOUND_RecalcFormat(dsb);
++
+ 		dsb->ds3db_need_recalc = FALSE;
+ 		DSOUND_Calc3DBuffer(dsb);
+ 	} else {
+@@ -1090,7 +1093,7 @@ HRESULT secondarybuffer_create(DirectSoundDevice *device, const DSBUFFERDESC *ds
+ 		DSOUND_RecalcFormat(dsb);
+ 	}
+ 
+-	dsb->input_tail = malloc(dsb->pwfx->nChannels * dsb->input_delay * sizeof(float));
++	dsb->input_tail = DSOUND_AllocInputTail(dsb, &dsb->input_delay);
+ 	if(!dsb->input_tail) {
+ 		ReleaseSRWLockExclusive(&device->buffer_list_lock);
+ 		IDirectSoundBuffer8_Release(&dsb->IDirectSoundBuffer8_iface);
+@@ -1164,7 +1167,8 @@ HRESULT IDirectSoundBufferImpl_Duplicate(
+ {
+     IDirectSoundBufferImpl *dsb;
+     HRESULT hres = DS_OK;
+-    void *input_tail;
++    float *input_tail;
++    DWORD input_delay;
+ 
+     TRACE("(%p,%p,%p)\n", device, ppdsb, pdsb);
+ 
+@@ -1177,7 +1181,7 @@ HRESULT IDirectSoundBufferImpl_Duplicate(
+ 
+     AcquireSRWLockExclusive(&device->buffer_list_lock);
+ 
+-    input_tail = malloc(pdsb->pwfx->nChannels * pdsb->input_delay * sizeof(float));
++    input_tail = DSOUND_AllocInputTail(pdsb, &input_delay);
+     if (input_tail == NULL) {
+         ReleaseSRWLockExclusive(&device->buffer_list_lock);
+         free(dsb);
+@@ -1219,6 +1223,8 @@ HRESULT IDirectSoundBufferImpl_Duplicate(
+     dsb->num_filters = 0;
+     dsb->device = device;
+     dsb->input_tail = input_tail;
++    dsb->input_delay = input_delay;
++    dsb->input_tail_valid = FALSE;
+     DSOUND_RecalcFormat(dsb);
+ 
+     /* register buffer */
+diff --git a/dlls/dsound/dsound_private.h b/dlls/dsound/dsound_private.h
+index fc894b0..266bab6 100644
+--- a/dlls/dsound/dsound_private.h
++++ b/dlls/dsound/dsound_private.h
+@@ -210,6 +210,7 @@ void DSOUND_CheckEvent(const IDirectSoundBufferImpl *dsb, DWORD playpos, int len
+ void DSOUND_RecalcVolPan(PDSVOLUMEPAN volpan);
+ void DSOUND_AmpFactorToVolPan(PDSVOLUMEPAN volpan);
+ void DSOUND_RecalcFormat(IDirectSoundBufferImpl *dsb);
++float *DSOUND_AllocInputTail(const IDirectSoundBufferImpl *dsb, DWORD *input_delay);
+ DWORD DSOUND_secpos_to_bufpos(const IDirectSoundBufferImpl *dsb, DWORD secpos, DWORD secmixpos, float *overshot);
+ 
+ DWORD CALLBACK DSOUND_mixthread(void *ptr);
+diff --git a/dlls/dsound/mixer.c b/dlls/dsound/mixer.c
+index 5913e92..920388f 100644
+--- a/dlls/dsound/mixer.c
++++ b/dlls/dsound/mixer.c
+@@ -445,9 +445,20 @@ void DSOUND_RecalcFormat(IDirectSoundBufferImpl *dsb)
+ 		dsb->mix_channels = 2;
+ 		dsb->out_channel_passthrough = TRUE;
+ 	}
++}
++
++/**
++ * Allocate the memory for the input samples that the mixer keeps from one mix to the next.
++ *
++ * How many these are depends on the rate of the device only. dsb->input_delay and dsb->input_tail
++ * must always be set together, to what this returns.
++ */
++float *DSOUND_AllocInputTail(const IDirectSoundBufferImpl *dsb, DWORD *input_delay)
++{
++	DWORD rate = dsb->device->pwfx->nSamplesPerSec;
+ 
+-	dsb->input_delay = ((FIR_WIDTH - 1) * DSBFREQUENCY_MAX + dsb->freqAdjustDen - 1) /
+-			dsb->freqAdjustDen;
++	*input_delay = ((FIR_WIDTH - 1) * DSBFREQUENCY_MAX + rate - 1) / rate;
++	return malloc(dsb->pwfx->nChannels * *input_delay * sizeof(float));
+ }
+ 
+ /**
+diff --git a/dlls/dsound/primary.c b/dlls/dsound/primary.c
+index 3331b31..4f4761f 100644
+--- a/dlls/dsound/primary.c
++++ b/dlls/dsound/primary.c
+@@ -213,6 +213,7 @@ static HRESULT DSOUND_PrimaryOpen(DirectSoundDevice *device, WAVEFORMATEX *wfx,
+     float **input_tails;
+     LPBYTE newbuf;
+     DWORD new_buflen;
++    DWORD input_delay = 0;
+     int i;
+ 
+     TRACE("(%p)\n", device);
+@@ -253,9 +254,7 @@ static HRESULT DSOUND_PrimaryOpen(DirectSoundDevice *device, WAVEFORMATEX *wfx,
+     }
+ 
+     for (i = 0; i < device->nrofbuffers; i++) {
+-        DWORD input_tail_size = dsb[i]->pwfx->nChannels * dsb[i]->input_delay * sizeof(float);
+-
+-        if ((input_tails[i] = malloc(input_tail_size)))
++        if ((input_tails[i] = DSOUND_AllocInputTail(dsb[i], &input_delay)))
+             continue;
+ 
+         ERR("failed to allocate secondary buffer input tail\n");
+@@ -275,7 +274,9 @@ static HRESULT DSOUND_PrimaryOpen(DirectSoundDevice *device, WAVEFORMATEX *wfx,
+     }
+ 
+     for (i = 0; i < device->nrofbuffers; i++) {
++        free(dsb[i]->input_tail);
+         dsb[i]->input_tail = input_tails[i];
++        dsb[i]->input_delay = input_delay;
+         dsb[i]->input_tail_valid = FALSE;
+         ReleaseSRWLockExclusive(&dsb[i]->lock);
+     }

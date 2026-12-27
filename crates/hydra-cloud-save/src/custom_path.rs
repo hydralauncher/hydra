@@ -184,6 +184,9 @@ pub fn context_from_path_context(context: &PathContext) -> CustomPathContext {
                 .filter(|v| !v.is_empty())
                 .or_else(|| Some(posix_join(&context.home_dir, "Library/Application Support"))),
             xdg_config_dir: Some(posix_join(&context.home_dir, "Library/Preferences")),
+            windows_compatibility,
+            wine_prefix_path,
+            wine_user_profile_path,
             ..base
         },
         _ => CustomPathContext {
@@ -479,11 +482,12 @@ fn portable_windows_path_from_wine_absolute(
     absolute: &str,
     context: &CustomPathContext,
 ) -> Option<String> {
-    if context.platform != "linux" || !context.windows_compatibility {
+    if !context.windows_compatibility {
         return None;
     }
-    let profile = normalize_absolute_path(context.wine_user_profile_path.as_deref()?, "linux");
-    if !is_same_or_child(absolute, &profile, "linux") {
+    let platform = context.platform.as_str();
+    let profile = normalize_absolute_path(context.wine_user_profile_path.as_deref()?, platform);
+    if !is_same_or_child(absolute, &profile, platform) {
         return None;
     }
     let relative = absolute
@@ -534,7 +538,7 @@ fn resolve_windows_portable_path_in_wine(
     portable: &str,
     context: &CustomPathContext,
 ) -> Result<String> {
-    if context.platform != "linux" || !context.windows_compatibility {
+    if !context.windows_compatibility {
         return Err(err("cloud_save_custom_path_foreign_platform"));
     }
     if context.wine_prefix_path.is_none() {
@@ -547,7 +551,7 @@ fn resolve_windows_portable_path_in_wine(
         return Err(err("cloud_save_custom_path_non_portable"));
     }
     let parsed = assert_portable_path(portable, "windows")?;
-    let home = normalize_absolute_path(profile, "linux");
+    let home = normalize_absolute_path(profile, &context.platform);
     let root = match parsed.token {
         "<home>" => Some(home.clone()),
         "<base>" => context.install_dir.clone(),
@@ -566,7 +570,7 @@ fn resolve_windows_portable_path_in_wine(
         "<storeUserId>",
         store_user.map(String::as_str).unwrap_or("<storeUserId>"),
     );
-    Ok(normalize_absolute_path(&joined, "linux"))
+    Ok(normalize_absolute_path(&joined, &context.platform))
 }
 
 fn protected_roots(platform: &str, absolute: &str) -> Vec<String> {
@@ -705,7 +709,7 @@ pub fn decode(raw_path: &str, context: &CustomPathContext) -> Result<CustomPath>
             parsed.normalized_path.clone().unwrap_or_default()
         }
     } else {
-        if *platform != "windows" || context.platform != "linux" || !context.windows_compatibility {
+        if *platform != "windows" || !context.windows_compatibility {
             return Err(err("cloud_save_custom_path_foreign_platform"));
         }
         if !parsed.portable {
@@ -738,22 +742,20 @@ pub fn encode(absolute_path: &str, context: &CustomPathContext) -> Result<Custom
     assert_absolute_path(&normalized, platform)?;
     assert_not_protected(&normalized, platform, Some(context))?;
     let portable_wine = portable_windows_path_from_wine_absolute(&normalized, context);
-    let inside_prefix = platform == "linux"
-        && context.windows_compatibility
+    let inside_prefix = context.windows_compatibility
         && context
             .wine_prefix_path
             .as_deref()
-            .is_some_and(|p| is_same_or_child(&normalized, p, "linux"));
-    let windows_host = (platform == "linux"
-        && context.windows_compatibility
+            .is_some_and(|p| is_same_or_child(&normalized, p, platform));
+    let windows_host = (context.windows_compatibility
         && (context
             .install_dir
             .as_deref()
-            .is_some_and(|d| is_same_or_child(&normalized, d, "linux"))
+            .is_some_and(|d| is_same_or_child(&normalized, d, platform))
             || context
                 .store_root
                 .as_deref()
-                .is_some_and(|r| is_same_or_child(&normalized, r, "linux"))))
+                .is_some_and(|r| is_same_or_child(&normalized, r, platform))))
     .then(|| portable_path_from_absolute(&normalized, context));
     let host_is_base_or_root = windows_host
         .as_deref()
@@ -854,21 +856,24 @@ fn assert_no_symlink_ancestor(custom: &CustomPath, context: &CustomPathContext) 
     let canonical = crate::paths::realpath(&existing)
         .ok_or_else(|| err("cloud_save_custom_path_unreadable"))?;
     let canonical = normalize_absolute_path(&canonical, platform);
+    // Steam's files, with the login, are never saves
+    if hydra_db::paths::is_in_mac_steam_client(std::path::Path::new(&canonical)) {
+        return Err(err("cloud_save_custom_path_symlink_ancestor"));
+    }
     if path_key(&canonical, platform) != path_key(&existing, platform) {
-        let allowed: Vec<String> =
-            if platform == "linux" && custom.platform == "windows" && context.windows_compatibility
-            {
-                [Some(&context.home_dir), context.wine_prefix_path.as_ref()]
-                    .into_iter()
-                    .flatten()
-                    .map(|r| crate::paths::realpath(r).unwrap_or_else(|| r.clone()))
-                    .collect()
-            } else {
-                Vec::new()
-            };
+        let allowed: Vec<String> = if custom.platform == "windows" && context.windows_compatibility
+        {
+            [Some(&context.home_dir), context.wine_prefix_path.as_ref()]
+                .into_iter()
+                .flatten()
+                .map(|r| crate::paths::realpath(r).unwrap_or_else(|| r.clone()))
+                .collect()
+        } else {
+            Vec::new()
+        };
         if !allowed
             .iter()
-            .any(|root| is_same_or_child(&canonical, root, "linux"))
+            .any(|root| is_same_or_child(&canonical, root, platform))
         {
             return Err(err("cloud_save_custom_path_symlink_ancestor"));
         }

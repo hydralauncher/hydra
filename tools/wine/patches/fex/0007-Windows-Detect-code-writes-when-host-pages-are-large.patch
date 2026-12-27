@@ -1,0 +1,405 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Fri, 25 Dec 2026 19:06:48 +0000
+Subject: [PATCH] Windows: Detect code writes when host pages are larger than
+ guest pages
+
+On a host with 16K pages, Wine gives a host page the union of the protections
+of its four guest pages. FEX write-protected only the 4K page it had compiled
+code from, so the host page stayed writable as long as one of the others was,
+and patched code kept running in its old form. x86 needs no flush after
+patching code, and JITs and packers rely on that.
+
+Track writes in host pages: protect every RWX guest page of the host page,
+and on a fault invalidate and unprotect them all. Committing or unprotecting a
+page undoes that for its neighbours, so invalidate them as well.
+
+A host page that also holds writable data can't be protected. Code in it
+checks its own bytes whenever it runs, as with SMCChecks=full.
+---
+ FEXCore/Source/Interface/Core/Frontend.cpp    |  6 ++
+ FEXCore/Source/Interface/Core/Frontend.h      |  2 +
+ FEXCore/include/FEXCore/HLE/SyscallHandler.h  |  2 +
+ Source/Windows/ARM64EC/Module.cpp             |  2 +-
+ Source/Windows/Common/FEXUnixLib.cpp          | 10 +++
+ Source/Windows/Common/FEXUnixLib.h            |  3 +
+ Source/Windows/Common/InvalidationTracker.cpp | 79 ++++++++++++++-----
+ Source/Windows/Common/InvalidationTracker.h   | 19 +++++
+ Source/Windows/UnixLib/FEXUnixLib.cpp         |  7 ++
+ Source/Windows/UnixLib/FEXUnixLib.h           |  6 ++
+ Source/Windows/WOW64/Module.cpp               |  2 +-
+ 11 files changed, 117 insertions(+), 21 deletions(-)
+
+diff --git a/FEXCore/Source/Interface/Core/Frontend.cpp b/FEXCore/Source/Interface/Core/Frontend.cpp
+index 94e4ac522..ca6f70552 100644
+--- a/FEXCore/Source/Interface/Core/Frontend.cpp
++++ b/FEXCore/Source/Interface/Core/Frontend.cpp
+@@ -114,6 +114,8 @@ int32_t Decoder::CheckRangeExecutable(uint64_t Address, uint64_t Size) {
+     ExecutableRangeBase = RangeInfo.Base;
+     ExecutableRangeEnd = RangeInfo.Base + RangeInfo.Size;
+     ExecutableRangeWritable = RangeInfo.Writable;
++    ExecutableRangeWritesUndetected = RangeInfo.WritesUndetected;
++    InstWritesUndetected |= ExecutableRangeWritesUndetected;
+ 
+     if (RangeInfo.Size == 0) {
+       // Return the number of bytes that couldn't be decoded.
+@@ -127,6 +129,8 @@ int32_t Decoder::CheckRangeExecutable(uint64_t Address, uint64_t Size) {
+     }
+   }
+ 
++  InstWritesUndetected |= ExecutableRangeWritesUndetected;
++
+   // Say all bytes are readable.
+   return Size;
+ }
+@@ -1643,7 +1647,9 @@ void Decoder::DecodeLoop(const uint8_t* _InstStream, uint64_t GuestSizePause) {
+       }
+ 
+       LastFieldReadSize = 0;
++      InstWritesUndetected = false;
+       BlockIt->BlockStatus = DecodeInstruction(OpAddress);
++      BlockIt->ForceFullSMCDetection |= InstWritesUndetected;
+       if (HitBadRelocation) {
+         BlockInfo.TotalInstructionCount = 0;
+         BlockInfo.Blocks = {*BlockIt};
+diff --git a/FEXCore/Source/Interface/Core/Frontend.h b/FEXCore/Source/Interface/Core/Frontend.h
+index ade14bc44..5207b52d2 100644
+--- a/FEXCore/Source/Interface/Core/Frontend.h
++++ b/FEXCore/Source/Interface/Core/Frontend.h
+@@ -158,6 +158,8 @@ private:
+   uint64_t ExecutableRangeBase {};
+   uint64_t ExecutableRangeEnd {};
+   bool ExecutableRangeWritable {};
++  bool ExecutableRangeWritesUndetected {};
++  bool InstWritesUndetected {}; // For any byte of the current instruction
+   bool HitNonExecutableRange {};
+   bool HitBadRelocation {};
+   uint32_t HitBreakpoint {~0U};
+diff --git a/FEXCore/include/FEXCore/HLE/SyscallHandler.h b/FEXCore/include/FEXCore/HLE/SyscallHandler.h
+index 0ba0218e3..d77213b79 100644
+--- a/FEXCore/include/FEXCore/HLE/SyscallHandler.h
++++ b/FEXCore/include/FEXCore/HLE/SyscallHandler.h
+@@ -21,6 +21,8 @@ struct ExecutableRangeInfo {
+   uint64_t Base;
+   uint64_t Size;
+   bool Writable;
++  // Writes to the range aren't detected, so code from it has to check that it is unchanged whenever it runs
++  bool WritesUndetected {};
+ };
+ 
+ class SyscallHandler;
+diff --git a/Source/Windows/ARM64EC/Module.cpp b/Source/Windows/ARM64EC/Module.cpp
+index 6a3f46271..f3fcc1b0c 100644
+--- a/Source/Windows/ARM64EC/Module.cpp
++++ b/Source/Windows/ARM64EC/Module.cpp
+@@ -1081,7 +1081,7 @@ bool ResetToConsistentStateImpl(const ThreadCPUArea CPUArea, EXCEPTION_RECORD* E
+     if (InvalidationTracker && InvalidationTracker->HandleRWXAccessViolation(Thread, NativeContext->Pc, FaultAddress)) {
+       FEXCORE_PROFILE_INSTANT_INCREMENT(Thread, AccumulatedSMCCount, 1);
+       if (CTX->IsAddressInCodeBuffer(Thread, NativeContext->Pc) && !CTX->IsCurrentBlockSingleInst(CPUArea.ThreadState()) &&
+-          CTX->IsAddressInCurrentBlock(Thread, FaultAddress & FEXCore::Utils::FEX_PAGE_MASK, FEXCore::Utils::FEX_PAGE_SIZE)) {
++          CTX->IsAddressInCurrentBlock(Thread, FaultAddress & ~(InvalidationTracker->GetTrapSize() - 1), InvalidationTracker->GetTrapSize())) {
+         // If we are not patching ourself (single inst block case) and potentially patching the current block, this is inline SMC. Reconstruct the current context (before the SMC write) then single step the write to reduce it to regular SMC.
+         Exception::ReconstructThreadState(Thread, *NativeContext);
+         LogMan::Msg::DFmt("Handled inline self-modifying code: pc: {:X} rip: {:X} fault: {:X}", NativeContext->Pc,
+diff --git a/Source/Windows/Common/FEXUnixLib.cpp b/Source/Windows/Common/FEXUnixLib.cpp
+index 894daa54b..1a8579427 100644
+--- a/Source/Windows/Common/FEXUnixLib.cpp
++++ b/Source/Windows/Common/FEXUnixLib.cpp
+@@ -9,6 +9,7 @@
+ #include <winternl.h>
+ #include <libloaderapi.h>
+ #include "Allocator.h"
++#include <FEXCore/Utils/TypeDefines.h>
+ #include "FEXUnixLib.h"
+ #include "Priv.h"
+ 
+@@ -229,6 +230,15 @@ void* MapFile(HANDLE FileHandle, uint64_t MapSize) {
+   return nullptr;
+ }
+ 
++uint32_t GetHostPageSize() {
++  FEXUnixLib_GetHostPageSize Args {};
++  if (Available() && Call(FEXUnixLibFunctions::GetHostPageSize, &Args) == STATUS_SUCCESS && Args.Result > FEXCore::Utils::FEX_PAGE_SIZE) {
++    return Args.Result;
++  }
++
++  return FEXCore::Utils::FEX_PAGE_SIZE;
++}
++
+ uint32_t GetPID() {
+   if (Available()) {
+     FEXUnixLib_GetPID Args {};
+diff --git a/Source/Windows/Common/FEXUnixLib.h b/Source/Windows/Common/FEXUnixLib.h
+index 02a58dd71..a65acc22f 100644
+--- a/Source/Windows/Common/FEXUnixLib.h
++++ b/Source/Windows/Common/FEXUnixLib.h
+@@ -74,6 +74,9 @@ void* MapFile(HANDLE FileHandle, uint64_t MapSize);
+ // Or returns the process ID otherwise.
+ uint32_t GetPID();
+ 
++// Returns the size of the pages that the host protects memory in, which can be larger than the guest's.
++uint32_t GetHostPageSize();
++
+ // Returns true if the system supports CPU Index in TPIDRRO
+ bool SupportsTPIDRRO_CPU();
+ 
+diff --git a/Source/Windows/Common/InvalidationTracker.cpp b/Source/Windows/Common/InvalidationTracker.cpp
+index 3275aa4a1..8788f4726 100644
+--- a/Source/Windows/Common/InvalidationTracker.cpp
++++ b/Source/Windows/Common/InvalidationTracker.cpp
+@@ -8,13 +8,15 @@
+ #include <FEXCore/Config/Config.h>
+ #include <FEXCore/Debug/InternalThreadState.h>
+ #include "InvalidationTracker.h"
++#include "FEXUnixLib.h"
+ #include <algorithm>
+ #include <windef.h>
+ #include <winternl.h>
+ 
+ namespace FEX::Windows {
+ InvalidationTracker::InvalidationTracker(FEXCore::Context::Context& CTX, const std::unordered_map<DWORD, FEXCore::Core::InternalThreadState*>& Threads)
+-  : CTX {CTX}
++  : TrapSize {UnixLib::GetHostPageSize()}
++  , CTX {CTX}
+   , Threads {Threads} {
+   FEX_CONFIG_OPT(SMCChecks, SMCCHECKS);
+   SMCDetectionDisabled = (SMCChecks == FEXCore::Config::CONFIG_SMC_NONE);
+@@ -49,9 +51,17 @@ void InvalidationTracker::HandleMemoryProtectionNotification(uint64_t Address, u
+   const auto AlignedBase = Address & FEXCore::Utils::FEX_PAGE_MASK;
+   const auto AlignedSize = (Address - AlignedBase + Size + FEXCore::Utils::FEX_PAGE_SIZE - 1) & FEXCore::Utils::FEX_PAGE_MASK;
+ 
++  // The host applies the union of the protections of the guest pages in one of its pages, so when one of them becomes
++  // writable, writes to the others are no longer detected, even if they contain compiled code.
++  bool UntrapsNeighbours = false;
++
+   const bool NeedsInvalidate = [&]() {
+     std::unique_lock Lock(IntervalsLock);
+ 
++    if (TrapSize > FEXCore::Utils::FEX_PAGE_SIZE && ProtIsWritable(Prot)) {
++      UntrapsNeighbours = RWXIntervals.Intersect({AlignTrapDown(AlignedBase), AlignTrapUp(AlignedBase + AlignedSize)});
++    }
++
+     FEXCore::IntervalList<uint64_t>::Interval ProtInterval {AlignedBase, AlignedBase + AlignedSize};
+ 
+     const bool HasExec = ProtHasExec(Prot);
+@@ -80,8 +90,11 @@ void InvalidationTracker::HandleMemoryProtectionNotification(uint64_t Address, u
+     return false;
+   }();
+ 
+-  if (NeedsInvalidate) {
+-    // IntervalsLock cannot be held during invalidation
++  // IntervalsLock cannot be held during invalidation
++  if (UntrapsNeighbours) {
++    const auto TrapBase = AlignTrapDown(AlignedBase);
++    InvalidateIntervalInternal(TrapBase, AlignTrapUp(AlignedBase + AlignedSize) - TrapBase);
++  } else if (NeedsInvalidate) {
+     InvalidateIntervalInternal(AlignedBase, AlignedSize);
+   }
+ }
+@@ -220,16 +233,15 @@ void InvalidationTracker::InvalidateAlignedInterval(uint64_t Address, uint64_t S
+ }
+ 
+ void InvalidationTracker::ReprotectRWXIntervals(uint64_t Address, uint64_t Size) {
+-  ProtectRWXIntervalsInternal(Address, Size, false);
++  // A host page is only protected when all of the guest pages in it are
++  const auto TrapBase = AlignTrapDown(Address);
++  ProtectRWXIntervalsInternal(TrapBase, AlignTrapUp(Address + Size) - TrapBase, false);
+ }
+ 
+ bool InvalidationTracker::HandleRWXAccessViolation(FEXCore::Core::InternalThreadState* Thread, uint64_t HostPc, uint64_t FaultAddress) {
+-  const auto [NeedsInvalidate, UntrapProt] = [&](uint64_t Address) -> std::pair<bool, ULONG> {
++  const auto NeedsInvalidate = [&](uint64_t Address) {
+     std::shared_lock Lock(IntervalsLock);
+-    if (!RWXIntervals.Query(Address).Enclosed) {
+-      return {false, 0};
+-    }
+-    return {true, GetUntrapProt(Address)};
++    return RWXIntervals.Query(Address).Enclosed;
+   }(FaultAddress);
+ 
+   if (NeedsInvalidate) {
+@@ -237,13 +249,21 @@ bool InvalidationTracker::HandleRWXAccessViolation(FEXCore::Core::InternalThread
+     {
+       std::scoped_lock Lock(CTX.GetCodeInvalidationMutex());
+ 
+-      InvalidateIntervalInternalLocked(FaultAddress & FEXCore::Utils::FEX_PAGE_MASK, FEXCore::Utils::FEX_PAGE_SIZE);
++      // The write succeeds once one guest page is writable, and later ones to the rest of the host page then don't fault
++      const auto TrapBase = AlignTrapDown(FaultAddress);
++      InvalidateIntervalInternalLocked(TrapBase, TrapSize);
+ 
+       // Invalidate, then unprotect the faulting page with the compilation lock held to ensure that any racing invalidations are not dropped.
+-      ULONG TmpProt;
+-      void* TmpAddress = reinterpret_cast<void*>(FaultAddress);
+-      SIZE_T TmpSize = 1;
+-      NtProtectVirtualMemory(NtCurrentProcess(), &TmpAddress, &TmpSize, UntrapProt, &TmpProt);
++      std::shared_lock IntervalLock(IntervalsLock);
++      for (auto Page = TrapBase; Page < TrapBase + TrapSize; Page += FEXCore::Utils::FEX_PAGE_SIZE) {
++        if (!RWXIntervals.Query(Page).Enclosed) {
++          continue;
++        }
++        ULONG TmpProt;
++        void* TmpAddress = reinterpret_cast<void*>(Page);
++        SIZE_T TmpSize = 1;
++        NtProtectVirtualMemory(NtCurrentProcess(), &TmpAddress, &TmpSize, GetUntrapProt(Page), &TmpProt);
++      }
+     }
+     DetectMonoBackpatcherBlock(Thread, HostPc);
+     return true;
+@@ -252,8 +272,8 @@ bool InvalidationTracker::HandleRWXAccessViolation(FEXCore::Core::InternalThread
+ }
+ 
+ bool InvalidationTracker::BeginUntrackedWrite(uint64_t Address, uint64_t Size) {
+-  const auto AlignedBase = Address & FEXCore::Utils::FEX_PAGE_MASK;
+-  const auto AlignedEnd = (Address + Size + FEXCore::Utils::FEX_PAGE_SIZE - 1) & FEXCore::Utils::FEX_PAGE_MASK;
++  const auto AlignedBase = AlignTrapDown(Address);
++  const auto AlignedEnd = AlignTrapUp(Address + Size);
+ 
+   // Held exclusively, so no code is compiled from the range, which would protect it again, before it is registered
+   std::scoped_lock CodeLock(CTX.GetCodeInvalidationMutex());
+@@ -267,8 +287,8 @@ bool InvalidationTracker::BeginUntrackedWrite(uint64_t Address, uint64_t Size) {
+ }
+ 
+ void InvalidationTracker::EndUntrackedWrite(uint64_t Address, uint64_t Size) {
+-  const auto AlignedBase = Address & FEXCore::Utils::FEX_PAGE_MASK;
+-  const auto AlignedEnd = (Address + Size + FEXCore::Utils::FEX_PAGE_SIZE - 1) & FEXCore::Utils::FEX_PAGE_MASK;
++  const auto AlignedBase = AlignTrapDown(Address);
++  const auto AlignedEnd = AlignTrapUp(Address + Size);
+ 
+   std::scoped_lock CodeLock(CTX.GetCodeInvalidationMutex());
+   {
+@@ -282,6 +302,19 @@ void InvalidationTracker::EndUntrackedWrite(uint64_t Address, uint64_t Size) {
+   InvalidateIntervalInternalLocked(AlignedBase, AlignedEnd - AlignedBase);
+ }
+ 
++bool InvalidationTracker::HostPageStaysWritable(uint64_t Address) const {
++  const auto TrapBase = AlignTrapDown(Address);
++  for (auto Page = TrapBase; Page < TrapBase + TrapSize; Page += FEXCore::Utils::FEX_PAGE_SIZE) {
++    MEMORY_BASIC_INFORMATION Info;
++    if (!RWXIntervals.Query(Page).Enclosed &&
++        !NtQueryVirtualMemory(NtCurrentProcess(), reinterpret_cast<void*>(Page), MemoryBasicInformation, &Info, sizeof(Info), nullptr) &&
++        Info.State == MEM_COMMIT && ProtIsWritable(Info.Protect)) {
++      return true;
++    }
++  }
++  return false;
++}
++
+ FEXCore::HLE::ExecutableRangeInfo InvalidationTracker::QueryExecutableRange(uint64_t Address) {
+   std::shared_lock Lock(IntervalsLock);
+   const auto XResult = XIntervals.Query(Address);
+@@ -290,7 +323,15 @@ FEXCore::HLE::ExecutableRangeInfo InvalidationTracker::QueryExecutableRange(uint
+   }
+   const auto RWXResult = RWXIntervals.Query(Address);
+   if (RWXResult.Enclosed) {
+-    return {RWXResult.Interval.Offset, RWXResult.Interval.End - RWXResult.Interval.Offset, true};
++    // Only host pages at the ends of the interval can hold pages that aren't tracked
++    const auto [Base, End] = RWXResult.Interval;
++    const auto TrapBase = AlignTrapDown(Address);
++    if (TrapBase < Base || TrapBase + TrapSize > End) {
++      const auto PartBase = std::max(TrapBase, Base);
++      return {PartBase, std::min(TrapBase + TrapSize, End) - PartBase, true, HostPageStaysWritable(Address)};
++    }
++    const auto InnerBase = AlignTrapUp(Base);
++    return {InnerBase, AlignTrapDown(End) - InnerBase, true, false};
+   } else if (RWXResult.Size && RWXResult.Size < XResult.Size) {
+     return {XResult.Interval.Offset, RWXResult.Interval.Offset - XResult.Interval.Offset, false};
+   }
+diff --git a/Source/Windows/Common/InvalidationTracker.h b/Source/Windows/Common/InvalidationTracker.h
+index d6c1d75b0..3a7cef5fb 100644
+--- a/Source/Windows/Common/InvalidationTracker.h
++++ b/Source/Windows/Common/InvalidationTracker.h
+@@ -45,6 +45,11 @@ public:
+ 
+   FEXCore::HLE::ExecutableRangeInfo QueryExecutableRange(uint64_t Address);
+ 
++  // The size of the ranges that writes are detected in: the host protects no less than one of its pages.
++  uint64_t GetTrapSize() const {
++    return TrapSize;
++  }
++
+ private:
+   void DetectMonoBackpatcherBlock(FEXCore::Core::InternalThreadState* Thread, uint64_t HostPC);
+   void DisableSMCDetection();
+@@ -62,6 +67,20 @@ private:
+   ULONG GetTrapProt(uint64_t Address) const;
+   ULONG GetUntrapProt(uint64_t Address) const;
+ 
++  uint64_t AlignTrapDown(uint64_t Address) const {
++    return Address & ~(TrapSize - 1);
++  }
++  // Saturates, as sizes can reach to the end of the address space
++  uint64_t AlignTrapUp(uint64_t Address) const {
++    const auto Aligned = AlignTrapDown(Address + TrapSize - 1);
++    return Aligned < Address ? AlignTrapDown(~0ULL) : Aligned;
++  }
++
++  // Whether the host page at the address holds a writable page that isn't tracked, and so can't be protected.
++  // NOTE: Must be called with IntervalsLock held.
++  bool HostPageStaysWritable(uint64_t Address) const;
++
++  const uint64_t TrapSize;
+   FEXCore::IntervalList<uint64_t> XIntervals;
+   FEXCore::IntervalList<uint64_t> RWXIntervals;
+   std::shared_mutex IntervalsLock;
+diff --git a/Source/Windows/UnixLib/FEXUnixLib.cpp b/Source/Windows/UnixLib/FEXUnixLib.cpp
+index c4440f7dc..d522efebe 100644
+--- a/Source/Windows/UnixLib/FEXUnixLib.cpp
++++ b/Source/Windows/UnixLib/FEXUnixLib.cpp
+@@ -300,6 +300,12 @@ static NTSTATUS FEXUnixLib_JITWriteProtectHandler(void* _Args) {
+ }
+ #endif
+ 
++static NTSTATUS FEXUnixLib_GetHostPageSizeHandler(void* _Args) {
++  auto Args = reinterpret_cast<FEXUnixLib_GetHostPageSize*>(_Args);
++  Args->Result = sysconf(_SC_PAGESIZE);
++  return STATUS_SUCCESS;
++}
++
+ extern "C" const unixlib_entry_t __wine_unix_call_funcs[] = {
+   FEXUnixLib_SetHardwareTSOControlHandler,
+   FEXUnixLib_SetKernelUnalignedAtomicControlHandler,
+@@ -313,6 +319,7 @@ extern "C" const unixlib_entry_t __wine_unix_call_funcs[] = {
+   FEXUnixLib_JITWriteProtectSupportedHandler,
+   FEXUnixLib_JITWriteProtectHandler,
+   FEXUnixLib_ProbeHardwareTSOHandler,
++  FEXUnixLib_GetHostPageSizeHandler,
+ };
+ 
+ static_assert(sizeof(__wine_unix_call_funcs) / sizeof(__wine_unix_call_funcs[0]) == ToUnderlying(FEXUnixLibFunctions::MAX));
+diff --git a/Source/Windows/UnixLib/FEXUnixLib.h b/Source/Windows/UnixLib/FEXUnixLib.h
+index 214cbc1fd..60605c92b 100644
+--- a/Source/Windows/UnixLib/FEXUnixLib.h
++++ b/Source/Windows/UnixLib/FEXUnixLib.h
+@@ -16,6 +16,7 @@ enum class FEXUnixLibFunctions : uint32_t {
+   JITWriteProtectSupported,
+   JITWriteProtect,
+   ProbeHardwareTSO,
++  GetHostPageSize,
+   MAX,
+ };
+ 
+@@ -84,6 +85,11 @@ struct FEXUnixLib_JITWriteProtect {
+ };
+ static_assert(sizeof(FEXUnixLib_JITWriteProtect) == 1);
+ 
++struct FEXUnixLib_GetHostPageSize {
++  uint32_t Result;
++};
++static_assert(sizeof(FEXUnixLib_GetHostPageSize) == 4);
++
+ enum class FEXUnixLib_HardwareTSOProbeResult : uint32_t {
+   // The trap works on this thread, Trap holds its number.
+   Available,
+diff --git a/Source/Windows/WOW64/Module.cpp b/Source/Windows/WOW64/Module.cpp
+index b58106ede..f10bf6258 100644
+--- a/Source/Windows/WOW64/Module.cpp
++++ b/Source/Windows/WOW64/Module.cpp
+@@ -1236,7 +1236,7 @@ bool BTCpuResetToConsistentStateImpl(EXCEPTION_POINTERS* Ptrs) {
+       FEXCORE_PROFILE_INSTANT_INCREMENT(Thread, AccumulatedSMCCount, 1);
+       if (InvalidationTracker->HandleRWXAccessViolation(Thread, Context->Pc, FaultAddress)) {
+         if (CTX->IsAddressInCodeBuffer(Thread, Context->Pc) && !CTX->IsCurrentBlockSingleInst(Thread) &&
+-            CTX->IsAddressInCurrentBlock(Thread, FaultAddress & FEXCore::Utils::FEX_PAGE_MASK, FEXCore::Utils::FEX_PAGE_SIZE)) {
++            CTX->IsAddressInCurrentBlock(Thread, FaultAddress & ~(InvalidationTracker->GetTrapSize() - 1), InvalidationTracker->GetTrapSize())) {
+           Context::ReconstructThreadState(Context);
+           LogMan::Msg::DFmt("Handled inline self-modifying code: pc: {:X} rip: {:X} fault: {:X}", Context->Pc,
+                             Thread->CurrentFrame->State.rip, FaultAddress);

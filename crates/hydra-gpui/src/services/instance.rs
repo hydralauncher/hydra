@@ -5,7 +5,7 @@
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 
-use interprocess::local_socket::{GenericNamespaced, ListenerOptions, Stream, prelude::*};
+use interprocess::local_socket::{GenericNamespaced, ListenerOptions, Name, Stream, prelude::*};
 
 /// The socket name for a data folder, so test instances on other folders
 /// (HYDRA_USER_DATA) run side by side.
@@ -14,6 +14,27 @@ fn socket_name(user_data: &Path) -> String {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     user_data.to_string_lossy().to_lowercase().hash(&mut hasher);
     format!("hydra-native-{:016x}.sock", hasher.finish())
+}
+
+/// The socket's address: a named pipe (Windows) or an abstract socket
+/// (Linux), which go with the process.
+#[cfg(not(target_os = "macos"))]
+fn socket_address(user_data: &Path) -> std::io::Result<Name<'static>> {
+    socket_name(user_data).to_ns_name::<GenericNamespaced>()
+}
+
+/// macOS only has socket files. In the data folder, not /tmp: other users
+/// can't take the name, and macOS doesn't clean it up under a running app.
+#[cfg(target_os = "macos")]
+fn socket_address(user_data: &Path) -> std::io::Result<Name<'static>> {
+    use interprocess::local_socket::GenericFilePath;
+    // sockaddr_un's 104 bytes, with the terminating zero
+    const LONGEST: usize = 103;
+    let file = user_data.join("instance.sock");
+    if file.as_os_str().len() <= LONGEST {
+        return file.to_fs_name::<GenericFilePath>();
+    }
+    socket_name(user_data).to_ns_name::<GenericNamespaced>()
 }
 
 pub enum Lock {
@@ -34,13 +55,18 @@ pub fn acquire(
     if std::env::var_os("HYDRA_X11_RETRY").is_some() {
         return Lock::Acquired;
     }
-    let name = socket_name(user_data);
-    let Ok(ns_name) = name.as_str().to_ns_name::<GenericNamespaced>() else {
-        return Lock::Acquired;
+    #[cfg(target_os = "macos")]
+    let _ = std::fs::create_dir_all(user_data);
+    let name = match socket_address(user_data) {
+        Ok(name) => name,
+        Err(error) => {
+            log::error!("single instance: {error}");
+            return Lock::Acquired;
+        }
     };
     // Someone is listening: hand over the arguments, and let it take the
     // foreground (Windows only lets the foreground process do that).
-    if let Ok(mut stream) = Stream::connect(ns_name.clone()) {
+    if let Ok(mut stream) = Stream::connect(name.clone()) {
         #[cfg(windows)]
         {
             #[link(name = "user32")]
@@ -56,7 +82,11 @@ pub fn acquire(
         let _ = stream.flush();
         return Lock::Forwarded;
     }
-    let listener = match ListenerOptions::new().name(ns_name).create_sync() {
+    // Nobody listens: a socket file there is a quit app's (macOS), replaced.
+    let options = ListenerOptions::new()
+        .name(name)
+        .try_overwrite(cfg!(target_os = "macos"));
+    let listener = match options.create_sync() {
         Ok(listener) => listener,
         Err(error) => {
             log::error!("single instance: {error}");

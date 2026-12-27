@@ -1,0 +1,37 @@
+kk: Refuse memory from outside that Metal does not take
+
+Metal answers with no buffer when a program imports host memory that is not
+mapped, and may do so for a heap from elsewhere. The driver put that nothing
+into the residency set of the device. A set accepts it, and Metal then crashes
+in the next commit, far away from the cause. The import fails now.
+
+--- a/src/kosmickrisp/vulkan/kk_device_memory.c
++++ b/src/kosmickrisp/vulkan/kk_device_memory.c
+@@ -128,6 +128,12 @@
+          mem->bo->mtl_handle = mtl_retain(metal_info->handle);
+          mem->bo->map =
+             mtl_new_buffer_with_length(mem->bo->mtl_handle, mem->vk.size, 0u);
++         if (mem->bo->map == NULL) {
++            mtl_release(mem->bo->mtl_handle);
++            FREE(mem->bo);
++            result = vk_error(dev, VK_ERROR_INVALID_EXTERNAL_HANDLE);
++            goto fail_alloc;
++         }
+          mem->bo->size_B = mtl_heap_get_size(mem->bo->mtl_handle);
+          kk_device_add_heap_to_residency_set(dev, mem->bo->mtl_handle);
+       } else if (import_host) {
+@@ -135,6 +141,14 @@
+           * only be usable for buffers */
+          mem->bo->map = mtl_new_buffer_with_bytes_no_copy(
+             dev->mtl_handle, host_info->pHostPointer, mem->vk.size);
++         /* Metal refuses memory that is not mapped. Without a buffer there is
++          * nothing to make resident: a null allocation in the residency set
++          * makes Metal crash when it commits the set. */
++         if (mem->bo->map == NULL) {
++            FREE(mem->bo);
++            result = vk_error(dev, VK_ERROR_INVALID_EXTERNAL_HANDLE);
++            goto fail_alloc;
++         }
+          mem->bo->size_B = mtl_buffer_get_length(mem->bo->map);
+          kk_device_add_buffer_to_residency_set(dev, mem->bo->map);
+       }

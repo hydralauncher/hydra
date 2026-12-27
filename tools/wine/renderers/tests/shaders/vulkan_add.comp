@@ -1,0 +1,3 @@
+#version 460
+layout(local_size_x = 64) in; layout(constant_id = 0) const uint k = 1; layout(constant_id = 1) const uint loops = 1; layout(set = 0, binding = 0) buffer O { uint o[]; };
+void main() { uint i = gl_GlobalInvocationID.x, x = o[i]; for (uint j = 0; j < loops; ++j) x = x * 3 + k; o[i] = x; }

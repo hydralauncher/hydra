@@ -220,7 +220,13 @@ pub fn begin_shared(
     )
 }
 
+/// macOS has no overlay library to load into a game.
+const AVAILABLE: bool = cfg!(not(target_os = "macos"));
+
 fn prepare(key: &str, anchor: model::Anchor) -> Option<Prepared> {
+    if !AVAILABLE {
+        return None;
+    }
     let (lease, handle) = supervisor::prepare(key, anchor.clone())?;
     let id = String::from_utf8_lossy(&handle.id().hex()).into_owned();
     Some(Prepared {
@@ -322,6 +328,9 @@ fn spawn_early(prepared: &Prepared, command: Command) -> Option<u32> {
 }
 
 pub fn restore(db: std::sync::Arc<hydra_db::Db>) {
+    if !AVAILABLE {
+        return;
+    }
     if hydra_core::test_mode::block("overlay restore (hydra-launch)") {
         return;
     }

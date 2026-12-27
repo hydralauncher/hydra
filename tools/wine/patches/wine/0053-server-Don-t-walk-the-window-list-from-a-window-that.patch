@@ -1,0 +1,50 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: GloriousEggroll <gloriouseggroll@gmail.com>
+Date: Sat, 26 Dec 2026 07:47:38 +0000
+Subject: [PATCH] server: Don't walk the window list from a window that isn't
+ in it.
+
+The server never left the loop if a window was being created or destroyed,
+and every program in the prefix froze.
+
+Taken from Proton-GE.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ7hp3wBgr6WfPdBbDj
+---
+ server/window.c | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/server/window.c b/server/window.c
+index a35a403..e6f4c7b 100644
+--- a/server/window.c
++++ b/server/window.c
+@@ -1029,6 +1029,8 @@ static void get_window_list( struct desktop *desktop, struct window *win, struct
+     }
+     else if (!is_desktop_window( win ))  /* siblings starting from specified window */
+     {
++        /* the first child may have been unlinked since the caller asked for it, list the other ones */
++        if (!win->is_linked) win = get_first_child( win->parent );
+         for (child = win; child; child = get_next_window( child ))
+             append_window_to_list( child, thread, 0, handles, count, max_count );
+     }
+@@ -2701,6 +2703,7 @@ DECL_HANDLER(get_class_windows)
+         if (!parent) parent = get_desktop_window( current );
+         if (!(win = get_window( req->child ))) return;
+         if (win->parent != parent) return;
++        if (!win->is_linked) return;  /* being created or destroyed */
+         if (!(win = get_next_window( win ))) return;
+     }
+     else if (parent && !(win = get_first_child( parent ))) return;
+@@ -2828,6 +2831,11 @@ DECL_HANDLER(set_window_pos)
+                 set_error( STATUS_INVALID_PARAMETER );
+                 return;
+             }
++            if (!previous->is_linked)  /* being created or destroyed, it has no place in the Z order */
++            {
++                if (win->is_linked) flags |= SWP_NOZORDER;
++                else previous = WINPTR_TOP;
++            }
+             break;
+         }
+         if (previous == win) flags |= SWP_NOZORDER;  /* nothing to do */

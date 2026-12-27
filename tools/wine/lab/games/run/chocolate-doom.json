@@ -1,0 +1,56 @@
+{
+  "about": "Doom's own engine from 1993, almost only whole-number maths, playing the demo recorded in Freedoom as fast as it can (-timedemo: every run draws the same frames). SDL2 shows them through Direct3D 9. It tests a 32-bit game that hardly uses x87: 0.5 % of the program's instructions, against 10.4 % in SuperTuxKart's",
+  "licence": "GPL-2.0-or-later (Chocolate Doom); BSD-3-Clause (Freedoom)",
+  "packages": [
+    {
+      "url": "https://github.com/chocolate-doom/chocolate-doom/releases/download/chocolate-doom-3.1.0/chocolate-doom-3.1.0-win32.zip",
+      "version": "3.1.0",
+      "bytes": 8084141,
+      "sha256": "240909f7d161dbc71793dc79bb3e43100bf6cee5a2e3fcf8d1b2451fc47ff1ee",
+      "sha256_source": "our own download; the release gives none",
+      "unpack_into": "build/lab/games/chocolate-doom-3.1.0"
+    },
+    {
+      "url": "https://github.com/freedoom/freedoom/releases/download/v0.13.0/freedoom-0.13.0.zip",
+      "version": "0.13.0",
+      "bytes": 24143781,
+      "sha256": "3f9b264f3e3ce503b4fb7f6bdcb1f419d93c7b546f4df3e874dd878db9688f59",
+      "sha256_source": "the release's own CHECKSUM file; the download agrees",
+      "unpack_into": "build/lab/games/chocolate-doom-3.1.0"
+    }
+  ],
+  "programs": [
+    {
+      "id": "chocolate-doom",
+      "title": "Chocolate Doom with Freedoom",
+      "only": "asked",
+      "protocol": "exit-code",
+      "api": "Direct3D 9",
+      "game": {
+        "folder": "chocolate-doom-3.1.0",
+        "anti_cheat": {
+          "value": "none",
+          "source": "open source: https://github.com/chocolate-doom/chocolate-doom"
+        }
+      },
+      "exe": {
+        "i386": "chocolate-doom.exe"
+      },
+      "args": [
+        "-iwad",
+        "freedoom-0.13.0/freedoom1.wad",
+        "-window",
+        "-geometry",
+        "1280x960",
+        "-nosound",
+        "-timedemo",
+        "demo2"
+      ],
+      "measure_s": [
+        2,
+        8
+      ],
+      "timeout_s": 60
+    }
+  ]
+}

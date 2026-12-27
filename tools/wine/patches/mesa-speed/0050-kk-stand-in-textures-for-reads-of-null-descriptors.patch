@@ -1,0 +1,649 @@
+From 0dbf1ac9a6d7001f83b22424f18e5e1c98626b0c Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sun, 27 Dec 2026 16:45:23 +0000
+Subject: [PATCH] kk: stand-in textures for reads of null descriptors
+
+A read or a query of a null descriptor had a branch around it. The device
+now holds one 1x1 texture for each kind of texture a shader can declare,
+with their ids in a buffer that the root table points to. Where the id of
+the descriptor is zero the shader takes its handle from that buffer and
+the result is replaced by zeros, so size queries still give 0. Stores,
+atomics, sparse reads, texel buffers and 1D textures keep the branch.
+MESA_KK_DEBUG=no_null_stand_in keeps it for all.
+
+After Mesa merge request 46527 by Sercan Firat (MIT), without its texel
+buffer stand-ins and its fence change.
+
+Generated-by: LLM
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ6rXe6qTpv4SbQBzxD
+---
+ src/kosmickrisp/bridge/mtl_heap.h             |   3 +
+ src/kosmickrisp/bridge/mtl_heap.m             |  13 ++
+ src/kosmickrisp/bridge/stubs/mtl_heap.c       |   6 +
+ src/kosmickrisp/vulkan/kk_cmd_buffer.c        |   2 +
+ src/kosmickrisp/vulkan/kk_cmd_buffer.h        |   4 +
+ src/kosmickrisp/vulkan/kk_debug.c             |   1 +
+ src/kosmickrisp/vulkan/kk_debug.h             |   3 +
+ src/kosmickrisp/vulkan/kk_device.c            | 130 ++++++++++++-
+ src/kosmickrisp/vulkan/kk_device.h            |   8 +
+ .../vulkan/kk_nir_lower_null_images.c         | 172 +++++++++++++++---
+ src/kosmickrisp/vulkan/kk_private.h           |  33 ++++
+ src/kosmickrisp/vulkan/kk_shader.c            |  11 +-
+ src/kosmickrisp/vulkan/kk_shader.h            |   2 +-
+ 13 files changed, 360 insertions(+), 28 deletions(-)
+
+diff --git a/src/kosmickrisp/bridge/mtl_heap.h b/src/kosmickrisp/bridge/mtl_heap.h
+index 5b85170..1f9c3e9 100644
+--- a/src/kosmickrisp/bridge/mtl_heap.h
++++ b/src/kosmickrisp/bridge/mtl_heap.h
+@@ -28,6 +28,9 @@ mtl_texture *mtl_new_texture_with_descriptor(
+    mtl_heap *heap, const struct kk_image_layout *layout, uint64_t offset);
+ mtl_texture *mtl_new_sparse_texture(mtl_device *device,
+                                     const struct kk_image_layout *layout);
++/* A private texture of its own, outside of any heap */
++mtl_texture *mtl_new_device_texture(mtl_device *device,
++                                    const struct kk_image_layout *layout);
+ 
+ void mtl_heap_set_label(mtl_heap *heap, const char *label);
+ void mtl_resource_set_label(mtl_resource *resource, const char *label);
+diff --git a/src/kosmickrisp/bridge/mtl_heap.m b/src/kosmickrisp/bridge/mtl_heap.m
+index f6e2acc..2b663c3 100644
+--- a/src/kosmickrisp/bridge/mtl_heap.m
++++ b/src/kosmickrisp/bridge/mtl_heap.m
+@@ -75,6 +75,19 @@
+    }
+ }
+ 
++mtl_texture *
++mtl_new_device_texture(mtl_device *device, const struct kk_image_layout *layout)
++{
++   @autoreleasepool {
++      id<MTLDevice> dev = (id<MTLDevice>)device;
++      MTLTextureDescriptor *descriptor =
++         [mtl_new_texture_descriptor(layout) autorelease];
++      descriptor.resourceOptions = MTLResourceStorageModePrivate |
++                                   MTLResourceHazardTrackingModeUntracked;
++      return [dev newTextureWithDescriptor:descriptor];
++   }
++}
++
+ /* Allocation from heap */
+ mtl_buffer *
+ mtl_new_buffer_with_length(mtl_heap *heap, uint64_t size_B, uint64_t offset_B)
+diff --git a/src/kosmickrisp/bridge/stubs/mtl_heap.c b/src/kosmickrisp/bridge/stubs/mtl_heap.c
+index 178c51b..98364a8 100644
+--- a/src/kosmickrisp/bridge/stubs/mtl_heap.c
++++ b/src/kosmickrisp/bridge/stubs/mtl_heap.c
+@@ -34,6 +34,12 @@ mtl_new_sparse_texture(mtl_device *device, const struct kk_image_layout *layout)
+    return NULL;
+ }
+ 
++mtl_texture *
++mtl_new_device_texture(mtl_device *device, const struct kk_image_layout *layout)
++{
++   return NULL;
++}
++
+ mtl_texture *
+ mtl_new_texture_with_descriptor(mtl_heap *heap,
+                                 const struct kk_image_layout *layout,
+diff --git a/src/kosmickrisp/vulkan/kk_cmd_buffer.c b/src/kosmickrisp/vulkan/kk_cmd_buffer.c
+index 81a9fe0..c3ba81b 100644
+--- a/src/kosmickrisp/vulkan/kk_cmd_buffer.c
++++ b/src/kosmickrisp/vulkan/kk_cmd_buffer.c
+@@ -1683,6 +1683,8 @@ kk_upload_descriptor_root(struct kk_cmd_buffer *cmd,
+    root->sparse_residency =
+       dev->sparse_residency.bo ? dev->sparse_residency.bo->gpu : 0u;
+    root->atomic64 = dev->atomic64.bo->gpu;
++   root->null_textures =
++      dev->null_textures.bo ? dev->null_textures.bo->gpu : 0u;
+ 
+    memcpy(root_ptr.cpu, root, sizeof(*root));
+    desc->root_dirty = false;
+diff --git a/src/kosmickrisp/vulkan/kk_cmd_buffer.h b/src/kosmickrisp/vulkan/kk_cmd_buffer.h
+index c4b3cc7..472a574 100644
+--- a/src/kosmickrisp/vulkan/kk_cmd_buffer.h
++++ b/src/kosmickrisp/vulkan/kk_cmd_buffer.h
+@@ -84,6 +84,10 @@ struct kk_root_descriptor_table {
+ 
+    /* What the vertex stage of a draw adds to z / w, see kk_flush_depth_bias */
+    float depth_bias_offset[KK_MAX_VIEWPORTS];
++
++   /* Address of the resource ids of the null descriptor stand-ins, indexed by
++    * enum kk_null_texture_slot, or 0 */
++   uint64_t null_textures;
+ };
+ 
+ struct kk_descriptor_state {
+diff --git a/src/kosmickrisp/vulkan/kk_debug.c b/src/kosmickrisp/vulkan/kk_debug.c
+index 657c83f..8a31f83 100644
+--- a/src/kosmickrisp/vulkan/kk_debug.c
++++ b/src/kosmickrisp/vulkan/kk_debug.c
+@@ -26,6 +26,7 @@ const struct debug_named_value debug_flags[] = {
+    {"no_quad_gradients", KK_DEBUG_NO_QUAD_GRADIENTS},
+    {"no_two_bodies", KK_DEBUG_NO_TWO_BODIES},
+    {"no_compute_bodies", KK_DEBUG_NO_COMPUTE_BODIES},
++   {"no_null_stand_in", KK_DEBUG_NO_NULL_STAND_IN},
+    {NULL, 0},
+ };
+ 
+diff --git a/src/kosmickrisp/vulkan/kk_debug.h b/src/kosmickrisp/vulkan/kk_debug.h
+index 05f03a1..5cdb753 100644
+--- a/src/kosmickrisp/vulkan/kk_debug.h
++++ b/src/kosmickrisp/vulkan/kk_debug.h
+@@ -51,6 +51,9 @@ enum kk_debug {
+    /* Compute shaders get no text with a lean and a full body: unlike
+     * no_two_bodies this changes their text */
+    KK_DEBUG_NO_COMPUTE_BODIES = 1ull << 26,
++   /* Reads of null descriptors keep their branch, see
++    * kk_nir_lower_null_images */
++   KK_DEBUG_NO_NULL_STAND_IN = 1ull << 22,
+ };
+ 
+ extern enum kk_debug kk_mesa_debug_flags;
+diff --git a/src/kosmickrisp/vulkan/kk_device.c b/src/kosmickrisp/vulkan/kk_device.c
+index 8517f76..cb1d25a 100644
+--- a/src/kosmickrisp/vulkan/kk_device.c
++++ b/src/kosmickrisp/vulkan/kk_device.c
+@@ -397,6 +397,124 @@ kk_device_finish_sparse_spare(struct kk_device *dev)
+    kk_destroy_bo(dev, dev->sparse_spare.bo);
+ }
+ 
++static void
++kk_device_finish_null_textures(struct kk_device *dev)
++{
++   if (dev->null_textures.bo == NULL)
++      return;
++
++   simple_mtx_lock(&dev->residency_set.mutex);
++   for (unsigned i = 0; i < KK_NULL_TEX_COUNT; i++) {
++      if (dev->null_textures.tex[i])
++         mtl_residency_set_remove_allocation(dev->residency_set.handle,
++                                             dev->null_textures.tex[i]);
++   }
++   simple_mtx_unlock(&dev->residency_set.mutex);
++
++   for (unsigned i = 0; i < KK_NULL_TEX_COUNT; i++) {
++      if (dev->null_textures.tex[i])
++         mtl_release(dev->null_textures.tex[i]);
++      dev->null_textures.tex[i] = NULL;
++   }
++
++   kk_destroy_bo(dev, dev->null_textures.bo);
++   dev->null_textures.bo = NULL;
++}
++
++/* One 1x1 texture for each enum kk_null_texture_slot. What they hold does
++ * not matter: the shader takes zeros in place of what it reads from them. */
++static VkResult
++kk_device_init_null_textures(struct kk_device *dev)
++{
++   /* Storage images may be declared read_write in MSL, so the stand-ins of
++    * the kinds that can be storage images have shader write usage although
++    * nothing writes them. */
++   static const struct {
++      enum mtl_texture_type type;
++      uint8_t samples;
++      enum mtl_texture_usage usage;
++      enum pipe_format pipe_fmt;
++      enum mtl_pixel_format mtl_fmt;
++   } specs[KK_NULL_TEX_COUNT] = {
++#define COLOR_TRIPLE(slot_prefix, tex_type, samp, use)                         \
++   [KK_NULL_TEX_##slot_prefix##_FLOAT] = {tex_type, samp, use,                 \
++                                          PIPE_FORMAT_R32_FLOAT,               \
++                                          MTL_PIXEL_FORMAT_R32_FLOAT},         \
++   [KK_NULL_TEX_##slot_prefix##_SINT] = {tex_type, samp, use,                  \
++                                         PIPE_FORMAT_R32_SINT,                 \
++                                         MTL_PIXEL_FORMAT_R32_SINT},           \
++   [KK_NULL_TEX_##slot_prefix##_UINT] = {                                      \
++      tex_type, samp, use, PIPE_FORMAT_R32_UINT, MTL_PIXEL_FORMAT_R32_UINT}
++      COLOR_TRIPLE(
++         2D, MTL_TEXTURE_TYPE_2D, 1,
++         MTL_TEXTURE_USAGE_SHADER_READ | MTL_TEXTURE_USAGE_SHADER_WRITE),
++      COLOR_TRIPLE(
++         2D_ARRAY, MTL_TEXTURE_TYPE_2D_ARRAY, 1,
++         MTL_TEXTURE_USAGE_SHADER_READ | MTL_TEXTURE_USAGE_SHADER_WRITE),
++      COLOR_TRIPLE(
++         3D, MTL_TEXTURE_TYPE_3D, 1,
++         MTL_TEXTURE_USAGE_SHADER_READ | MTL_TEXTURE_USAGE_SHADER_WRITE),
++      COLOR_TRIPLE(CUBE, MTL_TEXTURE_TYPE_CUBE, 1,
++                   MTL_TEXTURE_USAGE_SHADER_READ),
++      COLOR_TRIPLE(CUBE_ARRAY, MTL_TEXTURE_TYPE_CUBE_ARRAY, 1,
++                   MTL_TEXTURE_USAGE_SHADER_READ),
++      COLOR_TRIPLE(2D_MS, MTL_TEXTURE_TYPE_2D_MULTISAMPLE, 4,
++                   MTL_TEXTURE_USAGE_SHADER_READ),
++      COLOR_TRIPLE(2D_MS_ARRAY, MTL_TEXTURE_TYPE_2D_ARRAY_MULTISAMPLE, 4,
++                   MTL_TEXTURE_USAGE_SHADER_READ),
++#undef COLOR_TRIPLE
++#define DEPTH(slot, tex_type, samp)                                            \
++   [KK_NULL_TEX_DEPTH_##slot] = {tex_type, samp,                               \
++                                 MTL_TEXTURE_USAGE_SHADER_READ,                \
++                                 PIPE_FORMAT_Z32_FLOAT,                        \
++                                 MTL_PIXEL_FORMAT_Z32_FLOAT}
++      DEPTH(2D, MTL_TEXTURE_TYPE_2D, 1),
++      DEPTH(2D_ARRAY, MTL_TEXTURE_TYPE_2D_ARRAY, 1),
++      DEPTH(CUBE, MTL_TEXTURE_TYPE_CUBE, 1),
++      DEPTH(CUBE_ARRAY, MTL_TEXTURE_TYPE_CUBE_ARRAY, 1),
++      DEPTH(2D_MS, MTL_TEXTURE_TYPE_2D_MULTISAMPLE, 4),
++#undef DEPTH
++   };
++
++   VkResult result =
++      kk_alloc_bo(dev, &dev->vk.base, KK_NULL_TEX_COUNT * sizeof(uint64_t),
++                  8u, &dev->null_textures.bo);
++   if (result != VK_SUCCESS)
++      return result;
++
++   uint64_t *ids = dev->null_textures.bo->cpu;
++   memset(ids, 0, KK_NULL_TEX_COUNT * sizeof(uint64_t));
++
++   for (unsigned i = 0; i < KK_NULL_TEX_COUNT; i++) {
++      struct kk_image_layout layout = {
++         .width_px = 1u,
++         .height_px = 1u,
++         .depth_px = 1u,
++         .layers = 1u,
++         .type = specs[i].type,
++         .sample_count_sa = specs[i].samples,
++         .levels = 1u,
++         .optimized_layout = specs[i].samples == 1u,
++         .usage = specs[i].usage,
++         .format = {.pipe = specs[i].pipe_fmt, .mtl = specs[i].mtl_fmt},
++      };
++
++      mtl_texture *tex = mtl_new_device_texture(dev->mtl_handle, &layout);
++      if (tex == NULL) {
++         kk_device_finish_null_textures(dev);
++         return vk_error(dev, VK_ERROR_OUT_OF_DEVICE_MEMORY);
++      }
++
++      dev->null_textures.tex[i] = tex;
++      simple_mtx_lock(&dev->residency_set.mutex);
++      mtl_residency_set_add_allocation(dev->residency_set.handle, tex);
++      simple_mtx_unlock(&dev->residency_set.mutex);
++      ids[i] = mtl_texture_get_gpu_resource_id(tex);
++   }
++
++   return VK_SUCCESS;
++}
++
+ static void
+ kk_reserve_texture_handles(const void *mtl_handle)
+ {
+@@ -539,9 +657,16 @@ kk_CreateDevice(VkPhysicalDevice physicalDevice,
+    memset(dev->atomic64.bo->cpu, 0, KK_ATOMIC64_ARENA_SIZE);
+    simple_mtx_init(&dev->atomic64.lock, mtx_plain);
+ 
++   if (dev->vk.enabled_features.nullDescriptor &&
++       !KK_DEBUG(NO_NULL_STAND_IN)) {
++      result = kk_device_init_null_textures(dev);
++      if (result != VK_SUCCESS)
++         goto fail_atomic64;
++   }
++
+    result = kk_device_init_lib(dev);
+    if (result != VK_SUCCESS)
+-      goto fail_atomic64;
++      goto fail_null_textures;
+ 
+    kk_device_init_icbs(dev);
+ 
+@@ -555,6 +680,8 @@ kk_CreateDevice(VkPhysicalDevice physicalDevice,
+ 
+    return VK_SUCCESS;
+ 
++fail_null_textures:
++   kk_device_finish_null_textures(dev);
+ fail_atomic64:
+    simple_mtx_destroy(&dev->atomic64.lock);
+    kk_destroy_bo(dev, dev->atomic64.bo);
+@@ -615,6 +742,7 @@ kk_DestroyDevice(VkDevice _device, const VkAllocationCallbacks *pAllocator)
+    kk_device_finish_lib(dev);
+    kk_query_table_finish(dev, &dev->occlusion_queries);
+    kk_destroy_sampler_heap(dev, &dev->samplers);
++   kk_device_finish_null_textures(dev);
+ 
+    /* Geometry heap */
+    if (dev->heap)
+diff --git a/src/kosmickrisp/vulkan/kk_device.h b/src/kosmickrisp/vulkan/kk_device.h
+index 304f1b2..df4b50b 100644
+--- a/src/kosmickrisp/vulkan/kk_device.h
++++ b/src/kosmickrisp/vulkan/kk_device.h
+@@ -193,6 +193,14 @@ struct kk_device {
+        * was bound and said so (kk_descriptor_set.c) */
+       uint32_t warned_no_atomic_usage;
+    } atomic64;
++
++   /* Stand-in textures for null descriptors: the buffer holds their resource
++    * ids, indexed by enum kk_null_texture_slot. NULL without nullDescriptor
++    * or with MESA_KK_DEBUG=no_null_stand_in. */
++   struct {
++      struct kk_bo *bo;
++      mtl_texture *tex[KK_NULL_TEX_COUNT];
++   } null_textures;
+ };
+ 
+ void kk_device_lock_atomic64(struct kk_device *dev, uint32_t classes);
+diff --git a/src/kosmickrisp/vulkan/kk_nir_lower_null_images.c b/src/kosmickrisp/vulkan/kk_nir_lower_null_images.c
+index 81071ec..79f3530 100644
+--- a/src/kosmickrisp/vulkan/kk_nir_lower_null_images.c
++++ b/src/kosmickrisp/vulkan/kk_nir_lower_null_images.c
+@@ -8,9 +8,130 @@
+  */
+ #include "kk_shader.h"
+ 
++#include "kosmickrisp/compiler/nir_to_msl.h"
++#include "kk_cmd_buffer.h"
++#include "kk_private.h"
++
+ #include "compiler/nir/nir.h"
+ #include "compiler/nir/nir_builder.h"
+ 
++/* Reads and queries of a null descriptor without a branch, after Mesa merge
++ * request 46527 by Sercan Firat: the device holds one small texture of zeros
++ * for each kind of texture a shader can declare, and their ids are in a
++ * buffer that the root table points to. Where the descriptor's id is zero the
++ * shader takes the handle from that buffer, and the result is replaced by
++ * zeros, so that a size query of a null descriptor still gives 0.
++ *
++ * Returns the place of the stand-in for a handle, or -1 where there is none:
++ * such uses keep the branch. */
++static int
++standin_slot(const nir_intrinsic_instr *handle)
++{
++   const enum glsl_sampler_dim dim = nir_intrinsic_image_dim(handle);
++   const bool is_array = nir_intrinsic_image_array(handle);
++
++   if (handle->intrinsic == nir_intrinsic_load_depth_texture_kk) {
++      switch (dim) {
++      case GLSL_SAMPLER_DIM_2D:
++         return is_array ? KK_NULL_TEX_DEPTH_2D_ARRAY : KK_NULL_TEX_DEPTH_2D;
++      case GLSL_SAMPLER_DIM_CUBE:
++         return is_array ? KK_NULL_TEX_DEPTH_CUBE_ARRAY
++                         : KK_NULL_TEX_DEPTH_CUBE;
++      case GLSL_SAMPLER_DIM_MS:
++         return is_array ? -1 : KK_NULL_TEX_DEPTH_2D_MS;
++      default:
++         return -1;
++      }
++   }
++
++   if (handle->intrinsic != nir_intrinsic_load_texture_handle_kk)
++      return -1;
++
++   /* Cube and multisampled textures cannot be written in Metal, so there is
++    * no stand-in that such a declaration would accept */
++   const enum msl_tex_access_flag access = nir_intrinsic_flags(handle);
++   if (access != MSL_ACCESS_SAMPLE && access != MSL_ACCESS_READ &&
++       (dim == GLSL_SAMPLER_DIM_CUBE || dim == GLSL_SAMPLER_DIM_MS))
++      return -1;
++
++   int kind;
++   switch (nir_alu_type_get_base_type(nir_intrinsic_dest_type(handle))) {
++   case nir_type_float:
++      kind = 0;
++      break;
++   case nir_type_int:
++      kind = 1;
++      break;
++   case nir_type_uint:
++      kind = 2;
++      break;
++   default:
++      return -1;
++   }
++
++   switch (dim) {
++   case GLSL_SAMPLER_DIM_2D:
++      return (is_array ? KK_NULL_TEX_2D_ARRAY_FLOAT : KK_NULL_TEX_2D_FLOAT) +
++             kind;
++   case GLSL_SAMPLER_DIM_3D:
++      return is_array ? -1 : KK_NULL_TEX_3D_FLOAT + kind;
++   case GLSL_SAMPLER_DIM_CUBE:
++      return (is_array ? KK_NULL_TEX_CUBE_ARRAY_FLOAT
++                       : KK_NULL_TEX_CUBE_FLOAT) +
++             kind;
++   case GLSL_SAMPLER_DIM_MS:
++      return (is_array ? KK_NULL_TEX_2D_MS_ARRAY_FLOAT
++                       : KK_NULL_TEX_2D_MS_FLOAT) +
++             kind;
++   default:
++      /* Texel buffers and 1D textures keep the branch */
++      return -1;
++   }
++}
++
++static bool
++lower_with_stand_in(nir_builder *b, nir_instr *instr, nir_src *handle_src,
++                    nir_def *def)
++{
++   nir_instr *parent = nir_def_instr(handle_src->ssa);
++   if (parent->type != nir_instr_type_intrinsic)
++      return false;
++
++   nir_intrinsic_instr *handle = nir_instr_as_intrinsic(parent);
++   const int slot = standin_slot(handle);
++   if (slot < 0)
++      return false;
++
++   b->cursor = nir_before_instr(instr);
++
++   nir_def *address = handle->src[0].ssa;
++   nir_def *id = nir_build_load_global_constant(
++      b, 1, 64, address, .align_mul = 8, .access = ACCESS_CAN_SPECULATE);
++   nir_def *is_null = nir_ieq_imm(b, id, 0);
++
++   nir_def *root = nir_load_buffer_ptr_kk(b, 1, 64, .binding = 0);
++   nir_def *table = nir_build_load_global_constant(
++      b, 1, 64,
++      nir_iadd_imm(b, root,
++                   offsetof(struct kk_root_descriptor_table, null_textures)),
++      .align_mul = 8, .access = ACCESS_CAN_SPECULATE);
++   nir_def *stand_in = nir_iadd_imm(b, table, slot * sizeof(uint64_t));
++
++   nir_def *safe_address = nir_bcsel(b, is_null, stand_in, address);
++
++   /* Sources can only be changed once the copy is in the shader */
++   nir_intrinsic_instr *safe =
++      nir_instr_as_intrinsic(nir_instr_clone(b->shader, &handle->instr));
++   nir_builder_instr_insert(b, &safe->instr);
++   nir_src_rewrite(&safe->src[0], safe_address);
++   nir_src_rewrite(handle_src, &safe->def);
++
++   b->cursor = nir_after_instr(instr);
++   nir_def *zero = nir_imm_zero(b, def->num_components, def->bit_size);
++   nir_def_rewrite_uses_after(def, nir_bcsel(b, is_null, zero, def));
++   return true;
++}
++
+ static nir_def *
+ tex_handle_to_resource_id(nir_builder *b, nir_def *handle)
+ {
+@@ -21,25 +142,30 @@ tex_handle_to_resource_id(nir_builder *b, nir_def *handle)
+    return nir_load_global_constant(b, 1, 64, intr->src[0].ssa);
+ }
+ 
+-static nir_def *
+-get_is_null(nir_builder *b, nir_instr *instr, nir_def **def)
++static bool
++lower(nir_builder *b, nir_instr *instr, void *data)
+ {
+-   *def = NULL;
++   const bool *stand_in = data;
++   nir_def *def = NULL;
+    nir_def *handle = NULL;
++   /* Set where the instruction only reads: those can take a stand-in */
++   nir_src *read_src = NULL;
+ 
+    if (instr->type == nir_instr_type_intrinsic) {
+       nir_intrinsic_instr *intr = nir_instr_as_intrinsic(instr);
+       switch (intr->intrinsic) {
+       case nir_intrinsic_bindless_image_load:
++      case nir_intrinsic_bindless_image_size:
++      case nir_intrinsic_bindless_image_samples:
++      case nir_intrinsic_bindless_image_levels:
++         read_src = &intr->src[0];
++         FALLTHROUGH;
+       case nir_intrinsic_bindless_image_sparse_load:
+       case nir_intrinsic_bindless_image_store:
+       case nir_intrinsic_bindless_image_atomic:
+       case nir_intrinsic_bindless_image_atomic_swap:
+-      case nir_intrinsic_bindless_image_size:
+-      case nir_intrinsic_bindless_image_samples:
+-      case nir_intrinsic_bindless_image_levels:
+          if (nir_intrinsic_infos[intr->intrinsic].has_dest)
+-            *def = &intr->def;
++            def = &intr->def;
+ 
+          handle = intr->src[0].ssa;
+          break;
+@@ -49,28 +175,25 @@ get_is_null(nir_builder *b, nir_instr *instr, nir_def **def)
+       }
+    } else if (instr->type == nir_instr_type_tex) {
+       nir_tex_instr *tex = nir_instr_as_tex(instr);
+-      *def = &tex->def;
++      def = &tex->def;
+ 
+-      handle = nir_get_tex_src(tex, nir_tex_src_texture_handle);
++      const int index = nir_tex_instr_src_index(tex, nir_tex_src_texture_handle);
++      if (index >= 0) {
++         handle = tex->src[index].src.ssa;
++         if (!tex->is_sparse)
++            read_src = &tex->src[index].src;
++      }
+    }
+ 
+    if (!handle)
+-      return NULL;
++      return false;
+ 
+-   nir_def *resource_id = tex_handle_to_resource_id(b, handle);
+-   return nir_ieq_imm(b, resource_id, 0);
+-}
++   if (*stand_in && read_src && def &&
++       lower_with_stand_in(b, instr, read_src, def))
++      return true;
+ 
+-static bool
+-lower(nir_builder *b, nir_instr *instr, UNUSED void *data)
+-{
+    b->cursor = nir_before_instr(instr);
+-
+-   nir_def *def;
+-   nir_def *is_null = get_is_null(b, instr, &def);
+-
+-   if (!is_null)
+-      return false;
++   nir_def *is_null = nir_ieq_imm(b, tex_handle_to_resource_id(b, handle), 0);
+ 
+    nir_def *zero = NULL;
+    nir_if *nif = nir_push_if(b, nir_inot(b, is_null));
+@@ -101,7 +224,8 @@ lower(nir_builder *b, nir_instr *instr, UNUSED void *data)
+ }
+ 
+ bool
+-kk_nir_lower_null_images(nir_shader *shader)
++kk_nir_lower_null_images(nir_shader *shader, bool stand_in)
+ {
+-   return nir_shader_instructions_pass(shader, lower, nir_metadata_none, NULL);
++   return nir_shader_instructions_pass(shader, lower, nir_metadata_none,
++                                       &stand_in);
+ }
+diff --git a/src/kosmickrisp/vulkan/kk_private.h b/src/kosmickrisp/vulkan/kk_private.h
+index 19d7f0d..5b1e575 100644
+--- a/src/kosmickrisp/vulkan/kk_private.h
++++ b/src/kosmickrisp/vulkan/kk_private.h
+@@ -55,6 +55,39 @@
+ #define KK_MIN_SAMPLE_LOCATION         (0.0f)
+ #define KK_MAX_SAMPLE_LOCATION         (0.9375f)
+ 
++/* Stand-in textures that shaders read in place of null descriptors, one for
++ * each kind of texture a shader can declare. From Mesa !46527 by Sercan
++ * Firat, without the texel buffers. */
++enum kk_null_texture_slot {
++   KK_NULL_TEX_2D_FLOAT = 0,
++   KK_NULL_TEX_2D_SINT,
++   KK_NULL_TEX_2D_UINT,
++   KK_NULL_TEX_2D_ARRAY_FLOAT,
++   KK_NULL_TEX_2D_ARRAY_SINT,
++   KK_NULL_TEX_2D_ARRAY_UINT,
++   KK_NULL_TEX_3D_FLOAT,
++   KK_NULL_TEX_3D_SINT,
++   KK_NULL_TEX_3D_UINT,
++   KK_NULL_TEX_CUBE_FLOAT,
++   KK_NULL_TEX_CUBE_SINT,
++   KK_NULL_TEX_CUBE_UINT,
++   KK_NULL_TEX_CUBE_ARRAY_FLOAT,
++   KK_NULL_TEX_CUBE_ARRAY_SINT,
++   KK_NULL_TEX_CUBE_ARRAY_UINT,
++   KK_NULL_TEX_2D_MS_FLOAT,
++   KK_NULL_TEX_2D_MS_SINT,
++   KK_NULL_TEX_2D_MS_UINT,
++   KK_NULL_TEX_2D_MS_ARRAY_FLOAT,
++   KK_NULL_TEX_2D_MS_ARRAY_SINT,
++   KK_NULL_TEX_2D_MS_ARRAY_UINT,
++   KK_NULL_TEX_DEPTH_2D,
++   KK_NULL_TEX_DEPTH_2D_ARRAY,
++   KK_NULL_TEX_DEPTH_CUBE,
++   KK_NULL_TEX_DEPTH_CUBE_ARRAY,
++   KK_NULL_TEX_DEPTH_2D_MS,
++   KK_NULL_TEX_COUNT,
++};
++
+ #define KK_SPARSE_ADDR_SPACE_SIZE (1ull << 39)
+ #define KK_SPARSE_PAGE_SIZE       65536u
+ #define KK_SPARSE_MIN_WRITABLE_LAYERS 4u
+diff --git a/src/kosmickrisp/vulkan/kk_shader.c b/src/kosmickrisp/vulkan/kk_shader.c
+index e0b9e1f..ed03f45 100644
+--- a/src/kosmickrisp/vulkan/kk_shader.c
++++ b/src/kosmickrisp/vulkan/kk_shader.c
+@@ -294,6 +294,8 @@ enum kk_feature_key {
+    KK_FEAT_STATIC_SAMPLERS = BITFIELD_BIT(11),
+    /* kk_nir_merge_descriptor_loads */
+    KK_FEAT_MERGE_DESCRIPTOR_LOADS = BITFIELD_BIT(12),
++   /* Stand-in textures for null descriptors, see kk_nir_lower_null_images */
++   KK_FEAT_NULL_STAND_IN = BITFIELD_BIT(13),
+    /* kk_nir_split_special_samplers */
+    KK_FEAT_SPLIT_SPECIAL_SAMPLERS = BITFIELD_BIT(14),
+    /* The third form of kk_nir_split_special_samplers */
+@@ -355,8 +357,12 @@ kk_make_feature_key(const struct vk_features *feats,
+    if (!KK_DEBUG(NO_SAMPLER_SPLIT) &&
+        (key & (KK_FEAT_CUSTOM_BORDER | KK_FEAT_SAMPLER_MINMAX)))
+       key |= KK_FEAT_SPLIT_SPECIAL_SAMPLERS;
+-   if (feats->nullDescriptor)
++   if (feats->nullDescriptor) {
+       key |= KK_FEAT_NULL_DESCRIPTOR;
++      /* As kk_device_init_null_textures() decides */
++      if (!KK_DEBUG(NO_NULL_STAND_IN))
++         key |= KK_FEAT_NULL_STAND_IN;
++   }
+    /* Emulated in shader on M5 and below */
+    if (feats->minLod && pdev->info.gpu_apple_family < 11)
+       key |= KK_FEAT_IMAGE_VIEW_MIN_LOD_EMULATED;
+@@ -1612,7 +1618,8 @@ kk_lower_nir(struct kk_device *dev, nir_shader *nir, bool emulated_stage,
+    NIR_PASS(_, nir, kk_nir_lower_textures);
+ 
+    if (features & KK_FEAT_NULL_DESCRIPTOR)
+-      NIR_PASS(_, nir, kk_nir_lower_null_images);
++      NIR_PASS(_, nir, kk_nir_lower_null_images,
++               features & KK_FEAT_NULL_STAND_IN);
+ 
+    /* After every pass that copies texture instructions or adds loads of
+     * descriptors. Handles only move where the index stays inside the
+diff --git a/src/kosmickrisp/vulkan/kk_shader.h b/src/kosmickrisp/vulkan/kk_shader.h
+index 41e75b2..0f5190f 100644
+--- a/src/kosmickrisp/vulkan/kk_shader.h
++++ b/src/kosmickrisp/vulkan/kk_shader.h
+@@ -297,7 +297,7 @@ mtl_depth_stencil_state *kk_shader_get_ds_state(struct kk_device *dev,
+                                                 bool has_stencil);
+ bool kk_nir_lower_float64(nir_shader *nir, struct kk_physical_device *pdev);
+ 
+-bool kk_nir_lower_null_images(nir_shader *nir);
++bool kk_nir_lower_null_images(nir_shader *nir, bool stand_in);
+ bool kk_nir_merge_descriptor_loads(nir_shader *nir, bool hoist_handles);
+ bool kk_nir_mark_quad_varying(nir_shader *nir);
+ bool kk_nir_split_special_samplers(nir_shader *nir, bool border, bool minmax,
+-- 
+2.54.0 (Apple Git-157)
+

@@ -616,20 +616,22 @@ fn behavior_section() -> AnyElement {
         ),
     ];
     // the start-up options
-    items.push((
-        "launch-with-system",
-        "Launch Hydra on system start-up",
-        run_at_startup,
-        false,
-        "runAtStartup",
-    ));
-    items.push((
-        "launch-minimized",
-        "Launch Hydra minimized",
-        run_at_startup && flag("startMinimized"),
-        !run_at_startup,
-        "startMinimized",
-    ));
+    if crate::services::autolaunch::available() {
+        items.push((
+            "launch-with-system",
+            "Launch Hydra on system start-up",
+            run_at_startup,
+            false,
+            "runAtStartup",
+        ));
+        items.push((
+            "launch-minimized",
+            "Launch Hydra minimized",
+            run_at_startup && flag("startMinimized"),
+            !run_at_startup,
+            "startMinimized",
+        ));
+    }
     items.push((
         "launch-to-library-page",
         "Launch Hydra in the Library page",

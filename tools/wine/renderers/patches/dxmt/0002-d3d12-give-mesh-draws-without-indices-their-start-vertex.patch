@@ -1,0 +1,38 @@
+d3d12: Give mesh draws without indices their start vertex
+
+The object stage of the geometry and tessellation pipelines adds BaseVertexLocation
+to the number of a vertex, and looks at StartVertexOrIndexLocation only to read an
+index buffer. DrawInstanced() and ExecuteIndirect() left the base at 0, so that
+such a draw always began at the first vertex of the buffer.
+
+--- a/src/d3d12/d3d12_command_list.cpp
++++ b/src/d3d12/d3d12_command_list.cpp
+@@ -681,7 +681,7 @@
+       draw_argument->VertexOrIndexCountPerInstance = VertexCountPerInstance;
+       draw_argument->InstanceCount = InstanceCount;
+       draw_argument->StartInstanceLocation = StartInstanceLocation;
+-      draw_argument->BaseVertexLocation = 0;
++      draw_argument->BaseVertexLocation = StartVertexLocation;
+       draw_argument->IndexFormat = DXGI_FORMAT_UNKNOWN;
+       draw_argument->IndexBuffer = 0;
+ 
+@@ -709,7 +709,7 @@
+       draw_argument->VertexOrIndexCountPerInstance = VertexCountPerInstance;
+       draw_argument->InstanceCount = InstanceCount;
+       draw_argument->StartInstanceLocation = StartInstanceLocation;
+-      draw_argument->BaseVertexLocation = 0;
++      draw_argument->BaseVertexLocation = StartVertexLocation;
+       draw_argument->IndexFormat = DXGI_FORMAT_UNKNOWN;
+       draw_argument->IndexBuffer = 0;
+ 
+--- a/src/d3d12/d3d12_command_signature.cpp
++++ b/src/d3d12/d3d12_command_signature.cpp
+@@ -262,7 +262,7 @@
+                   "  dyn_ib_args->vertex_per_instance = arg.draw.vertex_count_per_instance;\n"
+                   "  dyn_ib_args->instance_count = arg.draw.instance_count;\n"
+                   "  dyn_ib_args->start_vertex = arg.draw.start_vertex_location;\n"
+-                  "  dyn_ib_args->base_vertex = 0;\n"
++                  "  dyn_ib_args->base_vertex = arg.draw.start_vertex_location;\n"
+                   "  dyn_ib_args->start_instance = arg.draw.start_instance_location;\n"
+                   "  dyn_ib_args->index_format = 0;\n"
+                   "  dyn_ib_args->index_buffer = 0;\n"

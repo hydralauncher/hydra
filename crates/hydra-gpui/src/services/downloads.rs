@@ -98,6 +98,8 @@ pub fn init(cx: &mut App) {
     // the common redistributables' installers (Windows, after the downloads
     // start)
     super::common_redist::download_at_startup();
+    // macOS: a newer Wine, once one was downloaded
+    super::mac_wine::start();
     // HYDRA_DEV_PS4_PKG_DOWNLOAD=<shop:objectId>|<download path>|<folder
     // name>[|keep]: a finished download of that library game at that local
     // file or folder (nothing is downloaded), then its extraction as when a

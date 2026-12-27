@@ -15,6 +15,7 @@ on:
     paths:
       - "crates/hydra-torrent/bridge/**"
       - "!crates/hydra-torrent/bridge/prebuilt/**"
+      - "tools/torrent-bridge-triplets/**"
       - ".github/workflows/torrent-bridge-prebuilt.yml"
   workflow_dispatch:
 
@@ -49,7 +50,7 @@ jobs:
 
     strategy:
       matrix:
-        os: [windows-2025, ubuntu-24.04]
+        os: [windows-2025, ubuntu-24.04, macos-26]
       fail-fast: false
 
     runs-on: ${{ matrix.os }}
@@ -66,7 +67,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path $cacheDir | Out-Null
           "VCPKG_DEFAULT_BINARY_CACHE=$cacheDir" >> $env:GITHUB_ENV
           $arch = $env:RUNNER_ARCH.ToLowerInvariant()
-          $platform = if ($env:RUNNER_OS -eq "Windows") { "windows-static" } else { "linux" }
+          $platform = switch ($env:RUNNER_OS) { "Windows" { "windows-static" } "macOS" { "osx" } default { "linux" } }
           $image = "$env:ImageOS-$env:ImageVersion"
           "prefix=v1-vcpkg-$env:RUNNER_OS-$image-$arch-$arch-$platform" >> $env:GITHUB_OUTPUT
 
@@ -77,7 +78,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
-          key: ${{ steps.native-cache.outputs.prefix }}-${{ hashFiles('crates/hydra-torrent/bridge/**/vcpkg*.json', 'crates/hydra-torrent/bridge/**/triplets/**') }}
+          key: ${{ steps.native-cache.outputs.prefix }}-${{ hashFiles('crates/hydra-torrent/bridge/**/vcpkg*.json', 'crates/hydra-torrent/bridge/**/triplets/**', 'tools/torrent-bridge-triplets/**') }}
           restore-keys: |
             ${{ steps.native-cache.outputs.prefix }}-
 
@@ -91,6 +92,11 @@ jobs:
         shell: bash
         run: |
           rm -rf crates/hydra-torrent/bridge/prebuilt
+          if [ "$RUNNER_OS" = macOS ]; then
+            # the oldest macOS the app supports, for the libraries and the bridge
+            export MACOSX_DEPLOYMENT_TARGET=26.0
+            export VCPKG_OVERLAY_TRIPLETS="$PWD/tools/torrent-bridge-triplets"
+          fi
           pwsh -NoProfile -File crates/hydra-torrent/bridge/prebuilt.ps1 update
 
       - name: Save vcpkg binary packages

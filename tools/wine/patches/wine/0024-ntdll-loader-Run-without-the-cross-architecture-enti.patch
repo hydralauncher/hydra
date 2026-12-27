@@ -1,0 +1,278 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Fri, 25 Dec 2026 18:08:32 +0000
+Subject: [PATCH] ntdll, loader: Run without the cross-architecture entitlement
+ on arm64 macOS.
+
+Apple only honors com.apple.developer.cross-architecture-support in a
+binary signed with a matching provisioning profile, and kills any other
+binary that carries it. Without it the kernel keeps 16K pages and maps
+nothing below 4GB. x18 is not affected: that takes
+com.apple.security.custom-x18-abi-toggle, which works with any signature.
+
+Let 64-bit programs run in such a process, for development builds and
+machines without a profile:
+
+- A loader linked with a 4GB __PAGEZERO is an unentitled one. It reserves
+  the area at 0x140000000 for the program and skips the 4K page exec.
+- Map the shared user data above 4GB, and run loads from 0x7ffe0000 on
+  that page in the fault handler.
+
+32-bit programs still need the entitlement. Nothing changes for a loader
+that has it.
+---
+ dlls/ntdll/unix/loader.c       |   4 +-
+ dlls/ntdll/unix/signal_arm64.c | 129 +++++++++++++++++++++++++++++++++
+ dlls/ntdll/unix/virtual.c      |   9 +++
+ loader/main.c                  |  36 +++++++++
+ 4 files changed, 177 insertions(+), 1 deletion(-)
+
+diff --git a/dlls/ntdll/unix/loader.c b/dlls/ntdll/unix/loader.c
+index b981480..07e30e5 100644
+--- a/dlls/ntdll/unix/loader.c
++++ b/dlls/ntdll/unix/loader.c
+@@ -463,7 +463,9 @@ static void preloader_exec( char **argv )
+     posix_spawnattr_t attr;
+     posix_spawnattr_init( &attr );
+     posix_spawnattr_setflags( &attr, POSIX_SPAWN_SETEXEC );
+-    posix_spawnattr_set_4k_page_size_np( &attr );
++    /* A loader without the entitlement would be killed. The first one, started from bin/wine,
++     * sorts that out for itself; the next ones are like the current process. */
++    if (sysconf( _SC_PAGESIZE ) == 0x1000) posix_spawnattr_set_4k_page_size_np( &attr );
+     posix_spawn( NULL, argv[1], NULL, &attr, argv + 1, *_NSGetEnviron() );
+     posix_spawnattr_destroy( &attr );
+ #endif
+diff --git a/dlls/ntdll/unix/signal_arm64.c b/dlls/ntdll/unix/signal_arm64.c
+index 8020a28..aa4d56b 100644
+--- a/dlls/ntdll/unix/signal_arm64.c
++++ b/dlls/ntdll/unix/signal_arm64.c
+@@ -367,6 +367,127 @@ static inline void leave_handler_to_pe( ucontext_t *sigcontext )
+ }
+ 
+ 
++#ifdef __APPLE__
++/***********************************************************************
++ *           emulate_shared_data_load
++ *
++ * Without the entitlement nothing can be mapped below 4GB, so the shared user data
++ * is elsewhere. Run a load from its Windows address on the real page.
++ */
++static BOOL emulate_shared_data_load( ucontext_t *sigcontext, ULONG insn, ULONG_PTR addr )
++{
++    const BYTE *src = (const BYTE *)user_shared_data + (addr - 0x7ffe0000);
++    unsigned int rt = insn & 31, rn = (insn >> 5) & 31, scale = insn >> 30, opc = (insn >> 22) & 3;
++    BOOL simd = (insn >> 26) & 1;
++    LONG64 writeback = 0;
++    ULONG64 val = 0;
++    __uint128_t vec = 0;
++
++    if ((insn & 0x3a400000) == 0x28400000)  /* ldp, ldnp, ldpsw */
++    {
++        unsigned int rt2 = (insn >> 10) & 31, mode = (insn >> 23) & 3;
++        unsigned int size = simd ? 4 << scale : (scale & 2) ? 8 : 4;
++        unsigned int regs[2] = { rt, rt2 };
++
++        if (scale == 3 || addr + 2 * size > 0x7ffe0000 + page_size) return FALSE;
++        for (int i = 0; i < 2; i++)
++        {
++            if (simd)
++            {
++                vec = 0;
++                memcpy( &vec, src + i * size, size );
++                memcpy( &sigcontext->uc_mcontext->__ns.__v[regs[i]], &vec, sizeof(vec) );
++                continue;
++            }
++            val = 0;
++            memcpy( &val, src + i * size, size );
++            if (scale == 1) val = (LONG64)(LONG)val;
++            if (regs[i] < 29) REGn_sig( regs[i], sigcontext ) = val;
++            else if (regs[i] == 29) FP_sig(sigcontext) = val;
++            else if (regs[i] == 30) LR_sig(sigcontext) = val;
++        }
++        if (mode & 1) writeback = ((LONG64)((ULONG64)insn << 42) >> 57) * size;
++    }
++    else
++    {
++        unsigned int size = 1 << scale;
++        BOOL sign = FALSE, sign32 = FALSE;
++
++        if ((insn & 0x3fff7c00) == 0x08df7c00 ||      /* ldar, ldlar */
++            (insn & 0x3ffffc00) == 0x38bfc000) ;      /* ldapr */
++        else if ((insn & 0x3f200c00) == 0x19000000 || /* ldapur */
++                 (insn & 0x3b000000) == 0x39000000 || /* ldr, unsigned offset */
++                 (insn & 0x3b200000) == 0x38000000 || /* ldur, ldr with writeback */
++                 (insn & 0x3b200c00) == 0x38200800)   /* ldr, register offset */
++        {
++            if (simd)
++            {
++                if (!(opc & 1)) return FALSE;  /* store */
++                if (opc & 2) size = 16;
++            }
++            else
++            {
++                if (!opc) return FALSE;  /* store */
++                if (scale == 3 && opc == 2) return FALSE;  /* prefetch, never faults */
++                sign = opc >= 2;
++                sign32 = opc == 3;
++            }
++            if ((insn & 0x3b200400) == 0x38000400) writeback = (LONG64)((ULONG64)insn << 43) >> 55;
++        }
++        else return FALSE;
++
++        if (addr + size > 0x7ffe0000 + page_size) return FALSE;
++        if (simd)
++        {
++            memcpy( &vec, src, size );
++            memcpy( &sigcontext->uc_mcontext->__ns.__v[rt], &vec, sizeof(vec) );
++        }
++        else
++        {
++            switch (size)  /* a single access, another process is writing the time */
++            {
++            case 1: val = *(const volatile BYTE *)src; if (sign) val = (LONG64)(signed char)val; break;
++            case 2: val = *(const volatile USHORT *)src; if (sign) val = (LONG64)(SHORT)val; break;
++            case 4: val = *(const volatile ULONG *)src; if (sign) val = (LONG64)(LONG)val; break;
++            case 8: val = *(const volatile ULONG64 *)src; break;
++            }
++            __asm__ __volatile__( "dmb ishld" ::: "memory" );
++            if (sign32) val = (ULONG)val;
++            if (rt < 29) REGn_sig( rt, sigcontext ) = val;
++            else if (rt == 29) FP_sig(sigcontext) = val;
++            else if (rt == 30) LR_sig(sigcontext) = val;
++        }
++    }
++
++    if (writeback)
++    {
++        if (rn < 29) REGn_sig( rn, sigcontext ) += writeback;
++        else if (rn == 29) FP_sig(sigcontext) += writeback;
++        else if (rn == 30) LR_sig(sigcontext) += writeback;
++        else SP_sig(sigcontext) += writeback;
++    }
++    PC_sig(sigcontext) += 4;
++    return TRUE;
++}
++
++
++/***********************************************************************
++ *           handle_shared_data_fault
++ */
++static BOOL handle_shared_data_fault( ucontext_t *sigcontext, void *addr )
++{
++    ULONG insn;
++
++    if ((ULONG_PTR)user_shared_data == 0x7ffe0000) return FALSE;
++    if ((ULONG_PTR)addr < 0x7ffe0000 || (ULONG_PTR)addr >= 0x7ffe0000 + page_size) return FALSE;
++    if (ESR_ELx_EC( get_fault_esr( sigcontext )) != ESR_ELx_EC_DABT_LOW) return FALSE;
++    insn = *(const ULONG *)PC_sig(sigcontext);
++    if ((insn & 0x0a000000) != 0x08000000) return FALSE;  /* not a load or store */
++    return emulate_shared_data_load( sigcontext, insn, (ULONG_PTR)addr );
++}
++#endif  /* __APPLE__ */
++
++
+ /***********************************************************************
+  *           save_context
+  *
+@@ -1311,6 +1432,14 @@ static void segv_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
+     EXCEPTION_RECORD rec = { .ExceptionAddress = (void *)PC_sig(sigcontext) };
+     DWORD64 esr = get_fault_esr( sigcontext );
+ 
++#ifdef __APPLE__
++    if (handle_shared_data_fault( sigcontext, siginfo->si_addr ))
++    {
++        leave_handler( data, sigcontext );
++        return;
++    }
++#endif
++
+     switch (ESR_ELx_EC(esr))
+     {
+     case ESR_ELx_EC_IABT_LOW:
+diff --git a/dlls/ntdll/unix/virtual.c b/dlls/ntdll/unix/virtual.c
+index aff1630..a877515 100644
+--- a/dlls/ntdll/unix/virtual.c
++++ b/dlls/ntdll/unix/virtual.c
+@@ -3803,6 +3803,15 @@ void virtual_init(void)
+     mem_areas = anon_mmap_alloc( mem_areas_size * sizeof(*mem_areas), PROT_READ | PROT_WRITE );
+     memcpy( mem_areas, initial_mem_areas, mem_areas_count * sizeof(*mem_areas) );
+ 
++#if defined(__APPLE__) && defined(__aarch64__)
++    if (preload_info && preload_info[0].addr >= (void *)limit_4g)
++    {
++        /* the loader has no cross-architecture entitlement: nothing maps below 4GB */
++        address_space_start = (void *)limit_4g;
++        user_shared_data = (void *)0x7ff700000000;  /* above high_range */
++    }
++#endif
++
+     if (preload_info) for (int i = 0; preload_info[i].size; i++)
+     {
+         void *addr = preload_info[i].addr;
+diff --git a/loader/main.c b/loader/main.c
+index e35405c..13d9371 100644
+--- a/loader/main.c
++++ b/loader/main.c
+@@ -40,6 +40,8 @@
+ # include <dlfcn.h>
+ # include <mach-o/dyld.h>
+ # include <mach-o/getsect.h>
++# include <mach/mach_init.h>
++# include <mach/mach_vm.h>
+ # include <spawn.h>
+ #endif
+ 
+@@ -70,12 +72,45 @@ static struct wine_preload_info preload_info[] =
+ 
+ __attribute((visibility("default"))) struct wine_preload_info *wine_main_preload_info = preload_info;
+ 
++#ifndef __x86_64__
++/* A loader signed without the cross-architecture entitlement is linked with the usual 4GB
++ * __PAGEZERO, as it cannot use the memory below that anyway. */
++static int is_unentitled_loader(void)
++{
++    unsigned long size = 0;
++    Dl_info dli;
++
++    if (dladdr( __func__, &dli )) getsegmentdata( dli.dli_fbase, "__PAGEZERO", &size );
++    return size == 0x100000000;
++}
++#endif
++
+ static void init_reserved_areas(void)
+ {
+     int i;
+ 
+ #ifndef __x86_64__
+     Dl_info dli;
++
++    if (is_unentitled_loader())
++    {
++        /* Nothing can be mapped below 4GB. Keep the default base of 64-bit programs free
++         * instead, before the heap grows into it. ntdll takes a first area above 4GB as
++         * the sign that it runs without the entitlement. */
++        mach_vm_size_t size = 0x28000000;
++        mach_vm_address_t addr = 0x140000000;
++
++        while (size >= 0x100000 && mach_vm_map( mach_task_self(), &addr, size, 0, VM_FLAGS_FIXED, MEMORY_OBJECT_NULL,
++                                                0, 0, VM_PROT_NONE, VM_PROT_ALL, VM_INHERIT_COPY )) size /= 2;
++        if (size < 0x100000)
++        {
++            fprintf( stderr, "wine: could not reserve the program area at %p\n", (void *)addr );
++            exit(1);
++        }
++        wine_main_preload_info[0].addr = (void *)addr;
++        wine_main_preload_info[0].size = size;
++        return;
++    }
+     /* Fill in the size of PAGEZERO */
+     if (dladdr( __func__, &dli ))
+     {
+@@ -266,6 +301,7 @@ static void exec_with_4k_pages( char *argv[] )
+ 
+     unsetenv( exec_marker );
+     if (sysconf( _SC_PAGESIZE ) == 0x1000) return;
++    if (is_unentitled_loader()) return;
+ 
+     errno = 0;
+     if (reexec)

@@ -1,0 +1,106 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sun, 27 Dec 2026 18:31:14 +0000
+Subject: [PATCH] winemac.drv: Ask for activation once, after the application
+ has launched.
+
+A request before applicationDidFinishLaunching: is mostly lost, and the program
+stays behind the others: 5 of 20 starts of a small one. When the launch takes
+seconds, macOS carries it out at the end, even if the user has gone to another
+program meanwhile. So keep the request until the launch, at most five seconds,
+and then make it only if the program in front is the one from our start, or
+one of ours.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ6rXe6qTpv4SbQBzxD
+---
+ dlls/winemac.drv/cocoa_app.h |  3 +++
+ dlls/winemac.drv/cocoa_app.m | 40 ++++++++++++++++++++++++++++++++++++
+ 2 files changed, 43 insertions(+)
+
+diff --git a/dlls/winemac.drv/cocoa_app.h b/dlls/winemac.drv/cocoa_app.h
+index 9f7c23c..e2d252a 100644
+--- a/dlls/winemac.drv/cocoa_app.h
++++ b/dlls/winemac.drv/cocoa_app.h
+@@ -93,6 +93,9 @@ @interface WineApplicationController : NSObject <NSApplicationDelegate>
+     NSImage* applicationIcon;
+ 
+     BOOL beenActive;
++    BOOL launched;
++    BOOL activateWhenLaunched;
++    NSRunningApplication* frontAtStart;
+ 
+     NSMutableSet* windowsBeingDragged;
+ }
+diff --git a/dlls/winemac.drv/cocoa_app.m b/dlls/winemac.drv/cocoa_app.m
+index 72ef9f2..a6ae1e8 100644
+--- a/dlls/winemac.drv/cocoa_app.m
++++ b/dlls/winemac.drv/cocoa_app.m
+@@ -190,6 +190,8 @@ - (id) init
+                 return nil;
+             }
+ 
++            frontAtStart = [[[NSWorkspace sharedWorkspace] frontmostApplication] retain];
++
+             [self setupObservations];
+ 
+             keyboardType = LMGetKbdType();
+@@ -2037,6 +2039,19 @@ - (void) tryToActivateIgnoringOtherApps:(BOOL)ignore
+ 
+         if ([NSApp isActive]) return;  /* Nothing to do. */
+ 
++        /* A request before we have launched is either lost, or carried out at the
++           launch even if the user has gone to another program meanwhile. Keep it. */
++        if (!launched)
++        {
++            if (!activateWhenLaunched)
++            {
++                activateWhenLaunched = TRUE;
++                TRACE("activation waits for the launch\n");
++                [self performSelector:@selector(activateAfterLaunch) withObject:nil afterDelay:5.0];
++            }
++            return;
++        }
++
+         if (!ignore ||
+             ![NSApplication instancesRespondToSelector:@selector(yieldActivationToApplication:)])
+         {
+@@ -2066,6 +2081,29 @@ - (void) tryToActivateIgnoringOtherApps:(BOOL)ignore
+         [NSApp activate];
+      }
+ 
++    /* Makes a request that waited for the launch, once, unless the user has gone
++       to another program since we started. Also called when macOS doesn't report
++       the launch. */
++    - (void) activateAfterLaunch
++    {
++        NSRunningApplication* front = [[NSWorkspace sharedWorkspace] frontmostApplication];
++
++        launched = TRUE;
++        if (!activateWhenLaunched) return;
++        activateWhenLaunched = FALSE;
++        [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(activateAfterLaunch) object:nil];
++
++        /* Other Windows programs of this Wine, such as a launcher, are ours too. */
++        if (!front || [front isEqual:frontAtStart] ||
++            [front.bundleURL isEqual:[[NSRunningApplication currentApplication] bundleURL]])
++        {
++            TRACE("asking for activation now\n");
++            [self tryToActivateIgnoringOtherApps:YES];
++        }
++        else
++            TRACE("another program is in front now\n");
++    }
++
+     static BOOL InputSourceShouldBeIgnored(TISInputSourceRef inputSource)
+     {
+         /* Certain system utilities are technically input sources, but we
+@@ -2238,6 +2276,8 @@ - (void)applicationDidFinishLaunching:(NSNotification *)notification
+     {
+         TRACE("\n");
+         CGDisplayRegisterReconfigurationCallback(DisplayReconfigCallback, NULL);
++
++        [self activateAfterLaunch];
+     }
+ 
+     - (void)applicationDidBecomeActive:(NSNotification *)notification

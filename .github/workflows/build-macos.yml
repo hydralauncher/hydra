@@ -1,0 +1,191 @@
+name: Build macOS (Hydra)
+
+# The macOS package (Apple silicon, macOS 26 or newer): tests the workspace,
+# then builds Hydra.app as a dmg and a zip with tools/package/package-macos.sh
+# and keeps them as this run's artifact.
+#
+# Only by hand: macOS runners cost ten times what Linux ones do, so pull
+# requests and main don't build it. Nothing is published from here.
+#
+# Without `sign` the app is signed ad hoc: Gatekeeper refuses it once it has
+# been downloaded, so it only shows that the package builds. With `sign` it is
+# signed with the Developer ID certificate and notarized by Apple. That needs
+# the variable HYDRA_MACOS_SIGN_IDENTITY (the certificate's name) and the
+# secrets HYDRA_MACOS_CERTIFICATE (the certificate and its key, a .p12 in
+# base64), HYDRA_MACOS_CERTIFICATE_PASSWORD, HYDRA_NOTARY_KEY (an App Store
+# Connect API key's .p8), HYDRA_NOTARY_KEY_ID and HYDRA_NOTARY_ISSUER.
+
+on:
+  workflow_dispatch:
+    inputs:
+      full-release:
+        description: "Shipping profile (thin LTO): slower to build"
+        type: boolean
+        default: false
+      test:
+        description: "Run the workspace's tests first"
+        type: boolean
+        default: true
+      sign:
+        description: "Sign with the Developer ID certificate and notarize"
+        type: boolean
+        default: false
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  # keep in sync with build.yml
+  ABOUT_VERSION: "0.9.3"
+  CARGO_PROFILE_RELEASE_LTO: ${{ inputs.full-release && 'thin' || 'false' }}
+
+jobs:
+  macos:
+    name: macOS dmg and zip
+    runs-on: macos-26
+    timeout-minutes: 150
+    steps:
+      - name: Check out Git repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # before the build: without the key, a package of main would accept an
+      # unsigned manifest
+      - name: Check the settings
+        env:
+          HYDRA_UPDATE_PUBLIC_KEY: ${{ vars.HYDRA_UPDATE_PUBLIC_KEY }}
+          HYDRA_MACOS_SIGN_IDENTITY: ${{ vars.HYDRA_MACOS_SIGN_IDENTITY }}
+          SIGN: ${{ inputs.sign }}
+        run: |
+          if [ "$GITHUB_REF" = refs/heads/main ] && [ -z "$HYDRA_UPDATE_PUBLIC_KEY" ]; then
+            echo "::error::the HYDRA_UPDATE_PUBLIC_KEY variable isn't set"
+            exit 1
+          fi
+          if [ "$SIGN" = true ] && [ -z "$HYDRA_MACOS_SIGN_IDENTITY" ]; then
+            echo "::error::the HYDRA_MACOS_SIGN_IDENTITY variable isn't set"
+            exit 1
+          fi
+
+      - name: Install build tools
+        run: brew install meson ninja pkgconf
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+
+      # hydra-gpui at opt-level 1, as in build.yml's per-commit packages,
+      # before rust-cache, whose key includes the file
+      - name: Cargo settings
+        if: ${{ !inputs.full-release }}
+        run: printf '\n' >> .cargo/config.toml && cat .github/cargo/per-commit.toml >> .cargo/config.toml
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: neo-macos-release-macos-26
+          key: ffmpeg-${{ hashFiles('tools/package/build-ffmpeg-macos.sh') }}-profile-${{ hashFiles('Cargo.toml') }}
+          cache-bin: false
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          cache-on-failure: true
+
+      - name: Cache FFmpeg
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/hydra-ffmpeg
+          key: ffmpeg-macos-26-arm64-${{ hashFiles('tools/package/build-ffmpeg-macos.sh') }}
+
+      # does nothing when the cached build is current
+      - name: Build FFmpeg
+        run: |
+          echo "HYDRA_FFMPEG_PREFIX=$HOME/hydra-ffmpeg" >> "$GITHUB_ENV"
+          HYDRA_FFMPEG_PREFIX="$HOME/hydra-ffmpeg" bash tools/package/build-ffmpeg-macos.sh
+
+      # its own data folder: tests never see a real one, but nothing here
+      # should depend on that
+      - name: Test
+        if: ${{ inputs.test }}
+        env:
+          HYDRA_USER_DATA: ${{ runner.temp }}/hydra-user-data
+        run: |
+          export PKG_CONFIG_PATH="$HYDRA_FFMPEG_PREFIX/lib/pkgconfig"
+          cargo test --locked --workspace
+
+      # writes licenses/THIRD-PARTY-RUST.html into the packages
+      # (about.toml); a pinned release, checked against its hash
+      - name: Install cargo-about
+        env:
+          CARGO_ABOUT_SHA256: 45520df8680978a6e7c4023ace0e3f311c73efc208cd68e5a7f4ed4822fa0349
+        run: |
+          name="cargo-about-$ABOUT_VERSION-aarch64-apple-darwin"
+          curl -fsSL -o "$RUNNER_TEMP/$name.tar.gz" \
+            "https://github.com/EmbarkStudios/cargo-about/releases/download/$ABOUT_VERSION/$name.tar.gz"
+          echo "$CARGO_ABOUT_SHA256  $RUNNER_TEMP/$name.tar.gz" | shasum -a 256 -c -
+          tar -xzf "$RUNNER_TEMP/$name.tar.gz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/$name" >> "$GITHUB_PATH"
+
+      # a keychain of this run's own, removed at the end
+      - name: Import the certificate
+        if: ${{ inputs.sign }}
+        env:
+          CERTIFICATE: ${{ secrets.HYDRA_MACOS_CERTIFICATE }}
+          CERTIFICATE_PASSWORD: ${{ secrets.HYDRA_MACOS_CERTIFICATE_PASSWORD }}
+          NOTARY_KEY: ${{ secrets.HYDRA_NOTARY_KEY }}
+        run: |
+          umask 077
+          keychain="$RUNNER_TEMP/hydra-signing.keychain-db"
+          password=$(openssl rand -hex 24)
+          echo "::add-mask::$password"
+          printf '%s' "$CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          printf '%s\n' "$NOTARY_KEY" > "$RUNNER_TEMP/notary-key.p8"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" \
+            -P "$CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
+          # codesign builds the certificate's chain from the search list
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          rm "$RUNNER_TEMP/certificate.p12"
+
+      - name: Build and package
+        env:
+          MAIN_VITE_API_URL: ${{ vars.MAIN_VITE_API_URL }}
+          MAIN_VITE_AUTH_URL: ${{ vars.MAIN_VITE_AUTH_URL }}
+          MAIN_VITE_CHECKOUT_URL: ${{ vars.MAIN_VITE_CHECKOUT_URL }}
+          MAIN_VITE_WEB_URL: ${{ vars.MAIN_VITE_WEB_URL || 'https://app.hydralauncher.gg' }}
+          HYDRA_UPDATE_PUBLIC_KEY: ${{ vars.HYDRA_UPDATE_PUBLIC_KEY }}
+          HYDRA_POSTHOG_TOKEN: ${{ github.ref == 'refs/heads/main' && vars.HYDRA_POSTHOG_TOKEN || '' }}
+          HYDRA_ANALYTICS_CONFIG_URL: ${{ github.ref == 'refs/heads/main' && vars.HYDRA_ANALYTICS_CONFIG_URL || '' }}
+          HYDRA_MACOS_SIGN_IDENTITY: ${{ inputs.sign && vars.HYDRA_MACOS_SIGN_IDENTITY || '' }}
+          HYDRA_NOTARY_KEY_ID: ${{ inputs.sign && secrets.HYDRA_NOTARY_KEY_ID || '' }}
+          HYDRA_NOTARY_ISSUER: ${{ inputs.sign && secrets.HYDRA_NOTARY_ISSUER || '' }}
+          SIGN: ${{ inputs.sign }}
+        run: |
+          set -- --out "$GITHUB_WORKSPACE/dist"
+          if [ "$SIGN" = true ]; then
+            export HYDRA_MACOS_KEYCHAIN="$RUNNER_TEMP/hydra-signing.keychain-db"
+            export HYDRA_NOTARY_KEY="$RUNNER_TEMP/notary-key.p8"
+            set -- "$@" --notarize
+          fi
+          bash tools/package/package-macos.sh "$@"
+
+      - name: Remove the certificate
+        if: ${{ always() && inputs.sign }}
+        run: |
+          security delete-keychain "$RUNNER_TEMP/hydra-signing.keychain-db" || true
+          rm -f "$RUNNER_TEMP/certificate.p12" "$RUNNER_TEMP/notary-key.p8"
+
+      - name: Keep the dmg and the zip
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hydra-macos-arm64
+          overwrite: true
+          retention-days: 7
+          compression-level: 0
+          path: |
+            dist/*.dmg
+            dist/*.zip

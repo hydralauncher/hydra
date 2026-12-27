@@ -1,0 +1,787 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sat, 26 Dec 2026 07:34:15 +0000
+Subject: [PATCH] Windows: Keep the x87 registers when code goes on after a
+ fault
+
+The values of the x87 stack are in host registers within a block, and a
+fault took the older ones in the context: a handler saw stale registers,
+and code that a handler continued, or whose write hit its own page, went
+on with them. Each operation that can fault now records where the values
+are, and they stay in registers up to the last fault that shows them.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ7hp3wBgr6WfPdBbDj
+---
+ FEXCore/Source/Interface/Context/Context.h    |   1 +
+ FEXCore/Source/Interface/Core/CPUBackend.h    |  19 +++
+ FEXCore/Source/Interface/Core/Core.cpp        |  99 +++++++++++++
+ FEXCore/Source/Interface/Core/JIT/DebugData.h |   1 +
+ FEXCore/Source/Interface/Core/JIT/JIT.cpp     |  18 +++
+ FEXCore/Source/Interface/Core/JIT/JITClass.h  |   5 +
+ FEXCore/Source/Interface/Core/JIT/X87Ops.cpp  |  43 ++++++
+ FEXCore/Source/Interface/IR/IR.json           |   4 +
+ FEXCore/Source/Interface/IR/IREmitter.cpp     |   1 +
+ FEXCore/Source/Interface/IR/IREmitter.h       |  34 +++++
+ .../IR/Passes/RegisterAllocationPass.cpp      |  50 ++++++-
+ .../IR/Passes/x87StackOptimizationPass.cpp    | 130 ++++++++++++++++++
+ FEXCore/include/FEXCore/Core/Context.h        |   8 ++
+ Source/Windows/ARM64EC/Module.cpp             |   1 +
+ Source/Windows/WOW64/Module.cpp               |   1 +
+ 15 files changed, 413 insertions(+), 2 deletions(-)
+
+diff --git a/FEXCore/Source/Interface/Context/Context.h b/FEXCore/Source/Interface/Context/Context.h
+index 4414b1ea2..012107c8f 100644
+--- a/FEXCore/Source/Interface/Context/Context.h
++++ b/FEXCore/Source/Interface/Context/Context.h
+@@ -152,6 +152,7 @@ public:
+   uint64_t GetGuestBlockEntry(FEXCore::Core::InternalThreadState* Thread, uint64_t HostPC) override;
+ 
+   uint64_t RestoreRIPFromHostPC(FEXCore::Core::InternalThreadState* Thread, uint64_t HostPC) override;
++  void ReconstructX87State(FEXCore::Core::InternalThreadState* Thread, uint64_t HostPC, const __uint128_t* HostFPRs, uint64_t HostSP) override;
+   uint32_t ReconstructCompactedEFLAGS(FEXCore::Core::InternalThreadState* Thread, bool WasInJIT, const uint64_t* HostGPRs, uint64_t PSTATE) override;
+   void SetFlagsFromCompactedEFLAGS(FEXCore::Core::InternalThreadState* Thread, uint32_t EFLAGS) override;
+ 
+diff --git a/FEXCore/Source/Interface/Core/CPUBackend.h b/FEXCore/Source/Interface/Core/CPUBackend.h
+index 0c91b5cc4..185a59819 100644
+--- a/FEXCore/Source/Interface/Core/CPUBackend.h
++++ b/FEXCore/Source/Interface/Core/CPUBackend.h
+@@ -93,6 +93,11 @@ namespace CPU {
+       // Offset after this block to the start of the RIP entries.
+       uint32_t OffsetToRIPEntries;
+ 
++      // Offset after this block to the x87 registers that the context lacks at operations that can fault, and their size.
++      // Each entry is an X87StateHeader with its X87StateValues, and counts up to the next one.
++      uint32_t OffsetToX87States;
++      uint32_t SizeOfX87States;
++
+       // Shared-code modification spin-loop futex.
+       uint32_t SpinLockFutex;
+ 
+@@ -102,6 +107,20 @@ namespace CPU {
+       uint8_t _Pad[3];
+     };
+ 
++    // See IR::X87FaultState
++    struct X87StateHeader {
++      uint32_t HostOffset;
++      int8_t Top;
++      uint8_t Valid;
++      uint8_t Invalid;
++      uint8_t Count;
++    };
++    struct X87StateValue {
++      uint8_t Register;
++      uint8_t Type;
++      uint16_t Place; // The number of the host register, or an offset from the stack pointer divided by 16 with bit 15 set
++    };
++
+     /**
+      * @brief Tells this CPUBackend to compile code for the provided IR and DebugData
+      *
+diff --git a/FEXCore/Source/Interface/Core/Core.cpp b/FEXCore/Source/Interface/Core/Core.cpp
+index 545c8b4c2..e970d2455 100644
+--- a/FEXCore/Source/Interface/Core/Core.cpp
++++ b/FEXCore/Source/Interface/Core/Core.cpp
+@@ -186,6 +186,105 @@ uint64_t ContextImpl::RestoreRIPFromHostPC(FEXCore::Core::InternalThreadState* T
+   return Frame->State.rip;
+ }
+ 
++// The bits of a float or double as an 80-bit float
++static void ToExtended(uint64_t Bits, uint32_t MantissaBits, uint32_t ExponentBits, uint64_t (&Out)[2]) {
++  const uint64_t Sign = (Bits >> (MantissaBits + ExponentBits)) & 1;
++  const uint32_t MaxExponent = (1U << ExponentBits) - 1;
++  uint32_t Exponent = (Bits >> MantissaBits) & MaxExponent;
++  uint64_t Mantissa = (Bits & ((1ULL << MantissaBits) - 1)) << (63 - MantissaBits);
++  if (Exponent == MaxExponent) {
++    Exponent = 0x7fff;
++    Mantissa |= Mantissa ? 3ULL << 62 : 1ULL << 63;
++  } else if (Exponent) {
++    Exponent += 0x3fff - (MaxExponent >> 1);
++    Mantissa |= 1ULL << 63;
++  } else if (Mantissa) {
++    const auto Shift = std::countl_zero(Mantissa);
++    Exponent = 0x3fff - (MaxExponent >> 1) + 1 - Shift;
++    Mantissa <<= Shift;
++  }
++  Out[0] = Mantissa;
++  Out[1] = Sign << 15 | Exponent;
++}
++
++void ContextImpl::ReconstructX87State(FEXCore::Core::InternalThreadState* Thread, uint64_t HostPC, const __uint128_t* HostFPRs, uint64_t HostSP) {
++  using Backend = CPU::CPUBackend;
++  auto [InlineHeader, InlineTail] = GetBlockInfo(Thread, HostPC);
++  const uint64_t BlockBegin = reinterpret_cast<uint64_t>(InlineHeader);
++  if (!InlineHeader || HostPC < BlockBegin || HostPC >= BlockBegin + InlineTail->Size) {
++    return;
++  }
++
++  auto Data = reinterpret_cast<const uint8_t*>(InlineTail) + InlineTail->OffsetToX87States;
++  const auto End = Data + InlineTail->SizeOfX87States;
++  const uint8_t* Values {};
++  Backend::X87StateHeader Header {};
++  while (Data < End) {
++    Backend::X87StateHeader Next;
++    memcpy(&Next, Data, sizeof(Next));
++    if (HostPC < BlockBegin + Next.HostOffset) {
++      break;
++    }
++    Header = Next;
++    Values = Data + sizeof(Header);
++    Data = Values + Header.Count * sizeof(Backend::X87StateValue);
++  }
++  if (!Values) {
++    return;
++  }
++
++  auto& State = Thread->CurrentFrame->State;
++  auto& Top = State.flags[X86State::X87FLAG_TOP_LOC];
++  Top = (Top + Header.Top) & 7;
++  State.AbridgedFTW |= std::rotl(Header.Valid, Top);
++  State.AbridgedFTW &= ~std::rotl(Header.Invalid, Top);
++
++  FEX_CONFIG_OPT(ReducedPrecision, X87REDUCEDPRECISION);
++#ifdef _WIN32
++  FEX_CONFIG_OPT(X87Doubles, X87DOUBLES);
++  const bool Doubles = X87Doubles;
++#else
++  const bool Doubles = false;
++#endif
++  for (size_t i = 0; i < Header.Count; ++i) {
++    Backend::X87StateValue Value;
++    memcpy(&Value, Values + i * sizeof(Value), sizeof(Value));
++    uint64_t Raw[2];
++    if (Value.Place & 0x8000) {
++      memcpy(Raw, reinterpret_cast<const void*>(HostSP + (Value.Place & 0x7fff) * 16), sizeof(Raw));
++    } else {
++      memcpy(Raw, &HostFPRs[Value.Place], sizeof(Raw));
++    }
++
++    auto& Register = State.mm[(Top + Value.Register) & 7];
++    const auto Type = static_cast<IR::X87FaultState::Kind>(Value.Type);
++    if (ReducedPrecision()) {
++      // Registers are doubles then
++      if (Type == IR::X87FaultState::Kind::Float) {
++        const double Converted = std::bit_cast<float>(static_cast<uint32_t>(Raw[0]));
++        memcpy(Register, &Converted, sizeof(Converted));
++      } else if (Type != IR::X87FaultState::Kind::Extended) {
++        Register[0] = Raw[0];
++      }
++    } else if (Type == IR::X87FaultState::Kind::Float) {
++      ToExtended(Raw[0] & 0xffff'ffff, 23, 8, Register);
++    } else if (Type == IR::X87FaultState::Kind::Double) {
++      ToExtended(Raw[0], 52, 11, Register);
++    } else if (Type == IR::X87FaultState::Kind::Value && Doubles) {
++      // See X87Ops.cpp
++      if (((Raw[0] >> 52) & 0x7ff) == 0x7ff) {
++        Register[0] = Raw[1];
++        Register[1] = (Raw[0] >> 63) << 15 | (Raw[0] & 0x7fff);
++      } else {
++        ToExtended(Raw[0], 52, 11, Register);
++      }
++    } else {
++      Register[0] = Raw[0];
++      Register[1] = Raw[1] & 0xffff;
++    }
++  }
++}
++
+ uint32_t ContextImpl::ReconstructCompactedEFLAGS(FEXCore::Core::InternalThreadState* Thread, bool WasInJIT, const uint64_t* HostGPRs,
+                                                  uint64_t PSTATE) {
+   const auto Frame = Thread->CurrentFrame;
+diff --git a/FEXCore/Source/Interface/Core/JIT/DebugData.h b/FEXCore/Source/Interface/Core/JIT/DebugData.h
+index ffbd9f765..cb97b4d69 100644
+--- a/FEXCore/Source/Interface/Core/JIT/DebugData.h
++++ b/FEXCore/Source/Interface/Core/JIT/DebugData.h
+@@ -30,6 +30,7 @@ struct DebugData : public FEXCore::Allocator::FEXAllocOperators {
+   uint64_t HostCodeSize; ///< The size of the code generated in the host JIT
+   fextl::vector<DebugDataSubblock> Subblocks;
+   fextl::vector<DebugDataGuestOpcode> GuestOpcodes;
++  fextl::vector<uint8_t> X87States; ///< See JITCodeTail::OffsetToX87States
+   fextl::vector<FEXCore::CPU::Relocation>* Relocations;
+ };
+ } // namespace FEXCore::Core
+diff --git a/FEXCore/Source/Interface/Core/JIT/JIT.cpp b/FEXCore/Source/Interface/Core/JIT/JIT.cpp
+index ed02fb50b..bfef49d16 100644
+--- a/FEXCore/Source/Interface/Core/JIT/JIT.cpp
++++ b/FEXCore/Source/Interface/Core/JIT/JIT.cpp
+@@ -17,6 +17,7 @@ $end_info$
+ #include "Interface/Core/Interpreter/InterpreterOps.h"
+ #include "Interface/Core/JIT/DebugData.h"
+ #include "Interface/Core/JIT/JITClass.h"
++#include "Interface/Core/OpcodeDispatcher.h"
+ #include "Interface/IR/Passes/RegisterAllocationPass.h"
+ 
+ #include "Utils/MemberFunctionToPointer.h"
+@@ -1089,6 +1090,9 @@ CPUBackend::CompiledCode Arm64JITCore::EmitJITCode(uint64_t Entry, uint64_t Size
+   CodeData.EntryPoints.clear();
+   CodeData.EntryExits.clear();
+   DebugData->GuestOpcodes.clear();
++  DebugData->X87States.clear();
++  LastX87State.clear();
++  const auto& X87FaultStates = ThreadState->OpDispatcher->X87FaultStates;
+   DebugData->Subblocks.clear();
+ 
+   // Fairly excessive buffer range to make sure we don't overflow
+@@ -1239,6 +1243,9 @@ CPUBackend::CompiledCode Arm64JITCore::EmitJITCode(uint64_t Entry, uint64_t Size
+     bool CheckSuspend = LoopHeaders[BlockIROp->ID];
+ #endif
+     bool CheckAFP = AFPChecks[BlockIROp->ID];
++    // The context has all x87 registers between blocks
++    StoreX87FaultState({});
++
+     for (auto [CodeNode, IROp] : IR->GetCode(BlockNode)) {
+       // After the first GuestOpcode, so that a suspend in here finds the right guest RIP.
+       if (CheckAFP && IROp->Op != IR::OP_BEGINBLOCK && IROp->Op != IR::OP_GUESTOPCODE) {
+@@ -1255,6 +1262,11 @@ CPUBackend::CompiledCode Arm64JITCore::EmitJITCode(uint64_t Entry, uint64_t Size
+         }
+       }
+ #endif
++      if (!X87FaultStates.empty()) {
++        if (const auto State = X87FaultStates.find(IR->GetID(CodeNode).Value); State != X87FaultStates.end()) {
++          StoreX87FaultState(State->second);
++        }
++      }
+       switch (IROp->Op) {
+ #define REGISTER_OP(op, x) \
+   case FEXCore::IR::IROps::OP_##op: Op_##x(IROp, CodeNode); break
+@@ -1280,6 +1292,7 @@ CPUBackend::CompiledCode Arm64JITCore::EmitJITCode(uint64_t Entry, uint64_t Size
+   }
+   PendingTargetLabel = nullptr;
+ 
++  StoreX87FaultState({});
+   EmitPendingX87();
+ 
+   ARMEmitter::ForwardLabel l_ExitLink;
+@@ -1381,6 +1394,11 @@ CPUBackend::CompiledCode Arm64JITCore::EmitJITCode(uint64_t Entry, uint64_t Size
+     }
+   }
+ 
++  JITBlockTail.OffsetToX87States = JITRIPEntriesLocation - JITBlockTailLocation;
++  JITBlockTail.SizeOfX87States = DebugData->X87States.size();
++  memcpy(JITRIPEntriesLocation, DebugData->X87States.data(), DebugData->X87States.size());
++  JITRIPEntriesLocation += DebugData->X87States.size();
++
+   SetCursorOffset(JITRIPEntriesLocation - CodeData.BlockBegin);
+   // Make sure code is 16B aligned on the tail.
+   // Can't use Align16B here as vl64pair can cause non-4byte alignment.
+diff --git a/FEXCore/Source/Interface/Core/JIT/JITClass.h b/FEXCore/Source/Interface/Core/JIT/JITClass.h
+index 2d5aa7068..8a36bd07d 100644
+--- a/FEXCore/Source/Interface/Core/JIT/JITClass.h
++++ b/FEXCore/Source/Interface/Core/JIT/JITClass.h
+@@ -41,6 +41,7 @@ namespace FEXCore::Context {
+ struct ExitFunctionLinkData;
+ }
+ namespace FEXCore::IR {
++struct X87FaultState;
+ class RegisterAllocationPass;
+ }
+ 
+@@ -680,6 +681,10 @@ private:
+   fextl::vector<PendingX87Code> PendingX87;
+   // Results are rounded to 24 bits instead of 53
+   bool X87Single {};
++
++  // The last entry of DebugData->X87States without its position
++  fextl::vector<uint8_t> LastX87State;
++  void StoreX87FaultState(const IR::X87FaultState& State);
+   void X87OutOfLine(ARMEmitter::ForwardLabel&& Slow, Core::X87Handler Handler, std::optional<ARMEmitter::VRegister> Src1,
+                     std::optional<ARMEmitter::VRegister> Src2, std::optional<ARMEmitter::Register> SrcGPR,
+                     std::optional<ARMEmitter::VRegister> Dst, std::optional<ARMEmitter::Register> DstGPR);
+diff --git a/FEXCore/Source/Interface/Core/JIT/X87Ops.cpp b/FEXCore/Source/Interface/Core/JIT/X87Ops.cpp
+index 0cca70947..298d68d68 100644
+--- a/FEXCore/Source/Interface/Core/JIT/X87Ops.cpp
++++ b/FEXCore/Source/Interface/Core/JIT/X87Ops.cpp
+@@ -7,7 +7,9 @@ $end_info$
+ */
+ 
+ #include "Interface/Context/Context.h"
++#include "Interface/Core/JIT/DebugData.h"
+ #include "Interface/Core/JIT/JITClass.h"
++#include "Interface/IR/IREmitter.h"
+ 
+ #include <FEXCore/Core/CoreState.h>
+ 
+@@ -66,6 +68,45 @@ void Arm64JITCore::EmitPendingX87() {
+   PendingX87.clear();
+ }
+ 
++void Arm64JITCore::StoreX87FaultState(const IR::X87FaultState& State) {
++  X87StateHeader Header {
++    .HostOffset = static_cast<uint32_t>(GetCursorAddress<uint8_t*>() - CodeData.BlockBegin),
++    .Top = State.Top,
++    .Valid = State.Valid,
++    .Invalid = State.Invalid,
++    .Count = 0,
++  };
++  fextl::vector<uint8_t> Data(sizeof(Header));
++  for (size_t i = 0; i < State.Count; ++i) {
++    const auto& Entry = State.Entries[i];
++    if (Entry.Type == IR::X87FaultState::Kind::None) {
++      continue;
++    }
++    X87StateValue Value {.Register = Entry.Register, .Type = FEXCore::ToUnderlying(Entry.Type)};
++    if (Entry.Spilled) {
++      Value.Place = 0x8000 | Entry.Place * (MaxSpillSlotSize / 16);
++    } else {
++      IR::PhysicalRegister Reg = IR::PhysicalRegister::Invalid();
++      Reg.Raw = Entry.Place;
++      Value.Place = GetVReg(Reg).Idx();
++    }
++    const auto Bytes = reinterpret_cast<const uint8_t*>(&Value);
++    Data.insert(Data.end(), Bytes, Bytes + sizeof(Value));
++    ++Header.Count;
++  }
++  const auto Position = Header.HostOffset;
++  Header.HostOffset = 0;
++  memcpy(Data.data(), &Header, sizeof(Header));
++
++  // The entry before this one goes on if it is the same. Without one nothing is missing.
++  if (LastX87State.empty() ? !Header.Top && !Header.Valid && !Header.Invalid && !Header.Count : LastX87State == Data) {
++    return;
++  }
++  LastX87State = Data;
++  memcpy(Data.data() + offsetof(X87StateHeader, HostOffset), &Position, sizeof(Position));
++  DebugData->X87States.insert(DebugData->X87States.end(), Data.begin(), Data.end());
++}
++
+ DEF_OP(X87Mode) {
+   const auto Dst = GetReg(Node);
+   // Precision and rounding control have to be those of this translation and "nearest"
+@@ -124,6 +165,8 @@ DEF_OP(X87ToSlot) {
+   X87OutOfLine(std::move(Slow), Core::X87_UNBOX, Src, {}, {}, Dst, {});
+ }
+ 
++DEF_OP(X87Keep) {}
++
+ DEF_OP(X87Normalize) {
+   ForwardLabel Slow;
+   ldrb(TMP1.W(), STATE, offsetof(Core::CPUState, X87HasDoubles));
+diff --git a/FEXCore/Source/Interface/IR/IR.json b/FEXCore/Source/Interface/IR/IR.json
+index 4897391d1..21e2634ea 100644
+--- a/FEXCore/Source/Interface/IR/IR.json
++++ b/FEXCore/Source/Interface/IR/IR.json
+@@ -3448,6 +3448,10 @@
+         "Desc": ["The format of the X87 operations to that of an x87 register in the context"],
+         "DestSize": "OpSize::i128Bit"
+       },
++      "X87Keep FPR:$Value": {
++        "Desc": ["Keeps a value in a register up to here, for the state that a fault before this needs"],
++        "HasSideEffects": true
++      },
+       "X87Normalize": {
+         "Desc": ["Makes all x87 registers in the context 80-bit floats"],
+         "HasSideEffects": true
+diff --git a/FEXCore/Source/Interface/IR/IREmitter.cpp b/FEXCore/Source/Interface/IR/IREmitter.cpp
+index 6c8ed5d11..e586ee716 100644
+--- a/FEXCore/Source/Interface/IR/IREmitter.cpp
++++ b/FEXCore/Source/Interface/IR/IREmitter.cpp
+@@ -90,6 +90,7 @@ RegClass IREmitter::WalkFindRegClass(Ref Node) const {
+ void IREmitter::ResetWorkingList() {
+   DualListData.Reset();
+   CodeBlocks.clear();
++  X87FaultStates.clear();
+   CurrentWriteCursor = nullptr;
+   // This is necessary since we do "null" pointer checks
+   InvalidNode = reinterpret_cast<Ref>(DualListData.ListAllocate(sizeof(OrderedNode)));
+diff --git a/FEXCore/Source/Interface/IR/IREmitter.h b/FEXCore/Source/Interface/IR/IREmitter.h
+index 711ab54f9..34fc4419d 100644
+--- a/FEXCore/Source/Interface/IR/IREmitter.h
++++ b/FEXCore/Source/Interface/IR/IREmitter.h
+@@ -9,6 +9,7 @@
+ #include <FEXCore/IR/IR.h>
+ 
+ #include <FEXCore/Utils/LogManager.h>
++#include <FEXCore/fextl/unordered_map.h>
+ #include <FEXCore/fextl/vector.h>
+ 
+ #include <algorithm>
+@@ -17,6 +18,35 @@
+ 
+ namespace FEXCore::IR {
+ 
++/**
++ * @brief What the x87 registers are at an operation that can fault, where the context doesn't have it yet
++ *
++ * The x87 pass fills this in, and the register allocator the places of the values.
++ */
++struct X87FaultState {
++  enum class Kind : uint8_t {
++    Value, // As the operations of the x87 pass have it
++    Float, // Loaded from memory and not converted
++    Double,
++    Extended,
++    None,
++  };
++  struct Entry {
++    uint8_t Register; // From the top of the stack
++    Kind Type = Kind::None;
++    bool Spilled {};
++    uint16_t Place {}; // A PhysicalRegister or a spill slot
++    uint32_t Value {}; // Nodes, 0 for none
++    uint32_t Source {};
++    Kind SourceType {};
++  };
++  int8_t Top {};       // To add to the top in the context
++  uint8_t Valid {};    // Tags to set and to clear, from the new top of the stack
++  uint8_t Invalid {};
++  uint8_t Count {};
++  std::array<Entry, 8> Entries;
++};
++
+ class IREmitter {
+ public:
+   IREmitter(FEXCore::Utils::IntrusivePooledAllocator& ThreadAllocator, bool SupportsTSOImm9)
+@@ -548,6 +578,10 @@ protected:
+ 
+ private:
+   void ResetWorkingList();
++
++public:
++  // By the ID of the operation
++  fextl::unordered_map<uint32_t, X87FaultState> X87FaultStates;
+ };
+ 
+ } // namespace FEXCore::IR
+diff --git a/FEXCore/Source/Interface/IR/Passes/RegisterAllocationPass.cpp b/FEXCore/Source/Interface/IR/Passes/RegisterAllocationPass.cpp
+index 0f0a9c8ed..c5c41dbd4 100644
+--- a/FEXCore/Source/Interface/IR/Passes/RegisterAllocationPass.cpp
++++ b/FEXCore/Source/Interface/IR/Passes/RegisterAllocationPass.cpp
+@@ -94,6 +94,14 @@ private:
+     return IROp->Op == OP_CONSTANT;
+   }
+ 
++  // For an operation that replaces another one
++  void KeepX87State(Ref Old, Ref New) {
++    if (auto State = IREmit->X87FaultStates.find(IR->GetID(Old).Value); State != IREmit->X87FaultStates.end()) {
++      const auto Copy = State->second;
++      IREmit->X87FaultStates.insert_or_assign(IR->GetID(New).Value, Copy);
++    }
++  }
++
+   Ref InsertFill(Ref Node) {
+     const auto* IROp = IR->GetOp<IROp_Header>(Node);
+ 
+@@ -180,6 +188,36 @@ private:
+     return false;
+   }
+ 
++  // Nodes that are gone have no further use, so the rest of the block does without their x87 register.
++  void FindX87Values(X87FaultState& State) {
++    const auto Find = [&](X87FaultState::Entry& Entry, uint32_t Index) {
++      if (!Index || Index >= SSAToReg.size() || SSAToReg[Index].IsInvalid()) {
++        return false;
++      }
++      const auto Reg = SSAToReg[Index];
++      const auto* Class = GetClass(Reg);
++      if (!(Class->Available & GetRegBits(Reg)) && IR->GetID(Class->RegToSSA[Reg.Reg]).Value == Index) {
++        Entry.Place = Reg.Raw;
++        Entry.Spilled = false;
++        return true;
++      }
++      if (!SpillSlots.empty() && SpillSlots[Index] && NextUses[Index]) {
++        Entry.Place = SpillSlots[Index] - 1;
++        Entry.Spilled = true;
++        return true;
++      }
++      return false;
++    };
++    for (size_t i = 0; i < State.Count; ++i) {
++      auto& Entry = State.Entries[i];
++      if (Find(Entry, Entry.Value)) {
++        Entry.Type = X87FaultState::Kind::Value;
++      } else if (Find(Entry, Entry.Source)) {
++        Entry.Type = Entry.SourceType;
++      }
++    }
++  }
++
+   Ref DecodeSRANode(const IROp_Header* IROp, Ref Node) {
+     if (IROp->Op == OP_LOADREGISTER || IROp->Op == OP_LOADPF || IROp->Op == OP_LOADAF) {
+       return Node;
+@@ -493,7 +531,8 @@ bool ConstrainedRAPass::TryPostRAMerge(Ref LastNode, Ref CodeNode, IROp_Header*
+         SP != PhysicalRegister(LastOp->Args[0]) && Push->ValueSize >= OpSize::i32Bit) {
+ 
+       IREmit->SetWriteCursorBefore(LastNode);
+-      IREmit->_PushTwo(IROp->Size, Push->ValueSize, IROp->Args[0], LastOp->Args[0], IROp->Args[1]);
++      Ref Merged = IREmit->_PushTwo(IROp->Size, Push->ValueSize, IROp->Args[0], LastOp->Args[0], IROp->Args[1]);
++      KeepX87State(LastNode, Merged);
+       IREmit->RemovePostRA(CodeNode);
+       return true;
+     }
+@@ -502,7 +541,8 @@ bool ConstrainedRAPass::TryPostRAMerge(Ref LastNode, Ref CodeNode, IROp_Header*
+ 
+     if (LastOp->Op == OP_POP && LastOp->Size == IROp->Size && IROp->Size >= OpSize::i32Bit && SP == PhysicalRegister(LastOp->Args[0])) {
+       IREmit->SetWriteCursorBefore(LastNode);
+-      IREmit->_PopTwo(IROp->Size, IROp->Args[0], LastOp->Args[1], IROp->Args[1]);
++      Ref Merged = IREmit->_PopTwo(IROp->Size, IROp->Args[0], LastOp->Args[1], IROp->Args[1]);
++      KeepX87State(LastNode, Merged);
+       IREmit->RemovePostRA(CodeNode);
+       return true;
+     }
+@@ -716,6 +756,12 @@ void ConstrainedRAPass::Run(IREmitter* IREmit_) {
+         }
+       }
+ 
++      if (!IREmit->X87FaultStates.empty()) {
++        if (auto State = IREmit->X87FaultStates.find(IR->GetID(CodeNode).Value); State != IREmit->X87FaultStates.end()) {
++          FindX87Values(State->second);
++        }
++      }
++
+       for (int s = 0; s < NumArgs; ++s) {
+         if (IROp->Args[s].IsInvalid()) {
+           continue;
+diff --git a/FEXCore/Source/Interface/IR/Passes/x87StackOptimizationPass.cpp b/FEXCore/Source/Interface/IR/Passes/x87StackOptimizationPass.cpp
+index 98d53223c..cf155e97d 100644
+--- a/FEXCore/Source/Interface/IR/Passes/x87StackOptimizationPass.cpp
++++ b/FEXCore/Source/Interface/IR/Passes/x87StackOptimizationPass.cpp
+@@ -8,6 +8,7 @@
+ #include "FEXCore/IR/IR.h"
+ #include "FEXCore/Utils/Profiler.h"
+ #include "FEXCore/Core/HostFeatures.h"
++#include "FEXCore/fextl/map.h"
+ #include "Interface/Core/Addressing.h"
+ 
+ #include <array>
+@@ -83,6 +84,10 @@ public:
+     }
+   }
+ 
++  bool empty() const {
++    return !TopOffset && !getValidMask() && !getInvalidMask();
++  }
++
+   void pop() {
+     buffer.front() = {StackSlot::INVALID, T::Invalid};
+     rotate(false);
+@@ -266,6 +271,21 @@ private:
+     }
+   }
+ 
++  // What a fault at an operation finds in the context, and what is only in registers. The value that the current
++  // instruction reads has to outlive it, as a fault later in the instruction needs it again.
++  static bool CanFault(const IRListView& IR, const IROp_Header* IROp);
++  void RecordFaultState(const IRListView& IR, Ref Node);
++  int8_t PendingTop {}; // What the pending store of top adds to it
++
++  // The values that a fault makes visible, and the last operation where one can
++  struct VisibleValue {
++    Ref Value;
++    Ref Source;
++    Ref LastFault;
++  };
++  fextl::map<uint32_t, VisibleValue> VisibleValues;
++  void KeepVisibleValues(Ref BlockExit);
++
+   // Performs a store to memory from a value the stack passed in as StackNode.
+   // This is the version dealing with the reduced precision case.
+   void StoreStackMem_Reduced_Helper(const IRListView& IR, const IROp_StoreStackMem* Op, Ref StackNode) {
+@@ -420,6 +440,7 @@ inline void X87StackOptimization::InvalidateCachedRegs() {
+ inline void X87StackOptimization::Reset() {
+   SlowPath = false;
+   ModeCached = {};
++  VisibleValues.clear();
+   StackData.clear();
+   InvalidateCaches();
+ }
+@@ -489,6 +510,104 @@ inline void X87StackOptimization::SetTopWithCache_Slow(Ref Value) {
+   FlushTopPending = true;
+ }
+ 
++bool X87StackOptimization::CanFault(const IRListView& IR, const IROp_Header* IROp) {
++  const auto Guest = [&](OrderedNodeWrapper Address) {
++    return IR.GetOp<IROp_Header>(Address)->Op != OP_FORMCONTEXTADDRESS;
++  };
++  switch (IROp->Op) {
++  case OP_LOADMEM: return Guest(IROp->C<IROp_LoadMem>()->Addr);
++  case OP_STOREMEM: return Guest(IROp->C<IROp_StoreMem>()->Addr);
++  case OP_LOADMEMPAIR:
++  case OP_STOREMEMPAIR:
++  case OP_STOREMEMX87SVEOPTPREDICATE:
++  case OP_LOADMEMX87SVEOPTPREDICATE:
++  case OP_LOADMEMTSO:
++  case OP_STOREMEMTSO:
++  case OP_VLOADVECTORMASKED:
++  case OP_VSTOREVECTORMASKED:
++  case OP_VLOADVECTORGATHERMASKED:
++  case OP_VLOADVECTORGATHERMASKEDQPS:
++  case OP_VLOADVECTORELEMENT:
++  case OP_VSTOREVECTORELEMENT:
++  case OP_VBROADCASTFROMMEM:
++  case OP_PUSH:
++  case OP_POP:
++  case OP_MEMSET:
++  case OP_MEMCPY:
++  case OP_CACHELINECLEAR:
++  case OP_CACHELINECLEAN:
++  case OP_CACHELINEZERO:
++  case OP_VSTORENONTEMPORAL:
++  case OP_VSTORENONTEMPORALPAIR:
++  case OP_VLOADNONTEMPORAL:
++  case OP_CAS:
++  case OP_CASPAIR:
++  case OP_ATOMICSWAP:
++  case OP_ATOMICFETCHADD:
++  case OP_ATOMICFETCHSUB:
++  case OP_ATOMICFETCHAND:
++  case OP_ATOMICFETCHCLR:
++  case OP_ATOMICFETCHOR:
++  case OP_ATOMICFETCHXOR:
++  case OP_ATOMICFETCHNEG:
++  case OP_DIV:
++  case OP_UDIV:
++  case OP_BREAK: return true;
++  default: return false;
++  }
++}
++
++void X87StackOptimization::RecordFaultState(const IRListView& IR, Ref Node) {
++  X87FaultState State {};
++  const auto Add = [&](size_t Register, const StackMemberInfo& Member) {
++    auto& Entry = State.Entries[State.Count++];
++    Entry.Register = Register;
++    Entry.Value = IR.GetID(Member.StackDataNode).Value;
++    VisibleValues.insert_or_assign(Entry.Value, VisibleValue {Member.StackDataNode, Member.Source ? Member.Source->Node : nullptr, Node});
++    if (Member.Source) {
++      Entry.Source = IR.GetID(Member.Source->Node).Value;
++      Entry.SourceType = Member.Source->Size == OpSize::i32Bit ? X87FaultState::Kind::Float :
++                         Member.Source->Size == OpSize::i64Bit ? X87FaultState::Kind::Double :
++                                                                 X87FaultState::Kind::Extended;
++    }
++  };
++  if (SlowPath || StackData.empty()) {
++    State.Top = FlushTopPending ? PendingTop : 0;
++    for (size_t i = 0; i < 8; ++i) {
++      if (FlushValuesPending[i]) {
++        Add(i, StackMemberInfo {TopValueCache[i]});
++      }
++      if (FlushValidPending) {
++        State.Valid |= (TopValidCache[i] == StackSlot::VALID) << i;
++        State.Invalid |= (TopValidCache[i] == StackSlot::INVALID) << i;
++      }
++    }
++  } else {
++    State.Top = -StackData.TopOffset;
++    State.Valid = StackData.getValidMask();
++    State.Invalid = StackData.getInvalidMask();
++    for (size_t i = 0; i < StackData.size; ++i) {
++      if (StackData.isValid(i)) {
++        Add(i, StackData.top(i).Value);
++      }
++    }
++  }
++  IREmit->X87FaultStates.insert_or_assign(IR.GetID(Node).Value, State);
++}
++
++// Keeps the values in registers up to the last operation where a fault makes them visible, also if the program pops or
++// overwrites them without another use. At the end of the block, everything is in the context.
++void X87StackOptimization::KeepVisibleValues(Ref BlockExit) {
++  for (const auto& [ID, Visible] : VisibleValues) {
++    if (Visible.LastFault == BlockExit) {
++      continue;
++    }
++    IREmit->SetWriteCursor(Visible.LastFault);
++    // Don't convert a value only for this
++    IREmit->_X87Keep(Visible.Source && Visible.Value->GetUses() == 0 ? Visible.Source : Visible.Value);
++  }
++}
++
+ inline Ref X87StackOptimization::GetFTW() {
+   if (!FTWCached) {
+     FTWCached = IREmit->_LoadContextGPR(OpSize::i8Bit, offsetof(FEXCore::Core::CPUState, AbridgedFTW));
+@@ -646,6 +765,7 @@ inline void X87StackOptimization::UpdateTopForPop_Slow(bool InvalidateTag) {
+   PopContainer(FlushValuesPending);
+   PopContainer(TopValidCache);
+   FlushTopPending = true;
++  ++PendingTop;
+ }
+ 
+ inline void X87StackOptimization::UpdateTopForPush_Slow() {
+@@ -662,12 +782,14 @@ inline void X87StackOptimization::UpdateTopForPush_Slow() {
+   PushContainer(FlushValuesPending);
+   PushContainer(TopValidCache);
+   FlushTopPending = true;
++  --PendingTop;
+ }
+ 
+ void X87StackOptimization::FlushCachedRegs() {
+   if (FlushTopPending) {
+     IREmit->_StoreContextGPR(OpSize::i8Bit, TopOffsetCache[0], offsetof(FEXCore::Core::CPUState, flags) + FEXCore::X86State::X87FLAG_TOP_LOC);
+     FlushTopPending = false;
++    PendingTop = 0;
+   }
+ 
+   auto Size = ReducedPrecisionMode ? OpSize::i64Bit : OpSize::i128Bit;
+@@ -757,6 +879,7 @@ Ref X87StackOptimization::SynchronizeStackValues() {
+   if (TopOffset != 0) {
+     Ref NewTop = GetOffsetTopWithCache_Slow(TopOffset, true);
+     SetTopWithCache_Slow(NewTop);
++    PendingTop = -TopOffset;
+   }
+   StackData.TopOffset = 0;
+ 
+@@ -834,6 +957,9 @@ void X87StackOptimization::Run(IREmitter* Emit) {
+       default: break;
+       }
+       if (!LoweredX87(IROp->Op)) {
++        if (CanFault(CurrentIR, IROp)) {
++          RecordFaultState(CurrentIR, CodeNode);
++        }
+         continue;
+       }
+       IREmit->SetWriteCursor(CodeNode);
+@@ -1320,6 +1446,10 @@ void X87StackOptimization::Run(IREmitter* Emit) {
+     IREmit->SetWriteCursorBefore(LastCodeNode);
+     SynchronizeStackValues();
+     FlushCachedRegs();
++    if (CanFault(CurrentIR, LastIROp)) {
++      IREmit->X87FaultStates.insert_or_assign(CurrentIR.GetID(LastCodeNode).Value, X87FaultState {});
++    }
++    KeepVisibleValues(LastCodeNode);
+   }
+ }
+ 
+diff --git a/FEXCore/include/FEXCore/Core/Context.h b/FEXCore/include/FEXCore/Core/Context.h
+index 03eb56f41..6bc6432b1 100644
+--- a/FEXCore/include/FEXCore/Core/Context.h
++++ b/FEXCore/include/FEXCore/Core/Context.h
+@@ -87,6 +87,14 @@ public:
+   ///< State reconstruction helpers
+   ///< Reconstructs the guest RIP from the passed in thread context and related Host PC.
+   FEX_DEFAULT_VISIBILITY virtual uint64_t RestoreRIPFromHostPC(FEXCore::Core::InternalThreadState* Thread, uint64_t HostPC) = 0;
++
++  /**
++   * @brief Writes the x87 registers to the state of the thread that translated code has only in host registers
++   *
++   * To be called once for a fault or suspend at HostPC, unless the code goes on there.
++   */
++  FEX_DEFAULT_VISIBILITY virtual void
++  ReconstructX87State(FEXCore::Core::InternalThreadState* Thread, uint64_t HostPC, const __uint128_t* HostFPRs, uint64_t HostSP) = 0;
+   /**
+    * @brief Reconstructs a compacted EFLAGS from FEX's internal EFLAG representation.
+    *
+diff --git a/Source/Windows/ARM64EC/Module.cpp b/Source/Windows/ARM64EC/Module.cpp
+index 02c377573..bbeba9a54 100644
+--- a/Source/Windows/ARM64EC/Module.cpp
++++ b/Source/Windows/ARM64EC/Module.cpp
+@@ -751,6 +751,7 @@ static void ReconstructThreadState(FEXCore::Core::InternalThreadState* Thread, A
+   auto& State = Thread->CurrentFrame->State;
+ 
+   State.rip = CTX->RestoreRIPFromHostPC(Thread, Context.Pc);
++  CTX->ReconstructX87State(Thread, Context.Pc, reinterpret_cast<const __uint128_t*>(Context.V), Context.Sp);
+ 
+   // Spill all SRA GPRs
+   for (size_t i = 0; i < Config.SRAGPRCount; i++) {
+diff --git a/Source/Windows/WOW64/Module.cpp b/Source/Windows/WOW64/Module.cpp
+index cd0b3f823..70efd4857 100644
+--- a/Source/Windows/WOW64/Module.cpp
++++ b/Source/Windows/WOW64/Module.cpp
+@@ -582,6 +582,7 @@ void ReconstructThreadState(CONTEXT* Context) {
+   auto& State = Thread->CurrentFrame->State;
+ 
+   State.rip = CTX->RestoreRIPFromHostPC(Thread, Context->Pc);
++  CTX->ReconstructX87State(Thread, Context->Pc, reinterpret_cast<const __uint128_t*>(Context->V), Context->Sp);
+ 
+   // Spill all SRA GPRs
+   for (size_t i = 0; i < Config.SRAGPRCount; i++) {

@@ -1,0 +1,26 @@
+#version 460
+#extension GL_EXT_spirv_intrinsics : require
+// Minimum, maximum and what is made of them, where the shader wants to keep the sign of a zero.
+// SignedZeroInfNanPreserve for 32 bits: GLSL has no name for it.
+spirv_execution_mode(extensions = ["SPV_KHR_float_controls"], capabilities = [4466], 4461, 32);
+layout(local_size_x = 64) in;
+layout(set = 0, binding = 0) buffer Words { uint words[]; };
+layout(push_constant) uniform Push { uint inputs, first; };
+void main() {
+    uint i = gl_GlobalInvocationID.x;
+    if (i >= inputs * inputs) return;
+    float a = uintBitsToFloat(words[i % inputs]), b = uintBitsToFloat(words[i / inputs]);
+    float low = min(a, b), high = max(a, b);
+    uint to = first + i * 16;
+    // The sign of a zero shows in these
+    words[to] = floatBitsToUint(low), words[to + 1] = floatBitsToUint(high);
+    words[to + 2] = floatBitsToUint(1.0 / min(a, b * 2.0)), words[to + 3] = floatBitsToUint(1.0 / max(a, b * 2.0));
+    words[to + 4] = floatBitsToUint(min(a, b * 3.0) * b), words[to + 5] = floatBitsToUint(max(a, b * 3.0) + -0.0);
+    words[to + 6] = floatBitsToUint(a < b ? min(a, b * 4.0) : max(a, b * 4.0));
+    words[to + 7] = floatBitsToUint(-min(-a, b * 5.0)), words[to + 8] = floatBitsToUint(max(min(a, b * 5.0), 0.0));
+    // and in these it does not, so the driver may leave its guard out
+    words[to + 9] = uint(min(a, b * 6.0) < 0.0), words[to + 10] = uint(max(a, b * 6.0) == 0.0);
+    words[to + 11] = floatBitsToUint(exp2(min(a, b * 7.0))), words[to + 12] = floatBitsToUint(abs(max(a, b * 7.0)));
+    words[to + 13] = floatBitsToUint(min(a, b * 8.0) + 1.0), words[to + 14] = floatBitsToUint(cos(max(a, b * 8.0)));
+    words[to + 15] = floatBitsToUint(clamp(min(a, b * 9.0), 0.25, 0.75));
+}

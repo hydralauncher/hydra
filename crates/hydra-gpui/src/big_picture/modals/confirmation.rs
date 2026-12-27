@@ -51,7 +51,7 @@ const SOURCE_ARCHIVE_ID: &str = "confirmation-modal-source-archive";
 
 impl ConfirmationModal {
     pub fn render(self, motion: &ModalMotion, window: &mut Window) -> Option<AnyElement> {
-        self.render_with_source_archive(motion, None, window)
+        self.render_with(motion, None, None, window)
     }
 
     /// [`ConfirmationModal::render`] with a [`SourceArchiveOption`].
@@ -59,6 +59,27 @@ impl ConfirmationModal {
         self,
         motion: &ModalMotion,
         source_archive: Option<SourceArchiveOption>,
+        window: &mut Window,
+    ) -> Option<AnyElement> {
+        self.render_with(motion, source_archive, None, window)
+    }
+
+    /// [`ConfirmationModal::render`] with a second action, between the other
+    /// two buttons.
+    pub fn render_with_other(
+        self,
+        motion: &ModalMotion,
+        other: Option<(SharedString, Handler)>,
+        window: &mut Window,
+    ) -> Option<AnyElement> {
+        self.render_with(motion, None, other, window)
+    }
+
+    fn render_with(
+        self,
+        motion: &ModalMotion,
+        source_archive: Option<SourceArchiveOption>,
+        other: Option<(SharedString, Handler)>,
         window: &mut Window,
     ) -> Option<AnyElement> {
         let loading = self.loading;
@@ -100,6 +121,12 @@ impl ConfirmationModal {
                         cancel = cancel.power_style();
                         confirm = confirm.power_style();
                     }
+                    let other = other.clone().map(|(label, on_click)| {
+                        Button::new("confirmation-modal-other-button", label)
+                            .variant(Variant::Secondary)
+                            .disabled(loading)
+                            .on_click(on_click)
+                    });
                     div()
                         .relative()
                         .flex()
@@ -109,6 +136,7 @@ impl ConfirmationModal {
                         .w_full()
                         .child(nav::elements::region_probe(ACTIONS_REGION_ID))
                         .child(cancel.render(window))
+                        .children(other.map(|other| other.render(window)))
                         .child(confirm.render(window))
                 });
                 // the `SourceArchiveOption`: a block checkbox, disabled while

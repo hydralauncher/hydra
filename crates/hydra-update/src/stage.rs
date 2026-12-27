@@ -1,6 +1,7 @@
 //! Getting a verified download ready to install: the Windows zip unpacked
 //! into `<updater>/staged/<version>` (checked to hold the app's executable),
-//! an AppImage made executable, an installer kept as it is. `staged.json`
+//! the macOS zip too (its app's code signature checked), an AppImage made
+//! executable, an installer kept as it is. `staged.json`
 //! says what is waiting for the next quit or restart.
 
 use std::path::{Path, PathBuf};
@@ -16,6 +17,8 @@ pub enum Kind {
     Folder,
     /// A whole AppImage
     AppImage,
+    /// An unpacked macOS app bundle
+    Bundle,
     /// An NSIS-style installer run with `--updated` (electron-builder's)
     Installer,
 }
@@ -25,7 +28,7 @@ pub enum Kind {
 pub struct Staged {
     pub version: String,
     pub kind: Kind,
-    /// The unpacked folder, the AppImage or the installer.
+    /// The unpacked folder or bundle, the AppImage or the installer.
     pub path: PathBuf,
 }
 
@@ -65,6 +68,10 @@ pub fn unzip(zip: &Path, dest: &Path) -> Result<(), String> {
                 String::from_utf8_lossy(entry.name_raw())
             ));
         };
+        // nothing Hydra ships is a link; written as a file it would be broken
+        if entry.is_symlink() {
+            return Err(format!("a link in the zip: {}", name.display()));
+        }
         let out = dest.join(name);
         if entry.is_dir() {
             std::fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
@@ -98,6 +105,54 @@ pub(crate) fn app_root(dir: &Path, exe_name: &str) -> Option<PathBuf> {
     }
 }
 
+/// Unpacks `zip` into `<updater>/staged/<version>`, replacing what is there.
+fn unpack(updater_dir: &Path, version: &str, zip: &Path) -> Result<PathBuf, String> {
+    let root = updater_dir.join("staged");
+    let partial = root.join(format!("{version}.partial"));
+    let done = root.join(version);
+    let _ = std::fs::remove_dir_all(&partial);
+    let _ = std::fs::remove_dir_all(&done);
+    std::fs::create_dir_all(&partial).map_err(|e| format!("{}: {e}", partial.display()))?;
+    if let Err(e) = unzip(zip, &partial) {
+        let _ = std::fs::remove_dir_all(&partial);
+        return Err(e);
+    }
+    std::fs::rename(&partial, &done).map_err(|e| format!("{}: {e}", done.display()))?;
+    Ok(done)
+}
+
+/// The app bundle in an unpacked macOS release, once it may replace
+/// `installed`.
+#[cfg(target_os = "macos")]
+fn verified_bundle(
+    dir: &Path,
+    exe_name: &str,
+    installed: &Path,
+    version: &str,
+) -> Result<PathBuf, String> {
+    let entries: Vec<_> = std::fs::read_dir(dir)
+        .map_err(|e| format!("{}: {e}", dir.display()))?
+        .flatten()
+        .map(|e| e.path())
+        .collect();
+    let app = match entries.as_slice() {
+        [only]
+            if only.extension().is_some_and(|e| e == "app")
+                && only.join("Contents/MacOS").join(exe_name).is_file() =>
+        {
+            only.clone()
+        }
+        _ => return Err(format!("the update has no app with {exe_name}")),
+    };
+    crate::bundle::verify(&app, installed, version)?;
+    Ok(app)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn verified_bundle(_: &Path, _: &str, _: &Path, _: &str) -> Result<PathBuf, String> {
+    Err("app bundles install on macOS only".into())
+}
+
 #[cfg(unix)]
 pub(crate) fn make_executable(path: &Path) -> Result<(), String> {
     use std::os::unix::fs::PermissionsExt;
@@ -120,17 +175,7 @@ pub fn stage(
     let version = release.version().to_string();
     let staged = match target {
         Target::Folder { exe_name, .. } if is_zip(downloaded) => {
-            let root = updater_dir.join("staged");
-            let partial = root.join(format!("{version}.partial"));
-            let done = root.join(&version);
-            let _ = std::fs::remove_dir_all(&partial);
-            let _ = std::fs::remove_dir_all(&done);
-            std::fs::create_dir_all(&partial).map_err(|e| format!("{}: {e}", partial.display()))?;
-            if let Err(e) = unzip(downloaded, &partial) {
-                let _ = std::fs::remove_dir_all(&partial);
-                return Err(e);
-            }
-            std::fs::rename(&partial, &done).map_err(|e| format!("{}: {e}", done.display()))?;
+            let done = unpack(updater_dir, &version, downloaded)?;
             let Some(app) = app_root(&done, exe_name) else {
                 let _ = std::fs::remove_dir_all(&done);
                 return Err(format!("the update has no {exe_name}"));
@@ -152,6 +197,17 @@ pub fn stage(
                 version,
                 kind: Kind::AppImage,
                 path: downloaded.to_path_buf(),
+            }
+        }
+        Target::Bundle { path, exe_name } => {
+            let done = unpack(updater_dir, &version, downloaded)?;
+            let app = verified_bundle(&done, exe_name, path, &version).inspect_err(|_| {
+                let _ = std::fs::remove_dir_all(&done);
+            })?;
+            Staged {
+                version,
+                kind: Kind::Bundle,
+                path: app,
             }
         }
         Target::Manual { reason } => return Err(format!("can't install here: {reason}")),

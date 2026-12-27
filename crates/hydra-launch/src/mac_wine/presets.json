@@ -1,0 +1,18 @@
+[
+  {
+    "id": "metal",
+    "name": "mtld3d + DXMT + vkd3d-proton",
+    "renderers": ["mtld3d", "dxmt"],
+    "d3d12": ["mtld3d", "vkd3d-proton", "dxvk"]
+  },
+  {
+    "id": "vulkan",
+    "name": "vkd3d-proton + DXVK",
+    "renderers": ["dxvk", "vkd3d-proton"]
+  },
+  {
+    "id": "metal4",
+    "name": "DXMT + D9MT",
+    "renderers": ["d9mt", "dxmt"]
+  }
+]

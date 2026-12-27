@@ -1,0 +1,443 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sat, 26 Dec 2026 12:04:53 +0000
+Subject: [PATCH] Mono: follow call patches in place, and an option to
+ translate past calls
+
+Mono calls the methods it compiled with "mov r11, imm64; call r11" and gives
+the aligned immediate its final value when the call first runs. Each such
+write dropped all translations of the 4K page. With MonoCallRepatch (default
+on) the immediate is loaded from a literal that the backpatcher write updates,
+when all code of the page still is what it was translated from and every
+translation of the immediate has such a literal; otherwise as before.
+
+MonoPastCalls (default off) lets translations of Mono's code go on past
+calls, which the repatch makes affordable: without it every patched call
+cost a new translation of the whole block.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ7hp3wBgr6WfPdBbDj
+---
+ .../Source/Interface/Config/Config.json.in    | 17 +++++
+ FEXCore/Source/Interface/Context/Context.h    |  2 +
+ FEXCore/Source/Interface/Core/CPUBackend.h    |  3 +
+ FEXCore/Source/Interface/Core/Core.cpp        |  8 +++
+ FEXCore/Source/Interface/Core/Frontend.cpp    | 17 ++++-
+ FEXCore/Source/Interface/Core/GuestCode.h     | 25 ++++++-
+ FEXCore/Source/Interface/Core/JIT/ALUOps.cpp  |  6 ++
+ FEXCore/Source/Interface/Core/JIT/JIT.cpp     | 13 ++++
+ FEXCore/Source/Interface/Core/JIT/JITClass.h  |  9 +++
+ FEXCore/Source/Interface/Core/LookupCache.h   | 65 +++++++++++++++++++
+ .../Interface/Core/OpcodeDispatcher.cpp       |  2 +
+ .../Interface/Core/X86Tables/X86Tables.h      |  2 +
+ FEXCore/Source/Interface/IR/IR.json           |  7 ++
+ 13 files changed, 173 insertions(+), 3 deletions(-)
+
+diff --git a/FEXCore/Source/Interface/Config/Config.json.in b/FEXCore/Source/Interface/Config/Config.json.in
+index 991a48481..9b8ad02ef 100644
+--- a/FEXCore/Source/Interface/Config/Config.json.in
++++ b/FEXCore/Source/Interface/Config/Config.json.in
+@@ -745,6 +745,23 @@
+           "That saves two switches for each call, but native code runs slower with it."
+         ]
+       },
++      "MonoCallRepatch": {
++        "Type": "bool",
++        "Default": "true",
++        "AffectsCodeGen": "false",
++        "Desc": [
++          "When Mono gives a call it compiled its final target, redirect the call in the translations",
++          "instead of translating the code around it again."
++        ]
++      },
++      "MonoPastCalls": {
++        "Type": "bool",
++        "Default": "false",
++        "AffectsCodeGen": "true",
++        "Desc": [
++          "Experiment: translate code that Mono generates past its calls, as other code is."
++        ]
++      },
+       "MonoHacks": {
+         "Type": "bool",
+         "Default": "true",
+diff --git a/FEXCore/Source/Interface/Context/Context.h b/FEXCore/Source/Interface/Context/Context.h
+index aff89ba31..c72eb8091 100644
+--- a/FEXCore/Source/Interface/Context/Context.h
++++ b/FEXCore/Source/Interface/Context/Context.h
+@@ -382,6 +382,8 @@ public:
+     FEX_CONFIG_OPT(StrictInProcessSplitLocks, STRICTINPROCESSSPLITLOCKS);
+     FEX_CONFIG_OPT(MonoHacks, MONOHACKS);
+     FEX_CONFIG_OPT(CallReturnStubs, CALLRETURNSTUBS);
++    FEX_CONFIG_OPT(MonoPastCalls, MONOPASTCALLS);
++    FEX_CONFIG_OPT(MonoCallRepatch, MONOCALLREPATCH);
+     FEX_CONFIG_OPT(JITFeatures, JITFEATURES);
+   } Config;
+ 
+diff --git a/FEXCore/Source/Interface/Core/CPUBackend.h b/FEXCore/Source/Interface/Core/CPUBackend.h
+index d2e5d7bd6..3c03db245 100644
+--- a/FEXCore/Source/Interface/Core/CPUBackend.h
++++ b/FEXCore/Source/Interface/Core/CPUBackend.h
+@@ -8,6 +8,7 @@ $end_info$
+ 
+ #pragma once
+ 
++#include "Interface/Core/GuestCode.h"
+ #include "Interface/Core/SharedCodeBufferManager.h"
+ 
+ #include <FEXCore/Utils/CompilerDefs.h>
+@@ -59,6 +60,8 @@ namespace CPU {
+       // it are the distance from it to the NOP that a branch to it replaces.
+       // Empty if the entry points can't be redirected.
+       fextl::map<uint64_t, uint8_t*> EntryExits;
++      // What follows a change of the guest code without a new translation, see GuestCode::PatchSites
++      fextl::vector<GuestCode::PatchSite> PatchSites;
+       // The total size of the codeblock from [BlockBegin, BlockBegin+Size).
+       size_t Size;
+       // Offset of BlockBegin from the start of the CodeBuffer it lives in
+diff --git a/FEXCore/Source/Interface/Core/Core.cpp b/FEXCore/Source/Interface/Core/Core.cpp
+index db75f6b25..37dc2e7a2 100644
+--- a/FEXCore/Source/Interface/Core/Core.cpp
++++ b/FEXCore/Source/Interface/Core/Core.cpp
+@@ -1206,6 +1206,10 @@ Retry:
+     }
+   }
+ 
++  if (Code) {
++    Code->PatchSites = CompiledCode.PatchSites;
++  }
++
+   // Insert to lookup cache
+   for (auto [GuestAddr, HostAddr] : CompiledCode.EntryPoints) {
+     const auto Exit = CompiledCode.EntryExits.find(GuestAddr);
+@@ -1404,6 +1408,10 @@ void ContextImpl::MonoBackpatcherWrite(FEXCore::Core::CpuStateFrame* Frame, uint
+   {
+     auto lk = GuardSignalDeferringSection(CTX->CodeInvalidationMutex, Thread);
+ 
++    if (Size == 8 && (Address & 7) == 0 && CTX->Config.MonoCallRepatch && Thread->LookupCache->Shared->Repatch(Address, Value)) {
++      return;
++    }
++
+     if (Size == 8) {
+       *reinterpret_cast<uint64_t*>(Address) = Value;
+     } else if (Size == 4) {
+diff --git a/FEXCore/Source/Interface/Core/Frontend.cpp b/FEXCore/Source/Interface/Core/Frontend.cpp
+index 5ba5d269c..a8a481995 100644
+--- a/FEXCore/Source/Interface/Core/Frontend.cpp
++++ b/FEXCore/Source/Interface/Core/Frontend.cpp
+@@ -1181,7 +1181,7 @@ void Decoder::BranchTargetInMultiblockRange() {
+   const auto InstEnd = DecodeInst->PC + DecodeInst->InstSize;
+ 
+   if (DecodeInst->TableInfo->Flags & FEXCore::X86Tables::InstFlags::FLAGS_CALL) {
+-    if (ExecutableRangeWritable && CTX->AreMonoHacksActive()) {
++    if (ExecutableRangeWritable && CTX->AreMonoHacksActive() && !CTX->Config.MonoPastCalls) {
+       // Mono generated code often contains noreturn calls with garbage following them, and calls are always backpatched
+       // after CIL compilation leading to n recompiles for a multiblock with n calls. Choose to minimize stutters over
+       // raw performance and disable tracking past calls for mono generated code.
+@@ -1447,6 +1447,7 @@ void Decoder::DetectDataMasks(uint64_t OpAddress, DecodedBlocks& Block) {
+         LiteralToPatch->Type = X86Tables::DecodedOperand::OpType::LiteralPatchable;
+         LiteralToPatch->Data.LiteralPatchable.FieldOffset = LastFieldReadOffset;
+         LiteralToPatch->Data.LiteralPatchable.Width = LastFieldReadSize;
++        LiteralToPatch->Data.LiteralPatchable.Live = false;
+       }
+     }
+   }
+@@ -1547,6 +1548,7 @@ void Decoder::DetectDataMasks(uint64_t OpAddress, DecodedBlocks& Block) {
+       LiteralToPatch->Type = X86Tables::DecodedOperand::OpType::LiteralPatchable;
+       LiteralToPatch->Data.LiteralPatchable.FieldOffset = LastFieldReadOffset;
+       LiteralToPatch->Data.LiteralPatchable.Width = LastFieldReadSize;
++      LiteralToPatch->Data.LiteralPatchable.Live = false;
+     }
+   }
+ }
+@@ -1577,6 +1579,7 @@ void Decoder::PruneInlinedBranchDataMasks() {
+ void Decoder::DecodeLoop(const uint8_t* _InstStream, uint64_t GuestSizePause) {
+   // counter-intuitively, the masks are also needed for lookup on anon prefix decodes, not just stores
+   bool WantsDataMasks = CTX->DiskCache.IsReadingDiskCache() || CTX->DiskCache.IsWritingDiskCache();
++  const bool MonoRepatch = CTX->AreMonoHacksActive() && CTX->Config.MonoCallRepatch && BlockInfo.Is64BitMode;
+ 
+   while (!FinalInstruction && (Paused || !BlocksToDecode.empty())) {
+     bool Pausing = false;
+@@ -1693,6 +1696,18 @@ void Decoder::DecodeLoop(const uint8_t* _InstStream, uint64_t GuestSizePause) {
+         DetectDataMasks(OpAddress, *BlockIt);
+       }
+ 
++      // Mono calls the methods it compiled with "mov r11, imm64; call r11" and gives the immediate, which it aligns, its
++      // final value when the call first runs. Load it in a way that can follow the change, see GuestToHostMap::Repatch.
++      if (MonoRepatch && ExecutableRangeWritable && BlockIt->BlockStatus == DecodedBlockStatus::SUCCESS && DecodeInst->OPRaw >= 0xB8 && DecodeInst->OPRaw <= 0xBF &&
++          LastFieldReadSize == 8 && ((OpAddress + LastFieldReadOffset) & 7) == 0 && DecodeInst->Src[0].IsLiteral() &&
++          DecodeInst->Dest.IsGPR() && DecodeInst->Dest.Data.GPR.GPR == FEXCore::X86State::REG_R11) {
++        auto& Src = DecodeInst->Src[0];
++        Src.Type = X86Tables::DecodedOperand::OpType::LiteralPatchable;
++        Src.Data.LiteralPatchable.FieldOffset = LastFieldReadOffset;
++        Src.Data.LiteralPatchable.Width = LastFieldReadSize;
++        Src.Data.LiteralPatchable.Live = true;
++      }
++
+       // Can not continue this block at all on invalid instruction
+       if (BlockIt->BlockStatus != DecodedBlockStatus::SUCCESS) [[unlikely]] {
+         if (!EntryBlock && BlockIt->BlockStatus != DecodedBlockStatus::BAD_RELOCATION) {
+diff --git a/FEXCore/Source/Interface/Core/GuestCode.h b/FEXCore/Source/Interface/Core/GuestCode.h
+index cbfa80c1d..49eeea0c3 100644
+--- a/FEXCore/Source/Interface/Core/GuestCode.h
++++ b/FEXCore/Source/Interface/Core/GuestCode.h
+@@ -22,16 +22,37 @@ struct GuestCode {
+   uint64_t CheckedIn {};
+   bool Unchanged {};
+ 
++  // The 64-bit immediates that the translation loads from a literal, so that it can follow a change of them without
++  // being made again, see GuestToHostMap::Repatch.
++  struct PatchSite {
++    uint64_t Address; // Of the immediate in the guest code
++    uint64_t* Literal;
++  };
++  fextl::vector<PatchSite> PatchSites;
++
++  bool Touches(uint64_t Address, uint64_t Size) const {
++    for (const auto& Range : Ranges) {
++      if (Address < Range.Start + Range.Size && Range.Start < Address + Size) {
++        return true;
++      }
++    }
++    return false;
++  }
++
+   static uint64_t HashRange(uint64_t Hash, const void* Data, size_t Size) {
+     return XXH3_64bits_withSeed(Data, Size, Hash);
+   }
+ 
+-  bool MatchesMemory() const {
++  uint64_t HashOfMemory() const {
+     uint64_t Current {};
+     for (const auto& Range : Ranges) {
+       Current = HashRange(Current, reinterpret_cast<const void*>(Range.Start), Range.Size);
+     }
+-    return Current == Hash;
++    return Current;
++  }
++
++  bool MatchesMemory() const {
++    return HashOfMemory() == Hash;
+   }
+ };
+ } // namespace FEXCore
+diff --git a/FEXCore/Source/Interface/Core/JIT/ALUOps.cpp b/FEXCore/Source/Interface/Core/JIT/ALUOps.cpp
+index 42544ad7f..cc889a223 100644
+--- a/FEXCore/Source/Interface/Core/JIT/ALUOps.cpp
++++ b/FEXCore/Source/Interface/Core/JIT/ALUOps.cpp
+@@ -70,6 +70,12 @@ DEF_OP(PatchableGuestData) {
+   InsertGuestPatchableMove(RelocationTypes::RELOC_GUEST_PATCHABLE_DATA_MOVE, GetReg(Node), Op->Value, Op->SiteAddress, (uint8_t)Op->SiteSize);
+ }
+ 
++DEF_OP(PatchableLiteral) {
++  auto Op = IROp->C<IR::IROp_PatchableLiteral>();
++  auto& Literal = PendingPatchableLiterals.emplace_back(Op->Value, Op->SiteAddress);
++  ldr(GetReg(Node).X(), &Literal.Label);
++}
++
+ DEF_OP(PatchableGuestRIP) {
+   auto Op = IROp->C<IR::IROp_PatchableGuestRIP>();
+   InsertGuestPatchableMove(RelocationTypes::RELOC_GUEST_PATCHABLE_RIP_MOVE, GetReg(Node), Op->Value, Op->SiteAddress, (uint8_t)Op->SiteSize);
+diff --git a/FEXCore/Source/Interface/Core/JIT/JIT.cpp b/FEXCore/Source/Interface/Core/JIT/JIT.cpp
+index fadc22158..24adc4ee7 100644
+--- a/FEXCore/Source/Interface/Core/JIT/JIT.cpp
++++ b/FEXCore/Source/Interface/Core/JIT/JIT.cpp
+@@ -1096,6 +1096,7 @@ CPUBackend::CompiledCode Arm64JITCore::EmitJITCode(uint64_t Entry, uint64_t Size
+   JumpTargets.clear();
+   CallReturnTargets.clear();
+   PendingJumpThunks.clear();
++  PendingPatchableLiterals.clear();
+   PendingEntries.clear();
+   EntryNops.clear();
+   JumpTargets.resize(IR->GetHeader()->BlockCount, {});
+@@ -1103,6 +1104,7 @@ CPUBackend::CompiledCode Arm64JITCore::EmitJITCode(uint64_t Entry, uint64_t Size
+ 
+   CodeData.EntryPoints.clear();
+   CodeData.EntryExits.clear();
++  CodeData.PatchSites.clear();
+   DebugData->GuestOpcodes.clear();
+   DebugData->X87States.clear();
+   LastX87State.clear();
+@@ -1344,6 +1346,14 @@ CPUBackend::CompiledCode Arm64JITCore::EmitJITCode(uint64_t Entry, uint64_t Size
+   BindOrRestart(&l_ExitLink);
+   PlaceNamedSymbolLiteral(InsertNamedSymbolLiteral(RelocNamedSymbolLiteral::NamedSymbol::SYMBOL_LITERAL_EXITFUNCTION_LINKER));
+ 
++  for (auto& Literal : PendingPatchableLiterals) {
++    // Changed with one store
++    Align(8);
++    BindOrRestart(&Literal.Label);
++    CodeData.PatchSites.push_back({Literal.SiteAddress, GetCursorAddress<uint64_t*>()});
++    dc64(Literal.Value);
++  }
++
+   for (const auto& Pending : PendingEntries) {
+     CodeData.EntryPoints.emplace(Entry + Pending.GuestEntryOffset, GetCursorAddress<uint8_t*>());
+     DebugData->GuestOpcodes.push_back({Pending.GuestEntryOffset, GetCursorAddress<uint8_t*>() - CodeData.BlockBegin});
+@@ -1460,6 +1470,9 @@ CPUBackend::CompiledCode Arm64JITCore::EmitJITCode(uint64_t Entry, uint64_t Size
+     for (auto& EntryExit : CodeData.EntryExits) {
+       EntryExit.second += Delta;
+     }
++    for (auto& Site : CodeData.PatchSites) {
++      Site.Literal = reinterpret_cast<uint64_t*>(reinterpret_cast<uint8_t*>(Site.Literal) + Delta);
++    }
+     CodeBegin += Delta;
+     CodeData.HostCodeOffset = CodeData.BlockBegin - CurrentCodeBuffer->GetBufferBase();
+ 
+diff --git a/FEXCore/Source/Interface/Core/JIT/JITClass.h b/FEXCore/Source/Interface/Core/JIT/JITClass.h
+index d3fcb8156..41e8d42be 100644
+--- a/FEXCore/Source/Interface/Core/JIT/JITClass.h
++++ b/FEXCore/Source/Interface/Core/JIT/JITClass.h
+@@ -22,6 +22,7 @@ $end_info$
+ #include <FEXCore/fextl/map.h>
+ #include <FEXCore/fextl/memory.h>
+ #include <FEXCore/fextl/string.h>
++#include <FEXCore/fextl/deque.h>
+ #include <FEXCore/fextl/vector.h>
+ #include <FEXCore/Utils/LongJump.h>
+ 
+@@ -119,6 +120,14 @@ private:
+   };
+   fextl::vector<PendingJumpThunk> PendingJumpThunks;
+ 
++  struct PendingPatchableLiteral {
++    uint64_t Value;
++    uint64_t SiteAddress;
++    ARMEmitter::ForwardLabel Label {};
++  };
++  // A deque, as the loads hold on to the labels
++  fextl::deque<PendingPatchableLiteral> PendingPatchableLiterals;
++
+   Utils::PoolBufferWithTimedRetirement<uint8_t*, 5000, 500> TempCodeBufferAllocator;
+ 
+   static uint64_t ExitFunctionLink(FEXCore::Core::CpuStateFrame* Frame, FEXCore::Context::ExitFunctionLinkData* Record);
+diff --git a/FEXCore/Source/Interface/Core/LookupCache.h b/FEXCore/Source/Interface/Core/LookupCache.h
+index c76b9cce3..0effdc417 100644
+--- a/FEXCore/Source/Interface/Core/LookupCache.h
++++ b/FEXCore/Source/Interface/Core/LookupCache.h
+@@ -18,10 +18,12 @@
+ #include <algorithm>
+ #include <atomic>
+ #include <cstdint>
++#include <cstring>
+ #include <span>
+ #include <stddef.h>
+ #include <utility>
+ #include <mutex>
++#include <ranges>
+ 
+ namespace FEXCore {
+ struct LookupCacheBaseLockToken {
+@@ -190,6 +192,69 @@ struct GuestToHostMap {
+     CodePages.erase(lower, upper);
+   }
+ 
++  // Mono's compiler gives every call it emitted its final target when the call first runs, by a write to the aligned
++  // immediate of a "mov r11, imm64". Dropping the translations around the call each time costs a new translation per
++  // call. Instead, where every translation of the eight bytes at Address loads them from a literal (see
++  // GuestCode::PatchSites), this writes Value there and to the literals, and returns true: the translations then are
++  // what they would be if made from the new bytes. Otherwise nothing is written and false is returned. The caller
++  // keeps other threads from translating code meanwhile.
++  bool Repatch(uint64_t Address, uint64_t Value) {
++    auto lk = AcquireWriteLock();
++    const auto Page = CodePages.find(Address >> 12);
++    if (Page == CodePages.end()) {
++      return false;
++    }
++
++    const auto IsSite = [Address](const GuestCode::PatchSite& Site) {
++      return Site.Address == Address;
++    };
++
++    // Checked: all code of the page. Sites: the code with the immediate.
++    fextl::vector<GuestCode*> Checked, Sites;
++    for (const auto BlockAddress : Page->second) {
++      const auto Entry = BlockList.find(BlockAddress);
++      if (Entry == BlockList.end()) {
++        continue;
++      }
++      for (const auto& Translation : Entry->second.Translations) {
++        const auto Code = Translation.Code.get();
++        if (!Code) {
++          return false;
++        }
++        if (std::ranges::find(Checked, Code) != Checked.end()) {
++          continue;
++        }
++        Checked.push_back(Code);
++        // Dropping the translations of the page also drops those of code that changed without the translator being
++        // told, which a program may have come to rely on. Only the immediate may change here.
++        if (!Code->MatchesMemory()) {
++          return false;
++        }
++        if (!Code->Touches(Address, sizeof(Value))) {
++          continue;
++        }
++        if (std::ranges::none_of(Code->PatchSites, IsSite)) {
++          return false;
++        }
++        Sites.push_back(Code);
++      }
++    }
++    if (Sites.empty()) {
++      return false;
++    }
++
++    std::atomic_ref<uint64_t>(*reinterpret_cast<uint64_t*>(Address)).store(Value, std::memory_order::relaxed);
++
++    FEXCore::Allocator::ScopedJITWrite JITWrite;
++    for (const auto Code : Sites) {
++      for (const auto& Site : Code->PatchSites | std::views::filter(IsSite)) {
++        std::atomic_ref<uint64_t>(*Site.Literal).store(Value, std::memory_order::relaxed);
++      }
++      Code->Hash = Code->HashOfMemory();
++    }
++    return true;
++  }
++
+   // Drops the blocks in the pages of the range whose guest code is no longer what they were translated from, and
+   // appends their addresses and pages. What the others were translated from must be readable.
+   void RevalidateRange(uint64_t Start, uint64_t Length, fextl::vector<uint64_t>& Dropped, fextl::set<uint64_t>& DroppedPages) {
+diff --git a/FEXCore/Source/Interface/Core/OpcodeDispatcher.cpp b/FEXCore/Source/Interface/Core/OpcodeDispatcher.cpp
+index efca8e4cd..81e760fe5 100644
+--- a/FEXCore/Source/Interface/Core/OpcodeDispatcher.cpp
++++ b/FEXCore/Source/Interface/Core/OpcodeDispatcher.cpp
+@@ -4670,6 +4670,8 @@ AddressMode OpDispatchBuilder::DecodeAddress(const X86Tables::DecodedOp& Op, con
+     A.NonTSO |= IsNonTSOReg(AccessType, Operand.Data.SIB.Base) || IsNonTSOReg(AccessType, Operand.Data.SIB.Index);
+   } else if (Operand.IsLiteralRelocation()) {
+     A.Base = _EntrypointOffset(GPRSize, Operand.Data.LiteralRelocation.EntrypointOffset);
++  } else if (Operand.IsLiteralPatchable() && Operand.Data.LiteralPatchable.Live) {
++    A.Base = _PatchableLiteral(OpSize::i64Bit, Operand.Data.LiteralPatchable.Value, Op->PC + Operand.Data.LiteralPatchable.FieldOffset);
+   } else if (Operand.IsLiteralPatchable()) {
+     A.Base = _PatchableGuestData(OpSize::i64Bit, Operand.Data.LiteralPatchable.Value, Op->PC + Operand.Data.LiteralPatchable.FieldOffset,
+                                  static_cast<uint64_t>(Operand.Data.LiteralPatchable.Width));
+diff --git a/FEXCore/Source/Interface/Core/X86Tables/X86Tables.h b/FEXCore/Source/Interface/Core/X86Tables/X86Tables.h
+index 8a06c8463..7dbb1047d 100644
+--- a/FEXCore/Source/Interface/Core/X86Tables/X86Tables.h
++++ b/FEXCore/Source/Interface/Core/X86Tables/X86Tables.h
+@@ -209,6 +209,8 @@ struct DecodedOperand {
+       uint8_t Size;
+       uint8_t FieldOffset;
+       uint8_t Width;
++      // The translation follows changes of the immediate while it runs, instead of only when it is loaded from disk
++      bool Live;
+     } LiteralPatchable;
+     struct {
+       int64_t Offset;
+diff --git a/FEXCore/Source/Interface/IR/IR.json b/FEXCore/Source/Interface/IR/IR.json
+index d87acb719..4900a9f96 100644
+--- a/FEXCore/Source/Interface/IR/IR.json
++++ b/FEXCore/Source/Interface/IR/IR.json
+@@ -980,6 +980,13 @@
+         "DestSize": "Size"
+       },
+ 
++      "GPR = PatchableLiteral OpSize:#Size, i64:$Value, i64:$SiteAddress": {
++        "Desc": ["Loads Value, the 64-bit immediate at SiteAddress in the guest code, from a literal",
++                 "The literal is given the new value when the guest's compiler changes the immediate, see GuestToHostMap::Repatch"
++                ],
++        "DestSize": "Size"
++      },
++
+       "GPR = PatchableGuestRIP OpSize:#Size, i64:$Value, i64:$SiteAddress, i64:$SiteSize": {
+         "Desc": ["Loads GuestRIP-relative Value in a patchable way",
+                  "On disk cache load the value is patched from live guest PC and live displacement at SiteAddress"

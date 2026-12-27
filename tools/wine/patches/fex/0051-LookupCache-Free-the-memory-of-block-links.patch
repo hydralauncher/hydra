@@ -1,0 +1,106 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sun, 27 Dec 2026 04:33:22 +0000
+Subject: [PATCH] LookupCache: Free the memory of block links
+
+The map of links between blocks takes its memory from a resource that only frees it as a whole, and nothing did:
+not clearing the cache, nor replacing a full code buffer, as the resource had no destructor. Links that were
+erased because their target changed stayed allocated as well. Each rewrite of a block with 64 callers cost
+3.7 KB.
+
+Free all of it in both cases, and use the memory of an erased link for the next one.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ6rXe6qTpv4SbQBzxD
+---
+ FEXCore/Source/Interface/Core/LookupCache.cpp |  3 +-
+ .../include/FEXCore/fextl/memory_resource.h   | 36 +++++++++++++++++--
+ 2 files changed, 36 insertions(+), 3 deletions(-)
+
+diff --git a/FEXCore/Source/Interface/Core/LookupCache.cpp b/FEXCore/Source/Interface/Core/LookupCache.cpp
+index 4518a2a9e..2a4e4cfd1 100644
+--- a/FEXCore/Source/Interface/Core/LookupCache.cpp
++++ b/FEXCore/Source/Interface/Core/LookupCache.cpp
+@@ -106,7 +106,8 @@ void LookupCache::ClearCache(const LookupCacheWriteLockToken& lk) {
+ }
+ 
+ void GuestToHostMap::ClearCache(const LookupCacheWriteLockToken&) {
+-  // Allocate a new pointer from the BlockLinks pma again.
++  // Drop the map with everything in it, and allocate a new one from the BlockLinks pma again.
++  BlockLinks_mbr.release();
+   BlockLinks = BlockLinks_pma->new_object<BlockLinksMapType>();
+   // All code is gone, clear the block list
+   BlockList.clear();
+diff --git a/FEXCore/include/FEXCore/fextl/memory_resource.h b/FEXCore/include/FEXCore/fextl/memory_resource.h
+index 686feec9f..4b6e462bb 100644
+--- a/FEXCore/include/FEXCore/fextl/memory_resource.h
++++ b/FEXCore/include/FEXCore/fextl/memory_resource.h
+@@ -38,11 +38,19 @@ namespace pmr {
+     explicit named_monotonic_page_buffer_resource(const char* Name)
+       : Name {Name} {}
+ 
++    named_monotonic_page_buffer_resource(const named_monotonic_page_buffer_resource&) = delete;
++    named_monotonic_page_buffer_resource& operator=(const named_monotonic_page_buffer_resource&) = delete;
++
++    ~named_monotonic_page_buffer_resource() override {
++      release();
++    }
++
+     void release() noexcept {
+       for (auto& Iter : Buffers) {
+         FEXCore::Allocator::VirtualFree(Iter.Buffer, Iter.BufferSize);
+       }
+       Buffers.clear();
++      FreeBlocks = nullptr;
+ 
+       CurrentBufferRemaining = 0;
+       CurrentAllocationSize = FEXCore::Utils::FEX_PAGE_SIZE;
+@@ -53,6 +61,12 @@ namespace pmr {
+       LOGMAN_THROW_A_FMT(bytes != 0, "Nope");
+       LOGMAN_THROW_A_FMT(alignment <= FEXCore::Utils::FEX_PAGE_SIZE, "Nope");
+ 
++      if (FreeBlocks && bytes == FreeBlockSize && alignment <= FreeBlockAlignment) {
++        void* const Block = FreeBlocks;
++        FreeBlocks = FreeBlocks->Next;
++        return Block;
++      }
++
+       // Wow, an actual use case of std::align in the wild.
+       void* NewPointer = std::align(alignment, bytes, CurrentBuffer, CurrentBufferRemaining);
+       if (!NewPointer) [[unlikely]] {
+@@ -66,8 +80,19 @@ namespace pmr {
+       return NewPointer;
+     }
+ 
+-    void do_deallocate(void*, std::size_t, std::size_t) override {
+-      // Explicit no-op.
++    // Keeps blocks of one size for the next allocation of that size. The nodes of a container all have the same one.
++    // Others stay allocated until release().
++    void do_deallocate(void* Pointer, std::size_t bytes, std::size_t alignment) override {
++      if (bytes < sizeof(FreeBlock) || alignment < alignof(FreeBlock)) {
++        return;
++      }
++      if (!FreeBlocks) {
++        FreeBlockSize = bytes;
++        FreeBlockAlignment = alignment;
++      } else if (bytes != FreeBlockSize || alignment != FreeBlockAlignment) {
++        return;
++      }
++      FreeBlocks = new (Pointer) FreeBlock {FreeBlocks};
+     }
+ 
+     bool do_is_equal(const std::pmr::memory_resource& other) const noexcept override {
+@@ -98,6 +123,13 @@ namespace pmr {
+       CurrentAllocationSize = FEXCore::AlignUp(CurrentAllocationSize + (CurrentAllocationSize >> 1), FEXCore::Utils::FEX_PAGE_SIZE);
+     }
+ 
++    struct FreeBlock final {
++      FreeBlock* Next;
++    };
++    FreeBlock* FreeBlocks {};
++    size_t FreeBlockSize {};
++    size_t FreeBlockAlignment {};
++
+     // Current buffer management.
+     void* CurrentBuffer {};
+     size_t CurrentBufferRemaining {};

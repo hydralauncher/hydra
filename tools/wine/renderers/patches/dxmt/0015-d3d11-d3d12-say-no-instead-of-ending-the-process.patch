@@ -1,0 +1,482 @@
+d3d11, d3d12: Say no instead of ending the process
+
+What DXMT does not implement ended the game with abort(), or was undefined behaviour in a
+release build: tiled resources, CreateSurface, bundles, predication, sample positions and
+others. A method that can answer returns an error now, one that cannot does nothing, and the
+log names each of them once.
+
+UpdateSubresource of a staging resource is implemented, because D3D11 allows it and games
+use it.
+
+Map refuses resources of default usage, so the device no longer promises
+MapOnDefaultBuffers and MapOnDefaultTextures.
+
+D3D12CreateDevice refuses the feature levels that CheckFeatureSupport does not offer, so that
+a game or a launcher can choose another way.
+
+D3D12 said that it supports every use of every format. It leaves out now what its own
+CreateCommittedResource refuses.
+
+--- a/src/d3d11/d3d11_context_def.cpp
++++ b/src/d3d11/d3d11_context_def.cpp
+@@ -266,7 +266,7 @@
+       return S_OK;
+     }
+     if (pMappedResource == nullptr) {
+-      UNIMPLEMENTED("map-on-default: map");
++      UNIMPLEMENTED("map-on-default: map", E_INVALIDARG);
+     }
+     return E_FAIL;
+   }
+--- a/src/d3d11/d3d11_context_imm.cpp
++++ b/src/d3d11/d3d11_context_imm.cpp
+@@ -295,7 +295,7 @@
+       };
+     };
+     if (pMappedResource == nullptr) {
+-      UNIMPLEMENTED("map-on-default: map");
++      UNIMPLEMENTED("map-on-default: map", E_INVALIDARG);
+     }
+     return E_INVALIDARG;
+   }
+--- a/src/d3d11/d3d11_context_impl.cpp
++++ b/src/d3d11/d3d11_context_impl.cpp
+@@ -1243,7 +1243,12 @@
+         // Also MSDN: A resource cannot be used as a destination if: the resource is created with immutable or
+         // dynamic usage.
+         // So it's legal?
+-        UNIMPLEMENTED("update buffer: staging");
++        if (copy_offset >= desc.ByteWidth)
++          return;
++        copy_len = std::min(copy_len, desc.ByteWidth - copy_offset);
++        auto [staging_buffer, offset] = AllocateStagingBuffer(copy_len, 16);
++        staging_buffer.updateContents(offset, pSrcData, copy_len);
++        CopyRowsToStaging(std::move(staging), staging_buffer, offset, copy_len, copy_len, copy_offset, copy_len, 1, 1);
+       } else if (auto bindable = GetResourceCommon(pDstResource)) {
+         auto [staging_buffer, offset] = AllocateStagingBuffer(copy_len, 16);
+         staging_buffer.updateContents(offset, pSrcData, copy_len);
+@@ -3212,7 +3217,7 @@
+       const D3D11_TILE_REGION_SIZE *region_sizes, ID3D11Buffer *pool, UINT range_count, const UINT *range_flags,
+       const UINT *pool_start_offsets, const UINT *range_tile_counts, UINT flags
+   ) override {
+-    UNIMPLEMENTED("tiled resource: update mapping");
++    UNIMPLEMENTED("tiled resource: update mapping", E_INVALIDARG);
+   };
+ 
+   HRESULT STDMETHODCALLTYPE CopyTileMappings(
+@@ -3220,7 +3225,7 @@
+       ID3D11Resource *src_resource, const D3D11_TILED_RESOURCE_COORDINATE *src_start_coordinate,
+       const D3D11_TILE_REGION_SIZE *region_size, UINT flags
+   ) override {
+-    UNIMPLEMENTED("tiled resource: copy mapping");
++    UNIMPLEMENTED("tiled resource: copy mapping", E_INVALIDARG);
+   };
+ 
+   void STDMETHODCALLTYPE CopyTiles(
+@@ -3238,7 +3243,7 @@
+   };
+ 
+   HRESULT STDMETHODCALLTYPE ResizeTilePool(ID3D11Buffer *pool, UINT64 size) override {
+-    UNIMPLEMENTED("tiled resource: resize");
++    UNIMPLEMENTED("tiled resource: resize", E_INVALIDARG);
+   };
+ 
+   void STDMETHODCALLTYPE
+@@ -4220,7 +4225,32 @@
+     }
+   }
+ 
++  // Writes tightly packed rows into a staging resource, in the order of the other commands.
++  template <typename Buffer>
+   void
++  CopyRowsToStaging(
++      Rc<StagingResource> &&dst_, Buffer src, uint64_t src_offset, uint64_t src_row, uint64_t src_image,
++      uint64_t dst_start, uint64_t length, uint32_t rows, uint32_t slices
++  ) {
++    SwitchToBlitEncoder(CommandBufferState::BlitEncoderActive);
++    UseCopyDestination(dst_);
++    EmitOP([=, dst_ = std::move(dst_)](ArgumentEncodingContext &enc) {
++      auto [dst, dst_offset] = enc.access(dst_->buffer(), 0, dst_->length, ResourceAccess::Write);
++      for (uint32_t slice = 0; slice < slices; slice++)
++        for (uint32_t row = 0; row < rows; row++) {
++          auto &cmd = enc.encodeBlitCommand<wmtcmd_blit_copy_from_buffer_to_buffer>();
++          cmd.type = WMTBlitCommandCopyFromBufferToBuffer;
++          cmd.copy_length = length;
++          cmd.src = src;
++          cmd.src_offset = src_offset + slice * src_image + row * src_row;
++          cmd.dst = dst->buffer();
++          cmd.dst_offset = dst_offset + dst_start + slice * dst_->bytesPerImage + row * dst_->bytesPerRow;
++        }
++    });
++    promote_flush = true;
++  }
++
++  void
+   UpdateTexture(
+       TextureUpdateCommand &&cmd, const void *pSrcData, UINT SrcRowPitch, UINT SrcDepthPitch, UINT CopyFlags
+   ) {
+@@ -4264,8 +4294,22 @@
+         cmd_cptex.origin = cmd.DstOrigin;
+       });
+     } else if (auto staging_dst = GetStagingResource(cmd.pDst, cmd.DstSubresource)) {
+-      // staging: ...
+-      UNIMPLEMENTED("update texture: staging");
++      auto bytes_per_depth_slice = cmd.EffectiveRows * cmd.EffectiveBytesPerRow;
++      auto [staging_buffer, offset] = AllocateStagingBuffer(bytes_per_depth_slice * cmd.DstSize.depth, 16);
++      for (unsigned slice = 0; slice < cmd.DstSize.depth; slice++)
++        for (unsigned row = 0; row < cmd.EffectiveRows; row++)
++          staging_buffer.updateContents(
++              offset + slice * bytes_per_depth_slice + row * cmd.EffectiveBytesPerRow,
++              ((const char *)pSrcData) + slice * SrcDepthPitch + row * SrcRowPitch, cmd.EffectiveBytesPerRow
++          );
++      const uint32_t block = cmd.DstFormat.Flag & MTL_DXGI_FORMAT_BC ? 4 : 1;
++      const uint64_t dst_offset = uint64_t(cmd.DstOrigin.z) * staging_dst->bytesPerImage +
++                                  uint64_t(cmd.DstOrigin.y / block) * staging_dst->bytesPerRow +
++                                  cmd.DstOrigin.x / block * cmd.DstFormat.BytesPerTexel;
++      CopyRowsToStaging(
++          std::move(staging_dst), staging_buffer, offset, cmd.EffectiveBytesPerRow, bytes_per_depth_slice, dst_offset,
++          cmd.EffectiveBytesPerRow, cmd.EffectiveRows, cmd.DstSize.depth
++      );
+     } else {
+       UNREACHABLE
+     }
+--- a/src/d3d11/d3d11_device.cpp
++++ b/src/d3d11/d3d11_device.cpp
+@@ -94,7 +94,7 @@
+       case D3D11_USAGE_STAGING:
+         return CreateStagingBuffer(this, pDesc, pInitialData, ppBuffer);
+       default:
+-        DXMT_UNREACHABLE
++        return E_INVALIDARG;
+       }
+     } catch (const MTLD3DError &err) {
+       ERR(err.message());
+@@ -803,6 +803,8 @@
+       D3D11_PACKED_MIP_DESC *mip_desc, D3D11_TILE_SHAPE *tile_shape,
+       UINT *subresource_tiling_count, UINT first_subresource_tiling,
+       D3D11_SUBRESOURCE_TILING *subresource_tiling) override{
++    if (subresource_tiling_count)
++      *subresource_tiling_count = 0;
+     UNIMPLEMENTED("tiled resource: get resource tiling");
+   }
+ 
+@@ -1243,7 +1245,9 @@
+   CreateSurface(const DXGI_SURFACE_DESC *desc, UINT surface_count,
+                 DXGI_USAGE usage, const DXGI_SHARED_RESOURCE *shared_resource,
+                 IDXGISurface **surface) override{
+-    UNIMPLEMENTED("CreateSurface");
++    if (surface)
++      *surface = nullptr;
++    UNIMPLEMENTED("CreateSurface", E_NOTIMPL);
+   }
+ 
+   HRESULT STDMETHODCALLTYPE
+--- a/src/d3d11/d3d11_inspection.cpp
++++ b/src/d3d11/d3d11_inspection.cpp
+@@ -79,7 +79,8 @@
+   m_d3d9Shadow.SupportsDepthAsTextureWithLessEqualComparisonFilter = TRUE;
+ 
+   m_d3d11Options1.ClearViewAlsoSupportsDepthOnlyFormats = TRUE;
+-  m_d3d11Options1.MapOnDefaultBuffers = TRUE;
++  // Map refuses resources of default usage.
++  m_d3d11Options1.MapOnDefaultBuffers = FALSE;
+   /**
+   TODO: supported by Apple10 family
+   */
+@@ -91,7 +92,7 @@
+       D3D11_CONSERVATIVE_RASTERIZATION_NOT_SUPPORTED;
+   m_d3d11Options2.PSSpecifiedStencilRefSupported = TRUE;
+   m_d3d11Options2.ROVsSupported = TRUE;
+-  m_d3d11Options2.MapOnDefaultTextures = TRUE;
++  m_d3d11Options2.MapOnDefaultTextures = FALSE;
+   m_d3d11Options2.StandardSwizzle = TRUE;
+   m_d3d11Options2.TypedUAVLoadAdditionalFormats = TRUE;
+   /**
+--- a/src/d3d11/d3d11_private.h
++++ b/src/d3d11/d3d11_private.h
+@@ -1,4 +1,5 @@
+ #pragma once
++#include <atomic>
+ 
+ extern "C" void _massert (const char *_Message, const char *_File, unsigned _Line) __attribute__((noreturn));
+ 
+@@ -11,14 +12,26 @@
+   (_massert(#_Expression,__FILE__,__LINE__),0))
+ #endif
+ 
+-#define UNIMPLEMENTED(text)                                                                                            \
+-  Logger::err(str::format(__FILE__, ":", __FUNCTION__, ": ", #text, "."));                                             \
+-  abort();                                                                                                             \
+-  __builtin_unreachable();
++// What is not there yet. The game gets the answer, if the method has one, and goes on; the
++// log gets one line.
++#define LOG_ONCE(...)                                                                                                  \
++  do {                                                                                                                 \
++    static std::atomic_flag logged = ATOMIC_FLAG_INIT;                                                                 \
++    if (!logged.test_and_set(std::memory_order_relaxed))                                                               \
++      Logger::err(str::format(__VA_ARGS__));                                                                           \
++  } while (0)
+ 
++#define UNIMPLEMENTED(text, ...)                                                                                       \
++  do {                                                                                                                 \
++    LOG_ONCE("D3D11: not supported: ", text);                                                                          \
++    return __VA_ARGS__;                                                                                                \
++  } while (0)
++
+ #define UNREACHABLE                                                                                                    \
+-  Logger::err(str::format(__FILE__, ":", __FUNCTION__, " runs into an unreachable path."));                            \
+-  __builtin_unreachable();
++  do {                                                                                                                 \
++    LOG_ONCE("D3D11: ", __FUNCTION__, " got a resource of an unexpected kind and ignored the call.");                  \
++    return;                                                                                                            \
++  } while (0);
+ 
+ template <class... Ts> struct patterns : Ts... {
+   using Ts::operator()...;
+--- a/src/d3d12/d3d12.cpp
++++ b/src/d3d12/d3d12.cpp
+@@ -60,6 +60,12 @@
+     return hr;
+   }
+ 
++  // What CheckFeatureSupport gives as the highest
++  if (MinimumFeatureLevel > D3D_FEATURE_LEVEL_11_1) {
++    ERR("D3D12: not supported: feature level ", MinimumFeatureLevel);
++    return E_INVALIDARG;
++  }
++
+   if (!ppDevice)
+     return S_FALSE;
+ 
+--- a/src/d3d12/d3d12_buffer.cpp
++++ b/src/d3d12/d3d12_buffer.cpp
+@@ -241,8 +241,7 @@
+ 
+   virtual HRESULT STDMETHODCALLTYPE
+   CreateRenderTargetView(const D3D12_RENDER_TARGET_VIEW_DESC *pDesc, D3D12_CPU_DESCRIPTOR_HANDLE Descriptor) {
+-    IMPLEMENT_ME
+-    return S_OK;
++    NOT_SUPPORTED("a render target view of a buffer", E_INVALIDARG);
+   };
+ 
+   virtual HRESULT STDMETHODCALLTYPE
+@@ -254,7 +253,11 @@
+       UINT *TotalTileCount, D3D12_PACKED_MIP_INFO *PackedMipInfo, D3D12_TILE_SHAPE *StandardTitleShape,
+       UINT *SubresourceTilingCount, UINT FirstSubresourceTiling, D3D12_SUBRESOURCE_TILING *SubresourceTilings
+   ) {
+-    IMPLEMENT_ME
++    if (SubresourceTilingCount)
++      *SubresourceTilingCount = 0;
++    if (TotalTileCount)
++      *TotalTileCount = 0;
++    NOT_SUPPORTED("GetResourceTiling");
+   };
+ };
+ 
+--- a/src/d3d12/d3d12_command_list.cpp
++++ b/src/d3d12/d3d12_command_list.cpp
+@@ -1133,7 +1133,7 @@
+                              : WMTBlitOptionNone;
+       } else {
+         // so it is buffer to buffer copy?
+-        IMPLEMENT_ME
++        NOT_SUPPORTED("CopyTextureRegion between two buffers");
+       }
+     }
+   };
+@@ -1181,7 +1181,7 @@
+       const D3D12_TILE_REGION_SIZE *tile_region_size, ID3D12Resource *buffer, UINT64 buffer_offset,
+       D3D12_TILE_COPY_FLAGS flags
+   ) {
+-    IMPLEMENT_ME
++    NOT_SUPPORTED("CopyTiles");
+   };
+ 
+   void STDMETHODCALLTYPE ResolveSubresource(
+@@ -1318,7 +1318,9 @@
+     // optimization hints later)
+   };
+ 
+-  void STDMETHODCALLTYPE ExecuteBundle(ID3D12GraphicsCommandList *CommandList) { IMPLEMENT_ME };
++  void STDMETHODCALLTYPE ExecuteBundle(ID3D12GraphicsCommandList *CommandList) {
++    NOT_SUPPORTED("ExecuteBundle, its commands are left out");
++  };
+ 
+   void STDMETHODCALLTYPE SetDescriptorHeaps(UINT HeapCount, ID3D12DescriptorHeap *const *Heaps) {
+     // no need to do anything here because because we encode the full descriptor table address in root argument
+@@ -1821,7 +1823,7 @@
+   void STDMETHODCALLTYPE SetPredication(ID3D12Resource *pBuffer, UINT64 AlignedBufferOffset, D3D12_PREDICATION_OP Op) {
+     if (!pBuffer)
+       return; // predication is off, as it always is
+-    IMPLEMENT_ME
++    NOT_SUPPORTED("SetPredication, everything is drawn");
+   };
+ 
+   void STDMETHODCALLTYPE SetMarker(UINT Metadata, const void *data, UINT size) {
+@@ -2029,7 +2031,9 @@
+ 
+   void STDMETHODCALLTYPE
+   SetSamplePositions(UINT NumSamplesPerPixel, UINT NumPixels, D3D12_SAMPLE_POSITION *pSamplePositions) {
+-    IMPLEMENT_ME
++    if (!NumSamplesPerPixel)
++      return; // back to the usual positions
++    NOT_SUPPORTED("SetSamplePositions");
+   }
+ 
+   void STDMETHODCALLTYPE
+@@ -2050,7 +2054,7 @@
+     if (whole && ResolveMode == D3D12_RESOLVE_MODE_AVERAGE)
+       return ResolveSubresource(pDstResource, DstSubresource, pSrcResource, SrcSubresource, Format);
+     // TODO: parts of a texture, and the other modes
+-    IMPLEMENT_ME
++    NOT_SUPPORTED("ResolveSubresourceRegion of a part, or in another mode than average");
+   }
+ 
+   void STDMETHODCALLTYPE
+--- a/src/d3d12/d3d12_command_queue.cpp
++++ b/src/d3d12/d3d12_command_queue.cpp
+@@ -196,7 +196,7 @@
+       const D3D12_TILE_RANGE_FLAGS *range_flags, const UINT *heap_range_offsets, const UINT *range_tile_counts,
+       D3D12_TILE_MAPPING_FLAGS flags
+   ) {
+-    IMPLEMENT_ME
++    NOT_SUPPORTED("UpdateTileMappings");
+   };
+ 
+   void STDMETHODCALLTYPE CopyTileMappings(
+@@ -204,7 +204,7 @@
+       ID3D12Resource *src_resource, const D3D12_TILED_RESOURCE_COORDINATE *src_region_start_coordinate,
+       const D3D12_TILE_REGION_SIZE *region_size, D3D12_TILE_MAPPING_FLAGS flags
+   ) {
+-    IMPLEMENT_ME
++    NOT_SUPPORTED("CopyTileMappings");
+   };
+ 
+   void STDMETHODCALLTYPE
+--- a/src/d3d12/d3d12_descriptor_heap.cpp
++++ b/src/d3d12/d3d12_descriptor_heap.cpp
+@@ -103,7 +103,7 @@
+ 
+       Flags<BufferAllocationFlag> flags;
+ #ifdef __i386__
+-      IMPLEMENT_ME
++      NOT_SUPPORTED("shader visible descriptor heaps in 32-bit programs", E_NOTIMPL);
+ #endif
+       buffer_->rename(buffer_->allocate(flags));
+       mapped_argument_buffer_ =
+@@ -487,7 +487,7 @@
+ 
+       Flags<BufferAllocationFlag> flags;
+ #ifdef __i386__
+-      IMPLEMENT_ME
++      NOT_SUPPORTED("shader visible descriptor heaps in 32-bit programs", E_NOTIMPL);
+ #endif
+       buffer_->rename(buffer_->allocate(flags));
+       mapped_argument_buffer_ = reinterpret_cast<SamplerGPUStorage *>(buffer_->current()->mappedMemory(0));
+--- a/src/d3d12/d3d12_device.cpp
++++ b/src/d3d12/d3d12_device.cpp
+@@ -424,9 +424,28 @@
+         return S_OK;
+       }
+ 
+-      // TODO(d3d12): report correct support
+-      out->Support1 = (D3D12_FORMAT_SUPPORT1)0xffffffff;
+-      out->Support2 = (D3D12_FORMAT_SUPPORT2)0xffffffff;
++      // TODO(d3d12): report correct support. What CreateCommittedResource refuses is left out.
++      out->Support1 = {};
++      out->Support2 = {};
++      MTL_DXGI_FORMAT_DESC format_desc;
++      if (FAILED(MTLQueryDXGIFormat(metal, out->Format, format_desc)))
++        return E_FAIL;
++      uint32_t support = 0xffffffff;
++      if (format_desc.PixelFormat == WMTPixelFormatInvalid) {
++        support = format_desc.AttributeFormat ? D3D12_FORMAT_SUPPORT1_BUFFER | D3D12_FORMAT_SUPPORT1_IA_VERTEX_BUFFER : 0;
++      } else {
++        auto capability = GetMTLPixelFormatCapability(format_desc.PixelFormat);
++        if (!any_bit_set(capability & FormatCapability::Color))
++          support &= ~(D3D12_FORMAT_SUPPORT1_RENDER_TARGET | D3D12_FORMAT_SUPPORT1_MULTISAMPLE_RENDERTARGET);
++        if (!any_bit_set(capability & FormatCapability::Blend))
++          support &= ~D3D12_FORMAT_SUPPORT1_BLENDABLE;
++        if (!any_bit_set(capability & FormatCapability::DepthStencil))
++          support &= ~D3D12_FORMAT_SUPPORT1_DEPTH_STENCIL;
++        if (!any_bit_set(capability & FormatCapability::Write))
++          support &= ~D3D12_FORMAT_SUPPORT1_TYPED_UNORDERED_ACCESS_VIEW;
++      }
++      out->Support1 = (D3D12_FORMAT_SUPPORT1)support;
++      out->Support2 = support ? (D3D12_FORMAT_SUPPORT2)0xffffffff : (D3D12_FORMAT_SUPPORT2)0;
+       return S_OK;
+     }
+     default:
+@@ -892,7 +911,11 @@
+       D3D12_TILE_SHAPE *StandardTileShape, UINT *SubresourceTilingCount, UINT FirstSubresourceTiling,
+       D3D12_SUBRESOURCE_TILING *SubresourceTilings
+   ) {
+-    IMPLEMENT_ME
++    if (SubresourceTilingCount)
++      *SubresourceTilingCount = 0;
++    if (TotalTileCount)
++      *TotalTileCount = 0;
++    NOT_SUPPORTED("GetResourceTiling");
+   };
+ 
+   LUID *STDMETHODCALLTYPE
+--- a/src/d3d12/d3d12_device.hpp
++++ b/src/d3d12/d3d12_device.hpp
+@@ -22,6 +22,7 @@
+ #include "d3d12_descriptor_heap.hpp"
+ #include "dxgi1_2.h"
+ #include "dxgi_interfaces.h"
++#include <atomic>
+ #include "airconv_public.h"
+ #include "dxmt_buffer.hpp"
+ #include "dxmt_command.hpp"
+@@ -37,6 +38,16 @@
+     abort();                                                                                                           \
+     __builtin_unreachable();                                                                                           \
+   } while (0);
++
++// What is not there yet. The game gets the answer, if the method has one, and goes on; the
++// log gets one line.
++#define NOT_SUPPORTED(text, ...)                                                                                       \
++  do {                                                                                                                 \
++    static std::atomic_flag logged = ATOMIC_FLAG_INIT;                                                                 \
++    if (!logged.test_and_set(std::memory_order_relaxed))                                                               \
++      Logger::err("D3D12: not supported: " text);                                                                      \
++    return __VA_ARGS__;                                                                                                \
++  } while (0)
+ 
+ namespace dxmt {
+ 
+--- a/src/d3d12/d3d12_texture.cpp
++++ b/src/d3d12/d3d12_texture.cpp
+@@ -668,7 +668,7 @@
+     }
+     case D3D12_RTV_DIMENSION_TEXTURE2D: {
+       if (ViewDesc.Texture2D.PlaneSlice)
+-        IMPLEMENT_ME
++        NOT_SUPPORTED("a render target view of a second plane", E_INVALIDARG);
+       view_descriptor.type = WMTTextureType2D; // FIXME: lowering to 2d array
+       view_descriptor.firstMiplevel = ViewDesc.Texture2D.MipSlice;
+       view_descriptor.miplevelCount = 1;
+@@ -679,7 +679,7 @@
+     }
+     case D3D12_RTV_DIMENSION_TEXTURE2DARRAY: {
+       if (ViewDesc.Texture2DArray.PlaneSlice)
+-        IMPLEMENT_ME
++        NOT_SUPPORTED("a render target view of a second plane", E_INVALIDARG);
+       view_descriptor.type = WMTTextureType2DArray;
+       view_descriptor.firstMiplevel = ViewDesc.Texture2DArray.MipSlice;
+       view_descriptor.miplevelCount = 1;
+@@ -840,7 +840,11 @@
+       UINT *TotalTileCount, D3D12_PACKED_MIP_INFO *PackedMipInfo, D3D12_TILE_SHAPE *StandardTitleShape,
+       UINT *SubresourceTilingCount, UINT FirstSubresourceTiling, D3D12_SUBRESOURCE_TILING *SubresourceTilings
+   ) {
+-    IMPLEMENT_ME
++    if (SubresourceTilingCount)
++      *SubresourceTilingCount = 0;
++    if (TotalTileCount)
++      *TotalTileCount = 0;
++    NOT_SUPPORTED("GetResourceTiling");
+   };
+ };
+ 

@@ -1,0 +1,62 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Alexander=20Thei=C3=9Fen?= <alex@theissen.io>
+Date: Sun, 27 Dec 2026 05:48:30 +0000
+Subject: [PATCH] WOW64: Keep the thread state out of ntdll's errno slot
+
+TLS::Slot::THREAD_STATE was WOW64_TLS_MAX_NUMBER - 3, TlsSlots[16] of the
+64-bit TEB. Wine's 64-bit ntdll keeps errno there: _errno() returns
+&NtCurrentTeb()->TlsSlots[NTDLL_TLS_ERRNO], which is 16. FEX's own CRT
+imports that _errno, so a failed open or a strtoull overflow in FEX writes
+the slot too.
+
+- Before BTCpuThreadInit the slot holds errno, 2 on the main thread. The
+  null checks of BTCpuResetToConsistentStateImpl, __wine_fix_memory_info
+  and __wine_notify_memory_write take it for a thread state, and an
+  exception there recurses until the stack runs out.
+- After BTCpuThreadInit, an errno write on the thread replaces the low 32
+  bits of FEX's thread pointer.
+
+The thread state moves to slot 14 (WOW64_TLS_MAX_NUMBER - 5). In a WOW64
+process ntdll reserves slots 0 to 18 of the 64-bit TEB (loader_init), so
+TlsAlloc never hands them out, and the Wine code that reads or writes
+slots of the 64-bit TEB, in ntdll, wow64, wow64cpu, win32u, kernelbase and
+gdi32, uses only these:
+
+- 1 WOW64_TLS_CPURESERVED
+- 3 WOW64_TLS_TEMPLIST
+- 5 WOW64_TLS_USERCALLBACKDATA
+- 7 WOW64_TLS_APCLIST
+- 8 WOW64_TLS_FILESYSREDIR
+- 10 WOW64_TLS_WOW64INFO
+- 16 NTDLL_TLS_ERRNO
+
+FEX's other slots, 15, 17 and 18, stay where they are. Wine zeroes a TEB
+before it hands it to a new thread, so slot 14 is null until
+BTCpuThreadInit sets it.
+
+Taken from https://github.com/athei/FEX, commit 4f5a5c6.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ6rXe6qTpv4SbQBzxD
+---
+ Source/Windows/WOW64/Module.cpp | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/Source/Windows/WOW64/Module.cpp b/Source/Windows/WOW64/Module.cpp
+index faf216259..b4e3619e1 100644
+--- a/Source/Windows/WOW64/Module.cpp
++++ b/Source/Windows/WOW64/Module.cpp
+@@ -67,10 +67,12 @@ $end_info$
+ #include <wine/unixlib.h>
+ 
+ struct TLS {
++  // Slots of the 64-bit TEB below WOW64_TLS_MAX_NUMBER, which ntdll reserves in a WOW64 process, that no Wine code
++  // writes. Slot 16 is not one of them: 64-bit ntdll keeps errno there (NTDLL_TLS_ERRNO).
+   enum class Slot : size_t {
+     ENTRY_CONTEXT = WOW64_TLS_MAX_NUMBER - 1,
+     CONTROL_WORD = WOW64_TLS_MAX_NUMBER - 2,
+-    THREAD_STATE = WOW64_TLS_MAX_NUMBER - 3,
++    THREAD_STATE = WOW64_TLS_MAX_NUMBER - 5,
+     CACHED_CALLRET_SP = WOW64_TLS_MAX_NUMBER - 4,
+   };
+ 

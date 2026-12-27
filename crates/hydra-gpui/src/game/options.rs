@@ -176,8 +176,9 @@ fn categories(shop: &str, object_id: &str) -> Vec<(&'static str, &'static str, S
             ));
         }
     }
-    // the Wine prefix configuration (Linux)
-    if super::compat::available() {
+    // the Wine prefix configuration (Linux, and Windows games on macOS)
+    let executable = text(&record(&key(shop, object_id)), "executablePath");
+    if super::compat::available(Some(&executable)) {
         list.push((
             "compatibility",
             "wrench",
@@ -584,7 +585,7 @@ impl GamePage {
                         )
                         .add_filter(&all_files, &["*"])
                 } else {
-                    dialog.add_filter(&label, &["app"])
+                    dialog.add_filter(&label, &["app", "exe"])
                 };
                 if let Some(folder) = start.filter(|f| f.is_dir()) {
                     dialog = dialog.set_directory(folder);
@@ -790,6 +791,7 @@ impl GamePage {
                         },
                     );
                 }),
+                other: None,
             },
             cx,
         );

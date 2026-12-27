@@ -97,10 +97,13 @@ pub fn prepare_for_launch(db: &Db, key: &str) {
         configure_uplay(object_id, &executable, &game);
         hydra_core::ea_setup::configure(&executable, object_id, || fetch_definitions(object_id));
     }
-    let gog_enabled = db
-        .get::<serde_json::Map<String, Value>>(keys::USER_PREFERENCES)
-        .and_then(|p| p.get("enableGogAchievements").and_then(Value::as_bool))
-        .unwrap_or(true);
+    // not on macOS: UniverseLAN replaces the game's DLL and needs its server
+    // started inside the prefix by hydra-wine-helper, which isn't shipped there
+    let gog_enabled = !cfg!(target_os = "macos")
+        && db
+            .get::<serde_json::Map<String, Value>>(keys::USER_PREFERENCES)
+            .and_then(|p| p.get("enableGogAchievements").and_then(Value::as_bool))
+            .unwrap_or(true);
     if let Some(cache) = hydra_db::paths::native_user_data().map(|d: PathBuf| d.join("universelan"))
     {
         let prefix = (!cfg!(windows))

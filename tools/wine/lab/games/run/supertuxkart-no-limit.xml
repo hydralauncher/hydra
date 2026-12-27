@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<stkconfig version="8" >
+    <GFX
+        geometry-level="2"
+        anisotropic="16"
+        swap-interval-vsync="0"
+        />
+</stkconfig>

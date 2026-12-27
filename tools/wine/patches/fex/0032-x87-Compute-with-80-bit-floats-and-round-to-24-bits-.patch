@@ -1,0 +1,441 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sat, 26 Dec 2026 04:16:11 +0000
+Subject: [PATCH] x87: Compute with 80-bit floats and round to 24 bits without
+ calls
+
+---
+ .../Interface/Core/Dispatcher/Dispatcher.cpp  | 357 ++++++++++++++++++
+ .../Interface/Core/Dispatcher/Dispatcher.h    |   4 +
+ 2 files changed, 361 insertions(+)
+
+diff --git a/FEXCore/Source/Interface/Core/Dispatcher/Dispatcher.cpp b/FEXCore/Source/Interface/Core/Dispatcher/Dispatcher.cpp
+index b74f5c779..bd7f4d75c 100644
+--- a/FEXCore/Source/Interface/Core/Dispatcher/Dispatcher.cpp
++++ b/FEXCore/Source/Interface/Core/Dispatcher/Dispatcher.cpp
+@@ -1063,6 +1063,283 @@ void Dispatcher::EmitX87Call(Core::FallbackHandlerIndex Index) {
+   ldr<ARMEmitter::IndexType::POST>(ARMEmitter::XReg::lr, ARMEmitter::Reg::rsp, 16);
+ }
+ 
++// Rounds the significand in High and Low to the 64 bits of High, to nearest or even
++void Dispatcher::EmitX87RoundNearest(ARMEmitter::Register High, ARMEmitter::Register Low, ARMEmitter::Register Exponent, ARMEmitter::Register Tmp) {
++  using namespace ARMEmitter;
++  ForwardLabel Done;
++  (void)tbz(Low, 63, &Done);
++  and_(Size::i64Bit, Tmp, High, 1);
++  orr(Size::i64Bit, Tmp, Tmp, Low, ShiftType::LSL, 1);
++  (void)cbz(Size::i64Bit, Tmp, &Done);
++  add(Size::i64Bit, High, High, 1);
++  (void)cbnz(Size::i64Bit, High, &Done);
++  movz(Size::i64Bit, High, 0x8000, 48);
++  add(Size::i64Bit, Exponent, Exponent, 1);
++  (void)Bind(&Done);
++}
++
++// Sums, differences and products of normal numbers with 64 bits of precision, rounded to nearest. A call to the 80-bit
++// routines saves all registers and changes FPCR twice, which takes ten times as long as this. Returns to the caller of the
++// handler, or goes on with the arguments as they were.
++void Dispatcher::EmitX87Extended(Core::X87Handler Kind) {
++  using namespace ARMEmitter;
++  constexpr auto MA = TMP1, EA = TMP2, MB = TMP3, EB = TMP4;
++  constexpr auto Low = XReg::x4, SA = XReg::x5, SB = XReg::x6, Tmp = XReg::x7;
++  ForwardLabel NotThis, Restore, Round, PackBox;
++
++  ldrh(TMP1.W(), STATE, offsetof(Core::CPUState, FCW));
++  ubfx(Size::i64Bit, TMP1, TMP1, 8, 4);
++  sub(Size::i64Bit, TMP1, TMP1, 3);
++  (void)cbnz(Size::i64Bit, TMP1, &NotThis);
++
++  // The arguments come back from here if this does not work out
++  stp<IndexType::PRE>(VTMP1.Q(), VTMP2.Q(), Reg::rsp, -64);
++  stp<IndexType::OFFSET>(Low, SA, Reg::rsp, 32);
++  stp<IndexType::OFFSET>(SB, Tmp, Reg::rsp, 48);
++  EmitX87Unbox(VTMP1);
++  EmitX87Unbox(VTMP2);
++  umov<SubRegSize::i64Bit>(EA, VTMP1, 1);
++  umov<SubRegSize::i64Bit>(EB, VTMP2, 1);
++  fmov(Size::i64Bit, MA, VTMP1.D());
++  fmov(Size::i64Bit, MB, VTMP2.D());
++  ubfx(Size::i64Bit, SA, EA, 15, 1);
++  ubfx(Size::i64Bit, SB, EB, 15, 1);
++  ubfx(Size::i64Bit, EA, EA, 0, 15);
++  ubfx(Size::i64Bit, EB, EB, 0, 15);
++  if (Kind == Core::X87_SUB) {
++    eor(Size::i64Bit, SB, SB, 1);
++  }
++
++  const auto CheckNormal = [&](Register Significand, Register Exponent, ForwardLabel* Other) {
++    (void)tbz(Significand, 63, Other);
++    add(Size::i64Bit, Tmp, Exponent, 1);
++    and_(Size::i64Bit, Tmp, Tmp, 0x7ffe);
++    (void)cbz(Size::i64Bit, Tmp, Other);
++  };
++
++  if (Kind == Core::X87_MUL) {
++    CheckNormal(MA, EA, &Restore);
++    CheckNormal(MB, EB, &Restore);
++    eor(Size::i64Bit, SA, SA, SB);
++    add(Size::i64Bit, EA, EA, EB);
++    sub(Size::i64Bit, EA, EA, 0x3000);
++    sub(Size::i64Bit, EA, EA, 0xffe);
++    mul(Size::i64Bit, Low, MA, MB);
++    umulh(MA, MA, MB);
++    (void)tbnz(MA, 63, &Round);
++    extr(Size::i64Bit, MA, MA, Low, 63);
++    lsl(Size::i64Bit, Low, Low, 1);
++    sub(Size::i64Bit, EA, EA, 1);
++  } else {
++    ForwardLabel ZeroA, ZeroB, Ordered, Subtract, SameExponent, Normalize, HighNotZero;
++    CheckNormal(MA, EA, &ZeroA);
++    CheckNormal(MB, EB, &ZeroB);
++
++    // The larger one is the first
++    sub(Size::i64Bit, Tmp, EA, EB);
++    (void)tbz(Tmp, 63, &Ordered);
++    eor(Size::i64Bit, MA, MA, MB);
++    eor(Size::i64Bit, MB, MA, MB);
++    eor(Size::i64Bit, MA, MA, MB);
++    mov(Size::i64Bit, EA, EB);
++    eor(Size::i64Bit, SA, SA, SB);
++    eor(Size::i64Bit, SB, SA, SB);
++    eor(Size::i64Bit, SA, SA, SB);
++    neg(Size::i64Bit, Tmp, Tmp);
++    (void)Bind(&Ordered);
++    // EB is the distance from here on. With less than 64, no bits are lost.
++    mov(Size::i64Bit, EB, Tmp);
++    lsr(Size::i64Bit, Tmp, EB, 6);
++    (void)cbnz(Size::i64Bit, Tmp, &Restore);
++    mvn(Size::i64Bit, Tmp, EB);
++    lsl(Size::i64Bit, Low, MB, 1);
++    lslv(Size::i64Bit, Low, Low, Tmp);
++    lsrv(Size::i64Bit, MB, MB, EB);
++    eor(Size::i64Bit, SB, SB, SA);
++    (void)cbnz(Size::i64Bit, SB, &Subtract);
++
++    // Bit 63 of MA is set: the carry is there if it is set in MB too or not set in the sum
++    add(Size::i64Bit, MA, MA, MB);
++    orn(Size::i64Bit, Tmp, MB, MA);
++    (void)tbz(Tmp, 63, &Round);
++    and_(Size::i64Bit, Tmp, Low, 1);
++    extr(Size::i64Bit, Low, MA, Low, 1);
++    orr(Size::i64Bit, Low, Low, Tmp);
++    lsr(Size::i64Bit, MA, MA, 1);
++    orr(Size::i64Bit, MA, MA, 1ULL << 63);
++    add(Size::i64Bit, EA, EA, 1);
++    (void)b(&Round);
++
++    (void)Bind(&Subtract);
++    (void)cbz(Size::i64Bit, EB, &SameExponent);
++    neg(Size::i64Bit, Tmp, Low);
++    orr(Size::i64Bit, Low, Low, Tmp);
++    sub(Size::i64Bit, MA, MA, MB);
++    sub(Size::i64Bit, MA, MA, Low, ShiftType::LSR, 63);
++    mov(Size::i64Bit, Low, Tmp);
++    (void)b(&Normalize);
++
++    (void)Bind(&SameExponent);
++    sub(Size::i64Bit, MA, MA, MB);
++    // Exactly zero is +0
++    ForwardLabel NotZero, Positive;
++    (void)cbnz(Size::i64Bit, MA, &NotZero);
++    mov(Size::i64Bit, EA, 0);
++    mov(Size::i64Bit, SA, 0);
++    (void)b(&PackBox);
++    (void)Bind(&NotZero);
++    (void)tbz(MA, 63, &Positive);
++    neg(Size::i64Bit, MA, MA);
++    eor(Size::i64Bit, SA, SA, 1);
++    (void)Bind(&Positive);
++
++    (void)Bind(&Normalize);
++    (void)tbnz(MA, 63, &Round);
++    (void)cbnz(Size::i64Bit, MA, &HighNotZero);
++    mov(Size::i64Bit, MA, Low);
++    mov(Size::i64Bit, Low, 0);
++    sub(Size::i64Bit, EA, EA, 64);
++    (void)Bind(&HighNotZero);
++    clz(Size::i64Bit, EB, MA);
++    mvn(Size::i64Bit, Tmp, EB);
++    lslv(Size::i64Bit, MA, MA, EB);
++    lsr(Size::i64Bit, MB, Low, 1);
++    lsrv(Size::i64Bit, MB, MB, Tmp);
++    orr(Size::i64Bit, MA, MA, MB);
++    lslv(Size::i64Bit, Low, Low, EB);
++    sub(Size::i64Bit, EA, EA, EB);
++    (void)b(&Round);
++
++    // Something plus zero
++    (void)Bind(&ZeroA);
++    orr(Size::i64Bit, Tmp, MA, EA);
++    (void)cbnz(Size::i64Bit, Tmp, &Restore);
++    CheckNormal(MB, EB, &Restore);
++    mov(Size::i64Bit, MA, MB);
++    mov(Size::i64Bit, EA, EB);
++    mov(Size::i64Bit, SA, SB);
++    (void)b(&PackBox);
++    (void)Bind(&ZeroB);
++    orr(Size::i64Bit, Tmp, MB, EB);
++    (void)cbnz(Size::i64Bit, Tmp, &Restore);
++    (void)b(&PackBox);
++  }
++
++  (void)Bind(&Round);
++  EmitX87RoundNearest(MA, Low, EA, Tmp);
++  // Still a normal number
++  sub(Size::i64Bit, Tmp, EA, 1);
++  (void)tbnz(Tmp, 63, &Restore);
++  lsr(Size::i64Bit, Tmp, EA, 15);
++  (void)cbnz(Size::i64Bit, Tmp, &Restore);
++  add(Size::i64Bit, Tmp, EA, 1);
++  (void)tbnz(Tmp, 15, &Restore);
++  (void)Bind(&PackBox);
++  orr(Size::i64Bit, EA, EA, SA, ShiftType::LSL, 15);
++  fmov(Size::i64Bit, VTMP1.D(), MA);
++  ins(SubRegSize::i64Bit, VTMP1, 1, EA);
++  ldp<IndexType::OFFSET>(Low, SA, Reg::rsp, 32);
++  ldp<IndexType::OFFSET>(SB, Tmp, Reg::rsp, 48);
++  add(Size::i64Bit, Reg::rsp, Reg::rsp, 64);
++  EmitX87Box(VTMP1);
++  ret();
++
++  (void)Bind(&Restore);
++  ldp<IndexType::OFFSET>(Low, SA, Reg::rsp, 32);
++  ldp<IndexType::OFFSET>(SB, Tmp, Reg::rsp, 48);
++  ldp<IndexType::POST>(VTMP1.Q(), VTMP2.Q(), Reg::rsp, 64);
++  (void)Bind(&NotThis);
++}
++
++// An unboxed normal number in VTMP1 to a float or double, rounded to nearest. Returns to the caller of the handler, or goes on.
++void Dispatcher::EmitX87Narrow(bool Double) {
++  using namespace ARMEmitter;
++  ForwardLabel NotThis;
++  const uint32_t Shift = Double ? 11 : 40;
++  ldrh(TMP1.W(), STATE, offsetof(Core::CPUState, FCW));
++  and_(Size::i64Bit, TMP1, TMP1, 0xc00);
++  (void)cbnz(Size::i64Bit, TMP1, &NotThis);
++  umov<SubRegSize::i64Bit>(TMP2, VTMP1, 1);
++  fmov(Size::i64Bit, TMP1, VTMP1.D());
++  (void)tbz(TMP1, 63, &NotThis);
++  // Room for one more after rounding, on both ends
++  ubfx(Size::i64Bit, TMP3, TMP2, 0, 15);
++  sub(Size::i64Bit, TMP3, TMP3, 0x3000);
++  sub(Size::i64Bit, TMP3, TMP3, 0xfff - (Double ? 1023 : 127));
++  sub(Size::i64Bit, TMP4, TMP3, 1);
++  (void)tbnz(TMP4, 63, &NotThis);
++  sub(Size::i64Bit, TMP4, TMP3, Double ? 0x7fe : 0xfe);
++  (void)tbz(TMP4, 63, &NotThis);
++
++  // The significand has its highest bit, which adds one to the exponent
++  sub(Size::i64Bit, TMP3, TMP3, 1);
++  lsl(Size::i64Bit, TMP4, TMP1, 64 - Shift);
++  lsr(Size::i64Bit, TMP1, TMP1, Shift);
++  add(Size::i64Bit, TMP1, TMP1, TMP3, ShiftType::LSL, Double ? 52 : 23);
++  ForwardLabel Done;
++  (void)tbz(TMP4, 63, &Done);
++  and_(Size::i64Bit, TMP3, TMP1, 1);
++  orr(Size::i64Bit, TMP3, TMP3, TMP4, ShiftType::LSL, 1);
++  (void)cbz(Size::i64Bit, TMP3, &Done);
++  add(Size::i64Bit, TMP1, TMP1, 1);
++  (void)Bind(&Done);
++  lsr(Size::i64Bit, TMP2, TMP2, 15);
++  bfi(Size::i64Bit, TMP1, TMP2, Double ? 63 : 31, 1);
++  if (Double) {
++    fmov(Size::i64Bit, VTMP1.D(), TMP1);
++  } else {
++    fmov(Size::i32Bit, VTMP1.S(), TMP1);
++  }
++  ret();
++  (void)Bind(&NotThis);
++}
++
++// An unboxed number in VTMP1 to an integer that it fits for sure. Returns to the caller of the handler, or goes on.
++void Dispatcher::EmitX87Integer(uint32_t Bits, bool Truncate) {
++  using namespace ARMEmitter;
++  ForwardLabel NotThis, Rounded, Positive;
++  umov<SubRegSize::i64Bit>(TMP2, VTMP1, 1);
++  fmov(Size::i64Bit, TMP1, VTMP1.D());
++  (void)tbz(TMP1, 63, &NotThis);
++  // 1 or more, and less than half of the highest one
++  ubfx(Size::i64Bit, TMP3, TMP2, 0, 15);
++  sub(Size::i64Bit, TMP3, TMP3, 0x3000);
++  sub(Size::i64Bit, TMP3, TMP3, 0xfff);
++  (void)tbnz(TMP3, 63, &NotThis);
++  sub(Size::i64Bit, TMP4, TMP3, Bits - 2);
++  (void)tbz(TMP4, 63, &NotThis);
++  if (!Truncate) {
++    ForwardLabel Nearest;
++    ldrh(TMP4.W(), STATE, offsetof(Core::CPUState, FCW));
++    and_(Size::i64Bit, TMP4, TMP4, 0xc00);
++    (void)cbz(Size::i64Bit, TMP4, &Nearest);
++    eor(Size::i64Bit, TMP4, TMP4, 0xc00);
++    (void)cbnz(Size::i64Bit, TMP4, &NotThis);
++    mvn(Size::i64Bit, TMP4, TMP3);
++    lsrv(Size::i64Bit, TMP1, TMP1, TMP4);
++    (void)b(&Rounded);
++    (void)Bind(&Nearest);
++    add(Size::i64Bit, TMP4, TMP3, 1);
++    lslv(Size::i64Bit, TMP4, TMP1, TMP4);
++    mvn(Size::i64Bit, TMP3, TMP3);
++    lsrv(Size::i64Bit, TMP1, TMP1, TMP3);
++    (void)tbz(TMP4, 63, &Rounded);
++    and_(Size::i64Bit, TMP3, TMP1, 1);
++    orr(Size::i64Bit, TMP3, TMP3, TMP4, ShiftType::LSL, 1);
++    (void)cbz(Size::i64Bit, TMP3, &Rounded);
++    add(Size::i64Bit, TMP1, TMP1, 1);
++  } else {
++    mvn(Size::i64Bit, TMP3, TMP3);
++    lsrv(Size::i64Bit, TMP1, TMP1, TMP3);
++  }
++  (void)Bind(&Rounded);
++  (void)tbz(TMP2, 15, &Positive);
++  neg(Size::i64Bit, TMP1, TMP1);
++  (void)Bind(&Positive);
++  ret();
++  (void)Bind(&NotThis);
++}
++
+ // Arguments in VTMP1 and VTMP2, or TMP1. Result in VTMP1 or TMP1.
+ void Dispatcher::EmitX87Handlers() {
+   using namespace ARMEmitter;
+@@ -1080,12 +1357,87 @@ void Dispatcher::EmitX87Handlers() {
+     (void)cbnz(Size::i64Bit, TMP1, Other);
+   };
+ 
++  // Results of 24 bits, where the double is exactly between two floats. The error of the double says which one is right, or
++  // that it is a tie, and it can be computed exactly. Goes on for anything else, with the arguments as they were.
++  const auto RoundToSingle = [this, &CheckNearest](Core::X87Handler Kind) {
++    constexpr auto Result = VReg::v18, Error = VReg::v19;
++    ForwardLabel Restore, Slow, Convert;
++    CheckNearest(&Slow);
++    ldrh(TMP1.W(), STATE, offsetof(Core::CPUState, FCW));
++    and_(Size::i64Bit, TMP1, TMP1, 0x300);
++    (void)cbnz(Size::i64Bit, TMP1, &Slow);
++    stp<IndexType::PRE>(Result.Q(), Error.Q(), Reg::rsp, -32);
++    switch (Kind) {
++    case Core::X87_ADD: fadd(Result.D(), VTMP1.D(), VTMP2.D()); break;
++    case Core::X87_SUB: fsub(Result.D(), VTMP1.D(), VTMP2.D()); break;
++    case Core::X87_MUL: fmul(Result.D(), VTMP1.D(), VTMP2.D()); break;
++    case Core::X87_DIV: fdiv(Result.D(), VTMP1.D(), VTMP2.D()); break;
++    default: fsqrt(Result.D(), VTMP1.D()); break;
++    }
++    fmov(Size::i64Bit, TMP1, Result.D());
++    and_(Size::i64Bit, TMP2, TMP1, 0x1fffffff);
++    eor(Size::i64Bit, TMP2, TMP2, 0x10000000);
++    (void)cbnz(Size::i64Bit, TMP2, &Restore);
++    // Well within the range of floats, which leaves out NaN too
++    ubfx(Size::i64Bit, TMP2, TMP1, 52, 11);
++    sub(Size::i64Bit, TMP2, TMP2, 1023 - 124);
++    (void)tbnz(TMP2, 63, &Restore);
++    sub(Size::i64Bit, TMP2, TMP2, 250);
++    (void)tbz(TMP2, 63, &Restore);
++
++    switch (Kind) {
++    case Core::X87_SUB: fneg(VTMP2.D(), VTMP2.D()); [[fallthrough]];
++    case Core::X87_ADD:
++      fsub(Error.D(), Result.D(), VTMP1.D());
++      fsub(VTMP2.D(), VTMP2.D(), Error.D());
++      fsub(Error.D(), Result.D(), Error.D());
++      fsub(VTMP1.D(), VTMP1.D(), Error.D());
++      fadd(Error.D(), VTMP1.D(), VTMP2.D());
++      break;
++    case Core::X87_MUL: fnmsub(Error.D(), VTMP1.D(), VTMP2.D(), Result.D()); break;
++    case Core::X87_DIV:
++      // The remainder has to be a normal number
++      fmov(Size::i64Bit, TMP2, VTMP1.D());
++      ubfx(Size::i64Bit, TMP2, TMP2, 52, 11);
++      sub(Size::i64Bit, TMP2, TMP2, 128);
++      (void)tbnz(TMP2, 63, &Restore);
++      fmsub(Error.D(), Result.D(), VTMP2.D(), VTMP1.D());
++      break;
++    default: fmsub(Error.D(), Result.D(), Result.D(), VTMP1.D()); break;
++    }
++    fmov(Size::i64Bit, TMP2, Error.D());
++    lsl(Size::i64Bit, TMP3, TMP2, 1);
++    (void)cbz(Size::i64Bit, TMP3, &Convert);
++    if (Kind == Core::X87_DIV) {
++      fmov(Size::i64Bit, TMP3, VTMP2.D());
++      eor(Size::i64Bit, TMP2, TMP2, TMP3);
++    }
++    // Away from the tie: up if the error has the sign of the result, else down
++    eor(Size::i64Bit, TMP2, TMP2, TMP1);
++    asr(Size::i64Bit, TMP2, TMP2, 63);
++    orr(Size::i64Bit, TMP2, TMP2, 1);
++    add(Size::i64Bit, TMP1, TMP1, TMP2);
++    (void)Bind(&Convert);
++    fmov(Size::i64Bit, VTMP1.D(), TMP1);
++    fcvt(VTMP1.S(), VTMP1.D());
++    fcvt(VTMP1.D(), VTMP1.S());
++    ldp<IndexType::POST>(Result.Q(), Error.Q(), Reg::rsp, 32);
++    ret();
++
++    (void)Bind(&Restore);
++    ldp<IndexType::POST>(Result.Q(), Error.Q(), Reg::rsp, 32);
++    (void)Bind(&Slow);
++  };
++
+   constexpr std::array Binary = {Core::OPINDEX_F80ADD, Core::OPINDEX_F80SUB, Core::OPINDEX_F80MUL, Core::OPINDEX_F80DIV};
+   for (size_t i = 0; i < Binary.size(); ++i) {
+     Begin(static_cast<Core::X87Handler>(Core::X87_ADD + i));
+     // Zeros are common. The sum or difference of two doubles is zero only if that is exact. A product or quotient has to
+     // come from a zero. Values that are no doubles give a NaN.
+     ForwardLabel General, IsZero;
++    if (i != Core::X87_DIV) {
++      EmitX87Extended(static_cast<Core::X87Handler>(Core::X87_ADD + i));
++    }
+     CheckNearest(&General);
+     fmov(Size::i64Bit, TMP1, VTMP1.D());
+     fmov(Size::i64Bit, TMP2, VTMP2.D());
+@@ -1135,6 +1487,7 @@ void Dispatcher::EmitX87Handlers() {
+       ret();
+     }
+     (void)Bind(&General);
++    RoundToSingle(static_cast<Core::X87Handler>(Core::X87_ADD + i));
+     EmitX87Unbox(VTMP1);
+     EmitX87Unbox(VTMP2);
+     EmitX87Call(Binary[i]);
+@@ -1144,6 +1497,7 @@ void Dispatcher::EmitX87Handlers() {
+ 
+   {
+     Begin(Core::X87_ROOT);
++    RoundToSingle(Core::X87_ROOT);
+     EmitX87Unbox(VTMP1);
+     EmitX87Call(Core::OPINDEX_F80SQRT);
+     EmitX87Box(VTMP1);
+@@ -1223,12 +1577,14 @@ void Dispatcher::EmitX87Handlers() {
+     ret();
+     (void)Bind(&General);
+     EmitX87Unbox(VTMP1);
++    EmitX87Narrow(false);
+     EmitX87Call(Core::OPINDEX_F80CVT_4);
+     ret();
+   }
+ 
+   Begin(Core::X87_TO_DOUBLE);
+   EmitX87Unbox(VTMP1);
++  EmitX87Narrow(true);
+   EmitX87Call(Core::OPINDEX_F80CVT_8);
+   ret();
+ 
+@@ -1253,6 +1609,7 @@ void Dispatcher::EmitX87Handlers() {
+       (void)Bind(&General);
+     }
+     EmitX87Unbox(VTMP1);
++    EmitX87Integer(16U << (i % 3), i >= 3);
+     EmitX87Call(Integer[i]);
+     ret();
+   }
+diff --git a/FEXCore/Source/Interface/Core/Dispatcher/Dispatcher.h b/FEXCore/Source/Interface/Core/Dispatcher/Dispatcher.h
+index 0e256aa16..901cf4756 100644
+--- a/FEXCore/Source/Interface/Core/Dispatcher/Dispatcher.h
++++ b/FEXCore/Source/Interface/Core/Dispatcher/Dispatcher.h
+@@ -132,6 +132,10 @@ private:
+   void EmitX87Unbox(ARMEmitter::VRegister Reg);
+   void EmitX87Box(ARMEmitter::VRegister Reg);
+   void EmitX87Call(Core::FallbackHandlerIndex Index);
++  void EmitX87Extended(Core::X87Handler Kind);
++  void EmitX87Narrow(bool Double);
++  void EmitX87Integer(uint32_t Bits, bool Truncate);
++  void EmitX87RoundNearest(ARMEmitter::Register High, ARMEmitter::Register Low, ARMEmitter::Register Exponent, ARMEmitter::Register Tmp);
+ 
+   void EmitF64Sin();
+   void EmitF64Cos();

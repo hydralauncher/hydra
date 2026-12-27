@@ -28,6 +28,10 @@ on:
         description: "Shipping profile (thin LTO): slower to build"
         type: boolean
         default: false
+      tests-only:
+        description: "Only run the workspace's tests, on Linux and Windows: no packages, nothing published"
+        type: boolean
+        default: false
   # release.yml builds the shipping packages through this workflow
   workflow_call:
     inputs:
@@ -92,6 +96,7 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           BEFORE: ${{ github.event.before }}
           AFTER: ${{ github.sha }}
+          TESTS_ONLY: ${{ inputs.tests-only }}
           # the most files the pull request files API lists
           PR_FILES_MAX: "3000"
           # the most files a compare lists
@@ -119,14 +124,77 @@ jobs:
           else
             web=true
           fi
+          if [ "$TESTS_ONLY" = true ]; then
+            code=false
+            web=false
+          fi
           {
             echo "code=$code"
             echo "web=$web"
           } >> "$GITHUB_OUTPUT"
           echo "Something to build: $code; the web app: $web"
 
-  # rustfmt and clippy; Hydra has no tests. A release skips it: its commit was
-  # linted on main.
+  # A run by hand with tests-only: the workspace's tests, which no other run
+  # does. They need no display, account or network of Hydra's.
+  test-linux:
+    name: Tests (Linux)
+    if: ${{ inputs.tests-only }}
+    runs-on: ubuntu-24.04
+    container: ubuntu:24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    env:
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      RUST_BACKTRACE: "1"
+    steps:
+      - name: Check out Git repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install system packages
+        uses: ./.github/actions/linux-deps
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+
+      - name: Test
+        run: |
+          export HYDRA_USER_DATA="$RUNNER_TEMP/hydra-user-data"
+          cargo test --locked --workspace --no-fail-fast
+
+  test-windows:
+    name: Tests (Windows)
+    if: ${{ inputs.tests-only }}
+    runs-on: windows-2025
+    timeout-minutes: 180
+    permissions:
+      contents: read
+    env:
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      RUST_BACKTRACE: "1"
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Check out Git repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+
+      - name: Install FFmpeg and the build environment
+        uses: ./.github/actions/windows-deps
+
+      # env-windows.ps1 also puts FFmpeg's DLLs on PATH, which the tests load
+      - name: Test
+        run: |
+          . .\tools\env-windows.ps1
+          $env:HYDRA_USER_DATA = Join-Path $env:RUNNER_TEMP "hydra-user-data"
+          cargo test --locked --workspace --no-fail-fast
+          exit $LASTEXITCODE
+
+  # rustfmt and clippy; the tests only run by hand (tests-only). A release
+  # skips it: its commit was linted on main.
   lint:
     name: Lint
     needs: changes

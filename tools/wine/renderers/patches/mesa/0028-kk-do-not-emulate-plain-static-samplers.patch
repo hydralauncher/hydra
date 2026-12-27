@@ -1,0 +1,228 @@
+kk: do not emulate plain static samplers
+
+Every sample carried the code for min/max reduction and custom borders, which
+looks into the descriptor whether the sampler needs it. Immutable samplers,
+which vkd3d-proton uses for the static samplers of D3D12, are known when the
+shader is compiled. Where all of a binding have no custom border, or no
+min/max reduction, that code is left out. The set layout keeps both facts and
+hashes them, so a cached shader cannot meet other samplers.
+MESA_KK_DEBUG=no_static_samplers turns it off. tests/native/samplers.c
+compares every value with the same samplers in descriptors.
+
+Ours; not sent upstream.
+
+diff --git a/src/kosmickrisp/vulkan/kk_debug.c b/src/kosmickrisp/vulkan/kk_debug.c
+index 179d44a..c6b154c 100644
+--- a/src/kosmickrisp/vulkan/kk_debug.c
++++ b/src/kosmickrisp/vulkan/kk_debug.c
+@@ -19,6 +19,7 @@ const struct debug_named_value debug_flags[] = {
+    {"passes", KK_DEBUG_PASSES},
+    {"no_minmax", KK_DEBUG_NO_MINMAX},
+    {"no_custom_border", KK_DEBUG_NO_CUSTOM_BORDER},
++   {"no_static_samplers", KK_DEBUG_NO_STATIC_SAMPLERS},
+    {NULL, 0},
+ };
+ 
+diff --git a/src/kosmickrisp/vulkan/kk_debug.h b/src/kosmickrisp/vulkan/kk_debug.h
+index 62afbd7..0801b2e 100644
+--- a/src/kosmickrisp/vulkan/kk_debug.h
++++ b/src/kosmickrisp/vulkan/kk_debug.h
+@@ -29,6 +29,9 @@ enum kk_debug {
+     * borders are opaque white */
+    KK_DEBUG_NO_MINMAX = 1ull << 7,
+    KK_DEBUG_NO_CUSTOM_BORDER = 1ull << 8,
++   /* Treats immutable samplers like any other, see
++    * kk_nir_mark_static_samplers */
++   KK_DEBUG_NO_STATIC_SAMPLERS = 1ull << 9,
+ };
+ 
+ extern enum kk_debug kk_mesa_debug_flags;
+diff --git a/src/kosmickrisp/vulkan/kk_descriptor_set_layout.c b/src/kosmickrisp/vulkan/kk_descriptor_set_layout.c
+index ddf0a70..2ff85de 100644
+--- a/src/kosmickrisp/vulkan/kk_descriptor_set_layout.c
++++ b/src/kosmickrisp/vulkan/kk_descriptor_set_layout.c
+@@ -13,6 +13,7 @@
+ #include "kk_passes.h"
+ #include "kk_physical_device.h"
+ #include "kk_sampler.h"
++#include "kk_shader.h"
+ 
+ #include "vk_pipeline_layout.h"
+ 
+@@ -234,10 +235,16 @@ kk_CreateDescriptorSetLayout(VkDevice device,
+       if (binding_has_immutable_samplers(binding)) {
+          layout->binding[b].immutable_samplers = samplers;
+          samplers += binding->descriptorCount;
++         layout->binding[b].static_no_border = true;
++         layout->binding[b].static_no_minmax = true;
+          for (uint32_t i = 0; i < binding->descriptorCount; i++) {
+             VK_FROM_HANDLE(kk_sampler, sampler, binding->pImmutableSamplers[i]);
+             layout->binding[b].immutable_samplers[i] = sampler;
+             kk_passes_count_static_sampler(sampler);
++            if (sampler->has_border)
++               layout->binding[b].static_no_border = false;
++            if (sampler->minmax_flags & KK_SAMPLER_MINMAX_MODE_MASK)
++               layout->binding[b].static_no_minmax = false;
+             const uint8_t sampler_plane_count =
+                sampler->vk.ycbcr_conversion
+                   ? vk_format_get_plane_count(
+@@ -304,6 +311,8 @@ kk_CreateDescriptorSetLayout(VkDevice device,
+       BLAKE3_UPDATE_VALUE(layout->binding[b].offset);
+       BLAKE3_UPDATE_VALUE(layout->binding[b].stride);
+       BLAKE3_UPDATE_VALUE(layout->binding[b].dynamic_buffer_index);
++      BLAKE3_UPDATE_VALUE(layout->binding[b].static_no_border);
++      BLAKE3_UPDATE_VALUE(layout->binding[b].static_no_minmax);
+ 
+       if (layout->binding[b].immutable_samplers != NULL) {
+          for (uint32_t i = 0; i < layout->binding[b].array_size; i++) {
+diff --git a/src/kosmickrisp/vulkan/kk_descriptor_set_layout.h b/src/kosmickrisp/vulkan/kk_descriptor_set_layout.h
+index 9440f83..b12c6d1 100644
+--- a/src/kosmickrisp/vulkan/kk_descriptor_set_layout.h
++++ b/src/kosmickrisp/vulkan/kk_descriptor_set_layout.h
+@@ -43,6 +43,11 @@ struct kk_descriptor_set_binding_layout {
+ 
+    /* Immutable samplers (or NULL if no immutable samplers) */
+    struct kk_sampler **immutable_samplers;
++
++   /* Whether there are immutable samplers and none has a custom border, and
++    * none a min/max reduction that shaders emulate. Shaders depend on both. */
++   bool static_no_border;
++   bool static_no_minmax;
+ };
+ 
+ struct kk_descriptor_set_layout {
+diff --git a/src/kosmickrisp/vulkan/kk_nir_lower_custom_border.c b/src/kosmickrisp/vulkan/kk_nir_lower_custom_border.c
+index 63c931e..f2cc7c2 100644
+--- a/src/kosmickrisp/vulkan/kk_nir_lower_custom_border.c
++++ b/src/kosmickrisp/vulkan/kk_nir_lower_custom_border.c
+@@ -93,6 +93,9 @@ lower(nir_builder *b, nir_tex_instr *tex, UNUSED void *_data)
+    if (!nir_tex_instr_need_sampler(tex) || nir_tex_instr_is_query(tex))
+       return false;
+ 
++   if (tex->backend_flags & KK_TEXTURE_FLAG_NO_BORDER)
++      return false;
++
+    if (tex->is_sparse && !uses_are_alu(&tex->def))
+       return false;
+ 
+diff --git a/src/kosmickrisp/vulkan/kk_nir_lower_descriptors.c b/src/kosmickrisp/vulkan/kk_nir_lower_descriptors.c
+index dda1454..2204d87 100644
+--- a/src/kosmickrisp/vulkan/kk_nir_lower_descriptors.c
++++ b/src/kosmickrisp/vulkan/kk_nir_lower_descriptors.c
+@@ -1589,3 +1589,58 @@ kk_nir_add_device_barrier_workaround(nir_shader *nir)
+ 
+    return progress;
+ }
++
++struct mark_static_samplers_ctx {
++   uint32_t set_layout_count;
++   struct vk_descriptor_set_layout *const *set_layouts;
++};
++
++static bool
++mark_static_sampler(UNUSED nir_builder *b, nir_tex_instr *tex, void *data)
++{
++   const struct mark_static_samplers_ctx *ctx = data;
++
++   const int src = nir_tex_instr_src_index(tex, nir_tex_src_sampler_deref);
++   if (src < 0)
++      return false;
++
++   /* Whichever element of an array it is, the flags hold for all of them. */
++   nir_deref_instr *deref = nir_src_as_deref(tex->src[src].src);
++   while (deref && deref->deref_type == nir_deref_type_array)
++      deref = nir_deref_instr_parent(deref);
++   if (!deref || deref->deref_type != nir_deref_type_var)
++      return false;
++
++   const uint32_t set = deref->var->data.descriptor_set;
++   const uint32_t binding = deref->var->data.binding;
++   if (set >= ctx->set_layout_count || ctx->set_layouts[set] == NULL)
++      return false;
++
++   const struct kk_descriptor_set_layout *layout =
++      vk_to_kk_descriptor_set_layout(ctx->set_layouts[set]);
++   if (binding >= layout->binding_count)
++      return false;
++
++   const uint32_t flags = (layout->binding[binding].static_no_border
++                              ? KK_TEXTURE_FLAG_NO_BORDER
++                              : 0u) |
++                          (layout->binding[binding].static_no_minmax
++                              ? KK_TEXTURE_FLAG_MINMAX_DONE
++                              : 0u);
++   if ((tex->backend_flags & flags) == flags)
++      return false;
++
++   tex->backend_flags |= flags;
++   return true;
++}
++
++bool
++kk_nir_mark_static_samplers(nir_shader *nir, uint32_t set_layout_count,
++                            struct vk_descriptor_set_layout *const *set_layouts)
++{
++   struct mark_static_samplers_ctx ctx = {
++      .set_layout_count = set_layout_count,
++      .set_layouts = set_layouts,
++   };
++   return nir_shader_tex_pass(nir, mark_static_sampler, nir_metadata_all, &ctx);
++}
+diff --git a/src/kosmickrisp/vulkan/kk_shader.c b/src/kosmickrisp/vulkan/kk_shader.c
+index b4258ae..11d2bc1 100644
+--- a/src/kosmickrisp/vulkan/kk_shader.c
++++ b/src/kosmickrisp/vulkan/kk_shader.c
+@@ -291,6 +291,7 @@ enum kk_feature_key {
+    KK_FEAT_ROBUST_BUFFER_ACCESS_2 = BITFIELD_BIT(8),
+    KK_FEAT_ROBUST_IMAGE_ACCESS = BITFIELD_BIT(9),
+    KK_FEAT_ROBUST_IMAGE_ACCESS_2 = BITFIELD_BIT(10),
++   KK_FEAT_STATIC_SAMPLERS = BITFIELD_BIT(11),
+ };
+ 
+ /* Whether a draw may have a forced UNORM depth bias with depth clip off, whose
+@@ -337,6 +338,8 @@ kk_make_feature_key(const struct vk_features *feats,
+       key |= KK_FEAT_SPARSE_RESIDENCY;
+    if (feats->customBorderColors && !KK_DEBUG(NO_CUSTOM_BORDER))
+       key |= KK_FEAT_CUSTOM_BORDER;
++   if (!KK_DEBUG(NO_STATIC_SAMPLERS))
++      key |= KK_FEAT_STATIC_SAMPLERS;
+    if (feats->nullDescriptor)
+       key |= KK_FEAT_NULL_DESCRIPTOR;
+    /* Emulated in shader on M5 and below */
+@@ -1522,6 +1525,11 @@ kk_lower_nir(struct kk_device *dev, nir_shader *nir, bool emulated_stage,
+       kk_lower_fs(dev, nir, state, may_wait_for_own_write);
+    }
+ 
++   if ((features & KK_FEAT_STATIC_SAMPLERS) &&
++       (features & (KK_FEAT_CUSTOM_BORDER | KK_FEAT_SAMPLER_MINMAX)))
++      NIR_PASS(_, nir, kk_nir_mark_static_samplers, set_layout_count,
++               set_layouts);
++
+    /* Before the passes that clone texture instructions, so they handle both
+     * of the samples it makes */
+    if (features & KK_FEAT_NON_SEAMLESS_CUBE)
+diff --git a/src/kosmickrisp/vulkan/kk_shader.h b/src/kosmickrisp/vulkan/kk_shader.h
+index 88cf304..6f2c38a 100644
+--- a/src/kosmickrisp/vulkan/kk_shader.h
++++ b/src/kosmickrisp/vulkan/kk_shader.h
+@@ -313,6 +313,8 @@ bool kk_nir_lower_fs_multiview(nir_shader *nir, uint32_t view_mask);
+ #define KK_TEXTURE_FLAG_MINMAX_DONE (1 << 1)
+ /* Samples the 2D array view of a cube view's faces */
+ #define KK_TEXTURE_FLAG_CUBE_AS_ARRAY (1 << 2)
++/* The sampler has no custom border */
++#define KK_TEXTURE_FLAG_NO_BORDER (1 << 3)
+ 
+ #define KK_SAMPLER_MINMAX_MODE_MASK  0x3
+ #define KK_SAMPLER_MINMAX_MIN        0x1
+@@ -337,6 +339,11 @@ struct nir_def *kk_nir_sampled_level(struct nir_builder *b,
+ 
+ #define KK_IMAGE_FLAG_UNORM_DEPTH 0x1
+ 
++/* Tells the passes that emulate samplers which texture instructions have an
++ * immutable sampler that needs none of it. Before those passes. */
++bool kk_nir_mark_static_samplers(
++   nir_shader *nir, uint32_t set_layout_count,
++   struct vk_descriptor_set_layout *const *set_layouts);
+ bool kk_nir_lower_custom_border(nir_shader *nir);
+ bool kk_nir_lower_non_seamless_cube(nir_shader *nir);
+ void kk_nir_lower_line_stipple_output(nir_shader *nir, unsigned start_slot,

@@ -1,0 +1,40 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sat, 26 Dec 2026 19:21:11 +0000
+Subject: [PATCH] vtdec: Don't let the output loop resume while the element
+ shuts down.
+
+On PAUSED->READY the output loop was paused, and the request to pause taken
+back at once. A frame that the streaming thread was still handling could then
+resume the loop. Waiting for more frames, it held the stream lock of the source
+pad, and deactivating that pad waited for it for ever.
+
+Keep both flags set until the next start(): the loop then only pauses again,
+and frames that still arrive are dropped.
+---
+ sys/applemedia/vtdec.c | 12 +++++++++++-
+ 1 file changed, 11 insertions(+), 1 deletion(-)
+
+diff --git a/sys/applemedia/vtdec.c b/sys/applemedia/vtdec.c
+index d6e8765..a13c7cb 100644
+--- a/sys/applemedia/vtdec.c
++++ b/sys/applemedia/vtdec.c
+@@ -994,7 +994,17 @@ gst_vtdec_change_state (GstElement * element, GstStateChange transition)
+ 
+   if (transition == GST_STATE_CHANGE_PAUSED_TO_READY) {
+     GST_DEBUG_OBJECT (self, "pausing output loop on PAUSED->READY");
+-    gst_vtdec_pause_output_loop (self);
++    /* The streaming thread may still be about to handle a frame, and would
++     * resume the loop. Leave both flags set until the next start(), so that
++     * the loop only pauses again then: waiting for more frames, it would hold
++     * the stream lock that deactivating the source pad needs. */
++    g_mutex_lock (&self->queue_mutex);
++    self->is_flushing = TRUE;
++    self->pause_task = TRUE;
++    g_cond_broadcast (&self->queue_cond);
++    g_mutex_unlock (&self->queue_mutex);
++
++    gst_pad_pause_task (GST_VIDEO_DECODER_SRC_PAD (self));
+   }
+ 
+   return GST_ELEMENT_CLASS (gst_vtdec_parent_class)->change_state (element,

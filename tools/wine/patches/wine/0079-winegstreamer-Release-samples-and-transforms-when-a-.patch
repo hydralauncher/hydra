@@ -1,0 +1,67 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sat, 26 Dec 2026 15:50:53 +0000
+Subject: [PATCH] winegstreamer: Release samples and transforms when a decoder
+ fails.
+
+The sample was leaked when it couldn't be copied or pushed, and the
+allocator ran out of them after a few. A format change that failed left
+the filter without a transform.
+---
+ dlls/winegstreamer/quartz_transform.c | 22 +++++++++++++++-------
+ 1 file changed, 15 insertions(+), 7 deletions(-)
+
+diff --git a/dlls/winegstreamer/quartz_transform.c b/dlls/winegstreamer/quartz_transform.c
+index 539ae5a..cde7c0c 100644
+--- a/dlls/winegstreamer/quartz_transform.c
++++ b/dlls/winegstreamer/quartz_transform.c
+@@ -384,6 +384,7 @@ static HRESULT WINAPI transform_sink_receive(struct strmbase_sink *pin, IMediaSa
+     if ((hr = IMediaSample_GetMediaType(output_sample, &mt)) == S_OK)
+     {
+         struct wg_transform_attrs attrs = {0};
++        wg_transform_t transform;
+ 
+         if (compare_media_types(mt, &filter->source_mt))
+         {
+@@ -396,14 +397,20 @@ static HRESULT WINAPI transform_sink_receive(struct strmbase_sink *pin, IMediaSa
+             TRACE("New format:\n");
+             strmbase_dump_media_type(mt);
+ 
++            if (FAILED(hr = wg_transform_create_quartz(&filter->sink.pin.mt, mt, &attrs, &transform)))
++            {
++                ERR("Failed to recreate transform, hr %#lx.\n", hr);
++                DeleteMediaType(mt);
++                IMediaSample_Release(output_sample);
++                return hr;
++            }
++
+             FreeMediaType(&filter->source_mt);
+             filter->source_mt = *mt;
+             CoTaskMemFree(mt);
+ 
+             wg_transform_destroy(filter->transform);
+-            if (FAILED(hr = wg_transform_create_quartz(&filter->sink.pin.mt,
+-                    &filter->source_mt, &attrs, &filter->transform)))
+-                ERR("Failed to recreate transform, hr %#lx.\n", hr);
++            filter->transform = transform;
+         }
+     }
+     else if (hr != S_FALSE)
+@@ -415,12 +422,13 @@ static HRESULT WINAPI transform_sink_receive(struct strmbase_sink *pin, IMediaSa
+      * instance after damaged data. The upstream filter would wait for ever for
+      * a free buffer. */
+     hr = wg_sample_create_quartz_copy(sample, &wg_sample);
++    if (SUCCEEDED(hr))
++        hr = wg_transform_push_quartz(filter->transform, wg_sample, filter->sample_queue);
+     if (FAILED(hr))
++    {
++        IMediaSample_Release(output_sample);
+         return hr;
+-
+-    hr = wg_transform_push_quartz(filter->transform, wg_sample, filter->sample_queue);
+-    if (FAILED(hr))
+-        return hr;
++    }
+ 
+     return transform_deliver_output(filter, output_sample);
+ }

@@ -1,0 +1,27 @@
+Report a removed device at Present
+
+Present always succeeded. A game that looks for a lost device only there kept on drawing into
+nothing, with a picture that stood still.
+
+--- a/libs/vkd3d/swapchain.c
++++ b/libs/vkd3d/swapchain.c
+@@ -1082,6 +1082,10 @@
+             iface, SyncInterval, PresentFlags, pPresentParameters);
+     (void)pPresentParameters;
+ 
++    /* Many applications look for a lost device here and nowhere else. */
++    if (FAILED(d3d12_device_removed_reason(chain->queue->device)))
++        return DXGI_ERROR_DEVICE_REMOVED;
++
+     /* Defer this to DXVK DXGI since it checks the HWND directly. */
+     if (PresentFlags & DXGI_PRESENT_TEST)
+         return S_OK;
+@@ -1189,7 +1193,7 @@
+     vkd3d_queue_timeline_trace_complete_present_block(
+             &chain->queue->device->queue_timeline_trace, cookie);
+ 
+-    return S_OK;
++    return FAILED(d3d12_device_removed_reason(chain->queue->device)) ? DXGI_ERROR_DEVICE_REMOVED : S_OK;
+ }
+ 
+ static VkColorSpaceKHR convert_color_space(DXGI_COLOR_SPACE_TYPE dxgi_color_space);

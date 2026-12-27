@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Fri, 25 Dec 2026 21:43:23 +0000
+Subject: [PATCH] Windows: Start with the largest code buffer
+
+A larger buffer starts empty, so each of the three times that the first one
+grew all code of the program was translated again, in the middle of a game.
+Untouched pages take no memory.
+---
+ FEXCore/Source/Interface/Core/SharedCodeBufferManager.cpp | 8 +++++++-
+ 1 file changed, 7 insertions(+), 1 deletion(-)
+
+diff --git a/FEXCore/Source/Interface/Core/SharedCodeBufferManager.cpp b/FEXCore/Source/Interface/Core/SharedCodeBufferManager.cpp
+index 9a32bace2..d9b3e1677 100644
+--- a/FEXCore/Source/Interface/Core/SharedCodeBufferManager.cpp
++++ b/FEXCore/Source/Interface/Core/SharedCodeBufferManager.cpp
+@@ -13,9 +13,15 @@
+ #endif
+ 
+ namespace FEXCore::CPU {
+-static constexpr size_t INITIAL_CODE_SIZE = 1024 * 1024 * 16;
+ // We don't want to move above 128MB atm because that means we will have to encode longer jumps
+ static constexpr size_t MAX_CODE_SIZE = 1024 * 1024 * 128;
++#ifdef _WIN32
++// A larger buffer starts empty, so growing drops every block and the program stalls while it is translated
++// again. Untouched pages take no memory: start with the maximum.
++static constexpr size_t INITIAL_CODE_SIZE = MAX_CODE_SIZE;
++#else
++static constexpr size_t INITIAL_CODE_SIZE = 1024 * 1024 * 16;
++#endif
+ 
+ CodeBuffer::CodeBuffer(size_t Size, bool ShouldBeNamed)
+   : AllocatedSize(Size) {

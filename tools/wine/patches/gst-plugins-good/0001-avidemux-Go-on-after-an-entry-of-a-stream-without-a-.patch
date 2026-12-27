@@ -1,0 +1,26 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: hydra <hydra@localhost>
+Date: Sat, 26 Dec 2026 07:31:00 +0000
+Subject: [PATCH] avidemux: Go on after an entry of a stream without a pad.
+
+The loop skips such an entry, but the flow combiner refused the missing pad with
+a critical message and an error, so the other streams ended too.
+---
+ gst/avi/gstavidemux.c | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/gst/avi/gstavidemux.c b/gst/avi/gstavidemux.c
+index b45ee4b..209d5ae 100644
+--- a/gst/avi/gstavidemux.c
++++ b/gst/avi/gstavidemux.c
+@@ -5115,6 +5115,10 @@ static GstFlowReturn
+ gst_avi_demux_combine_flows (GstAviDemux * avi, GstAviStream * stream,
+     GstFlowReturn ret)
+ {
++  /* A stream that we can't use has no pad and is skipped, the others go on. */
++  if (!stream->pad)
++    return GST_FLOW_OK;
++
+   GST_LOG_OBJECT (avi, "Stream %s:%s flow return: %s",
+       GST_DEBUG_PAD_NAME (stream->pad), gst_flow_get_name (ret));
+   ret = gst_flow_combiner_update_pad_flow (avi->flowcombiner, stream->pad, ret);

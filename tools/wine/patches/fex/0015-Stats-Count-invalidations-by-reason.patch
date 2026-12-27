@@ -1,0 +1,296 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Fri, 25 Dec 2026 21:43:23 +0000
+Subject: [PATCH] Stats: Count invalidations by reason
+
+---
+ FEXCore/include/FEXCore/Utils/SHMStats.h      | 19 ++++++++++++--
+ Source/Windows/ARM64EC/Module.cpp             | 10 ++++----
+ Source/Windows/Common/InvalidationTracker.cpp | 25 ++++++++++---------
+ Source/Windows/Common/InvalidationTracker.h   |  8 +++---
+ Source/Windows/WOW64/Module.cpp               | 10 ++++----
+ 5 files changed, 45 insertions(+), 27 deletions(-)
+
+diff --git a/FEXCore/include/FEXCore/Utils/SHMStats.h b/FEXCore/include/FEXCore/Utils/SHMStats.h
+index 77c7c7258..a219ef95a 100644
+--- a/FEXCore/include/FEXCore/Utils/SHMStats.h
++++ b/FEXCore/include/FEXCore/Utils/SHMStats.h
+@@ -32,7 +32,7 @@ static inline uint64_t GetCycleCounter() {
+ }
+ #endif
+ // FEXCore live-stats
+-constexpr uint8_t STATS_VERSION = 3;
++constexpr uint8_t STATS_VERSION = 4;
+ enum class AppType : uint8_t {
+   LINUX_32,
+   LINUX_64,
+@@ -40,6 +40,19 @@ enum class AppType : uint8_t {
+   WIN_WOW64,
+ };
+ 
++// Why the code of a guest range was invalidated.
++enum class InvalidationReason : uint8_t {
++  Other,      // Hardware breakpoints, custom IR, execute flags
++  Flush,      // The guest flushed the instruction cache or said that memory changed
++  Read,       // A file was read into the range
++  Protect,    // The range was allocated or got another protection
++  Free,       // It was freed or unmapped
++  Trap,       // A write to a page of translated code was caught
++  Backpatch,  // Mono's backpatcher wrote to it
++  Validation, // A block that checks its own code found it changed
++  COUNT,
++};
++
+ // Only append new members to the end of {ThreadStatsHeader, ThreadStats} to allow old tools time to support new information.
+ // FEX isn't guaranteeing /not/ breaking compatibility with versions, but trying to not cause too much churn.
+ struct ThreadStatsHeader {
+@@ -60,8 +73,10 @@ struct ThreadStatsHeader {
+   std::atomic<uint64_t> HardwareTSO;        // 1 if memory accesses rely on the CPU's TSO mode instead of barriers
+   std::atomic<uint64_t> CycleFrequency;     // Of the cycles above, per second
+   uint64_t Reserved;
++  std::atomic<uint64_t> InvalidationReasons[8]; // Of InvalidationCount, by InvalidationReason
+ };
+-static_assert(sizeof(ThreadStatsHeader) == 128, "ThreadStats must stay 16-byte aligned");
++static_assert(static_cast<size_t>(InvalidationReason::COUNT) == 8);
++static_assert(sizeof(ThreadStatsHeader) == 192, "ThreadStats must stay 16-byte aligned");
+ 
+ // The header, if statistics are on. Lets code without a thread at hand count process-wide events.
+ inline std::atomic<ThreadStatsHeader*> Process {};
+diff --git a/Source/Windows/ARM64EC/Module.cpp b/Source/Windows/ARM64EC/Module.cpp
+index 408f558b4..0d2aff07e 100644
+--- a/Source/Windows/ARM64EC/Module.cpp
++++ b/Source/Windows/ARM64EC/Module.cpp
+@@ -844,7 +844,7 @@ public:
+     // Called from the JIT. Dropping cached code frees memory, and Wine's notification of that must not come back here.
+     ScopedCallbackDisable guard;
+     std::scoped_lock Lock(ThreadCreationMutex);
+-    InvalidationTracker->InvalidateAlignedInterval(Start, Length, false);
++    InvalidationTracker->InvalidateAlignedInterval(Start, Length, false, Length == 1 ? FEXCore::SHMStats::InvalidationReason::Validation : FEXCore::SHMStats::InvalidationReason::Backpatch);
+   }
+ 
+   void MarkOvercommitRange(uint64_t Start, uint64_t Length) override {
+@@ -1324,7 +1324,7 @@ void FlushInstructionCacheHeavy(const void* Address, SIZE_T Size) {
+   }
+ 
+   std::scoped_lock Lock(ThreadCreationMutex);
+-  InvalidationTracker->InvalidateAlignedInterval(reinterpret_cast<uint64_t>(Address), static_cast<uint64_t>(Size), false);
++  InvalidationTracker->InvalidateAlignedInterval(reinterpret_cast<uint64_t>(Address), static_cast<uint64_t>(Size), false, FEXCore::SHMStats::InvalidationReason::Flush);
+ }
+ 
+ void BTCpu64FlushInstructionCache(const void* Address, SIZE_T Size) {
+@@ -1333,7 +1333,7 @@ void BTCpu64FlushInstructionCache(const void* Address, SIZE_T Size) {
+   }
+ 
+   std::scoped_lock Lock(ThreadCreationMutex);
+-  InvalidationTracker->InvalidateAlignedInterval(reinterpret_cast<uint64_t>(Address), static_cast<uint64_t>(Size), false);
++  InvalidationTracker->InvalidateAlignedInterval(reinterpret_cast<uint64_t>(Address), static_cast<uint64_t>(Size), false, FEXCore::SHMStats::InvalidationReason::Flush);
+ }
+ 
+ void BTCpu64NotifyMemoryDirty(void* Address, SIZE_T Size) {
+@@ -1342,7 +1342,7 @@ void BTCpu64NotifyMemoryDirty(void* Address, SIZE_T Size) {
+   }
+ 
+   std::scoped_lock Lock(ThreadCreationMutex);
+-  InvalidationTracker->InvalidateAlignedInterval(reinterpret_cast<uint64_t>(Address), static_cast<uint64_t>(Size), false);
++  InvalidationTracker->InvalidateAlignedInterval(reinterpret_cast<uint64_t>(Address), static_cast<uint64_t>(Size), false, FEXCore::SHMStats::InvalidationReason::Flush);
+ }
+ 
+ void BTCpu64NotifyReadFile(HANDLE Handle, void* Address, SIZE_T Size, BOOL After, NTSTATUS Status) {
+@@ -1392,7 +1392,7 @@ void BTCpu64NotifyReadFile(HANDLE Handle, void* Address, SIZE_T Size, BOOL After
+ 
+   if (After && Status == STATUS_SUCCESS) {
+     std::scoped_lock Lock(ThreadCreationMutex);
+-    InvalidationTracker->InvalidateAlignedInterval(reinterpret_cast<uint64_t>(Address), static_cast<uint64_t>(Size), false);
++    InvalidationTracker->InvalidateAlignedInterval(reinterpret_cast<uint64_t>(Address), static_cast<uint64_t>(Size), false, FEXCore::SHMStats::InvalidationReason::Read);
+   }
+ }
+ 
+diff --git a/Source/Windows/Common/InvalidationTracker.cpp b/Source/Windows/Common/InvalidationTracker.cpp
+index c332745fc..12432e0b9 100644
+--- a/Source/Windows/Common/InvalidationTracker.cpp
++++ b/Source/Windows/Common/InvalidationTracker.cpp
+@@ -94,9 +94,9 @@ void InvalidationTracker::HandleMemoryProtectionNotification(uint64_t Address, u
+   // IntervalsLock cannot be held during invalidation
+   if (UntrapsNeighbours) {
+     const auto TrapBase = AlignTrapDown(AlignedBase);
+-    InvalidateIntervalInternal(TrapBase, AlignTrapUp(AlignedBase + AlignedSize) - TrapBase);
++    InvalidateIntervalInternal(TrapBase, AlignTrapUp(AlignedBase + AlignedSize) - TrapBase, Reason::Protect);
+   } else if (NeedsInvalidate) {
+-    InvalidateIntervalInternal(AlignedBase, AlignedSize);
++    InvalidateIntervalInternal(AlignedBase, AlignedSize, Reason::Protect);
+   }
+ }
+ 
+@@ -144,7 +144,7 @@ void InvalidationTracker::HandleProcessExecuteFlagsChange(ULONG Flags) {
+ 
+   // Invalidate all cached code: previously-compiled blocks may contain NoExec stubs for addresses
+   // that are now executable (or reference regions whose executability just changed).
+-  InvalidateIntervalInternalLocked(0, std::numeric_limits<uint64_t>::max());
++  InvalidateIntervalInternalLocked(0, std::numeric_limits<uint64_t>::max(), Reason::Other);
+ }
+ 
+ void InvalidationTracker::HandleImageMap(std::string_view Name, uint64_t Address) {
+@@ -204,7 +204,7 @@ InvalidationTracker::InvalidateContainingSectionResult InvalidationTracker::Inva
+     SectionSize += Info.RegionSize;
+   }
+ 
+-  InvalidateIntervalInternal(SectionBase, SectionSize);
++  InvalidateIntervalInternal(SectionBase, SectionSize, Reason::Free);
+ 
+   if (Free) {
+     std::unique_lock Lock(IntervalsLock);
+@@ -215,7 +215,7 @@ InvalidationTracker::InvalidateContainingSectionResult InvalidationTracker::Inva
+   return {SectionBase, SectionSize};
+ }
+ 
+-void InvalidationTracker::InvalidateAlignedInterval(uint64_t Address, uint64_t Size, bool Free) {
++void InvalidationTracker::InvalidateAlignedInterval(uint64_t Address, uint64_t Size, bool Free, Reason Why) {
+   if (!Address) {
+     // Match the Windows behaviour when passed a NULL base address.
+     Size = std::numeric_limits<uint64_t>::max();
+@@ -224,7 +224,7 @@ void InvalidationTracker::InvalidateAlignedInterval(uint64_t Address, uint64_t S
+   const auto AlignedBase = Address & FEXCore::Utils::FEX_PAGE_MASK;
+   const auto AlignedSize = std::max(Size, (Address - AlignedBase + Size + FEXCore::Utils::FEX_PAGE_SIZE - 1) & FEXCore::Utils::FEX_PAGE_MASK);
+ 
+-  InvalidateIntervalInternal(AlignedBase, AlignedSize);
++  InvalidateIntervalInternal(AlignedBase, AlignedSize, Free ? Reason::Free : Why);
+ 
+   if (Free) {
+     std::unique_lock Lock(IntervalsLock);
+@@ -252,7 +252,7 @@ bool InvalidationTracker::HandleRWXAccessViolation(FEXCore::Core::InternalThread
+ 
+       // The write succeeds once one guest page is writable, and later ones to the rest of the host page then don't fault
+       const auto TrapBase = AlignTrapDown(FaultAddress);
+-      InvalidateIntervalInternalLocked(TrapBase, TrapSize);
++      InvalidateIntervalInternalLocked(TrapBase, TrapSize, Reason::Trap);
+ 
+       // Invalidate, then unprotect the faulting page with the compilation lock held to ensure that any racing invalidations are not dropped.
+       std::shared_lock IntervalLock(IntervalsLock);
+@@ -300,7 +300,7 @@ void InvalidationTracker::EndUntrackedWrite(uint64_t Address, uint64_t Size) {
+     }
+   }
+   // Compiling it again protects the pages
+-  InvalidateIntervalInternalLocked(AlignedBase, AlignedEnd - AlignedBase);
++  InvalidateIntervalInternalLocked(AlignedBase, AlignedEnd - AlignedBase, Reason::Read);
+ }
+ 
+ bool InvalidationTracker::HostPageStaysWritable(uint64_t Address) const {
+@@ -401,12 +401,12 @@ ULONG InvalidationTracker::GetUntrapProt(uint64_t Address) const {
+   return PAGE_EXECUTE_READWRITE;
+ }
+ 
+-void InvalidationTracker::InvalidateIntervalInternal(uint64_t Address, uint64_t Size) {
++void InvalidationTracker::InvalidateIntervalInternal(uint64_t Address, uint64_t Size, Reason Why) {
+   std::scoped_lock CodeLock(CTX.GetCodeInvalidationMutex());
+-  InvalidateIntervalInternalLocked(Address, Size);
++  InvalidateIntervalInternalLocked(Address, Size, Why);
+ }
+ 
+-void InvalidationTracker::InvalidateIntervalInternalLocked(uint64_t Address, uint64_t Size) {
++void InvalidationTracker::InvalidateIntervalInternalLocked(uint64_t Address, uint64_t Size, Reason Why) {
+   // NOTE: This assumes CodeInvalidationMutex is locked by the caller
+   auto Stats = FEXCore::SHMStats::Process.load(std::memory_order_acquire);
+   const auto Begin = Stats ? FEXCore::SHMStats::GetCycleCounter() : 0;
+@@ -416,6 +416,7 @@ void InvalidationTracker::InvalidateIntervalInternalLocked(uint64_t Address, uin
+   }
+   if (Stats) {
+     Stats->InvalidationCount.fetch_add(1, std::memory_order_relaxed);
++    Stats->InvalidationReasons[static_cast<size_t>(Why)].fetch_add(1, std::memory_order_relaxed);
+     Stats->InvalidationTime.fetch_add(FEXCore::SHMStats::GetCycleCounter() - Begin, std::memory_order_relaxed);
+   }
+ }
+@@ -438,7 +439,7 @@ bool InvalidationTracker::ProtectRWXIntervalsInternal(uint64_t Address, uint64_t
+           // applied and the invalidation mutex must be locked throughout.
+           // Do this lazily only when an RWX region is actually hit.
+           // NOTE: This assumes CodeInvalidationMutex is locked by the caller
+-          InvalidateIntervalInternalLocked(Address, Size);
++          InvalidateIntervalInternalLocked(Address, Size, Reason::Read);
+         }
+         HitRWXInterval = true;
+       }
+diff --git a/Source/Windows/Common/InvalidationTracker.h b/Source/Windows/Common/InvalidationTracker.h
+index 3a7cef5fb..092e7e5fc 100644
+--- a/Source/Windows/Common/InvalidationTracker.h
++++ b/Source/Windows/Common/InvalidationTracker.h
+@@ -2,6 +2,7 @@
+ #pragma once
+ 
+ #include <FEXCore/Utils/IntervalList.h>
++#include <FEXCore/Utils/SHMStats.h>
+ #include <FEXCore/HLE/SyscallHandler.h>
+ #include <FEXCore/fextl/vector.h>
+ #include <mutex>
+@@ -24,6 +25,7 @@ namespace FEX::Windows {
+  */
+ class InvalidationTracker {
+ public:
++  using Reason = FEXCore::SHMStats::InvalidationReason;
+   InvalidationTracker(FEXCore::Context::Context& CTX, const std::unordered_map<DWORD, FEXCore::Core::InternalThreadState*>& Threads);
+   void HandleMemoryProtectionNotification(uint64_t Address, uint64_t Size, ULONG Prot);
+   void HandleProcessExecuteFlagsChange(ULONG Flags);
+@@ -33,7 +35,7 @@ public:
+     uint64_t SectionSize;
+   };
+   InvalidateContainingSectionResult InvalidateContainingSection(uint64_t Address, bool Free);
+-  void InvalidateAlignedInterval(uint64_t Address, uint64_t Size, bool Free);
++  void InvalidateAlignedInterval(uint64_t Address, uint64_t Size, bool Free, Reason Why = Reason::Other);
+   void ReprotectRWXIntervals(uint64_t Address, uint64_t Size);
+   bool HandleRWXAccessViolation(FEXCore::Core::InternalThreadState* Thread, uint64_t HostPC, uint64_t FaultAddress);
+ 
+@@ -53,9 +55,9 @@ public:
+ private:
+   void DetectMonoBackpatcherBlock(FEXCore::Core::InternalThreadState* Thread, uint64_t HostPC);
+   void DisableSMCDetection();
+-  void InvalidateIntervalInternal(uint64_t Address, uint64_t Size);
++  void InvalidateIntervalInternal(uint64_t Address, uint64_t Size, Reason Why);
+   // NOTE: This assumed CodeInvalidationMutex is locked by the caller
+-  void InvalidateIntervalInternalLocked(uint64_t Address, uint64_t Size);
++  void InvalidateIntervalInternalLocked(uint64_t Address, uint64_t Size, Reason Why);
+ 
+   // NOTE: If ForWriteLocked is true then this assumes CodeInvalidationMutex is locked by the caller,
+   // and any code in the range will be invalidated before protection as RWX, otherwise protects as RX if false.
+diff --git a/Source/Windows/WOW64/Module.cpp b/Source/Windows/WOW64/Module.cpp
+index 02805511c..795850ade 100644
+--- a/Source/Windows/WOW64/Module.cpp
++++ b/Source/Windows/WOW64/Module.cpp
+@@ -782,7 +782,7 @@ public:
+     // Called from the JIT. Dropping cached code frees memory, and Wine's notification of that must not come back here.
+     ScopedSyscallCallback Callback;
+     std::scoped_lock Lock(ThreadCreationMutex);
+-    InvalidationTracker->InvalidateAlignedInterval(Start, Length, false);
++    InvalidationTracker->InvalidateAlignedInterval(Start, Length, false, Length == 1 ? FEXCore::SHMStats::InvalidationReason::Validation : FEXCore::SHMStats::InvalidationReason::Backpatch);
+   }
+ 
+   void MarkOvercommitRange(uint64_t Start, uint64_t Length) override {
+@@ -1306,19 +1306,19 @@ NTSTATUS BTCpuResetToConsistentState(EXCEPTION_POINTERS* Ptrs) {
+ void BTCpuFlushInstructionCache2(const void* Address, SIZE_T Size) {
+   ScopedSyscallCallback Callback;
+   std::scoped_lock Lock(ThreadCreationMutex);
+-  InvalidationTracker->InvalidateAlignedInterval(reinterpret_cast<uint64_t>(Address), static_cast<uint64_t>(Size), false);
++  InvalidationTracker->InvalidateAlignedInterval(reinterpret_cast<uint64_t>(Address), static_cast<uint64_t>(Size), false, FEXCore::SHMStats::InvalidationReason::Flush);
+ }
+ 
+ void BTCpuFlushInstructionCacheHeavy(const void* Address, SIZE_T Size) {
+   ScopedSyscallCallback Callback;
+   std::scoped_lock Lock(ThreadCreationMutex);
+-  InvalidationTracker->InvalidateAlignedInterval(reinterpret_cast<uint64_t>(Address), static_cast<uint64_t>(Size), false);
++  InvalidationTracker->InvalidateAlignedInterval(reinterpret_cast<uint64_t>(Address), static_cast<uint64_t>(Size), false, FEXCore::SHMStats::InvalidationReason::Flush);
+ }
+ 
+ void BTCpuNotifyMemoryDirty(void* Address, SIZE_T Size) {
+   ScopedSyscallCallback Callback;
+   std::scoped_lock Lock(ThreadCreationMutex);
+-  InvalidationTracker->InvalidateAlignedInterval(reinterpret_cast<uint64_t>(Address), static_cast<uint64_t>(Size), false);
++  InvalidationTracker->InvalidateAlignedInterval(reinterpret_cast<uint64_t>(Address), static_cast<uint64_t>(Size), false, FEXCore::SHMStats::InvalidationReason::Flush);
+ }
+ 
+ void BTCpuNotifyMemoryAlloc(void* Address, SIZE_T Size, ULONG Type, ULONG Prot, BOOL After, ULONG Status) {
+@@ -1390,7 +1390,7 @@ void BTCpuNotifyReadFile(HANDLE Handle, void* Address, SIZE_T Size, BOOL After,
+   if (After && Status == STATUS_SUCCESS) {
+     ScopedSyscallCallback Callback;
+     std::scoped_lock Lock(ThreadCreationMutex);
+-    InvalidationTracker->InvalidateAlignedInterval(reinterpret_cast<uint64_t>(Address), static_cast<uint64_t>(Size), false);
++    InvalidationTracker->InvalidateAlignedInterval(reinterpret_cast<uint64_t>(Address), static_cast<uint64_t>(Size), false, FEXCore::SHMStats::InvalidationReason::Read);
+   }
+ }
+ 

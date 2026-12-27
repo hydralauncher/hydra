@@ -1,0 +1,136 @@
+{
+  "about": "Evolution game on Godot 4 with .NET. Measures the main menu: the lab gives no input. Godot falls back to another API when one fails, so the lab checks which one drew",
+  "licence": "GPL-3.0-or-later with an exception for mods; art under CC-BY-SA-3.0, see ThriveAssetsLICENSE.txt",
+  "packages": [
+    {
+      "url": "https://github.com/Revolutionary-Games/Thrive/releases/download/v2.0.0/Thrive_2.0.0.0_windows_desktop.7z",
+      "version": "v2.0.0",
+      "bytes": 621876258,
+      "sha256": "bc8900f2db006f4c15f18147162c2c3d7d13bad25a1988c40f7182ab3e35eb61",
+      "sha256_source": "GitHub's own digest of the release file; the download agrees",
+      "unpack_into": "build/lab/games/thrive-2.0.0"
+    }
+  ],
+  "programs": [
+    {
+      "id": "thrive",
+      "protocol": "exit-code",
+      "own_folders": ["AppData/Roaming/Thrive"],
+      "timeout_s": 150,
+      "title": "Thrive (Godot)",
+      "game": {
+        "folder": "thrive-2.0.0/Thrive_2.0.0.0_windows_desktop",
+        "anti_cheat": {
+          "value": "none",
+          "source": "open source: https://github.com/Revolutionary-Games/Thrive"
+        }
+      },
+      "exe": {
+        "x86_64": "Thrive.exe"
+      },
+      "logs": [
+        "user/AppData/Roaming/Thrive/logs/*.txt",
+        "user/AppData/Roaming/Thrive/logs/*.log"
+      ],
+      "measure_s": [
+        20,
+        40
+      ],
+      "api": "Vulkan",
+      "args": [
+        "--rendering-driver",
+        "vulkan",
+        "--windowed",
+        "--resolution",
+        "1280x720",
+        "--audio-driver",
+        "Dummy",
+        "--thrive-disable-videos"
+      ],
+      "play_args": [
+        "--rendering-driver",
+        "vulkan"
+      ]
+    },
+    {
+      "id": "thrive-d3d12",
+      "protocol": "exit-code",
+      "own_folders": ["AppData/Roaming/Thrive"],
+      "timeout_s": 150,
+      "title": "Thrive (Godot)",
+      "game": {
+        "folder": "thrive-2.0.0/Thrive_2.0.0.0_windows_desktop",
+        "anti_cheat": {
+          "value": "none",
+          "source": "open source: https://github.com/Revolutionary-Games/Thrive"
+        }
+      },
+      "exe": {
+        "x86_64": "Thrive.exe"
+      },
+      "logs": [
+        "user/AppData/Roaming/Thrive/logs/*.txt",
+        "user/AppData/Roaming/Thrive/logs/*.log"
+      ],
+      "measure_s": [
+        20,
+        40
+      ],
+      "api": "Direct3D 12",
+      "args": [
+        "--rendering-driver",
+        "d3d12",
+        "--windowed",
+        "--resolution",
+        "1280x720",
+        "--audio-driver",
+        "Dummy",
+        "--thrive-disable-videos"
+      ],
+      "play_args": [
+        "--rendering-driver",
+        "d3d12"
+      ]
+    },
+    {
+      "id": "thrive-opengl",
+      "protocol": "exit-code",
+      "own_folders": ["AppData/Roaming/Thrive"],
+      "timeout_s": 150,
+      "title": "Thrive (Godot)",
+      "game": {
+        "folder": "thrive-2.0.0/Thrive_2.0.0.0_windows_desktop",
+        "anti_cheat": {
+          "value": "none",
+          "source": "open source: https://github.com/Revolutionary-Games/Thrive"
+        }
+      },
+      "exe": {
+        "x86_64": "Thrive.exe"
+      },
+      "logs": [
+        "user/AppData/Roaming/Thrive/logs/*.txt",
+        "user/AppData/Roaming/Thrive/logs/*.log"
+      ],
+      "measure_s": [
+        20,
+        40
+      ],
+      "api": "OpenGL",
+      "args": [
+        "--rendering-driver",
+        "opengl3",
+        "--windowed",
+        "--resolution",
+        "1280x720",
+        "--audio-driver",
+        "Dummy",
+        "--thrive-disable-videos"
+      ],
+      "play_args": [
+        "--rendering-driver",
+        "opengl3"
+      ]
+    }
+  ]
+}

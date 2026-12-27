@@ -1,0 +1,273 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sat, 26 Dec 2026 00:25:06 +0000
+Subject: [PATCH] Arm64: Set the AFP bits of FPCR only where ARM64EC guest code
+ needs them
+
+---
+ .../Core/ArchHelpers/Arm64Emitter.cpp         |   2 +-
+ .../Interface/Core/ArchHelpers/Arm64Emitter.h |   3 +
+ FEXCore/Source/Interface/Core/DiskCache.h     |   2 +-
+ .../Interface/Core/Dispatcher/Dispatcher.cpp  |   3 +-
+ FEXCore/Source/Interface/Core/JIT/JIT.cpp     | 147 ++++++++++++++++++
+ FEXCore/Source/Interface/Core/JIT/JITClass.h  |   6 +
+ 6 files changed, 160 insertions(+), 3 deletions(-)
+
+diff --git a/FEXCore/Source/Interface/Core/ArchHelpers/Arm64Emitter.cpp b/FEXCore/Source/Interface/Core/ArchHelpers/Arm64Emitter.cpp
+index 09828be17..f131355b0 100644
+--- a/FEXCore/Source/Interface/Core/ArchHelpers/Arm64Emitter.cpp
++++ b/FEXCore/Source/Interface/Core/ArchHelpers/Arm64Emitter.cpp
+@@ -636,7 +636,7 @@ void Arm64Emitter::PopCalleeSavedRegisters() {
+ 
+ void Arm64Emitter::FillSpecialRegs(ARMEmitter::Register TmpReg, ARMEmitter::Register TmpReg2, const FillSpecialRegsOptions& Options) {
+ #ifndef VIXL_SIMULATOR
+-  if (EmitterCTX->HostFeatures.SupportsAFP) {
++  if (EmitterCTX->HostFeatures.SupportsAFP && Options.SetAFP) {
+     // Enable AFP features when filling JIT state.
+     mrs(TmpReg, ARMEmitter::SystemRegister::FPCR);
+ 
+diff --git a/FEXCore/Source/Interface/Core/ArchHelpers/Arm64Emitter.h b/FEXCore/Source/Interface/Core/ArchHelpers/Arm64Emitter.h
+index 02d22e149..ffed4e30c 100644
+--- a/FEXCore/Source/Interface/Core/ArchHelpers/Arm64Emitter.h
++++ b/FEXCore/Source/Interface/Core/ArchHelpers/Arm64Emitter.h
+@@ -138,6 +138,9 @@ protected:
+     // supports FEAT_AFP.
+     bool SetFIZ {};
+ 
++    // Whether to set FPCR.NEP and FPCR.AH if the host supports FEAT_AFP. FIZ is only set along with them.
++    bool SetAFP {true};
++
+     // Whether or not FillSpecialRegs should load our SVE predicate temporaries
+     // with certain canned values that accelerate some operations. Will (obviously)
+     // not load predicates, even if set to true, on host systems that do not support SVE.
+diff --git a/FEXCore/Source/Interface/Core/DiskCache.h b/FEXCore/Source/Interface/Core/DiskCache.h
+index ddfa26cb2..b0ad4f821 100644
+--- a/FEXCore/Source/Interface/Core/DiskCache.h
++++ b/FEXCore/Source/Interface/Core/DiskCache.h
+@@ -283,7 +283,7 @@ namespace DiskCache {
+   // On Windows a cache belongs to one build of FEX, so this only has to change with the format of the files.
+   // Elsewhere this must be changed any time codegen changes occur!
+   // Be aware of the impact of changing this frequently!
+-  static constexpr uint16_t FormatVersion = 54;
++  static constexpr uint16_t FormatVersion = 55;
+ 
+   static constexpr uint32_t LOOKUP_KEY_MAX_BUCKET_DEPTH = 500;
+ 
+diff --git a/FEXCore/Source/Interface/Core/Dispatcher/Dispatcher.cpp b/FEXCore/Source/Interface/Core/Dispatcher/Dispatcher.cpp
+index 1fb812a54..12fae768e 100644
+--- a/FEXCore/Source/Interface/Core/Dispatcher/Dispatcher.cpp
++++ b/FEXCore/Source/Interface/Core/Dispatcher/Dispatcher.cpp
+@@ -122,7 +122,8 @@ void Dispatcher::EmitDispatcher() {
+ 
+   ldr(REG_CALLRET_SP, STATE_PTR(CpuStateFrame, State.callret_sp));
+ 
+-  FillSpecialRegs(TMP1, TMP2, {.SetFIZ = false, .SetPredRegs = true});
++  // Blocks that need the AFP bits set them, see Arm64JITCore::FindAFPChecks.
++  FillSpecialRegs(TMP1, TMP2, {.SetFIZ = false, .SetAFP = false, .SetPredRegs = true});
+ 
+   // As ARM64EC uses this as an entrypoint for both guest calls and host returns, opportunistically try to return
+   // using the call-ret stack to avoid unbalancing it.
+diff --git a/FEXCore/Source/Interface/Core/JIT/JIT.cpp b/FEXCore/Source/Interface/Core/JIT/JIT.cpp
+index b93740a5f..18d600bc9 100644
+--- a/FEXCore/Source/Interface/Core/JIT/JIT.cpp
++++ b/FEXCore/Source/Interface/Core/JIT/JIT.cpp
+@@ -811,6 +811,142 @@ void Arm64JITCore::EmitSuspendInterruptCheck() {
+ #endif
+ }
+ 
++// Code that native ARM64EC code calls or returns to starts with the AFP bits of FPCR clear, as each write to FPCR takes
++// about as long as 40 instructions on Apple silicon, and most of that code calls a system DLL again before it does any
++// scalar float math. Finds the blocks that have to set the bits: those that need them and that can be reached from an
++// entry point without passing another block that needs them. If such a block is in a loop, the entry points that lead to
++// it set the bits instead. Everything else runs the same with the bits set or clear.
++void Arm64JITCore::FindAFPChecks() {
++  const auto BlockCount = IR->GetHeader()->BlockCount;
++  AFPChecks.assign(BlockCount, false);
++  EntryAFPChecks.assign(BlockCount, false);
++#ifdef ARCHITECTURE_arm64ec
++  if (!HostSupportsAFP) {
++    return;
++  }
++
++  static const auto NeedsAFP = [] {
++    std::array<bool, IR::OP_LAST + 1> Ops {};
++    for (size_t i = 0; i < IR::OP_LAST; ++i) {
++      // VF*, VSToF*, VBF*, Vector_F*, Vector_SToF, Float_*, FCmp, F64*, F80*
++      const std::string_view Name = IR::GetName(static_cast<IR::IROps>(i));
++      Ops[i] = (Name.starts_with('V') || Name.starts_with('F')) && Name.find('F') != Name.npos;
++    }
++    return Ops;
++  }();
++
++  struct Block {
++    uint32_t ID;
++    std::array<uint32_t, 2> Next;
++    uint32_t NextCount;
++    bool Entry;
++  };
++  fextl::vector<Block> Blocks; // In the order of the code
++  fextl::vector<uint32_t> Position(BlockCount);
++  fextl::vector<bool> Needs(BlockCount, false);
++  bool Any = false;
++  for (auto [BlockNode, BlockHeader] : IR->GetBlocks()) {
++    const auto BlockOp = BlockHeader->CW<FEXCore::IR::IROp_CodeBlock>();
++    Block New {.ID = BlockOp->ID, .Next = {}, .NextCount = 0, .Entry = BlockOp->EntryPoint};
++    for (auto [CodeNode, IROp] : IR->GetCode(BlockNode)) {
++      if (NeedsAFP[IROp->Op]) {
++        Needs[New.ID] = Any = true;
++      }
++    }
++    auto Last = IR->at(BlockOp->Last);
++    --Last;
++    const auto [LastNode, LastOp] = Last();
++    const auto Add = [&](IR::OrderedNodeWrapper Target) {
++      New.Next[New.NextCount++] = IR->GetOp<IR::IROp_CodeBlock>(Target)->ID;
++    };
++    if (LastOp->Op == IR::OP_CONDJUMP) {
++      Add(LastOp->C<IR::IROp_CondJump>()->TrueBlock);
++      Add(LastOp->C<IR::IROp_CondJump>()->FalseBlock);
++    } else if (LastOp->Op == IR::OP_JUMP) {
++      Add(LastOp->C<IR::IROp_Jump>()->TargetBlock);
++    }
++    Position[New.ID] = Blocks.size();
++    Blocks.push_back(New);
++  }
++  if (!Any) {
++    return;
++  }
++
++  // Blocks that may start with the bits clear.
++  fextl::vector<bool> MayBeClear;
++  const auto Flow = [&] {
++    MayBeClear.assign(BlockCount, false);
++    for (const auto& Block : Blocks) {
++      MayBeClear[Block.ID] = Block.Entry && !EntryAFPChecks[Block.ID];
++    }
++    for (bool Changed = true; Changed;) {
++      Changed = false;
++      for (const auto& Block : Blocks) {
++        if (!MayBeClear[Block.ID] || Needs[Block.ID]) {
++          continue;
++        }
++        for (uint32_t i = 0; i < Block.NextCount; ++i) {
++          if (!MayBeClear[Block.Next[i]]) {
++            MayBeClear[Block.Next[i]] = Changed = true;
++          }
++        }
++      }
++    }
++  };
++  Flow();
++
++  // Whatever lies between a branch back and its target counts as a loop.
++  fextl::vector<int32_t> Depth(BlockCount + 1, 0);
++  for (uint32_t i = 0; i < Blocks.size(); ++i) {
++    for (uint32_t k = 0; k < Blocks[i].NextCount; ++k) {
++      if (const auto Target = Position[Blocks[i].Next[k]]; Target <= i) {
++        ++Depth[Target];
++        --Depth[i + 1];
++      }
++    }
++  }
++  fextl::vector<bool> LeadsToLoop(BlockCount, false);
++  bool AnyLoop = false;
++  int32_t Loops = 0;
++  for (uint32_t i = 0; i < Blocks.size(); ++i) {
++    Loops += Depth[i];
++    if (const auto ID = Blocks[i].ID; Loops && Needs[ID] && MayBeClear[ID]) {
++      LeadsToLoop[ID] = AnyLoop = true;
++    }
++  }
++  if (AnyLoop) {
++    for (bool Changed = true; Changed;) {
++      Changed = false;
++      for (auto Block = Blocks.rbegin(); Block != Blocks.rend(); ++Block) {
++        for (uint32_t i = 0; i < Block->NextCount && !LeadsToLoop[Block->ID]; ++i) {
++          if (LeadsToLoop[Block->Next[i]]) {
++            LeadsToLoop[Block->ID] = Changed = true;
++          }
++        }
++      }
++    }
++    for (const auto& Block : Blocks) {
++      EntryAFPChecks[Block.ID] = Block.Entry && LeadsToLoop[Block.ID];
++    }
++    Flow();
++  }
++
++  for (size_t i = 0; i < BlockCount; ++i) {
++    AFPChecks[i] = Needs[i] && MayBeClear[i];
++  }
++#endif
++}
++
++void Arm64JITCore::EmitAFPCheck() {
++  // NZCV holds guest flags.
++  ARMEmitter::ForwardLabel l_Set;
++  mrs(TMP1, ARMEmitter::SystemRegister::FPCR);
++  (void)tbnz(TMP1, 2, &l_Set);
++  orr(ARMEmitter::Size::i64Bit, TMP1, TMP1, (1U << 2) | (1U << 1)); // NEP, AH
++  msr(ARMEmitter::SystemRegister::FPCR, TMP1);
++  (void)Bind(&l_Set);
++}
++
+ void Arm64JITCore::EmitEntryPoint(ARMEmitter::BackwardLabel& HeaderLabel, bool CheckTF) {
+   // Get the address of the JITCodeHeader and store in to the core state.
+   // Two instruction cost, each 1 cycle.
+@@ -972,6 +1108,8 @@ CPUBackend::CompiledCode Arm64JITCore::EmitJITCode(uint64_t Entry, uint64_t Size
+   }
+ #endif
+ 
++  FindAFPChecks();
++
+   for (auto [BlockNode, BlockHeader] : IR->GetBlocks()) {
+     auto BlockIROp = BlockHeader->CW<FEXCore::IR::IROp_CodeBlock>();
+ #if defined(ASSERTIONS_ENABLED) && ASSERTIONS_ENABLED
+@@ -1012,6 +1150,9 @@ CPUBackend::CompiledCode Arm64JITCore::EmitJITCode(uint64_t Entry, uint64_t Size
+         DebugData->GuestOpcodes.push_back({BlockIROp->GuestEntryOffset, GetCursorAddress<uint8_t*>() - CodeData.BlockBegin});
+ 
+         EmitEntryPoint(JITCodeHeaderLabel, CheckTF);
++        if (EntryAFPChecks[BlockIROp->ID]) {
++          EmitAFPCheck();
++        }
+       }
+ 
+       if (PendingCallReturnTargetLabel) {
+@@ -1028,7 +1169,13 @@ CPUBackend::CompiledCode Arm64JITCore::EmitJITCode(uint64_t Entry, uint64_t Size
+     // Only at the start of a guest instruction, not in the loops that make up a single one such as REP MOVS
+     bool CheckSuspend = LoopHeaders[BlockIROp->ID];
+ #endif
++    bool CheckAFP = AFPChecks[BlockIROp->ID];
+     for (auto [CodeNode, IROp] : IR->GetCode(BlockNode)) {
++      // After the first GuestOpcode, so that a suspend in here finds the right guest RIP.
++      if (CheckAFP && IROp->Op != IR::OP_BEGINBLOCK && IROp->Op != IR::OP_GUESTOPCODE) {
++        CheckAFP = false;
++        EmitAFPCheck();
++      }
+ #ifdef _WIN32
+       if (CheckSuspend && IROp->Op != IR::OP_BEGINBLOCK) {
+         CheckSuspend = false;
+diff --git a/FEXCore/Source/Interface/Core/JIT/JITClass.h b/FEXCore/Source/Interface/Core/JIT/JITClass.h
+index b6f69cf85..943d7b93b 100644
+--- a/FEXCore/Source/Interface/Core/JIT/JITClass.h
++++ b/FEXCore/Source/Interface/Core/JIT/JITClass.h
+@@ -99,6 +99,9 @@ private:
+   fextl::vector<ARMEmitter::BiDirectionalLabel> JumpTargets;
+   // Blocks that a later (or the same) block may branch back to conditionally, by ID
+   fextl::vector<bool> LoopHeaders;
++  // Blocks, and entry points of blocks, that set the AFP bits of FPCR, by ID
++  fextl::vector<bool> AFPChecks;
++  fextl::vector<bool> EntryAFPChecks;
+ 
+   ARMEmitter::BiDirectionalLabel* JumpTarget(IR::OrderedNodeWrapper Node) {
+     auto Block = IR->GetOp<IR::IROp_CodeBlock>(Node);
+@@ -657,6 +660,9 @@ private:
+ 
+   void EmitSuspendInterruptCheck();
+ 
++  void FindAFPChecks();
++  void EmitAFPCheck();
++
+   void EmitEntryPoint(ARMEmitter::BackwardLabel& HeaderLabel, bool CheckTF);
+ 
+   [[nodiscard]] CodeBuffer::CodeBufferAllocation AllocateCodeBufferInSharedCache(size_t Size);

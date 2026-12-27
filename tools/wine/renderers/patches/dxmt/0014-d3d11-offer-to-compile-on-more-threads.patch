@@ -1,0 +1,921 @@
+d3d11: Offer to compile on more threads
+
+When a game brings many new shaders at once, only four or five threads compile them: a
+thread is added only if all are at work at the moment a task comes, and in a burst the
+tasks come before the first thread has woken up. All of them go before every other thread
+of the game.
+
+With d3d11.compileThreads = 0 a thread is started for each task that would have to wait, up
+to one less than there are cores. The first ones, half of the cores less one, run beside
+the game's threads as equals. The others have macOS's utility quality of service, which
+reaches Metal's compiler service too. A shader that a draw waits for goes before the others.
+
+It is off by default. On an M4 Pro the longest frame of a burst of 64 shaders fell from 262
+to 102 ms, but with ten other threads at work the busy ones among them were kept off the CPU
+for 2 to 3 % of the time instead of 0.2 %, whatever the numbers of threads were, and with a
+warm cache the longest frame grew from 5 to 6 or 8 ms.
+
+The limit of one less than the cores and the lower priority are ideas of Catalin
+(catalinb13, Mullion #540) and dttdrv (Mullion #567), and of the MIT licensed
+overwatch-mac-stutter-fix. This is written anew.
+
+--- a/src/d3d11/d3d11_device.cpp
++++ b/src/d3d11/d3d11_device.cpp
+@@ -1035,6 +1035,11 @@
+     return S_OK;
+   };
+ 
++  void
++  HurryPipeline(ThreadpoolWork *pPipeline) override {
++    pipeline_cache_->Hurry(pPipeline);
++  }
++
+   virtual HRESULT
+   CreateGeometryPipeline(MTL_GRAPHICS_PIPELINE_DESC *pDesc,
+                          MTLCompiledGeometryPipeline **ppPipeline) override {
+--- a/src/d3d11/d3d11_device.hpp
++++ b/src/d3d11/d3d11_device.hpp
+@@ -28,6 +28,7 @@
+ class MTLCompiledComputePipeline;
+ class MTLCompiledGeometryPipeline;
+ class MTLCompiledTessellationMeshPipeline;
++class ThreadpoolWork;
+ 
+ class MTLD3D11Device : public ID3D11Device5 {
+ public:
+@@ -52,6 +53,9 @@
+                                              MTLCompiledTessellationMeshPipeline *
+                                                  *ppPipeline) = 0;
+ 
++  /** The calling thread is about to wait for this. */
++  virtual void HurryPipeline(ThreadpoolWork *pPipeline) = 0;
++
+   virtual bool IsTraced() = 0;
+ 
+   virtual Device& GetDXMTDevice() = 0;
+--- a/src/d3d11/d3d11_pipeline.cpp
++++ b/src/d3d11/d3d11_pipeline.cpp
+@@ -8,6 +8,17 @@
+ #include <atomic>
+ 
+ namespace dxmt {
++
++void
++PipelineWork::WaitUntilDone() {
++  if (ready_.load(std::memory_order_acquire))
++    return;
++  profile::Timer timer(profile::pipeline_wait_ns);
++  auto start = profile::now();
++  device_->HurryPipeline(this);
++  ready_.wait(false, std::memory_order_acquire);
++  profile::pipeline_waited(start, done_);
++}
+ 
+ ShaderVariantPixel
+ GetPixelShaderVariant(const MTL_GRAPHICS_PIPELINE_DESC &Desc) {
+@@ -25,9 +36,9 @@
+ public:
+   MTLCompiledGraphicsPipelineImpl(MTLD3D11Device *pDevice,
+                               MTL_GRAPHICS_PIPELINE_DESC *pDesc)
+-      : num_rtvs(pDesc->NumColorAttachments),
++      : MTLCompiledGraphicsPipeline(pDevice), num_rtvs(pDesc->NumColorAttachments),
+         depth_stencil_format(pDesc->DepthStencilFormat),
+-        topology_class(pDesc->TopologyClass), device_(pDevice),
++        topology_class(pDesc->TopologyClass),
+         pBlendState(pDesc->BlendState),
+         RasterizationEnabled(pDesc->RasterizationEnabled),
+         SampleCount(pDesc->SampleCount) {
+@@ -54,8 +65,7 @@
+   }
+ 
+   void GetPipeline(MTL_COMPILED_GRAPHICS_PIPELINE *pPipeline) final {
+-    profile::Timer timer(profile::pipeline_wait_ns);
+-    ready_.wait(false, std::memory_order_acquire);
++    WaitUntilDone();
+     *pPipeline = {state_};
+   }
+ 
+@@ -129,21 +139,12 @@
+     return this;
+   }
+ 
+-  bool GetIsDone() { return ready_; }
+-
+-  void SetIsDone(bool state) {
+-    ready_.store(state);
+-    ready_.notify_all();
+-  }
+-
+ private:
+   UINT num_rtvs;
+   UINT ps_valid_render_targets;
+   WMTPixelFormat rtv_formats[8];
+   WMTPixelFormat depth_stencil_format;
+   WMTPrimitiveTopologyClass topology_class;
+-  MTLD3D11Device *device_;
+-  std::atomic_bool ready_;
+   CompiledShader *VertexShader;
+   CompiledShader *PixelShader;
+   IMTLD3D11BlendState *pBlendState;
+@@ -162,7 +163,7 @@
+     : public MTLCompiledComputePipeline {
+ public:
+   MTLCompiledComputePipelineImpl(MTLD3D11Device *pDevice, ManagedShader shader)
+-      : device_(pDevice) {
++      : MTLCompiledComputePipeline(pDevice) {
+     ComputeShader = shader->get_shader(ShaderVariantDefault{});
+     uint32_t total_tgsize = shader->reflection().ThreadgroupSize[0] *
+                             shader->reflection().ThreadgroupSize[1] *
+@@ -172,8 +173,7 @@
+   }
+ 
+   void GetPipeline(MTL_COMPILED_COMPUTE_PIPELINE *pPipeline) final {
+-    profile::Timer timer(profile::pipeline_wait_ns);
+-    ready_.wait(false, std::memory_order_acquire);
++    WaitUntilDone();
+     *pPipeline = {state_};
+   }
+ 
+@@ -209,16 +209,7 @@
+     return this;
+   }
+ 
+-  bool GetIsDone() { return ready_; }
+-
+-  void SetIsDone(bool state) {
+-    ready_.store(state);
+-    ready_.notify_all();
+-  }
+-
+ private:
+-  MTLD3D11Device *device_;
+-  std::atomic_bool ready_;
+   CompiledShader *ComputeShader;
+   WMT::Reference<WMT::ComputePipelineState> state_;
+   bool tgsize_is_multiple_of_sgwidth;
+--- a/src/d3d11/d3d11_pipeline.hpp
++++ b/src/d3d11/d3d11_pipeline.hpp
+@@ -5,7 +5,9 @@
+ #include "d3d11_input_layout.hpp"
+ #include "d3d11_shader.hpp"
+ #include "d3d11_state_object.hpp"
++#include "dxmt_profile.hpp"
+ #include "util_hash.hpp"
++#include <atomic>
+ 
+ struct MTL_GRAPHICS_PIPELINE_DESC {
+   ManagedShader VertexShader;
+@@ -140,8 +142,33 @@
+ 
+ namespace dxmt {
+ 
+-class MTLCompiledGraphicsPipeline : public ThreadpoolWork {
+-public:
++/** Work that a draw or a dispatch waits for. */
++class PipelineWork : public ThreadpoolWork {
++public:
++  PipelineWork(MTLD3D11Device *pDevice) : device_(pDevice) {}
++
++  bool GetIsDone() final { return ready_; }
++
++  void SetIsDone(bool state) final {
++    done_ = profile::now();
++    ready_.store(state);
++    ready_.notify_all();
++  }
++
++protected:
++  void WaitUntilDone();
++
++  MTLD3D11Device *device_;
++
++private:
++  std::atomic_bool ready_ = false;
++  profile::clock::time_point done_;
++};
++
++class MTLCompiledGraphicsPipeline : public PipelineWork {
++public:
++  using PipelineWork::PipelineWork;
++
+   /**
+   NOTE: the current thread is blocked if it's not ready
+    */
+@@ -151,18 +178,24 @@
+   bool early = false;
+ };
+ 
+-class MTLCompiledComputePipeline : public ThreadpoolWork {
+-public:
++class MTLCompiledComputePipeline : public PipelineWork {
++public:
++  using PipelineWork::PipelineWork;
++
+   virtual void GetPipeline(MTL_COMPILED_COMPUTE_PIPELINE *pComputePipeline) = 0;
+ };
+ 
+-class MTLCompiledGeometryPipeline : public ThreadpoolWork {
+-public:
++class MTLCompiledGeometryPipeline : public PipelineWork {
++public:
++  using PipelineWork::PipelineWork;
++
+   virtual void GetPipeline(MTL_COMPILED_GRAPHICS_PIPELINE *pGeometryPipeline) = 0;
+ };
+ 
+-class MTLCompiledTessellationMeshPipeline : public ThreadpoolWork {
+-public:
++class MTLCompiledTessellationMeshPipeline : public PipelineWork {
++public:
++  using PipelineWork::PipelineWork;
++
+   virtual void GetPipeline(MTL_COMPILED_TESSELLATION_MESH_PIPELINE *pTessellationPipeline) = 0;
+ };
+ 
+--- a/src/d3d11/d3d11_pipeline_cache.cpp
++++ b/src/d3d11/d3d11_pipeline_cache.cpp
+@@ -68,6 +68,25 @@
+   bool get_done(ThreadpoolWork *task) { return task->GetIsDone(); }
+   void set_done(ThreadpoolWork *task) { task->SetIsDone(true); }
+ };
++
++/**
++d3d11.compileThreads is the most threads that compile at once, 0 for one less than there
++are cores, or -1, the default, for DXMT's usual few. d3d11.compileFirst is how many of them
++do not give way to the game's threads.
++*/
++static task_scheduler_options
++CompileOptions() {
++  auto &config = Config::getInstance();
++  auto threads = config.getOption<int32_t>("d3d11.compileThreads", -1);
++  if (threads < 0)
++    return task_scheduler_options::before_all_others();
++  task_scheduler_options options;
++  if (threads)
++    options.max_threads = threads;
++  options.first_threads = std::max(config.getOption<int32_t>("d3d11.compileFirst", options.first_threads), 0);
++  options.hurry = config.getOption<bool>("d3d11.compileHurry", options.hurry);
++  return options;
++}
+ 
+ class PipelineCache : public MTLD3D11PipelineCacheBase {
+ 
+@@ -198,8 +217,6 @@
+   };
+ 
+   ShaderCache& scache_;
+-
+-  task_scheduler<ThreadpoolWork *> scheduler_;
+ 
+   MTLD3D11Device *device;
+   StateObjectCache<D3D11_BLEND_DESC1, IMTLD3D11BlendState> blend_states;
+@@ -544,6 +561,13 @@
+     *ppPipeline = iter->second.get();
+   }
+ 
++  void Hurry(ThreadpoolWork *pWork) override {
++    scheduler_.hurry(pWork);
++  }
++
++  // The last of the members, as its threads work with the others until they end.
++  task_scheduler<ThreadpoolWork *> scheduler_{CompileOptions()};
++
+ public:
+   PipelineCache(MTLD3D11Device *pDevice) :
+       scache_(ShaderCache::getInstance(pDevice->GetDXMTDevice().metalVersion())),
+--- a/src/d3d11/d3d11_pipeline_cache.hpp
++++ b/src/d3d11/d3d11_pipeline_cache.hpp
+@@ -29,6 +29,7 @@
+   virtual void
+   GetTessellationPipeline(MTL_GRAPHICS_PIPELINE_DESC *pDesc, MTLCompiledTessellationMeshPipeline **ppPipeline) = 0;
+   virtual void GetComputePipeline(MTL_COMPUTE_PIPELINE_DESC *pDesc, MTLCompiledComputePipeline **ppPipeline) = 0;
++  virtual void Hurry(ThreadpoolWork *pWork) = 0;
+ };
+ 
+ std::unique_ptr<MTLD3D11PipelineCacheBase>
+--- a/src/d3d11/d3d11_pipeline_gs.cpp
++++ b/src/d3d11/d3d11_pipeline_gs.cpp
+@@ -30,8 +30,8 @@
+ public:
+   MTLCompiledGeometryPipelineImpl(MTLD3D11Device *pDevice,
+                               const MTL_GRAPHICS_PIPELINE_DESC *pDesc)
+-      : num_rtvs(pDesc->NumColorAttachments),
+-        depth_stencil_format(pDesc->DepthStencilFormat), device_(pDevice),
++      : MTLCompiledGeometryPipeline(pDevice), num_rtvs(pDesc->NumColorAttachments),
++        depth_stencil_format(pDesc->DepthStencilFormat),
+         pBlendState(pDesc->BlendState),
+         RasterizationEnabled(pDesc->RasterizationEnabled),
+         SampleCount(pDesc->SampleCount) {
+@@ -64,8 +64,7 @@
+   }
+ 
+   void GetPipeline(MTL_COMPILED_GRAPHICS_PIPELINE *pPipeline) final {
+-    profile::Timer timer(profile::pipeline_wait_ns);
+-    ready_.wait(false, std::memory_order_acquire);
++    WaitUntilDone();
+     *pPipeline = {state_mesh_};
+   }
+ 
+@@ -145,20 +144,11 @@
+     return this;
+   }
+ 
+-  bool GetIsDone() { return ready_; }
+-
+-  void SetIsDone(bool state) {
+-    ready_.store(state);
+-    ready_.notify_all();
+-  }
+-
+ private:
+   UINT num_rtvs;
+   UINT ps_valid_render_targets;
+   WMTPixelFormat rtv_formats[8];
+   WMTPixelFormat depth_stencil_format;
+-  MTLD3D11Device *device_;
+-  std::atomic_bool ready_;
+   IMTLD3D11BlendState *pBlendState;
+   WMT::Reference<WMT::RenderPipelineState> state_mesh_;
+   bool RasterizationEnabled;
+--- a/src/d3d11/d3d11_pipeline_ts.cpp
++++ b/src/d3d11/d3d11_pipeline_ts.cpp
+@@ -34,8 +34,8 @@
+ public:
+   MTLCompiledTessellationPipelineImpl(MTLD3D11Device *pDevice,
+                                   const MTL_GRAPHICS_PIPELINE_DESC *pDesc)
+-      : num_rtvs(pDesc->NumColorAttachments),
+-        depth_stencil_format(pDesc->DepthStencilFormat), device_(pDevice),
++      : MTLCompiledTessellationMeshPipeline(pDevice), num_rtvs(pDesc->NumColorAttachments),
++        depth_stencil_format(pDesc->DepthStencilFormat),
+         pBlendState(pDesc->BlendState),
+         RasterizationEnabled(pDesc->RasterizationEnabled),
+         SampleCount(pDesc->SampleCount) {
+@@ -92,8 +92,7 @@
+   }
+ 
+   void GetPipeline(MTL_COMPILED_TESSELLATION_MESH_PIPELINE *pPipeline) final {
+-    profile::Timer timer(profile::pipeline_wait_ns);
+-    ready_.wait(false, std::memory_order_acquire);
++    WaitUntilDone();
+     *pPipeline = {state_rasterization_, hull_reflection.NumOutputElement,
+                   hull_reflection.ThreadsPerPatch};
+   }
+@@ -189,20 +188,11 @@
+     return this;
+   }
+ 
+-  bool GetIsDone() { return ready_; }
+-
+-  void SetIsDone(bool state) {
+-    ready_.store(state);
+-    ready_.notify_all();
+-  }
+-
+ private:
+   UINT num_rtvs;
+   UINT ps_valid_render_targets;
+   WMTPixelFormat rtv_formats[8];
+   WMTPixelFormat depth_stencil_format;
+-  MTLD3D11Device *device_;
+-  std::atomic_bool ready_;
+   IMTLD3D11BlendState *pBlendState;
+   WMT::Reference<WMT::RenderPipelineState> state_rasterization_;
+   bool RasterizationEnabled;
+--- a/src/dxmt/dxmt_profile.cpp
++++ b/src/dxmt/dxmt_profile.cpp
+@@ -82,6 +82,21 @@
+   (is_early ? early : pipelines)++;
+   line("\"e\":\"pipeline\",\"kind\":\"%s\",\"shaders\":\"%s\",\"state\":\"%s\",\"ms\":%.2f,\"early\":%d", kind, names.c_str(),
+        state.c_str(), ms(clock::now() - start), is_early);
++}
++
++void
++task(clock::time_point since, clock::time_point start, bool first, bool hurried, uint32_t busy, size_t threads) {
++  if (enabled)
++    line("\"e\":\"task\",\"queued_ms\":%.2f,\"ms\":%.2f,\"first\":%d,\"hurried\":%d,\"busy\":%u,\"threads\":%u", ms(start - since),
++         ms(clock::now() - start), first, hurried, (unsigned)busy, (unsigned)threads);
++}
++
++void
++pipeline_waited(clock::time_point start, clock::time_point done) {
++  if (!enabled)
++    return;
++  auto end = clock::now();
++  line("\"e\":\"pipeline_wait\",\"ms\":%.3f,\"wake_ms\":%.3f", ms(end - start), ms(end - std::max(start, done)));
+ }
+ 
+ void
+--- a/src/dxmt/dxmt_profile.hpp
++++ b/src/dxmt/dxmt_profile.hpp
+@@ -68,6 +68,18 @@
+     const char *kind, const std::string &shaders, clock::time_point start, const std::string &state = std::string()
+ );
+ 
++/**
++A thread that compiles is done with a piece of work, which had been ready to run `since`.
++`first` and `hurried` as in dxmt_tasks.hpp. `busy` of the `threads` there were at work
++when it began, this one included.
++*/
++void task(
++    clock::time_point since, clock::time_point start, bool first, bool hurried, uint32_t busy, size_t threads
++);
++
++/** A draw's pipeline was not done yet. `done` is when it was, the rest is what waking up took. */
++void pipeline_waited(clock::time_point start, clock::time_point done);
++
+ /** What this thread compiles from now on is for pipelines that no draw has asked for. */
+ void early_thread();
+ 
+--- a/src/dxmt/dxmt_tasks.hpp
++++ b/src/dxmt/dxmt_tasks.hpp
+@@ -1,10 +1,16 @@
+ #pragma once
+ 
++#include "dxmt_profile.hpp"
++#include "log/log.hpp"
+ #include "thread.hpp"
+ #include "util_win32_compat.h"
++#include "winemetal.h"
++#include <algorithm>
+ #include <atomic>
+-#include <queue>
++#include <deque>
+ #include <unordered_map>
++#include <unordered_set>
++#include <vector>
+ 
+ namespace dxmt {
+ 
+@@ -14,6 +20,41 @@
+   void set_done(Task task);
+ };
+ 
++/**
++How a scheduler's threads share the CPU with the game's.
++
++The first ones compete with them as equals, so that a single new shader is there soon.
++When many come at once, more threads help with what the first ones do not get to. Those
++take the CPU time that nobody else wants: when they were equals too, they kept threads of
++a game off the CPU for up to 76 ms.
++*/
++struct task_scheduler_options {
++  uint32_t first_threads = std::max(dxmt::thread::hardware_concurrency() / 2, 2u) - 1;
++  /** With those that help. This leaves a core to the game's threads. */
++  uint32_t max_threads = std::max(dxmt::thread::hardware_concurrency(), 2u) - 1;
++  /** Whether a task that is waited for goes first, whichever thread has it. */
++  bool hurry = true;
++  ThreadPriority first_priority = ThreadPriority::Normal;
++  /** These are there from the start. */
++  uint32_t min_threads = 0;
++  /**
++  Whether a thread is started for each task that would have to wait for one. Without it,
++  one is started when a task comes and every thread is at work. Of many tasks that come
++  at once, most are there before the first thread has woken up, so few are started.
++  */
++  bool threads_for_queued = true;
++
++  /**
++  As it was before there were options: up to two threads for each core, all of them
++  before any other thread.
++  */
++  static task_scheduler_options
++  before_all_others() {
++    auto threads = dxmt::thread::hardware_concurrency() * 2;
++    return {threads, threads, false, ThreadPriority::TimeCritical, 2, false};
++  }
++};
++
+ template <typename Task> class task_scheduler {
+ public:
+   void submit(Task task);
+@@ -24,135 +65,239 @@
+   */
+   void run(Task task);
+ 
+-  task_scheduler();
++  /**
++  The calling thread is about to wait for the task: it goes before those that nobody
++  waits for, and so does what it depends on.
++  */
++  void hurry(Task task);
++
++  task_scheduler(const task_scheduler_options &options);
+   ~task_scheduler();
+ 
+-  uint64_t
+-  get_running_threads() {
+-    return running.load(std::memory_order_relaxed);
+-  }
+-
+ private:
+-  void worker_func();
+-
+-  dxmt::mutex worker_mutex_;
+-  dxmt::condition_variable worker_cond_;
+-  std::queue<Task> task_queue_;
+-  std::queue<Task> task_continuation_queue_;
+-
+-  dxmt::mutex deps_mutex_;
+-  std::unordered_multimap<Task, Task> task_continuation_;
+-
+-  std::vector<dxmt::thread> workers_;
+-
+-  std::atomic_bool destroyed = false;
+-  std::atomic_uint64_t running = 0;
+-  uint64_t threads;
+-  uint64_t max_threads;
++  struct Queued {
++    Task task;
++    profile::clock::time_point since;
++  };
++
++  struct Worker {
++    dxmt::thread thread;
++    bool first;              // or one that helps
++    uint64_t background = 0; // see WMTCompileInBackground
++    Task task = {};
++    bool hurried = false;
++  };
++
++  void worker_func(Worker &worker);
++  void add_worker();
++  bool next(const Worker &worker, Queued &queued);
++  void wake();
++  void set_hurried(Worker &worker, bool hurried);
++  void hurry_locked(Task task);
++
++  size_t
++  queued() const {
++    return hurried_queue_.size() + continuation_queue_.size() + queue_.size();
++  }
++
++  const task_scheduler_options options_;
++  dxmt::mutex mutex_;
++  dxmt::condition_variable first_cond_, helper_cond_;
++  // In the order in which they are looked at.
++  std::deque<Queued> hurried_queue_, continuation_queue_, queue_;
++  std::unordered_multimap<Task, Task> continuations_; // what waits for a task
++  std::unordered_map<Task, Task> depends_;            // the same, the other way round
++  std::unordered_set<Task> hurried_;                  // and not done
++  std::deque<Worker> workers_;                        // which stay where they are
++  uint32_t busy_ = 0;                                 // of them
++  uint32_t idle_first_ = 0;
++  bool destroyed_ = false;
+ };
+ 
+-template <typename Task> task_scheduler<Task>::task_scheduler() {
+-  max_threads = dxmt::thread::hardware_concurrency() * 2;
+-  workers_.reserve(max_threads);
+-  threads = 2;
+-
+-  for (unsigned i = 0; i < threads; i++) {
+-    workers_.emplace_back([this]() { worker_func(); });
+-  }
++template <typename Task>
++task_scheduler<Task>::task_scheduler(const task_scheduler_options &options) : options_(options) {
++  std::lock_guard<dxmt::mutex> lock(mutex_);
++  while (workers_.size() < options_.min_threads)
++    add_worker();
+ }
+ 
+ template <typename Task> task_scheduler<Task>::~task_scheduler() {
+-  destroyed.store(true);
+-  worker_cond_.notify_all();
+-
+-  for (auto &worker : workers_) {
+-    if (worker.joinable())
+-      worker.join();
+-  }
+-
+-  workers_.clear();
+-}
+-
+-template <typename Task>
+-void
+-task_scheduler<Task>::worker_func() {
+-  SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
+-  while (!destroyed.load()) {
+-    Task task;
+-    {
+-      std::unique_lock<dxmt::mutex> lock(worker_mutex_);
+-
+-      if (task_queue_.empty() && task_continuation_queue_.empty()) {
+-        worker_cond_.wait(lock, [this]() {
+-          return task_queue_.size() || task_continuation_queue_.size() || destroyed.load();
+-        });
+-      }
+-
+-      if (!task_continuation_queue_.empty()) {
+-        task = task_continuation_queue_.front();
+-        task_continuation_queue_.pop();
+-      } else if (!task_queue_.empty()) {
+-        task = task_queue_.front();
+-        task_queue_.pop();
+-      } else {
+-        break;
+-      }
+-    }
+-    running.fetch_add(1, std::memory_order_relaxed);
+-    run(task);
+-    running.fetch_sub(1, std::memory_order_relaxed);
+-  }
+-};
++  {
++    std::lock_guard<dxmt::mutex> lock(mutex_);
++    destroyed_ = true;
++  }
++  first_cond_.notify_all();
++  helper_cond_.notify_all();
++  for (auto &worker : workers_)
++    worker.thread.join();
++}
++
++/** With mutex_ held, for which the new thread waits first. */
++template <typename Task>
++void
++task_scheduler<Task>::add_worker() {
++  auto &worker = workers_.emplace_back();
++  worker.first = workers_.size() <= options_.first_threads;
++  if (worker.first)
++    idle_first_++;
++  worker.thread = dxmt::thread([this, &worker]() { worker_func(worker); });
++}
++
++/** With mutex_ held. The threads that help leave to the first ones what those have time for. */
++template <typename Task>
++bool
++task_scheduler<Task>::next(const Worker &worker, Queued &queued) {
++  if (!worker.first && this->queued() <= idle_first_)
++    return false;
++  for (auto queue : {&hurried_queue_, &continuation_queue_, &queue_}) {
++    if (queue->empty())
++      continue;
++    queued = queue->front();
++    queue->pop_front();
++    return true;
++  }
++  return false;
++}
++
++/** With mutex_ held, after something was queued. */
++template <typename Task>
++void
++task_scheduler<Task>::wake() {
++  first_cond_.notify_all();
++  if (queued() > idle_first_)
++    helper_cond_.notify_all();
++}
++
++/** With mutex_ held. The thread may be another than the calling one. */
++template <typename Task>
++void
++task_scheduler<Task>::set_hurried(Worker &worker, bool hurried) {
++  auto usual = worker.first ? options_.first_priority : ThreadPriority::BelowNormal;
++  if (usual == ThreadPriority::TimeCritical || worker.hurried == hurried)
++    return;
++  worker.hurried = hurried;
++  if (worker.background)
++    WMTHurryBackground(worker.background, hurried);
++  else
++    worker.thread.set_priority(hurried ? ThreadPriority::TimeCritical : usual);
++}
++
++template <typename Task>
++void
++task_scheduler<Task>::worker_func(Worker &worker) {
++  if (!worker.first && !(worker.background = WMTCompileInBackground()))
++    WARN("No background thread for compiling");
++  std::unique_lock<dxmt::mutex> lock(mutex_);
++  if (!worker.background)
++    worker.thread.set_priority(worker.first ? options_.first_priority : ThreadPriority::BelowNormal);
++  auto &cond = worker.first ? first_cond_ : helper_cond_;
++  while (true) {
++    Queued queued;
++    cond.wait(lock, [&]() { return destroyed_ || next(worker, queued); });
++    if (destroyed_)
++      return;
++    busy_++;
++    if (worker.first)
++      idle_first_--;
++    worker.task = queued.task;
++    // Left as it was until now, as hurried tasks often follow each other.
++    bool hurried = hurried_.contains(queued.task);
++    set_hurried(worker, hurried);
++    auto busy = busy_;
++    auto threads = workers_.size();
++    lock.unlock();
++    auto start = profile::now();
++    run(queued.task);
++    profile::task(queued.since, start, worker.first, hurried, busy, threads);
++    lock.lock();
++    worker.task = {};
++    busy_--;
++    if (worker.first)
++      idle_first_++;
++  }
++}
+ 
+ template <typename Task>
+ void
+ task_scheduler<Task>::run(Task task) {
+   struct task_trait<Task> task_trait;
+-  std::vector<Task> continuation_buffer;
+   while (true) {
+-    Task continuation = task_trait.run_task(task);
+-    if (continuation == task) {
+-      {
+-        std::unique_lock<dxmt::mutex> lock(deps_mutex_);
+-        auto range = task_continuation_.equal_range(continuation);
+-        for (auto itr = range.first; itr != range.second; ++itr) {
+-          continuation_buffer.push_back(itr->second);
+-        }
+-        task_continuation_.erase(range.first, range.second);
+-        task_trait.set_done(continuation);
++    Task dependency = task_trait.run_task(task);
++    std::unique_lock<dxmt::mutex> lock(mutex_);
++    if (dependency == task) {
++      auto now = profile::now();
++      auto range = continuations_.equal_range(task);
++      bool any = range.first != range.second;
++      for (auto it = range.first; it != range.second; ++it) {
++        depends_.erase(it->second);
++        (hurried_.contains(it->second) ? hurried_queue_ : continuation_queue_).push_back({it->second, now});
+       }
+-      {
+-        std::unique_lock<dxmt::mutex> lock(worker_mutex_);
+-        for (auto &task : continuation_buffer) {
+-          task_continuation_queue_.push(task);
+-        }
+-      }
+-      worker_cond_.notify_all();
+-      continuation_buffer.clear();
+-    } else {
+-      std::unique_lock<dxmt::mutex> lock(deps_mutex_);
+-      // spurious dependency
+-      if (task_trait.get_done(continuation)) {
+-        continue;
+-      }
+-      task_continuation_.insert({continuation, task});
++      continuations_.erase(range.first, range.second);
++      hurried_.erase(task);
++      task_trait.set_done(task);
++      if (any)
++        wake();
++      return;
+     }
+-    break;
++    // It may have been done in the meantime.
++    if (task_trait.get_done(dependency))
++      continue;
++    continuations_.insert({dependency, task});
++    depends_[task] = dependency;
++    if (hurried_.contains(task))
++      hurry_locked(dependency);
++    return;
++  }
++}
++
++template <typename Task>
++void
++task_scheduler<Task>::hurry(Task task) {
++  if (!options_.hurry)
++    return;
++  std::lock_guard<dxmt::mutex> lock(mutex_);
++  hurry_locked(task);
++}
++
++template <typename Task>
++void
++task_scheduler<Task>::hurry_locked(Task task) {
++  struct task_trait<Task> task_trait;
++  while (true) {
++    if (task_trait.get_done(task))
++      return;
++    hurried_.insert(task);
++    auto it = depends_.find(task);
++    if (it == depends_.end())
++      break;
++    task = it->second;
++  }
++  for (auto queue : {&continuation_queue_, &queue_}) {
++    auto it = std::find_if(queue->begin(), queue->end(), [&](auto &queued) { return queued.task == task; });
++    if (it != queue->end()) {
++      hurried_queue_.push_back(*it);
++      queue->erase(it);
++      return;
++    }
++  }
++  for (auto &worker : workers_) {
++    if (worker.task == task)
++      set_hurried(worker, true);
+   }
+ }
+ 
+ template <typename Task>
+ void
+ task_scheduler<Task>::submit(Task task) {
+-  std::unique_lock<dxmt::mutex> lock(worker_mutex_);
+-  task_queue_.push(task);
+-
+-  if (running.load(std::memory_order_relaxed) == threads && threads < max_threads) {
+-    workers_.emplace_back([this]() { worker_func(); });
+-    threads++;
+-  }
+-
+-  worker_cond_.notify_one();
++  std::lock_guard<dxmt::mutex> lock(mutex_);
++  queue_.push_back({task, profile::now()});
++  bool wanted = options_.threads_for_queued ? workers_.size() < busy_ + queued() : workers_.size() == busy_;
++  if (wanted && workers_.size() < options_.max_threads)
++    add_worker();
++  if (queued() <= idle_first_)
++    first_cond_.notify_one();
++  else
++    helper_cond_.notify_one();
+ }
+ 
+ }; // namespace dxmt
+--- a/src/util/thread.hpp
++++ b/src/util/thread.hpp
+@@ -32,6 +32,8 @@
+ enum class ThreadPriority : int32_t {
+   Normal,
+   Lowest,
++  BelowNormal,
++  TimeCritical,
+ };
+ 
+ #ifdef _WIN32
+@@ -86,6 +88,12 @@
+       break;
+     case ThreadPriority::Lowest:
+       value = THREAD_PRIORITY_LOWEST;
++      break;
++    case ThreadPriority::BelowNormal:
++      value = THREAD_PRIORITY_BELOW_NORMAL;
++      break;
++    case ThreadPriority::TimeCritical:
++      value = THREAD_PRIORITY_TIME_CRITICAL;
+       break;
+     }
+     ::SetThreadPriority(m_handle, int32_t(value));
+--- a/src/winemetal/unix/winemetal_unix.c
++++ b/src/winemetal/unix/winemetal_unix.c
+@@ -37,7 +37,7 @@
+ /**
+ A thread for the heavy work of a Wine thread that called WMTCompileInBackground. macOS
+ refuses the Wine thread itself a quality of service, as Wine has set its priority. It
+-stays for good, as those that ask for one do.
++ends with the Wine thread.
+ */
+ struct background {
+   dispatch_semaphore_t begin, end;
+@@ -46,17 +46,38 @@
+   pthread_override_t hurry;
+ };
+ static _Thread_local struct background *background;
++static pthread_key_t background_key;
++
++// At the end of the Wine thread, which waited for all its work.
++static void
++end_background(void *own) {
++  struct background *it = own;
++  it->work = NULL;
++  dispatch_semaphore_signal(it->begin);
++}
++
++static void
++make_background_key(void) {
++  pthread_key_create(&background_key, end_background);
++}
+ 
+ static void *
+ background_thread(void *arg) {
+   struct background *own = arg;
+   while (true) {
+     dispatch_semaphore_wait(own->begin, DISPATCH_TIME_FOREVER);
++    if (!own->work)
++      break;
+     @autoreleasepool {
+       own->work();
+     }
+     dispatch_semaphore_signal(own->end);
+   }
++  if (own->hurry)
++    pthread_override_qos_class_end_np(own->hurry);
++  dispatch_release(own->begin);
++  dispatch_release(own->end);
++  free(own);
+   return NULL;
+ }
+ 
+@@ -3355,6 +3376,9 @@
+     dispatch_release(new->end);
+     free(new);
+   } else {
++    static pthread_once_t once = PTHREAD_ONCE_INIT;
++    pthread_once(&once, make_background_key);
++    pthread_setspecific(background_key, new);
+     background = new;
+     params->ret_background = (uintptr_t)new;
+   }

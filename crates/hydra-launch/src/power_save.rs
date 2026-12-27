@@ -1,5 +1,6 @@
 //! The power save blocker's bookkeeping: the games Hydra launched through a
-//! compatibility layer (umu-run, Wine, Proton through Steam) on Linux.
+//! compatibility layer (umu-run, Wine, Proton through Steam) on Linux, or
+//! Hydra's Wine on macOS.
 //! While one of them runs, the app keeps the display awake like it does for
 //! a download; the app owns the OS blocker.
 

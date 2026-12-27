@@ -1,0 +1,925 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Alexander=20Thei=C3=9Fen?= <alex@theissen.io>
+Date: Fri, 16 Oct 2026 01:52:05 +0800
+Subject: [PATCH] Windows/ARM64EC, HostFeatures: Don't use AFP by default on
+ ARM64EC
+
+With AFP, the JIT runs with FPCR.AH and FPCR.NEP set, while native
+ARM64EC code needs both clear. Every transition from x64 code to native
+code clears them in ExitFunctionEC and every transition back sets them
+again in the dispatcher. On Apple M-series CPUs an FPCR write that
+changes these bits costs about 9 ns, which made each x64 call into a
+native ARM64EC function and back cost about 24 ns instead of about
+5 ns. Applications under Wine make these calls constantly, since the
+CRT, kernel32 and the graphics stack are ARM64EC code, and the cost
+outweighs what AFP saves in the JIT: the scalar SSE insert and
+MINSS/MAXSS sequences without AFP are only slightly longer. WoW64
+processes rarely leave the JIT and keep using AFP.
+
+Drop AFP from the host features for ARM64EC processes.
+HostFeatures=enableafp turns it back on. Without AFP, ExitFunctionEC
+finds the bits already clear, so skip the FPCR write in that case. The
+check uses TBZ/TBNZ because NZCV still holds the guest flags there.
+
+Compared with AFP, the differences are: guest MXCSR.DAZ is ignored and
+FTZ also flushes denormal inputs, tininess for FTZ is detected before
+rounding, generated NaNs are positive instead of the x86 negative
+default NaN, a signaling NaN in the second operand takes priority
+over a quiet NaN in the first, and AVX_NE_CONVERT is not reported.
+
+Also stop using RPRES when AFP is off. FRECPE and FRSQRTE only give
+12 bits of precision when FPCR.AH is set, so with AFP disabled RCPSS,
+RSQRTSS and friends returned 8-bit estimates, below the 1.5 * 2^-12
+relative error x86 guarantees. They now fall back to exact division
+and square root.
+
+For the same reason stop using BF16 when AFP is off. BFCVTN, which
+VCVTNEPS2BF16 is built on, only behaves as on x86 when FPCR.AH is set:
+it then always rounds to nearest even and flushes denormal inputs to
+zero. With FPCR.AH clear it rounds as the guest's MXCSR.RC says and
+keeps denormal inputs, unless MXCSR.FTZ is set. Without BF16, CPUID no
+longer reports AVX_NE_CONVERT and its instructions raise #UD.
+
+Both checks are in the common host feature code, so they also apply to
+Linux when AFP is disabled with HostFeatures=disableafp.
+
+AFP, RPRES and BF16 now differ between the ARM64EC and the WOW64
+processes of one prefix. The disk cache hashes them per process,
+beside the process features, instead of in the machine bucket hash.
+In the machine hash they would put the two processes in different
+bucket directories, and each one's prune of stale buckets would delete
+the other's cache. Two machines that differ only in these features now
+share a bucket; their entries still stay apart by the process hash.
+
+The InstructionCountCI listings of the AVX_NE_CONVERT instructions move
+from VEX_map2.json and AVX128/VEX_map2.json, which disable AFP, to
+AFP/VEX_map2.json and AVX128/VEX_map2_AFP.json, which enable it along
+with BF16.
+---
+ FEXCore/Source/Interface/Core/DiskCache.cpp   |   6 +-
+ FEXCore/include/FEXCore/Core/HostFeatures.h   |  14 ++
+ Source/Common/HostFeatures.cpp                |   9 +
+ Source/Windows/ARM64EC/Module.S               |   8 +-
+ Source/Windows/Common/CPUFeatures.cpp         |   7 +
+ .../InstructionCountCI/AFP/VEX_map2.json      | 176 ++++++++++++++++++
+ .../InstructionCountCI/AVX128/VEX_map2.json   | 173 -----------------
+ .../AVX128/VEX_map2_AFP.json                  | 176 +++++++++++++++++-
+ unittests/InstructionCountCI/VEX_map2.json    | 154 ---------------
+ 9 files changed, 392 insertions(+), 331 deletions(-)
+ create mode 100644 unittests/InstructionCountCI/AFP/VEX_map2.json
+
+diff --git a/FEXCore/Source/Interface/Core/DiskCache.cpp b/FEXCore/Source/Interface/Core/DiskCache.cpp
+index 397915992..015b57911 100644
+--- a/FEXCore/Source/Interface/Core/DiskCache.cpp
++++ b/FEXCore/Source/Interface/Core/DiskCache.cpp
+@@ -414,15 +414,17 @@ namespace DiskCache {
+     LogMan::Msg::IFmt("Disk Cache features:");
+     LogMan::Msg::IFmt("HostFeatures Hash: 0x{:016x}", HostFeatureHash.HostFeaturesHash);
+     LogMan::Msg::IFmt("ProcessFeaturesHash: 0x{:02x}", ProcessFeaturesHash);
++    LogMan::Msg::IFmt("FloatFeaturesHash: 0x{:02x}", HostFeatureHash.FloatFeaturesHash);
+ 
+-    constexpr size_t ProcessDataSize = sizeof(HostFeatureHash.ProcessFeaturesHash) + sizeof(uint8_t);
++    constexpr size_t ProcessDataSize = sizeof(HostFeatureHash.ProcessFeaturesHash) + sizeof(uint8_t) + sizeof(HostFeatureHash.FloatFeaturesHash);
+     fextl::vector<uint8_t> BucketBytes(sizeof(MachineBucketData) + ProcessDataSize + SerializedConfig.size());
+     memcpy(BucketBytes.data(), &MachineBucketData, sizeof(MachineBucketData));
+ 
+-    // 64-bit mode, HostType and hardware TSO are in the ProcessBucket hash only instead of the MachineBucketHash
++    // 64-bit mode, HostType, hardware TSO, AFP, RPRES and BF16 are in the ProcessBucket hash only instead of the MachineBucketHash
+     // These effect code-gen, but they aren't part of the MachineBucketHash, as it comes from Process state.
+     memcpy(&BucketBytes[sizeof(MachineBucketData)], &HostFeatureHash.ProcessFeaturesHash, sizeof(HostFeatureHash.ProcessFeaturesHash));
+     BucketBytes[sizeof(MachineBucketData) + sizeof(HostFeatureHash.ProcessFeaturesHash)] = CTX->IsHardwareTSOSupported();
++    BucketBytes[sizeof(MachineBucketData) + sizeof(HostFeatureHash.ProcessFeaturesHash) + sizeof(uint8_t)] = HostFeatureHash.FloatFeaturesHash;
+     memcpy(BucketBytes.data() + sizeof(MachineBucketData) + ProcessDataSize, SerializedConfig.data(), SerializedConfig.size());
+ 
+     uint64_t MachineBucketHash = XXH3_64bits(BucketBytes.data(), sizeof(MachineBucketData));
+diff --git a/FEXCore/include/FEXCore/Core/HostFeatures.h b/FEXCore/include/FEXCore/Core/HostFeatures.h
+index dea3aff6b..526ecfffb 100644
+--- a/FEXCore/include/FEXCore/Core/HostFeatures.h
++++ b/FEXCore/include/FEXCore/Core/HostFeatures.h
+@@ -72,6 +72,11 @@ struct HostFeatures {
+ 
+     // This hash is used to determine features that are different between process types.
+     ProcessFeaturesHash ProcessFeaturesHash;
++
++    // AFP, RPRES and BF16 as this process uses them, which HostFeaturesHash leaves out. The Windows frontend turns AFP
++    // off for ARM64EC only, and RPRES and BF16 with it, so they differ between the ARM64EC and WOW64 processes of one
++    // prefix. In the machine hash they would put the two in different buckets, and each would prune the other's.
++    uint8_t FloatFeaturesHash;
+   };
+ 
+   [[nodiscard]]
+@@ -82,6 +87,15 @@ struct HostFeatures {
+     memcpy(&Result.HostFeaturesHash, this, sizeof(uint64_t));
+     Result.ProcessFeaturesHash = ProcessFeatures;
+ 
++    HostFeatures FloatFeatures {};
++    FloatFeatures.SupportsAFP = 1;
++    FloatFeatures.SupportsRPRES = 1;
++    FloatFeatures.SupportsBF16 = 1;
++    uint64_t FloatFeaturesMask {};
++    memcpy(&FloatFeaturesMask, &FloatFeatures, sizeof(uint64_t));
++    Result.HostFeaturesHash &= ~FloatFeaturesMask;
++    Result.FloatFeaturesHash = SupportsAFP | (SupportsRPRES << 1) | (SupportsBF16 << 2);
++
+     return Result;
+   }
+ 
+diff --git a/Source/Common/HostFeatures.cpp b/Source/Common/HostFeatures.cpp
+index f95b0b716..4ecb2f33b 100644
+--- a/Source/Common/HostFeatures.cpp
++++ b/Source/Common/HostFeatures.cpp
+@@ -649,6 +649,15 @@ void FetchHostFeatures(FEX::CPUFeatures& Features, FEXCore::HostFeatures& HostFe
+ 
+   HandleErrata(&HostFeatures, MIDR);
+   OverrideFeatures(&HostFeatures, ForceSVEWidth());
++
++  // RPRES only increases the precision of FRECPE and FRSQRTE when FPCR.AH is set, which FEX only does with AFP.
++  // Likewise BFCVTN only ignores the rounding mode, rounding to nearest even, and flushes denormal inputs to zero, as
++  // x86's VCVTNEPS2BF16 does, when FPCR.AH is set; otherwise it follows the guest's MXCSR rounding and FTZ.
++  // Without BF16 CPUID doesn't report AVX_NE_CONVERT.
++  if (!HostFeatures.SupportsAFP) {
++    HostFeatures.SupportsRPRES = false;
++    HostFeatures.SupportsBF16 = false;
++  }
+ }
+ 
+ #ifndef _WIN32
+diff --git a/Source/Windows/ARM64EC/Module.S b/Source/Windows/ARM64EC/Module.S
+index 6ba14d30e..7ea06ef7d 100644
+--- a/Source/Windows/ARM64EC/Module.S
++++ b/Source/Windows/ARM64EC/Module.S
+@@ -116,10 +116,16 @@ BeginSimulation:
+   // Expects the target code address in x9
+ .global ExitFunctionEC
+ ExitFunctionEC:
+-  // Clear any the AFP NEP and AH bits in FPCR as native code won't expect their behaviour.
++  // Clear the AFP NEP and AH bits in FPCR as native code won't expect their behaviour. Skip the write when they are
++  // already clear, which is always the case unless AFP is in use, as FPCR writes are slow on some hardware. NZCV still
++  // holds the guest flags here, so test the bits without touching it.
+   mrs x17, fpcr
++  tbnz x17, #1, 1f // AH
++  tbz x17, #2, 2f // NEP
++1:
+   and x17, x17, #~6 // NEP + AH
+   msr fpcr, x17
++2:
+   ldr x17, [x18, #0x1788] // TEB->ChpeV2CpuAreaInfo
+   strb wzr, [x17, #0x0] // ChpeV2CpuAreaInfo->InSimulation
+   ldr x17, [x17, #0x20] // ChpeV2CpuAreaInfo->SuspendDoorbell
+diff --git a/Source/Windows/Common/CPUFeatures.cpp b/Source/Windows/Common/CPUFeatures.cpp
+index 5e3a59fdf..913d99c64 100644
+--- a/Source/Windows/Common/CPUFeatures.cpp
++++ b/Source/Windows/Common/CPUFeatures.cpp
+@@ -95,6 +95,13 @@ FEXCore::HostFeatures CPUFeatures::FetchHostFeatures(bool IsWine, FEXCore::HostF
+     ERROR_AND_DIE_FMT("Couldn't detect CPU features");
+   }
+ 
++  if (HostType == FEXCore::HostFeatures::HostTypeEnum::Arm64ec) {
++    // Native ARM64EC code requires FPCR.AH and FPCR.NEP to be clear, so with AFP every transition between the JIT and
++    // native code has to write FPCR twice. ARM64EC processes make these transitions far more often than the AFP code
++    // sequences save, so don't use AFP by default. HostFeatures=enableafp still turns it back on.
++    Features.RemoveFeature(FEX::CPUFeatures::Feature::AFP);
++  }
++
+   uint64_t CTR = ReadRegU64(Key, "CP 5801");
+   uint64_t MIDR = ReadRegU64(Key, "CP 4000");
+ 
+diff --git a/unittests/InstructionCountCI/AFP/VEX_map2.json b/unittests/InstructionCountCI/AFP/VEX_map2.json
+new file mode 100644
+index 000000000..0ef61d9d5
+--- /dev/null
++++ b/unittests/InstructionCountCI/AFP/VEX_map2.json
+@@ -0,0 +1,176 @@
++{
++  "Features": {
++    "Bitness": 64,
++    "EnabledHostFeatures": [
++      "SVE256",
++      "SVE128",
++      "BF16",
++      "AFP"
++    ],
++    "DisabledHostFeatures": [
++      "FLAGM",
++      "FLAGM2",
++      "SVEBITPERM",
++      "I8MM",
++      "DOTPROD",
++      "SVE2_1"
++    ],
++    "BinaryCacheVersion": 52
++  },
++  "Instructions": {
++    "db 0xc4, 0xe2, 0x7a, 0x72, 0xd4 ; {vex} vcvtneps2bf16 xmm2, xmm4": {
++      "ExpectedInstructionCount": 1,
++      "Comment": [
++        "Map 2 0b01 0x72 128-bit"
++      ],
++      "ExpectedArm64ASM": [
++        "bfcvtn v18.4h, v20.4s"
++      ]
++    },
++    "db 0xc4, 0xe2, 0x7e, 0x72, 0xdc ; {vex} vcvtneps2bf16 xmm3, ymm4": {
++      "ExpectedInstructionCount": 5,
++      "Comment": [
++        "Map 2 0b01 0x72 256-bit"
++      ],
++      "ExpectedArm64ASM": [
++        "mov z2.q, z20.q[1]",
++        "bfcvtn v3.4h, v20.4s",
++        "mov v0.16b, v3.16b",
++        "bfcvtn2 v0.8h, v2.4s",
++        "mov v19.16b, v0.16b"
++      ]
++    },
++    "db 0xc4, 0xe2, 0x78, 0xb0, 0x00 ; vcvtneoph2ps xmm0, [rax]": {
++      "ExpectedInstructionCount": 3,
++      "Comment": [
++        "Map 2 0b00 0xb0 128-bit"
++      ],
++      "ExpectedArm64ASM": [
++        "ldr q2, [x4]",
++        "uzp2 v2.8h, v2.8h, v2.8h",
++        "fcvtl v16.4s, v2.4h"
++      ]
++    },
++    "db 0xc4, 0xe2, 0x7c, 0xb0, 0x00 ; vcvtneoph2ps ymm0, [rax]": {
++      "ExpectedInstructionCount": 4,
++      "Comment": [
++        "Map 2 0b00 0xb0 256-bit"
++      ],
++      "ExpectedArm64ASM": [
++        "ld1b {z2.b}, p7/z, [x4]",
++        "uzp2 z2.h, z2.h, z2.h",
++        "zip1 z16.h, z2.h, z2.h",
++        "fcvtlt z16.s, p7/m, z16.h"
++      ]
++    },
++    "db 0xc4, 0xe2, 0x79, 0xb0, 0x00 ; vcvtneeph2ps xmm0, [rax]": {
++      "ExpectedInstructionCount": 3,
++      "Comment": [
++        "Map 2 0b01 0xb0 128-bit"
++      ],
++      "ExpectedArm64ASM": [
++        "ldr q2, [x4]",
++        "uzp1 v2.8h, v2.8h, v2.8h",
++        "fcvtl v16.4s, v2.4h"
++      ]
++    },
++    "db 0xc4, 0xe2, 0x7d, 0xb0, 0x00 ; vcvtneeph2ps ymm0, [rax]": {
++      "ExpectedInstructionCount": 4,
++      "Comment": [
++        "Map 2 0b01 0xb0 256-bit"
++      ],
++      "ExpectedArm64ASM": [
++        "ld1b {z2.b}, p7/z, [x4]",
++        "uzp1 z2.h, z2.h, z2.h",
++        "zip1 z16.h, z2.h, z2.h",
++        "fcvtlt z16.s, p7/m, z16.h"
++      ]
++    },
++    "db 0xc4, 0xe2, 0x7b, 0xb0, 0x00 ; vcvtneobf162ps xmm0, [rax]": {
++      "ExpectedInstructionCount": 3,
++      "Comment": [
++        "Map 2 0b10 0xb0 128-bit"
++      ],
++      "ExpectedArm64ASM": [
++        "ldr q2, [x4]",
++        "ushr v2.4s, v2.4s, #16",
++        "shl v16.4s, v2.4s, #16"
++      ]
++    },
++    "db 0xc4, 0xe2, 0x7f, 0xb0, 0x00 ; vcvtneobf162ps ymm0, [rax]": {
++      "ExpectedInstructionCount": 3,
++      "Comment": [
++        "Map 2 0b10 0xb0 256-bit"
++      ],
++      "ExpectedArm64ASM": [
++        "ld1b {z2.b}, p7/z, [x4]",
++        "lsr z2.s, z2.s, #16",
++        "lsl z16.s, z2.s, #16"
++      ]
++    },
++    "db 0xc4, 0xe2, 0x7a, 0xb0, 0x00 ; vcvtneebf162ps xmm0, [rax]": {
++      "ExpectedInstructionCount": 2,
++      "Comment": [
++        "Map 2 0b11 0xb0 128-bit"
++      ],
++      "ExpectedArm64ASM": [
++        "ldr q2, [x4]",
++        "shl v16.4s, v2.4s, #16"
++      ]
++    },
++    "db 0xc4, 0xe2, 0x7e, 0xb0, 0x00 ; vcvtneebf162ps ymm0, [rax]": {
++      "ExpectedInstructionCount": 2,
++      "Comment": [
++        "Map 2 0b11 0xb0 256-bit"
++      ],
++      "ExpectedArm64ASM": [
++        "ld1b {z2.b}, p7/z, [x4]",
++        "lsl z16.s, z2.s, #16"
++      ]
++    },
++    "db 0xc4, 0xe2, 0x79, 0xb1, 0x00 ; vbcstnesh2ps xmm0, [rax]": {
++      "ExpectedInstructionCount": 3,
++      "Comment": [
++        "Map 2 0b01 0xb1 128-bit"
++      ],
++      "ExpectedArm64ASM": [
++        "ldr q2, [x4]",
++        "fcvt s2, h2",
++        "dup v16.4s, v2.s[0]"
++      ]
++    },
++    "db 0xc4, 0xe2, 0x7d, 0xb1, 0x00 ; vbcstnesh2ps ymm0, [rax]": {
++      "ExpectedInstructionCount": 3,
++      "Comment": [
++        "Map 2 0b01 0xb1 256-bit"
++      ],
++      "ExpectedArm64ASM": [
++        "ld1b {z2.b}, p7/z, [x4]",
++        "fcvt s2, h2",
++        "mov z16.s, s2"
++      ]
++    },
++    "db 0xc4, 0xe2, 0x7a, 0xb1, 0x00 ; vbcstnebf162ps xmm0, [rax]": {
++      "ExpectedInstructionCount": 3,
++      "Comment": [
++        "Map 2 0b10 0xb1 128-bit"
++      ],
++      "ExpectedArm64ASM": [
++        "ldr q2, [x4]",
++        "shl v2.4s, v2.4s, #16",
++        "dup v16.4s, v2.s[0]"
++      ]
++    },
++    "db 0xc4, 0xe2, 0x7e, 0xb1, 0x00 ; vbcstnebf162ps ymm0, [rax]": {
++      "ExpectedInstructionCount": 3,
++      "Comment": [
++        "Map 2 0b10 0xb1 256-bit"
++      ],
++      "ExpectedArm64ASM": [
++        "ld1b {z2.b}, p7/z, [x4]",
++        "lsl z2.s, z2.s, #16",
++        "mov z16.s, s2"
++      ]
++    }
++  }
++}
+diff --git a/unittests/InstructionCountCI/AVX128/VEX_map2.json b/unittests/InstructionCountCI/AVX128/VEX_map2.json
+index 3f0af13a3..d73bb402e 100644
+--- a/unittests/InstructionCountCI/AVX128/VEX_map2.json
++++ b/unittests/InstructionCountCI/AVX128/VEX_map2.json
+@@ -2735,30 +2735,6 @@
+         "str q16, [x28, #192]"
+       ]
+     },
+-    "db 0xc4, 0xe2, 0x7a, 0x72, 0xd4 ; {vex} vcvtneps2bf16 xmm2, xmm4": {
+-      "ExpectedInstructionCount": 2,
+-      "Comment": [
+-        "Map 2 0b01 0x72 128-bit"
+-      ],
+-      "ExpectedArm64ASM": [
+-        "bfcvtn v18.4h, v20.4s",
+-        "stp xzr, xzr, [x28, #224]"
+-      ]
+-    },
+-    "db 0xc4, 0xe2, 0x7e, 0x72, 0xdc ; {vex} vcvtneps2bf16 xmm3, ymm4": {
+-      "ExpectedInstructionCount": 6,
+-      "Comment": [
+-        "Map 2 0b01 0x72 256-bit"
+-      ],
+-      "ExpectedArm64ASM": [
+-        "ldr q2, [x28, #256]",
+-        "bfcvtn v3.4h, v20.4s",
+-        "mov v0.16b, v3.16b",
+-        "bfcvtn2 v0.8h, v2.4s",
+-        "mov v19.16b, v0.16b",
+-        "stp xzr, xzr, [x28, #240]"
+-      ]
+-    },
+     "vpbroadcastb xmm0, xmm1": {
+       "ExpectedInstructionCount": 2,
+       "Comment": [
+@@ -6243,155 +6219,6 @@
+         "str q4, [x28, #192]"
+       ]
+     },
+-    "db 0xc4, 0xe2, 0x78, 0xb0, 0x00 ; vcvtneoph2ps xmm0, [rax]": {
+-      "ExpectedInstructionCount": 4,
+-      "Comment": [
+-        "Map 2 0b00 0xb0 128-bit"
+-      ],
+-      "ExpectedArm64ASM": [
+-        "ldr q2, [x4]",
+-        "uzp2 v2.8h, v2.8h, v2.8h",
+-        "fcvtl v16.4s, v2.4h",
+-        "stp xzr, xzr, [x28, #192]"
+-      ]
+-    },
+-    "db 0xc4, 0xe2, 0x7c, 0xb0, 0x00 ; vcvtneoph2ps ymm0, [rax]": {
+-      "ExpectedInstructionCount": 6,
+-      "Comment": [
+-        "Map 2 0b00 0xb0 256-bit"
+-      ],
+-      "ExpectedArm64ASM": [
+-        "ldp q2, q3, [x4]",
+-        "uzp2 v2.8h, v2.8h, v2.8h",
+-        "fcvtl v16.4s, v2.4h",
+-        "uzp2 v2.8h, v3.8h, v3.8h",
+-        "fcvtl v2.4s, v2.4h",
+-        "str q2, [x28, #192]"
+-      ]
+-    },
+-    "db 0xc4, 0xe2, 0x79, 0xb0, 0x00 ; vcvtneeph2ps xmm0, [rax]": {
+-      "ExpectedInstructionCount": 4,
+-      "Comment": [
+-        "Map 2 0b01 0xb0 128-bit"
+-      ],
+-      "ExpectedArm64ASM": [
+-        "ldr q2, [x4]",
+-        "uzp1 v2.8h, v2.8h, v2.8h",
+-        "fcvtl v16.4s, v2.4h",
+-        "stp xzr, xzr, [x28, #192]"
+-      ]
+-    },
+-    "db 0xc4, 0xe2, 0x7d, 0xb0, 0x00 ; vcvtneeph2ps ymm0, [rax]": {
+-      "ExpectedInstructionCount": 6,
+-      "Comment": [
+-        "Map 2 0b01 0xb0 256-bit"
+-      ],
+-      "ExpectedArm64ASM": [
+-        "ldp q2, q3, [x4]",
+-        "uzp1 v2.8h, v2.8h, v2.8h",
+-        "fcvtl v16.4s, v2.4h",
+-        "uzp1 v2.8h, v3.8h, v3.8h",
+-        "fcvtl v2.4s, v2.4h",
+-        "str q2, [x28, #192]"
+-      ]
+-    },
+-    "db 0xc4, 0xe2, 0x7b, 0xb0, 0x00 ; vcvtneobf162ps xmm0, [rax]": {
+-      "ExpectedInstructionCount": 4,
+-      "Comment": [
+-        "Map 2 0b10 0xb0 128-bit"
+-      ],
+-      "ExpectedArm64ASM": [
+-        "ldr q2, [x4]",
+-        "ushr v2.4s, v2.4s, #16",
+-        "shl v16.4s, v2.4s, #16",
+-        "stp xzr, xzr, [x28, #192]"
+-      ]
+-    },
+-    "db 0xc4, 0xe2, 0x7f, 0xb0, 0x00 ; vcvtneobf162ps ymm0, [rax]": {
+-      "ExpectedInstructionCount": 6,
+-      "Comment": [
+-        "Map 2 0b10 0xb0 256-bit"
+-      ],
+-      "ExpectedArm64ASM": [
+-        "ldp q2, q3, [x4]",
+-        "ushr v2.4s, v2.4s, #16",
+-        "shl v16.4s, v2.4s, #16",
+-        "ushr v3.4s, v3.4s, #16",
+-        "shl v3.4s, v3.4s, #16",
+-        "str q3, [x28, #192]"
+-      ]
+-    },
+-    "db 0xc4, 0xe2, 0x7a, 0xb0, 0x00 ; vcvtneebf162ps xmm0, [rax]": {
+-      "ExpectedInstructionCount": 3,
+-      "Comment": [
+-        "Map 2 0b11 0xb0 128-bit"
+-      ],
+-      "ExpectedArm64ASM": [
+-        "ldr q2, [x4]",
+-        "shl v16.4s, v2.4s, #16",
+-        "stp xzr, xzr, [x28, #192]"
+-      ]
+-    },
+-    "db 0xc4, 0xe2, 0x7e, 0xb0, 0x00 ; vcvtneebf162ps ymm0, [rax]": {
+-      "ExpectedInstructionCount": 4,
+-      "Comment": [
+-        "Map 2 0b11 0xb0 256-bit"
+-      ],
+-      "ExpectedArm64ASM": [
+-        "ldp q2, q3, [x4]",
+-        "shl v16.4s, v2.4s, #16",
+-        "shl v3.4s, v3.4s, #16",
+-        "str q3, [x28, #192]"
+-      ]
+-    },
+-    "db 0xc4, 0xe2, 0x79, 0xb1, 0x00 ; vbcstnesh2ps xmm0, [rax]": {
+-      "ExpectedInstructionCount": 4,
+-      "Comment": [
+-        "Map 2 0b01 0xb1 128-bit"
+-      ],
+-      "ExpectedArm64ASM": [
+-        "ldr h2, [x4]",
+-        "fcvt s2, h2",
+-        "dup v16.4s, v2.s[0]",
+-        "stp xzr, xzr, [x28, #192]"
+-      ]
+-    },
+-    "db 0xc4, 0xe2, 0x7d, 0xb1, 0x00 ; vbcstnesh2ps ymm0, [rax]": {
+-      "ExpectedInstructionCount": 4,
+-      "Comment": [
+-        "Map 2 0b01 0xb1 256-bit"
+-      ],
+-      "ExpectedArm64ASM": [
+-        "ldr h2, [x4]",
+-        "fcvt s2, h2",
+-        "dup v16.4s, v2.s[0]",
+-        "str q16, [x28, #192]"
+-      ]
+-    },
+-    "db 0xc4, 0xe2, 0x7a, 0xb1, 0x00 ; vbcstnebf162ps xmm0, [rax]": {
+-      "ExpectedInstructionCount": 4,
+-      "Comment": [
+-        "Map 2 0b10 0xb1 128-bit"
+-      ],
+-      "ExpectedArm64ASM": [
+-        "ldr h2, [x4]",
+-        "shl v2.4s, v2.4s, #16",
+-        "dup v16.4s, v2.s[0]",
+-        "stp xzr, xzr, [x28, #192]"
+-      ]
+-    },
+-    "db 0xc4, 0xe2, 0x7e, 0xb1, 0x00 ; vbcstnebf162ps ymm0, [rax]": {
+-      "ExpectedInstructionCount": 4,
+-      "Comment": [
+-        "Map 2 0b10 0xb1 256-bit"
+-      ],
+-      "ExpectedArm64ASM": [
+-        "ldr h2, [x4]",
+-        "shl v2.4s, v2.4s, #16",
+-        "dup v16.4s, v2.s[0]",
+-        "str q16, [x28, #192]"
+-      ]
+-    },
+     "db 0xc4, 0xe2, 0xf1, 0xb4, 0xc2 ; {vex} vpmadd52luq xmm0, xmm1, xmm2": {
+       "ExpectedInstructionCount": 10,
+       "Comment": [
+diff --git a/unittests/InstructionCountCI/AVX128/VEX_map2_AFP.json b/unittests/InstructionCountCI/AVX128/VEX_map2_AFP.json
+index 595e0a42b..d817efee1 100644
+--- a/unittests/InstructionCountCI/AVX128/VEX_map2_AFP.json
++++ b/unittests/InstructionCountCI/AVX128/VEX_map2_AFP.json
+@@ -2,7 +2,8 @@
+   "Features": {
+     "Bitness": 64,
+     "EnabledHostFeatures": [
+-      "AFP"
++      "AFP",
++      "BF16"
+     ],
+     "DisabledHostFeatures": [
+       "SVE256",
+@@ -266,6 +267,179 @@
+         "fnmadd d16, d17, d18, d16",
+         "stp xzr, xzr, [x28, #192]"
+       ]
++    },
++    "db 0xc4, 0xe2, 0x7a, 0x72, 0xd4 ; {vex} vcvtneps2bf16 xmm2, xmm4": {
++      "ExpectedInstructionCount": 2,
++      "Comment": [
++        "Map 2 0b01 0x72 128-bit"
++      ],
++      "ExpectedArm64ASM": [
++        "bfcvtn v18.4h, v20.4s",
++        "stp xzr, xzr, [x28, #224]"
++      ]
++    },
++    "db 0xc4, 0xe2, 0x7e, 0x72, 0xdc ; {vex} vcvtneps2bf16 xmm3, ymm4": {
++      "ExpectedInstructionCount": 6,
++      "Comment": [
++        "Map 2 0b01 0x72 256-bit"
++      ],
++      "ExpectedArm64ASM": [
++        "ldr q2, [x28, #256]",
++        "bfcvtn v3.4h, v20.4s",
++        "mov v0.16b, v3.16b",
++        "bfcvtn2 v0.8h, v2.4s",
++        "mov v19.16b, v0.16b",
++        "stp xzr, xzr, [x28, #240]"
++      ]
++    },
++    "db 0xc4, 0xe2, 0x78, 0xb0, 0x00 ; vcvtneoph2ps xmm0, [rax]": {
++      "ExpectedInstructionCount": 4,
++      "Comment": [
++        "Map 2 0b00 0xb0 128-bit"
++      ],
++      "ExpectedArm64ASM": [
++        "ldr q2, [x4]",
++        "uzp2 v2.8h, v2.8h, v2.8h",
++        "fcvtl v16.4s, v2.4h",
++        "stp xzr, xzr, [x28, #192]"
++      ]
++    },
++    "db 0xc4, 0xe2, 0x7c, 0xb0, 0x00 ; vcvtneoph2ps ymm0, [rax]": {
++      "ExpectedInstructionCount": 6,
++      "Comment": [
++        "Map 2 0b00 0xb0 256-bit"
++      ],
++      "ExpectedArm64ASM": [
++        "ldp q2, q3, [x4]",
++        "uzp2 v2.8h, v2.8h, v2.8h",
++        "fcvtl v16.4s, v2.4h",
++        "uzp2 v2.8h, v3.8h, v3.8h",
++        "fcvtl v2.4s, v2.4h",
++        "str q2, [x28, #192]"
++      ]
++    },
++    "db 0xc4, 0xe2, 0x79, 0xb0, 0x00 ; vcvtneeph2ps xmm0, [rax]": {
++      "ExpectedInstructionCount": 4,
++      "Comment": [
++        "Map 2 0b01 0xb0 128-bit"
++      ],
++      "ExpectedArm64ASM": [
++        "ldr q2, [x4]",
++        "uzp1 v2.8h, v2.8h, v2.8h",
++        "fcvtl v16.4s, v2.4h",
++        "stp xzr, xzr, [x28, #192]"
++      ]
++    },
++    "db 0xc4, 0xe2, 0x7d, 0xb0, 0x00 ; vcvtneeph2ps ymm0, [rax]": {
++      "ExpectedInstructionCount": 6,
++      "Comment": [
++        "Map 2 0b01 0xb0 256-bit"
++      ],
++      "ExpectedArm64ASM": [
++        "ldp q2, q3, [x4]",
++        "uzp1 v2.8h, v2.8h, v2.8h",
++        "fcvtl v16.4s, v2.4h",
++        "uzp1 v2.8h, v3.8h, v3.8h",
++        "fcvtl v2.4s, v2.4h",
++        "str q2, [x28, #192]"
++      ]
++    },
++    "db 0xc4, 0xe2, 0x7b, 0xb0, 0x00 ; vcvtneobf162ps xmm0, [rax]": {
++      "ExpectedInstructionCount": 4,
++      "Comment": [
++        "Map 2 0b10 0xb0 128-bit"
++      ],
++      "ExpectedArm64ASM": [
++        "ldr q2, [x4]",
++        "ushr v2.4s, v2.4s, #16",
++        "shl v16.4s, v2.4s, #16",
++        "stp xzr, xzr, [x28, #192]"
++      ]
++    },
++    "db 0xc4, 0xe2, 0x7f, 0xb0, 0x00 ; vcvtneobf162ps ymm0, [rax]": {
++      "ExpectedInstructionCount": 6,
++      "Comment": [
++        "Map 2 0b10 0xb0 256-bit"
++      ],
++      "ExpectedArm64ASM": [
++        "ldp q2, q3, [x4]",
++        "ushr v2.4s, v2.4s, #16",
++        "shl v16.4s, v2.4s, #16",
++        "ushr v3.4s, v3.4s, #16",
++        "shl v3.4s, v3.4s, #16",
++        "str q3, [x28, #192]"
++      ]
++    },
++    "db 0xc4, 0xe2, 0x7a, 0xb0, 0x00 ; vcvtneebf162ps xmm0, [rax]": {
++      "ExpectedInstructionCount": 3,
++      "Comment": [
++        "Map 2 0b11 0xb0 128-bit"
++      ],
++      "ExpectedArm64ASM": [
++        "ldr q2, [x4]",
++        "shl v16.4s, v2.4s, #16",
++        "stp xzr, xzr, [x28, #192]"
++      ]
++    },
++    "db 0xc4, 0xe2, 0x7e, 0xb0, 0x00 ; vcvtneebf162ps ymm0, [rax]": {
++      "ExpectedInstructionCount": 4,
++      "Comment": [
++        "Map 2 0b11 0xb0 256-bit"
++      ],
++      "ExpectedArm64ASM": [
++        "ldp q2, q3, [x4]",
++        "shl v16.4s, v2.4s, #16",
++        "shl v3.4s, v3.4s, #16",
++        "str q3, [x28, #192]"
++      ]
++    },
++    "db 0xc4, 0xe2, 0x79, 0xb1, 0x00 ; vbcstnesh2ps xmm0, [rax]": {
++      "ExpectedInstructionCount": 4,
++      "Comment": [
++        "Map 2 0b01 0xb1 128-bit"
++      ],
++      "ExpectedArm64ASM": [
++        "ldr h2, [x4]",
++        "fcvt s2, h2",
++        "dup v16.4s, v2.s[0]",
++        "stp xzr, xzr, [x28, #192]"
++      ]
++    },
++    "db 0xc4, 0xe2, 0x7d, 0xb1, 0x00 ; vbcstnesh2ps ymm0, [rax]": {
++      "ExpectedInstructionCount": 4,
++      "Comment": [
++        "Map 2 0b01 0xb1 256-bit"
++      ],
++      "ExpectedArm64ASM": [
++        "ldr h2, [x4]",
++        "fcvt s2, h2",
++        "dup v16.4s, v2.s[0]",
++        "str q16, [x28, #192]"
++      ]
++    },
++    "db 0xc4, 0xe2, 0x7a, 0xb1, 0x00 ; vbcstnebf162ps xmm0, [rax]": {
++      "ExpectedInstructionCount": 4,
++      "Comment": [
++        "Map 2 0b10 0xb1 128-bit"
++      ],
++      "ExpectedArm64ASM": [
++        "ldr h2, [x4]",
++        "shl v2.4s, v2.4s, #16",
++        "dup v16.4s, v2.s[0]",
++        "stp xzr, xzr, [x28, #192]"
++      ]
++    },
++    "db 0xc4, 0xe2, 0x7e, 0xb1, 0x00 ; vbcstnebf162ps ymm0, [rax]": {
++      "ExpectedInstructionCount": 4,
++      "Comment": [
++        "Map 2 0b10 0xb1 256-bit"
++      ],
++      "ExpectedArm64ASM": [
++        "ldr h2, [x4]",
++        "shl v2.4s, v2.4s, #16",
++        "dup v16.4s, v2.s[0]",
++        "str q16, [x28, #192]"
++      ]
+     }
+   }
+ }
+diff --git a/unittests/InstructionCountCI/VEX_map2.json b/unittests/InstructionCountCI/VEX_map2.json
+index 90fc78e5e..9fa17b01f 100644
+--- a/unittests/InstructionCountCI/VEX_map2.json
++++ b/unittests/InstructionCountCI/VEX_map2.json
+@@ -2171,28 +2171,6 @@
+         "ld1rqb {z16.b}, p7/z, [x4]"
+       ]
+     },
+-    "db 0xc4, 0xe2, 0x7a, 0x72, 0xd4 ; {vex} vcvtneps2bf16 xmm2, xmm4": {
+-      "ExpectedInstructionCount": 1,
+-      "Comment": [
+-        "Map 2 0b01 0x72 128-bit"
+-      ],
+-      "ExpectedArm64ASM": [
+-        "bfcvtn v18.4h, v20.4s"
+-      ]
+-    },
+-    "db 0xc4, 0xe2, 0x7e, 0x72, 0xdc ; {vex} vcvtneps2bf16 xmm3, ymm4": {
+-      "ExpectedInstructionCount": 5,
+-      "Comment": [
+-        "Map 2 0b01 0x72 256-bit"
+-      ],
+-      "ExpectedArm64ASM": [
+-        "mov z2.q, z20.q[1]",
+-        "bfcvtn v3.4h, v20.4s",
+-        "mov v0.16b, v3.16b",
+-        "bfcvtn2 v0.8h, v2.4s",
+-        "mov v19.16b, v0.16b"
+-      ]
+-    },
+     "vpbroadcastb xmm0, xmm1": {
+       "ExpectedInstructionCount": 1,
+       "Comment": [
+@@ -5085,138 +5063,6 @@
+         "mov z16.d, z0.d"
+       ]
+     },
+-    "db 0xc4, 0xe2, 0x78, 0xb0, 0x00 ; vcvtneoph2ps xmm0, [rax]": {
+-      "ExpectedInstructionCount": 3,
+-      "Comment": [
+-        "Map 2 0b00 0xb0 128-bit"
+-      ],
+-      "ExpectedArm64ASM": [
+-        "ldr q2, [x4]",
+-        "uzp2 v2.8h, v2.8h, v2.8h",
+-        "fcvtl v16.4s, v2.4h"
+-      ]
+-    },
+-    "db 0xc4, 0xe2, 0x7c, 0xb0, 0x00 ; vcvtneoph2ps ymm0, [rax]": {
+-      "ExpectedInstructionCount": 4,
+-      "Comment": [
+-        "Map 2 0b00 0xb0 256-bit"
+-      ],
+-      "ExpectedArm64ASM": [
+-        "ld1b {z2.b}, p7/z, [x4]",
+-        "uzp2 z2.h, z2.h, z2.h",
+-        "zip1 z16.h, z2.h, z2.h",
+-        "fcvtlt z16.s, p7/m, z16.h"
+-      ]
+-    },
+-    "db 0xc4, 0xe2, 0x79, 0xb0, 0x00 ; vcvtneeph2ps xmm0, [rax]": {
+-      "ExpectedInstructionCount": 3,
+-      "Comment": [
+-        "Map 2 0b01 0xb0 128-bit"
+-      ],
+-      "ExpectedArm64ASM": [
+-        "ldr q2, [x4]",
+-        "uzp1 v2.8h, v2.8h, v2.8h",
+-        "fcvtl v16.4s, v2.4h"
+-      ]
+-    },
+-    "db 0xc4, 0xe2, 0x7d, 0xb0, 0x00 ; vcvtneeph2ps ymm0, [rax]": {
+-      "ExpectedInstructionCount": 4,
+-      "Comment": [
+-        "Map 2 0b01 0xb0 256-bit"
+-      ],
+-      "ExpectedArm64ASM": [
+-        "ld1b {z2.b}, p7/z, [x4]",
+-        "uzp1 z2.h, z2.h, z2.h",
+-        "zip1 z16.h, z2.h, z2.h",
+-        "fcvtlt z16.s, p7/m, z16.h"
+-      ]
+-    },
+-    "db 0xc4, 0xe2, 0x7b, 0xb0, 0x00 ; vcvtneobf162ps xmm0, [rax]": {
+-      "ExpectedInstructionCount": 3,
+-      "Comment": [
+-        "Map 2 0b10 0xb0 128-bit"
+-      ],
+-      "ExpectedArm64ASM": [
+-        "ldr q2, [x4]",
+-        "ushr v2.4s, v2.4s, #16",
+-        "shl v16.4s, v2.4s, #16"
+-      ]
+-    },
+-    "db 0xc4, 0xe2, 0x7f, 0xb0, 0x00 ; vcvtneobf162ps ymm0, [rax]": {
+-      "ExpectedInstructionCount": 3,
+-      "Comment": [
+-        "Map 2 0b10 0xb0 256-bit"
+-      ],
+-      "ExpectedArm64ASM": [
+-        "ld1b {z2.b}, p7/z, [x4]",
+-        "lsr z2.s, z2.s, #16",
+-        "lsl z16.s, z2.s, #16"
+-      ]
+-    },
+-    "db 0xc4, 0xe2, 0x7a, 0xb0, 0x00 ; vcvtneebf162ps xmm0, [rax]": {
+-      "ExpectedInstructionCount": 2,
+-      "Comment": [
+-        "Map 2 0b11 0xb0 128-bit"
+-      ],
+-      "ExpectedArm64ASM": [
+-        "ldr q2, [x4]",
+-        "shl v16.4s, v2.4s, #16"
+-      ]
+-    },
+-    "db 0xc4, 0xe2, 0x7e, 0xb0, 0x00 ; vcvtneebf162ps ymm0, [rax]": {
+-      "ExpectedInstructionCount": 2,
+-      "Comment": [
+-        "Map 2 0b11 0xb0 256-bit"
+-      ],
+-      "ExpectedArm64ASM": [
+-        "ld1b {z2.b}, p7/z, [x4]",
+-        "lsl z16.s, z2.s, #16"
+-      ]
+-    },
+-    "db 0xc4, 0xe2, 0x79, 0xb1, 0x00 ; vbcstnesh2ps xmm0, [rax]": {
+-      "ExpectedInstructionCount": 3,
+-      "Comment": [
+-        "Map 2 0b01 0xb1 128-bit"
+-      ],
+-      "ExpectedArm64ASM": [
+-        "ldr q2, [x4]",
+-        "fcvt s2, h2",
+-        "dup v16.4s, v2.s[0]"
+-      ]
+-    },
+-    "db 0xc4, 0xe2, 0x7d, 0xb1, 0x00 ; vbcstnesh2ps ymm0, [rax]": {
+-      "ExpectedInstructionCount": 3,
+-      "Comment": [
+-        "Map 2 0b01 0xb1 256-bit"
+-      ],
+-      "ExpectedArm64ASM": [
+-        "ld1b {z2.b}, p7/z, [x4]",
+-        "fcvt s2, h2",
+-        "mov z16.s, s2"
+-      ]
+-    },
+-    "db 0xc4, 0xe2, 0x7a, 0xb1, 0x00 ; vbcstnebf162ps xmm0, [rax]": {
+-      "ExpectedInstructionCount": 3,
+-      "Comment": [
+-        "Map 2 0b10 0xb1 128-bit"
+-      ],
+-      "ExpectedArm64ASM": [
+-        "ldr q2, [x4]",
+-        "shl v2.4s, v2.4s, #16",
+-        "dup v16.4s, v2.s[0]"
+-      ]
+-    },
+-    "db 0xc4, 0xe2, 0x7e, 0xb1, 0x00 ; vbcstnebf162ps ymm0, [rax]": {
+-      "ExpectedInstructionCount": 3,
+-      "Comment": [
+-        "Map 2 0b10 0xb1 256-bit"
+-      ],
+-      "ExpectedArm64ASM": [
+-        "ld1b {z2.b}, p7/z, [x4]",
+-        "lsl z2.s, z2.s, #16",
+-        "mov z16.s, s2"
+-      ]
+-    },
+     "db 0xc4, 0xe2, 0xf1, 0xb4, 0xc2 ; {vex} vpmadd52luq xmm0, xmm1, xmm2": {
+       "ExpectedInstructionCount": 5,
+       "Comment": [

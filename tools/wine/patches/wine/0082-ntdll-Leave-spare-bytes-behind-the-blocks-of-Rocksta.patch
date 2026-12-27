@@ -1,0 +1,55 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sat, 26 Dec 2026 15:50:53 +0000
+Subject: [PATCH] ntdll: Leave spare bytes behind the blocks of Rockstar's
+ installer.
+
+It writes past the end of what it allocates.
+
+Based on CodeWeavers' CrossOver 26.3 (LGPL), hack 18582, which does it
+for all programs.
+---
+ dlls/ntdll/heap.c | 16 ++++++++++++++++
+ 1 file changed, 16 insertions(+)
+
+diff --git a/dlls/ntdll/heap.c b/dlls/ntdll/heap.c
+index cd2322e..b517469 100644
+--- a/dlls/ntdll/heap.c
++++ b/dlls/ntdll/heap.c
+@@ -1493,6 +1493,19 @@ static void heap_set_debug_flags( HANDLE handle )
+ }
+ 
+ 
++/* The installer of Rockstar's launcher writes past the end of its blocks. */
++static BOOL needs_spare_bytes;
++
++static void init_spare_bytes(void)
++{
++    static const WCHAR installerW[] = L"Rockstar-Games-Launcher";
++    const UNICODE_STRING *path = &NtCurrentTeb()->Peb->ProcessParameters->ImagePathName;
++    const WCHAR *name = path->Buffer, *end = name + path->Length / sizeof(WCHAR), *p;
++
++    for (p = name; p < end; p++) if (*p == '\\') name = p + 1;
++    needs_spare_bytes = end - name >= ARRAY_SIZE(installerW) - 1 && !wcsnicmp( name, installerW, ARRAY_SIZE(installerW) - 1 );
++}
++
+ /***********************************************************************
+  *           RtlCreateHeap   (NTDLL.@)
+  */
+@@ -1542,6 +1555,8 @@ HANDLE WINAPI RtlCreateHeap( ULONG flags, void *addr, SIZE_T total_size, SIZE_T
+         if (i) list_add_after( &entry[-1].entry, &entry->entry );
+     }
+ 
++    if (!process_heap) init_spare_bytes();
++
+     if (!process_heap)  /* do it by hand to avoid memory allocations */
+     {
+         heap->cs.DebugInfo      = &process_heap_cs_debug;
+@@ -1693,6 +1708,7 @@ static SIZE_T heap_get_block_size( const struct heap *heap, ULONG flags, SIZE_T
+ 
+     if ((flags & HEAP_TAIL_CHECKING_ENABLED) || RUNNING_ON_VALGRIND) overhead += BLOCK_ALIGN;
+     if (flags & padd_flags) overhead += BLOCK_ALIGN;
++    if (needs_spare_bytes) overhead += BLOCK_ALIGN;
+ 
+     if (size < BLOCK_ALIGN) size = BLOCK_ALIGN;
+     block_size = ROUND_SIZE( size + overhead, BLOCK_ALIGN - 1 );

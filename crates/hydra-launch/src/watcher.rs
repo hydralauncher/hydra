@@ -209,6 +209,8 @@ pub struct Watcher {
     sessions: Arc<Mutex<HashMap<String, Session>>>,
     tick: Mutex<u64>,
     last_broadcast_was_empty: Mutex<bool>,
+    #[cfg(target_os = "macos")]
+    attention: Mutex<crate::mac_wine::attention::Attention>,
     /// Called with the running games; repeated empty broadcasts are suppressed.
     listener: Box<dyn Fn(Vec<Running>) + Send + Sync>,
 }
@@ -235,6 +237,8 @@ impl Watcher {
             sessions: Arc::new(Mutex::new(HashMap::new())),
             tick: Mutex::new(1),
             last_broadcast_was_empty: Mutex::new(false),
+            #[cfg(target_os = "macos")]
+            attention: Mutex::default(),
             listener,
         })
     }
@@ -377,7 +381,9 @@ impl Watcher {
         let by_pid: HashMap<u32, &LinuxProcess> =
             linux_processes.iter().map(|p| (p.pid, p)).collect();
         let roots = if linux { wine::Roots::current() } else { None };
-        let prefs: Option<Value> = if linux {
+        #[cfg(target_os = "macos")]
+        let windows_programs = list.iter().any(|p| p.pe_executable_path.is_some());
+        let prefs: Option<Value> = if linux || cfg!(target_os = "macos") {
             self.db.get(keys::USER_PREFERENCES)
         } else {
             None
@@ -387,6 +393,31 @@ impl Watcher {
                 self.find_game_path_by_process(&map, &wine_map, &key, &game);
                 continue;
             };
+            // A Windows game runs in its own prefix, under whatever name
+            #[cfg(target_os = "macos")]
+            if crate::is_windows_executable(executable) {
+                let wine = windows_programs
+                    .then(|| crate::game_wine(prefs.as_ref().and_then(Value::as_object), &game))
+                    .flatten();
+                let matched = wine
+                    .as_ref()
+                    .and_then(|wine| wine.running_program(&list))
+                    .map(|program| program.to_string_lossy().into_owned());
+                let mut attention = self.attention.lock().unwrap_or_else(|e| e.into_inner());
+                match (&matched, &wine) {
+                    (Some(_), Some(wine)) => {
+                        if !attention.is_played(&key, &wine.pids(&list)) {
+                            // still running, so "Close game" stays
+                            self.pass_time(&key);
+                            continue;
+                        }
+                    }
+                    _ => attention.ended(&key),
+                }
+                drop(attention);
+                self.follow(&key, &game, matched.as_ref());
+                continue;
+            }
             let tracking: Vec<String> = game
                 .get("trackingExecutablePaths")
                 .and_then(Value::as_array)
@@ -484,21 +515,37 @@ impl Watcher {
                     continue;
                 }
             }
-            let matched = matched.as_ref();
-            let tracked = self
-                .sessions
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .contains_key(&key);
-            match (matched, tracked) {
-                (Some(_), true) => self.on_tick(&key, &game),
-                (Some(path), false) => self.on_open(&key, &game, path),
-                (None, true) => self.on_close(&key, &game),
-                (None, false) => {}
-            }
+            self.follow(&key, &game, matched.as_ref());
         }
         *self.tick.lock().unwrap_or_else(|e| e.into_inner()) += 1;
         self.notify();
+    }
+
+    /// The time since the last tick doesn't count: nobody plays the game,
+    /// though it still runs.
+    #[cfg(target_os = "macos")]
+    fn pass_time(&self, key: &str) {
+        let now = Instant::now();
+        let mut sessions = self.sessions.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(session) = sessions.get_mut(key) {
+            session.last_sync_tick += now.duration_since(session.last_tick);
+            session.last_tick = now;
+        }
+    }
+
+    /// Opens, continues or closes the game's session.
+    fn follow(&self, key: &str, game: &Map<String, Value>, matched: Option<&String>) {
+        let tracked = self
+            .sessions
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains_key(key);
+        match (matched, tracked) {
+            (Some(_), true) => self.on_tick(key, game),
+            (Some(path), false) => self.on_open(key, game, path),
+            (None, true) => self.on_close(key, game),
+            (None, false) => {}
+        }
     }
 
     /// A game without an executable gets the path of a running process that
@@ -728,6 +775,13 @@ impl Watcher {
             .remove(key);
         forget_launched_pid(key);
         crate::power_save::mark_game_closed(key);
+        #[cfg(target_os = "macos")]
+        {
+            let prefs: Option<Map<String, Value>> = self.db.get(keys::USER_PREFERENCES);
+            if let Some(wine) = crate::game_wine(prefs.as_ref(), game) {
+                std::thread::spawn(move || crate::mac_wine::clean_up(&wine.prefix));
+            }
+        }
         if let Some(hooks) = MANAGED.get() {
             hooks.on_close(key, game);
         }

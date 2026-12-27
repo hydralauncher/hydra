@@ -34,3 +34,18 @@ libc = "0.2"
 [target.'cfg(target_os = "linux")'.dependencies]
 # linux_process: the process evidence the watcher matches on
 hydra-capture = { path = "../hydra-capture", default-features = false }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# mac_wine/managed.rs: the downloaded Wine, checked like Hydra's own updates
+hydra-update = { path = "../hydra-update" }
+zstd = "0.14"
+fs2 = "0.4"
+# mac_wine/run_log: taking personal data out of the logs
+regex = "1"
+
+# tests/mac_wine.rs: finding what an installer put in the prefix
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+hydra-downloads = { path = "../hydra-downloads" }
+rustls.workspace = true
+# signing the test feed of mac_wine/managed.rs
+ring = "0.17"

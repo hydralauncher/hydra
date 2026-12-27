@@ -1,0 +1,64 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Fri, 25 Dec 2026 19:48:45 +0000
+Subject: [PATCH] ntdll: Leave 16K of the stack to handle its overflow on arm64
+
+The guard page was the second host page, so with 4K pages 4K were left. That
+is not enough for the exception to be dispatched: the thread died without its
+handler being called.
+---
+ dlls/ntdll/unix/virtual.c | 19 +++++++++++++++----
+ 1 file changed, 15 insertions(+), 4 deletions(-)
+
+diff --git a/dlls/ntdll/unix/virtual.c b/dlls/ntdll/unix/virtual.c
+index 05a01bf..82fecdb 100644
+--- a/dlls/ntdll/unix/virtual.c
++++ b/dlls/ntdll/unix/virtual.c
+@@ -4676,6 +4676,17 @@ NTSTATUS virtual_clear_tls_index( ULONG index )
+ }
+ 
+ 
++/* What is left of a stack to handle its overflow. The ARM64 contexts and an emulator need more than a 4K page. */
++static size_t stack_guard_size(void)
++{
++#ifdef __aarch64__
++    return max( host_page_size, 0x4000 );
++#else
++    return host_page_size;
++#endif
++}
++
++
+ /***********************************************************************
+  *           virtual_alloc_thread_stack
+  */
+@@ -4708,9 +4719,9 @@ NTSTATUS virtual_alloc_thread_stack( INITIAL_TEB *stack, ULONG_PTR limit_low, UL
+     if (guard_page)
+     {
+         reset_page_vprot( view->base, host_page_size );
+-        set_page_vprot( (char *)view->base + host_page_size, host_page_size,
++        set_page_vprot( (char *)view->base + host_page_size, stack_guard_size(),
+                         VPROT_READ | VPROT_WRITE | VPROT_COMMITTED | VPROT_GUARD );
+-        mprotect_range( view->base, 2 * host_page_size , 0, 0 );
++        mprotect_range( view->base, host_page_size + stack_guard_size(), 0, 0 );
+     }
+     VIRTUAL_DEBUG_DUMP_VIEW( view );
+ 
+@@ -4719,7 +4730,7 @@ NTSTATUS virtual_alloc_thread_stack( INITIAL_TEB *stack, ULONG_PTR limit_low, UL
+     stack->OldStackLimit = 0;
+     stack->DeallocationStack = view->base;
+     stack->StackBase = (char *)view->base + view->size;
+-    stack->StackLimit = (char *)view->base + (guard_page ? 2 * host_page_size : 0);
++    stack->StackLimit = (char *)view->base + (guard_page ? host_page_size + stack_guard_size() : 0);
+ done:
+     server_leave_uninterrupted_section( &virtual_mutex, &sigset );
+     return status;
+@@ -4824,7 +4835,7 @@ static BOOL is_inside_thread_stack( struct thread_data *data, void *ptr, struct
+ {
+     TEB *teb;
+     WOW_TEB *wow_teb;
+-    size_t min_guaranteed = max( page_size * (is_win64 ? 2 : 1), host_page_size );
++    size_t min_guaranteed = max( page_size * (is_win64 ? 2 : 1), stack_guard_size() );
+ 
+     if (!data || !(teb = data->teb)) return FALSE;
+     stack->start = teb->DeallocationStack;

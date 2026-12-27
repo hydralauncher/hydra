@@ -1,0 +1,237 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sat, 26 Dec 2026 09:27:32 +0000
+Subject: [PATCH] Windows: Keep hardware TSO on in the unix calls that are
+ short
+
+An option, off by default. The two traps of a switch cost about 220 ns, several
+times what a short unix call such as an OpenGL call takes, while native code
+that copies memory runs up to a third slower with hardware TSO. Each call, by
+handle and code, is timed while the thread is left on; one that takes 2
+microseconds or longer switches the thread off for its next 255 runs. Either
+state is correct for native code.
+
+On ARM64EC the timed call returns through a small function with unwind
+information; on WOW64 the call is made from C++.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ7hp3wBgr6WfPdBbDj
+---
+ .../Source/Interface/Config/Config.json.in    | 10 ++++
+ Source/Windows/ARM64EC/Module.S               | 45 ++++++++++++++++
+ Source/Windows/Common/HardwareTSO.cpp         | 53 ++++++++++++++++++-
+ Source/Windows/Common/HardwareTSO.h           | 18 +++++++
+ Source/Windows/WOW64/Module.cpp               |  4 +-
+ 5 files changed, 128 insertions(+), 2 deletions(-)
+
+diff --git a/FEXCore/Source/Interface/Config/Config.json.in b/FEXCore/Source/Interface/Config/Config.json.in
+index 9b8ad02..785be2d 100644
+--- a/FEXCore/Source/Interface/Config/Config.json.in
++++ b/FEXCore/Source/Interface/Config/Config.json.in
+@@ -762,6 +762,16 @@
+           "Experiment: translate code that Mono generates past its calls, as other code is."
+         ]
+       },
++      "TSOAdaptiveUnixCalls": {
++        "Type": "bool",
++        "Default": "false",
++        "AffectsCodeGen": "false",
++        "Desc": [
++          "macOS only: threads keep the memory ordering of x86 during the calls to Wine's Unix libraries that",
++          "were seen to be short, and switch it off for the others, where native code would run slower with it.",
++          "TSOInUnixCalls goes before this."
++        ]
++      },
+       "MonoHacks": {
+         "Type": "bool",
+         "Default": "true",
+diff --git a/Source/Windows/ARM64EC/Module.S b/Source/Windows/ARM64EC/Module.S
+index 3e00af6..799ee1d 100644
+--- a/Source/Windows/ARM64EC/Module.S
++++ b/Source/Windows/ARM64EC/Module.S
+@@ -188,6 +188,22 @@ TSOUnixCallDispatcher:
+   cbz x16, 2f
+   ldr w17, [x16, #0x4] // CpuStateFrame::HardwareTSOState
+   tbz w17, #0, 2f // Only On (1) has bit 0 set
++
++  // Short calls, see HardwareTSO.h: x0 is the handle and w1 the code
++  adrp x10, HardwareTSOShortCallTicks
++  ldr x10, [x10, #:lo12:HardwareTSOShortCallTicks]
++  cbz x10, 1f // Not in use
++  add x11, x1, x0, lsr #3
++  eor x11, x11, x0, lsr #15
++  and x11, x11, #0xfff // CallHeatIndex
++  adrp x12, HardwareTSOCallHeat
++  add x12, x12, #:lo12:HardwareTSOCallHeat
++  add x11, x12, x11
++  ldrb w12, [x11]
++  cbz w12, TSOTimedUnixCall
++  sub w12, w12, #1
++  strb w12, [x11]
++1:
+   str wzr, [x16, #0x4] // CpuStateFrame::HardwareTSOState = Off, before the trap (see HardwareTSO.h)
+   stp x29, x30, [sp, #-0x70]!
+   stp x0, x1, [sp, #0x10]
+@@ -214,6 +230,35 @@ TSOUnixCallDispatcher:
+   ldr x16, [x16, #:lo12:TSOOrigUnixCallDispatcher]
+   br x16
+ 
++  // The call with the thread left on, timed. x10 is HardwareTSOShortCallTicks and x11 the call's counter. The
++  // original dispatcher returns here rather than to its caller, so this has a frame and unwind information.
++  .seh_proc TSOTimedUnixCall
++TSOTimedUnixCall:
++  stp x29, x30, [sp, #-0x20]!
++  .seh_save_fplr_x 0x20
++  .seh_endprologue
++  mrs x12, cntvct_el0
++  stp x11, x12, [sp, #0x10]
++  adrp x16, TSOOrigUnixCallDispatcher
++  ldr x16, [x16, #:lo12:TSOOrigUnixCallDispatcher]
++  blr x16
++  ldp x11, x12, [sp, #0x10]
++  mrs x13, cntvct_el0
++  sub x13, x13, x12
++  adrp x10, HardwareTSOShortCallTicks
++  ldr x10, [x10, #:lo12:HardwareTSOShortCallTicks]
++  cmp x13, x10
++  b.lo 3f
++  mov w13, #255 // LongCallHeat
++  strb w13, [x11]
++3:
++  .seh_startepilogue
++  ldp x29, x30, [sp], #0x20
++  .seh_save_fplr_x 0x20
++  .seh_endepilogue
++  ret
++  .seh_endproc
++
+   // This table will contain all of the possible SVC #x instructions that we might need.
+   // We index into this table in DIRECT_SYSCALL_WRAPPER based on the syscall number we find
+   // by parsing the table __arm64ec_syscall_ffs from NTDLL.
+diff --git a/Source/Windows/Common/HardwareTSO.cpp b/Source/Windows/Common/HardwareTSO.cpp
+index 9344333..908269c 100644
+--- a/Source/Windows/Common/HardwareTSO.cpp
++++ b/Source/Windows/Common/HardwareTSO.cpp
+@@ -4,6 +4,9 @@
+ #include <FEXCore/Utils/EnumUtils.h>
+ #include <FEXCore/Utils/LogManager.h>
+ 
++#include <algorithm>
++#include <cstdint>
++
+ #include <windef.h>
+ #include <winternl.h>
+ 
+@@ -12,6 +15,9 @@
+ 
+ extern "C" {
+ int64_t HardwareTSOTrap {};
++// See HardwareTSO.h, "Short calls". Read by the ARM64EC assembly in Module.S too.
++uint64_t HardwareTSOShortCallTicks {};
++uint8_t HardwareTSOCallHeat[FEX::Windows::HardwareTSO::CallHeatSize] {};
+ 
+ [[noreturn]]
+ void HardwareTSOEnableFailed() {
+@@ -74,11 +80,56 @@ bool PerThread() {
+ bool OffInUnixCalls() {
+   static const bool Off = [] {
+     FEX_CONFIG_OPT(TSOInUnixCalls, TSOINUNIXCALLS);
+-    return PerThread() && !TSOInUnixCalls();
++    FEX_CONFIG_OPT(TSOAdaptiveUnixCalls, TSOADAPTIVEUNIXCALLS);
++    if (!PerThread() || TSOInUnixCalls()) {
++      return false;
++    }
++    if (TSOAdaptiveUnixCalls()) {
++      uint64_t Frequency;
++      __asm volatile("mrs %[Value], cntfrq_el0" : [Value] "=r"(Frequency));
++      // Two traps take about 220 ns, and native code that copies memory was measured up to a third slower with
++      // hardware TSO: the switch pays for itself from about 1 microsecond of such work. Twice that, as most work
++      // loses less.
++      HardwareTSOShortCallTicks = std::max<uint64_t>(Frequency / 500'000, 1);
++    }
++    return true;
+   }();
+   return Off;
+ }
+ 
++namespace {
++  uint64_t Ticks() {
++    uint64_t Value;
++    __asm volatile("mrs %[Value], cntvct_el0" : [Value] "=r"(Value));
++    return Value;
++  }
++
++} // namespace
++
++uint8_t* BeginUnixCall(FEXCore::Core::CpuStateFrame* Frame, uint64_t Handle, uint32_t Code, uint64_t* Start) {
++  if (!OffInUnixCalls()) {
++    return nullptr;
++  }
++  if (HardwareTSOShortCallTicks && Frame->HardwareTSOState == FEXCore::ToUnderlying(State::On)) {
++    const auto Heat = &HardwareTSOCallHeat[CallHeatIndex(Handle, Code)];
++    // Plain loads and stores: a lost update only moves the next look at this call
++    if (const auto Left = *Heat) {
++      *Heat = Left - 1;
++    } else {
++      *Start = Ticks();
++      return Heat;
++    }
++  }
++  EnsureOff(Frame);
++  return nullptr;
++}
++
++void EndUnixCall(uint8_t* Heat, uint64_t Start) {
++  if (Heat && Ticks() - Start >= HardwareTSOShortCallTicks) {
++    *Heat = LongCallHeat;
++  }
++}
++
+ void InitThread(FEXCore::Core::CpuStateFrame* Frame) {
+   // A new thread starts off: whether it inherits its creator's state is up to the host, and a thread that is on while
+   // its state says off only costs one redundant trap at its first JIT entry.
+diff --git a/Source/Windows/Common/HardwareTSO.h b/Source/Windows/Common/HardwareTSO.h
+index baac250..28e17b3 100644
+--- a/Source/Windows/Common/HardwareTSO.h
++++ b/Source/Windows/Common/HardwareTSO.h
+@@ -51,6 +51,24 @@ void EnsureOn(FEXCore::Core::CpuStateFrame* Frame);
+ 
+ // Switches the calling thread off if it is on. Called before native code handles a unix call.
+ void EnsureOff(FEXCore::Core::CpuStateFrame* Frame);
++
++// Short calls (FEX_TSOADAPTIVEUNIXCALLS): the switch costs more than a short unix call takes, an OpenGL call for one,
++// while long native work runs slower with hardware TSO. Either state is correct for native code, so this is only about
++// speed. Each call, by handle and code, has a counter in HardwareTSOCallHeat. While it is zero the call runs with the
++// thread left on, and is timed: one that takes HardwareTSOShortCallTicks or longer sets the counter to LongCallHeat.
++// A call with a counter above zero counts it down and switches the thread off. So a long call is tried again after
++// LongCallHeat runs, and two calls that share a counter only cost each other speed.
++inline constexpr size_t CallHeatSize = 4096;
++inline constexpr uint8_t LongCallHeat = 255;
++inline size_t CallHeatIndex(uint64_t Handle, uint32_t Code) {
++  // As in Module.S
++  return ((Code + (Handle >> 3)) ^ (Handle >> 15)) & (CallHeatSize - 1);
++}
++
++// Around a unix call that this file's caller makes itself (WOW64). BeginUnixCall switches the thread off or leaves it on,
++// and what it returns and Start go to EndUnixCall after the call.
++uint8_t* BeginUnixCall(FEXCore::Core::CpuStateFrame* Frame, uint64_t Handle, uint32_t Code, uint64_t* Start);
++void EndUnixCall(uint8_t* Heat, uint64_t Start);
+ } // namespace FEX::Windows::HardwareTSO
+ 
+ extern "C" {
+diff --git a/Source/Windows/WOW64/Module.cpp b/Source/Windows/WOW64/Module.cpp
+index b4e3619..cd21d71 100644
+--- a/Source/Windows/WOW64/Module.cpp
++++ b/Source/Windows/WOW64/Module.cpp
+@@ -755,8 +755,10 @@ public:
+ 
+       Context::FlushThreadStateContext();
+       Context::UnlockJITContext();
+-      FEX::Windows::HardwareTSO::EnsureOff(Frame);
++      uint64_t Start {};
++      const auto Heat = FEX::Windows::HardwareTSO::BeginUnixCall(Frame, StackArgs->Handle, StackArgs->ID, &Start);
+       ReturnRAX = static_cast<uint32_t>(WineUnixCall(StackArgs->Handle, StackArgs->ID, ULongToPtr(StackArgs->Args)));
++      FEX::Windows::HardwareTSO::EndUnixCall(Heat, Start);
+       Context::LockJITContext();
+       Frame->State.gregs[FEXCore::X86State::REG_RAX] = ReturnRAX;
+     } else if (Frame->State.rip == static_cast<uint32_t>(reinterpret_cast<uintptr_t>(BridgeInstrs::Syscall))) {

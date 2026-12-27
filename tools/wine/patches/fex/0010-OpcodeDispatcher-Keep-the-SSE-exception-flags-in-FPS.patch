@@ -1,0 +1,143 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Fri, 25 Dec 2026 19:06:49 +0000
+Subject: [PATCH] OpcodeDispatcher: Keep the SSE exception flags in FPSR
+
+STMXCSR always returned zero for the flags in MXCSR[5:0]. The host raises the
+same ones in FPSR as the JIT's instructions run, so read them from there, and
+write them back in LDMXCSR. Native ARM64EC code already does the same.
+---
+ CodeEmitter/CodeEmitter/Emitter.h             |  1 +
+ FEXCore/Source/Interface/Core/Core.cpp        | 22 ++++++++++++++++
+ FEXCore/Source/Interface/Core/JIT/MiscOps.cpp | 25 +++++++++++++++++++
+ .../Core/OpcodeDispatcher/Vector.cpp          |  5 +++-
+ FEXCore/Source/Interface/IR/IR.json           | 11 ++++++++
+ 5 files changed, 63 insertions(+), 1 deletion(-)
+
+diff --git a/CodeEmitter/CodeEmitter/Emitter.h b/CodeEmitter/CodeEmitter/Emitter.h
+index 8c2890532..5c489a600 100644
+--- a/CodeEmitter/CodeEmitter/Emitter.h
++++ b/CodeEmitter/CodeEmitter/Emitter.h
+@@ -368,6 +368,7 @@ enum class SystemRegister : uint32_t {
+   RNDRRS = GenSystemReg<0b11, 0b011, 0b0010, 0b0100, 0b001>,
+   NZCV = GenSystemReg<0b11, 0b011, 0b0100, 0b0010, 0b000>,
+   FPCR = GenSystemReg<0b11, 0b011, 0b0100, 0b0100, 0b000>,
++  FPSR = GenSystemReg<0b11, 0b011, 0b0100, 0b0100, 0b001>,
+   TPIDRRO_EL0 = GenSystemReg<0b11, 0b011, 0b1101, 0b0000, 0b011>,
+   CNTFRQ_EL0 = GenSystemReg<0b11, 0b011, 0b1110, 0b0000, 0b000>,
+   CNTVCT_EL0 = GenSystemReg<0b11, 0b011, 0b1110, 0b0000, 0b010>,
+diff --git a/FEXCore/Source/Interface/Core/Core.cpp b/FEXCore/Source/Interface/Core/Core.cpp
+index 34fb1cf59..70e24e5ec 100644
+--- a/FEXCore/Source/Interface/Core/Core.cpp
++++ b/FEXCore/Source/Interface/Core/Core.cpp
+@@ -858,7 +858,29 @@ ContextImpl::CompileCodeResult ContextImpl::CompileCode(FEXCore::Core::InternalT
+   };
+ }
+ 
++namespace {
++// The guest's floating point exception flags live in FPSR, and the compiler uses floating point too
++class ScopedFPStatus final {
++public:
++#ifdef ARCHITECTURE_arm64
++  ScopedFPStatus() {
++    __asm volatile("mrs %0, fpsr" : "=r"(FPSR));
++  }
++  ~ScopedFPStatus() {
++    __asm volatile("msr fpsr, %0" ::"r"(FPSR));
++  }
++
++private:
++  uint64_t FPSR;
++#else
++  ScopedFPStatus() {}
++#endif
++};
++} // namespace
++
+ uintptr_t ContextImpl::CompileBlock(FEXCore::Core::CpuStateFrame* Frame, uint64_t GuestRIP, uint64_t MaxInst) {
++  [[maybe_unused]] const ScopedFPStatus FPStatus {};
++
+   if constexpr (BLOCK_DEBUGGING) {
+     // Block debugging logic is hand-written and needs to be handled with care.
+     // Force MaxInst to only be one in this case.
+diff --git a/FEXCore/Source/Interface/Core/JIT/MiscOps.cpp b/FEXCore/Source/Interface/Core/JIT/MiscOps.cpp
+index d15ef9aee..fcc118ac3 100644
+--- a/FEXCore/Source/Interface/Core/JIT/MiscOps.cpp
++++ b/FEXCore/Source/Interface/Core/JIT/MiscOps.cpp
+@@ -138,6 +138,31 @@ DEF_OP(SetRoundingMode) {
+   msr(ARMEmitter::SystemRegister::FPCR, TMP1);
+ }
+ 
++// FPSR has IOC, DZC, OFC, UFC, IXC in bits 0 to 4 and IDC in bit 7,
++// MXCSR has IE, DE, ZE, OE, UE, PE in bits 0 to 5.
++DEF_OP(LoadFPStatus) {
++  const auto Dst = GetReg(Node);
++
++  mrs(TMP1, ARMEmitter::SystemRegister::FPSR);
++  ubfx(ARMEmitter::Size::i32Bit, TMP2, TMP1, 1, 4);
++  ubfx(ARMEmitter::Size::i32Bit, TMP3, TMP1, 7, 1);
++  ubfx(ARMEmitter::Size::i32Bit, Dst, TMP1, 0, 1);
++  bfi(ARMEmitter::Size::i32Bit, Dst, TMP3, 1, 1);
++  bfi(ARMEmitter::Size::i32Bit, Dst, TMP2, 2, 4);
++}
++
++DEF_OP(StoreFPStatus) {
++  auto Op = IROp->C<IR::IROp_StoreFPStatus>();
++  const auto Src = GetReg(Op->MXCSR);
++
++  ubfx(ARMEmitter::Size::i32Bit, TMP2, Src, 2, 4);
++  ubfx(ARMEmitter::Size::i32Bit, TMP3, Src, 1, 1);
++  ubfx(ARMEmitter::Size::i32Bit, TMP1, Src, 0, 1);
++  bfi(ARMEmitter::Size::i32Bit, TMP1, TMP2, 1, 4);
++  bfi(ARMEmitter::Size::i32Bit, TMP1, TMP3, 7, 1);
++  msr(ARMEmitter::SystemRegister::FPSR, TMP1);
++}
++
+ DEF_OP(PushRoundingMode) {
+   auto Op = IROp->C<IR::IROp_PushRoundingMode>();
+   auto Dest = GetReg(Node);
+diff --git a/FEXCore/Source/Interface/Core/OpcodeDispatcher/Vector.cpp b/FEXCore/Source/Interface/Core/OpcodeDispatcher/Vector.cpp
+index b51933d34..836ddb02d 100644
+--- a/FEXCore/Source/Interface/Core/OpcodeDispatcher/Vector.cpp
++++ b/FEXCore/Source/Interface/Core/OpcodeDispatcher/Vector.cpp
+@@ -3181,7 +3181,8 @@ Ref OpDispatchBuilder::GetMXCSR() {
+   // Mask out unsupported bits
+   // Keeps FZ, RC, exception masks, and DAZ
+   MXCSR = _And(OpSize::i32Bit, MXCSR, Constant(0xFFC0));
+-  return MXCSR;
++  // The host keeps the exception flags
++  return _Or(OpSize::i32Bit, MXCSR, _LoadFPStatus());
+ }
+ 
+ void OpDispatchBuilder::FXRStoreOp(OpcodeArgs) {
+@@ -3312,6 +3313,8 @@ void OpDispatchBuilder::RestoreSSEState(Ref MemBase) {
+ }
+ 
+ void OpDispatchBuilder::RestoreMXCSRState(Ref MXCSR) {
++  _StoreFPStatus(MXCSR);
++
+   // Mask out unsupported bits
+   MXCSR = _And(OpSize::i32Bit, MXCSR, Constant(0xFFC0));
+ 
+diff --git a/FEXCore/Source/Interface/IR/IR.json b/FEXCore/Source/Interface/IR/IR.json
+index 4b79cf35c..3823f2187 100644
+--- a/FEXCore/Source/Interface/IR/IR.json
++++ b/FEXCore/Source/Interface/IR/IR.json
+@@ -225,6 +225,17 @@
+                 ],
+         "HasSideEffects": true
+       },
++      "GPR = LoadFPStatus": {
++        "Desc": ["Returns the exception flags that floating point operations raised, as MXCSR[5:0]"
++                ],
++        "DestSize": "OpSize::i32Bit",
++        "HasSideEffects": true
++      },
++      "StoreFPStatus GPR:$MXCSR": {
++        "Desc": ["Sets the exception flags of floating point operations from MXCSR[5:0]"
++                ],
++        "HasSideEffects": true
++      },
+       "GPR = PushRoundingMode u8:$RoundMode": {
+         "Desc": ["Override the current rounding mode options for the thread, returning old FPCR"
+                 ],

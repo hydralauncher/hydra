@@ -1,0 +1,57 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Jason Eggleston <eggnet@gmail.com>
+Date: Sat, 26 Dec 2026 07:47:38 +0000
+Subject: [PATCH] ntdll: Take the alert of a RtlWaitOnAddress() wake that races
+ a timeout.
+
+The alert stayed pending otherwise and ended the thread's next wait early,
+whatever it waited for. Wine-Bug: https://bugs.winehq.org/show_bug.cgi?id=60523
+
+Taken from Proton-GE.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ7hp3wBgr6WfPdBbDj
+---
+ dlls/ntdll/sync.c | 11 ++++++++---
+ 1 file changed, 8 insertions(+), 3 deletions(-)
+
+diff --git a/dlls/ntdll/sync.c b/dlls/ntdll/sync.c
+index 477a1ab..e3b7aff 100644
+--- a/dlls/ntdll/sync.c
++++ b/dlls/ntdll/sync.c
+@@ -877,6 +877,7 @@ NTSTATUS WINAPI RtlWaitOnAddress( const void *addr, const void *cmp, SIZE_T size
+ {
+     struct futex_queue *queue = get_futex_queue( addr );
+     struct futex_entry entry;
++    BOOL queued = FALSE;
+     NTSTATUS ret;
+ 
+     TRACE("addr %p cmp %p size %#Ix timeout %s\n", addr, cmp, size, debugstr_timeout( timeout ));
+@@ -909,11 +910,15 @@ NTSTATUS WINAPI RtlWaitOnAddress( const void *addr, const void *cmp, SIZE_T size
+     if (ReadPointerAcquire( (void * volatile *)&entry.addr ))
+     {
+         spin_lock( &queue->lock );
+-        if (entry.addr)
++        if ((queued = !!entry.addr))
+             list_remove( &entry.entry );
+         spin_unlock( &queue->lock );
+     }
+ 
++    /* A waker took us off the queue and alerts us after releasing the lock. If our wait timed out first, take
++     * that alert, or it would end this thread's next wait early. */
++    if (!queued && ret == STATUS_TIMEOUT) ret = NtWaitForAlertByThreadId( NULL, NULL );
++
+     TRACE("returning %#lx\n", ret);
+ 
+     if (ret == STATUS_ALERTED) ret = STATUS_SUCCESS;
+@@ -956,8 +961,8 @@ void WINAPI RtlWakeAddressAll( const void *addr )
+         }
+     }
+ 
+-    /* Try not to make a system call while holding a spinlock (even if that can be responsible for spurious wake
+-     * up scenario). */
++    /* Try not to make a system call while holding a spinlock. A waiter whose wait times out before the alert
++     * arrives takes it in RtlWaitOnAddress(). */
+     spin_unlock( &queue->lock );
+     if (count)
+         NtAlertMultipleThreadByThreadId( tids, count, NULL, NULL );

@@ -1,0 +1,134 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Fri, 25 Dec 2026 18:45:52 +0000
+Subject: [PATCH] ntdll: Search the directories in WINEDLLPATH_PREPEND before
+ Wine's own.
+
+This lets a launcher choose a Direct3D implementation for each game
+without a copy of Wine or a change to the prefix: a DLL that only these
+directories have is found without a file in system32.
+---
+ dlls/ntdll/loader.c            | 18 ++++++++++++------
+ dlls/ntdll/unix/env.c          |  2 ++
+ dlls/ntdll/unix/loader.c       | 13 ++++++++++++-
+ dlls/ntdll/unix/unix_private.h |  1 +
+ 4 files changed, 27 insertions(+), 7 deletions(-)
+
+diff --git a/dlls/ntdll/loader.c b/dlls/ntdll/loader.c
+index d5ec00e..8fc32fa 100644
+--- a/dlls/ntdll/loader.c
++++ b/dlls/ntdll/loader.c
+@@ -51,11 +51,11 @@ WINE_DECLARE_DEBUG_CHANNEL(imports);
+ 
+ #ifdef __i386__
+ static const WCHAR pe_dir[] = L"\\i386-windows";
+-#elif defined __x86_64__
++#elif defined __x86_64__ && !defined __arm64ec__
+ static const WCHAR pe_dir[] = L"\\x86_64-windows";
+ #elif defined __arm__
+ static const WCHAR pe_dir[] = L"\\arm-windows";
+-#elif defined __aarch64__
++#elif defined __aarch64__ || defined __arm64ec__
+ static const WCHAR pe_dir[] = L"\\aarch64-windows";
+ #else
+ static const WCHAR pe_dir[] = L"";
+@@ -3137,7 +3137,7 @@ static NTSTATUS find_builtin_without_file( const WCHAR *name, UNICODE_STRING *ne
+ {
+     const WCHAR *ext;
+     WCHAR dllpath[32];
+-    DWORD i, len;
++    DWORD i, len, count = ~0u;
+     NTSTATUS status = STATUS_DLL_NOT_FOUND;
+     BOOL found_image = FALSE;
+ 
+@@ -3146,10 +3146,16 @@ static NTSTATUS find_builtin_without_file( const WCHAR *name, UNICODE_STRING *ne
+     if (!is_prefix_bootstrap)
+     {
+         /* 16-bit files can't be loaded from the prefix */
+-        if (!name[1] || wcscmp( name + wcslen(name) - 2, L"16" )) return status;
++        if (!name[1] || wcscmp( name + wcslen(name) - 2, L"16" ))
++        {
++            /* the prefix knows nothing of the directories in WINEDLLPATH_PREPEND */
++            if (get_env_var( L"WINEDLLDIRPREPENDED", 0, new_name )) return status;
++            count = wcstoul( new_name->Buffer, NULL, 10 );
++            RtlFreeUnicodeString( new_name );
++        }
+     }
+ 
+-    if (!get_env_var( L"WINEBUILDDIR", 20 + 2 * wcslen(name) + wcslen(pe_dir), new_name ))
++    if (count == ~0u && !get_env_var( L"WINEBUILDDIR", 20 + 2 * wcslen(name) + wcslen(pe_dir), new_name ))
+     {
+         len = new_name->Length;
+         RtlAppendUnicodeToString( new_name, L"\\dlls\\" );
+@@ -3172,7 +3178,7 @@ static NTSTATUS find_builtin_without_file( const WCHAR *name, UNICODE_STRING *ne
+         RtlFreeUnicodeString( new_name );
+     }
+ 
+-    for (i = 0; ; i++)
++    for (i = 0; i < count; i++)
+     {
+         swprintf( dllpath, ARRAY_SIZE(dllpath), L"WINEDLLDIR%u", i );
+         if (get_env_var( dllpath, wcslen(pe_dir) + wcslen(name) + 1, new_name )) break;
+diff --git a/dlls/ntdll/unix/env.c b/dlls/ntdll/unix/env.c
+index 78de98f..adff249 100644
+--- a/dlls/ntdll/unix/env.c
++++ b/dlls/ntdll/unix/env.c
+@@ -1049,6 +1049,8 @@ static void add_dynamic_environment( WCHAR **env, SIZE_T *pos, SIZE_T *size )
+     }
+     snprintf( str, sizeof(str), "WINEDLLDIR%u", i );
+     append_envW( env, pos, size, str, NULL );
++    snprintf( str, sizeof(str), "%u", dll_paths_prepended );
++    append_envA( env, pos, size, "WINEDLLDIRPREPENDED", dll_paths_prepended ? str : NULL );
+     add_system_dll_path_var( env, pos, size );
+     append_envA( env, pos, size, "WINEUSERNAME", user_name );
+     if (unix_cp.CodePage != CP_UTF8)
+diff --git a/dlls/ntdll/unix/loader.c b/dlls/ntdll/unix/loader.c
+index 07e30e5..71765b2 100644
+--- a/dlls/ntdll/unix/loader.c
++++ b/dlls/ntdll/unix/loader.c
+@@ -122,6 +122,7 @@ const char *build_dir = NULL;
+ const char *config_dir = NULL;
+ const char *wineloader = NULL;
+ const char **dll_paths = NULL;
++unsigned int dll_paths_prepended = 0;
+ const char **system_dll_paths = NULL;
+ const char *user_name = NULL;
+ void *main_module = NULL;
+@@ -294,14 +295,24 @@ static WORD get_alt_machine( WORD machine )
+ 
+ static void set_dll_path(void)
+ {
+-    char *p, *path = getenv( "WINEDLLPATH" );
++    char *p, *path = getenv( "WINEDLLPATH" ), *prepend = getenv( "WINEDLLPATH_PREPEND" );
+     int i, count = 0;
+ 
+     if (path) for (p = path, count = 1; *p; p++) if (*p == ':') count++;
++    if (prepend) for (p = prepend, count++; *p; p++) if (*p == ':') count++;
+ 
+     dll_paths = malloc( (count + 2) * sizeof(*dll_paths) );
+     count = 0;
+ 
++    /* builtins that replace or extend Wine's own */
++    if (prepend)
++    {
++        prepend = strdup( prepend );
++        for (p = strtok( prepend, ":" ); p; p = strtok( NULL, ":" )) dll_paths[count++] = strdup( p );
++        free( prepend );
++    }
++    dll_paths_prepended = count;
++
+     if (!build_dir) dll_paths[count++] = dll_dir;
+ 
+     if (path)
+diff --git a/dlls/ntdll/unix/unix_private.h b/dlls/ntdll/unix/unix_private.h
+index 8f80c34..04207ce 100644
+--- a/dlls/ntdll/unix/unix_private.h
++++ b/dlls/ntdll/unix/unix_private.h
+@@ -232,6 +232,7 @@ extern const char *config_dir;
+ extern const char *wineloader;
+ extern const char *user_name;
+ extern const char **dll_paths;
++extern unsigned int dll_paths_prepended;
+ extern const char **system_dll_paths;
+ extern PEB *peb;
+ extern DWORD pid;

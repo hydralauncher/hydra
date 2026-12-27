@@ -1,0 +1,99 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sun, 27 Dec 2026 02:51:24 +0000
+Subject: [PATCH] Frontend: Also check invalid instructions against memory
+
+Another thread may replace code while it is decoded. What was read is compared with memory
+afterwards, but not when it ended in an invalid instruction, so a mix of old and new bytes that
+made one was kept and run. Java's compiled functions crashed three bytes after their start.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ6rXe6qTpv4SbQBzxD
+---
+ FEXCore/Source/Interface/Core/DiskCache.cpp | 2 +-
+ FEXCore/Source/Interface/Core/Frontend.cpp  | 9 +++++++--
+ FEXCore/Source/Interface/Core/GuestCode.h   | 3 +++
+ FEXCore/Source/Interface/Core/LookupCache.h | 4 ++--
+ 4 files changed, 13 insertions(+), 5 deletions(-)
+
+diff --git a/FEXCore/Source/Interface/Core/DiskCache.cpp b/FEXCore/Source/Interface/Core/DiskCache.cpp
+index 7cc57037e..2748762c1 100644
+--- a/FEXCore/Source/Interface/Core/DiskCache.cpp
++++ b/FEXCore/Source/Interface/Core/DiskCache.cpp
+@@ -1205,7 +1205,7 @@ namespace DiskCache {
+     if (!IsWritingDiskCache() || Paused.load(std::memory_order_acquire)) {
+       return false;
+     }
+-    if (!DecodedBlockInfo || !Code || CompiledCode.EntryExits.size() != CompiledCode.EntryPoints.size()) {
++    if (!DecodedBlockInfo || !Code || !Code->Complete || CompiledCode.EntryExits.size() != CompiledCode.EntryPoints.size()) {
+       return false;
+     }
+     for (const auto Page : DecodedBlockInfo->CodePages) {
+diff --git a/FEXCore/Source/Interface/Core/Frontend.cpp b/FEXCore/Source/Interface/Core/Frontend.cpp
+index cd8c61779..1bf077f5e 100644
+--- a/FEXCore/Source/Interface/Core/Frontend.cpp
++++ b/FEXCore/Source/Interface/Core/Frontend.cpp
+@@ -1684,7 +1684,11 @@ void Decoder::DecodeLoop(const uint8_t* _InstStream, uint64_t GuestSizePause) {
+           InstStream.InstStream != InstStream.AdjustedInstStream) {
+         CodeUnverifiable |= EntryBlock || BlockIt->BlockStatus == DecodedBlockStatus::SUCCESS ||
+                             BlockIt->BlockStatus == DecodedBlockStatus::BAD_RELOCATION;
+-      } else {
++      }
++      // Bytes that make an invalid instruction count too: they can be a mix of what was there before and after a change by
++      // another thread, and so can the instructions in front of them.
++      if (InstructionSize <= MAX_INST_SIZE && !HitNonExecutableRange && InstStream.InstStream == InstStream.AdjustedInstStream &&
++          CodeBytes.size() - CodeBlockStart == PCOffset) {
+         CodeBytes.insert(CodeBytes.end(), Instruction.begin(), Instruction.begin() + InstructionSize);
+       }
+       ++TotalInstructions;
+@@ -1821,12 +1825,13 @@ void Decoder::DecodeLoop(const uint8_t* _InstStream, uint64_t GuestSizePause) {
+ }
+ 
+ fextl::shared_ptr<GuestCode> Decoder::GetGuestCode() const {
+-  if (CodeUnverifiable || CodeRanges.empty()) {
++  if (CodeRanges.empty()) {
+     return {};
+   }
+ 
+   auto Code = fextl::make_shared<GuestCode>();
+   Code->Ranges = CodeRanges;
++  Code->Complete = !CodeUnverifiable;
+   const uint8_t* Bytes = CodeBytes.data();
+   for (const auto& Range : CodeRanges) {
+     Code->Hash = GuestCode::HashRange(Code->Hash, Bytes, Range.Size);
+diff --git a/FEXCore/Source/Interface/Core/GuestCode.h b/FEXCore/Source/Interface/Core/GuestCode.h
+index 49eeea0c3..0d2819079 100644
+--- a/FEXCore/Source/Interface/Core/GuestCode.h
++++ b/FEXCore/Source/Interface/Core/GuestCode.h
+@@ -17,6 +17,9 @@ struct GuestCode {
+   };
+   fextl::vector<Range> Ranges;
+   uint64_t Hash {};
++  // Whether the ranges are everything that the translation depends on. If not, it is dropped with any change near it, but
++  // what was read still has to be what memory held at one time.
++  bool Complete {true};
+ 
+   // Result of the check in the invalidation with this number, as the entry points of a translation share it.
+   uint64_t CheckedIn {};
+diff --git a/FEXCore/Source/Interface/Core/LookupCache.h b/FEXCore/Source/Interface/Core/LookupCache.h
+index 45141b9ce..c03f51e31 100644
+--- a/FEXCore/Source/Interface/Core/LookupCache.h
++++ b/FEXCore/Source/Interface/Core/LookupCache.h
+@@ -218,7 +218,7 @@ struct GuestToHostMap {
+       }
+       for (const auto& Translation : Entry->second.Translations) {
+         const auto Code = Translation.Code.get();
+-        if (!Code) {
++        if (!Code || !Code->Complete) {
+           return RepatchAnswer::Unable;
+         }
+         if (std::ranges::find(Checked, Code) != Checked.end()) {
+@@ -282,7 +282,7 @@ struct GuestToHostMap {
+ 
+     const auto Unchanged = [this](const Translation& Translation) {
+       const auto& Code = Translation.Code;
+-      if (!Code) {
++      if (!Code || !Code->Complete) {
+         return false;
+       }
+       if (Code->CheckedIn != RevalidationCount) {

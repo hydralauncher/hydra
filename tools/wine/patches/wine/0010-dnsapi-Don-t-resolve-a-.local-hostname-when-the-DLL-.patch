@@ -1,0 +1,43 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Alexander=20Thei=C3=9Fen?= <alex@theissen.io>
+Date: Sun, 1 Nov 2026 11:05:58 +0800
+Subject: [PATCH] dnsapi: Don't resolve a .local hostname when the DLL loads.
+
+getaddrinfo() on a .local name can wait for mDNS. When nothing
+answers, it blocks for 5 seconds in DllMain of every process that
+loads dnsapi. Skip the lookup, so A, AAAA and CNAME queries for the
+host name fail at once without reading the hosts file or querying DNS.
+---
+ dlls/dnsapi/libresolv.c | 12 ++++++++++++
+ 1 file changed, 12 insertions(+)
+
+diff --git a/dlls/dnsapi/libresolv.c b/dlls/dnsapi/libresolv.c
+index dd9b32d..7b63989 100644
+--- a/dlls/dnsapi/libresolv.c
++++ b/dlls/dnsapi/libresolv.c
+@@ -325,6 +325,14 @@ static NTSTATUS resolv_query( void *args )
+     return ret;
+ }
+ 
++static BOOL is_mdns_name( const char *name )
++{
++    size_t len = strlen( name );
++
++    if (len && name[len - 1] == '.') len--;
++    return len >= 6 && !strncasecmp( name + len - 6, ".local", 6 );
++}
++
+ static NTSTATUS get_hostinfo( void *args )
+ {
+     struct addrinfo hints = { .ai_flags = AI_CANONNAME }, *result, *next;
+@@ -339,6 +347,10 @@ static NTSTATUS get_hostinfo( void *args )
+ 
+     if (gethostname( params->name, DNS_MAX_NAME_LENGTH )) return map_h_errno( h_errno );
+ 
++    /* An mDNS lookup blocks until it times out when nothing answers, and this
++     * runs in DllMain. Without a result, queries for the name fail at once. */
++    if (is_mdns_name( params->name )) return ERROR_SUCCESS;
++
+     if (!getaddrinfo( params->name, NULL, &hints, &result ))
+     {
+         if (result->ai_canonname) strcpy( params->cname, result->ai_canonname );

@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sun, 27 Dec 2026 00:51:10 +0000
+Subject: [PATCH] wine.inf: Turn off the Vulkan layers of Steam for Windows.
+
+A vulkan-1.dll that supports layers would load them into every game.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ6rXe6qTpv4SbQBzxD
+---
+ loader/wine.inf.in | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/loader/wine.inf.in b/loader/wine.inf.in
+index 3ca8f7b..ce895c1 100644
+--- a/loader/wine.inf.in
++++ b/loader/wine.inf.in
+@@ -1160,6 +1160,9 @@ HKLM,%CurrentVersionNT%,"ProductName",2,"Windows 10 Pro"
+ HKLM,%Control%\ProductOptions,"ProductType",2,"WinNT"
+ HKLM,%Control%\Windows,"CSDVersion",0x10003,0
+ HKLM,%Control%\Session Manager\Environment,"OS",2,"Windows_NT"
++;; the Vulkan layers of Steam for Windows: its overlay can't draw over games here, the other one records shaders for its servers
++HKLM,%Control%\Session Manager\Environment,"DISABLE_VK_LAYER_VALVE_steam_fossilize_1",2,"1"
++HKLM,%Control%\Session Manager\Environment,"DISABLE_VK_LAYER_VALVE_steam_overlay_1",2,"1"
+ 
+ [Wow64]
+ ; Wow6432Node symlinks

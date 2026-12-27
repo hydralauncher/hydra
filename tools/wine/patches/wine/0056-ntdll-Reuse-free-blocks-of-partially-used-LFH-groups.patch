@@ -1,0 +1,100 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Grigory Romodanovskiy <greg2008200@gmail.com>
+Date: Sat, 26 Dec 2026 07:48:03 +0000
+Subject: [PATCH] ntdll: Reuse free blocks of partially used LFH groups.
+
+A single long lived block kept all the other blocks of its group unusable,
+so the heap grew without bound with some allocation patterns.
+
+Wine-Bug: https://bugs.winehq.org/show_bug.cgi?id=60589
+Upstream: https://gitlab.winehq.org/wine/wine/-/merge_requests/12472
+Taken from Proton-GE, with upstream's limit for fully freed groups.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ7hp3wBgr6WfPdBbDj
+---
+ dlls/ntdll/heap.c | 45 ++++++++++++++++++++++-----------------------
+ 1 file changed, 22 insertions(+), 23 deletions(-)
+
+diff --git a/dlls/ntdll/heap.c b/dlls/ntdll/heap.c
+index feee54e..cd2322e 100644
+--- a/dlls/ntdll/heap.c
++++ b/dlls/ntdll/heap.c
+@@ -1866,31 +1866,31 @@ static struct group *heap_acquire_bin_group( struct heap *heap, ULONG flags, SIZ
+     if ((group = InterlockedExchangePointer( (void *)bin_get_affinity_group( bin, affinity ), NULL )))
+         return group;
+ 
+-    if ((entry = RtlInterlockedPopEntrySList( &bin->groups )))
+-        return CONTAINING_RECORD( entry, struct group, entry );
++    while ((entry = RtlInterlockedPopEntrySList( &bin->groups )))
++    {
++        group = CONTAINING_RECORD( entry, struct group, entry );
++
++        /* release fully freed groups if the bin has enough of them */
++        if (ReadAcquire( &group->free_bits ) != ~GROUP_FLAG_FREE) return group;
++        if (RtlQueryDepthSList( &bin->groups ) <= ARRAY_SIZE(affinity_mapping)) return group;
++        group_release( heap, flags, bin, group );
++    }
+ 
+     return group_allocate( heap, flags, block_size );
+ }
+ 
+-/* release a thread owned and fully freed group to the bin shared group, or free its memory */
+-static NTSTATUS heap_release_bin_group( struct heap *heap, ULONG flags, struct bin *bin, struct group *group )
++/* release a thread owned group with free blocks to its affinity group, or to the bin shared groups */
++static void heap_release_bin_group( struct bin *bin, struct group *group )
+ {
+     ULONG affinity = group->affinity;
+ 
+     /* using InterlockedExchangePointer here would possibly return a group that has used blocks,
+-     * we prefer keeping our fully freed group instead for reduced memory consumption.
++     * we prefer keeping our group instead for reduced memory consumption.
+      */
+     if (!InterlockedCompareExchangePointer( (void *)bin_get_affinity_group( bin, affinity ), group, NULL ))
+-        return STATUS_SUCCESS;
+-
+-    /* try re-using the block group instead of releasing it */
+-    if (RtlQueryDepthSList( &bin->groups ) <= ARRAY_SIZE(affinity_mapping))
+-    {
+-        RtlInterlockedPushEntrySList( &bin->groups, &group->entry );
+-        return STATUS_SUCCESS;
+-    }
++        return;
+ 
+-    return group_release( heap, flags, bin, group );
++    RtlInterlockedPushEntrySList( &bin->groups, &group->entry );
+ }
+ 
+ static struct block *find_free_bin_block( struct heap *heap, ULONG flags, SIZE_T block_size, struct bin *bin )
+@@ -1950,7 +1950,7 @@ static NTSTATUS heap_free_block_lfh( struct heap *heap, ULONG flags, struct bloc
+     struct bin *bin, *last = heap->bins + BLOCK_SIZE_BIN_COUNT - 1;
+     SIZE_T i, block_size = block_get_size( block );
+     struct group *group = block_get_group( block );
+-    NTSTATUS status = STATUS_SUCCESS;
++    LONG old, prev;
+ 
+     if (!(block_get_flags( block ) & BLOCK_FLAG_LFH)) return STATUS_UNSUCCESSFUL;
+ 
+@@ -1963,15 +1963,14 @@ static NTSTATUS heap_free_block_lfh( struct heap *heap, ULONG flags, struct bloc
+     block_set_flags( block, (BYTE)~BLOCK_FLAG_LFH, BLOCK_FLAG_FREE );
+     mark_block_free( block + 1, (char *)block + block_size - (char *)(block + 1), flags );
+ 
+-    /* if this was the last used block in a group and GROUP_FLAG_FREE was set */
+-    if (InterlockedOr( &group->free_bits, 1 << i ) == ~(1 << i))
+-    {
+-        /* thread now owns the group, and can release it to its bin */
+-        group->free_bits = ~GROUP_FLAG_FREE;
+-        status = heap_release_bin_group( heap, flags, bin, group );
+-    }
++    /* set the block free bit, and clear GROUP_FLAG_FREE if the group was unlinked */
++    old = ReadNoFence( &group->free_bits );
++    while ((prev = InterlockedCompareExchange( &group->free_bits, (old | (1 << i)) & ~GROUP_FLAG_FREE, old )) != old)
++        old = prev;
+ 
+-    return status;
++    /* thread now owns the group, and can put it back in its bin */
++    if (old & GROUP_FLAG_FREE) heap_release_bin_group( bin, group );
++    return STATUS_SUCCESS;
+ }
+ 
+ static void bin_try_enable( struct heap *heap, struct bin *bin )

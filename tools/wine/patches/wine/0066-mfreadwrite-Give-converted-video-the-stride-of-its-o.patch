@@ -1,0 +1,61 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: hydra <hydra@localhost>
+Date: Sat, 26 Dec 2026 05:01:40 +0000
+Subject: [PATCH] mfreadwrite: Give converted video the stride of its own
+ format.
+
+The type of RGB32 video from the video processor had the stride of the
+decoder's NV12, so a program that uses the attribute shows a garbled picture.
+Windows reports the stride of the converted format, as the tests say.
+---
+ dlls/mfreadwrite/reader.c | 29 ++++++++++++++++++++++++++++-
+ 1 file changed, 28 insertions(+), 1 deletion(-)
+
+diff --git a/dlls/mfreadwrite/reader.c b/dlls/mfreadwrite/reader.c
+index 4424dd2..3f5ee0d 100644
+--- a/dlls/mfreadwrite/reader.c
++++ b/dlls/mfreadwrite/reader.c
+@@ -738,6 +738,31 @@ static HRESULT media_type_get_uint32_pair(IMFMediaType *type, const GUID *key, U
+     return hr;
+ }
+ 
++static BOOL media_type_has_same_subtype(IMFMediaType *a, IMFMediaType *b)
++{
++    GUID subtype_a, subtype_b;
++
++    return SUCCEEDED(IMFMediaType_GetGUID(a, &MF_MT_SUBTYPE, &subtype_a))
++            && SUCCEEDED(IMFMediaType_GetGUID(b, &MF_MT_SUBTYPE, &subtype_b))
++            && IsEqualGUID(&subtype_a, &subtype_b);
++}
++
++/* The stride of a decoder's NV12 output is not that of the RGB32 the video processor makes from it. */
++static void media_type_set_default_stride(IMFMediaType *type)
++{
++    UINT32 width, height;
++    GUID subtype;
++    LONG stride;
++
++    if (SUCCEEDED(IMFMediaType_GetItem(type, &MF_MT_DEFAULT_STRIDE, NULL))
++            || FAILED(IMFMediaType_GetGUID(type, &MF_MT_SUBTYPE, &subtype))
++            || FAILED(media_type_get_uint32_pair(type, &MF_MT_FRAME_SIZE, &width, &height))
++            || FAILED(MFGetStrideForBitmapInfoHeader(subtype.Data1, width, &stride)))
++        return;
++
++    IMFMediaType_SetUINT32(type, &MF_MT_DEFAULT_STRIDE, abs(stride));
++}
++
+ /* Update a media type with additional attributes reported by another media type, */
+ /* also present as update_media_type_from_upstream in mf/topology_loader.c pipeline. */
+ HRESULT update_media_type(IMFMediaType *dst_type, IMFMediaType *src_type, BOOL advanced)
+@@ -761,8 +786,10 @@ HRESULT update_media_type(IMFMediaType *dst_type, IMFMediaType *src_type, BOOL a
+     media_type_try_copy_attr(dst_type, src_type, &MF_MT_VIDEO_LIGHTING, &hr);
+     media_type_try_copy_attr(dst_type, src_type, &MF_MT_VIDEO_NOMINAL_RANGE, &hr);
+ 
+-    if (!advanced)
++    if (!advanced && media_type_has_same_subtype(dst_type, src_type))
+         media_type_try_copy_attr(dst_type, src_type, &MF_MT_DEFAULT_STRIDE, &hr);
++    else if (!advanced && SUCCEEDED(IMFMediaType_GetItem(src_type, &MF_MT_DEFAULT_STRIDE, NULL)))
++        media_type_set_default_stride(dst_type);
+ 
+     /* propagate common audio attributes */
+     media_type_try_copy_attr(dst_type, src_type, &MF_MT_AUDIO_NUM_CHANNELS, &hr);

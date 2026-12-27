@@ -2896,8 +2896,6 @@ dependencies = [
 [[package]]
 name = "gpui_ce_apple"
 version = "0.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fa083d7db19daf89b46955f73b86712790f5b29658e83636344f12ec218031e2"
 dependencies = [
  "anyhow",
  "async-task",
@@ -3048,8 +3046,6 @@ dependencies = [
 [[package]]
 name = "gpui_ce_macos"
 version = "0.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3956b3383e204f0455aea6129da9676c4ffbf09351bf685df5ec8c2bb8572d36"
 dependencies = [
  "accesskit",
  "accesskit_macos",
@@ -3899,6 +3895,7 @@ dependencies = [
  "anyhow",
  "base64",
  "chrono",
+ "core-foundation 0.10.0",
  "dirs 7.0.0",
  "embed-resource",
  "flate2",
@@ -3941,6 +3938,8 @@ dependencies = [
  "log",
  "lyon",
  "notify-rust",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
  "pulldown-cmark",
  "raw-window-handle",
  "reqwest",
@@ -3989,13 +3988,19 @@ name = "hydra-launch"
 version = "0.1.0"
 dependencies = [
  "base64",
+ "fs2",
  "hydra-capture",
  "hydra-core",
  "hydra-db",
+ "hydra-downloads",
  "hydra-overlay-host",
+ "hydra-update",
  "libc",
  "log",
+ "regex",
  "reqwest",
+ "ring",
+ "rustls",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -4004,6 +4009,7 @@ dependencies = [
  "uuid",
  "windows-sys 0.61.2",
  "zip",
+ "zstd",
 ]
 
 [[package]]
@@ -4155,6 +4161,7 @@ version = "0.1.0"
 dependencies = [
  "base64",
  "chrono",
+ "core-foundation 0.10.0",
  "hydra-core",
  "libc",
  "log",
@@ -5664,6 +5671,7 @@ checksum = "d49e936b501e5c5bf01fda3a9452ff86dc3ea98ad5f283e1455153142d97518c"
 dependencies = [
  "bitflags 2.13.2",
  "block2 0.6.2",
+ "libc",
  "objc2 0.6.5",
  "objc2-core-foundation",
  "objc2-core-graphics",

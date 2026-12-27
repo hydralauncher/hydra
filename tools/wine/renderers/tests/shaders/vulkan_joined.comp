@@ -1,0 +1,20 @@
+#version 460
+#extension GL_EXT_scalar_block_layout : require
+// Four neighbouring words, loaded one by one from a uniform or a storage buffer
+layout(local_size_x = 64) in;
+layout(constant_id = 0) const bool UNIFORM = false;
+layout(constant_id = 1) const bool FIXED = false;  // at offsets that are known, as most constants
+layout(set = 0, binding = 0) buffer O { uint o[]; };
+layout(set = 0, binding = 1, scalar) uniform C { uint c[4096]; };
+layout(set = 0, binding = 2) readonly buffer D { uint d[]; };
+layout(push_constant) uniform P { uint rounds; };
+uint word(uint i) { return UNIFORM ? c[i] : d[i]; }
+void main() {
+    uint i = gl_GlobalInvocationID.x, sum = i, at = i * 97;
+    for (uint r = 0; r < rounds; ++r) {
+        uint k = FIXED ? 64 : at & 4092;
+        sum = sum * 5 + (word(k) ^ word(k + 1) + word(k + 2) ^ word(k + 3)) + r;
+        at = at * 5 + 4;
+    }
+    o[i] = sum;
+}

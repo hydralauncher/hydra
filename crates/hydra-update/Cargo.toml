@@ -28,5 +28,9 @@ zip = "9"
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
+# the bundle's code signature and Info.plist (the version security-framework uses)
+[target.'cfg(target_os = "macos")'.dependencies]
+core-foundation = "0.10"
+
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_Storage_FileSystem", "Win32_UI_WindowsAndMessaging"] }

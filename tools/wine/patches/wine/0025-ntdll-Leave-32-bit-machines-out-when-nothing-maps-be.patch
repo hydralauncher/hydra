@@ -1,0 +1,93 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Fri, 25 Dec 2026 18:13:15 +0000
+Subject: [PATCH] ntdll: Leave 32-bit machines out when nothing maps below 4GB.
+
+A loader without the cross-architecture entitlement cannot run 32-bit
+code, but the server still listed i386 as supported. wineboot started
+32-bit rundll32 processes that died on the assertion in
+virtual_alloc_first_teb(), and a program saw an odd STATUS_INVALID_PARAMETER
+when it started a 32-bit one.
+
+Report only the 64-bit machines, as Windows does on hardware that has no
+32-bit support, so that wineboot sets up a 64-bit prefix. Refuse to start
+a 32-bit program with STATUS_INVALID_IMAGE_FORMAT and say why.
+---
+ dlls/ntdll/unix/process.c      |  7 +++++++
+ dlls/ntdll/unix/server.c       |  9 +++++++++
+ dlls/ntdll/unix/unix_private.h |  1 +
+ dlls/ntdll/unix/virtual.c      | 11 +++++++++++
+ 4 files changed, 28 insertions(+)
+
+diff --git a/dlls/ntdll/unix/process.c b/dlls/ntdll/unix/process.c
+index 2262cdc..34cb914 100644
+--- a/dlls/ntdll/unix/process.c
++++ b/dlls/ntdll/unix/process.c
+@@ -777,6 +777,13 @@ NTSTATUS WINAPI NtCreateUserProcess( HANDLE *process_handle_ptr, HANDLE *thread_
+         if (is_arm64ec() && pe_info.is_hybrid && machine == IMAGE_FILE_MACHINE_ARM64)
+             machine = main_image_info.Machine;
+     }
++    if (!is_machine_64bit( machine ) && !virtual_has_low_memory())
++    {
++        MESSAGE( "wine: %s is a 32-bit program. This build of Wine runs only 64-bit programs, because it is not signed"
++                 " with the com.apple.developer.cross-architecture-support entitlement.\n", debugstr_us(&path) );
++        status = STATUS_INVALID_IMAGE_FORMAT;
++        goto done;
++    }
+     if (!(startup_info = create_startup_info( attr.ObjectName, process_flags, params, &pe_info, &startup_info_size )))
+         goto done;
+     env_size = get_env_size( params, &winedebug );
+diff --git a/dlls/ntdll/unix/server.c b/dlls/ntdll/unix/server.c
+index c975905..9c6fd97 100644
+--- a/dlls/ntdll/unix/server.c
++++ b/dlls/ntdll/unix/server.c
+@@ -1822,6 +1822,15 @@ void server_init_process( struct thread_data *data )
+ 
+     if (ret) server_protocol_error( "init_first_thread failed with status %x\n", ret );
+ 
++    if (!virtual_has_low_memory())
++    {
++        unsigned int count = 0;
++
++        for (i = 0; i < supported_machines_count; i++)
++            if (is_machine_64bit( supported_machines[i] )) supported_machines[count++] = supported_machines[i];
++        supported_machines_count = count;
++    }
++
+     if (!supported_machines_count)
+         fatal_error( "'%s' is a 64-bit installation, it cannot be used with a 32-bit wineserver.\n",
+                      config_dir );
+diff --git a/dlls/ntdll/unix/unix_private.h b/dlls/ntdll/unix/unix_private.h
+index f4fbed9..8f80c34 100644
+--- a/dlls/ntdll/unix/unix_private.h
++++ b/dlls/ntdll/unix/unix_private.h
+@@ -328,6 +328,7 @@ extern NTSTATUS system_time_precise( void *args );
+ extern void *anon_mmap_fixed( void *start, size_t size, int prot, int flags );
+ extern void *anon_mmap_alloc( size_t size, int prot );
+ extern void virtual_init(void);
++extern BOOL virtual_has_low_memory(void);
+ extern ULONG_PTR get_system_affinity_mask(void);
+ extern UINT_PTR get_host_page_size(void);
+ extern void virtual_get_system_info( SYSTEM_BASIC_INFORMATION *info, BOOL wow64 );
+diff --git a/dlls/ntdll/unix/virtual.c b/dlls/ntdll/unix/virtual.c
+index a877515..05a01bf 100644
+--- a/dlls/ntdll/unix/virtual.c
++++ b/dlls/ntdll/unix/virtual.c
+@@ -3776,6 +3776,17 @@ done:
+ }
+ 
+ 
++/***********************************************************************
++ *           virtual_has_low_memory
++ *
++ * Whether memory below 4GB can be mapped, which 32-bit code needs.
++ */
++BOOL virtual_has_low_memory(void)
++{
++    return (ULONG_PTR)address_space_start < limit_4g;
++}
++
++
+ /***********************************************************************
+  *           virtual_init
+  */

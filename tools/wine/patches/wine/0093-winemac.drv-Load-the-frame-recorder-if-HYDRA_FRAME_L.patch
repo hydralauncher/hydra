@@ -1,0 +1,62 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sun, 27 Dec 2026 00:51:10 +0000
+Subject: [PATCH] winemac.drv: Load the frame recorder if HYDRA_FRAME_LOG asks
+ for it.
+
+The library lies beside the driver. Nothing is loaded without the
+variable.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ6rXe6qTpv4SbQBzxD
+---
+ dlls/winemac.drv/macdrv_main.c | 22 ++++++++++++++++++++++
+ 1 file changed, 22 insertions(+)
+
+diff --git a/dlls/winemac.drv/macdrv_main.c b/dlls/winemac.drv/macdrv_main.c
+index 67bb431..7c219a7 100644
+--- a/dlls/winemac.drv/macdrv_main.c
++++ b/dlls/winemac.drv/macdrv_main.c
+@@ -27,6 +27,8 @@
+ #include "config.h"
+ #include "macdrv.h"
+ 
++#include <dlfcn.h>
++#include <limits.h>
+ #include <Security/AuthSession.h>
+ #include <IOKit/pwr_mgt/IOPMLib.h>
+ 
+@@ -413,6 +415,25 @@ static void load_strings(struct localized_string *str)
+ }
+ 
+ 
++/***********************************************************************
++ *              load_frame_recorder
++ *
++ * A library beside this one that writes down how fast a program draws. HYDRA_FRAME_LOG names
++ * the directory for that; without it nothing is loaded.
++ */
++static void load_frame_recorder(void)
++{
++    const char *dir = getenv("HYDRA_FRAME_LOG"), *slash;
++    char path[PATH_MAX];
++    Dl_info info;
++
++    if (!dir || !dir[0]) return;
++    if (!dladdr(load_frame_recorder, &info) || !(slash = strrchr(info.dli_fname, '/'))) return;
++    if (snprintf(path, sizeof(path), "%.*s/libhydraframes.dylib", (int)(slash - info.dli_fname), info.dli_fname) >= sizeof(path)) return;
++    if (!dlopen(path, RTLD_NOW)) WARN("%s\n", debugstr_a(dlerror()));
++}
++
++
+ /***********************************************************************
+  *              macdrv_init
+  */
+@@ -431,6 +452,7 @@ static NTSTATUS macdrv_init(void *arg)
+ 
+     pthread_key_create( &macdrv_thread_data_key, NULL );
+ 
++    load_frame_recorder();
+     init_win_context();
+     setup_options();
+     load_strings(params->strings);

@@ -1,0 +1,1735 @@
+kk: count render passes
+
+MESA_KK_DEBUG=passes logs every five seconds, for an average frame: submits,
+commits, passes and encoders, how many passes go on with the targets of the
+one before and what lies between them, what broke passes in two and why, what
+is loaded and stored, the barriers by kind, and render targets by usage. Two
+frames of every 60 get timestamps at the ends of their encoders, and the log
+lists the longest passes with their size, formats and last shader. Costs
+nothing when it is off.
+
+Ours; not sent upstream.
+
+diff --git a/src/kosmickrisp/bridge/mtl_device.h b/src/kosmickrisp/bridge/mtl_device.h
+index f56cff3..28eb867 100644
+--- a/src/kosmickrisp/bridge/mtl_device.h
++++ b/src/kosmickrisp/bridge/mtl_device.h
+@@ -50,6 +50,11 @@ uint64_t mtl_device_timestamp_frequency(mtl_device *dev);
+  * mtl_release. */
+ mtl_counter_heap *mtl_new_timestamp_counter_heap(mtl_device *dev,
+                                                  uint32_t count);
++/* Reads the first `count` entries on the CPU, 0 for one that nothing has
++ * written. The GPU must not use the heap. */
++bool mtl_counter_heap_resolve(mtl_counter_heap *heap, uint32_t count,
++                              uint64_t *ticks);
++void mtl_counter_heap_invalidate(mtl_counter_heap *heap, uint32_t count);
+ 
+ /* Resource queries */
+ void mtl_heap_buffer_size_and_align_with_length(mtl_device *device,
+diff --git a/src/kosmickrisp/bridge/mtl_device.m b/src/kosmickrisp/bridge/mtl_device.m
+index 551e43c..de6c5f5 100644
+--- a/src/kosmickrisp/bridge/mtl_device.m
++++ b/src/kosmickrisp/bridge/mtl_device.m
+@@ -291,6 +291,31 @@
+    }
+ }
+ 
++bool
++mtl_counter_heap_resolve(mtl_counter_heap *heap, uint32_t count,
++                         uint64_t *ticks)
++{
++   @autoreleasepool {
++      id<MTL4CounterHeap> h = (id<MTL4CounterHeap>)heap;
++      NSData *data = [h resolveCounterRange:NSMakeRange(0, count)];
++      if (data.length < count * sizeof(MTL4TimestampHeapEntry))
++         return false;
++      const MTL4TimestampHeapEntry *entries = data.bytes;
++      for (uint32_t i = 0; i < count; i++)
++         ticks[i] = entries[i].timestamp;
++      return true;
++   }
++}
++
++void
++mtl_counter_heap_invalidate(mtl_counter_heap *heap, uint32_t count)
++{
++   @autoreleasepool {
++      id<MTL4CounterHeap> h = (id<MTL4CounterHeap>)heap;
++      [h invalidateCounterRange:NSMakeRange(0, count)];
++   }
++}
++
+ /* Resource queries */
+ /* TODO_KOSMICKRISP Return a struct */
+ void
+diff --git a/src/kosmickrisp/bridge/mtl_encoder.h b/src/kosmickrisp/bridge/mtl_encoder.h
+index 2c3d61d..e325f50 100644
+--- a/src/kosmickrisp/bridge/mtl_encoder.h
++++ b/src/kosmickrisp/bridge/mtl_encoder.h
+@@ -9,8 +9,31 @@
+ 
+ #include "mtl_types.h"
+ 
++#include <stdbool.h>
+ #include <stdint.h>
+ 
++/* The kinds of barriers, to count them */
++enum mtl_barrier_kind {
++   MTL_BARRIER_PRODUCER,
++   MTL_BARRIER_INSIDE,
++   MTL_BARRIER_CONSUMER,
++};
++
++/* The stages are masks of vertex, fragment, compute and copy work, from the
++ * lowest bit. */
++struct mtl_barrier_count {
++   enum mtl_barrier_kind kind;
++   uint8_t after;
++   uint8_t before;
++   uint8_t visibility;
++   uint32_t count;
++};
++
++void mtl_count_barriers(bool enable);
++/* Writes the most frequent ones since the last call, in falling order. */
++uint32_t mtl_take_barrier_counts(struct mtl_barrier_count *counts,
++                                 uint32_t max);
++
+ /* Common encoder utils */
+ void mtl_end_encoding(void *encoder);
+ void mtl_barrier_after_stages(void *encoder, enum mtl_stages after_stages,
+diff --git a/src/kosmickrisp/bridge/mtl_encoder.m b/src/kosmickrisp/bridge/mtl_encoder.m
+index 1aaff96..563f15f 100644
+--- a/src/kosmickrisp/bridge/mtl_encoder.m
++++ b/src/kosmickrisp/bridge/mtl_encoder.m
+@@ -13,6 +13,73 @@
+ #include <Metal/MTLIndirectCommandBuffer.h>
+ #include <Metal/MTLRenderPass.h>
+ 
++#include <stdatomic.h>
++#include <stdlib.h>
++#include <string.h>
++
++static bool counts_barriers;
++static _Atomic uint32_t barrier_counts[3 * 16 * 16 * 4];
++
++void
++mtl_count_barriers(bool enable)
++{
++   counts_barriers = enable;
++}
++
++static unsigned
++stage_mask(enum mtl_stages stages)
++{
++   return (stages & MTL_STAGE_VERTEX ? 1u : 0u) |
++          (stages & MTL_STAGE_FRAGMENT ? 2u : 0u) |
++          (stages & MTL_STAGE_DISPATCH ? 4u : 0u) |
++          (stages & MTL_STAGE_BLIT ? 8u : 0u);
++}
++
++static inline void
++count_barrier(enum mtl_barrier_kind kind, enum mtl_stages after,
++              enum mtl_stages before, enum mtl_visibility_options visibility)
++{
++   if (!__builtin_expect(counts_barriers, 0))
++      return;
++   const unsigned i =
++      ((kind * 16u + stage_mask(after)) * 16u + stage_mask(before)) * 4u +
++      ((unsigned)visibility & 3u);
++   atomic_fetch_add_explicit(&barrier_counts[i], 1u, memory_order_relaxed);
++}
++
++static int
++compare_barrier_counts(const void *a, const void *b)
++{
++   const struct mtl_barrier_count *x = a, *y = b;
++   return x->count > y->count ? -1 : x->count < y->count;
++}
++
++uint32_t
++mtl_take_barrier_counts(struct mtl_barrier_count *counts, uint32_t max)
++{
++   const unsigned size = sizeof(barrier_counts) / sizeof(barrier_counts[0]);
++   struct mtl_barrier_count all[sizeof(barrier_counts) /
++                                sizeof(barrier_counts[0])];
++   uint32_t used = 0u;
++
++   for (unsigned i = 0u; i < size; i++) {
++      const uint32_t count = atomic_exchange_explicit(&barrier_counts[i], 0u,
++                                                      memory_order_relaxed);
++      if (count)
++         all[used++] = (struct mtl_barrier_count){
++            .kind = (enum mtl_barrier_kind)(i / 1024u),
++            .after = i / 64u % 16u,
++            .before = i / 4u % 16u,
++            .visibility = i % 4u,
++            .count = count,
++         };
++   }
++   qsort(all, used, sizeof(all[0]), compare_barrier_counts);
++   used = used < max ? used : max;
++   memcpy(counts, all, used * sizeof(all[0]));
++   return used;
++}
++
+ /* Common encoder utils */
+ void
+ mtl_end_encoding(void *encoder)
+@@ -28,6 +95,7 @@
+                          enum mtl_stages before_queue_stages,
+                          enum mtl_visibility_options visibility)
+ {
++   count_barrier(MTL_BARRIER_PRODUCER, after_stages, before_queue_stages, visibility);
+    @autoreleasepool {
+       id<MTL4CommandEncoder> enc = (id<MTL4CommandEncoder>)encoder;
+       /* TODO_KOSMICKRISP Expose visibility option since resource alias should only be required
+@@ -42,6 +110,7 @@
+                                  enum mtl_stages before_stages,
+                                  enum mtl_visibility_options visibility)
+ {
++   count_barrier(MTL_BARRIER_INSIDE, after_stages, before_stages, visibility);
+    @autoreleasepool {
+       id<MTL4CommandEncoder> enc = (id<MTL4CommandEncoder>)encoder;
+       [enc barrierAfterEncoderStages:(MTLStages)after_stages beforeEncoderStages:(MTLStages)before_stages
+@@ -55,6 +124,7 @@
+                                enum mtl_stages before_stages,
+                                enum mtl_visibility_options visibility)
+ {
++   count_barrier(MTL_BARRIER_CONSUMER, after_queue_stages, before_stages, visibility);
+    @autoreleasepool {
+       id<MTL4CommandEncoder> enc = (id<MTL4CommandEncoder>)encoder;
+       [enc barrierAfterQueueStages:(MTLStages)after_queue_stages
+diff --git a/src/kosmickrisp/bridge/stubs/mtl_device.c b/src/kosmickrisp/bridge/stubs/mtl_device.c
+index 453d94c..efcfe06 100644
+--- a/src/kosmickrisp/bridge/stubs/mtl_device.c
++++ b/src/kosmickrisp/bridge/stubs/mtl_device.c
+@@ -218,3 +218,15 @@ mtl_indirect_command_buffer_get_resource_id(mtl_indirect_command_buffer *icb)
+ {
+    return 0u;
+ }
++
++bool
++mtl_counter_heap_resolve(mtl_counter_heap *heap, uint32_t count,
++                         uint64_t *ticks)
++{
++   return false;
++}
++
++void
++mtl_counter_heap_invalidate(mtl_counter_heap *heap, uint32_t count)
++{
++}
+diff --git a/src/kosmickrisp/bridge/stubs/mtl_encoder.c b/src/kosmickrisp/bridge/stubs/mtl_encoder.c
+index c72afa2..b91a673 100644
+--- a/src/kosmickrisp/bridge/stubs/mtl_encoder.c
++++ b/src/kosmickrisp/bridge/stubs/mtl_encoder.c
+@@ -320,3 +320,14 @@ mtl_render_set_stencil_store_action(mtl_render_encoder *encoder,
+                                     enum mtl_store_action action)
+ {
+ }
++
++void
++mtl_count_barriers(bool enable)
++{
++}
++
++uint32_t
++mtl_take_barrier_counts(struct mtl_barrier_count *counts, uint32_t max)
++{
++   return 0u;
++}
+diff --git a/src/kosmickrisp/vulkan/kk_cmd_buffer.c b/src/kosmickrisp/vulkan/kk_cmd_buffer.c
+index 7d9a0fc..81a9fe0 100644
+--- a/src/kosmickrisp/vulkan/kk_cmd_buffer.c
++++ b/src/kosmickrisp/vulkan/kk_cmd_buffer.c
+@@ -170,6 +170,7 @@ kk_destroy_cmd_buffer(struct vk_command_buffer *vk_cmd_buffer)
+    if (cmd->metal.pre_render_arg_table)
+       mtl_release(cmd->metal.pre_render_arg_table);
+ 
++   kk_cmd_passes_destroy(cmd);
+    vk_command_buffer_finish(&cmd->vk);
+    struct kk_device *dev = kk_cmd_buffer_device(cmd);
+ 
+@@ -235,6 +236,7 @@ kk_create_cmd_buffer(struct vk_command_pool *vk_pool,
+       mtl_release(desc);
+    }
+ 
++   kk_cmd_passes_create(cmd);
+    cmd->large_bos = UTIL_DYNARRAY_INIT;
+    cmd->textures = UTIL_DYNARRAY_INIT;
+ 
+@@ -320,6 +322,7 @@ kk_BeginCommandBuffer(VkCommandBuffer commandBuffer,
+    cmd->one_time_submit =
+       pBeginInfo->flags & VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    cmd->loop_shaders.count = 0u;
++   kk_cmd_passes_begin(cmd);
+ 
+    /* vk_command_buffer_begin will reset the command buffer meaning the
+     * allocator may be returned to the pool. Request a new one. */
+@@ -658,6 +661,7 @@ cs_start_render(struct kk_cmd_buffer *cmd)
+    mtl_render_set_argument_table(
+       cmd->metal.render, cmd->argument_table,
+       MTL_RENDER_STAGE_VERTEX | MTL_RENDER_STAGE_FRAGMENT);
++   kk_passes_begin_render(cmd);
+ 
+    kk_cmd_buffer_dirty_all_gfx(cmd);
+ }
+@@ -811,6 +815,9 @@ kk_cmd_pre_render_end(struct kk_cmd_buffer *cmd)
+ {
+    assert(cmd->metal.pre_render_active);
+    cmd->metal.pre_render_active = false;
++   KK_COUNT_ADD(cmd, UNROLLS_KEPT, 1u);
++   if (unlikely(cmd->passes))
++      cmd->passes->reason = KK_BREAK_OTHER;
+ }
+ 
+ mtl_compute_encoder *
+@@ -833,6 +840,7 @@ cs_get_compute_no_query_flush(struct kk_cmd_buffer *cmd)
+             ? MTL_VISIBILITY_OPTION_RESOURCE_ALIAS
+             : MTL_VISIBILITY_OPTION_DEVICE;
+       kk_apply_attachment_store_ops(cmd, true);
++      kk_passes_break(cmd);
+       mtl_barrier_after_stages(cmd->metal.render, MTL_STAGE_FRAGMENT,
+                                MTL_STAGE_FRAGMENT, visibility);
+       cs_end(cmd);
+@@ -1227,8 +1235,10 @@ cs_end(struct kk_cmd_buffer *cmd)
+                               cmd->metal.pre_render_cb);
+          cmd->metal.pre_render_cb = NULL;
+          cmd->metal.pre_render_active = false;
++         KK_COUNT_ADD(cmd, PRE_RENDER_CMD_BUFFERS, 1u);
+       }
+ 
++      kk_passes_end_render(cmd);
+       end_encoder(cmd, cmd->metal.render);
+       cmd->metal.render = NULL;
+ 
+@@ -1239,6 +1249,7 @@ cs_end(struct kk_cmd_buffer *cmd)
+ 
+    if (cmd->metal.compute) {
+       kk_cmd_flush_query_barrier(cmd, true);
++      kk_passes_end_compute(cmd);
+       end_encoder(cmd, cmd->metal.compute);
+       cmd->metal.compute = NULL;
+    }
+@@ -1348,6 +1359,8 @@ kk_CmdPipelineBarrier2(VkCommandBuffer commandBuffer,
+       if (cmd->state.gfx.render.samples > 1 ||
+           kk_barrier_requires_encoder_split(cmd, pDependencyInfo)) {
+          kk_apply_attachment_store_ops(cmd, true);
++         KK_BREAK_REASON(cmd, BARRIER);
++         kk_passes_break(cmd);
+          mtl_barrier_after_stages(cmd->metal.render,
+                                   after_stages | MTL_STAGE_FRAGMENT,
+                                   before_stages | MTL_STAGE_FRAGMENT,
+@@ -1718,6 +1731,7 @@ kk_dispatch_precomp(struct kk_cmd_buffer *cmd, struct kk_grid grid,
+ 
+    mtl_set_address(arg_table, data_gpu.gpu, 0u);
+    mtl_compute_set_pipeline_state(encoder, prog->pipeline);
++   KK_COUNT_ADD(cmd, DRIVER_DISPATCHES, 1u);
+ 
+    struct mtl_size local_size = {
+       .x = prog->info.workgroup_size[0],
+@@ -1835,6 +1849,7 @@ kk_apply_attachment_store_ops(struct kk_cmd_buffer *cmd, bool force_store)
+    struct kk_rendering_state *render = &cmd->state.gfx.render;
+    mtl_render_encoder *encoder = cs_get_render(cmd);
+ 
++   const bool break_store = force_store;
+    force_store |= render->force_attachment_store;
+ 
+    for (uint32_t i = 0; i < render->color_att_count; i++) {
+@@ -1848,6 +1863,8 @@ kk_apply_attachment_store_ops(struct kk_cmd_buffer *cmd, bool force_store)
+ 
+          mtl_render_set_color_store_action(encoder, store_action,
+                                            logical_index);
++         kk_passes_store(cmd, store_action, &render->color_att[i], false,
++                         break_store);
+       }
+    }
+    enum mtl_store_action depth_store_action = MTL_STORE_ACTION_UNKNOWN;
+@@ -1879,6 +1896,8 @@ kk_apply_attachment_store_ops(struct kk_cmd_buffer *cmd, bool force_store)
+          depth_store_action = MTL_STORE_ACTION_STORE_AND_MULTISAMPLE_RESOLVE;
+ 
+       mtl_render_set_depth_store_action(encoder, depth_store_action);
++      kk_passes_store(cmd, depth_store_action, &render->depth_att, false,
++                      break_store);
+    }
+    if (render->stencil_att.iview) {
+       if (stencil_store_action == MTL_STORE_ACTION_MULTISAMPLE_RESOLVE &&
+@@ -1886,6 +1905,8 @@ kk_apply_attachment_store_ops(struct kk_cmd_buffer *cmd, bool force_store)
+          stencil_store_action = MTL_STORE_ACTION_STORE_AND_MULTISAMPLE_RESOLVE;
+ 
+       mtl_render_set_stencil_store_action(encoder, stencil_store_action);
++      kk_passes_store(cmd, stencil_store_action, &render->stencil_att, true,
++                      break_store);
+    }
+ }
+ 
+diff --git a/src/kosmickrisp/vulkan/kk_cmd_buffer.h b/src/kosmickrisp/vulkan/kk_cmd_buffer.h
+index c5b5363..c4b3cc7 100644
+--- a/src/kosmickrisp/vulkan/kk_cmd_buffer.h
++++ b/src/kosmickrisp/vulkan/kk_cmd_buffer.h
+@@ -13,6 +13,7 @@
+ #include "kk_descriptor_set.h"
+ #include "kk_image.h"
+ #include "kk_nir_lower_vbo.h"
++#include "kk_passes.h"
+ #include "kk_shader.h"
+ 
+ #include "kosmickrisp/bridge/mtl_types.h"
+@@ -355,6 +356,8 @@ struct kk_loop_shaders {
+ struct kk_cmd_buffer {
+    struct vk_command_buffer vk;
+    struct kk_loop_shaders loop_shaders;
++   /* NULL without MESA_KK_DEBUG=passes */
++   struct kk_cmd_passes *passes;
+ 
+    struct {
+       mtl_command_allocator *allocator;
+diff --git a/src/kosmickrisp/vulkan/kk_cmd_dgc.c b/src/kosmickrisp/vulkan/kk_cmd_dgc.c
+index 7e3cca1..cbaed68 100644
+--- a/src/kosmickrisp/vulkan/kk_cmd_dgc.c
++++ b/src/kosmickrisp/vulkan/kk_cmd_dgc.c
+@@ -229,6 +229,7 @@ kk_dgc_process(struct kk_cmd_buffer *cmd,
+    /* The kernel overwrites the preprocess buffer, which the commands of an
+     * earlier execution may still read: their roots reach every shader stage,
+     * not only the indirect stage an application's barrier names. */
++   KK_BREAK_REASON(cmd, GENERATED);
+    mtl_compute_encoder *enc = cs_get_compute(cmd);
+    enum mtl_stages readers =
+       MTL_STAGE_VERTEX | MTL_STAGE_FRAGMENT | MTL_STAGE_DISPATCH;
+diff --git a/src/kosmickrisp/vulkan/kk_cmd_dispatch.c b/src/kosmickrisp/vulkan/kk_cmd_dispatch.c
+index c63aaa5..43e062d 100644
+--- a/src/kosmickrisp/vulkan/kk_cmd_dispatch.c
++++ b/src/kosmickrisp/vulkan/kk_cmd_dispatch.c
+@@ -128,6 +128,8 @@ kk_dispatch_groups(struct kk_cmd_buffer *cmd, struct mtl_size groups,
+       return;
+    }
+ 
++   KK_COUNT_ADD(cmd, QUEUE_PARTS, DIV_ROUND_UP(total, part));
++
+    /* The shader does not read which group it is, so the parts can be rows. */
+    for (uint64_t first = 0u; first < total; first += part) {
+       if (first)
+@@ -202,6 +204,8 @@ kk_CmdDispatchBase(VkCommandBuffer commandBuffer, uint32_t baseGroupX,
+       kk_dispatch_groups(cmd, groups, cs);
+    }
+ 
++   KK_COUNT_ADD(cmd, DISPATCHES, 1u);
++   kk_passes_use_shader(cmd, &cs->info.name);
+    kk_cmd_barrier_chain_clear_stage(cmd, MTL_STAGE_DISPATCH);
+ }
+ 
+@@ -246,6 +250,8 @@ kk_CmdDispatchIndirect2KHR(VkCommandBuffer commandBuffer,
+          encoder, pInfo->addressRange.address, local_size);
+    }
+ 
++   KK_COUNT_ADD(cmd, DISPATCHES, 1u);
++   kk_passes_use_shader(cmd, &cs->info.name);
+    kk_cmd_barrier_chain_clear_stage(cmd, MTL_STAGE_DISPATCH);
+ }
+ 
+diff --git a/src/kosmickrisp/vulkan/kk_cmd_draw.c b/src/kosmickrisp/vulkan/kk_cmd_draw.c
+index 62ca194..a61bf17 100644
+--- a/src/kosmickrisp/vulkan/kk_cmd_draw.c
++++ b/src/kosmickrisp/vulkan/kk_cmd_draw.c
+@@ -468,6 +468,8 @@ kk_CmdBeginRendering(VkCommandBuffer commandBuffer,
+    /* Rendering with no attachments requires pushing the start of the render
+     * pass to first pipeline binding to know sample count. */
+    cmd->state.gfx.render_pass_descriptor = pass_descriptor;
++   if (unlikely(cmd->passes))
++      cmd->passes->started = false;
+    kk_cmd_order_render_pass(cmd);
+    if (!no_framebuffer)
+       cs_start_render(cmd);
+@@ -1127,6 +1129,8 @@ kk_flush_render_pass(struct kk_cmd_buffer *cmd)
+ 
+       /* A barrier inside the pass can have ordered the draws of the encoder
+        * that starts after the vertex work of this one. */
++      KK_BREAK_REASON(cmd, STATE);
++      kk_passes_break(cmd);
+       if (full)
+          mtl_barrier_after_stages(cmd->metal.render, MTL_STAGE_VERTEX,
+                                   MTL_STAGE_VERTEX | MTL_STAGE_FRAGMENT,
+@@ -2245,6 +2249,14 @@ kk_dispatch_draw(struct kk_cmd_buffer *cmd, struct kk_draw_data data)
+    if (vk_command_buffer_has_error(&cmd->vk))
+       return;
+ 
++   if (unlikely(cmd->passes)) {
++      const struct kk_shader *fs = cmd->state.shaders[MESA_SHADER_FRAGMENT];
++      const struct kk_shader *vs = cmd->state.shaders[MESA_SHADER_VERTEX];
++      KK_COUNT_ADD(cmd, DRAWS, 1u);
++      kk_passes_use_shader(cmd, fs ? &fs->info.name : vs ? &vs->info.name
++                                                         : NULL);
++   }
++
+    if (kk_grid_is_indirect(data.grid)) {
+       if (data.index.el_size_B) {
+          struct kk_addr_range index_range =
+@@ -2483,6 +2495,20 @@ requires_unroll(struct kk_cmd_buffer *cmd, struct kk_draw_command *data)
+           requires_unroll_flatshade(cmd, data);
+ }
+ 
++/* Why requires_unroll says so, for the counts */
++static enum kk_unroll_reason
++kk_unroll_reason(struct kk_cmd_buffer *cmd, struct kk_draw_command *data)
++{
++   if (data->prim == MESA_PRIM_TRIANGLE_FAN)
++      return KK_UNROLL_FAN;
++   if (requires_unroll_index_promotion(data))
++      return KK_UNROLL_INDEX_SIZE;
++   if (requires_unroll_robustness(cmd, data))
++      return KK_UNROLL_RANGE;
++   return requires_unroll_restart(cmd, data) ? KK_UNROLL_RESTART
++                                             : KK_UNROLL_PROVOKING;
++}
++
+ static uint64_t
+ upload_base_vertex(struct kk_cmd_buffer *cmd, const struct kk_draw_data *data)
+ {
+@@ -3128,6 +3154,8 @@ kk_draw_icb(struct kk_cmd_buffer *cmd, struct kk_draw_command *data)
+       args.heap = kk_heap(cmd);
+    }
+ 
++   KK_COUNT_ADD(cmd, ICB_DRAWS, 1u);
++   KK_BREAK_REASON(cmd, ICB);
+    mtl_compute_encoder *enc = cs_get_compute(cmd);
+    /* The kernel overwrites the commands that the render encoder of the
+     * command buffer's draw before this one executed */
+@@ -3270,6 +3298,12 @@ kk_draw_flushed(struct kk_cmd_buffer *cmd, struct kk_draw_command *data,
+ 
+    /* Convert to indirect and process predicates. Skip draw if we fail. */
+    bool draw_was_predicated = data->predicate_count > 0;
++   if (draw_was_predicated && unlikely(cmd->passes)) {
++      if (data->predicate_op[0] == KK_PREDICATE_GT_DRAW_ID)
++         KK_BREAK_REASON(cmd, COUNT_DRAW);
++      else
++         KK_BREAK_REASON(cmd, CONDITIONAL);
++   }
+    if (data->predicate_count > 0 && !kk_predicate_draws(cmd, data))
+       return;
+ 
+@@ -3281,6 +3315,14 @@ kk_draw_flushed(struct kk_cmd_buffer *cmd, struct kk_draw_command *data,
+    bool fs = cmd->state.shaders[MESA_SHADER_FRAGMENT];
+ 
+    bool draw_requires_unroll = requires_unroll(cmd, data);
++   if (unlikely(cmd->passes)) {
++      if (draw_requires_unroll)
++         cmd->passes->n[KK_COUNT_UNROLLS + kk_unroll_reason(cmd, data)]++;
++      if (tess || geom)
++         KK_BREAK_REASON(cmd, TESS_GEOM);
++      else
++         KK_BREAK_REASON(cmd, UNROLL);
++   }
+    bool needs_adjacency_unroll =
+       (!geom || kk_gs_is_passthrough(cmd)) &&
+       mesa_prim_has_adjacency(data->prim);
+@@ -3360,6 +3402,9 @@ kk_draw_flushed(struct kk_cmd_buffer *cmd, struct kk_draw_command *data,
+                                        MTL_VISIBILITY_OPTION_DEVICE);
+    }
+ 
++   if (unlikely(cmd->passes) && !tess && !geom)
++      cmd->passes->reason = KK_BREAK_OTHER;
++
+    /* Patch lists do not restart, so only a GS fed by the input assembly needs
+     * its restarts unrolled. The unroll kernel reads an indirect draw. */
+    bool gs_restart = geom && !tess && data->restart && data->indexed;
+diff --git a/src/kosmickrisp/vulkan/kk_debug.c b/src/kosmickrisp/vulkan/kk_debug.c
+index 99bf28c..597d646 100644
+--- a/src/kosmickrisp/vulkan/kk_debug.c
++++ b/src/kosmickrisp/vulkan/kk_debug.c
+@@ -15,6 +15,7 @@ const struct debug_named_value debug_flags[] = {
+    {"force_icb", KK_DEBUG_FORCE_ICB},
+    {"memory", KK_DEBUG_MEMORY},
+    {"no_specialization", KK_DEBUG_NO_SPECIALIZATION},
++   {"passes", KK_DEBUG_PASSES},
+    {NULL, 0},
+ };
+ 
+diff --git a/src/kosmickrisp/vulkan/kk_debug.h b/src/kosmickrisp/vulkan/kk_debug.h
+index 290fc6d..e514aba 100644
+--- a/src/kosmickrisp/vulkan/kk_debug.h
++++ b/src/kosmickrisp/vulkan/kk_debug.h
+@@ -21,6 +21,9 @@ enum kk_debug {
+    KK_DEBUG_MEMORY = 1ull << 4,
+    /* Compiles every render pipeline whole, see struct kk_generic_pipeline */
+    KK_DEBUG_NO_SPECIALIZATION = 1ull << 5,
++   /* Logs what the frames are made of, and every so often the GPU's time for
++    * each pass (kk_passes.h) */
++   KK_DEBUG_PASSES = 1ull << 6,
+ };
+ 
+ extern enum kk_debug kk_mesa_debug_flags;
+diff --git a/src/kosmickrisp/vulkan/kk_image.c b/src/kosmickrisp/vulkan/kk_image.c
+index 9425ea6..a83f85e 100644
+--- a/src/kosmickrisp/vulkan/kk_image.c
++++ b/src/kosmickrisp/vulkan/kk_image.c
+@@ -12,6 +12,7 @@
+ #include "kk_device_memory.h"
+ #include "kk_entrypoints.h"
+ #include "kk_format.h"
++#include "kk_passes.h"
+ #include "kk_physical_device.h"
+ 
+ #include "kosmickrisp/bridge/mtl_bridge.h"
+@@ -907,8 +908,11 @@ kk_image_plane_finish(struct kk_device *dev, struct kk_image_plane *plane,
+                       VkImageCreateFlags create_flags,
+                       const VkAllocationCallbacks *pAllocator)
+ {
+-   if (plane->mtl_handle != NULL)
++   if (plane->mtl_handle != NULL) {
++      if (plane->counted)
++         kk_passes_count_texture(&plane->layout, -1);
+       mtl_release(plane->mtl_handle);
++   }
+    if (plane->mtl_handle_array != NULL)
+       mtl_release(plane->mtl_handle_array);
+    if (plane->mtl_handle_residency != NULL)
+@@ -1272,6 +1276,8 @@ kk_image_plane_bind(struct kk_device *dev, struct kk_image *image,
+    plane->mtl_handle = kk_image_plane_create_texture(plane, &plane->layout, 0u);
+    if (plane->mtl_handle == NULL)
+       return vk_error(dev, VK_ERROR_OUT_OF_DEVICE_MEMORY);
++   plane->counted = true;
++   kk_passes_count_texture(&plane->layout, 1);
+ 
+    if (image->vk.base.object_name)
+       mtl_resource_set_label(plane->mtl_handle, image->vk.base.object_name);
+diff --git a/src/kosmickrisp/vulkan/kk_image.h b/src/kosmickrisp/vulkan/kk_image.h
+index d21ea32..c6ab53a 100644
+--- a/src/kosmickrisp/vulkan/kk_image.h
++++ b/src/kosmickrisp/vulkan/kk_image.h
+@@ -40,6 +40,8 @@ struct kk_sparse_layout {
+ };
+ 
+ struct kk_image_plane {
++   /* In the texture counts of kk_passes.c */
++   bool counted;
+    struct kk_image_layout layout;
+    struct kk_sparse_layout sparse;
+    struct kk_device_memory *mem;
+diff --git a/src/kosmickrisp/vulkan/kk_passes.c b/src/kosmickrisp/vulkan/kk_passes.c
+new file mode 100644
+index 0000000..7815883
+--- /dev/null
++++ b/src/kosmickrisp/vulkan/kk_passes.c
+@@ -0,0 +1,760 @@
++/*
++ * Copyright 2026 Hydra Launcher
++ * SPDX-License-Identifier: MIT
++ */
++
++#include "kk_passes.h"
++
++#include "kk_cmd_buffer.h"
++#include "kk_debug.h"
++#include "kk_device.h"
++#include "kk_image_layout.h"
++#include "kk_image_view.h"
++#include "kk_physical_device.h"
++#include "kk_queue.h"
++#include "kk_shader.h"
++#include "vk_format.h"
++
++#include "kosmickrisp/bridge/mtl_bridge.h"
++
++#include "util/format/u_format.h"
++#include "util/log.h"
++#include "util/u_atomic.h"
++
++#define XXH_INLINE_ALL
++#include "util/xxhash.h"
++
++#include <inttypes.h>
++
++#define KK_PASSES_REPORT_NS 5000000000ull
++
++/* A sample takes the command buffers that begin in 2 frames, every 60 frames.
++ * Its timestamps are read half way to the next one, when the GPU is done with
++ * them. A heap has at most 4096 entries. */
++#define KK_PASSES_SAMPLE_PERIOD 60u
++#define KK_PASSES_SAMPLE_FRAMES 2u
++#define KK_PASSES_HEAP_ENTRIES  4096u
++#define KK_PASSES_TOP           16u
++
++static const char *const break_names[KK_BREAK_REASONS] = {
++   [KK_BREAK_OTHER] = "other",
++   [KK_BREAK_UNROLL] = "index or vertex copy",
++   [KK_BREAK_COUNT_DRAW] = "count draw",
++   [KK_BREAK_CONDITIONAL] = "conditional draw",
++   [KK_BREAK_ICB] = "indirect command buffer",
++   [KK_BREAK_GENERATED] = "generated commands",
++   [KK_BREAK_TESS_GEOM] = "tessellation or geometry shader",
++   [KK_BREAK_TIMESTAMP] = "timestamp",
++   [KK_BREAK_QUERY] = "query",
++   [KK_BREAK_BARRIER] = "barrier",
++   [KK_BREAK_STATE] = "pass state",
++};
++
++static const char *const unroll_names[KK_UNROLL_REASONS] = {
++   [KK_UNROLL_RANGE] = "index range",
++   [KK_UNROLL_INDEX_SIZE] = "index size",
++   [KK_UNROLL_RESTART] = "restart",
++   [KK_UNROLL_PROVOKING] = "provoking vertex",
++   [KK_UNROLL_FAN] = "fan",
++};
++
++/* Live textures by usage: 1 render target, 2 pixel format view, 4 shader
++ * write, 8 shader atomic, 16 not optimized for the GPU */
++static struct {
++   uint32_t count;
++   uint64_t bytes;
++} textures[32];
++
++void
++kk_passes_count_texture(const struct kk_image_layout *layout, int sign)
++{
++   if (!KK_DEBUG(PASSES))
++      return;
++
++   const unsigned i =
++      (layout->usage & MTL_TEXTURE_USAGE_RENDER_TARGET ? 1u : 0u) |
++      (layout->usage & MTL_TEXTURE_USAGE_PIXEL_FORMAT_VIEW ? 2u : 0u) |
++      (layout->usage & MTL_TEXTURE_USAGE_SHADER_WRITE ? 4u : 0u) |
++      (layout->usage & MTL_TEXTURE_USAGE_SHADER_ATOMIC ? 8u : 0u) |
++      (layout->optimized_layout ? 0u : 16u);
++   p_atomic_add(&textures[i].count, sign);
++   p_atomic_add(&textures[i].bytes, sign * (int64_t)layout->size_B);
++}
++
++void
++kk_cmd_passes_create(struct kk_cmd_buffer *cmd)
++{
++   if (!KK_DEBUG(PASSES))
++      return;
++   cmd->passes = calloc(1, sizeof(*cmd->passes));
++   if (cmd->passes)
++      cmd->passes->samples = UTIL_DYNARRAY_INIT;
++}
++
++void
++kk_cmd_passes_destroy(struct kk_cmd_buffer *cmd)
++{
++   if (!cmd->passes)
++      return;
++   util_dynarray_fini(&cmd->passes->samples);
++   free(cmd->passes);
++   cmd->passes = NULL;
++}
++
++void
++kk_cmd_passes_begin(struct kk_cmd_buffer *cmd)
++{
++   struct kk_cmd_passes *p = cmd->passes;
++   if (likely(!p))
++      return;
++
++   struct util_dynarray samples = p->samples;
++   util_dynarray_clear(&samples);
++   memset(p, 0, sizeof(*p));
++   p->samples = samples;
++   p->epoch = p_atomic_read(&kk_cmd_buffer_device(cmd)->queue.passes.epoch);
++}
++
++static uint64_t
++attachment_bytes(const struct kk_rendering_state *render,
++                 const struct kk_attachment *att, bool stencil)
++{
++   const struct kk_image *image =
++      container_of(att->iview->vk.image, struct kk_image, vk);
++   const uint32_t layers =
++      render->view_mask ? util_bitcount(render->view_mask)
++                        : MAX2(render->layer_count, 1u);
++   const enum pipe_format format =
++      vk_format_to_pipe_format(att->iview->vk.format);
++   uint32_t size_B = util_format_get_blocksize(format);
++   if (util_format_is_depth_or_stencil(format))
++      size_B = stencil ? 1u : format == PIPE_FORMAT_Z16_UNORM ? 2u : 4u;
++
++   return (uint64_t)render->area.extent.width * render->area.extent.height *
++          layers * image->vk.samples * size_B;
++}
++
++static void
++count_load(struct kk_cmd_passes *p, const struct kk_rendering_state *render,
++           const struct kk_attachment *att, bool stencil)
++{
++   if (!att->iview)
++      return;
++
++   const bool restart = p->started;
++   const bool partial = !render->rendering_to_whole_framebuffer;
++   /* As in kk_fill_common_attachment_description */
++   const bool load = restart || partial ||
++                     (render->flags & VK_RENDERING_RESUMING_BIT) ||
++                     att->load_op == VK_ATTACHMENT_LOAD_OP_LOAD ||
++                     (att->load_op == VK_ATTACHMENT_LOAD_OP_NONE &&
++                      att->store_op == VK_ATTACHMENT_STORE_OP_NONE);
++   if (load) {
++      const uint64_t bytes = attachment_bytes(render, att, stencil);
++      p->n[KK_COUNT_LOADS]++;
++      p->n[KK_COUNT_LOADS_RESTART] += restart;
++      p->n[KK_COUNT_LOADS_PARTIAL] += !restart && partial;
++      p->n[KK_COUNT_LOAD_BYTES] += bytes;
++      p->open.load_B += bytes;
++   } else if (att->load_op == VK_ATTACHMENT_LOAD_OP_CLEAR) {
++      p->n[KK_COUNT_CLEARS]++;
++   } else {
++      p->n[KK_COUNT_LOAD_DONT_CARES]++;
++   }
++}
++
++/* What a pass draws to, or 0 when it has nothing or does not keep what the
++ * targets hold */
++static uint64_t
++targets_key(const struct kk_rendering_state *render)
++{
++   struct {
++      uint64_t image[KK_MAX_RTS + 2];
++      uint32_t range[KK_MAX_RTS + 2][3];
++      VkRect2D area;
++      uint32_t layer_count;
++      uint32_t view_mask;
++   } key;
++   uint32_t used = 0u;
++
++   memset(&key, 0, sizeof(key));
++   for (uint32_t i = 0u; i < KK_MAX_RTS + 2u; i++) {
++      const struct kk_attachment *att =
++         i < KK_MAX_RTS ? &render->color_att[i]
++                        : i == KK_MAX_RTS ? &render->depth_att
++                                          : &render->stencil_att;
++      if (!att->iview)
++         continue;
++      if (att->load_op != VK_ATTACHMENT_LOAD_OP_LOAD &&
++          att->load_op != VK_ATTACHMENT_LOAD_OP_NONE)
++         return 0u;
++      used++;
++      key.image[i] = (uintptr_t)att->iview->vk.image;
++      key.range[i][0] = att->iview->vk.base_mip_level;
++      key.range[i][1] = att->iview->vk.base_array_layer;
++      key.range[i][2] = att->iview->vk.view_format;
++   }
++   if (!used)
++      return 0u;
++   key.area = render->area;
++   key.layer_count = render->layer_count;
++   key.view_mask = render->view_mask;
++   return XXH64(&key, sizeof(key), 0) | 1u;
++}
++
++/* The same without the load operations: a pass that clears can be gone on
++ * with. */
++static uint64_t
++targets_key_after(const struct kk_rendering_state *render)
++{
++   struct kk_rendering_state copy = *render;
++   for (uint32_t i = 0u; i < KK_MAX_RTS; i++)
++      copy.color_att[i].load_op = VK_ATTACHMENT_LOAD_OP_LOAD;
++   copy.depth_att.load_op = VK_ATTACHMENT_LOAD_OP_LOAD;
++   copy.stencil_att.load_op = VK_ATTACHMENT_LOAD_OP_LOAD;
++   return targets_key(&copy);
++}
++
++void
++kk_passes_begin_render(struct kk_cmd_buffer *cmd)
++{
++   struct kk_cmd_passes *p = cmd->passes;
++   if (likely(!p))
++      return;
++
++   const struct kk_rendering_state *render = &cmd->state.gfx.render;
++
++   memset(&p->open, 0, sizeof(p->open));
++   p->n[KK_COUNT_RENDER_ENCODERS]++;
++   for (uint32_t i = 0u; i < render->color_att_count; i++)
++      count_load(p, render, &render->color_att[i], false);
++   count_load(p, render, &render->depth_att, false);
++   count_load(p, render, &render->stencil_att, true);
++
++   p->open.restart = p->started;
++   p->open.width = MIN2(render->area.extent.width, UINT16_MAX);
++   p->open.height = MIN2(render->area.extent.height, UINT16_MAX);
++   p->open.samples = MAX2(render->samples, 1u);
++   p->open.depth = render->depth_att.iview != NULL;
++   for (uint32_t i = 0u; i < render->color_att_count; i++) {
++      if (!render->color_att[i].iview)
++         continue;
++      if (!p->open.color_count++)
++         p->open.format = vk_format_to_pipe_format(
++            render->color_att[i].iview->vk.view_format);
++   }
++
++   if (!p->started) {
++      p->n[KK_COUNT_PASSES]++;
++      p->n[KK_COUNT_PARTIAL_PASSES] +=
++         !render->rendering_to_whole_framebuffer;
++
++      const uint64_t key = targets_key(render);
++      if (!p->any_pass) {
++         p->any_pass = true;
++         p->first_targets = key;
++         p->work_before = p->work_after;
++      } else if (key && key == p->last_targets) {
++         p->n[p->work_after ? KK_COUNT_SAME_AFTER_COMPUTE
++                            : KK_COUNT_SAME_IN_CMD]++;
++      }
++      p->last_targets = targets_key_after(render);
++      p->started = true;
++   }
++   p->work_after = false;
++   p->reason = KK_BREAK_OTHER;
++}
++
++void
++kk_passes_break(struct kk_cmd_buffer *cmd)
++{
++   struct kk_cmd_passes *p = cmd->passes;
++   if (likely(!p))
++      return;
++   p->n[KK_COUNT_BREAKS + p->reason]++;
++   p->reason = KK_BREAK_OTHER;
++}
++
++void
++kk_passes_store(struct kk_cmd_buffer *cmd, enum mtl_store_action action,
++                const void *attachment, bool stencil, bool forced)
++{
++   struct kk_cmd_passes *p = cmd->passes;
++   if (likely(!p))
++      return;
++
++   const struct kk_rendering_state *render = &cmd->state.gfx.render;
++   if (action != MTL_STORE_ACTION_STORE &&
++       action != MTL_STORE_ACTION_STORE_AND_MULTISAMPLE_RESOLVE) {
++      p->n[KK_COUNT_STORE_DONT_CARES]++;
++      return;
++   }
++   const uint64_t bytes = attachment_bytes(render, attachment, stencil);
++   p->n[KK_COUNT_STORES]++;
++   p->n[KK_COUNT_STORES_BREAK] += forced;
++   p->n[KK_COUNT_STORES_PARTIAL] +=
++      !forced && !render->rendering_to_whole_framebuffer;
++   p->n[KK_COUNT_STORE_BYTES] += bytes;
++   p->open.store_B += bytes;
++}
++
++static bool
++take_entries(struct kk_cmd_buffer *cmd, uint32_t count)
++{
++   struct kk_queue_passes *q = &kk_cmd_buffer_device(cmd)->queue.passes;
++   const uint32_t entry = p_atomic_fetch_add(&q->next_entry, count);
++   if (entry + count > KK_PASSES_HEAP_ENTRIES)
++      return false;
++   cmd->passes->open.entry = entry;
++   return true;
++}
++
++void
++kk_passes_end_render(struct kk_cmd_buffer *cmd)
++{
++   struct kk_cmd_passes *p = cmd->passes;
++   if (likely(!p) || !p->epoch || !take_entries(cmd, 2u))
++      return;
++
++   mtl_counter_heap *heap = kk_cmd_buffer_device(cmd)->queue.passes.heap;
++   mtl_render_write_timestamp(cmd->metal.render, MTL_RENDER_STAGE_VERTEX, heap,
++                              p->open.entry);
++   mtl_render_write_timestamp(cmd->metal.render, MTL_RENDER_STAGE_FRAGMENT,
++                              heap, p->open.entry + 1u);
++   util_dynarray_append(&p->samples, p->open);
++}
++
++void
++kk_passes_end_compute(struct kk_cmd_buffer *cmd)
++{
++   struct kk_cmd_passes *p = cmd->passes;
++   if (likely(!p))
++      return;
++
++   const enum mtl_stages used = mtl_compute_used_stages(cmd->metal.compute);
++   p->n[KK_COUNT_COMPUTE_ENCODERS]++;
++   if (!used) {
++      p->n[KK_COUNT_EMPTY_COMPUTE_ENCODERS]++;
++   } else {
++      p->work_after = true;
++      /* Metal samples only after a dispatch (mtl_compute_write_timestamp). */
++      if (p->epoch && (used & MTL_STAGE_DISPATCH) && take_entries(cmd, 1u)) {
++         p->open.compute = true;
++         mtl_compute_write_timestamp(
++            cmd->metal.compute, kk_cmd_buffer_device(cmd)->queue.passes.heap,
++            p->open.entry);
++         util_dynarray_append(&p->samples, p->open);
++      }
++   }
++   memset(&p->open, 0, sizeof(p->open));
++}
++
++void
++kk_passes_use_shader(struct kk_cmd_buffer *cmd,
++                     const struct kk_shader_name *name)
++{
++   struct kk_cmd_passes *p = cmd->passes;
++   if (likely(!p))
++      return;
++   p->open.work++;
++   if (name && name->hash)
++      p->open.shader = name->hash;
++}
++
++void
++kk_queue_passes_init(struct kk_queue *queue)
++{
++   struct kk_queue_passes *q = &queue->passes;
++   memset(q, 0, sizeof(*q));
++   q->samples = UTIL_DYNARRAY_INIT;
++   q->commits = UTIL_DYNARRAY_INIT;
++   if (!KK_DEBUG(PASSES))
++      return;
++   mtl_count_barriers(true);
++   q->heap = mtl_new_timestamp_counter_heap(kk_queue_device(queue)->mtl_handle,
++                                            KK_PASSES_HEAP_ENTRIES);
++}
++
++void
++kk_queue_passes_finish(struct kk_queue *queue)
++{
++   util_dynarray_fini(&queue->passes.samples);
++   util_dynarray_fini(&queue->passes.commits);
++   if (queue->passes.heap)
++      mtl_release(queue->passes.heap);
++}
++
++struct timed_pass {
++   const struct kk_pass_sample *s;
++   uint64_t start;
++   uint64_t end;
++};
++
++static int
++compare_end(const void *a, const void *b)
++{
++   const struct timed_pass *x = a, *y = b;
++   return x->end < y->end ? -1 : x->end > y->end;
++}
++
++static int
++compare_time(const void *a, const void *b)
++{
++   const struct timed_pass *x = a, *y = b;
++   const uint64_t tx = x->end - x->start, ty = y->end - y->start;
++   return tx > ty ? -1 : tx < ty;
++}
++
++/* The GPU runs the fragment work of one pass after the other, so a pass has
++ * the time from the end of the one before it, or from the end of its own
++ * vertex work, to its own end. The same goes for compute encoders, whose time
++ * includes what they waited for inside their commit. Neither is exact: work of different kinds
++ * overlaps, and the times do not add up to the frame's. */
++static void
++report_sample(struct kk_queue *queue)
++{
++   struct kk_queue_passes *q = &queue->passes;
++   struct kk_device *dev = kk_queue_device(queue);
++   const uint32_t count =
++      util_dynarray_num_elements(&q->samples, struct kk_pass_sample);
++   const uint32_t entries = MIN2(q->next_entry, KK_PASSES_HEAP_ENTRIES);
++   if (!count || !entries)
++      return;
++
++   uint64_t *ticks = calloc(entries, sizeof(*ticks));
++   struct timed_pass *t = calloc(count, sizeof(*t));
++   if (!ticks || !t ||
++       !mtl_counter_heap_resolve(q->heap, entries, ticks)) {
++      mesa_logi("passes: no timestamps");
++      goto out;
++   }
++
++   const double ms_per_tick =
++      1e3 / (double)MAX2(mtl_device_timestamp_frequency(dev->mtl_handle), 1u);
++   uint64_t first = UINT64_MAX, last = 0u, sum[2] = {0};
++   uint32_t used[2] = {0}, missing = 0u, total = 0u;
++
++   for (unsigned compute = 0u; compute < 2u; compute++) {
++      struct timed_pass *list = t + total;
++      uint32_t n = 0u;
++      util_dynarray_foreach(&q->samples, struct kk_pass_sample, s) {
++         if (s->compute != (bool)compute)
++            continue;
++         /* Nothing of a commit runs before the commit does. The feedback has
++          * the same clock as the heap, in seconds. */
++         const uint64_t commit_start =
++            *util_dynarray_element(&q->commits, double, s->commit) * 1e3 /
++            ms_per_tick;
++         const uint64_t end = ticks[s->entry + !compute];
++         const uint64_t begin = commit_start < end ? commit_start : 0u;
++         const uint64_t vertex =
++            MAX2(compute ? 0u : ticks[s->entry], begin);
++         if (!end) {
++            missing++;
++            continue;
++         }
++         list[n++] = (struct timed_pass){
++            .s = s, .start = MIN2(vertex, end), .end = end};
++         first = MIN2(first, MIN2(vertex, end));
++         last = MAX2(last, end);
++      }
++      qsort(list, n, sizeof(*list), compare_end);
++      for (uint32_t i = 0u; i < n; i++) {
++         if (i)
++            list[i].start = MAX2(list[i].start, list[i - 1u].end);
++         sum[compute] += list[i].end - list[i].start;
++      }
++      used[compute] = n;
++      total += n;
++   }
++   if (!total)
++      goto out;
++
++   mesa_logi("passes: sample of %u frames, %.2f ms on the GPU: %u render "
++             "encoders %.2f ms, %u compute encoders at most %.2f ms, %u "
++             "without a time, %u not sampled",
++             KK_PASSES_SAMPLE_FRAMES, (last - first) * ms_per_tick, used[0],
++             sum[0] * ms_per_tick, used[1], sum[1] * ms_per_tick, missing,
++             q->next_entry > entries ? q->next_entry - entries : 0u);
++
++   qsort(t, total, sizeof(*t), compare_time);
++   for (uint32_t i = 0u; i < MIN2(total, KK_PASSES_TOP); i++) {
++      const struct kk_pass_sample *s = t[i].s;
++      const double ms = (t[i].end - t[i].start) * ms_per_tick;
++      const double at = (t[i].end - first) * ms_per_tick;
++      if (s->compute)
++         mesa_logi("passes:   %6.2f ms, ends at %7.2f, compute, %u "
++                   "dispatches, last shader %016" PRIx64,
++                   ms, at, s->work, s->shader);
++      else
++         mesa_logi("passes:   %6.2f ms, ends at %7.2f, render %ux%u%s, %u "
++                   "colors (%s), %s, %u draws, load %.1f MB, store %.1f MB, "
++                   "last shader %016" PRIx64 "%s",
++                   ms, at, s->width, s->height,
++                   s->samples > 1u ? " multisampled" : "", s->color_count,
++                   s->color_count ? util_format_short_name(s->format) : "none",
++                   s->depth ? "depth" : "no depth", s->work, s->load_B / 1e6,
++                   s->store_B / 1e6, s->shader,
++                   s->restart ? ", restarted" : "");
++   }
++
++out:
++   free(ticks);
++   free(t);
++}
++
++static const char *
++stage_names(unsigned mask, char text[8])
++{
++   unsigned n = 0u;
++   for (unsigned i = 0u; i < 4u; i++) {
++      if (mask & BITFIELD_BIT(i))
++         text[n++] = "VFCB"[i];
++   }
++   text[n] = '\0';
++   return text;
++}
++
++static void
++report_barriers(double frames)
++{
++   static const char *const kinds[] = {"before the queue's later work",
++                                       "inside the encoder",
++                                       "after the queue's earlier work"};
++   struct mtl_barrier_count all[64];
++   const uint32_t count = mtl_take_barrier_counts(all, ARRAY_SIZE(all));
++   uint64_t total = 0u, vertex_waits = 0u, alias = 0u;
++
++   for (uint32_t i = 0u; i < count; i++) {
++      total += all[i].count;
++      if (all[i].visibility & MTL_VISIBILITY_OPTION_RESOURCE_ALIAS)
++         alias += all[i].count;
++      if (all[i].kind != MTL_BARRIER_INSIDE && (all[i].after & 2u) &&
++          (all[i].before & 1u))
++         vertex_waits += all[i].count;
++   }
++   mesa_logi("passes: %.1f barriers, %.1f of them with resource alias "
++             "visibility, vertex work waits for fragment work in %.1f",
++             total / frames, alias / frames, vertex_waits / frames);
++   for (uint32_t i = 0u; i < MIN2(count, 14u); i++) {
++      char after[8], before[8];
++      mesa_logi("passes:   %6.1f %s waits for %s, %s, visibility %u",
++                all[i].count / frames, stage_names(all[i].before, before),
++                stage_names(all[i].after, after), kinds[all[i].kind],
++                all[i].visibility);
++   }
++}
++
++static void
++report(struct kk_queue *queue, uint64_t now_ns)
++{
++   struct kk_queue_passes *q = &queue->passes;
++   const double frames = MAX2(q->frames, 1u);
++   const uint64_t *n = q->n;
++   char text[512];
++   int len;
++
++   mtx_lock(&queue->mutex);
++   const double gpu_s = q->gpu_s;
++   q->gpu_s = 0.0;
++   mtx_unlock(&queue->mutex);
++
++#define PER(what) (n[KK_COUNT_##what] / frames)
++   mesa_logi("passes: %u frames in %.1f s, GPU busy %.2f ms a frame; %.2f ms "
++             "a frame without timestamps, %.2f ms with (%u frames). All "
++             "numbers are for one frame",
++             q->frames, (now_ns - q->start_ns) / 1e9, gpu_s * 1e3 / frames,
++             q->plain_ns / 1e6 / MAX2(q->plain_frames, 1u),
++             q->sampled_ns / 1e6 / MAX2(q->sampled_frames, 1u),
++             q->sampled_frames);
++   mesa_logi("passes: %.1f submits, %.1f commits, %.1f of them empty, %.1f "
++             "Metal command buffers, %.1f more before a pass; %.1f submitted "
++             "again, not counted here",
++             PER(SUBMITS), PER(COMMITS), PER(EMPTY_CMD_BUFFERS),
++             PER(METAL_CMD_BUFFERS), PER(PRE_RENDER_CMD_BUFFERS),
++             PER(REPLAYED));
++   mesa_logi("passes: %.1f passes in %.1f render encoders, %.1f compute "
++             "encoders, %.1f of them empty; %.0f draws, %.1f from indirect "
++             "command buffers, %.0f dispatches, %.0f by the driver, %.1f "
++             "queue parts",
++             PER(PASSES), PER(RENDER_ENCODERS), PER(COMPUTE_ENCODERS),
++             PER(EMPTY_COMPUTE_ENCODERS), PER(DRAWS), PER(ICB_DRAWS),
++             PER(DISPATCHES), PER(DRIVER_DISPATCHES), PER(QUEUE_PARTS));
++   mesa_logi("passes: same targets as the pass before: %.1f in the command "
++             "buffer, %.1f in the next one of the submit, %.1f in a later "
++             "submit, %.1f in one that waits, %.1f with compute or copies "
++             "between",
++             PER(SAME_IN_CMD), PER(SAME_IN_SUBMIT), PER(SAME_IN_LATER_SUBMIT),
++             PER(SAME_AFTER_WAIT), PER(SAME_AFTER_COMPUTE));
++
++   len = 0;
++   for (unsigned i = 0u; i < KK_BREAK_REASONS; i++) {
++      if (n[KK_COUNT_BREAKS + i])
++         len += snprintf(text + len, sizeof(text) - len, "%s %.1f %s",
++                         len ? "," : "", n[KK_COUNT_BREAKS + i] / frames,
++                         break_names[i]);
++   }
++   mesa_logi("passes: breaks inside a pass:%s", len ? text : " none");
++
++   len = 0;
++   for (unsigned i = 0u; i < KK_UNROLL_REASONS; i++) {
++      if (n[KK_COUNT_UNROLLS + i])
++         len += snprintf(text + len, sizeof(text) - len, "%s %.1f %s",
++                         len ? "," : "", n[KK_COUNT_UNROLLS + i] / frames,
++                         unroll_names[i]);
++   }
++   mesa_logi("passes: index or vertex copies:%s; %.1f before the pass",
++             len ? text : " none", PER(UNROLLS_KEPT));
++
++   mesa_logi("passes: attachments: %.1f loads of %.1f MB (%.1f after a "
++             "break, %.1f for a partial area), %.1f clears, %.1f without; "
++             "%.1f stores of %.1f MB (%.1f for a break, %.1f for a partial "
++             "area), %.1f without; %.1f passes with a partial area",
++             PER(LOADS), PER(LOAD_BYTES) / 1e6, PER(LOADS_RESTART),
++             PER(LOADS_PARTIAL), PER(CLEARS), PER(LOAD_DONT_CARES),
++             PER(STORES), PER(STORE_BYTES) / 1e6, PER(STORES_BREAK),
++             PER(STORES_PARTIAL), PER(STORE_DONT_CARES), PER(PARTIAL_PASSES));
++#undef PER
++
++   report_barriers(frames);
++
++   for (unsigned i = 0u; i < ARRAY_SIZE(textures); i++) {
++      const uint32_t count = p_atomic_read(&textures[i].count);
++      if (!count || !(i & 1u))
++         continue;
++      mesa_logi("passes: %u render target textures, %" PRIu64 " MB:%s%s%s%s%s",
++                count, p_atomic_read(&textures[i].bytes) >> 20,
++                i & 2u ? " format views" : "", i & 4u ? " shader writes" : "",
++                i & 8u ? " atomics" : "", i & 16u ? " not optimized" : "",
++                i & 30u ? "" : " plain");
++   }
++
++   memset(q->n, 0, sizeof(q->n));
++   q->frames = 0u;
++   q->plain_ns = q->sampled_ns = 0u;
++   q->plain_frames = q->sampled_frames = 0u;
++   q->start_ns = now_ns;
++}
++
++static void
++end_frame(struct kk_queue *queue, uint64_t now_ns)
++{
++   struct kk_queue_passes *q = &queue->passes;
++   const uint32_t since = q->frame - q->open_frame;
++
++   q->frames++;
++   /* The frames around a sample are in neither average. */
++   if (q->frame_ns) {
++      if (q->epoch && since) {
++         q->sampled_ns += now_ns - q->frame_ns;
++         q->sampled_frames++;
++      } else if (!q->epoch && since > KK_PASSES_SAMPLE_FRAMES + 4u) {
++         q->plain_ns += now_ns - q->frame_ns;
++         q->plain_frames++;
++      }
++   }
++   q->frame_ns = now_ns;
++   q->frame++;
++
++   if (!q->heap)
++      return;
++
++   if (q->epoch) {
++      if (since + 1u >= KK_PASSES_SAMPLE_FRAMES) {
++         p_atomic_set(&q->epoch, 0u);
++         q->resolve = true;
++      }
++   } else if (q->resolve && since >= KK_PASSES_SAMPLE_PERIOD / 2u &&
++              !p_atomic_read(&q->pending)) {
++      report_sample(queue);
++      util_dynarray_clear(&q->samples);
++      util_dynarray_clear(&q->commits);
++      q->resolve = false;
++      q->last_epoch++;
++      /* The report takes time of its own. */
++      q->frame_ns = 0u;
++   } else if (!q->resolve && since >= KK_PASSES_SAMPLE_PERIOD) {
++      mtl_counter_heap_invalidate(q->heap, KK_PASSES_HEAP_ENTRIES);
++      p_atomic_set(&q->next_entry, 0u);
++      q->open_frame = q->frame;
++      p_atomic_set(&q->epoch, q->last_epoch + 1u);
++   }
++}
++
++uint32_t
++kk_queue_passes_submit(struct kk_queue *queue, struct kk_cmd_buffer *cmd,
++                       const struct vk_queue_submit *submit, uint32_t index,
++                       bool present)
++{
++   struct kk_queue_passes *q = &queue->passes;
++   const struct kk_cmd_passes *p = cmd->passes;
++   const uint64_t now_ns = kk_queue_uptime_ns();
++   uint32_t sampled = 0u;
++
++   if (!p)
++      return 0u;
++   if (!q->start_ns)
++      q->start_ns = now_ns;
++
++   for (unsigned i = 0u; i < KK_COUNT_COUNT; i++)
++      q->n[i] += p->n[i];
++   q->n[KK_COUNT_SUBMITS] += index == 0u;
++   q->n[KK_COUNT_COMMITS]++;
++   const uint32_t done =
++      util_dynarray_num_elements(&cmd->metal.done_bufs, mtl_command_buffer *);
++   q->n[KK_COUNT_METAL_CMD_BUFFERS] += done + 1u;
++   q->n[KK_COUNT_EMPTY_CMD_BUFFERS] += !done && !cmd->metal.cmd_buf_used;
++
++   if (p->any_pass) {
++      if (p->first_targets && p->first_targets == q->last_targets) {
++         const bool work = q->work_after || p->work_before;
++         q->n[work                        ? KK_COUNT_SAME_AFTER_COMPUTE
++              : index                     ? KK_COUNT_SAME_IN_SUBMIT
++              : submit->wait_count        ? KK_COUNT_SAME_AFTER_WAIT
++                                          : KK_COUNT_SAME_IN_LATER_SUBMIT]++;
++      }
++      q->last_targets = p->last_targets;
++      q->work_after = p->work_after;
++   } else {
++      q->work_after |= p->work_after;
++   }
++
++   if (p->epoch && p->epoch == q->last_epoch + 1u &&
++       util_dynarray_num_elements(&p->samples, struct kk_pass_sample)) {
++      const double unknown = 0.0;
++      mtx_lock(&queue->mutex);
++      const uint32_t commit = util_dynarray_num_elements(&q->commits, double);
++      util_dynarray_append(&q->commits, unknown);
++      mtx_unlock(&queue->mutex);
++      util_dynarray_foreach(&p->samples, struct kk_pass_sample, s) {
++         struct kk_pass_sample copy = *s;
++         copy.commit = commit;
++         util_dynarray_append(&q->samples, copy);
++      }
++      p_atomic_inc(&q->pending);
++      sampled = commit + 1u;
++   }
++
++   if (present)
++      end_frame(queue, now_ns);
++   if (now_ns - q->start_ns >= KK_PASSES_REPORT_NS)
++      report(queue, now_ns);
++   return sampled;
++}
++
++void
++kk_queue_passes_done_locked(struct kk_queue *queue,
++                            const struct mtl_feedback_data *data,
++                            uint32_t sampled)
++{
++   struct kk_queue_passes *q = &queue->passes;
++   if (data->gpu_end > q->gpu_end) {
++      q->gpu_s += data->gpu_end - MAX2(data->gpu_start, q->gpu_end);
++      q->gpu_end = data->gpu_end;
++   }
++   if (sampled) {
++      *util_dynarray_element(&q->commits, double, sampled - 1u) =
++         data->gpu_start;
++      p_atomic_dec(&q->pending);
++   }
++}
+diff --git a/src/kosmickrisp/vulkan/kk_passes.h b/src/kosmickrisp/vulkan/kk_passes.h
+new file mode 100644
+index 0000000..b12a803
+--- /dev/null
++++ b/src/kosmickrisp/vulkan/kk_passes.h
+@@ -0,0 +1,216 @@
++/*
++ * Copyright 2026 Hydra Launcher
++ * SPDX-License-Identifier: MIT
++ */
++
++#ifndef KK_PASSES_H
++#define KK_PASSES_H 1
++
++#include "kk_private.h"
++
++#include "kosmickrisp/bridge/mtl_types.h"
++
++#include "util/simple_mtx.h"
++#include "util/u_dynarray.h"
++
++/* MESA_KK_DEBUG=passes: what the frames of an application are made of, in the
++ * log every few seconds. A command buffer counts while it records, with no
++ * lock, and its queue adds the counts up at submit. */
++
++struct kk_cmd_buffer;
++struct kk_device;
++struct kk_shader_name;
++struct vk_queue_submit;
++
++enum kk_pass_count {
++   KK_COUNT_SUBMITS,
++   KK_COUNT_COMMITS,
++   KK_COUNT_EMPTY_CMD_BUFFERS,
++   /* Command buffers submitted again, of which nothing else is counted */
++   KK_COUNT_REPLAYED,
++   KK_COUNT_METAL_CMD_BUFFERS,
++   KK_COUNT_PRE_RENDER_CMD_BUFFERS,
++   /* vkCmdBeginRendering, and the render encoders they took */
++   KK_COUNT_PASSES,
++   KK_COUNT_RENDER_ENCODERS,
++   KK_COUNT_COMPUTE_ENCODERS,
++   KK_COUNT_EMPTY_COMPUTE_ENCODERS,
++   KK_COUNT_DRAWS,
++   KK_COUNT_ICB_DRAWS,
++   KK_COUNT_DISPATCHES,
++   KK_COUNT_DRIVER_DISPATCHES,
++   KK_COUNT_QUEUE_PARTS,
++
++   /* Passes that go on with the targets of the pass before them, without a
++    * clear: what lies between the two */
++   KK_COUNT_SAME_IN_CMD,
++   KK_COUNT_SAME_IN_SUBMIT,
++   KK_COUNT_SAME_IN_LATER_SUBMIT,
++   KK_COUNT_SAME_AFTER_WAIT,
++   KK_COUNT_SAME_AFTER_COMPUTE,
++
++   KK_COUNT_PARTIAL_PASSES,
++   KK_COUNT_LOADS,
++   KK_COUNT_LOADS_RESTART,
++   KK_COUNT_LOADS_PARTIAL,
++   KK_COUNT_CLEARS,
++   KK_COUNT_LOAD_DONT_CARES,
++   KK_COUNT_STORES,
++   KK_COUNT_STORES_BREAK,
++   KK_COUNT_STORES_PARTIAL,
++   KK_COUNT_STORE_DONT_CARES,
++   KK_COUNT_LOAD_BYTES,
++   KK_COUNT_STORE_BYTES,
++
++   /* Render encoders that end inside their pass, in the order of enum
++    * kk_break_reason */
++   KK_COUNT_BREAKS,
++   KK_COUNT_BREAKS_END = KK_COUNT_BREAKS + 16,
++
++   /* Draws whose indices or vertices a kernel rewrites, in the order of enum
++    * kk_unroll_reason, and those of them that kept their render encoder */
++   KK_COUNT_UNROLLS = KK_COUNT_BREAKS_END,
++   KK_COUNT_UNROLLS_END = KK_COUNT_UNROLLS + 8,
++   KK_COUNT_UNROLLS_KEPT = KK_COUNT_UNROLLS_END,
++
++   KK_COUNT_COUNT,
++};
++
++enum kk_break_reason {
++   KK_BREAK_OTHER,
++   KK_BREAK_UNROLL,
++   KK_BREAK_COUNT_DRAW,
++   KK_BREAK_CONDITIONAL,
++   KK_BREAK_ICB,
++   KK_BREAK_GENERATED,
++   KK_BREAK_TESS_GEOM,
++   KK_BREAK_TIMESTAMP,
++   KK_BREAK_QUERY,
++   KK_BREAK_BARRIER,
++   KK_BREAK_STATE,
++   KK_BREAK_REASONS,
++};
++
++enum kk_unroll_reason {
++   KK_UNROLL_RANGE,
++   KK_UNROLL_INDEX_SIZE,
++   KK_UNROLL_RESTART,
++   KK_UNROLL_PROVOKING,
++   KK_UNROLL_FAN,
++   KK_UNROLL_REASONS,
++};
++
++/* An encoder with timestamps in the device's heap */
++struct kk_pass_sample {
++   uint32_t commit;
++   uint32_t entry;
++   bool compute;
++   bool restart;
++   uint8_t samples;
++   uint8_t color_count;
++   bool depth;
++   uint16_t width;
++   uint16_t height;
++   uint32_t format;
++   uint32_t work;
++   uint64_t shader;
++   uint64_t load_B;
++   uint64_t store_B;
++};
++
++struct kk_cmd_passes {
++   uint64_t n[KK_COUNT_COUNT];
++   enum kk_break_reason reason;
++   /* The open pass has had a render encoder. */
++   bool started;
++   /* The targets of the first and of the last pass, 0 when they cannot go on
++    * or do not count, and whether other work came before and after them */
++   uint64_t first_targets;
++   uint64_t last_targets;
++   bool any_pass;
++   bool work_before;
++   bool work_after;
++
++   /* Not 0 when the encoders write timestamps */
++   uint32_t epoch;
++   struct kk_pass_sample open;
++   struct util_dynarray samples;
++};
++
++struct kk_queue_passes {
++   uint64_t n[KK_COUNT_COUNT];
++   uint32_t frames;
++   uint64_t start_ns;
++   uint64_t frame_ns;
++   /* Frame times without and with timestamps */
++   uint64_t plain_ns;
++   uint32_t plain_frames;
++   uint64_t sampled_ns;
++   uint32_t sampled_frames;
++   uint64_t last_targets;
++   bool work_after;
++
++   /* Guarded by the queue's mutex: the feedback adds to it. */
++   double gpu_s;
++   double gpu_end;
++
++   mtl_counter_heap *heap;
++   uint32_t next_entry;
++   /* The epoch of the command buffers that begin now, 0 outside a sample */
++   uint32_t epoch;
++   uint32_t last_epoch;
++   uint32_t frame;
++   uint32_t open_frame;
++   uint32_t pending;
++   bool resolve;
++   struct util_dynarray samples;
++   /* When the GPU began each commit of the sample, in seconds (double);
++    * guarded by the queue's mutex */
++   struct util_dynarray commits;
++};
++
++#define KK_COUNT_ADD(cmd, what, count)                                         \
++   do {                                                                        \
++      if (unlikely((cmd)->passes))                                             \
++         (cmd)->passes->n[KK_COUNT_##what] += (count);                         \
++   } while (0)
++
++/* Why the next work ends the open render encoder, if it does */
++#define KK_BREAK_REASON(cmd, why)                                              \
++   do {                                                                        \
++      if (unlikely((cmd)->passes))                                             \
++         (cmd)->passes->reason =                                               \
++            (cmd)->metal.render ? KK_BREAK_##why : KK_BREAK_OTHER;             \
++   } while (0)
++
++void kk_cmd_passes_create(struct kk_cmd_buffer *cmd);
++void kk_cmd_passes_destroy(struct kk_cmd_buffer *cmd);
++void kk_cmd_passes_begin(struct kk_cmd_buffer *cmd);
++
++void kk_passes_begin_render(struct kk_cmd_buffer *cmd);
++void kk_passes_break(struct kk_cmd_buffer *cmd);
++void kk_passes_store(struct kk_cmd_buffer *cmd, enum mtl_store_action action,
++                     const void *attachment, bool stencil, bool forced);
++void kk_passes_end_render(struct kk_cmd_buffer *cmd);
++void kk_passes_end_compute(struct kk_cmd_buffer *cmd);
++void kk_passes_use_shader(struct kk_cmd_buffer *cmd,
++                          const struct kk_shader_name *name);
++
++/* Adds or removes a texture with memory of its own or shared */
++struct kk_image_layout;
++void kk_passes_count_texture(const struct kk_image_layout *layout, int sign);
++
++struct kk_queue;
++struct mtl_feedback_data;
++void kk_queue_passes_init(struct kk_queue *queue);
++void kk_queue_passes_finish(struct kk_queue *queue);
++/* Returns a number for kk_queue_passes_done_locked, not 0 when the command
++ * buffer writes timestamps. */
++uint32_t kk_queue_passes_submit(struct kk_queue *queue, struct kk_cmd_buffer *cmd,
++                            const struct vk_queue_submit *submit,
++                            uint32_t index, bool present);
++void kk_queue_passes_done_locked(struct kk_queue *queue,
++                                 const struct mtl_feedback_data *data,
++                                 uint32_t sampled);
++
++#endif
+diff --git a/src/kosmickrisp/vulkan/kk_query_pool.c b/src/kosmickrisp/vulkan/kk_query_pool.c
+index e7aa09d..dac6337 100644
+--- a/src/kosmickrisp/vulkan/kk_query_pool.c
++++ b/src/kosmickrisp/vulkan/kk_query_pool.c
+@@ -488,6 +488,7 @@ kk_CmdResetQueryPool(VkCommandBuffer commandBuffer, VkQueryPool queryPool,
+    if (cmd->query_barrier.op != KK_QUERY_OP_RESET)
+       kk_cmd_flush_query_barrier(cmd, false);
+ 
++   KK_BREAK_REASON(cmd, QUERY);
+    struct mtl_compute_encoder *encoder = cs_get_compute_no_query_flush(cmd);
+    enum mtl_stages used_stages = mtl_compute_used_stages(cmd->metal.compute);
+    enum mtl_stages query_stages = kk_query_stages(pool);
+@@ -605,8 +606,10 @@ kk_CmdWriteTimestamp2(VkCommandBuffer commandBuffer,
+     * render encoder and write it from a compute encoder, which waits for
+     * `stage` of all earlier commands. The next draw restarts the render
+     * pass. */
+-   if (cmd->metal.render && waits)
++   if (cmd->metal.render && waits) {
++      KK_BREAK_REASON(cmd, TIMESTAMP);
+       cs_get_compute(cmd);
++   }
+ 
+    if (!waits && cmd->ts_shared.heap) {
+       /* Timestamps at NONE and TOP_OF_PIPE wait for nothing, so one with no
+@@ -939,6 +942,7 @@ kk_CmdCopyQueryPoolResultsToMemoryKHR(
+       kk_cmd_flush_query_barrier(cmd, false);
+ 
+    /* We have no way to check availability of query results, so always sync. */
++   KK_BREAK_REASON(cmd, QUERY);
+    mtl_compute_encoder *encoder = cs_get_compute_no_query_flush(cmd);
+    enum mtl_stages missing_stages =
+       after_stages & ~cmd->query_barrier.synced_stages;
+diff --git a/src/kosmickrisp/vulkan/kk_queue.c b/src/kosmickrisp/vulkan/kk_queue.c
+index 547b1ff..6bd3325 100644
+--- a/src/kosmickrisp/vulkan/kk_queue.c
++++ b/src/kosmickrisp/vulkan/kk_queue.c
+@@ -39,6 +39,8 @@ struct kk_commit_data {
+    struct kk_cmd_buffer *cmd;
+    /* The queue's own command buffer for the mappings of a sparse bind */
+    bool sparse_bind;
++   /* Its encoders write the timestamps of kk_passes.c. */
++   uint32_t sampled;
+    uint64_t commit_ns;
+    struct kk_queue_waits waits;
+    /* A copy, since the application can record its command buffer again before
+@@ -189,6 +191,7 @@ kk_queue_begin_commit_locked(struct kk_queue *queue, struct kk_cmd_buffer *cmd)
+    commit->queue = queue;
+    commit->cmd = cmd;
+    commit->sparse_bind = false;
++   commit->sampled = 0u;
+    commit->loop_shaders.count = 0u;
+    commit->commit_ns = kk_queue_uptime_ns();
+    /* The references to the events move with them. */
+@@ -444,6 +447,8 @@ commit_callback(struct mtl_feedback_data *data)
+    mtx_lock(&queue->mutex);
+    if (KK_DEBUG(MEMORY))
+       kk_queue_report_memory_locked(queue, data);
++   if (KK_DEBUG(PASSES))
++      kk_queue_passes_done_locked(queue, data, commit->sampled);
+    kk_queue_end_commit_locked(queue, commit);
+    mtx_unlock(&queue->mutex);
+ }
+@@ -463,6 +468,8 @@ rerecord_commit_callback(struct mtl_feedback_data *data)
+ 
+    if (KK_DEBUG(MEMORY))
+       kk_queue_report_memory_locked(queue, data);
++   if (KK_DEBUG(PASSES))
++      kk_queue_passes_done_locked(queue, data, commit->sampled);
+    kk_queue_release_cmd_buffer_locked(queue, commit->cmd);
+ 
+    assert(queue->commits_in_flight > 0u);
+@@ -585,6 +592,7 @@ rerecord_and_commit_cmd_buffer(struct kk_queue *queue,
+    }
+    commit->loop_shaders = rerecord->loop_shaders;
+    queue->commits_in_flight++;
++   queue->passes.n[KK_COUNT_REPLAYED]++;
+    kk_queue_commit(queue, rerecord_commit_callback, commit);
+ 
+    mtx_unlock(&queue->mutex);
+@@ -990,6 +998,9 @@ kk_queue_submit_locked(struct kk_queue *queue, struct vk_queue_submit *submit)
+          mtx_unlock(&queue->mutex);
+          if (commit == NULL)
+             return vk_error(queue, VK_ERROR_OUT_OF_HOST_MEMORY);
++         if (KK_DEBUG(PASSES))
++            commit->sampled = kk_queue_passes_submit(
++               queue, cmd_buffer, submit, i, cmd_buffer->drawable != NULL);
+          kk_queue_commit(queue, commit_callback, commit);
+       }
+ 
+@@ -1077,6 +1088,8 @@ kk_queue_init(struct kk_device *dev, struct kk_queue *queue,
+    mtl_command_queue_add_residency_set(queue->mtl_handle,
+                                        dev->residency_set.handle);
+ 
++   kk_queue_passes_init(queue);
++
+    queue->vk.driver_submit = kk_queue_submit;
+ 
+    return VK_SUCCESS;
+@@ -1091,6 +1104,7 @@ kk_queue_finish(struct kk_device *dev, struct kk_queue *queue)
+     * process exits. */
+    kk_queue_wait_for_idle(queue);
+ 
++   kk_queue_passes_finish(queue);
+    mtl_command_queue_remove_residency_set(queue->mtl_handle,
+                                           dev->residency_set.handle);
+    mtl_release(queue->mtl_handle);
+diff --git a/src/kosmickrisp/vulkan/kk_queue.h b/src/kosmickrisp/vulkan/kk_queue.h
+index b9f4686..3024c07 100644
+--- a/src/kosmickrisp/vulkan/kk_queue.h
++++ b/src/kosmickrisp/vulkan/kk_queue.h
+@@ -11,6 +11,7 @@
+ #include "kk_private.h"
+ 
+ #include "kk_cmd_pool.h"
++#include "kk_passes.h"
+ 
+ #include "kosmickrisp/bridge/mtl_types.h"
+ 
+@@ -69,6 +70,7 @@ struct kk_queue {
+       uint32_t commits;
+       uint64_t start_ns;
+    } report;
++   struct kk_queue_passes passes;
+    /* The waits encoded since the last commit, which move into the record of
+     * the next one. Guarded by mutex, since a long wait on another thread
+     * prints them. */
+diff --git a/src/kosmickrisp/vulkan/meson.build b/src/kosmickrisp/vulkan/meson.build
+index 11c3676..4d5a8c0 100644
+--- a/src/kosmickrisp/vulkan/meson.build
++++ b/src/kosmickrisp/vulkan/meson.build
+@@ -119,6 +119,8 @@ kk_files = files(
+   'kk_query_pool.c',
+   'kk_query_table.h',
+   'kk_query_table.c',
++  'kk_passes.h',
++  'kk_passes.c',
+   'kk_queue.h',
+   'kk_queue.c',
+   'kk_resident_workgroups.h',

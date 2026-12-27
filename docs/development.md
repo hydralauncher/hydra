@@ -5,10 +5,10 @@ it. The public build guide is at
 [hydralauncher.gg/docs](https://hydralauncher.gg/docs/building-from-source).
 
 Hydra is a game launcher: a Rust backend and a
-[GPUI CE](https://crates.io/crates/gpui-ce) UI, one codebase for Windows and
-Linux (macOS builds everything but the torrent bridge so far). It replaces
-the Electron app, keeps the same account and data, and uses a fraction of
-the memory.
+[GPUI CE](https://crates.io/crates/gpui-ce) UI, one codebase for Windows,
+Linux and macOS (Apple silicon, where it runs Windows games in a test version). It
+replaces the Electron app, keeps the same account and data, and uses a
+fraction of the memory.
 
 The repository is one Cargo workspace: the crates, the assets and locales
 they embed, the sidecar binaries, the build tools and the docs. Beside it,
@@ -25,7 +25,7 @@ locale files.
     `dav1d`, and LLVM (for FFmpeg's bindings); `tools/env-windows.ps1` puts
     them on the path.
   - Linux: see "Building on Linux" below.
-  - macOS: `brew install ffmpeg pkg-config`.
+  - macOS: see "Building on macOS" below.
 - The API URLs and analytics settings at build time: copy [`.env.example`](../.env.example) to `.env`
   (gitignored) and fill it in, or set the variables in the environment.
   hydra-core, hydra-gpui and hydra-update read them when they compile, so
@@ -58,6 +58,195 @@ prebuilt; `hydra-torrent`'s build script copies it next to the binary, so
 ship it in the same folder as `hydra`. In WSL, build in a WSL folder, not
 under `/mnt/c`.
 
+### Building on macOS
+
+Apple silicon, macOS 26 or newer, with Xcode (Metal's shader compiler comes
+with it, not with the command line tools):
+
+```sh
+brew install meson ninja pkgconf
+export HYDRA_FFMPEG_PREFIX="$HOME/.local/hydra-ffmpeg"
+bash tools/package/build-ffmpeg-macos.sh
+export PKG_CONFIG_PATH="$HYDRA_FFMPEG_PREFIX/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+cargo build -p hydra-gpui             # target/debug/hydra
+```
+
+`build-ffmpeg-macos.sh` builds the same LGPL FFmpeg as Linux, and dav1d.
+Homebrew's `ffmpeg` works for a local build, but it is a GPL build:
+`package-macos.sh` refuses it.
+
+Don't set `MACOSX_DEPLOYMENT_TARGET` to 15 or newer for a release build
+without `-Cstrip=none`: the `strip` Rust 1.95 ships writes a misaligned
+string table for those targets, and macOS 27 refuses to load the proc macros
+("mis-aligned LINKEDIT string pool", which Cargo reports as "can't find
+crate"). `package-macos.sh` strips with Apple's `strip` instead.
+
+There is no tray on macOS, so `--hidden` alone doesn't hide the window.
+`HYDRA_MAIN_TEST=1280x800` with `--hidden` opens it at the edge of the desktop
+without focus.
+
+### Windows games on macOS
+
+`crates/hydra-launch/src/mac_wine` runs a Windows executable on Hydra's own
+Wine (`tools/wine`). It uses the first runtime it finds: `HYDRA_MAC_WINE=<folder>`,
+the one Hydra downloaded, the one in the app bundle. Nothing is published yet
+(`pin.json` is `null`), so a development build needs the variable. A release build ignores it, and
+`HYDRA_MAC_WINE_PIN`, unless `mac-wine/developer.json` in the data folder holds
+`{"allowEnvironment": true}`. Renderers come from
+`HYDRA_MAC_RENDERERS=<folder>`, or a `renderers` folder beside the runtime, and
+`presets.json` says which ones the settings offer. DXMT (Direct3D 10 and 11) and
+vkd3d-proton (12) can't share a process, because each needs its own `dxgi.dll`. A
+preset's `d3d12` list therefore replaces its `renderers` for a game that uses
+Direct3D 12. `mac_wine/direct3d.rs` tells such a game by its launch options, by the
+Agility SDK beside it, and by the DLLs that it and its own DLLs import. A game that
+only loads `d3d12.dll` by name, as Unity does, counts as Direct3D 11 unless its
+launch options say otherwise.
+
+Each game has its own shader caches in `<userData>/mac-wine/shader-cache/<game>/<renderer>-<build>`,
+where the renderer's `renderer.json` puts them. A launch deletes those of older builds.
+The frame limit and Retina mode are fields of the game's record (`macWineFrameRate`,
+`macWineRetina`); Retina mode is a registry value of the whole prefix.
+
+Every game gets a prefix of its own, in the data folder by default. Its processes
+are found by their `WINEPREFIX`, so Hydra never touches those of another Wine.
+
+`mac_wine/run_log` keeps a folder for each run in `<userData>/mac-runs`:
+`summary.json`, `hydra.log`, `wine.log`, the renderers' logs and `performance.jsonl`,
+one line a second. It never opens the game's process; what an engine or a renderer
+doesn't tell, the summary calls "not covered". Everything passes `redact.rs` before
+it is written. The game's own output (`game-output.log`) can hold anything, so exports
+leave it out. The setting is `macRunLogs`, on by default in a test version only.
+
+A test version is a package for testers with the engine inside, a name and a data
+folder of its own (`hydralauncher-mac-test`), and no updates. An account is used as
+in every other build. It needs the addresses of
+`.env.example`; `mac-test-guide.md` is what a tester reads.
+
+```sh
+tools/package/package-macos.sh --engine <hydra-wine archive> --test-version 0.0.1 --formats dmg
+```
+
+The end-to-end test launches real Windows programs. It needs a runtime and
+llvm-mingw, and a desktop session: Wine opens no window from a background one,
+such as SSH.
+
+```sh
+HYDRA_MAC_WINE=<runtime> LLVM_MINGW=<llvm-mingw> HYDRA_MAC_WINE_TEST=<work folder> \
+  cargo test -p hydra-launch --test mac_wine -- --ignored --nocapture
+```
+
+`HYDRA_MAC_WINE_D3D=<folder>`, with `d3d9-x86_64.exe`, `d3d11-x86_64.exe` and
+`d3d12-x86_64.exe` in it, also runs every renderer preset and checks which DLL
+the program loaded. `HYDRA_MAC_WINE_INSTALLERS=<folder>` runs the installers of
+the real programs in `tests/mac_wine/installers.tsv` instead.
+
+`HYDRA_MAC_WINE_WINDOWLESS=1` with `HYDRA_MAC_WINE_D3D` runs only the renderer
+presets and Retina mode, with hidden windows, so it can run while somebody uses the Mac.
+With `HYDRA_MAC_WINE_LOGS=1` instead of `HYDRA_MAC_WINE_D3D` it checks the run logs and their export.
+
+32-bit programs run once the runtime is signed with its provisioning profile
+(`signing=profile` in its `BUILDINFO`). Until then Hydra refuses them.
+
+#### Fixes for single games
+
+`mac_wine/fixes.rs` knows settings for single games: launch arguments, variables, DLL
+overrides, a renderer preset, the Windows version, registry values, small display sizes
+(`EmulateModeset`) and faster x87 math for named programs, a last resort that is never on
+by itself, because results differ. They are data
+in `mac_wine/fixes/`: `mac.json` is ours, `imported.json` is generated. A fix says where it
+comes from, under which license, why, and whether it was tested on a Mac. Tested fixes
+are on; the user can turn untested ones on in the game's Compatibility settings
+(`macWineFixes` in the game's record). The user's own launch options win over a fix.
+
+`imported.json` comes from git checkouts of umu-protonfixes and Proton. The converter
+parses their scripts and never runs them:
+
+```sh
+python3 -I tools/mac-fixes/convert.py --umu <umu-protonfixes> --proton <Proton> \
+  --out crates/hydra-launch/src/mac_wine/fixes/imported.json --report <report.json>
+```
+
+It leaves out fixes that change files or touch copy protection or anti-cheat, those that
+need a patch or component we don't have, and all that it can't express as settings. The
+report has the reason for every script.
+
+To mark an imported fix as tested, play the same part of the game twice on the same
+runtime, with the fix off and then on, and record both. When the fix is what makes the
+difference, move its entry to `mac.json` with the same `id` and `source`, set `state` to
+`tested` (or `harmful`) and fill in `tested` with the runtime, the date and the result. When
+nothing changes, it stays untested.
+
+Hydra doesn't ship Microsoft's components. Wine has its own version of most of
+them (Direct3D's shader compilers and D3DX, the Visual C++ runtime, XACT, DirectPlay,
+DirectMusic, MSXML). It has none of MFC, the core fonts, WebView2 or the .NET
+Framework.
+
+#### Games that need Steam
+
+"Start Windows Steam with this game" in a Steam game's options (`macWineSteam`, off by
+default) starts Valve's Windows client in the game's prefix before the game, waits until
+it is signed in, and closes it after the game. The user installs it, signs in to it and
+removes it in the Compatibility settings. When Steam can't be used, Hydra says why and
+offers to play without it this once (`launch_game_without_steam`).
+
+`mac_wine/steam.rs` keeps the client in `<userData>/mac-wine/steam-client` and links it
+into the prefixes. The runtime's `tools/wine/steam.sh` does the same by hand and can share
+the folder (`HYDRA_STEAM=<folder>`; Hydra doesn't offer to remove such a folder). One
+client runs at a time. The runtime has to have the patch that lets Steam draw its windows,
+or its sign-in window stays black.
+
+Wine doesn't protect the login that Steam saves, so who can read the folder can use the
+account:
+
+- the user signs in in Steam's own window; never handle a Steam password, code or token;
+- the folder is only the user's (0700) and excluded from Time Machine;
+- cloud saves never read or write it, also not through a prefix's links
+  (`hydra_db::paths::is_in_mac_steam_client`); use that check in any other code that
+  copies or uploads files of a prefix;
+- Steam runs with Wine's log off, and Hydra logs nothing that Steam wrote.
+
+The installer is pinned by its SHA-256. When Valve publishes another one, new
+installations stop with a message until `INSTALLER_SHA256` is updated.
+
+`HYDRA_MAC_WINE_WINDOWLESS=1 HYDRA_MAC_WINE_STANDIN=1` checks all of this with hidden
+windows and a program of the test in place of Valve's client, so it needs no account.
+`HYDRA_MAC_WINE_STEAM=<folder>` instead installs the real client in that folder and checks
+everything up to signing in.
+
+#### The downloaded runtime
+
+The first Windows game downloads the runtime that `mac_wine/pin.json` names.
+`mac_wine/managed.rs` explains the checks, the folders and what is kept. To
+publish one:
+
+1. Build a runtime and its renderers, all signed with the Developer ID certificate.
+2. `tools/package/package-wine-runtime.py --release …` (its header has the
+   arguments) writes the archive, the source the LGPL asks for, the manifest and
+   `pin.json`. Without `--release` it also packs ad hoc builds, for tests.
+3. `tools/release/manifest.py sign <manifest> --key <the updater's private key>`.
+4. Upload the archive, the source archive, the manifest and its `.sig` to one
+   folder. Keep every version that a released Hydra pins.
+5. Put that folder's address in `pin.json` and commit it over
+   `crates/hydra-launch/src/mac_wine/pin.json`. The next Hydra brings the runtime.
+
+To test against a feed on this Mac, point `HYDRA_MAC_WINE_PIN` at another
+`pin.json` whose manifest is on `http://127.0.0.1:<port>/`, and set
+`HYDRA_UPDATE_PUBLIC_KEY` to the key that signed it. Such a feed also works in a
+test run (`HYDRA_TEST_MODE`).
+
+### Tests on Linux and Windows
+
+No pull request runs the tests. Before merging something that touches shared
+code, push the branch and run them by hand:
+
+```sh
+gh workflow run build.yml --ref <branch> -f tests-only=true
+gh run watch "$(gh run list --workflow build.yml --branch <branch> --event workflow_dispatch --limit 1 --json databaseId --jq '.[0].databaseId')" --exit-status
+```
+
+It builds no packages and publishes nothing. Without `tests-only`, or when a pull
+request opens, the same workflow uploads packages to R2 and posts them to Discord.
+
 ### Sidecars
 
 Debug builds find these in the repository; packages carry them beside the
@@ -67,7 +256,7 @@ executable.
 |---|---|---|
 | 7-Zip (`7z.exe`/`7z.dll`, `7zzs`, `7zz`) and umu-run | `binaries/` | committed. `7z.exe` and `7z.dll` are the official 7-Zip x64 build (26.06), unchanged, so they are files Windows already knows; a rebuilt or modified copy is new to Smart App Control and may be blocked. Replace them only with another official build |
 | The libtorrent bridge | `crates/hydra-torrent/bridge/prebuilt/` | committed; `bridge/prebuilt.ps1 update` rebuilds it (the "Torrent bridge prebuilts" workflow does on every platform) |
-| Legendary (Epic) | `legendary/<win32\|linux>/x64/` | `python tools/package/prepare-legendary.py [--platform win32\|linux]` (downloads the pinned release, and on Linux its private Python and glibc, and checks their hashes; `package-windows.ps1` and `package-linux.sh` run it; the Linux bundle needs a Linux host for its symlinks), or point `HYDRA_LEGENDARY_DIR` at one |
+| Legendary (Epic) | `legendary/<win32\|linux>/x64/`, `legendary/darwin/arm64/` | `python tools/package/prepare-legendary.py [--platform win32\|linux\|darwin]` (downloads the pinned release, and on Linux its private Python and glibc, and checks their hashes; the package scripts run it; the Linux bundle needs a Linux host for its symlinks), or point `HYDRA_LEGENDARY_DIR` at one |
 | The Epic prerequisite runner (Linux) | `binaries/epic-prerequisite-runner/x64/` | `tools/package/build-epic-prerequisite-runner.sh` (rustup's `x86_64-pc-windows-gnu` target and mingw) |
 | The save stats library (reads game saves for profile stats) | `binaries/save-stats/` | `python tools/save-stats.py fetch` (the version `tools/save-stats.json` pins; `fetch latest` for the newest, `use <file>` for a local build). A running debug build takes a new file the next time it reads saves. `python tools/save-stats.py pin` moves packages to the newest version |
 
@@ -83,10 +272,19 @@ cargo run -p hydra-gpui -- --path /game/steam/1091500     # open a route
 cargo run -p hydra-gpui -- --locale pt-BR --size 1440x900
 tools/bundle.sh                                           # macOS .app (dev build)
 tools/package/package-linux.sh                            # release AppImage
+tools/package/package-macos.sh                            # release .dmg and .zip
 ```
 
-Windows: `tools/package/package-windows.ps1` (release zip). Both strip the
+Windows: `tools/package/package-windows.ps1` (release zip). All three strip the
 build machine's paths and check the package for them.
+
+`package-macos.sh` signs ad hoc unless `HYDRA_MACOS_SIGN_IDENTITY` names a
+Developer ID certificate; `--notarize` then has Apple check the package and
+staples the ticket (its header lists the variables). An ad-hoc package runs on
+the Mac that built it; for everyone else it has to be signed and notarized.
+It ends by starting every program of the signed app (`hydra --version` for
+Hydra itself): a library that the signature or a path keeps from loading only
+shows there.
 
 On Windows, `. tools/env-windows.ps1` first; `--features console` keeps a
 console for the logs.
@@ -233,11 +431,11 @@ resources/                    the app and tray icons, sounds, Legendary's and um
 about.toml, about.hbs         cargo-about's settings and template (the packages' Rust licenses)
 binaries/                     sidecars (see "Sidecars")
 epic-prerequisite-runner/     the Windows helper Epic prerequisites run through on Linux
-packaging/                    the Linux desktop file, the macOS icon
+packaging/                    the Linux desktop file, the macOS icon, Info.plist and entitlements
 tools/
   bundle.sh                   macOS .app bundle for local testing
   env-windows.ps1             Windows build environment (vcpkg, FFmpeg)
-  package/                    release packages (Windows zip, AppImage, deb)
+  package/                    release packages (Windows zip, AppImage, deb, macOS dmg and zip)
   run-hidden.ps1, window-shot.ps1   hidden test runs and window captures (Windows)
 ```
 

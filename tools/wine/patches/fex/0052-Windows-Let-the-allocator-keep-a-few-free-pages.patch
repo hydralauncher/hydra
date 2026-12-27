@@ -1,0 +1,48 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sun, 27 Dec 2026 04:40:02 +0000
+Subject: [PATCH] Windows: Let the allocator keep a few free pages
+
+rpmalloc decommitted each page as soon as it was empty and committed it again for the next allocation. A test that
+translates 2.4 million small blocks did so 39500 times, a third of them with pages of 4MB; now it is 3300
+times. That halves the page faults and the system time, and saves 6% of the time in all. Each heap may keep up
+to 15 pages of 64KB and one of 4MB.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ6rXe6qTpv4SbQBzxD
+---
+ CMakeLists.txt | 21 +++++++++++++++++++++
+ 1 file changed, 21 insertions(+)
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 24ab04135..b64909a03 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -384,6 +384,27 @@ endif()
+ if (ENABLE_FEX_ALLOCATOR)
+   # The rpmalloc subproject that all FEXCore fextl objects allocate through.
+   add_subdirectory(External/rpmalloc/)
++  if (WIN32)
++    # rpmalloc gives each page back to the system as soon as it is empty, and asks for it again for the next allocation.
++    # The compiler does that thousands of times per second, with pages of 4MB as well, and all of them fault in again.
++    # Let each heap keep a few: small pages have 64KB, medium ones 4MB, large ones 64MB. There is no option for it.
++    set(RPMALLOC_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/External/rpmalloc/rpmalloc")
++    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${RPMALLOC_SOURCE}/rpmalloc.c")
++    file(READ "${RPMALLOC_SOURCE}/rpmalloc.c" RPMALLOC_TEXT)
++    foreach (LIMIT "overflow;16, 2, 0, 0" "retain;8, 1, 0, 0")
++      list(GET LIMIT 0 NAME)
++      list(GET LIMIT 1 VALUES)
++      set(OLD "global_page_free_${NAME}[4] = {0, 0, 0, 0}")
++      string(FIND "${RPMALLOC_TEXT}" "${OLD}" FOUND)
++      if (FOUND EQUAL -1)
++        message(FATAL_ERROR "rpmalloc.c has no ${OLD}")
++      endif()
++      string(REPLACE "${OLD}" "global_page_free_${NAME}[4] = {${VALUES}}" RPMALLOC_TEXT "${RPMALLOC_TEXT}")
++    endforeach()
++    file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/rpmalloc/rpmalloc.c" CONTENT "@RPMALLOC_TEXT@" @ONLY)
++    set_target_properties(rpmalloc PROPERTIES SOURCES "${CMAKE_CURRENT_BINARY_DIR}/rpmalloc/rpmalloc.c")
++    target_include_directories(rpmalloc PRIVATE "${RPMALLOC_SOURCE}")
++  endif()
+ elseif (NOT MINGW)
+   message (STATUS
+     " FEX allocator is disabled!\n"

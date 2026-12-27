@@ -1,0 +1,19 @@
+{
+  "runners": [
+    {"id": "crossover", "kind": "crossover", "app": "CrossOver.app", "bottle": "hydra-lab-probe",
+     "about": "CrossOver stable, a bottle as its command line makes it"},
+    {"id": "crossover-msync", "kind": "crossover", "app": "CrossOver.app", "bottle": "hydra-lab-probe",
+     "env": {"WINEMSYNC": "1"}, "about": "the same with MSync, CrossOver's switch for games"},
+    {"id": "crossover-preview", "kind": "crossover", "app": "CrossOver Preview.app", "bottle": "hydra-lab-preview",
+     "about": "CrossOver Preview, when it is installed"},
+    {"id": "hydra", "kind": "wine", "root": "../../../../out/wine-arm64", "about": "our runtime alone, so Direct3D runs on wined3d: not what the app gives a game"},
+    {"id": "hydra-renderers", "kind": "wine", "root": "../../../../out/wine-arm64", "renderers": ["mtld3d", "dxmt"], "d3d12": ["mtld3d", "vkd3d-proton", "dxvk"],
+     "about": "our runtime as the app starts a game by default: its preset \"metal\", with other renderers for a Direct3D 12 game"},
+    {"id": "hydra-dxmt", "kind": "wine", "root": "../../../../out/wine-arm64", "renderers": ["mtld3d", "dxmt"], "only_asked": true,
+     "about": "hydra-renderers, but with DXMT for Direct3D 12 too, to compare it with vkd3d-proton"},
+    {"id": "hydra-vulkan", "kind": "wine", "root": "../../../../out/wine-arm64", "renderers": ["dxvk", "vkd3d-proton"], "only_asked": true,
+     "about": "the app's preset \"vulkan\", the one with vkd3d-proton for Direct3D 12"},
+    {"id": "hydra-no-afp", "kind": "wine", "root": "../../../../out/wine-arm64", "renderers": ["mtld3d", "dxmt"], "d3d12": ["mtld3d", "vkd3d-proton", "dxvk"], "env": {"FEX_HOSTFEATURES": "disableafp"}, "only_asked": true, "about": "hydra-renderers without the ARM feature AFP: what switching FPCR costs. A measurement, no setting for users"},
+    {"id": "hydra-tso-calls", "kind": "wine", "root": "../../../../out/wine-arm64", "renderers": ["mtld3d", "dxmt"], "d3d12": ["mtld3d", "vkd3d-proton", "dxvk"], "env": {"FEX_TSOINUNIXCALLS": "1"}, "only_asked": true, "about": "hydra-renderers with x86 memory ordering left on in Wine's Unix calls; needs the FEX patch that has this option"}
+  ]
+}

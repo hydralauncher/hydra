@@ -1,0 +1,71 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Fri, 25 Dec 2026 21:43:24 +0000
+Subject: [PATCH] ntdll, wow64: Tell the emulator about executable views
+
+Only image mappings were reported, so running code that a JIT compiler wrote
+to a section through a second view raised an access violation.
+---
+ dlls/ntdll/signal_arm64ec.c | 14 +++++++++++++-
+ dlls/wow64/virtual.c        | 14 +++++++++++++-
+ 2 files changed, 26 insertions(+), 2 deletions(-)
+
+diff --git a/dlls/ntdll/signal_arm64ec.c b/dlls/ntdll/signal_arm64ec.c
+index 67d536d..7812207 100644
+--- a/dlls/ntdll/signal_arm64ec.c
++++ b/dlls/ntdll/signal_arm64ec.c
+@@ -812,12 +812,24 @@ NTSTATUS SYSCALL_API NtGetContextThread( HANDLE handle, CONTEXT *context )
+ static void notify_map_view_of_section( HANDLE handle, void *addr, SIZE_T size, ULONG alloc,
+                                         ULONG protect, NTSTATUS *ret_status )
+ {
++    MEMORY_BASIC_INFORMATION mem;
+     SECTION_IMAGE_INFORMATION info;
+     NTSTATUS status;
+ 
++    if (NtQuerySection( handle, SectionImageInformation, &info, sizeof(info), NULL ))
++    {
++        /* the emulator only learns from this that it can run code in the view */
++        if (!pNotifyMemoryAlloc || !(protect & (PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY)))
++            return;
++        if (NtQueryVirtualMemory( GetCurrentProcess(), addr, MemoryBasicInformation, &mem, sizeof(mem), NULL ) ||
++            mem.Type != MEM_MAPPED) return;
++        pNotifyMemoryAlloc( addr, size, MEM_COMMIT, protect, FALSE, 0 );
++        pNotifyMemoryAlloc( addr, size, MEM_COMMIT, protect, TRUE, STATUS_SUCCESS );
++        return;
++    }
++
+     if (!pNotifyMapViewOfSection) return;
+     if (!NtCurrentTeb()->Tib.ArbitraryUserPointer) return;
+-    if (NtQuerySection( handle, SectionImageInformation, &info, sizeof(info), NULL )) return;
+     status = pNotifyMapViewOfSection( NULL, addr, NULL, size, alloc, protect );
+     if (NT_SUCCESS(status)) return;
+     NtUnmapViewOfSection( GetCurrentProcess(), addr );
+diff --git a/dlls/wow64/virtual.c b/dlls/wow64/virtual.c
+index 245f0a8..b99a2e2 100644
+--- a/dlls/wow64/virtual.c
++++ b/dlls/wow64/virtual.c
+@@ -447,11 +447,23 @@ NTSTATUS WINAPI wow64_NtLockVirtualMemory( UINT *args )
+ static void notify_map_view_of_section( HANDLE handle, void *addr, SIZE_T size, ULONG alloc,
+                                         ULONG protect, NTSTATUS *ret_status )
+ {
++    MEMORY_BASIC_INFORMATION mem;
+     SECTION_IMAGE_INFORMATION info;
+     NTSTATUS status;
+ 
++    if (NtQuerySection( handle, SectionImageInformation, &info, sizeof(info), NULL ))
++    {
++        /* the emulator only learns from this that it can run code in the view */
++        if (!pBTCpuNotifyMemoryAlloc || !(protect & (PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY)))
++            return;
++        if (NtQueryVirtualMemory( GetCurrentProcess(), addr, MemoryBasicInformation, &mem, sizeof(mem), NULL ) ||
++            mem.Type != MEM_MAPPED) return;
++        pBTCpuNotifyMemoryAlloc( addr, size, MEM_COMMIT, protect, FALSE, 0 );
++        pBTCpuNotifyMemoryAlloc( addr, size, MEM_COMMIT, protect, TRUE, STATUS_SUCCESS );
++        return;
++    }
++
+     if (!NtCurrentTeb()->Tib.ArbitraryUserPointer) return;
+-    if (NtQuerySection( handle, SectionImageInformation, &info, sizeof(info), NULL )) return;
+     if (info.Machine != current_machine) return;
+     init_image_mapping( addr );
+     if (!pBTCpuNotifyMapViewOfSection) return;

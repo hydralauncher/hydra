@@ -1,0 +1,26 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sat, 26 Dec 2026 15:50:53 +0000
+Subject: [PATCH] services: Give services 40 seconds to start.
+
+The services of launchers can take longer than 10 seconds the first
+time they run.
+
+Based on CodeWeavers' CrossOver 26.3 (LGPL), hack 20218.
+---
+ programs/services/services.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/programs/services/services.c b/programs/services/services.c
+index 127332c..27edec2 100644
+--- a/programs/services/services.c
++++ b/programs/services/services.c
+@@ -41,7 +41,7 @@ WINE_DEFAULT_DEBUG_CHANNEL(service);
+ 
+ struct scmdatabase *active_database;
+ 
+-DWORD service_pipe_timeout = 10000;
++DWORD service_pipe_timeout = 40000;
+ DWORD service_kill_timeout = 60000;
+ static DWORD default_preshutdown_timeout = 180000;
+ static DWORD autostart_delay = 120000;

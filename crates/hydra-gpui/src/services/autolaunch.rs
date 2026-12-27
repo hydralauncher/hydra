@@ -28,7 +28,7 @@ fn packaged() -> bool {
     if std::env::var_os("HYDRA_TEST_AUTO_LAUNCH").is_some() {
         return true;
     }
-    if super::pr_builds::running().is_some() {
+    if super::pr_builds::running().is_some() || hydra_core::config::mac_test_version().is_some() {
         return false;
     }
     let Ok(exe) = std::env::current_exe() else {
@@ -37,6 +37,17 @@ fn packaged() -> bool {
     let text = exe.to_string_lossy().to_lowercase();
     let sep = std::path::MAIN_SEPARATOR;
     !cfg!(debug_assertions) && !text.contains(&format!("{sep}target{sep}"))
+}
+
+/// Whether Hydra can be a login item. A portable copy may be gone at the next
+/// login, and one with its own data folder (`HYDRA_USER_DATA`) would start on
+/// the user's: a login item holds no environment.
+pub fn available() -> bool {
+    can_start_at_login(|name| std::env::var_os(name).is_some())
+}
+
+fn can_start_at_login(set: impl Fn(&str) -> bool) -> bool {
+    set("HYDRA_TEST_AUTO_LAUNCH") || !(set("PORTABLE_EXECUTABLE_FILE") || set("HYDRA_USER_DATA"))
 }
 
 /// The program the login item starts (an AppImage starts itself, not the
@@ -95,7 +106,7 @@ fn exec_program(exe: &str) -> String {
 /// Adds the login item (minimized or not) or removes it. Runs off the UI
 /// thread (osascript can take a moment); errors are only logged.
 pub fn apply(enabled: bool, minimized: bool) {
-    if !packaged() {
+    if !packaged() || !available() {
         return;
     }
     std::thread::spawn(move || {
@@ -111,7 +122,7 @@ pub fn apply(enabled: bool, minimized: bool) {
 }
 
 pub fn sync() {
-    if !packaged() || std::env::var_os("PORTABLE_EXECUTABLE_FILE").is_some() {
+    if !packaged() || !available() {
         return;
     }
     let prefs = super::prefs::get();
@@ -283,6 +294,9 @@ fn osascript(script: &str) -> std::io::Result<()> {
 #[cfg(target_os = "macos")]
 fn enable(hidden: bool) -> std::io::Result<()> {
     let path = bundle_path().ok_or_else(|| std::io::Error::other("no executable path"))?;
+    // removed first: System Events adds a second item with the same name
+    disable()?;
+    let path = path.replace('\\', "\\\\").replace('"', "\\\"");
     osascript(&format!(
         "tell application \"System Events\" to make login item at end with properties {{path:\"{path}\", hidden:{hidden}, name:\"{APP_NAME}\"}}"
     ))
@@ -291,7 +305,7 @@ fn enable(hidden: bool) -> std::io::Result<()> {
 #[cfg(target_os = "macos")]
 fn disable() -> std::io::Result<()> {
     osascript(&format!(
-        "tell application \"System Events\" to delete login item \"{APP_NAME}\""
+        "tell application \"System Events\" to delete (every login item whose name is \"{APP_NAME}\")"
     ))
 }
 
@@ -303,4 +317,18 @@ fn enable(_hidden: bool) -> std::io::Result<()> {
 #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 fn disable() -> std::io::Result<()> {
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::can_start_at_login;
+
+    #[test]
+    fn a_copy_with_its_own_data_is_no_login_item() {
+        let with = |names: &[&str]| can_start_at_login(|name| names.contains(&name));
+        assert!(with(&[]));
+        assert!(!with(&["HYDRA_USER_DATA"]));
+        assert!(!with(&["PORTABLE_EXECUTABLE_FILE"]));
+        assert!(with(&["HYDRA_USER_DATA", "HYDRA_TEST_AUTO_LAUNCH"]));
+    }
 }

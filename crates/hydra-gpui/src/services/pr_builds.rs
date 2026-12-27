@@ -55,6 +55,10 @@ fn restart_with(launch: Launch, cx: &mut App) {
 }
 
 pub fn open(source: Source, program: PathBuf, cx: &mut App) {
+    if hydra_core::config::mac_test_version().is_some() {
+        log::warn!("PR builds: this build tests the Mac engine and stays what it is");
+        return;
+    }
     let mut variables = vec![
         (RUNNING, Some(OsString::from(source.id()))),
         (

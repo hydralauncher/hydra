@@ -116,6 +116,12 @@ fn updater_dir() -> PathBuf {
         .unwrap_or_else(|| app::core().native_dir.join("updater"))
 }
 
+/// No release may replace this build: it is a pull request's, or one for
+/// testing the Mac engine, whose version says nothing about Hydra's.
+fn never_updates() -> bool {
+    super::pr_builds::running().is_some() || hydra_core::config::mac_test_version().is_some()
+}
+
 /// How long a new build runs before it counts as healthy.
 const CONFIRM_AFTER: Duration = Duration::from_secs(60);
 
@@ -125,7 +131,7 @@ const CONFIRM_AFTER: Duration = Duration::from_secs(60);
 pub fn on_start(user_data: &std::path::Path) -> bool {
     let current = hydra_core::config::app_version();
     let dir = UPDATER_DIR.get_or_init(|| user_data.join("updater"));
-    if super::pr_builds::running().is_some() {
+    if never_updates() {
         return false;
     }
     hydra_update::health::on_start(dir, current) == hydra_update::health::Start::RolledBack
@@ -139,9 +145,7 @@ pub fn install_on_start(args: &[String]) -> bool {
     let Some(dir) = UPDATER_DIR.get() else {
         return false;
     };
-    if super::pr_builds::running().is_some()
-        || hydra_core::test_mode::block("update install on start")
-    {
+    if never_updates() || hydra_core::test_mode::block("update install on start") {
         return false;
     }
     let current = hydra_core::config::app_version();
@@ -238,7 +242,7 @@ pub fn init(cx: &mut App) {
         dev_state(&state, cx);
         return;
     }
-    if super::pr_builds::running().is_some() {
+    if never_updates() {
         return;
     }
     let dir = updater_dir();
@@ -383,6 +387,9 @@ fn recheck_pending() {
 /// The check for updates: the feed, then (when this copy can
 /// install itself) the download and staging.
 pub fn check(_cx: &mut App) {
+    if never_updates() {
+        return;
+    }
     let config = match Config::from_env() {
         Ok(config) => config,
         Err(e) => {
@@ -764,7 +771,7 @@ pub fn relaunch_current() {
 /// install the staged update, then start the new build when this was a
 /// restart.
 pub fn on_exit() {
-    if super::pr_builds::running().is_some() {
+    if never_updates() {
         if !super::pr_builds::launch_on_exit() && RESTART.load(Ordering::SeqCst) {
             relaunch_current();
         }

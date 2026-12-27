@@ -21,14 +21,18 @@
 //! - **Download** into `updater/pending` in Hydra's data folder
 //!   (`update-info.json`: a finished download is reused), then **stage**:
 //!   the Windows zip is unpacked into `updater/staged/<version>`; a Linux
-//!   AppImage is staged as it is.
+//!   AppImage is staged as it is; the macOS zip is unpacked and its app's
+//!   code signature checked ([`bundle`]).
 //! - **Install** when the app quits or restarts: Windows swaps the app
 //!   folder's files (the running files are renamed out of the way, then
-//!   removed by the next start), Linux replaces the AppImage. A restart
+//!   removed by the next start), Linux replaces the AppImage, macOS swaps
+//!   the whole app bundle. A restart
 //!   starts the new build with `--updated-from <pid>`, which waits for this
 //!   process to exit before it takes the single-instance lock.
 
 pub mod apply;
+#[cfg(target_os = "macos")]
+pub mod bundle;
 pub mod download;
 pub mod health;
 pub mod manifest;
@@ -121,8 +125,12 @@ pub enum Target {
     Folder { dir: PathBuf, exe_name: String },
     /// Linux: the AppImage file the app runs from (`$APPIMAGE`).
     AppImage { path: PathBuf },
-    /// Only a link to the release page: macOS, a read-only Windows install,
-    /// Linux outside an AppImage (.deb, Flatpak), and Hydra's dev builds.
+    /// macOS: the app bundle (`Hydra.app`), replaced as a whole from the
+    /// release zip.
+    Bundle { path: PathBuf, exe_name: String },
+    /// Only a link to the release page: a read-only Windows or macOS
+    /// install (a disk image, another user's app), Linux outside an AppImage
+    /// (.deb, Flatpak), and Hydra's dev builds.
     /// Everything else installs every update: they aren't optional.
     Manual { reason: String },
 }
@@ -138,6 +146,7 @@ impl Target {
             // a folder update, else an NSIS-style installer
             Target::Folder { .. } => &["zip", "exe"],
             Target::AppImage { .. } => &["AppImage"],
+            Target::Bundle { .. } => &["zip"],
             Target::Manual { .. } => {
                 if cfg!(windows) {
                     &["zip", "exe"]
@@ -163,15 +172,23 @@ fn writable(dir: &Path) -> bool {
     ok
 }
 
-/// Where this copy installs updates. `HYDRA_UPDATE_INSTALL_DIR` (Windows)
-/// and `APPIMAGE` (Linux) point the install at a fixture in tests.
+/// Where this copy installs updates. `HYDRA_UPDATE_INSTALL_DIR` (Windows,
+/// macOS) and `APPIMAGE` (Linux) point the install at a fixture in tests.
+#[cfg(target_os = "macos")]
+pub fn detect_target() -> Target {
+    match std::env::current_exe() {
+        Ok(exe) => bundle::target(&exe),
+        Err(_) => Target::Manual {
+            reason: "no executable path".into(),
+        },
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
 pub fn detect_target() -> Target {
     let manual = |reason: &str| Target::Manual {
         reason: reason.into(),
     };
-    if cfg!(target_os = "macos") {
-        return manual("macOS installs updates from the release page");
-    }
     if cfg!(windows) {
         let exe = std::env::current_exe().ok();
         let exe_name = exe

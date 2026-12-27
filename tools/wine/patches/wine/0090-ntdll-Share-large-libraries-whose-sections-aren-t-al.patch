@@ -1,0 +1,206 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sun, 27 Dec 2026 00:51:10 +0000
+Subject: [PATCH] ntdll: Share large libraries whose sections aren't aligned to
+ pages.
+
+Their sections can't be mapped from the file, so each process read a
+copy of its own. Chromium's library has 240 MB, and a launcher some ten
+processes. Keep a copy in the prefix that is laid out like the memory,
+and map that. A process that loads libcef.dll takes 27 MB of memory
+instead of 244.
+
+Only for libraries with 32 MB or more of such sections. Copies that
+nothing used for 30 days are removed. WINE_IMAGE_CACHE=0 turns it off.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ6rXe6qTpv4SbQBzxD
+---
+ dlls/ntdll/unix/virtual.c | 136 +++++++++++++++++++++++++++++++++++++-
+ 1 file changed, 135 insertions(+), 1 deletion(-)
+
+diff --git a/dlls/ntdll/unix/virtual.c b/dlls/ntdll/unix/virtual.c
+index a9b0d25..b3fdec0 100644
+--- a/dlls/ntdll/unix/virtual.c
++++ b/dlls/ntdll/unix/virtual.c
+@@ -25,6 +25,7 @@
+ #include "config.h"
+ 
+ #include <assert.h>
++#include <dirent.h>
+ #include <errno.h>
+ #include <fcntl.h>
+ #include <stdarg.h>
+@@ -33,9 +34,11 @@
+ #include <stdlib.h>
+ #include <signal.h>
+ #include <sys/types.h>
++#include <sys/file.h>
+ #include <sys/socket.h>
+ #include <sys/stat.h>
+ #include <sys/mman.h>
++#include <sys/time.h>
+ #include <sys/ioctl.h>
+ #ifdef HAVE_SYS_SYSINFO_H
+ # include <sys/sysinfo.h>
+@@ -3232,6 +3235,118 @@ static IMAGE_BASE_RELOCATION *process_relocation_block( char *page, IMAGE_BASE_R
+ }
+ 
+ 
++/***********************************************************************
++ *           open_image_cache
++ *
++ * The sections of most PE files start at a multiple of 512 bytes in the file, not at a page,
++ * so they can't be mapped, and every process gets a copy of its own. That is a lot for the
++ * libraries of Chromium, which has many processes. For large libraries keep a file in the
++ * prefix that has the same layout as the memory, so that all of them share it.
++ */
++static int open_image_cache( int fd, const struct stat *st, const char *header, SIZE_T header_size,
++                             SIZE_T total_size, const IMAGE_SECTION_HEADER *sec, unsigned int count )
++{
++    static const SIZE_T sector_align = 0x1ff;
++    static const size_t min_size = 32 * 1024 * 1024, buffer_size = 1024 * 1024;
++    char path[PATH_MAX], tmp[PATH_MAX], *buffer = NULL;
++    const char *env = getenv( "WINE_IMAGE_CACHE" );
++    size_t len, unaligned = 0;
++    struct stat cache_st;
++    struct dirent *entry;
++    int lock = -1, cache = -1;
++    unsigned int i;
++    time_t now;
++    DIR *dir;
++
++    if (!config_dir || (env && !strcmp( env, "0" ))) return -1;
++    for (i = 0; i < count; i++)
++        if ((sec[i].PointerToRawData & host_page_mask) != (sec[i].VirtualAddress & host_page_mask) ||
++            (sec[i].VirtualAddress & host_page_mask)) unaligned += sec[i].SizeOfRawData;
++    if (unaligned < min_size) return -1;
++
++    len = snprintf( path, sizeof(path), "%s/image-cache", config_dir );
++    if (len + 100 > sizeof(path)) return -1;
++    mkdir( path, 0700 );
++    snprintf( path + len, sizeof(path) - len, "/%llx-%llx-%llx-%lx.%lx", (long long)st->st_dev,
++              (long long)st->st_ino, (long long)st->st_size, (long)st->st_mtime,
++#ifdef __APPLE__
++              (long)st->st_mtimespec.tv_nsec );
++#else
++              (long)st->st_mtim.tv_nsec );
++#endif
++
++    if ((cache = open( path, O_RDONLY | O_CLOEXEC )) != -1) goto found;
++
++    /* let only one process write it */
++    snprintf( tmp, sizeof(tmp), "%.*s/lock", (int)len, path );
++    if ((lock = open( tmp, O_RDWR | O_CREAT | O_CLOEXEC, 0600 )) == -1) return -1;
++    if (flock( lock, LOCK_EX )) goto failed;
++    if ((cache = open( path, O_RDONLY | O_CLOEXEC )) != -1) goto found;
++
++    /* remove what is left from a crash or hasn't been used for a month */
++    now = time( NULL );
++    snprintf( tmp, sizeof(tmp), "%.*s", (int)len, path );
++    if ((dir = opendir( tmp )))
++    {
++        while ((entry = readdir( dir )))
++        {
++            if (entry->d_name[0] == '.' || !strcmp( entry->d_name, "lock" )) continue;
++            if (snprintf( tmp, sizeof(tmp), "%.*s/%s", (int)len, path, entry->d_name ) >= sizeof(tmp)) continue;
++            if (!strcmp( entry->d_name, "new" ) ||
++                (!stat( tmp, &cache_st ) && now - cache_st.st_mtime > 30 * 86400)) unlink( tmp );
++        }
++        closedir( dir );
++    }
++
++    snprintf( tmp, sizeof(tmp), "%.*s/new", (int)len, path );
++    if (!(buffer = malloc( buffer_size ))) goto failed;
++    if ((cache = open( tmp, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, 0600 )) == -1) goto failed;
++    if (ftruncate( cache, ROUND_SIZE( 0, total_size, host_page_mask ) )) goto failed;
++    if (pwrite( cache, header, header_size, 0 ) != header_size) goto failed;
++
++    for (i = 0; i < count; i++)
++    {
++        off_t src = sec[i].PointerToRawData & ~sector_align, dst = sec[i].VirtualAddress;
++        size_t size = ROUND_SIZE( sec[i].PointerToRawData, sec[i].SizeOfRawData, sector_align );
++        size_t virt = sec[i].Misc.VirtualSize ? sec[i].Misc.VirtualSize : sec[i].SizeOfRawData;
++        ssize_t ret;
++
++        size = min( size, ROUND_SIZE( 0, virt, page_mask ));
++        if (!sec[i].PointerToRawData || !size) continue;
++        if ((sec[i].Characteristics & IMAGE_SCN_MEM_SHARED) &&
++            (sec[i].Characteristics & IMAGE_SCN_MEM_WRITE)) continue;
++        /* the caller complains about those */
++        if (src + size > ((st->st_size + sector_align) & ~(off_t)sector_align)) goto failed;
++        if (dst > total_size || size > total_size - dst) goto failed;
++
++        for (; size; size -= ret, src += ret, dst += ret)
++        {
++            if ((ret = pread( fd, buffer, min( size, buffer_size ), src )) < 0) goto failed;
++            if (!ret) break;  /* the last sector may be incomplete */
++            if (pwrite( cache, buffer, ret, dst ) != ret) goto failed;
++        }
++        if (size > sector_align) goto failed;
++    }
++    if (rename( tmp, path )) goto failed;
++    TRACE_(module)( "wrote %s\n", debugstr_a(path) );
++
++found:
++    if (fstat( cache, &cache_st ) || cache_st.st_size != ROUND_SIZE( 0, total_size, host_page_mask ))
++        goto failed;
++    futimes( cache, NULL );
++    if (lock != -1) close( lock );
++    free( buffer );
++    return cache;
++
++failed:
++    WARN_(module)( "can't use %s: %s\n", debugstr_a(path), strerror(errno) );
++    if (cache != -1) close( cache );
++    if (lock != -1) close( lock );
++    free( buffer );
++    return -1;
++}
++
++
+ /***********************************************************************
+  *           map_image_into_view
+  *
+@@ -3254,6 +3369,7 @@ static NTSTATUS map_image_into_view( struct file_view *view, const UNICODE_STRIN
+     char *ptr = view->base;
+     SIZE_T header_size, header_map_size, total_size = view->size;
+     SIZE_T align_mask = max( image_info->alignment - 1, page_mask );
++    BOOL cached = FALSE;
+     INT_PTR delta;
+ 
+     TRACE_(module)( "mapping PE file %s at %p-%p\n", debugstr_us(nt_name), ptr, ptr + total_size );
+@@ -3312,6 +3428,24 @@ static NTSTATUS map_image_into_view( struct file_view *view, const UNICODE_STRIN
+     }
+ 
+ 
++    /* map a copy with the right layout, if there is one; it has the header, too */
++
++    if (nt->FileHeader.Characteristics & IMAGE_FILE_DLL)
++    {
++        int cache = open_image_cache( fd, &st, ptr, header_size, total_size, sec, nt->FileHeader.NumberOfSections );
++
++        if (cache != -1)
++        {
++            cached = mmap( ptr, total_size, PROT_READ | PROT_WRITE, MAP_FIXED | MAP_PRIVATE, cache, 0 ) != MAP_FAILED;
++            close( cache );
++            if (!cached)
++            {
++                ERR_(module)( "Could not map the copy of %s: %s\n", debugstr_us(nt_name), strerror(errno) );
++                goto done;
++            }
++        }
++    }
++
+     /* map all the sections */
+ 
+     for (i = pos = 0; i < nt->FileHeader.NumberOfSections; i++)
+@@ -3373,7 +3507,7 @@ static NTSTATUS map_image_into_view( struct file_view *view, const UNICODE_STRIN
+                         sec[i].PointerToRawData, sec[i].SizeOfRawData,
+                         sec[i].Misc.VirtualSize, sec[i].Characteristics );
+ 
+-        if (!sec[i].PointerToRawData || !file_size) continue;
++        if (!sec[i].PointerToRawData || !file_size || cached) continue;
+ 
+         /* Note: if the section is not aligned properly map_file_into_view will magically
+          *       fall back to read(), so we don't need to check anything here.

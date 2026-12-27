@@ -1,0 +1,2147 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sat, 26 Dec 2026 00:58:33 +0000
+Subject: [PATCH] ntdll, server: Signal and wait for semaphores and events
+ without the server.
+
+---
+ dlls/ntdll/unix/signal_arm64.c |   5 +-
+ dlls/ntdll/unix/sync.c         | 442 ++++++++++++++++++++++++++++++---
+ dlls/ntdll/unix/thread.c       |   2 +
+ dlls/ntdll/unix/unix_private.h |  17 ++
+ include/Makefile.in            |   1 +
+ include/wine/fast_sync.h       | 292 ++++++++++++++++++++++
+ include/wine/server_protocol.h |  44 +++-
+ server/Makefile.in             |   1 +
+ server/debugger.c              |   2 +-
+ server/event.c                 |  80 +++---
+ server/fast_sync.c             | 343 +++++++++++++++++++++++++
+ server/fast_sync.h             |  36 +++
+ server/object.h                |   4 +-
+ server/process.c               |   4 +
+ server/process.h               |   1 +
+ server/protocol.def            |  20 ++
+ server/request_handlers.h      |  20 +-
+ server/request_trace.h         |  30 +++
+ server/semaphore.c             |  85 +++----
+ server/thread.c                |   6 +
+ server/thread.h                |   1 +
+ 21 files changed, 1299 insertions(+), 137 deletions(-)
+ create mode 100644 include/wine/fast_sync.h
+ create mode 100644 server/fast_sync.c
+ create mode 100644 server/fast_sync.h
+
+diff --git a/dlls/ntdll/unix/signal_arm64.c b/dlls/ntdll/unix/signal_arm64.c
+index aa4d56b..739c274 100644
+--- a/dlls/ntdll/unix/signal_arm64.c
++++ b/dlls/ntdll/unix/signal_arm64.c
+@@ -1772,7 +1772,7 @@ static void quit_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
+         return;
+     }
+     /* already killed, it ends when its unix call returns */
+-    if (data->aborted)
++    if (data->aborted || defer_fast_sync_signal( data, FAST_SYNC_QUIT ))
+     {
+         leave_handler( data, sigcontext );
+         return;
+@@ -1840,11 +1840,12 @@ static void usr1_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
+     extern const ULONG_PTR call_user_mode_callback_user_stack_ptr;
+ 
+     /* a killed thread is not suspended, it ends when its unix call returns */
+-    if (data && data->aborted)
++    if (data && (data->aborted || defer_fast_sync_signal( data, FAST_SYNC_SUSPEND )))
+     {
+         leave_handler( data, sigcontext );
+         return;
+     }
++    if (data) cancel_fast_wait( data );
+ 
+     /* if we're in a syscall dispatcher, but not yet on the syscall stack, construct
+      * the frame now from the signal context. */
+diff --git a/dlls/ntdll/unix/sync.c b/dlls/ntdll/unix/sync.c
+index fb53869..373121f 100644
+--- a/dlls/ntdll/unix/sync.c
++++ b/dlls/ntdll/unix/sync.c
+@@ -72,6 +72,7 @@
+ #include "wine/server.h"
+ #include "wine/debug.h"
+ #include "unix_private.h"
++#include "wine/fast_sync.h"
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(sync);
+ 
+@@ -759,11 +760,14 @@ extern NTSTATUS check_signal_access( struct inproc_sync *sync )
+     return STATUS_OBJECT_TYPE_MISMATCH;
+ }
+ 
++static void forget_fast_sync( HANDLE handle );
++
+ /* caller must hold fd_cache_mutex */
+ void close_inproc_sync( HANDLE handle )
+ {
+     struct inproc_sync *cache;
+ 
++    forget_fast_sync( handle );
+     if (inproc_device_fd < 0) return;
+     if ((cache = get_cached_inproc_sync( handle )))
+     {
+@@ -959,6 +963,356 @@ done:
+     return ret;
+ }
+ 
++#ifdef FAST_SYNC_SUPPORTED
++
++/* Semaphores and events that this process created, see wine/fast_sync.h. Everything that the shared state cannot
++ * do returns STATUS_NOT_IMPLEMENTED here, and the caller asks the server: alertable waits that have to block,
++ * waits for more than one object, and any handle that did not come from creating the object. */
++
++union fast_handle
++{
++    UINT64 value;
++    struct
++    {
++        unsigned int index : 17;      /* entry in the shared memory plus one */
++        unsigned int can_wait : 1;    /* SYNCHRONIZE */
++        unsigned int can_modify : 1;  /* SEMAPHORE_MODIFY_STATE or EVENT_MODIFY_STATE */
++        unsigned int can_query : 1;   /* SEMAPHORE_QUERY_STATE or EVENT_QUERY_STATE */
++        unsigned int gen;
++    };
++};
++
++#define FAST_HANDLES (1024 * 1024)
++
++static struct fast_sync *fast_syncs;     /* the shared memory */
++static union fast_handle *fast_handles;  /* by handle */
++
++static void init_fast_syncs(void)
++{
++    static int done;
++    const char *env;
++    obj_handle_t token;
++    void *syncs, *handles;
++    sigset_t sigset;
++    int fd = -1;
++
++    if (__atomic_load_n( &done, __ATOMIC_ACQUIRE )) return;
++    server_enter_uninterrupted_section( &fd_cache_mutex, &sigset );
++    if (!done && !((env = getenv( "WINE_FAST_SYNC" )) && !strcmp( env, "0" )))
++    {
++        SERVER_START_REQ( get_fast_sync_area )
++        {
++            if (!server_call_unlocked( req ))
++            {
++                fd = wine_server_receive_fd( &token );
++                assert( token == reply->token );
++            }
++        }
++        SERVER_END_REQ;
++        if (fd != -1)
++        {
++            syncs = mmap( NULL, FAST_SYNC_AREA_SIZE, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0 );
++            handles = anon_mmap_alloc( FAST_HANDLES * sizeof(*fast_handles), PROT_READ | PROT_WRITE );
++            if (syncs != MAP_FAILED && handles != MAP_FAILED)
++            {
++                fast_syncs = syncs;
++                __atomic_store_n( &fast_handles, handles, __ATOMIC_RELEASE );
++            }
++            close( fd );
++        }
++    }
++    __atomic_store_n( &done, 1, __ATOMIC_RELEASE );
++    server_leave_uninterrupted_section( &fd_cache_mutex, &sigset );
++}
++
++static inline union fast_handle *get_fast_handle_ptr( HANDLE handle )
++{
++    union fast_handle *handles = __atomic_load_n( &fast_handles, __ATOMIC_ACQUIRE );
++    unsigned int index = wine_server_obj_handle( handle ) >> 2;
++
++    return handles && index && index < FAST_HANDLES ? handles + index : NULL;
++}
++
++static void remember_fast_sync( HANDLE handle, unsigned int index, unsigned int gen, unsigned int access )
++{
++    union fast_handle fast = {0}, *ptr = get_fast_handle_ptr( handle );
++
++    C_ASSERT( EVENT_MODIFY_STATE == SEMAPHORE_MODIFY_STATE && EVENT_QUERY_STATE == SEMAPHORE_QUERY_STATE );
++    if (!ptr || !index || index > FAST_SYNC_AREA_COUNT) return;
++    fast.index = index;
++    fast.gen = gen;
++    fast.can_wait = !!(access & SYNCHRONIZE);
++    fast.can_modify = !!(access & EVENT_MODIFY_STATE);
++    fast.can_query = !!(access & EVENT_QUERY_STATE);
++    __atomic_store_n( &ptr->value, fast.value, __ATOMIC_RELEASE );
++}
++
++static void forget_fast_sync( HANDLE handle )
++{
++    union fast_handle *ptr = get_fast_handle_ptr( handle );
++    if (ptr) __atomic_store_n( &ptr->value, 0, __ATOMIC_RELEASE );
++}
++
++static inline struct fast_sync *get_fast_sync( HANDLE handle, union fast_handle *fast )
++{
++    union fast_handle *ptr = get_fast_handle_ptr( handle );
++
++    if (!ptr) return NULL;
++    fast->value = __atomic_load_n( &ptr->value, __ATOMIC_ACQUIRE );
++    return fast->index ? fast_syncs + fast->index - 1 : NULL;
++}
++
++/* A thread that is suspended or killed between a change of the state and the wake that goes with it would
++ * keep the signal from the thread that waits. The kernel of Windows does not stop a thread there either. */
++static void enter_fast_sync( struct thread_data *data )
++{
++    data->fast_sync_busy = 1;
++    __atomic_signal_fence( __ATOMIC_SEQ_CST );
++}
++
++static void leave_fast_sync( struct thread_data *data )
++{
++    int signals;
++
++    __atomic_signal_fence( __ATOMIC_SEQ_CST );
++    data->fast_sync_busy = 0;
++    __atomic_signal_fence( __ATOMIC_SEQ_CST );
++    if (!data->fast_sync_signals) return;
++    signals = __atomic_exchange_n( &data->fast_sync_signals, 0, __ATOMIC_SEQ_CST );
++    if (signals & FAST_SYNC_QUIT) pthread_kill( pthread_self(), SIGQUIT );
++    if (signals & FAST_SYNC_SUSPEND) pthread_kill( pthread_self(), SIGUSR1 );
++}
++
++static NTSTATUS server_release_semaphore( HANDLE handle, ULONG count, ULONG *previous );
++static NTSTATUS server_event_op( HANDLE handle, int op, LONG *prev_state );
++
++static NTSTATUS fast_release_semaphore( HANDLE handle, ULONG count, ULONG *previous )
++{
++    struct thread_data *data = get_thread_data();
++    struct fast_sync *sync;
++    union fast_handle fast;
++    unsigned int prev = 0;
++    enum fast_sync_result result;
++    int changed;
++
++    if (!(sync = get_fast_sync( handle, &fast )) || !fast.can_modify) return STATUS_NOT_IMPLEMENTED;
++    if (sync->type != FAST_SYNC_SEMAPHORE) return STATUS_NOT_IMPLEMENTED;
++    enter_fast_sync( data );
++    result = fast_sync_signal( sync, sync->type, sync->max, fast.gen, 0, &count, &prev, &changed );
++    leave_fast_sync( data );
++    switch (result)
++    {
++    case FAST_SYNC_DONE:
++        break;
++    case FAST_SYNC_LIMIT:
++        return STATUS_SEMAPHORE_LIMIT_EXCEEDED;
++    default:
++        if (!changed) return STATUS_NOT_IMPLEMENTED;
++        /* threads started to wait in the server while we passed on what waiters that gave up had left */
++        server_release_semaphore( handle, count, NULL );
++        break;
++    }
++    if (previous) *previous = prev;
++    return STATUS_SUCCESS;
++}
++
++static NTSTATUS fast_set_event( HANDLE handle, LONG *prev_state )
++{
++    struct thread_data *data = get_thread_data();
++    unsigned int count = 1, prev = 0;
++    enum fast_sync_result result;
++    struct fast_sync *sync;
++    union fast_handle fast;
++    int changed;
++
++    if (!(sync = get_fast_sync( handle, &fast )) || !fast.can_modify) return STATUS_NOT_IMPLEMENTED;
++    if (sync->type != FAST_SYNC_AUTO_EVENT && sync->type != FAST_SYNC_MANUAL_EVENT) return STATUS_NOT_IMPLEMENTED;
++    enter_fast_sync( data );
++    result = fast_sync_signal( sync, sync->type, sync->max, fast.gen, 0, &count, &prev, &changed );
++    leave_fast_sync( data );
++    if (result != FAST_SYNC_DONE)
++    {
++        if (!changed) return STATUS_NOT_IMPLEMENTED;
++        server_event_op( handle, SET_EVENT, NULL );
++    }
++    if (prev_state) *prev_state = prev;
++    return STATUS_SUCCESS;
++}
++
++static NTSTATUS fast_reset_event( HANDLE handle, LONG *prev_state )
++{
++    union fast_sync_state new, old;
++    struct fast_sync *sync;
++    union fast_handle fast;
++
++    if (!(sync = get_fast_sync( handle, &fast )) || !fast.can_modify) return STATUS_NOT_IMPLEMENTED;
++    if (sync->type != FAST_SYNC_AUTO_EVENT && sync->type != FAST_SYNC_MANUAL_EVENT) return STATUS_NOT_IMPLEMENTED;
++    old = fast_sync_load( sync );
++    do
++    {
++        if (old.gen != fast.gen || old.server) return STATUS_NOT_IMPLEMENTED;
++        new = old;
++        new.count = 0;
++    } while (!fast_sync_cas( sync, &old, new ));
++    if (prev_state) *prev_state = old.count;
++    return STATUS_SUCCESS;
++}
++
++/* The thread is about to stop. The server did this already if the wait had begun when it decided so. */
++void cancel_fast_wait( struct thread_data *data )
++{
++    if (data->fast_wait) fast_wait_cancel( fast_syncs, data->fast_wait );
++}
++
++/* The thread ends, with signals blocked: another one can have its entry. */
++void release_fast_wait( struct thread_data *data )
++{
++    struct fast_wait *wait = data->fast_wait;
++
++    data->fast_wait = NULL;
++    data->no_fast_wait = TRUE;
++    if (wait) __atomic_store_n( &wait->state, FAST_WAIT_GONE, __ATOMIC_SEQ_CST );
++}
++
++static struct fast_wait *get_fast_wait( struct thread_data *data )
++{
++    unsigned int index = 0;
++
++    if (data->fast_wait || data->no_fast_wait) return data->fast_wait;
++    SERVER_START_REQ( get_fast_wait )
++    {
++        if (!wine_server_call( req )) index = reply->index;
++    }
++    SERVER_END_REQ;
++    if (index && index <= FAST_WAIT_COUNT)
++        data->fast_wait = (struct fast_wait *)(fast_syncs + FAST_SYNC_AREA_COUNT) + index - 1;
++    else data->no_fast_wait = TRUE;
++    return data->fast_wait;
++}
++
++static UINT64 fast_sync_time(void)
++{
++    static mach_timebase_info_data_t timebase;
++    if (!timebase.denom) mach_timebase_info( &timebase );
++    return mach_absolute_time() * timebase.numer / timebase.denom;
++}
++
++/* The system ends a wait up to a quarter late, and at most 2 ms. The server does not for short waits, and
++ * programs time their frames with them, so ask for less and then for the rest. */
++static UINT64 fast_wait_time( UINT64 left )
++{
++    if (left < 40000 || left > 50000000) return left;
++    return left > 10000000 ? left - 2200000 : left / 4 * 3;
++}
++
++/* If the result is STATUS_NOT_IMPLEMENTED, the caller waits in the server, with what is left of the timeout. */
++static NTSTATUS fast_wait( HANDLE handle, BOOLEAN alertable, const LARGE_INTEGER **timeout, LARGE_INTEGER *left )
++{
++    BOOL infinite = !*timeout || (*timeout)->QuadPart == TIMEOUT_INFINITE, signaled;
++    struct thread_data *data = get_thread_data();
++    enum fast_sync_result result;
++    struct fast_wait *wait;
++    struct fast_sync *sync;
++    union fast_handle fast;
++    unsigned int ticket, *slot;
++    UINT64 end = 0, now;
++
++    if (!(sync = get_fast_sync( handle, &fast )) || !fast.can_wait) return STATUS_NOT_IMPLEMENTED;
++
++    /* The server handles APCs, and changes of the clock during absolute timeouts. */
++    if (alertable || (!infinite && (*timeout)->QuadPart >= 0) || !(wait = get_fast_wait( data )))
++    {
++        switch (fast_sync_try_wait( sync, sync->type, fast.gen, 0 ))
++        {
++        case FAST_SYNC_DONE: return STATUS_WAIT_0;
++        case FAST_SYNC_NOT_SIGNALED:
++            return !alertable && !infinite && !(*timeout)->QuadPart ? STATUS_TIMEOUT : STATUS_NOT_IMPLEMENTED;
++        default: return STATUS_NOT_IMPLEMENTED;
++        }
++    }
++
++    if (!infinite)
++    {
++        ULONGLONG ticks = -(ULONGLONG)(*timeout)->QuadPart;
++        if (ticks > 0x7fffffffffffffff / 100) infinite = TRUE;
++        else end = fast_sync_time() + ticks * 100;
++    }
++
++    enter_fast_sync( data );
++    /* Nobody would cancel the wait of a killed thread. The server call ends it. */
++    if (data->aborted) result = FAST_SYNC_USE_SERVER;
++    else if ((result = fast_sync_start_wait( sync, fast.gen, &ticket )) == FAST_SYNC_NOT_SIGNALED)
++    {
++        wait->index = fast.index - 1;
++        wait->gen = fast.gen;
++        wait->ticket = ticket;
++        __atomic_store_n( &wait->state, FAST_WAIT_ACTIVE, __ATOMIC_SEQ_CST );
++    }
++    leave_fast_sync( data );
++    if (result == FAST_SYNC_DONE) return STATUS_WAIT_0;
++    if (result != FAST_SYNC_NOT_SIGNALED) return STATUS_NOT_IMPLEMENTED;
++
++    slot = &sync->slots[ticket % FAST_SYNC_SLOTS];
++    for (;;)
++    {
++        unsigned int value = __atomic_load_n( slot, __ATOMIC_SEQ_CST );
++
++        switch (__atomic_load_n( &wait->state, __ATOMIC_SEQ_CST ))
++        {
++        case FAST_WAIT_ACTIVE:
++            break;
++        case FAST_WAIT_SIGNALED:
++            return STATUS_WAIT_0;
++        case FAST_WAIT_CANCELLED:
++            if (infinite) return STATUS_NOT_IMPLEMENTED;
++            now = fast_sync_time();
++            left->QuadPart = now < end ? -(LONGLONG)((end - now + 99) / 100) : 0;
++            *timeout = left;
++            return STATUS_NOT_IMPLEMENTED;
++        default:  /* the server is at it */
++            sched_yield();
++            continue;
++        }
++        if (fast_sync_is_served( sync, ticket ))
++        {
++            if (fast_wait_change( wait, FAST_WAIT_ACTIVE, FAST_WAIT_NONE )) return STATUS_WAIT_0;
++            continue;
++        }
++        if (infinite)
++            os_sync_wait_on_address( slot, value, sizeof(*slot), OS_SYNC_WAIT_ON_ADDRESS_SHARED );
++        else if ((now = fast_sync_time()) < end)
++            os_sync_wait_on_address_with_timeout( slot, value, sizeof(*slot), OS_SYNC_WAIT_ON_ADDRESS_SHARED,
++                                                  OS_CLOCK_MACH_ABSOLUTE_TIME, fast_wait_time( end - now ) );
++        else
++        {
++            enter_fast_sync( data );
++            result = FAST_SYNC_USE_SERVER;
++            if (fast_wait_change( wait, FAST_WAIT_ACTIVE, FAST_WAIT_ENDING ))
++            {
++                signaled = fast_sync_cancel_wait( sync, fast.gen, ticket );
++                __atomic_store_n( &wait->state, FAST_WAIT_NONE, __ATOMIC_SEQ_CST );
++                result = signaled ? FAST_SYNC_DONE : FAST_SYNC_NOT_SIGNALED;
++            }
++            leave_fast_sync( data );
++            if (result != FAST_SYNC_USE_SERVER) return signaled ? STATUS_WAIT_0 : STATUS_TIMEOUT;
++        }
++    }
++}
++
++#else  /* FAST_SYNC_SUPPORTED */
++
++static void init_fast_syncs(void) {}
++static void remember_fast_sync( HANDLE handle, unsigned int index, unsigned int gen, unsigned int access ) {}
++static void forget_fast_sync( HANDLE handle ) {}
++void cancel_fast_wait( struct thread_data *data ) {}
++void release_fast_wait( struct thread_data *data ) {}
++static NTSTATUS fast_release_semaphore( HANDLE handle, ULONG count, ULONG *previous ) { return STATUS_NOT_IMPLEMENTED; }
++static NTSTATUS fast_set_event( HANDLE handle, LONG *prev_state ) { return STATUS_NOT_IMPLEMENTED; }
++static NTSTATUS fast_reset_event( HANDLE handle, LONG *prev_state ) { return STATUS_NOT_IMPLEMENTED; }
++static NTSTATUS fast_wait( HANDLE handle, BOOLEAN alertable, const LARGE_INTEGER **timeout, LARGE_INTEGER *left ) { return STATUS_NOT_IMPLEMENTED; }
++
++#endif  /* FAST_SYNC_SUPPORTED */
++
+ 
+ /******************************************************************************
+  *              NtCreateSemaphore (NTDLL.@)
+@@ -977,6 +1331,7 @@ NTSTATUS WINAPI NtCreateSemaphore( HANDLE *handle, ACCESS_MASK access, const OBJ
+     if (max <= 0 || initial < 0 || initial > max) return STATUS_INVALID_PARAMETER;
+     if ((ret = wine_server_alloc_object_attributes( attr, &objattr, &len ))) return ret;
+ 
++    init_fast_syncs();
+     SERVER_START_REQ( create_semaphore )
+     {
+         req->access  = access;
+@@ -985,6 +1340,7 @@ NTSTATUS WINAPI NtCreateSemaphore( HANDLE *handle, ACCESS_MASK access, const OBJ
+         wine_server_add_data( req, objattr, len );
+         ret = wine_server_call( req );
+         *handle = wine_server_ptr_handle( reply->handle );
++        if (reply->handle) remember_fast_sync( *handle, reply->fast_index, reply->fast_gen, reply->access );
+     }
+     SERVER_END_REQ;
+ 
+@@ -1060,6 +1416,24 @@ NTSTATUS WINAPI NtQuerySemaphore( HANDLE handle, SEMAPHORE_INFORMATION_CLASS cla
+ }
+ 
+ 
++static NTSTATUS server_release_semaphore( HANDLE handle, ULONG count, ULONG *previous )
++{
++    unsigned int ret;
++
++    SERVER_START_REQ( release_semaphore )
++    {
++        req->handle = wine_server_obj_handle( handle );
++        req->count  = count;
++        if (!(ret = wine_server_call( req )))
++        {
++            if (previous) *previous = reply->prev_count;
++        }
++    }
++    SERVER_END_REQ;
++    return ret;
++}
++
++
+ /******************************************************************************
+  *              NtReleaseSemaphore (NTDLL.@)
+  */
+@@ -1072,20 +1446,12 @@ NTSTATUS WINAPI NtReleaseSemaphore( HANDLE handle, LONG count, ULONG *previous )
+     if (count <= 0)
+         return STATUS_INVALID_PARAMETER;
+ 
++    if ((ret = fast_release_semaphore( handle, count, previous )) != STATUS_NOT_IMPLEMENTED)
++        return ret;
+     if ((ret = inproc_release_semaphore( handle, count, previous )) != STATUS_NOT_IMPLEMENTED)
+         return ret;
+ 
+-    SERVER_START_REQ( release_semaphore )
+-    {
+-        req->handle = wine_server_obj_handle( handle );
+-        req->count  = count;
+-        if (!(ret = wine_server_call( req )))
+-        {
+-            if (previous) *previous = reply->prev_count;
+-        }
+-    }
+-    SERVER_END_REQ;
+-    return ret;
++    return server_release_semaphore( handle, count, previous );
+ }
+ 
+ 
+@@ -1106,6 +1472,7 @@ NTSTATUS WINAPI NtCreateEvent( HANDLE *handle, ACCESS_MASK access, const OBJECT_
+     if (type != NotificationEvent && type != SynchronizationEvent) return STATUS_INVALID_PARAMETER;
+     if ((ret = wine_server_alloc_object_attributes( attr, &objattr, &len ))) return ret;
+ 
++    init_fast_syncs();
+     SERVER_START_REQ( create_event )
+     {
+         req->access = access;
+@@ -1114,6 +1481,7 @@ NTSTATUS WINAPI NtCreateEvent( HANDLE *handle, ACCESS_MASK access, const OBJECT_
+         wine_server_add_data( req, objattr, len );
+         ret = wine_server_call( req );
+         *handle = wine_server_ptr_handle( reply->handle );
++        if (reply->handle) remember_fast_sync( *handle, reply->fast_index, reply->fast_gen, reply->access );
+     }
+     SERVER_END_REQ;
+ 
+@@ -1149,6 +1517,22 @@ NTSTATUS WINAPI NtOpenEvent( HANDLE *handle, ACCESS_MASK access, const OBJECT_AT
+ }
+ 
+ 
++static NTSTATUS server_event_op( HANDLE handle, int op, LONG *prev_state )
++{
++    unsigned int ret;
++
++    SERVER_START_REQ( event_op )
++    {
++        req->handle = wine_server_obj_handle( handle );
++        req->op     = op;
++        ret = wine_server_call( req );
++        if (!ret && prev_state) *prev_state = reply->state;
++    }
++    SERVER_END_REQ;
++    return ret;
++}
++
++
+ /******************************************************************************
+  *              NtSetEvent (NTDLL.@)
+  */
+@@ -1158,18 +1542,12 @@ NTSTATUS WINAPI NtSetEvent( HANDLE handle, LONG *prev_state )
+ 
+     TRACE( "handle %p, prev_state %p\n", handle, prev_state );
+ 
++    if ((ret = fast_set_event( handle, prev_state )) != STATUS_NOT_IMPLEMENTED)
++        return ret;
+     if ((ret = inproc_set_event( handle, prev_state )) != STATUS_NOT_IMPLEMENTED)
+         return ret;
+ 
+-    SERVER_START_REQ( event_op )
+-    {
+-        req->handle = wine_server_obj_handle( handle );
+-        req->op     = SET_EVENT;
+-        ret = wine_server_call( req );
+-        if (!ret && prev_state) *prev_state = reply->state;
+-    }
+-    SERVER_END_REQ;
+-    return ret;
++    return server_event_op( handle, SET_EVENT, prev_state );
+ }
+ 
+ 
+@@ -1191,18 +1569,12 @@ NTSTATUS WINAPI NtResetEvent( HANDLE handle, LONG *prev_state )
+ 
+     TRACE( "handle %p, prev_state %p\n", handle, prev_state );
+ 
++    if ((ret = fast_reset_event( handle, prev_state )) != STATUS_NOT_IMPLEMENTED)
++        return ret;
+     if ((ret = inproc_reset_event( handle, prev_state )) != STATUS_NOT_IMPLEMENTED)
+         return ret;
+ 
+-    SERVER_START_REQ( event_op )
+-    {
+-        req->handle = wine_server_obj_handle( handle );
+-        req->op     = RESET_EVENT;
+-        ret = wine_server_call( req );
+-        if (!ret && prev_state) *prev_state = reply->state;
+-    }
+-    SERVER_END_REQ;
+-    return ret;
++    return server_event_op( handle, RESET_EVENT, prev_state );
+ }
+ 
+ 
+@@ -2308,6 +2680,7 @@ NTSTATUS WINAPI NtWaitForMultipleObjects( DWORD count, const HANDLE *handles, WA
+                                           BOOLEAN alertable, const LARGE_INTEGER *timeout )
+ {
+     union select_op select_op;
++    LARGE_INTEGER left;
+     UINT i, flags = SELECT_INTERRUPTIBLE;
+     unsigned int ret;
+ 
+@@ -2327,6 +2700,11 @@ NTSTATUS WINAPI NtWaitForMultipleObjects( DWORD count, const HANDLE *handles, WA
+         if (is_pseudo_handle( handles[i] )) return STATUS_INVALID_HANDLE;
+     }
+ 
++    if (count == 1 && (ret = fast_wait( handles[0], alertable, &timeout, &left )) != STATUS_NOT_IMPLEMENTED)
++    {
++        TRACE( "-> %#x\n", ret );
++        return ret;
++    }
+     if ((ret = inproc_wait( count, handles, type, alertable, timeout )) != STATUS_NOT_IMPLEMENTED)
+     {
+         TRACE( "-> %#x\n", ret );
+@@ -2348,11 +2726,17 @@ NTSTATUS WINAPI NtWaitForMultipleObjects( DWORD count, const HANDLE *handles, WA
+ NTSTATUS WINAPI NtWaitForSingleObject( HANDLE handle, BOOLEAN alertable, const LARGE_INTEGER *timeout )
+ {
+     union select_op select_op;
++    LARGE_INTEGER left;
+     UINT flags = SELECT_INTERRUPTIBLE;
+     unsigned int ret;
+ 
+     TRACE( "handle %p, alertable %u, timeout %s\n", handle, alertable, debugstr_timeout(timeout) );
+ 
++    if ((ret = fast_wait( handle, alertable, &timeout, &left )) != STATUS_NOT_IMPLEMENTED)
++    {
++        TRACE( "-> %#x\n", ret );
++        return ret;
++    }
+     if ((ret = inproc_wait( 1, &handle, WaitAny, alertable, timeout )) != STATUS_NOT_IMPLEMENTED)
+     {
+         TRACE( "-> %#x\n", ret );
+diff --git a/dlls/ntdll/unix/thread.c b/dlls/ntdll/unix/thread.c
+index 925ca7b..a9ec984 100644
+--- a/dlls/ntdll/unix/thread.c
++++ b/dlls/ntdll/unix/thread.c
+@@ -1136,6 +1136,7 @@ static void contexts_from_server( CONTEXT *context, struct context_data server_c
+ static DECLSPEC_NORETURN void pthread_exit_wrapper( int status )
+ {
+     struct thread_data *data = get_thread_data();
++    release_fast_wait( data );
+     close( data->alert_fd );
+     close( data->wait_fd[0] );
+     close( data->wait_fd[1] );
+@@ -1550,6 +1551,7 @@ void abort_thread( int status )
+     /* counted when it was killed inside a unix call */
+     if (data->aborted) pthread_exit_wrapper( status );
+     if (!is_macos_main_thread() && InterlockedDecrement( &nb_threads ) <= 0) abort_process( status );
++    cancel_fast_wait( data );
+     /* An uninterrupted section blocks the signal that kills the thread, but
+      * the server also closes the pipes of a thread it kills, without waiting
+      * for a request in flight, and the server call of the section then ends
+diff --git a/dlls/ntdll/unix/unix_private.h b/dlls/ntdll/unix/unix_private.h
+index 04207ce..ae578fd 100644
+--- a/dlls/ntdll/unix/unix_private.h
++++ b/dlls/ntdll/unix/unix_private.h
+@@ -127,6 +127,10 @@ struct thread_data
+     void        *start;             /* thread entry point */
+     void        *param;             /* thread entry point parameter */
+     struct list  entry;             /* entry in TEB list */
++    struct fast_wait *fast_wait;    /* where the thread says what it waits for without the server */
++    BOOL         no_fast_wait;      /* there is none for this thread */
++    volatile int fast_sync_busy;    /* the thread must not stop now */
++    volatile int fast_sync_signals; /* signals that came in the meantime */
+     BOOL         fd_cache_locked;   /* the thread holds fd_cache_mutex */
+     void        *abort_jmp;         /* setjmp buffer abort_thread() returns to instead of ending the thread */
+     BOOL         aborted;           /* the thread was killed and ends when its unix call returns */
+@@ -443,6 +447,19 @@ extern NTSTATUS wow64_wine_spawnvp( void *args );
+ extern void dbg_init(void);
+ 
+ extern void close_inproc_sync( HANDLE handle );
++extern void cancel_fast_wait( struct thread_data *data );
++extern void release_fast_wait( struct thread_data *data );
++
++#define FAST_SYNC_QUIT    1
++#define FAST_SYNC_SUSPEND 2
++
++/* called in a signal handler: put the signal off if the thread must not stop now */
++static inline BOOL defer_fast_sync_signal( struct thread_data *data, int signal )
++{
++    if (!data->fast_sync_busy) return FALSE;
++    __atomic_fetch_or( &data->fast_sync_signals, signal, __ATOMIC_SEQ_CST );
++    return TRUE;
++}
+ 
+ extern NTSTATUS call_user_apc_dispatcher( CONTEXT *context_ptr, unsigned int flags, ULONG_PTR arg1, ULONG_PTR arg2,
+                                           ULONG_PTR arg3, PNTAPCFUNC func, NTSTATUS status );
+diff --git a/include/Makefile.in b/include/Makefile.in
+index 0f4d267..32f238a 100644
+--- a/include/Makefile.in
++++ b/include/Makefile.in
+@@ -1124,6 +1124,7 @@ SOURCES = \
+ 	wine/dplaysp.h \
+ 	wine/epm.idl \
+ 	wine/exception.h \
++	wine/fast_sync.h \
+ 	wine/fil_data.idl \
+ 	wine/gdi_driver.h \
+ 	wine/glu.h \
+diff --git a/include/wine/fast_sync.h b/include/wine/fast_sync.h
+new file mode 100644
+index 0000000..0c36df7
+--- /dev/null
++++ b/include/wine/fast_sync.h
+@@ -0,0 +1,292 @@
++/*
++ * Semaphores and events in memory shared by the server and the process that created them
++ *
++ * This library is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2.1 of the License, or (at your option) any later version.
++ *
++ * This library is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
++ * Lesser General Public License for more details.
++ *
++ * You should have received a copy of the GNU Lesser General Public
++ * License along with this library; if not, write to the Free Software
++ * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
++ */
++
++#ifndef __WINE_WINE_FAST_SYNC_H
++#define __WINE_WINE_FAST_SYNC_H
++
++/*
++ * The state is changed with 16-byte atomic operations by the server and by the
++ * threads of the process that created the object. Other processes that have a
++ * handle to it go through the server.
++ *
++ * A thread that waits without the server takes a ticket when the object is not
++ * signaled. A signal goes to the tickets first, in order, so a thread that
++ * signals and then waits cannot take the signal from one that waited before,
++ * just as on Windows. Tickets are never reset, not even when the entry gets a new
++ * object, so a waiter whose ticket was served sees that even after the object
++ * is gone.
++ *
++ * A waiter that gives up leaves its ticket in "dead". Whoever clears the bit
++ * after the ticket was served passes the signal on.
++ *
++ * While threads wait in the server, the "server" bit sends all changes there.
++ *
++ * The program can write to this memory, by mistake or not. The server takes the
++ * type and the maximum from its own copies, never loops for as long as the
++ * program likes, and moves the object to its own memory when the state makes no
++ * sense. The loops here give up after FAST_SYNC_TRIES for the same reason.
++ *
++ * Each thread that waits says so in a struct fast_wait. The server ends the wait
++ * there before it suspends or kills the thread, as neither may take a signal. A
++ * suspended thread then waits in the server, which knows when it goes on.
++ */
++
++#if defined(__APPLE__) && defined(__aarch64__)
++
++#include <errno.h>
++#include <os/os_sync_wait_on_address.h>
++
++#define FAST_SYNC_SUPPORTED
++
++enum fast_sync_type { FAST_SYNC_NONE, FAST_SYNC_SEMAPHORE, FAST_SYNC_AUTO_EVENT, FAST_SYNC_MANUAL_EVENT };
++
++union fast_sync_state
++{
++    unsigned __int128 value;
++    struct
++    {
++        unsigned int gen;          /* changes when the object is destroyed */
++        unsigned int count : 31;   /* semaphore count, or 1 if the event is signaled */
++        unsigned int server : 1;   /* threads wait in the server */
++        unsigned int next;         /* next ticket */
++        unsigned int served;       /* tickets before this one have their signal */
++    };
++};
++
++#define FAST_SYNC_TICKETS 64
++#define FAST_SYNC_SLOTS 8
++
++struct fast_sync
++{
++    union fast_sync_state state;
++    unsigned int          max;
++    unsigned int          type;
++    unsigned long long    dead;                    /* tickets whose thread gave up, by number modulo 64 */
++    unsigned int          slots[FAST_SYNC_SLOTS];  /* waiters sleep here, by ticket modulo 8 */
++};
++
++enum fast_wait_state
++{
++    FAST_WAIT_NONE,
++    FAST_WAIT_ACTIVE,     /* the thread has a ticket */
++    FAST_WAIT_ENDING,     /* whoever set this gives up the ticket now */
++    FAST_WAIT_SIGNALED,   /* the ticket had its signal */
++    FAST_WAIT_CANCELLED,  /* the ticket is gone, the thread has to wait in the server */
++    FAST_WAIT_GONE,       /* the thread ends and does not use this any more */
++};
++
++struct fast_wait
++{
++    unsigned int state;
++    unsigned int index;   /* of the object */
++    unsigned int gen;
++    unsigned int ticket;
++    unsigned int pad[12];
++};
++
++/* the objects, and then the waits */
++#define FAST_SYNC_AREA_COUNT 65536
++#define FAST_WAIT_COUNT 4096
++#define FAST_SYNC_AREA_SIZE (FAST_SYNC_AREA_COUNT * sizeof(struct fast_sync) + FAST_WAIT_COUNT * sizeof(struct fast_wait))
++
++typedef char fast_sync_size_check[sizeof(struct fast_sync) == 64 && sizeof(struct fast_wait) == 64 ? 1 : -1];
++
++#define FAST_SYNC_TRIES 10000
++
++enum fast_sync_result { FAST_SYNC_DONE, FAST_SYNC_USE_SERVER, FAST_SYNC_LIMIT, FAST_SYNC_NOT_SIGNALED };
++
++static inline union fast_sync_state fast_sync_load( struct fast_sync *sync )
++{
++    union fast_sync_state state;
++    state.value = __atomic_load_n( &sync->state.value, __ATOMIC_SEQ_CST );
++    return state;
++}
++
++static inline int fast_sync_cas( struct fast_sync *sync, union fast_sync_state *old, union fast_sync_state new )
++{
++    return __atomic_compare_exchange_n( &sync->state.value, &old->value, new.value, 0,
++                                        __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST );
++}
++
++/* clear the mark of a ticket that was given up; only one caller gets it */
++static inline int fast_sync_clear_dead( struct fast_sync *sync, unsigned int ticket )
++{
++    unsigned long long bit = 1ull << (ticket % FAST_SYNC_TICKETS);
++
++    if (!(__atomic_load_n( &sync->dead, __ATOMIC_SEQ_CST ) & bit)) return 0;
++    return !!(__atomic_fetch_and( &sync->dead, ~bit, __ATOMIC_SEQ_CST ) & bit);
++}
++
++/* wake the threads of served tickets, return how many of them had given up */
++static inline unsigned int fast_sync_wake( struct fast_sync *sync, unsigned int first, unsigned int count )
++{
++    unsigned int i, slots = 0, dead = 0;
++
++    if (count > FAST_SYNC_TICKETS) count = FAST_SYNC_TICKETS;  /* never, unless the program damaged it */
++    for (i = 0; i < count; i++)
++    {
++        if (fast_sync_clear_dead( sync, first + i )) dead++;
++        else slots |= 1u << ((first + i) % FAST_SYNC_SLOTS);
++    }
++    for (i = 0; i < FAST_SYNC_SLOTS; i++)
++    {
++        if (!(slots & (1u << i))) continue;
++        __atomic_fetch_add( &sync->slots[i], 1, __ATOMIC_SEQ_CST );
++        os_sync_wake_by_address_all( &sync->slots[i], sizeof(sync->slots[i]), OS_SYNC_WAKE_BY_ADDRESS_SHARED );
++    }
++    return dead;
++}
++
++/* Signal the object. "count" returns what is left to do if the server has to go on, "prev" is set by
++ * the first change only. The server passes itself as such, as it may change an object with waiters there. */
++static inline enum fast_sync_result fast_sync_signal( struct fast_sync *sync, unsigned int type, unsigned int max,
++                                                      unsigned int gen, int is_server, unsigned int *count,
++                                                      unsigned int *prev, int *changed )
++{
++    unsigned int tries = 0;
++
++    *changed = 0;
++    while (*count)
++    {
++        union fast_sync_state new, old = fast_sync_load( sync );
++        unsigned int waiting, serve;
++
++        do
++        {
++            if (old.gen != gen || (old.server && !is_server)) return FAST_SYNC_USE_SERVER;
++            new = old;
++            waiting = old.next - old.served;
++            if (waiting > FAST_SYNC_TICKETS || old.count > max || tries++ > FAST_SYNC_TRIES) return FAST_SYNC_USE_SERVER;
++            switch (type)
++            {
++            case FAST_SYNC_SEMAPHORE:
++                if (*count > max || old.count > max - *count) return FAST_SYNC_LIMIT;
++                serve = waiting < *count ? waiting : *count;
++                new.count = old.count + *count - serve;
++                break;
++            case FAST_SYNC_AUTO_EVENT:
++                serve = !!waiting;
++                if (!serve) new.count = 1;
++                break;
++            case FAST_SYNC_MANUAL_EVENT:
++                serve = waiting;
++                new.count = 1;
++                break;
++            default:
++                return FAST_SYNC_USE_SERVER;
++            }
++            new.served = old.served + serve;
++        } while (!fast_sync_cas( sync, &old, new ));
++
++        if (!*changed && prev) *prev = old.count;
++        *changed = 1;
++        *count = serve ? fast_sync_wake( sync, old.served, serve ) : 0;
++        if (type == FAST_SYNC_MANUAL_EVENT) *count = 0;
++    }
++    return FAST_SYNC_DONE;
++}
++
++/* take the signal if there is one */
++static inline enum fast_sync_result fast_sync_try_wait( struct fast_sync *sync, unsigned int type, unsigned int gen,
++                                                        int is_server )
++{
++    union fast_sync_state new, old = fast_sync_load( sync );
++    unsigned int tries = 0;
++
++    do
++    {
++        if (tries++ > FAST_SYNC_TRIES) return FAST_SYNC_USE_SERVER;
++        if (old.gen != gen || (old.server && !is_server)) return FAST_SYNC_USE_SERVER;
++        if (!old.count) return FAST_SYNC_NOT_SIGNALED;
++        if (type == FAST_SYNC_MANUAL_EVENT) return FAST_SYNC_DONE;
++        new = old;
++        new.count--;
++    } while (!fast_sync_cas( sync, &old, new ));
++    return FAST_SYNC_DONE;
++}
++
++/* take the signal if there is one, or else a ticket */
++static inline enum fast_sync_result fast_sync_start_wait( struct fast_sync *sync, unsigned int gen,
++                                                          unsigned int *ticket )
++{
++    union fast_sync_state new, old = fast_sync_load( sync );
++
++    do
++    {
++        if (old.gen != gen || old.server) return FAST_SYNC_USE_SERVER;
++        if (old.count && sync->type == FAST_SYNC_MANUAL_EVENT) return FAST_SYNC_DONE;
++        new = old;
++        if (old.count) new.count--;
++        else
++        {
++            if (old.next - old.served >= FAST_SYNC_TICKETS) return FAST_SYNC_USE_SERVER;
++            *ticket = new.next++;
++        }
++    } while (!fast_sync_cas( sync, &old, new ));
++    return old.count ? FAST_SYNC_DONE : FAST_SYNC_NOT_SIGNALED;
++}
++
++static inline int fast_sync_is_served( struct fast_sync *sync, unsigned int ticket )
++{
++    return (int)(fast_sync_load( sync ).served - ticket) > 0;
++}
++
++/* give up a ticket, return whether it had its signal already, which the caller then owns */
++static inline int fast_sync_cancel_wait( struct fast_sync *sync, unsigned int gen, unsigned int ticket )
++{
++    union fast_sync_state new, old = fast_sync_load( sync );
++    unsigned int tries = 0;
++
++    /* give the last ticket back */
++    while ((int)(old.served - ticket) <= 0 && old.next == ticket + 1 && tries++ < FAST_SYNC_TRIES)
++    {
++        new = old;
++        new.next--;
++        if (fast_sync_cas( sync, &old, new )) return 0;
++    }
++    if ((int)(old.served - ticket) > 0) return 1;
++    __atomic_fetch_or( &sync->dead, 1ull << (ticket % FAST_SYNC_TICKETS), __ATOMIC_SEQ_CST );
++    old = fast_sync_load( sync );
++    if ((int)(old.served - ticket) <= 0) return 0;
++    if (old.gen != gen) return 0;  /* the object went away and took the ticket with it */
++    return fast_sync_clear_dead( sync, ticket );
++}
++
++static inline int fast_wait_change( struct fast_wait *wait, unsigned int from, unsigned int to )
++{
++    return __atomic_compare_exchange_n( &wait->state, &from, to, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST );
++}
++
++/* end the wait of a thread that is about to stop, called by the server or by the thread itself in a signal handler */
++static inline void fast_wait_cancel( struct fast_sync *syncs, struct fast_wait *wait )
++{
++    struct fast_sync *sync;
++    int signaled;
++
++    if (!fast_wait_change( wait, FAST_WAIT_ACTIVE, FAST_WAIT_ENDING )) return;
++    sync = syncs + wait->index % FAST_SYNC_AREA_COUNT;
++    signaled = fast_sync_cancel_wait( sync, wait->gen, wait->ticket );
++    __atomic_store_n( &wait->state, signaled ? FAST_WAIT_SIGNALED : FAST_WAIT_CANCELLED, __ATOMIC_SEQ_CST );
++    __atomic_fetch_add( &sync->slots[wait->ticket % FAST_SYNC_SLOTS], 1, __ATOMIC_SEQ_CST );
++    os_sync_wake_by_address_all( &sync->slots[wait->ticket % FAST_SYNC_SLOTS], sizeof(sync->slots[0]),
++                                 OS_SYNC_WAKE_BY_ADDRESS_SHARED );
++}
++
++#endif /* __APPLE__ && __aarch64__ */
++
++#endif /* __WINE_WINE_FAST_SYNC_H */
+diff --git a/include/wine/server_protocol.h b/include/wine/server_protocol.h
+index c4ac842..ea0bab8 100644
+--- a/include/wine/server_protocol.h
++++ b/include/wine/server_protocol.h
+@@ -1693,7 +1693,9 @@ struct create_event_reply
+ {
+     struct reply_header __header;
+     obj_handle_t handle;
+-    char __pad_12[4];
++    unsigned int access;
++    unsigned int fast_index;
++    unsigned int fast_gen;
+ };
+ 
+ 
+@@ -1849,7 +1851,9 @@ struct create_semaphore_reply
+ {
+     struct reply_header __header;
+     obj_handle_t handle;
+-    char __pad_12[4];
++    unsigned int access;
++    unsigned int fast_index;
++    unsigned int fast_gen;
+ };
+ 
+ 
+@@ -6062,6 +6066,34 @@ struct get_inproc_sync_fd_reply
+ 
+ 
+ 
++struct get_fast_sync_area_request
++{
++    struct request_header __header;
++    char __pad_12[4];
++};
++struct get_fast_sync_area_reply
++{
++    struct reply_header __header;
++    obj_handle_t token;
++    char __pad_12[4];
++};
++
++
++
++struct get_fast_wait_request
++{
++    struct request_header __header;
++    char __pad_12[4];
++};
++struct get_fast_wait_reply
++{
++    struct reply_header __header;
++    unsigned int index;
++    char __pad_12[4];
++};
++
++
++
+ struct get_inproc_alert_fd_request
+ {
+     struct request_header __header;
+@@ -6594,6 +6626,8 @@ enum request
+     REQ_get_next_thread,
+     REQ_set_keyboard_repeat,
+     REQ_get_inproc_sync_fd,
++    REQ_get_fast_sync_area,
++    REQ_get_fast_wait,
+     REQ_get_inproc_alert_fd,
+     REQ_d3dkmt_object_create,
+     REQ_d3dkmt_object_update,
+@@ -6910,6 +6944,8 @@ union generic_request
+     struct get_next_thread_request get_next_thread_request;
+     struct set_keyboard_repeat_request set_keyboard_repeat_request;
+     struct get_inproc_sync_fd_request get_inproc_sync_fd_request;
++    struct get_fast_sync_area_request get_fast_sync_area_request;
++    struct get_fast_wait_request get_fast_wait_request;
+     struct get_inproc_alert_fd_request get_inproc_alert_fd_request;
+     struct d3dkmt_object_create_request d3dkmt_object_create_request;
+     struct d3dkmt_object_update_request d3dkmt_object_update_request;
+@@ -7224,6 +7260,8 @@ union generic_reply
+     struct get_next_thread_reply get_next_thread_reply;
+     struct set_keyboard_repeat_reply set_keyboard_repeat_reply;
+     struct get_inproc_sync_fd_reply get_inproc_sync_fd_reply;
++    struct get_fast_sync_area_reply get_fast_sync_area_reply;
++    struct get_fast_wait_reply get_fast_wait_reply;
+     struct get_inproc_alert_fd_reply get_inproc_alert_fd_reply;
+     struct d3dkmt_object_create_reply d3dkmt_object_create_reply;
+     struct d3dkmt_object_update_reply d3dkmt_object_update_reply;
+@@ -7238,6 +7276,6 @@ union generic_reply
+     struct alpc_create_port_reply alpc_create_port_reply;
+ };
+ 
+-#define SERVER_PROTOCOL_VERSION 994
++#define SERVER_PROTOCOL_VERSION 996
+ 
+ #endif /* __WINE_WINE_SERVER_PROTOCOL_H */
+diff --git a/server/Makefile.in b/server/Makefile.in
+index 0dd5395..f384656 100644
+--- a/server/Makefile.in
++++ b/server/Makefile.in
+@@ -18,6 +18,7 @@ SOURCES = \
+ 	file.c \
+ 	handle.c \
+ 	hook.c \
++	fast_sync.c \
+ 	inproc_sync.c \
+ 	mach.c \
+ 	mailslot.c \
+diff --git a/server/debugger.c b/server/debugger.c
+index ebecb2e..301fa8c 100644
+--- a/server/debugger.c
++++ b/server/debugger.c
+@@ -42,7 +42,7 @@ enum debug_event_state { EVENT_QUEUED, EVENT_SENT, EVENT_DELAYED, EVENT_CONTINUE
+ struct debug_event
+ {
+     struct object          obj;       /* object header */
+-    struct event_sync     *sync;      /* sync object for wait/signal */
++    struct server_sync     *sync;      /* sync object for wait/signal */
+     struct list            entry;     /* entry in event queue */
+     struct thread         *sender;    /* thread which sent this event */
+     struct file           *file;      /* file object for events that need one */
+diff --git a/server/event.c b/server/event.c
+index b0cb6b1..93c9a27 100644
+--- a/server/event.c
++++ b/server/event.c
+@@ -33,6 +33,7 @@
+ #include "handle.h"
+ #include "thread.h"
+ #include "request.h"
++#include "fast_sync.h"
+ #include "security.h"
+ 
+ static const WCHAR event_name[] = {'E','v','e','n','t'};
+@@ -49,50 +50,41 @@ struct type_descr event_type =
+     },
+ };
+ 
+-struct event_sync
+-{
+-    struct object  obj;             /* object header */
+-    unsigned int   manual : 1;      /* is it a manual reset event? */
+-    unsigned int   signaled : 1;    /* event has been signaled */
+-};
+-
+ static void event_sync_dump( struct object *obj, int verbose );
+-static int event_sync_signaled( struct object *obj, struct wait_queue_entry *entry );
+-static void event_sync_satisfied( struct object *obj, struct wait_queue_entry *entry );
++static void event_sync_destroy( struct object *obj );
+ static int event_sync_signal( struct object *obj, unsigned int access, int signal );
+ 
+ static const struct object_ops event_sync_ops =
+ {
+-    .size         = sizeof(struct event_sync),
++    .size         = sizeof(struct server_sync),
+     .type         = &no_type,
+     .dump         = event_sync_dump,
+-    .add_queue    = add_queue,
+-    .remove_queue = remove_queue,
+-    .signaled     = event_sync_signaled,
+-    .satisfied    = event_sync_satisfied,
++    .add_queue    = server_sync_add_queue,
++    .remove_queue = server_sync_remove_queue,
++    .signaled     = server_sync_signaled,
++    .satisfied    = server_sync_satisfied,
+     .signal       = event_sync_signal,
++    .destroy      = event_sync_destroy,
+ };
+ 
+ static struct object *create_event_sync( int manual, int signaled )
+ {
+-    struct event_sync *event;
++    struct server_sync *event;
+ 
+     if (get_inproc_device_fd() >= 0) return (struct object *)create_inproc_event_sync( manual, signaled );
+ 
+     if (!(event = alloc_object( &event_sync_ops ))) return NULL;
+-    event->manual   = manual;
+-    event->signaled = signaled;
++    init_fast_sync( event, 1, manual ? FAST_SYNC_MANUAL_EVENT : FAST_SYNC_AUTO_EVENT, !!signaled, 1 );
+ 
+     return &event->obj;
+ }
+ 
+-struct event_sync *create_server_internal_sync( int manual, int signaled )
++struct server_sync *create_server_internal_sync( int manual, int signaled )
+ {
+-    struct event_sync *event;
++    struct server_sync *event;
+ 
+     if (!(event = alloc_object( &event_sync_ops ))) return NULL;
+-    event->manual   = manual;
+-    event->signaled = signaled;
++    init_fast_sync( event, 0, manual ? FAST_SYNC_MANUAL_EVENT : FAST_SYNC_AUTO_EVENT, !!signaled, 1 );
+ 
+     return event;
+ }
+@@ -105,34 +97,26 @@ struct object *create_internal_sync( int manual, int signaled )
+ 
+ static void event_sync_dump( struct object *obj, int verbose )
+ {
+-    struct event_sync *event = (struct event_sync *)obj;
++    struct server_sync *event = (struct server_sync *)obj;
+     assert( obj->ops == &event_sync_ops );
+     fprintf( stderr, "Event manual=%d signaled=%d\n",
+-             event->manual, event->signaled );
+-}
+-
+-static int event_sync_signaled( struct object *obj, struct wait_queue_entry *entry )
+-{
+-    struct event_sync *event = (struct event_sync *)obj;
+-    assert( obj->ops == &event_sync_ops );
+-    return event->signaled;
++             event->type == FAST_SYNC_MANUAL_EVENT, get_server_sync_count( event ) );
+ }
+ 
+-static void event_sync_satisfied( struct object *obj, struct wait_queue_entry *entry )
++static void event_sync_destroy( struct object *obj )
+ {
+-    struct event_sync *event = (struct event_sync *)obj;
+     assert( obj->ops == &event_sync_ops );
+-    /* Reset if it's an auto-reset event */
+-    if (!event->manual) event->signaled = 0;
++    free_fast_sync( (struct server_sync *)obj );
+ }
+ 
+ static int event_sync_signal( struct object *obj, unsigned int access, int signal )
+ {
+-    struct event_sync *event = (struct event_sync *)obj;
++    struct server_sync *event = (struct server_sync *)obj;
+     assert( obj->ops == &event_sync_ops );
+ 
+     /* wake up all waiters if manual reset, a single one otherwise */
+-    if ((event->signaled = !!signal)) wake_up( &event->obj, !event->manual );
++    if (signal) signal_server_sync( event, 1, NULL );
++    else reset_server_sync( event );
+     return 1;
+ }
+ 
+@@ -337,7 +321,15 @@ DECL_HANDLER(create_event)
+     struct object_params params = { .ops = &event_ops, .access = req->access, .init_data = &data };
+ 
+     if (!get_req_object_attributes( &params )) return;
+-    reply->handle = create_named_obj_handle( current->process, &params );
++    if ((reply->handle = create_named_obj_handle( current->process, &params )))
++    {
++        struct event *event = (struct event *)get_handle_obj( current->process, reply->handle, 0, &event_ops );
++
++        reply->access = get_handle_access( current->process, reply->handle );
++        if (event->sync->ops == &event_sync_ops)
++            reply->fast_index = get_fast_sync_index( (struct server_sync *)event->sync, &reply->fast_gen );
++        release_object( event );
++    }
+     if (params.root) release_object( params.root );
+ }
+ 
+@@ -351,14 +343,14 @@ DECL_HANDLER(open_event)
+ /* do an event operation */
+ DECL_HANDLER(event_op)
+ {
+-    struct event_sync *sync;
++    struct server_sync *sync;
+     struct event *event;
+ 
+     if (!(event = get_event_obj( current->process, req->handle, EVENT_MODIFY_STATE ))) return;
+     assert( event->sync->ops == &event_sync_ops ); /* never called with inproc syncs */
+-    sync = (struct event_sync *)event->sync;
++    sync = (struct server_sync *)event->sync;
+ 
+-    reply->state = sync->signaled;
++    reply->state = get_server_sync_count( sync );
+     switch(req->op)
+     {
+     case PULSE_EVENT:
+@@ -381,15 +373,15 @@ DECL_HANDLER(event_op)
+ /* return details about the event */
+ DECL_HANDLER(query_event)
+ {
+-    struct event_sync *sync;
++    struct server_sync *sync;
+     struct event *event;
+ 
+     if (!(event = get_event_obj( current->process, req->handle, EVENT_QUERY_STATE ))) return;
+     assert( event->sync->ops == &event_sync_ops ); /* never called with inproc syncs */
+-    sync = (struct event_sync *)event->sync;
++    sync = (struct server_sync *)event->sync;
+ 
+-    reply->manual_reset = sync->manual;
+-    reply->state = sync->signaled;
++    reply->manual_reset = sync->type == FAST_SYNC_MANUAL_EVENT;
++    reply->state = get_server_sync_count( sync );
+ 
+     release_object( event );
+ }
+diff --git a/server/fast_sync.c b/server/fast_sync.c
+new file mode 100644
+index 0000000..b4e2827
+--- /dev/null
++++ b/server/fast_sync.c
+@@ -0,0 +1,343 @@
++/*
++ * Semaphores and events in memory shared with the process that created them
++ *
++ * This library is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2.1 of the License, or (at your option) any later version.
++ *
++ * This library is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
++ * Lesser General Public License for more details.
++ *
++ * You should have received a copy of the GNU Lesser General Public
++ * License along with this library; if not, write to the Free Software
++ * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
++ */
++
++#include "config.h"
++
++#include <assert.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <fcntl.h>
++#include <unistd.h>
++#include <sys/mman.h>
++#include <sys/stat.h>
++
++#include "ntstatus.h"
++#include "winternl.h"
++
++#include "file.h"
++#include "handle.h"
++#include "process.h"
++#include "request.h"
++#include "thread.h"
++#include "fast_sync.h"
++
++struct fast_area
++{
++    int               fd;
++    struct fast_sync *entries;
++    unsigned int      used;        /* entries used so far */
++    unsigned int      free_count;
++    unsigned int     *free;        /* entries to use again */
++    struct fast_wait *waits;       /* what the threads wait for */
++    enum { WAIT_FREE, WAIT_USED, WAIT_LEFT } wait_used[FAST_WAIT_COUNT];
++    struct list       syncs;       /* objects in here */
++};
++
++/* The process gets a descriptor of the memory. The size of a POSIX shared memory object cannot change any more
++ * once it is set, unlike that of a file, so the process cannot make our own mapping fault. */
++static int create_shared_memory( size_t size )
++{
++    static unsigned int counter;
++    char name[32];
++    int fd;
++
++    snprintf( name, sizeof(name), "/wine-%x-%x", (int)getpid(), counter++ );
++    if ((fd = shm_open( name, O_RDWR | O_CREAT | O_EXCL, 0600 )) == -1)
++    {
++        file_set_error();
++        return -1;
++    }
++    shm_unlink( name );
++    if (!ftruncate( fd, size )) return fd;
++    file_set_error();
++    close( fd );
++    return -1;
++}
++
++static struct fast_area *create_fast_area(void)
++{
++    struct fast_area *area;
++
++    if (!(area = mem_alloc( sizeof(*area) ))) return NULL;
++    memset( area, 0, sizeof(*area) );
++    list_init( &area->syncs );
++    if ((area->free = mem_alloc( FAST_SYNC_AREA_COUNT * sizeof(*area->free) )) &&
++        (area->fd = create_shared_memory( FAST_SYNC_AREA_SIZE )) != -1)
++    {
++        area->entries = mmap( NULL, FAST_SYNC_AREA_SIZE, PROT_READ | PROT_WRITE, MAP_SHARED, area->fd, 0 );
++        if (area->entries != MAP_FAILED)
++        {
++            area->waits = (struct fast_wait *)(area->entries + FAST_SYNC_AREA_COUNT);
++            return area;
++        }
++        file_set_error();
++        close( area->fd );
++    }
++    free( area->free );
++    free( area );
++    return NULL;
++}
++
++/* Make the shared entry useless for the process, return its last state. "reuse" tells whether another object can have
++ * it: a thread that still waits must do so forever, so its ticket must not be served by another object. */
++static union fast_sync_state retire_entry( struct server_sync *sync, int *reuse )
++{
++    union fast_sync_state new, old = fast_sync_load( sync->fast );
++    unsigned int tries = 0;
++
++    for (;;)
++    {
++        unsigned int waiting = old.next - old.served;
++
++        *reuse = old.gen == sync->gen && waiting <= FAST_SYNC_TICKETS &&
++                 __builtin_popcountll( __atomic_load_n( &sync->fast->dead, __ATOMIC_SEQ_CST )) == waiting;
++        new = old;
++        new.gen = sync->gen + 1;
++        new.count = 0;
++        new.server = 1;
++        if (*reuse) new.served = new.next;
++        if (fast_sync_cas( sync->fast, &old, new )) return old;
++        if (tries++ < FAST_SYNC_TRIES) continue;
++        /* the process does not let go of it */
++        __atomic_store_n( &sync->fast->state.value, new.value, __ATOMIC_SEQ_CST );
++        *reuse = 0;
++        return old;
++    }
++}
++
++/* Move an object from the shared memory to our own. */
++static void detach_fast_sync( struct server_sync *sync )
++{
++    union fast_sync_state state;
++    int reuse;
++
++    if (!sync->area) return;
++    state = retire_entry( sync, &reuse );
++    sync->local.state.gen = sync->gen;
++    sync->local.state.count = min( state.count, sync->max );
++    list_remove( &sync->entry );
++    sync->fast = &sync->local;
++    sync->area = NULL;
++}
++
++/* The state of an object, after a check that it makes sense. */
++static union fast_sync_state get_state( struct server_sync *sync )
++{
++    union fast_sync_state state = fast_sync_load( sync->fast );
++
++    if (state.gen == sync->gen && state.count <= sync->max && state.next - state.served <= FAST_SYNC_TICKETS) return state;
++    detach_fast_sync( sync );
++    return fast_sync_load( sync->fast );
++}
++
++/* The process is gone, but objects that other processes use may remain. */
++void close_process_fast_area( struct process *process )
++{
++    struct fast_area *area = process->fast_area;
++    struct server_sync *sync, *next;
++
++    if (!area) return;
++    process->fast_area = NULL;
++    LIST_FOR_EACH_ENTRY_SAFE( sync, next, &area->syncs, struct server_sync, entry ) detach_fast_sync( sync );
++    munmap( area->entries, FAST_SYNC_AREA_SIZE );
++    close( area->fd );
++    free( area->free );
++    free( area );
++}
++
++/* Set up an object, if "shared" in shared memory if the current process uses that. */
++void init_fast_sync( struct server_sync *sync, int shared, enum fast_sync_type type, unsigned int count, unsigned int max )
++{
++    struct fast_area *area = shared && current ? current->process->fast_area : NULL;
++    union fast_sync_state state;
++
++    sync->type = type;
++    sync->max = max;
++    sync->area = NULL;
++    sync->fast = &sync->local;
++    memset( &sync->local, 0, sizeof(sync->local) );
++
++    if (area && (area->free_count || area->used < FAST_SYNC_AREA_COUNT))
++    {
++        sync->fast = &area->entries[area->free_count ? area->free[--area->free_count] : area->used++];
++        sync->area = area;
++        list_add_tail( &area->syncs, &sync->entry );
++        sync->fast->type = type;
++        sync->fast->max = max;
++        sync->fast->dead = 0;
++    }
++
++    state = fast_sync_load( sync->fast );
++    sync->gen = state.gen;
++    state.count = count;
++    state.server = 0;
++    state.served = state.next;
++    __atomic_store_n( &sync->fast->state.value, state.value, __ATOMIC_SEQ_CST );
++}
++
++void free_fast_sync( struct server_sync *sync )
++{
++    struct fast_area *area = sync->area;
++    int reuse;
++
++    if (!area) return;
++    retire_entry( sync, &reuse );
++    if (reuse) area->free[area->free_count++] = sync->fast - area->entries;
++    list_remove( &sync->entry );
++    sync->area = NULL;
++}
++
++static void set_server_waiters( struct server_sync *sync, int waiters )
++{
++    union fast_sync_state new, old = get_state( sync );
++    unsigned int tries = 0;
++
++    do
++    {
++        if (tries++ > FAST_SYNC_TRIES)
++        {
++            detach_fast_sync( sync );
++            old = fast_sync_load( sync->fast );
++        }
++        new = old;
++        new.server = waiters;
++    } while (!fast_sync_cas( sync->fast, &old, new ));
++}
++
++int server_sync_add_queue( struct object *obj, struct wait_queue_entry *entry )
++{
++    set_server_waiters( (struct server_sync *)obj, 1 );
++    return add_queue( obj, entry );
++}
++
++void server_sync_remove_queue( struct object *obj, struct wait_queue_entry *entry )
++{
++    remove_queue( obj, entry );
++    if (list_empty( &obj->wait_queue )) set_server_waiters( (struct server_sync *)obj, 0 );
++}
++
++int server_sync_signaled( struct object *obj, struct wait_queue_entry *entry )
++{
++    return get_state( (struct server_sync *)obj ).count > 0;
++}
++
++void server_sync_satisfied( struct object *obj, struct wait_queue_entry *entry )
++{
++    struct server_sync *sync = (struct server_sync *)obj;
++
++    if (fast_sync_try_wait( sync->fast, sync->type, sync->gen, 1 ) != FAST_SYNC_USE_SERVER) return;
++    detach_fast_sync( sync );
++    fast_sync_try_wait( sync->fast, sync->type, sync->gen, 1 );
++}
++
++/* signal the object, return 0 if that exceeds the maximum */
++int signal_server_sync( struct server_sync *sync, unsigned int count, unsigned int *prev )
++{
++    unsigned int left = count, prev_count = 0;
++    enum fast_sync_result result;
++    int changed;
++
++    result = fast_sync_signal( sync->fast, sync->type, sync->max, sync->gen, 1, &left, &prev_count, &changed );
++    if (result == FAST_SYNC_USE_SERVER)
++    {
++        detach_fast_sync( sync );
++        result = fast_sync_signal( sync->fast, sync->type, sync->max, sync->gen, 1, &left,
++                                   changed ? NULL : &prev_count, &changed );
++    }
++    if (result == FAST_SYNC_LIMIT)
++    {
++        if (prev) *prev = get_state( sync ).count;
++        return 0;
++    }
++    if (prev) *prev = prev_count;
++    if (get_state( sync ).count) wake_up( &sync->obj, sync->type == FAST_SYNC_MANUAL_EVENT ? 0 : count );
++    return 1;
++}
++
++unsigned int reset_server_sync( struct server_sync *sync )
++{
++    union fast_sync_state new, old = get_state( sync );
++    unsigned int tries = 0;
++
++    do
++    {
++        if (tries++ > FAST_SYNC_TRIES)
++        {
++            detach_fast_sync( sync );
++            old = fast_sync_load( sync->fast );
++        }
++        new = old;
++        new.count = 0;
++    } while (!fast_sync_cas( sync->fast, &old, new ));
++    return old.count;
++}
++
++unsigned int get_server_sync_count( struct server_sync *sync )
++{
++    return get_state( sync ).count;
++}
++
++/* what a process needs to use the object behind its new handle without the server, 0 if it cannot */
++unsigned int get_fast_sync_index( struct server_sync *sync, unsigned int *gen )
++{
++    if (!sync->area || sync->area != current->process->fast_area) return 0;
++    *gen = sync->gen;
++    return sync->fast - sync->area->entries + 1;
++}
++
++/* A thread is about to be suspended or killed: from now on it must not take a signal. */
++void cancel_fast_wait( struct thread *thread )
++{
++    struct fast_area *area = thread->process->fast_area;
++    if (area && thread->fast_wait) fast_wait_cancel( area->entries, &area->waits[thread->fast_wait - 1] );
++}
++
++/* The thread is gone for us, but may still run for a moment. Nobody else gets its entry until it says that it is done. */
++void release_fast_wait( struct thread *thread )
++{
++    struct fast_area *area = thread->process->fast_area;
++    if (area && thread->fast_wait) area->wait_used[thread->fast_wait - 1] = WAIT_LEFT;
++    thread->fast_wait = 0;
++}
++
++DECL_HANDLER(get_fast_wait)
++{
++    struct fast_area *area = current->process->fast_area;
++    unsigned int i;
++
++    if (!area) return;
++    for (i = 0; !current->fast_wait && i < FAST_WAIT_COUNT; i++)
++    {
++        if (area->wait_used[i] == WAIT_USED) continue;
++        if (area->wait_used[i] == WAIT_LEFT &&
++            __atomic_load_n( &area->waits[i].state, __ATOMIC_SEQ_CST ) != FAST_WAIT_GONE) continue;
++        area->wait_used[i] = WAIT_USED;
++        __atomic_store_n( &area->waits[i].state, FAST_WAIT_NONE, __ATOMIC_SEQ_CST );
++        current->fast_wait = i + 1;
++    }
++    reply->index = current->fast_wait;
++}
++
++DECL_HANDLER(get_fast_sync_area)
++{
++    struct process *process = current->process;
++
++    if (!process->fast_area && !(process->fast_area = create_fast_area())) return;
++    reply->token = get_thread_id( current ) | 1; /* arbitrary token */
++    send_client_fd( process, process->fast_area->fd, reply->token );
++}
+diff --git a/server/fast_sync.h b/server/fast_sync.h
+new file mode 100644
+index 0000000..035ec48
+--- /dev/null
++++ b/server/fast_sync.h
+@@ -0,0 +1,36 @@
++/* Semaphores and events in memory shared with the process that created them */
++#ifndef __WINE_SERVER_FAST_SYNC_H
++#define __WINE_SERVER_FAST_SYNC_H
++
++#include "object.h"
++#include "wine/fast_sync.h"
++
++struct fast_area;
++
++struct server_sync
++{
++    struct object        obj;     /* object header */
++    struct fast_area    *area;    /* shared memory that holds the state, NULL if it is local */
++    struct fast_sync    *fast;    /* state, only to be used through the functions below */
++    enum fast_sync_type  type;    /* our copies, as the process can write the shared ones */
++    unsigned int         max;
++    unsigned int         gen;
++    struct list          entry;   /* entry in the list of the area */
++    struct fast_sync     local;
++};
++
++extern void close_process_fast_area( struct process *process );
++extern void cancel_fast_wait( struct thread *thread );
++extern void release_fast_wait( struct thread *thread );
++extern void init_fast_sync( struct server_sync *sync, int shared, enum fast_sync_type type, unsigned int count, unsigned int max );
++extern void free_fast_sync( struct server_sync *sync );
++extern int server_sync_add_queue( struct object *obj, struct wait_queue_entry *entry );
++extern void server_sync_remove_queue( struct object *obj, struct wait_queue_entry *entry );
++extern int server_sync_signaled( struct object *obj, struct wait_queue_entry *entry );
++extern void server_sync_satisfied( struct object *obj, struct wait_queue_entry *entry );
++extern int signal_server_sync( struct server_sync *sync, unsigned int count, unsigned int *prev );
++extern unsigned int reset_server_sync( struct server_sync *sync );
++extern unsigned int get_server_sync_count( struct server_sync *sync );
++extern unsigned int get_fast_sync_index( struct server_sync *sync, unsigned int *gen );
++
++#endif
+diff --git a/server/object.h b/server/object.h
+index dfd6589..6db0169 100644
+--- a/server/object.h
++++ b/server/object.h
+@@ -246,10 +246,10 @@ static inline void *mem_append( void *ptr, const void *src, data_size_t len )
+ /* event functions */
+ 
+ struct event;
+-struct event_sync;
++struct server_sync;
+ struct keyed_event;
+ 
+-extern struct event_sync *create_server_internal_sync( int manual, int signaled );
++extern struct server_sync *create_server_internal_sync( int manual, int signaled );
+ extern struct object *create_internal_sync( int manual, int signaled );
+ extern void signal_sync( struct object *sync );
+ extern void reset_sync( struct object *sync );
+diff --git a/server/process.c b/server/process.c
+index e2855a6..f47612b 100644
+--- a/server/process.c
++++ b/server/process.c
+@@ -61,6 +61,7 @@
+ #include "process.h"
+ #include "thread.h"
+ #include "request.h"
++#include "fast_sync.h"
+ #include "user.h"
+ #include "security.h"
+ 
+@@ -619,6 +620,7 @@ struct process *create_process( int fd, struct process *parent, unsigned int fla
+     process->running_threads = 0;
+     process->user_threads    = 0;
+     process->ending_threads  = 0;
++    process->fast_area       = NULL;
+     process->priority        = PROCESS_PRIOCLASS_NORMAL;
+     process->base_priority   = 8;
+     process->disable_boost   = 0;
+@@ -732,6 +734,7 @@ static void process_destroy( struct object *obj )
+     assert( !process->sigkill_timeout );  /* timeout should hold a reference to the process */
+ 
+     close_process_handles( process );
++    close_process_fast_area( process );
+     set_process_startup_state( process, STARTUP_ABORTED );
+ 
+     if (process->job)
+@@ -938,6 +941,7 @@ static void process_killed( struct process *process )
+     process->desktop = 0;
+     cancel_terminating_process_asyncs( process );
+     close_process_handles( process );
++    close_process_fast_area( process );
+     if (process->idle_event) release_object( process->idle_event );
+     process->idle_event = NULL;
+     if (process->work_section) release_object( process->work_section );
+diff --git a/server/process.h b/server/process.h
+index a8c1a91..27ae4c9 100644
+--- a/server/process.h
++++ b/server/process.h
+@@ -44,6 +44,7 @@ struct process
+     struct debug_obj    *debug_obj;       /* debug object debugging this process */
+     struct debug_event  *debug_event;     /* debug event being sent to debugger */
+     struct handle_table *handles;         /* handle entries */
++    struct fast_area    *fast_area;       /* semaphores and events it uses without the server */
+     struct fd           *msg_fd;          /* fd for sendmsg/recvmsg */
+     process_id_t         id;              /* id of the process */
+     process_id_t         group_id;        /* group id of the process */
+diff --git a/server/protocol.def b/server/protocol.def
+index 682edd4..09c9030 100644
+--- a/server/protocol.def
++++ b/server/protocol.def
+@@ -1521,6 +1521,9 @@ typedef volatile struct
+     VARARG(objattr,object_attributes); /* object attributes */
+ @REPLY
+     obj_handle_t handle;        /* handle to the event */
++    unsigned int access;        /* granted access rights */
++    unsigned int fast_index;    /* index in the fast sync area plus one, or 0 */
++    unsigned int fast_gen;      /* generation of that entry */
+ @END
+ 
+ /* Event operation */
+@@ -1616,6 +1619,9 @@ enum event_op { PULSE_EVENT, SET_EVENT, RESET_EVENT };
+     VARARG(objattr,object_attributes); /* object attributes */
+ @REPLY
+     obj_handle_t handle;        /* handle to the semaphore */
++    unsigned int access;        /* granted access rights */
++    unsigned int fast_index;    /* index in the fast sync area plus one, or 0 */
++    unsigned int fast_gen;      /* generation of that entry */
+ @END
+ 
+ 
+@@ -4235,6 +4241,20 @@ enum inproc_sync_type
+ @END
+ 
+ 
++/* Get the memory for semaphores and events that this process creates from now on */
++@REQ(get_fast_sync_area)
++@REPLY
++    obj_handle_t token;         /* the fd is in flight with this handle */
++@END
++
++
++/* Get the entry in that memory where the current thread says what it waits for */
++@REQ(get_fast_wait)
++@REPLY
++    unsigned int index;         /* index of the entry plus one, or 0 */
++@END
++
++
+ /* Get the in-process synchronization fd for the current thread user APC alerts */
+ @REQ(get_inproc_alert_fd)
+ @REPLY
+diff --git a/server/request_handlers.h b/server/request_handlers.h
+index 827ef80..cbabe52 100644
+--- a/server/request_handlers.h
++++ b/server/request_handlers.h
+@@ -304,6 +304,8 @@ DECL_HANDLER(get_next_process);
+ DECL_HANDLER(get_next_thread);
+ DECL_HANDLER(set_keyboard_repeat);
+ DECL_HANDLER(get_inproc_sync_fd);
++DECL_HANDLER(get_fast_sync_area);
++DECL_HANDLER(get_fast_wait);
+ DECL_HANDLER(get_inproc_alert_fd);
+ DECL_HANDLER(d3dkmt_object_create);
+ DECL_HANDLER(d3dkmt_object_update);
+@@ -617,6 +619,8 @@ static const req_handler req_handlers[REQ_NB_REQUESTS] =
+     (req_handler)req_get_next_thread,
+     (req_handler)req_set_keyboard_repeat,
+     (req_handler)req_get_inproc_sync_fd,
++    (req_handler)req_get_fast_sync_area,
++    (req_handler)req_get_fast_wait,
+     (req_handler)req_get_inproc_alert_fd,
+     (req_handler)req_d3dkmt_object_create,
+     (req_handler)req_d3dkmt_object_update,
+@@ -905,7 +909,10 @@ C_ASSERT( offsetof(struct create_event_request, manual_reset) == 16 );
+ C_ASSERT( offsetof(struct create_event_request, initial_state) == 20 );
+ C_ASSERT( sizeof(struct create_event_request) == 24 );
+ C_ASSERT( offsetof(struct create_event_reply, handle) == 8 );
+-C_ASSERT( sizeof(struct create_event_reply) == 16 );
++C_ASSERT( offsetof(struct create_event_reply, access) == 12 );
++C_ASSERT( offsetof(struct create_event_reply, fast_index) == 16 );
++C_ASSERT( offsetof(struct create_event_reply, fast_gen) == 20 );
++C_ASSERT( sizeof(struct create_event_reply) == 24 );
+ C_ASSERT( offsetof(struct event_op_request, handle) == 12 );
+ C_ASSERT( offsetof(struct event_op_request, op) == 16 );
+ C_ASSERT( sizeof(struct event_op_request) == 24 );
+@@ -958,7 +965,10 @@ C_ASSERT( offsetof(struct create_semaphore_request, initial) == 16 );
+ C_ASSERT( offsetof(struct create_semaphore_request, max) == 20 );
+ C_ASSERT( sizeof(struct create_semaphore_request) == 24 );
+ C_ASSERT( offsetof(struct create_semaphore_reply, handle) == 8 );
+-C_ASSERT( sizeof(struct create_semaphore_reply) == 16 );
++C_ASSERT( offsetof(struct create_semaphore_reply, access) == 12 );
++C_ASSERT( offsetof(struct create_semaphore_reply, fast_index) == 16 );
++C_ASSERT( offsetof(struct create_semaphore_reply, fast_gen) == 20 );
++C_ASSERT( sizeof(struct create_semaphore_reply) == 24 );
+ C_ASSERT( offsetof(struct release_semaphore_request, handle) == 12 );
+ C_ASSERT( offsetof(struct release_semaphore_request, count) == 16 );
+ C_ASSERT( sizeof(struct release_semaphore_request) == 24 );
+@@ -2323,6 +2333,12 @@ C_ASSERT( sizeof(struct get_inproc_sync_fd_request) == 16 );
+ C_ASSERT( offsetof(struct get_inproc_sync_fd_reply, type) == 8 );
+ C_ASSERT( offsetof(struct get_inproc_sync_fd_reply, access) == 12 );
+ C_ASSERT( sizeof(struct get_inproc_sync_fd_reply) == 16 );
++C_ASSERT( sizeof(struct get_fast_sync_area_request) == 16 );
++C_ASSERT( offsetof(struct get_fast_sync_area_reply, token) == 8 );
++C_ASSERT( sizeof(struct get_fast_sync_area_reply) == 16 );
++C_ASSERT( sizeof(struct get_fast_wait_request) == 16 );
++C_ASSERT( offsetof(struct get_fast_wait_reply, index) == 8 );
++C_ASSERT( sizeof(struct get_fast_wait_reply) == 16 );
+ C_ASSERT( sizeof(struct get_inproc_alert_fd_request) == 16 );
+ C_ASSERT( offsetof(struct get_inproc_alert_fd_reply, handle) == 8 );
+ C_ASSERT( sizeof(struct get_inproc_alert_fd_reply) == 16 );
+diff --git a/server/request_trace.h b/server/request_trace.h
+index 36dc4c3..840bd93 100644
+--- a/server/request_trace.h
++++ b/server/request_trace.h
+@@ -472,6 +472,9 @@ static void dump_create_event_request( const struct create_event_request *req )
+ static void dump_create_event_reply( const struct create_event_reply *req )
+ {
+     fprintf( stderr, " handle=%04x", req->handle );
++    fprintf( stderr, ", access=%08x", req->access );
++    fprintf( stderr, ", fast_index=%08x", req->fast_index );
++    fprintf( stderr, ", fast_gen=%08x", req->fast_gen );
+ }
+ 
+ static void dump_event_op_request( const struct event_op_request *req )
+@@ -591,6 +594,9 @@ static void dump_create_semaphore_request( const struct create_semaphore_request
+ static void dump_create_semaphore_reply( const struct create_semaphore_reply *req )
+ {
+     fprintf( stderr, " handle=%04x", req->handle );
++    fprintf( stderr, ", access=%08x", req->access );
++    fprintf( stderr, ", fast_index=%08x", req->fast_index );
++    fprintf( stderr, ", fast_gen=%08x", req->fast_gen );
+ }
+ 
+ static void dump_release_semaphore_request( const struct release_semaphore_request *req )
+@@ -3401,6 +3407,24 @@ static void dump_get_inproc_sync_fd_reply( const struct get_inproc_sync_fd_reply
+     fprintf( stderr, ", access=%08x", req->access );
+ }
+ 
++static void dump_get_fast_sync_area_request( const struct get_fast_sync_area_request *req )
++{
++}
++
++static void dump_get_fast_sync_area_reply( const struct get_fast_sync_area_reply *req )
++{
++    fprintf( stderr, " token=%04x", req->token );
++}
++
++static void dump_get_fast_wait_request( const struct get_fast_wait_request *req )
++{
++}
++
++static void dump_get_fast_wait_reply( const struct get_fast_wait_reply *req )
++{
++    fprintf( stderr, " index=%08x", req->index );
++}
++
+ static void dump_get_inproc_alert_fd_request( const struct get_inproc_alert_fd_request *req )
+ {
+ }
+@@ -3846,6 +3870,8 @@ static const dump_func req_dumpers[REQ_NB_REQUESTS] =
+     (dump_func)dump_get_next_thread_request,
+     (dump_func)dump_set_keyboard_repeat_request,
+     (dump_func)dump_get_inproc_sync_fd_request,
++    (dump_func)dump_get_fast_sync_area_request,
++    (dump_func)dump_get_fast_wait_request,
+     (dump_func)dump_get_inproc_alert_fd_request,
+     (dump_func)dump_d3dkmt_object_create_request,
+     (dump_func)dump_d3dkmt_object_update_request,
+@@ -4159,6 +4185,8 @@ static const dump_func reply_dumpers[REQ_NB_REQUESTS] =
+     (dump_func)dump_get_next_thread_reply,
+     (dump_func)dump_set_keyboard_repeat_reply,
+     (dump_func)dump_get_inproc_sync_fd_reply,
++    (dump_func)dump_get_fast_sync_area_reply,
++    (dump_func)dump_get_fast_wait_reply,
+     (dump_func)dump_get_inproc_alert_fd_reply,
+     (dump_func)dump_d3dkmt_object_create_reply,
+     NULL,
+@@ -4472,6 +4500,8 @@ static const char * const req_names[REQ_NB_REQUESTS] =
+     "get_next_thread",
+     "set_keyboard_repeat",
+     "get_inproc_sync_fd",
++    "get_fast_sync_area",
++    "get_fast_wait",
+     "get_inproc_alert_fd",
+     "d3dkmt_object_create",
+     "d3dkmt_object_update",
+diff --git a/server/semaphore.c b/server/semaphore.c
+index c8f7764..65cfeb6 100644
+--- a/server/semaphore.c
++++ b/server/semaphore.c
+@@ -33,6 +33,7 @@
+ #include "handle.h"
+ #include "thread.h"
+ #include "request.h"
++#include "fast_sync.h"
+ #include "security.h"
+ 
+ static const WCHAR semaphore_name[] = {'S','e','m','a','p','h','o','r','e'};
+@@ -49,81 +50,49 @@ struct type_descr semaphore_type =
+     },
+ };
+ 
+-struct semaphore_sync
+-{
+-    struct object       obj;                /* object header */
+-    unsigned int        count;              /* current count */
+-    unsigned int        max;                /* maximum possible count */
+-};
+-
+ static void semaphore_sync_dump( struct object *obj, int verbose );
+-static int semaphore_sync_signaled( struct object *obj, struct wait_queue_entry *entry );
+-static void semaphore_sync_satisfied( struct object *obj, struct wait_queue_entry *entry );
++static void semaphore_sync_destroy( struct object *obj );
+ 
+ static const struct object_ops semaphore_sync_ops =
+ {
+-    .size         = sizeof(struct semaphore_sync),
++    .size         = sizeof(struct server_sync),
+     .type         = &no_type,
+     .dump         = semaphore_sync_dump,
+-    .add_queue    = add_queue,
+-    .remove_queue = remove_queue,
+-    .signaled     = semaphore_sync_signaled,
+-    .satisfied    = semaphore_sync_satisfied,
++    .add_queue    = server_sync_add_queue,
++    .remove_queue = server_sync_remove_queue,
++    .signaled     = server_sync_signaled,
++    .satisfied    = server_sync_satisfied,
++    .destroy      = semaphore_sync_destroy,
+ };
+ 
+-static int release_semaphore( struct semaphore_sync *sem, unsigned int count,
+-                              unsigned int *prev )
++static int release_semaphore( struct server_sync *sem, unsigned int count, unsigned int *prev )
+ {
+-    if (prev) *prev = sem->count;
+-    if (sem->count + count < sem->count || sem->count + count > sem->max)
+-    {
+-        set_error( STATUS_SEMAPHORE_LIMIT_EXCEEDED );
+-        return 0;
+-    }
+-    else if (sem->count)
+-    {
+-        /* there cannot be any thread to wake up if the count is != 0 */
+-        sem->count += count;
+-    }
+-    else
+-    {
+-        sem->count = count;
+-        wake_up( &sem->obj, count );
+-    }
+-    return 1;
++    if (signal_server_sync( sem, count, prev )) return 1;
++    set_error( STATUS_SEMAPHORE_LIMIT_EXCEEDED );
++    return 0;
+ }
+ 
+ static void semaphore_sync_dump( struct object *obj, int verbose )
+ {
+-    struct semaphore_sync *sem = (struct semaphore_sync *)obj;
+-    assert( obj->ops == &semaphore_sync_ops );
+-    fprintf( stderr, "Semaphore count=%d max=%d\n", sem->count, sem->max );
+-}
+-
+-static int semaphore_sync_signaled( struct object *obj, struct wait_queue_entry *entry )
+-{
+-    struct semaphore_sync *sem = (struct semaphore_sync *)obj;
++    struct server_sync *sem = (struct server_sync *)obj;
+     assert( obj->ops == &semaphore_sync_ops );
+-    return (sem->count > 0);
++    fprintf( stderr, "Semaphore count=%d max=%d\n", get_server_sync_count( sem ), sem->max );
+ }
+ 
+-static void semaphore_sync_satisfied( struct object *obj, struct wait_queue_entry *entry )
++static void semaphore_sync_destroy( struct object *obj )
+ {
+-    struct semaphore_sync *sem = (struct semaphore_sync *)obj;
+     assert( obj->ops == &semaphore_sync_ops );
+-    assert( sem->count );
+-    sem->count--;
++    free_fast_sync( (struct server_sync *)obj );
+ }
+ 
+ static struct object *create_semaphore_sync( unsigned int initial, unsigned int max )
+ {
+-    struct semaphore_sync *sem;
++    struct server_sync *sem;
+ 
+     if (get_inproc_device_fd() >= 0) return (struct object *)create_inproc_semaphore_sync( initial, max );
+ 
+     if (!(sem = alloc_object( &semaphore_sync_ops ))) return NULL;
+-    sem->count = initial;
+-    sem->max   = max;
++    init_fast_sync( sem, 1, FAST_SYNC_SEMAPHORE, initial, max );
+     return &sem->obj;
+ }
+ 
+@@ -191,7 +160,7 @@ static int semaphore_signal( struct object *obj, unsigned int access, int signal
+         set_error( STATUS_ACCESS_DENIED );
+         return 0;
+     }
+-    return release_semaphore( (struct semaphore_sync *)sem->sync, 1, NULL );
++    return release_semaphore( (struct server_sync *)sem->sync, 1, NULL );
+ }
+ 
+ static void semaphore_destroy( struct object *obj )
+@@ -214,7 +183,15 @@ DECL_HANDLER(create_semaphore)
+     }
+ 
+     if (!get_req_object_attributes( &params )) return;
+-    reply->handle = create_named_obj_handle( current->process, &params );
++    if ((reply->handle = create_named_obj_handle( current->process, &params )))
++    {
++        struct semaphore *sem = (struct semaphore *)get_handle_obj( current->process, reply->handle, 0, &semaphore_ops );
++
++        reply->access = get_handle_access( current->process, reply->handle );
++        if (sem->sync->ops == &semaphore_sync_ops)
++            reply->fast_index = get_fast_sync_index( (struct server_sync *)sem->sync, &reply->fast_gen );
++        release_object( sem );
++    }
+     if (params.root) release_object( params.root );
+ }
+ 
+@@ -233,7 +210,7 @@ DECL_HANDLER(release_semaphore)
+     if ((sem = (struct semaphore *)get_handle_obj( current->process, req->handle,
+                                                    SEMAPHORE_MODIFY_STATE, &semaphore_ops )))
+     {
+-        struct semaphore_sync *sync = (struct semaphore_sync *)sem->sync;
++        struct server_sync *sync = (struct server_sync *)sem->sync;
+         assert( sem->sync->ops == &semaphore_sync_ops ); /* never called with inproc syncs */
+ 
+         release_semaphore( sync, req->count, &reply->prev_count );
+@@ -249,10 +226,10 @@ DECL_HANDLER(query_semaphore)
+     if ((sem = (struct semaphore *)get_handle_obj( current->process, req->handle,
+                                                    SEMAPHORE_QUERY_STATE, &semaphore_ops )))
+     {
+-        struct semaphore_sync *sync = (struct semaphore_sync *)sem->sync;
++        struct server_sync *sync = (struct server_sync *)sem->sync;
+         assert( sem->sync->ops == &semaphore_sync_ops ); /* never called with inproc syncs */
+ 
+-        reply->current = sync->count;
++        reply->current = get_server_sync_count( sync );
+         reply->max = sync->max;
+         release_object( sem );
+     }
+diff --git a/server/thread.c b/server/thread.c
+index 9b46ebe..30b2dfd 100644
+--- a/server/thread.c
++++ b/server/thread.c
+@@ -55,6 +55,7 @@
+ #include "process.h"
+ #include "thread.h"
+ #include "request.h"
++#include "fast_sync.h"
+ #include "user.h"
+ #include "security.h"
+ 
+@@ -380,6 +381,7 @@ static inline void init_thread_structure( struct thread *thread )
+     thread->exit_time     = 0;
+     thread->completion_wait = NULL;
+     thread->end_timeout   = NULL;
++    thread->fast_wait     = 0;
+ 
+     list_init( &thread->mutex_list );
+     list_init( &thread->d3dkmt_mutexes );
+@@ -925,6 +927,7 @@ static void set_thread_info( struct thread *thread,
+ void stop_thread( struct thread *thread )
+ {
+     if (thread->state != RUNNING) return;  /* killed, it does not stop again */
++    cancel_fast_wait( thread );
+     if (thread->context) return;  /* already suspended, no need for a signal */
+     if (!(thread->context = create_thread_context( thread ))) return;
+     /* can't stop a thread while initialisation is in progress */
+@@ -1623,6 +1626,7 @@ void kill_thread( struct thread *thread, int violent_death )
+     enum run_state state = thread->state;
+ 
+     if (state == TERMINATED) return;  /* already killed */
++    cancel_fast_wait( thread );
+     thread->state = TERMINATED;
+     thread->exit_time = current_time;
+     if (current == thread) current = NULL;
+@@ -1652,6 +1656,7 @@ void kill_thread( struct thread *thread, int violent_death )
+         abandon_mutexes( thread );
+     }
+     signal_sync( thread->sync );
++    release_fast_wait( thread );
+     if (violent_death) send_thread_signal( thread, SIGQUIT );
+     cleanup_thread( thread );
+     /* ending threads do not keep the process: end them with its last other thread */
+@@ -1681,6 +1686,7 @@ void end_thread( struct thread *thread )
+         fprintf( stderr,"%04x: *ending* exit_code=%d\n",
+                  thread->id, thread->exit_code );
+     grab_object( thread );
++    cancel_fast_wait( thread );
+     thread->state = ENDING;
+     process->ending_threads++;
+     thread->end_timeout = add_timeout_user( -TICKS_PER_SEC, end_thread_timeout, thread );
+diff --git a/server/thread.h b/server/thread.h
+index bcf89dc..0d5c06c 100644
+--- a/server/thread.h
++++ b/server/thread.h
+@@ -112,6 +112,7 @@ struct thread
+     WCHAR                 *desc;          /* thread description string */
+     struct completion_wait *completion_wait; /* completion port wait object the thread is associated with */
+     struct timeout_user   *end_timeout;   /* limit for the client of an ending thread */
++    unsigned int           fast_wait;     /* index of its struct fast_wait plus one, or 0 */
+ };
+ 
+ extern struct thread *current;

@@ -1,0 +1,451 @@
+presenter: Let a finished frame give way when the game presents without vsync
+
+Two of the three drawables come free at each refresh, and a frame waited for the one
+before it to get its drawable. A game that presents without vsync therefore got no more
+than two frames a refresh, 240 a second on a 120 Hz display, however fast it was. While
+the presenter waits for a drawable, a frame that the GPU has finished now gives way to
+the next one, and the drawable shows the newest. A frame that the GPU still works on is
+waited for, so a game that is slower than its GPU loses none. Presents with vsync, a
+divided interval, a frame cap or a present clock wait as before.
+
+--- a/unix/unix/src/metal/presenter.rs
++++ b/unix/unix/src/metal/presenter.rs
+@@ -18,6 +18,13 @@
+ //! buffer; every later one reads a slot. A slot is reused once the present
+ //! that read it has committed: the next copy into it is a later buffer on the
+ //! same queue, and Metal executes a queue's buffers in commit order.
++//!
++//! A free-running present, `D3DPRESENT_INTERVAL_IMMEDIATE` without a frame
++//! cap, does not hold the game to the display either. While the display
++//! keeps every drawable, a frame that is finished gives way to the next one:
++//! the drawable then shows the newest frame. A frame the GPU still works on
++//! never gives way, so a game that waits for the GPU has all of its frames
++//! shown.
+ //!
+ //! A window under a present clock has each frame's present pass written into
+ //! a ring texture and shown by a thread of its own ([`clock`]), and the
+@@ -185,6 +192,12 @@
+     /// Each push takes the sum, so every wait reaches exactly one submit's
+     /// outcome, however the presents and the pushes interleave.
+     unreported_drawable_wait_ns: u64,
++    /// The front packet while the presenter waits for its drawable.
++    acquiring: Option<u64>,
++    /// The front packet gives way to the frame being committed, which the next push brings.
++    ///
++    /// The presenter keeps a drawable that arrives meanwhile for that frame.
++    giving_way: bool,
+     /// The gate file `debug.presentGateFile` named, `None` = no gate.
+     gate: Option<PathBuf>,
+ }
+@@ -216,6 +229,18 @@
+ }
+ 
+ impl PresentPacket {
++    /// Whether the presenter may show `next` in this packet's place, in the same drawable.
++    ///
++    /// Only into a window without vsync, a divided interval, a frame cap or a
++    /// present clock: every other present is a frame the game is paced by.
++    fn may_give_way_to(&self, next: &Self) -> bool {
++        self.mark.is_none()
++            && self.view == next.view
++            && self.layer.raw() == next.layer.raw()
++            && self.source_size == next.source_size
++            && attachment::find(self.view).is_some_and(|att| pacing(Some(&att)).is_none())
++    }
++
+     /// Take ownership of one retain on each object for the packet's lifetime.
+     pub fn new(
+         seq: u64,
+@@ -401,6 +426,8 @@
+                 flags: PresenterFlags::empty(),
+                 slots: [const { None }; SNAPSHOT_SLOTS],
+                 unreported_drawable_wait_ns: 0,
++                acquiring: None,
++                giving_way: false,
+                 gate,
+             }),
+             submit_cv: Condvar::new(),
+@@ -649,6 +676,16 @@
+ pub fn push(state: &PresentState, packet: PresentPacket) -> u64 {
+     let mut inner = state.lock();
+     let waits = core::mem::take(&mut inner.unreported_drawable_wait_ns);
++    let given_way = if core::mem::take(&mut inner.giving_way) {
++        let old = inner.pending.pop_front();
++        if let Some(old) = old.as_ref() {
++            inner.committed_present_seq = inner.committed_present_seq.max(old.seq);
++        }
++        inner.acquiring = Some(packet.seq);
++        old
++    } else {
++        None
++    };
+     if inner.flags.contains(PresenterFlags::STOP) {
+         mtld3d_shared::log_once_warn!(
+             target: LOG_TARGET,
+@@ -660,6 +697,7 @@
+     inner.pending.push_back(packet);
+     drop(inner);
+     state.presenter_cv.notify_one();
++    drop(given_way);
+     waits
+ }
+ 
+@@ -667,31 +705,49 @@
+ ///
+ /// Called after the frame's buffers are encoded and before they commit.
+ /// Waits for the pending present to commit, or copies its source into a slot
+-/// and retargets it, as the module doc says; `params.present_wait_ns` takes
++/// and retargets it, as the module doc says. `next` is the submit's own
++/// present, if it bears one. A free-running present that still waits for its
++/// drawable gives way to it as soon as `rendered` says that its frame is
++/// finished ([`frame_rendered`] wakes the wait); [`push`] then takes it out.
++/// `params.present_wait_ns` takes
+ /// the wait and `params.snapshot_flags` says whether a copy was made and
+ /// whether it had to wait for a slot.
+ pub fn resolve_present_conflict(
+     state: &PresentState,
+     queue: &ProtocolObject<dyn MTLCommandQueue>,
+     params: &mut super::submission::SubmissionOutcome,
+-    present_bearing: bool,
++    next: Option<&PresentPacket>,
++    rendered: impl Fn(u64) -> bool,
+ ) {
+     let mut inner = state.lock();
+     loop {
+-        match decide(&inner, present_bearing) {
++        match decide(&inner, next.is_some()) {
+             Decision::Proceed => break,
+             Decision::Wait(seq) => {
+                 mtld3d_shared::crumb!("submit:presentwait", seq);
+                 let _wait = NanosSetTimer::start(&raw mut params.present_wait_ns);
++                let may_give_way = inner
++                    .pending
++                    .front()
++                    .zip(next)
++                    .is_some_and(|(front, next)| front.seq == seq && front.may_give_way_to(next));
++                let waits = |inner: &Inner| {
++                    inner.committed_present_seq < seq
++                        && !inner
++                            .flags
++                            .intersects(PresenterFlags::HURRY | PresenterFlags::STOP)
++                };
++                let gives_way =
++                    |inner: &Inner| may_give_way && inner.acquiring == Some(seq) && rendered(seq);
+                 inner = state
+                     .submit_cv
+-                    .wait_while(inner, |inner| {
+-                        inner.committed_present_seq < seq
+-                            && !inner
+-                                .flags
+-                                .intersects(PresenterFlags::HURRY | PresenterFlags::STOP)
+-                    })
++                    .wait_while(inner, |inner| waits(inner) && !gives_way(inner))
+                     .unwrap_or_else(PoisonError::into_inner);
++                if waits(&inner) {
++                    mtld3d_shared::crumb!("submit:giveway", seq);
++                    inner.giving_way = true;
++                    break;
++                }
+             }
+             Decision::Snapshot(seq) => match choose_slot(&inner) {
+                 SlotChoice::Busy(index) => {
+@@ -733,6 +789,15 @@
+     }
+ }
+ 
++/// A frame's render work ended: wake the submit that waits for it to let its present give way.
++///
++/// The lock is taken so that the submit either reads the new counter or is
++/// already waiting.
++pub fn frame_rendered(state: &PresentState) {
++    drop(state.lock());
++    state.submit_cv.notify_all();
++}
++
+ /// Copy the pending present's source into slot `index` and retarget the packet.
+ ///
+ /// The copy rides a command buffer of its own, committed here, ahead of the
+@@ -1020,6 +1085,8 @@
+     };
+     mtld3d_shared::crumb!("present:nextdraw", seq);
+     let mut drawable_wait_ns: u64 = 0;
++    state.lock().acquiring = Some(seq);
++    state.submit_cv.notify_all();
+     let drawable = {
+         let _wait = NanosSetTimer::start(&raw mut drawable_wait_ns);
+         state.acquirer.acquire(&layer, || {
+@@ -1027,6 +1094,7 @@
+                 || state.lock().flags.contains(PresenterFlags::STOP)
+         })
+     };
++    let seq = acquired(state, seq);
+     let Some(drawable) = drawable else {
+         // The window was hidden or covered while its present waited, or the
+         // queue stopped, which drops the packet at the next iteration.
+@@ -1084,6 +1152,21 @@
+     state.submit_cv.notify_all();
+     drop(packet);
+     true
++}
++
++/// End the drawable wait of the present `seq`; the sequence of the packet it was for by then.
++///
++/// Another one if frames gave way meanwhile. One that is about to is waited
++/// for: the submit thread has only its commits left before it pushes.
++fn acquired(state: &PresentState, seq: u64) -> u64 {
++    let mut inner = state
++        .presenter_cv
++        .wait_while(state.lock(), |inner| {
++            inner.giving_way && !inner.flags.contains(PresenterFlags::STOP)
++        })
++        .unwrap_or_else(PoisonError::into_inner);
++    inner.acquiring = None;
++    inner.pending.front().map_or(seq, |packet| packet.seq)
+ }
+ 
+ /// Dump the recent crumb ring on each edge of one thread's stall condition, kept in `edge`.
+--- a/unix/unix/src/metal/command.rs
++++ b/unix/unix/src/metal/command.rs
+@@ -741,7 +741,13 @@
+     };
+     // Everything is encoded and nothing has committed: settle what the
+     // pending present reads before this frame's render work can overwrite it.
+-    super::presenter::resolve_present_conflict(record.present(), &queue, outcome, packet.is_some());
++    super::presenter::resolve_present_conflict(
++        record.present(),
++        &queue,
++        outcome,
++        packet.as_ref(),
++        |seq| params.draw_retirement.load() >= seq,
++    );
+ 
+     super::upscale::retire_evicted(&cmd_buf, record.upscale());
+ 
+@@ -1142,6 +1148,7 @@
+                 "frame-retire",
+             );
+             retiring.present().frame_signal().retired();
++            super::presenter::frame_rendered(retiring.present());
+             mtld3d_shared::crumb!("submit:retire", seq);
+         },
+     );
+--- a/unix/unix/src/metal/presenter/tests.rs
++++ b/unix/unix/src/metal/presenter/tests.rs
+@@ -52,6 +52,8 @@
+         flags: PresenterFlags::empty(),
+         slots: [const { None }; SNAPSHOT_SLOTS],
+         unreported_drawable_wait_ns: 0,
++        acquiring: None,
++        giving_way: false,
+         gate: None,
+     }
+ }
+@@ -964,3 +966,208 @@
+     stop_and_join(state);
+     super::attachment::unregister(view);
+ }
++
++/// Whether the display of [`DisplayTest`] gives its drawables back; one flag per test.
++type Gate = AtomicBool;
++
++/// A device that presents into a window whose drawables come once a [`Gate`] opens.
++struct DisplayTest {
++    record: Arc<DeviceRecord>,
++    attachment: Arc<super::attachment::Attachment>,
++    view: usize,
++    queue: Retained<ProtocolObject<dyn MTLCommandQueue>>,
++    texture: Retained<ProtocolObject<dyn MTLTexture>>,
++    layer: Retained<CAMetalLayer>,
++}
++
++impl DisplayTest {
++    /// `None` without a Metal device.
++    fn start(next: fn(&CAMetalLayer) -> drawable::Drawable) -> Option<Self> {
++        use objc2_metal::{MTLCreateSystemDefaultDevice, MTLDevice, MTLTextureDescriptor};
++        let Some(device) = MTLCreateSystemDefaultDevice() else {
++            eprintln!("MTLCreateSystemDefaultDevice returned nil, skipping");
++            return None;
++        };
++        let queue = device
++            .newCommandQueue()
++            .expect("a queue on the default device");
++        // SAFETY: the raw address carries this retain, which the record adopts
++        // and releases when it drops.
++        let handle = unsafe {
++            MetalHandle::<MTLCommandQueueKind>::new(Retained::into_raw(queue.clone()) as u64)
++        };
++        let record = DeviceRecord::new(handle, None, PresentDebugFlags::empty())
++            .expect("a presenter kqueue");
++        let view = super::attachment::test_address_block();
++        let attachment = super::attachment::register(
++            view,
++            view + 8,
++            &super::attachment::AttachLatches {
++                hwnd: 0x42,
++                flags: super::attachment::AttachFlags::empty(),
++                color_space: mtld3d_shared::mtl::ColorSpacePolicy::Passthrough,
++                pacing_bits: 0,
++                backing_scale: 1,
++                backing_scale_sink: 0,
++                cursor_kick_sink: 0,
++                client_surface_request_sink: 0,
++                screen_sizes_sink: 0,
++                client_surface: 0,
++            },
++        );
++        attachment.set_window_occluded(false);
++        // SAFETY: a plain class method that returns an owned descriptor.
++        let descriptor = unsafe {
++            MTLTextureDescriptor::texture2DDescriptorWithPixelFormat_width_height_mipmapped(
++                MTLPixelFormat::BGRA8Unorm,
++                64,
++                32,
++                false,
++            )
++        };
++        let texture = device
++            .newTextureWithDescriptor(&descriptor)
++            .expect("a small texture");
++        let layer = CAMetalLayer::new();
++        layer.setDevice(Some(&device));
++        layer.setDrawableSize(objc2_core_foundation::CGSize {
++            width: 64.0,
++            height: 32.0,
++        });
++        record.present().acquirer.replace_worker(next);
++        assert!(spawn(&record), "the presenter thread starts");
++        Some(Self {
++            record,
++            attachment,
++            view,
++            queue,
++            texture,
++            layer,
++        })
++    }
++
++    /// Present frame `seq` as `submit_frame` does; how long the submit was held.
++    fn frame(&self, seq: u64, rendered: impl Fn(u64) -> bool) -> Duration {
++        let state = self.record.present();
++        let next = PresentPacket::new(seq, self.texture.clone(), self.layer.clone(), self.view);
++        let start = Instant::now();
++        resolve_present_conflict(
++            state,
++            &self.queue,
++            &mut super::super::submission::SubmissionOutcome::default(),
++            Some(&next),
++            rendered,
++        );
++        let held = start.elapsed();
++        push(state, next);
++        held
++    }
++
++    /// The last frame presented, once the queue is empty.
++    fn settle(&self) -> u64 {
++        wait_for_present_idle(&self.record);
++        self.record.present().lock().presented_seq
++    }
++
++    fn stop(self) {
++        stop_and_join(self.record.present());
++        super::attachment::unregister(self.view);
++    }
++}
++
++/// `nextDrawable` of a display that keeps its drawables until `gate` opens.
++fn next_behind(gate: &Gate, inside: &AtomicBool, layer: &CAMetalLayer) -> drawable::Drawable {
++    inside.store(true, Ordering::Release);
++    while !gate.load(Ordering::Acquire) {
++        thread::sleep(Duration::from_millis(1));
++    }
++    layer.nextDrawable()
++}
++
++/// Wait until the presenter is inside `nextDrawable`.
++fn until_inside(inside: &AtomicBool) {
++    while !inside.load(Ordering::Acquire) {
++        thread::yield_now();
++    }
++}
++
++/// Finished frames of a free-running game pass a display that keeps its drawables.
++///
++/// None of them waits, the one drawable that comes at last shows the newest,
++/// and the ones that gave way count as consumed.
++#[test]
++fn a_free_running_game_does_not_wait_for_a_drawable() {
++    static GATE: Gate = AtomicBool::new(false);
++    static INSIDE: AtomicBool = AtomicBool::new(false);
++    let Some(test) = DisplayTest::start(|layer| next_behind(&GATE, &INSIDE, layer)) else {
++        return;
++    };
++    test.frame(1, |_| true);
++    until_inside(&INSIDE);
++    let start = Instant::now();
++    for seq in 2..=200 {
++        test.frame(seq, |_| true);
++    }
++    let took = start.elapsed();
++    assert!(took < Duration::from_millis(500), "199 frames took {took:?}");
++    {
++        let inner = test.record.present().lock();
++        assert_eq!(inner.pending.len(), 1, "one frame waits");
++        assert_eq!(inner.committed_present_seq, 199);
++        assert_eq!(inner.presented_seq, 0, "nothing was shown yet");
++        drop(inner);
++    }
++    GATE.store(true, Ordering::Release);
++    assert_eq!(test.settle(), 200, "the newest frame is shown");
++    test.stop();
++}
++
++/// A frame that the GPU still works on does not give way, and does once it is finished.
++#[test]
++fn an_unfinished_frame_does_not_give_way() {
++    static GATE: Gate = AtomicBool::new(false);
++    static INSIDE: AtomicBool = AtomicBool::new(false);
++    const RENDERS: Duration = Duration::from_millis(60);
++    let Some(test) = DisplayTest::start(|layer| next_behind(&GATE, &INSIDE, layer)) else {
++        return;
++    };
++    test.frame(1, |_| true);
++    until_inside(&INSIDE);
++    let finished = AtomicBool::new(false);
++    let held = thread::scope(|scope| {
++        scope.spawn(|| {
++            thread::sleep(RENDERS);
++            finished.store(true, Ordering::Release);
++            frame_rendered(test.record.present());
++        });
++        test.frame(2, |_| finished.load(Ordering::Acquire))
++    });
++    assert!(held >= RENDERS - Duration::from_millis(5), "held {held:?}");
++    GATE.store(true, Ordering::Release);
++    assert_eq!(test.settle(), 2);
++    test.stop();
++}
++
++/// With vsync every frame is shown: a submit waits for the drawable of the one before.
++#[test]
++fn a_paced_frame_never_gives_way() {
++    static GATE: Gate = AtomicBool::new(false);
++    static INSIDE: AtomicBool = AtomicBool::new(false);
++    const SHOWS: Duration = Duration::from_millis(60);
++    let Some(test) = DisplayTest::start(|layer| next_behind(&GATE, &INSIDE, layer)) else {
++        return;
++    };
++    test.attachment.set_min_present_duration(1.0 / 60.0);
++    test.frame(1, |_| true);
++    until_inside(&INSIDE);
++    let held = thread::scope(|scope| {
++        scope.spawn(|| {
++            thread::sleep(SHOWS);
++            GATE.store(true, Ordering::Release);
++        });
++        test.frame(2, |_| true)
++    });
++    assert!(held >= SHOWS - Duration::from_millis(5), "held {held:?}");
++    assert_eq!(test.settle(), 2);
++    test.stop();
++}

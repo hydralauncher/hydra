@@ -1,0 +1,42 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sat, 26 Dec 2026 07:09:58 +0000
+Subject: [PATCH] ARM64EC: Keep the state of calls to native code when a
+ context is set
+
+The way from the JIT to native code kept the offset of the entry thunk in
+x23. That register isn't part of the ARM64EC register state, so it was 0
+after SetThreadContext, and the function was called without its thunk. Its
+return to x64 code was then a jump of native code to x64 instructions.
+---
+ Source/Windows/ARM64EC/Module.S | 14 ++++++++------
+ 1 file changed, 8 insertions(+), 6 deletions(-)
+
+diff --git a/Source/Windows/ARM64EC/Module.S b/Source/Windows/ARM64EC/Module.S
+index 200f9ec7e..3e00af602 100644
+--- a/Source/Windows/ARM64EC/Module.S
++++ b/Source/Windows/ARM64EC/Module.S
+@@ -137,15 +137,17 @@ ExitFunctionSuspendResumePoint:
+   // Either return to an exit thunk (return to ARM64EC function) or call an entry thunk (call to ARM64EC function).
+   // It is assumed that a 'blr x16' instruction is only ever used to call into x86 code from an exit thunk, and that all
+   // exported ARM64EC functions have a 4-byte offset to their entry thunk immediately before their first instruction.
++  // A debugger or garbage collector can set the context of a thread suspended here, which keeps only registers that are part
++  // of the ARM64EC register state.
++  mov w17, #0x200
++  movk w17, #0xd63f, lsl 16 // blr x16
++  ldursw x16, [x9, #-0x4] // Load either the entry thunk offset or the calling instruction.
++  cmp w16, w17
+   mov x17, x9
+-  mov w16, #0x200
+-  movk w16, #0xd63f, lsl 16 // blr x16
+-  ldursw x23, [x17, #-0x4] // Load either the entry thunk offset or the calling instruction.
+-  cmp w23, w16
+   beq ret_sp_aligned
+ 
+-  and x23, x23, #-0x4
+-  add x17, x17, x23 // Resolve entry thunk address.
++  and x16, x16, #-0x4
++  add x17, x17, x16 // Resolve entry thunk address.
+ 
+   mov x4, sp
+   tbz x4, #3, ret_sp_misaligned

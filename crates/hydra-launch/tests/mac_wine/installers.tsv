@@ -1,0 +1,9 @@
+# Free programs whose installers tests/mac_wine.rs runs with HYDRA_MAC_WINE_INSTALLERS.
+# SHA-256 as the project or its GitHub release publishes it.
+# name	installer	url	sha256	options	installed program
+7-Zip 26.06	its own, 64-bit	https://github.com/ip7z/7zip/releases/download/26.06/7z2606-x64.exe	9b697f65ecc2d9b0152f5ee96d72dde522a7827690349d9307935dacf40f42ec	/S	Program Files/7-Zip/7zFM.exe
+Notepad++ 8.9.9.1	NSIS	https://github.com/notepad-plus-plus/notepad-plus-plus/releases/download/v8.9.9.1/npp.8.9.9.1.Installer.x64.exe	ce3267f5c4e7e42f847e00f4b20234da6150647203033cdde34a69593efc3152	/S	Program Files/Notepad++/notepad++.exe
+Notepad++ 8.9.9.1, 32-bit	NSIS	https://github.com/notepad-plus-plus/notepad-plus-plus/releases/download/v8.9.9.1/npp.8.9.9.1.Installer.exe	8f6f564e628d35f20fdf0f38fa827f843c29b834c2e16f5e70091acac259df95	/S	Program Files (x86)/Notepad++/notepad++.exe
+VLC 3.0.24	NSIS	https://download.videolan.org/pub/videolan/vlc/3.0.24/win64/vlc-3.0.24-win64.exe	d711e1e1fe52052748c39080c7dce63f6b7e4c315efedf1774a3f1957b782ff3	/S	Program Files/VideoLAN/VLC/vlc.exe
+HeidiSQL 12.23	Inno Setup	https://github.com/HeidiSQL/HeidiSQL/releases/download/v12.23/HeidiSQL_12.23.0.7453_Setup.exe	4304ea8a221e37685a2e9b0d000208cddab4c380ec0e316802ab6e247bdb28b8	/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /ALLUSERS	Program Files/HeidiSQL/heidisql.exe
+MPC-HC 2.8.7	Inno Setup	https://github.com/clsid2/mpc-hc/releases/download/2.8.7/MPC-HC.2.8.7.x64.exe	fd08fc63aa583472b1cd36ff9a29029570b27a246d4b06dc0dd402d622de72ef	/VERYSILENT /SUPPRESSMSGBOXES /NORESTART	Program Files/MPC-HC/mpc-hc64.exe

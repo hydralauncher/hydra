@@ -1,0 +1,26 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Fri, 25 Dec 2026 19:30:56 +0000
+Subject: [PATCH] mscoree: Don't offer to install Mono when a prefix is made or
+ updated
+
+The dialog waits for a click, and so does every program started meanwhile.
+---
+ dlls/mscoree/mscoree_main.c | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/dlls/mscoree/mscoree_main.c b/dlls/mscoree/mscoree_main.c
+index 4168ebc..9fa9592 100644
+--- a/dlls/mscoree/mscoree_main.c
++++ b/dlls/mscoree/mscoree_main.c
+@@ -875,8 +875,9 @@ static BOOL install_wine_mono(void)
+ 
+     if (!get_mono_path(mono_path, FALSE))
+     {
++        /* A program that needs it is still offered the installer. Don't ask whenever a prefix is made or updated. */
+         TRACE("mono runtime not found\n");
+-        return invoke_appwiz();
++        return FALSE;
+     }
+ 
+     TRACE("mono runtime is at %s\n", debugstr_w(mono_path));

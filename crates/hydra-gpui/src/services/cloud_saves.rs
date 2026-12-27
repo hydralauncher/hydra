@@ -104,6 +104,10 @@ pub fn is_game_running(game: &GameId) -> bool {
 /// for the restore first (umu-run createprefix, the launcher window showing
 /// its progress). Managed Epic installs and other launches pass through.
 fn prepare_linux_compatibility(ctx: &Ctx, id: &GameId, executable: &str) -> PreparedPrefix {
+    #[cfg(target_os = "macos")]
+    if hydra_launch::is_windows_executable(executable) {
+        return prepare_mac_prefix(ctx, id, executable);
+    }
     if !cfg!(target_os = "linux") || !executable.to_lowercase().ends_with(".exe") {
         return PreparedPrefix::default();
     }
@@ -169,6 +173,42 @@ fn prepare_linux_compatibility(ctx: &Ctx, id: &GameId, executable: &str) -> Prep
                 Some(&status_key),
                 compat.proton_log,
             )
+        },
+        |prefix| {
+            hydra_launch::wine::resolve_prefix_path(prefix, &hydra_launch::wine::home())
+                .to_string_lossy()
+                .into_owned()
+        },
+    )
+}
+
+/// The same on macOS: a Windows game with a v2 sync due gets the prefix it
+/// launches in made by Hydra's Wine first.
+#[cfg(target_os = "macos")]
+fn prepare_mac_prefix(ctx: &Ctx, id: &GameId, executable: &str) -> PreparedPrefix {
+    use hydra_launch::mac_wine;
+    if !automatic::can_run(ctx, id) {
+        return PreparedPrefix::default();
+    }
+    let game = ctx.game(id);
+    let game = game.as_ref().and_then(Value::as_object);
+    let prefs: Option<serde_json::Map<String, Value>> =
+        ctx.db.get(hydra_db::keys::USER_PREFERENCES);
+    let prefix = hydra_launch::game_prefix(prefs.as_ref(), game, &id.object_id)
+        .map(|prefix| prefix.to_string_lossy().into_owned());
+    let key = format!("{}:{}", id.shop, id.object_id);
+    hydra_cloud_save::launch::prepare_prefix_for_cloud_save(
+        ctx,
+        prefix.as_deref(),
+        |prefix| {
+            mac_wine::prepare(&mac_wine::Program {
+                key: &key,
+                executable: std::path::Path::new(executable),
+                prefix: std::path::Path::new(prefix),
+                launch_options: None,
+                settings: mac_wine::Settings::of(game, prefs.as_ref()),
+            })
+            .map_err(|error| error.to_string())
         },
         |prefix| {
             hydra_launch::wine::resolve_prefix_path(prefix, &hydra_launch::wine::home())

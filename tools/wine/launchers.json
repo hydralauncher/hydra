@@ -1,0 +1,19 @@
+{
+  "ea": {
+    "renderers": ["dxmt"],
+    "rendererReason": "Its window draws through Direct3D 11. On Wine's own wined3d the interface thread waits for ever; with dxmt the sign-in page draws.",
+    "mono": true,
+    "monoReason": "A custom action of its installer is a .NET program; without one the installer ends with error 1603."
+  },
+  "epic": {
+    "renderers": ["dxvk"],
+    "rendererReason": "Version 20.3.13 crashes at every start with dxmt, in Release() with a bad pointer. Go back to dxmt once that is understood.",
+    "mono": true,
+    "monoReason": "A custom action of its installer is a .NET program. Without it the installer reports success, but the service that updates the launcher is missing and the launcher never gets past its first window."
+  },
+  "ubisoft": {
+    "renderers": ["dxmt"],
+    "rendererReason": "The sign-in page was seen to draw with it.",
+    "mono": false
+  }
+}

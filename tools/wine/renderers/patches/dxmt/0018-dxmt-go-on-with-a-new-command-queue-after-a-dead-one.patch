@@ -1,0 +1,110 @@
+dxmt: Go on with a new command queue after a dead one
+
+After a GPU hang Metal ignores everything that comes on the queue, for good: the picture stood
+still while the game went on, and each frame wrote a line to the log. Take a new queue then,
+let go who waits for uploads and events that the dropped frames would have signalled, and
+write the first errors and then a count.
+
+--- a/src/dxmt/dxmt_command_queue.cpp
++++ b/src/dxmt/dxmt_command_queue.cpp
+@@ -153,6 +153,11 @@
+   }
+   }
+ 
++  if (renew_queue_.exchange(false)) {
++    WARN("Device: a new command queue from frame ", chunk.frame_);
++    commandQueue = device.newCommandQueue(kCommandChunkCount);
++    queue_since_.store(seq);
++  }
+   auto cmdbuf = commandQueue.commandBuffer();
+   chunk.attached_cmdbuf = cmdbuf;
+   if (chunk.resource_initializer_event_id) {
+@@ -186,6 +191,27 @@
+   return 0;
+ }
+ 
++void
++CommandQueue::HandleDeviceError(CommandChunk &chunk, uint64_t seq) {
++  std::string what = chunk.attached_cmdbuf.error().description().getUTF8String();
++  device_errors_++;
++  if (device_errors_ <= 5)
++    ERR("Device error at frame ", chunk.frame_, ": ", what);
++  else if (!(device_errors_ & (device_errors_ - 1)))
++    ERR("Device error at frame ", chunk.frame_, ", ", device_errors_, " so far: ", what.substr(0, 160));
++
++  // What the chunk would have signalled
++  if (event.signaledValue() < chunk.chunk_event_id)
++    event.signalValue(chunk.chunk_event_id);
++
++  // Nothing on the queue takes place any more, so there is nothing to wait for.
++  if (what.find("SubmissionsIgnored") != std::string::npos && seq >= queue_since_.load()) {
++    if (chunk.resource_initializer_event_id)
++      initializer.giveUp(chunk.resource_initializer_event_id);
++    renew_queue_.store(true);
++  }
++}
++
+ uint32_t
+ CommandQueue::WaitForFinishThread() {
+   env::setThreadName("dxmt-finish-thread");
+@@ -200,7 +226,7 @@
+       chunk.attached_cmdbuf.waitUntilCompleted();
+     }
+     if (chunk.attached_cmdbuf.status() == WMTCommandBufferStatusError) {
+-      ERR("Device error at frame ", chunk.frame_, ": ", chunk.attached_cmdbuf.error().description().getUTF8String());
++      HandleDeviceError(chunk, internal_seq);
+     }
+     if (auto logs = chunk.attached_cmdbuf.logs()) {
+       for (auto &log : logs.elements()) {
+--- a/src/dxmt/dxmt_command_queue.hpp
++++ b/src/dxmt/dxmt_command_queue.hpp
+@@ -176,6 +176,13 @@
+   dxmt::thread finishThread;
+   WMT::Device device;
+   WMT::Reference<WMT::CommandQueue> commandQueue;
++  // After too many errors Metal ignores a queue for good. The finish thread asks for a new one,
++  // and the next chunk, whose number is kept, is the first on it.
++  std::atomic_bool renew_queue_ = false;
++  std::atomic_uint64_t queue_since_ = 0;
++  uint64_t device_errors_ = 0;
++
++  void HandleDeviceError(CommandChunk &chunk, uint64_t seq);
+ 
+   obj_handle_t shared_event_listener;
+   dxmt::thread event_listener_thread;
+--- a/src/dxmt/dxmt_resource_initializer.cpp
++++ b/src/dxmt/dxmt_resource_initializer.cpp
+@@ -386,6 +386,8 @@
+   auto pool = WMT::MakeAutoreleasePool();
+ 
+   auto seq_id = current_seq_id_++;
++  if (renew_queue_.exchange(false))
++    upload_queue_ = device_.newCommandQueue(kResourceInitializerChunks);
+   auto cmdbuf = upload_queue_.commandBuffer();
+   encode(cmdbuf);
+   cmdbuf.encodeSignalEvent(upload_queue_event_, seq_id);
+--- a/src/dxmt/dxmt_resource_initializer.hpp
++++ b/src/dxmt/dxmt_resource_initializer.hpp
+@@ -68,6 +68,14 @@
+     return upload_queue_event_;
+   }
+ 
++  // Lets go whoever waits for uploads that the device has dropped.
++  void
++  giveUp(uint64_t seq_id) {
++    if (upload_queue_event_.signaledValue() < seq_id)
++      upload_queue_event_.signalValue(seq_id);
++    renew_queue_.store(true);
++  }
++
+ private:
+   uint64_t flushInternal();
+ 
+@@ -143,6 +151,7 @@
+   uint64_t cached_coherent_seq_id = 0;
+   WMT::Device device_;
+   WMT::Reference<WMT::CommandQueue> upload_queue_;
++  std::atomic_bool renew_queue_ = false;
+   WMT::Reference<WMT::SharedEvent> upload_queue_event_;
+   WMT::Reference<WMT::Buffer> zero_buffer_;
+   size_t zero_buffer_size_ = 0;

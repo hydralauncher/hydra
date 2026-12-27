@@ -1,0 +1,35 @@
+{
+  "about": "SuperTuxKart's own benchmark, which writes down the frame rates it saw: a witness for the lab's capture. Same package as supertuxkart.json",
+  "programs": [
+    {
+      "id": "supertuxkart-benchmark",
+      "game": {
+        "folder": "supertuxkart-1.5/SuperTuxKart-1.5-win",
+        "anti_cheat": {
+          "value": "none",
+          "source": "open source: https://github.com/supertuxkart/stk-code"
+        }
+      },
+      "protocol": "exit-code",
+      "exe": {
+        "x86_64": "stk-code/build-x86_64/bin/supertuxkart.exe",
+        "i386": "stk-code/build-i686/bin/supertuxkart.exe"
+      },
+      "args": [
+        "--render-driver=gl",
+        "--windowed",
+        "--screensize=640x360",
+        "--benchmark"
+      ],
+      "env": {
+        "ALSOFT_DRIVERS": "null"
+      },
+      "timeout_s": 400,
+      "logs": [
+        "user/AppData/Roaming/supertuxkart/**/*"
+      ],
+      "window": true,
+      "frames": true
+    }
+  ]
+}

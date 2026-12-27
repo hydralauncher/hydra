@@ -1,0 +1,189 @@
+d3d11: Tell in the profile what DXMT's threads and passes take
+
+Each frame in the DXMT_PROFILE file now has the CPU time of the threads that encode and
+finish command buffers, the number of passes and how many were merged, and what writing
+the profile itself took for the frame before.
+
+--- a/src/d3d11/d3d11_swapchain.cpp
++++ b/src/d3d11/d3d11_swapchain.cpp
+@@ -838,7 +838,11 @@
+       auto &statistics = cmd_queue.statistics;
+       auto next = cmd_queue.CurrentFrameSeq() - 1;
+       auto &ended = statistics.at(next - 1);
+-      profile::frame(next, statistics.at(next).present_latency_interval, ended.commit_interval, ended.sync_interval);
++      // At most three frames are behind it
++      profile::frame(
++          next, statistics.at(next).present_latency_interval, ended.commit_interval, ended.sync_interval,
++          statistics.at(next - 5)
++      );
+     }
+ 
+     return hr;
+--- a/src/dxmt/dxmt_command_queue.cpp
++++ b/src/dxmt/dxmt_command_queue.cpp
+@@ -18,6 +18,7 @@
+  */
+ 
+ #include "dxmt_command_queue.hpp"
++#include "dxmt_profile.hpp"
+ #include "Metal.hpp"
+ #include "dxmt_statistics.hpp"
+ #include "util_env.hpp"
+@@ -177,6 +178,7 @@
+     // perform...
+     auto &chunk = chunks[internal_seq % kCommandChunkCount];
+     CommitChunkInternal(chunk, internal_seq);
++    profile::thread_cpu(profile::encode_cpu_ns);
+     internal_seq++;
+   }
+   TRACE("encoder thread gracefully terminates");
+@@ -217,6 +219,7 @@
+     staging_allocator.free_blocks(internal_seq);
+     copy_temp_allocator.free_blocks(internal_seq);
+     argbuf_allocator.free_blocks(internal_seq);
++    profile::thread_cpu(profile::finish_cpu_ns);
+ 
+     internal_seq++;
+   }
+--- a/src/dxmt/dxmt_profile.cpp
++++ b/src/dxmt/dxmt_profile.cpp
+@@ -29,6 +29,7 @@
+ std::atomic_uint64_t pipeline_wait_ns = 0;
+ std::atomic_uint64_t drawable_wait_ns = 0;
+ std::atomic_uint64_t create_shader_ns = 0;
++std::atomic_uint64_t encode_cpu_ns = 0, finish_cpu_ns = 0;
+ 
+ static std::atomic_uint32_t shaders = 0, pipelines = 0;
+ static dxmt::mutex mutex;
+@@ -76,24 +77,42 @@
+ }
+ 
+ void
+-frame(uint64_t number, clock::duration gpu_wait, clock::duration commit_wait, clock::duration map_wait) {
++thread_cpu(std::atomic_uint64_t &total) {
++  if (!enabled)
++    return;
++  WMTUsage usage = {};
++  usage.thread_only = 1;
++  WMTGetUsage(&usage);
++  total = usage.thread_cpu_ns;
++}
++
++void
++frame(
++    uint64_t number, clock::duration gpu_wait, clock::duration commit_wait, clock::duration map_wait,
++    const FrameStatistics &encoded
++) {
+   if (!enabled)
+     return;
+   // One swapchain is presented from one thread at a time.
+   static clock::time_point last;
+   static WMTUsage before;
+-  static uint64_t pipeline_before, drawable_before, create_before;
++  static uint64_t pipeline_before, drawable_before, create_before, encode_before, finish_before;
++  static double spent; // here, for the frame before
+   auto end = clock::now();
+   WMTUsage usage = {};
+   WMTGetUsage(&usage);
+   uint64_t pipeline_now = pipeline_wait_ns, drawable_now = drawable_wait_ns, create_now = create_shader_ns;
++  uint64_t encode_now = encode_cpu_ns, finish_now = finish_cpu_ns;
+   uint32_t new_shaders = shaders.exchange(0), new_pipelines = pipelines.exchange(0);
+   if (last != clock::time_point{})
+     line(
+         "\"e\":\"frame\",\"n\":%llu,\"ms\":%.2f,\"thread\":%u,\"thread_cpu_ms\":%.2f,\"gpu_wait_ms\":%.2f,\"commit_wait_ms\":%.2f,"
+         "\"map_wait_ms\":%.2f,\"pipeline_wait_ms\":%.2f,\"drawable_wait_ms\":%.2f,\"create_shader_ms\":%.2f,"
+         "\"shaders\":%u,\"pipelines\":%u,\"process_cpu_ms\":%.2f,\"disk_kb\":%llu,\"pageins\":%llu,"
+-        "\"fex_ms\":%.2f,\"fex_worst_ms\":%.2f,\"fex_blocks\":%llu,\"fex_threads\":%llu",
++        "\"fex_ms\":%.2f,\"fex_worst_ms\":%.2f,\"fex_blocks\":%llu,\"fex_threads\":%llu,"
++        "\"encode_cpu_ms\":%.2f,\"finish_cpu_ms\":%.2f,\"profile_ms\":%.3f,"
++        "\"render_passes\":%u,\"render_merged\":%u,\"clear_passes\":%u,\"clear_merged\":%u,\"resolve_merged\":%u,"
++        "\"compute_passes\":%u,\"blit_passes\":%u,\"command_buffers\":%u",
+         (unsigned long long)number, ms(end - last), (unsigned)usage.thread,
+         usage.thread == before.thread ? (usage.thread_cpu_ns - before.thread_cpu_ns) / 1e6 : -1.0, ms(gpu_wait), ms(commit_wait),
+         ms(map_wait), (pipeline_now - pipeline_before) / 1e6, (drawable_now - drawable_before) / 1e6,
+@@ -101,11 +120,16 @@
+         (usage.process_cpu_ns - before.process_cpu_ns) / 1e6,
+         (unsigned long long)(usage.disk_read_bytes - before.disk_read_bytes) >> 10,
+         (unsigned long long)(usage.pageins - before.pageins), usage.fex_ns / 1e6, usage.fex_worst_ns / 1e6,
+-        (unsigned long long)usage.fex_blocks, (unsigned long long)usage.fex_threads
++        (unsigned long long)usage.fex_blocks, (unsigned long long)usage.fex_threads, (encode_now - encode_before) / 1e6,
++        (finish_now - finish_before) / 1e6, spent, encoded.render_pass_count, encoded.render_pass_optimized,
++        encoded.clear_pass_count, encoded.clear_pass_optimized, encoded.resolve_pass_optimized,
++        encoded.compute_pass_count, encoded.blit_pass_count, encoded.command_buffer_count
+     );
+   last = end;
+   before = usage;
+   pipeline_before = pipeline_now, drawable_before = drawable_now, create_before = create_now;
++  encode_before = encode_now, finish_before = finish_now;
++  spent = ms(clock::now() - end);
+ }
+ 
+ } // namespace dxmt::profile
+--- a/src/dxmt/dxmt_profile.hpp
++++ b/src/dxmt/dxmt_profile.hpp
+@@ -1,5 +1,6 @@
+ #pragma once
+ 
++#include "dxmt_statistics.hpp"
+ #include <atomic>
+ #include <chrono>
+ #include <cstdint>
+@@ -19,6 +20,10 @@
+ extern std::atomic_uint64_t pipeline_wait_ns; // the encoding thread, for a pipeline
+ extern std::atomic_uint64_t drawable_wait_ns; // the encoding thread, for a drawable
+ extern std::atomic_uint64_t create_shader_ns; // any thread, parsing DXBC in Create*Shader
++
++/** The CPU time that DXMT's own threads have used, which each of them tells after its work. */
++extern std::atomic_uint64_t encode_cpu_ns, finish_cpu_ns;
++void thread_cpu(std::atomic_uint64_t &total);
+ 
+ /** Adds the time until its end to one of the above. */
+ class Timer {
+@@ -48,7 +53,13 @@
+ /** newRenderPipelineState or newComputePipelineState, by the names of its shaders. */
+ void pipeline(const char *kind, const std::string &shaders, clock::time_point start);
+ 
+-/** The end of Present. The waits are those of the thread that called it. */
+-void frame(uint64_t number, clock::duration gpu_wait, clock::duration commit_wait, clock::duration map_wait);
++/**
++The end of Present. The waits are those of the thread that called it. `encoded` is
++an earlier frame, which the encoding thread is done with.
++*/
++void frame(
++    uint64_t number, clock::duration gpu_wait, clock::duration commit_wait, clock::duration map_wait,
++    const FrameStatistics &encoded
++);
+ 
+ } // namespace dxmt::profile
+--- a/src/winemetal/unix/winemetal_unix.c
++++ b/src/winemetal/unix/winemetal_unix.c
+@@ -3276,6 +3276,8 @@
+   pthread_threadid_np(NULL, &thread);
+   params->usage.thread = thread;
+   params->usage.thread_cpu_ns = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID);
++  if (params->usage.thread_only)
++    return STATUS_SUCCESS;
+   params->usage.process_cpu_ns = clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID);
+   if (!proc_pid_rusage(getpid(), RUSAGE_INFO_V2, (rusage_info_t *)&info)) {
+     params->usage.disk_read_bytes = info.ri_diskio_bytesread;
+--- a/src/winemetal/winemetal.h
++++ b/src/winemetal/winemetal.h
+@@ -2149,6 +2149,7 @@
+ );
+ 
+ struct WMTUsage {
++  uint64_t thread_only;     // set by the caller, who then gets the first two alone
+   uint64_t thread;          // the calling thread
+   uint64_t thread_cpu_ns;
+   uint64_t process_cpu_ns;  // all threads
+--- a/src/winemetal/winemetal_thunks.c
++++ b/src/winemetal/winemetal_thunks.c
+@@ -1334,7 +1334,7 @@
+ 
+ WINEMETAL_API void
+ WMTGetUsage(struct WMTUsage *usage) {
+-  struct unixcall_getusage params = {0};
++  struct unixcall_getusage params = {.usage = {.thread_only = usage->thread_only}};
+   UNIX_CALL(146, &params);
+   *usage = params.usage;
+ }

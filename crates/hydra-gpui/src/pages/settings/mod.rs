@@ -1042,7 +1042,7 @@ impl SettingsPage {
                 page.set_pref("language", json!(value.to_string()), cx)
             },
         );
-        let run_at_startup_shown = std::env::var_os("PORTABLE_EXECUTABLE_FILE").is_none();
+        let run_at_startup_shown = crate::services::autolaunch::available();
         let run_at_startup = prefs::flag(&p, "runAtStartup");
         div()
             .flex()

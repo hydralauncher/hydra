@@ -380,7 +380,7 @@ fn add_tracking_executable(shop: String, object_id: String) {
                     )
                     .add_filter(&all, &["*"])
             } else {
-                dialog.add_filter(&label, &["app"])
+                dialog.add_filter(&label, &["app", "exe"])
             };
             if let Some(dir) = Path::new(&executable).parent().filter(|d| d.is_dir()) {
                 dialog = dialog.set_directory(dir);

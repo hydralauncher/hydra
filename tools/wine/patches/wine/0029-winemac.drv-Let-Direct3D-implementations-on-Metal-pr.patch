@@ -1,0 +1,463 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Fri, 25 Dec 2026 18:45:35 +0000
+Subject: [PATCH] winemac.drv: Let Direct3D implementations on Metal present to
+ windows.
+
+DXMT, mtld3d and D9MT look up macdrv_functions to get a Metal layer in a
+window. The table, and the layer that brings the client view back after
+GDI has drawn over it, come from CodeWeavers' published CrossOver 26.2.0
+source (LGPL-2.1-or-later, Brendan Shanks). The client surfaces are
+registered with win32u, which moves, resizes and detaches them.
+---
+ dlls/win32u/win32u_private.h    |   1 -
+ dlls/winemac.drv/Makefile.in    |   1 +
+ dlls/winemac.drv/cocoa_window.m |  43 +++++-
+ dlls/winemac.drv/d3dmetal.c     | 236 ++++++++++++++++++++++++++++++++
+ dlls/winemac.drv/event.c        |   5 +
+ dlls/winemac.drv/macdrv.h       |   2 +
+ dlls/winemac.drv/macdrv_cocoa.h |   5 +
+ dlls/winemac.drv/window.c       |   2 +
+ include/wine/gdi_driver.h       |   1 +
+ 9 files changed, 294 insertions(+), 2 deletions(-)
+ create mode 100644 dlls/winemac.drv/d3dmetal.c
+
+diff --git a/dlls/win32u/win32u_private.h b/dlls/win32u/win32u_private.h
+index 67bd497..6718c4d 100644
+--- a/dlls/win32u/win32u_private.h
++++ b/dlls/win32u/win32u_private.h
+@@ -351,7 +351,6 @@ extern HWND get_client_surface_window( struct client_surface *surface );
+ extern void client_surface_update( struct client_surface *surface );
+ extern BOOL client_surface_set_color_space( struct client_surface *surface, VkColorSpaceKHR color_space );
+ extern BOOL client_surface_get_size( struct client_surface *surface, SIZE *virtual_size, SIZE *monitor_size );
+-extern void use_window_client_surface( struct client_surface *surface, BOOL use );
+ extern struct client_surface *get_unused_client_surface( HWND hwnd, int format, BOOL raw );
+ extern SIZE get_client_swapchain_size( HWND toplevel, HWND hwnd );
+ extern HICON get_window_icon_info( HWND hwnd, UINT type, HICON icon, ICONINFO *ret );
+diff --git a/dlls/winemac.drv/Makefile.in b/dlls/winemac.drv/Makefile.in
+index c015df3..27cc2bb 100644
+--- a/dlls/winemac.drv/Makefile.in
++++ b/dlls/winemac.drv/Makefile.in
+@@ -30,6 +30,7 @@ SOURCES = \
+ 	cocoa_opengl.m \
+ 	cocoa_status_item.m \
+ 	cocoa_window.m \
++	d3dmetal.c \
+ 	display.c \
+ 	dllmain.c \
+ 	event.c \
+diff --git a/dlls/winemac.drv/cocoa_window.m b/dlls/winemac.drv/cocoa_window.m
+index b29b057..48b7622 100644
+--- a/dlls/winemac.drv/cocoa_window.m
++++ b/dlls/winemac.drv/cocoa_window.m
+@@ -263,6 +263,9 @@ @interface WineContentView : WineBaseView <NSTextInput, NSViewLayerContentScaleD
+ 
+     WineMetalView *_metalView;
+     NSMutableDictionary<NSNumber*, CALayerHost*>* _caLayerHosts;
++
++    /* set for the views of macdrv_functions, see d3dmetal.c; renderers look it up by name */
++    @public void* d3dmetal_client_surface;
+ }
+ 
+ @property (readonly, nonatomic) BOOL everHadGLContext;
+@@ -829,6 +832,39 @@ - (NSInteger) windowLevel
+ @end
+ 
+ 
++/* From dlls/winemac.drv/d3dmetal_objc.m of CrossOver 26.2.0's published source,
++ * Copyright 2025 Brendan Shanks for CodeWeavers, Inc. */
++@interface WineMetalLayer : CAMetalLayer
++@end
++
++@implementation WineMetalLayer
++
++    /* Drawing to a window with GDI hides its client view, and a renderer that presents by itself
++     * doesn't tell win32u. So have the client surface presented when a drawable is taken for a
++     * view that is hidden. */
++    - (id<CAMetalDrawable>) nextDrawable
++    {
++        /* the delegate of a view's backing layer is the view */
++        if ([(id)self.delegate isKindOfClass:[WineMetalView class]])
++        {
++            NSView* view = [(NSView*)self.delegate superview];
++            NSWindow* window = [view window];
++
++            if ([view isKindOfClass:[WineContentView class]] && [window isKindOfClass:[WineWindow class]] &&
++                ((WineContentView*)view)->d3dmetal_client_surface && [view isHidden])
++            {
++                macdrv_event* event = macdrv_create_event(CLIENT_SURFACE_PRESENTED, (WineWindow*)window);
++                event->client_surface_presented.client_surface = ((WineContentView*)view)->d3dmetal_client_surface;
++                [[(WineWindow*)window queue] postEvent:event];
++                macdrv_release_event(event);
++            }
++        }
++        return [super nextDrawable];
++    }
++
++@end
++
++
+ @implementation WineMetalView
+ 
+     - (id) initWithFrame:(NSRect)frame device:(id<MTLDevice>)device
+@@ -857,7 +893,7 @@ - (void) setRetinaMode:(BOOL)mode
+ 
+     - (CALayer*) makeBackingLayer
+     {
+-        CAMetalLayer *layer = [CAMetalLayer layer];
++        CAMetalLayer *layer = [WineMetalLayer layer];
+         layer.device = _device;
+         layer.framebufferOnly = YES;
+         layer.magnificationFilter = kCAFilterNearest;
+@@ -3673,6 +3709,11 @@ void macdrv_release_metal_device(id<MTLDevice> device)
+     return layer;
+ }
+ 
++void macdrv_set_view_d3dmetal_client_surface(WineContentView *view, void *client_surface)
++{
++    view->d3dmetal_client_surface = client_surface;
++}
++
+ void macdrv_view_release_metal_view(WineMetalView *view)
+ {
+     OnMainThread(^{
+diff --git a/dlls/winemac.drv/d3dmetal.c b/dlls/winemac.drv/d3dmetal.c
+new file mode 100644
+index 0000000..068920d
+--- /dev/null
++++ b/dlls/winemac.drv/d3dmetal.c
+@@ -0,0 +1,236 @@
++/*
++ * Mac graphics driver hooks for Direct3D implementations on top of Metal
++ *
++ * Copyright 2023 Brendan Shanks for CodeWeavers, Inc.
++ * Copyright 2026 Hydra
++ *
++ * From dlls/winemac.drv/d3dmetal.c of CrossOver 26.2.0's published source, without the
++ * registry and window functions that only Apple's D3DMetal calls, and changed to have
++ * win32u track the client surfaces.
++ *
++ * This library is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2.1 of the License, or (at your option) any later version.
++ *
++ * This library is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
++ * Lesser General Public License for more details.
++ *
++ * You should have received a copy of the GNU Lesser General Public
++ * License along with this library; if not, write to the Free Software
++ * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
++ */
++
++#if 0
++#pragma makedep unix
++#endif
++
++#include "config.h"
++
++#include <pthread.h>
++#include <stdlib.h>
++
++#include "macdrv.h"
++#include "wine/list.h"
++
++WINE_DEFAULT_DEBUG_CHANNEL(macdrv);
++
++/* The window data that the renderers expect. Its layout is an ABI: it is that of
++ * struct macdrv_win_data in older versions of Wine. */
++struct d3dmetal_macdrv_win_data
++{
++    HWND                hwnd;
++    WineWindow         *cocoa_window;
++    WineContentView    *cocoa_view;             /* always NULL */
++    WineContentView    *client_cocoa_view;
++    RECT                window_rect;            /* USER window rectangle relative to parent */
++    RECT                whole_rect;             /* Mac window rectangle for the whole window relative to parent */
++    RECT                client_rect;            /* client area relative to parent */
++    int                 pixel_format;
++    COLORREF            color_key;
++    HANDLE              drag_event;
++    unsigned int        on_screen : 1;
++    unsigned int        shaped : 1;
++    unsigned int        layered : 1;
++    unsigned int        ulw_layered : 1;
++    unsigned int        per_pixel_alpha : 1;
++    unsigned int        minimized : 1;
++    void               *padding[2];             /* the first one is our struct macdrv_win_data */
++};
++C_ASSERT(sizeof(struct d3dmetal_macdrv_win_data) == 120);
++
++/* The order of the entries is an ABI too. */
++struct macdrv_functions_t
++{
++    void (*macdrv_init_display_devices)(BOOL);
++    struct d3dmetal_macdrv_win_data *(*get_win_data)(HWND hwnd);
++    void (*release_win_data)(struct d3dmetal_macdrv_win_data *data);
++    WineWindow *(*macdrv_get_cocoa_window)(HWND hwnd, BOOL require_on_screen);
++    MTLDevice_id (*macdrv_create_metal_device)(void);
++    void (*macdrv_release_metal_device)(MTLDevice_id device);
++    WineMetalView *(*macdrv_view_create_metal_view)(WineContentView *view, MTLDevice_id device);
++    CAMetalLayer *(*macdrv_view_get_metal_layer)(WineMetalView *view);
++    void (*macdrv_view_release_metal_view)(WineMetalView *view);
++    void (*on_main_thread)(dispatch_block_t block);
++    void *d3dmetal_only[14];                    /* NULL */
++};
++C_ASSERT(sizeof(struct macdrv_functions_t) == 192);
++
++extern void OnMainThread(dispatch_block_t block);
++
++/* The client surfaces made for renderers, each with a reference, until their window goes.
++ * No other lock is taken while this one is held. */
++static pthread_mutex_t surfaces_mutex = PTHREAD_MUTEX_INITIALIZER;
++static struct list surfaces = LIST_INIT(surfaces);
++
++struct surface_entry
++{
++    struct list entry;
++    HWND hwnd;
++    struct client_surface *client;
++};
++
++static void init_display_devices(BOOL force)
++{
++}
++
++static struct d3dmetal_macdrv_win_data *d3dmetal_get_win_data(HWND hwnd)
++{
++    struct d3dmetal_macdrv_win_data *ret;
++    struct client_surface *client;
++    struct surface_entry *surface;
++    struct macdrv_win_data *data;
++
++    TRACE("%p\n", hwnd);
++
++    /* windows of other processes have no data here */
++    if (!(data = get_win_data(hwnd))) return NULL;
++    release_win_data(data);
++
++    /* Renderers call this once for each swapchain, to put a Metal view into the client view:
++     * get_win_data() -> create_metal_view() -> get_metal_layer() -> release_win_data()
++     */
++    if (!(ret = calloc(1, sizeof(*ret)))) return NULL;
++    if (!(surface = calloc(1, sizeof(*surface))))
++    {
++        free(ret);
++        return NULL;
++    }
++    client = macdrv_CreateClientSurface(hwnd, 0, FALSE);
++    macdrv_set_view_d3dmetal_client_surface(impl_from_client_surface(client)->cocoa_view, client);
++
++    /* from now on win32u moves and resizes it with the window, and detaches it at the end */
++    use_window_client_surface(client, TRUE);
++
++    surface->hwnd = hwnd;
++    surface->client = client;
++    pthread_mutex_lock(&surfaces_mutex);
++    list_add_tail(&surfaces, &surface->entry);
++    pthread_mutex_unlock(&surfaces_mutex);
++
++    /* this has to come after the calls into win32u, which has its own lock */
++    if (!(data = get_win_data(hwnd)))
++    {
++        d3dmetal_window_destroyed(hwnd);
++        free(ret);
++        return NULL;
++    }
++
++    ret->hwnd = data->hwnd;
++    ret->cocoa_window = data->cocoa_window;
++    ret->client_cocoa_view = impl_from_client_surface(client)->cocoa_view;
++    ret->window_rect = data->rects.window;
++    ret->whole_rect = data->rects.visible;
++    ret->client_rect = data->rects.client;
++    ret->color_key = CLR_INVALID;
++    ret->drag_event = data->drag_event;
++    ret->on_screen = data->on_screen;
++    ret->shaped = data->shaped;
++    ret->layered = data->layered;
++    ret->ulw_layered = data->ulw_layered;
++    ret->per_pixel_alpha = data->per_pixel_alpha;
++    ret->minimized = data->minimized;
++    ret->padding[0] = data;
++    return ret;
++}
++
++static void d3dmetal_release_win_data(struct d3dmetal_macdrv_win_data *data)
++{
++    if (!data) return;
++    release_win_data(data->padding[0]);
++    free(data);
++}
++
++static WineWindow *d3dmetal_get_cocoa_window(HWND hwnd, BOOL require_on_screen)
++{
++    return macdrv_get_cocoa_window(hwnd, require_on_screen);
++}
++
++DECLSPEC_EXPORT struct macdrv_functions_t macdrv_functions =
++{
++    init_display_devices,
++    d3dmetal_get_win_data,
++    d3dmetal_release_win_data,
++    d3dmetal_get_cocoa_window,
++    macdrv_create_metal_device,
++    macdrv_release_metal_device,
++    macdrv_view_create_metal_view,
++    macdrv_view_get_metal_layer,
++    macdrv_view_release_metal_view,
++    OnMainThread,
++};
++
++/***********************************************************************
++ *              d3dmetal_window_destroyed
++ *
++ * Must be called without the window's data locked.
++ */
++void d3dmetal_window_destroyed(HWND hwnd)
++{
++    struct surface_entry *surface, *next;
++    struct list gone = LIST_INIT(gone);
++
++    pthread_mutex_lock(&surfaces_mutex);
++    LIST_FOR_EACH_ENTRY_SAFE(surface, next, &surfaces, struct surface_entry, entry)
++    {
++        if (surface->hwnd != hwnd) continue;
++        list_remove(&surface->entry);
++        list_add_tail(&gone, &surface->entry);
++    }
++    pthread_mutex_unlock(&surfaces_mutex);
++
++    LIST_FOR_EACH_ENTRY_SAFE(surface, next, &gone, struct surface_entry, entry)
++    {
++        client_surface_release(surface->client);
++        free(surface);
++    }
++}
++
++/***********************************************************************
++ *              macdrv_client_surface_presented
++ *
++ * Handler for CLIENT_SURFACE_PRESENTED events. The surface may be gone by now.
++ */
++void macdrv_client_surface_presented(const macdrv_event *event)
++{
++    struct client_surface *client = event->client_surface_presented.client_surface;
++    struct surface_entry *surface;
++    BOOL found = FALSE;
++
++    pthread_mutex_lock(&surfaces_mutex);
++    LIST_FOR_EACH_ENTRY(surface, &surfaces, struct surface_entry, entry)
++    {
++        if (surface->client != client) continue;
++        client_surface_add_ref(client);
++        found = TRUE;
++        break;
++    }
++    pthread_mutex_unlock(&surfaces_mutex);
++    if (!found) return;
++
++    TRACE("%s\n", debugstr_client_surface(client));
++    client_surface_present(client);
++    client_surface_release(client);
++}
+diff --git a/dlls/winemac.drv/event.c b/dlls/winemac.drv/event.c
+index 564fe5f..a40cb31 100644
+--- a/dlls/winemac.drv/event.c
++++ b/dlls/winemac.drv/event.c
+@@ -36,6 +36,7 @@ static const char *dbgstr_event(int type)
+ {
+     static const char * const event_names[] = {
+         "APP_QUIT_REQUESTED",
++        "CLIENT_SURFACE_PRESENTED",
+         "DISPLAYS_CHANGED",
+         "HOTKEY_PRESS",
+         "KEY_PRESS",
+@@ -86,6 +87,7 @@ static macdrv_event_mask get_event_mask(DWORD mask)
+     if (mask & QS_POSTMESSAGE)
+     {
+         event_mask |= event_mask_for_type(APP_QUIT_REQUESTED);
++        event_mask |= event_mask_for_type(CLIENT_SURFACE_PRESENTED);
+         event_mask |= event_mask_for_type(DISPLAYS_CHANGED);
+         event_mask |= event_mask_for_type(LOST_PASTEBOARD_OWNERSHIP);
+         event_mask |= event_mask_for_type(STATUS_ITEM_MOUSE_BUTTON);
+@@ -293,6 +295,9 @@ void macdrv_handle_event(const macdrv_event *event)
+     case APP_QUIT_REQUESTED:
+         macdrv_app_quit_requested(event);
+         break;
++    case CLIENT_SURFACE_PRESENTED:
++        macdrv_client_surface_presented(event);
++        break;
+     case DISPLAYS_CHANGED:
+         macdrv_displays_changed(event);
+         break;
+diff --git a/dlls/winemac.drv/macdrv.h b/dlls/winemac.drv/macdrv.h
+index 45d6cf5..d790065 100644
+--- a/dlls/winemac.drv/macdrv.h
++++ b/dlls/winemac.drv/macdrv.h
+@@ -263,6 +263,8 @@ extern void macdrv_ime_set_text(HWND hwnd, CFStringRef text, bool complete,
+ extern struct macdrv_win_data *get_win_data(HWND hwnd);
+ extern void release_win_data(struct macdrv_win_data *data);
+ extern void init_win_context(void);
++extern void d3dmetal_window_destroyed(HWND hwnd);
++extern void macdrv_client_surface_presented(const macdrv_event *event);
+ extern WineWindow *macdrv_get_cocoa_window(HWND hwnd, bool require_on_screen);
+ extern RGNDATA *get_region_data(HRGN hrgn, HDC hdc_lptodp);
+ extern void activate_on_following_focus(void);
+diff --git a/dlls/winemac.drv/macdrv_cocoa.h b/dlls/winemac.drv/macdrv_cocoa.h
+index e054a6a..8d5ed5f 100644
+--- a/dlls/winemac.drv/macdrv_cocoa.h
++++ b/dlls/winemac.drv/macdrv_cocoa.h
+@@ -254,6 +254,7 @@ static inline CGPoint cgpoint_win_from_mac(CGPoint point)
+ /* event */
+ enum {
+     APP_QUIT_REQUESTED,
++    CLIENT_SURFACE_PRESENTED,
+     DISPLAYS_CHANGED,
+     HOTKEY_PRESS,
+     KEY_PRESS,
+@@ -295,6 +296,9 @@ static inline CGPoint cgpoint_win_from_mac(CGPoint point)
+         struct {
+             int reason;
+         }                                           app_quit_requested;
++        struct {
++            void *client_surface;
++        }                                           client_surface_presented;
+         struct {
+             bool activating;
+         }                                           displays_changed;
+@@ -470,6 +474,7 @@ extern void macdrv_order_cocoa_window(WineWindow *window, WineWindow *prev,
+ extern WineMetalView *macdrv_view_create_metal_view(WineContentView *view, MTLDevice_id device);
+ extern CAMetalLayer *macdrv_view_get_metal_layer(WineMetalView *view);
+ extern void macdrv_view_release_metal_view(WineMetalView *view);
++extern void macdrv_set_view_d3dmetal_client_surface(WineContentView *view, void *client_surface);
+ extern WineMetalSwapChain_id macdrv_create_view_swapchain(WineContentView *view);
+ extern WineMetalSwapChain_id macdrv_create_offscreen_swapchain(void* hwnd, CGRect bounds);
+ extern CAMetalLayer *macdrv_swapchain_get_layer(WineMetalSwapChain_id swapchain);
+diff --git a/dlls/winemac.drv/window.c b/dlls/winemac.drv/window.c
+index 5fc5297..4f116ff 100644
+--- a/dlls/winemac.drv/window.c
++++ b/dlls/winemac.drv/window.c
+@@ -1273,6 +1273,8 @@ void macdrv_DestroyWindow(HWND hwnd)
+ 
+     TRACE("%p\n", hwnd);
+ 
++    d3dmetal_window_destroyed(hwnd);
++
+     if (!(data = get_win_data(hwnd))) return;
+ 
+     if (data->drag_event) NtSetEvent(data->drag_event, NULL);
+diff --git a/include/wine/gdi_driver.h b/include/wine/gdi_driver.h
+index 8fdccd3..a069620 100644
+--- a/include/wine/gdi_driver.h
++++ b/include/wine/gdi_driver.h
+@@ -290,6 +290,7 @@ W32KAPI void *client_surface_create( const struct client_surface_funcs *funcs, H
+ W32KAPI void client_surface_add_ref( struct client_surface *surface );
+ W32KAPI void client_surface_release( struct client_surface *surface );
+ W32KAPI void client_surface_present( struct client_surface *surface );
++W32KAPI void use_window_client_surface( struct client_surface *surface, BOOL use );
+ W32KAPI void update_client_surfaces( HWND hwnd );
+ W32KAPI void detach_client_surfaces( HWND hwnd );
+ 

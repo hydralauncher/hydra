@@ -1,0 +1,922 @@
+From 42b4d673480ac31f2ebdf7c1faa27e68fd170a68 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sun, 27 Dec 2026 15:11:26 +0000
+Subject: [PATCH] kk: compile pipelines in use once more to draw faster
+
+What draws fastest takes Metal longest to compile: a whole pipeline takes
+longer than a specialized one, and a lean and a full body of a shader
+take half as long again as the full one alone. Most pipelines of a game
+are used a few times or never. So a pipeline starts with the form that is
+quick to compile, and after 32 uses a thread behind those of the game
+compiles it once more: whole, and with two bodies where the text has them
+and no sampler needs the emulation yet. Draws and dispatches take the new
+pipeline once it is there.
+
+A fragment shader that writes depth keeps its first pipeline, since
+Metal may round differently in the new one and another pass may test for
+equal depth.
+
+The log tells once the thread had nothing to do for 3 s. With
+MESA_KK_DEBUG=direct_two_bodies the first pipeline has two bodies, with
+no_two_bodies none ever has, and with no_late_pipelines nothing is
+compiled a second time. Where Metal refuses two bodies, or leaves room
+for fewer threads than the group of a compute shader has, the pipeline
+has one.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ6rXe6qTpv4SbQBzxD
+---
+ src/kosmickrisp/bridge/mtl_compiler.h    |   2 +
+ src/kosmickrisp/bridge/mtl_compiler.m    |   9 +
+ src/kosmickrisp/vulkan/kk_cmd_dispatch.c |   6 +-
+ src/kosmickrisp/vulkan/kk_cmd_draw.c     |   8 +
+ src/kosmickrisp/vulkan/kk_debug.c        |   2 +
+ src/kosmickrisp/vulkan/kk_debug.h        |   5 +
+ src/kosmickrisp/vulkan/kk_device.c       |  19 ++
+ src/kosmickrisp/vulkan/kk_device.h       |  18 ++
+ src/kosmickrisp/vulkan/kk_queue.c        |   3 +
+ src/kosmickrisp/vulkan/kk_shader.c       | 353 ++++++++++++++++++++---
+ src/kosmickrisp/vulkan/kk_shader.h       |  47 ++-
+ 11 files changed, 433 insertions(+), 39 deletions(-)
+
+diff --git a/src/kosmickrisp/bridge/mtl_compiler.h b/src/kosmickrisp/bridge/mtl_compiler.h
+index 9aa8540..cd5d29c 100644
+--- a/src/kosmickrisp/bridge/mtl_compiler.h
++++ b/src/kosmickrisp/bridge/mtl_compiler.h
+@@ -55,6 +55,8 @@ mtl_new_compute_pipeline_state(mtl_compiler *compiler,
+                                mtl_function_descriptor *function,
+                                uint64_t max_total_threads_per_threadgroup);
+ 
++uint64_t
++mtl_compute_pipeline_max_threads(mtl_compute_pipeline_state *pipeline);
+ uint64_t mtl_compute_pipeline_static_threadgroup_memory(
+    mtl_compute_pipeline_state *pipeline);
+ 
+diff --git a/src/kosmickrisp/bridge/mtl_compiler.m b/src/kosmickrisp/bridge/mtl_compiler.m
+index 59a095d..44f6018 100644
+--- a/src/kosmickrisp/bridge/mtl_compiler.m
++++ b/src/kosmickrisp/bridge/mtl_compiler.m
+@@ -259,6 +259,15 @@
+    }
+ }
+ 
++uint64_t
++mtl_compute_pipeline_max_threads(mtl_compute_pipeline_state *pipeline)
++{
++   @autoreleasepool {
++      return ((id<MTLComputePipelineState>)pipeline)
++         .maxTotalThreadsPerThreadgroup;
++   }
++}
++
+ uint64_t
+ mtl_compute_pipeline_static_threadgroup_memory(
+    mtl_compute_pipeline_state *pipeline)
+diff --git a/src/kosmickrisp/vulkan/kk_cmd_dispatch.c b/src/kosmickrisp/vulkan/kk_cmd_dispatch.c
+index dad21aa..30af767 100644
+--- a/src/kosmickrisp/vulkan/kk_cmd_dispatch.c
++++ b/src/kosmickrisp/vulkan/kk_cmd_dispatch.c
+@@ -40,8 +40,10 @@ kk_flush_compute_state(struct kk_cmd_buffer *cmd)
+    if (desc->root.addr)
+       kk_cmd_bind_root_to_argument_table(cmd, desc->root.addr);
+ 
+-   const struct kk_shader *shader = cmd->state.shaders[MESA_SHADER_COMPUTE];
+-   mtl_compute_set_pipeline_state(encoder, shader->pipeline.cs);
++   struct kk_shader *shader = cmd->state.shaders[MESA_SHADER_COMPUTE];
++   mtl_compute_set_pipeline_state(
++      encoder,
++      kk_shader_prefer_late_compute(kk_cmd_buffer_device(cmd), shader));
+    kk_cmd_use_shader(cmd, shader);
+ }
+ 
+diff --git a/src/kosmickrisp/vulkan/kk_cmd_draw.c b/src/kosmickrisp/vulkan/kk_cmd_draw.c
+index fbf72a2..4dc46b5 100644
+--- a/src/kosmickrisp/vulkan/kk_cmd_draw.c
++++ b/src/kosmickrisp/vulkan/kk_cmd_draw.c
+@@ -1191,6 +1191,14 @@ kk_flush_pipeline(struct kk_cmd_buffer *cmd)
+             vk_command_buffer_set_error(&cmd->vk,
+                                         VK_ERROR_OUT_OF_DEVICE_MEMORY);
+          render = variant ? variant->render : NULL;
++         if (variant && !fs_stats)
++            render = kk_shader_prefer_late_pipeline(
++               device, vs, gfx->render.color_formats, render,
++               variant->generic != NULL);
++      } else {
++         render = kk_shader_prefer_late_pipeline(
++            device, vs, gfx->render.color_formats, render,
++            vs->pipeline.gfx.generic != NULL);
+       }
+       if (render)
+          mtl_render_set_pipeline_state(enc, render);
+diff --git a/src/kosmickrisp/vulkan/kk_debug.c b/src/kosmickrisp/vulkan/kk_debug.c
+index 657c83f..539c028 100644
+--- a/src/kosmickrisp/vulkan/kk_debug.c
++++ b/src/kosmickrisp/vulkan/kk_debug.c
+@@ -26,6 +26,8 @@ const struct debug_named_value debug_flags[] = {
+    {"no_quad_gradients", KK_DEBUG_NO_QUAD_GRADIENTS},
+    {"no_two_bodies", KK_DEBUG_NO_TWO_BODIES},
+    {"no_compute_bodies", KK_DEBUG_NO_COMPUTE_BODIES},
++   {"direct_two_bodies", KK_DEBUG_DIRECT_TWO_BODIES},
++   {"no_late_pipelines", KK_DEBUG_NO_LATE_PIPELINES},
+    {NULL, 0},
+ };
+ 
+diff --git a/src/kosmickrisp/vulkan/kk_debug.h b/src/kosmickrisp/vulkan/kk_debug.h
+index 05f03a1..35ad5e7 100644
+--- a/src/kosmickrisp/vulkan/kk_debug.h
++++ b/src/kosmickrisp/vulkan/kk_debug.h
+@@ -51,6 +51,11 @@ enum kk_debug {
+    /* Compute shaders get no text with a lean and a full body: unlike
+     * no_two_bodies this changes their text */
+    KK_DEBUG_NO_COMPUTE_BODIES = 1ull << 26,
++   /* Every pipeline has the lean and the full body from the start, in place of
++    * those in use getting them later; see kk_shader_prefer_late_pipeline */
++   KK_DEBUG_DIRECT_TWO_BODIES = 1ull << 27,
++   /* No pipeline is compiled once more while it is in use */
++   KK_DEBUG_NO_LATE_PIPELINES = 1ull << 28,
+ };
+ 
+ extern enum kk_debug kk_mesa_debug_flags;
+diff --git a/src/kosmickrisp/vulkan/kk_device.c b/src/kosmickrisp/vulkan/kk_device.c
+index 8517f76..cf9600c 100644
+--- a/src/kosmickrisp/vulkan/kk_device.c
++++ b/src/kosmickrisp/vulkan/kk_device.c
+@@ -179,6 +179,17 @@ kk_sampler_heap_set_special(struct kk_device *dev)
+              "shaders run their emulation from now on");
+ }
+ 
++/* Whether shaders run the emulation. False can be out of date at once. */
++bool
++kk_sampler_heap_is_special(struct kk_device *dev)
++{
++   const uint32_t *word =
++      (const uint32_t *)((const char *)dev->samplers.table.bo->cpu +
++                         MSL_SPECIAL_SAMPLERS_OFFSET);
++
++   return p_atomic_read(word) != 0;
++}
++
+ static VkResult
+ kk_sampler_heap_add_locked(struct kk_device *dev, struct kk_sampler_heap *h,
+                            struct mtl_sampler_packed desc,
+@@ -465,6 +476,11 @@ kk_CreateDevice(VkPhysicalDevice physicalDevice,
+    if (dev->mtl_compiler_handle == NULL)
+       goto fail_init;
+    simple_mtx_init(&dev->generic_pipelines.lock, mtx_plain);
++   /* Without the thread, pipelines stay as they are. */
++   dev->late_pipelines.enabled =
++      !KK_DEBUG(NO_LATE_PIPELINES) &&
++      util_queue_init(&dev->late_pipelines.compiler, "late", 64, 1,
++                      UTIL_QUEUE_INIT_RESIZE_IF_FULL, dev);
+ 
+    /* We need to initialize the device residency set before any bo is created. */
+    simple_mtx_init(&dev->residency_set.mutex, mtx_plain);
+@@ -579,6 +595,7 @@ fail_vab_memory:
+    mtl_release(dev->residency_set.handle);
+    simple_mtx_destroy(&dev->residency_set.mutex);
+ fail_compiler:
++   kk_device_finish_late_pipelines(dev);
+    kk_device_finish_generic_pipelines(dev);
+    kk_release_compiler(dev);
+ fail_init:
+@@ -609,6 +626,8 @@ kk_DestroyDevice(VkDevice _device, const VkAllocationCallbacks *pAllocator)
+    if (dev->has_queue)
+       kk_queue_wait_for_idle(&dev->queue);
+ 
++   kk_device_finish_late_pipelines(dev);
++
+    /* Meta first since it may destroy Vulkan objects */
+    kk_device_finish_meta(dev);
+    vk_pipeline_cache_destroy(dev->vk.mem_cache, NULL);
+diff --git a/src/kosmickrisp/vulkan/kk_device.h b/src/kosmickrisp/vulkan/kk_device.h
+index 304f1b2..ada9996 100644
+--- a/src/kosmickrisp/vulkan/kk_device.h
++++ b/src/kosmickrisp/vulkan/kk_device.h
+@@ -128,6 +128,23 @@ struct kk_device {
+       struct hash_table *ht;
+    } generic_pipelines;
+ 
++   /* The thread that compiles pipelines once more that are in use, see
++    * kk_shader_prefer_late_pipeline. The counts are since the start. */
++   struct {
++      struct util_queue compiler;
++      bool enabled;
++      /* Jobs that wait or run */
++      uint32_t pending;
++      /* Compiled, of those with two bodies, and refused by Metal */
++      uint32_t compiled, two_bodies, failed;
++      /* Of compiled, compute pipelines */
++      uint32_t compute;
++      /* Of all, compiled or refused, in what the log last told */
++      uint32_t told;
++      /* os_time_get_nano() of the first job and when the last one ended */
++      uint64_t first_ns, last_ns;
++   } late_pipelines;
++
+    /* Track all heaps the user allocated so we can set them all as resident when
+     * recording as required by Metal. */
+    struct kk_residency_set residency_set;
+@@ -236,6 +253,7 @@ VkResult kk_sampler_heap_add(struct kk_device *dev,
+                              struct mtl_sampler_packed desc,
+                              struct kk_rc_sampler **out);
+ void kk_sampler_heap_set_special(struct kk_device *dev);
++bool kk_sampler_heap_is_special(struct kk_device *dev);
+ 
+ void kk_sampler_heap_remove(struct kk_device *dev, struct kk_rc_sampler *rc);
+ 
+diff --git a/src/kosmickrisp/vulkan/kk_queue.c b/src/kosmickrisp/vulkan/kk_queue.c
+index 6bd3325..a3e407a 100644
+--- a/src/kosmickrisp/vulkan/kk_queue.c
++++ b/src/kosmickrisp/vulkan/kk_queue.c
+@@ -15,6 +15,7 @@
+ #include "kk_bo.h"
+ #include "kk_entrypoints.h"
+ #include "kk_physical_device.h"
++#include "kk_shader.h"
+ #include "kk_sync.h"
+ 
+ #include "kosmickrisp/bridge/mtl_bridge.h"
+@@ -939,6 +940,8 @@ kk_queue_submit_locked(struct kk_queue *queue, struct vk_queue_submit *submit)
+ {
+    struct kk_device *dev = kk_queue_device(queue);
+ 
++   kk_log_late_pipelines(dev);
++
+    for (struct vk_sync_wait *wait = submit->waits,
+                             *end = submit->waits + submit->wait_count;
+         wait != end; ++wait) {
+diff --git a/src/kosmickrisp/vulkan/kk_shader.c b/src/kosmickrisp/vulkan/kk_shader.c
+index e0b9e1f..942183b 100644
+--- a/src/kosmickrisp/vulkan/kk_shader.c
++++ b/src/kosmickrisp/vulkan/kk_shader.c
+@@ -37,6 +37,8 @@
+ #include "vk_nir_convert_ycbcr.h"
+ #include "vk_pipeline.h"
+ 
++#include <pthread/qos.h>
++
+ #ifdef HAVE_ZLIB
+ #include <zlib.h>
+ #endif
+@@ -1697,12 +1699,13 @@ kk_msl_store(const char *msl, struct msl_compile_data *data)
+ /* nir_to_msl names every entry point this */
+ static const char kk_msl_entrypoint[] = "main_entrypoint";
+ 
+-/* missing_colors and count_invocations are for fragment shaders, see
+- * fs_input_block and emit_invocation_count */
++/* missing_colors, count_invocations and two_bodies are for fragment shaders,
++ * see fs_input_block, emit_invocation_count and nir_to_msl_options */
+ static mtl_library *
+ kk_msl_new_library(struct kk_device *device,
+                    const struct msl_compile_data *data, uint8_t missing_colors,
+-                   bool count_invocations, bool preserve_invariance)
++                   bool count_invocations, bool two_bodies,
++                   bool preserve_invariance)
+ {
+    struct kk_physical_device *pdev = kk_device_physical(device);
+ 
+@@ -1731,10 +1734,11 @@ kk_msl_new_library(struct kk_device *device,
+    }
+ 
+    char *variant = NULL;
+-   if (missing_colors || count_invocations) {
++   if (missing_colors || count_invocations || two_bodies) {
+       variant = ralloc_asprintf(
+-         NULL, "#define KK_MISSING_COLORS %u\n%s%s", missing_colors,
+-         count_invocations ? "#define KK_COUNT_INVOCATIONS\n" : "", msl);
++         NULL, "#define KK_MISSING_COLORS %u\n%s%s%s", missing_colors,
++         count_invocations ? "#define KK_COUNT_INVOCATIONS\n" : "",
++         two_bodies ? "#define KK_TWO_BODIES\n" : "", msl);
+       if (variant == NULL) {
+          free(text);
+          return NULL;
+@@ -1770,6 +1774,10 @@ kk_msl_new_library(struct kk_device *device,
+    return library;
+ }
+ 
++/* A pipeline is compiled once more after so many uses, each at least one draw
++ * and mostly one a frame. See kk_shader_prefer_late_pipeline. */
++#define KK_LATE_USES 32u
++
+ /* A render pipeline without the formats of its color attachments. The driver
+  * lowers blending and format conversion itself, so a format is one of the few
+  * things Metal does last, and games draw with the same two shaders to many
+@@ -1879,6 +1887,17 @@ kk_shader_destroy(struct vk_device *vk_dev, struct kk_shader *shader,
+    struct kk_pipeline_handles *pipe = &shader->pipeline;
+ 
+    if (shader->info.stage == MESA_SHADER_COMPUTE) {
++      if (pipe->cs_late.uses >= KK_LATE_USES) {
++         util_queue_drop_job(&dev->late_pipelines.compiler,
++                             &pipe->cs_late.done);
++         util_queue_fence_destroy(&pipe->cs_late.done);
++         /* Dropped before its turn */
++         if (!pipe->cs_late.ready)
++            p_atomic_dec(&dev->late_pipelines.pending);
++      }
++      if (pipe->cs_late.pipeline)
++         mtl_release(pipe->cs_late.pipeline);
++      memset(&pipe->cs_late, 0, sizeof(pipe->cs_late));
+       mtl_release(pipe->cs);
+       pipe->cs = NULL;
+    } else if (shader->info.stage == MESA_SHADER_VERTEX) {
+@@ -1896,8 +1915,16 @@ kk_shader_destroy(struct vk_device *vk_dev, struct kk_shader *shader,
+       while (pipe->gfx.variants) {
+          struct kk_render_variant *variant = pipe->gfx.variants;
+          pipe->gfx.variants = variant->next;
+-         if (variant->kind == KK_RENDER_VARIANT_ICB) {
+-            util_queue_drop_job(&dev->icbs.compiler, &variant->done);
++         if (variant->kind == KK_RENDER_VARIANT_ICB ||
++             variant->kind == KK_RENDER_VARIANT_LATE) {
++            util_queue_drop_job(variant->kind == KK_RENDER_VARIANT_ICB
++                                   ? &dev->icbs.compiler
++                                   : &dev->late_pipelines.compiler,
++                                &variant->done);
++            /* Queued, and dropped before its turn */
++            if (variant->kind == KK_RENDER_VARIANT_LATE &&
++                variant->uses >= KK_LATE_USES && !variant->ready)
++               p_atomic_dec(&dev->late_pipelines.pending);
+             util_queue_fence_destroy(&variant->done);
+          }
+          if (variant->render)
+@@ -2352,6 +2379,11 @@ kk_compile_msl(struct kk_physical_device *pdev, nir_shader *nir,
+       mesa_logi("%s\n", msl);
+ 
+    bool stored = kk_msl_store(msl, data);
++   data->split_body = translate_options.split_body;
++   data->writes_depth =
++      nir->info.stage == MESA_SHADER_FRAGMENT &&
++      (nir->info.outputs_written & (BITFIELD64_BIT(FRAG_RESULT_DEPTH) |
++                                    BITFIELD64_BIT(FRAG_RESULT_STENCIL)));
+    ralloc_free(msl);
+    ralloc_free(nir);
+ 
+@@ -2668,10 +2700,11 @@ get_empty_nir(struct kk_device *dev, mesa_shader_stage stage,
+ static VkResult
+ kk_compile_compute_pipeline(struct kk_device *device,
+                             const struct msl_compile_data *data,
+-                            uint32_t local_size_threads,
++                            uint32_t local_size_threads, bool two_bodies,
+                             mtl_compute_pipeline_state **pipe)
+ {
+-   mtl_library *library = kk_msl_new_library(device, data, 0u, false, false);
++   mtl_library *library =
++      kk_msl_new_library(device, data, 0u, false, two_bodies, false);
+    if (library == NULL)
+       return VK_ERROR_INVALID_SHADER_NV;
+ 
+@@ -2682,6 +2715,13 @@ kk_compile_compute_pipeline(struct kk_device *device,
+    mtl_release(function);
+    mtl_release(library);
+ 
++   /* A larger shader may leave room for fewer threads. */
++   if (pipeline && two_bodies &&
++       mtl_compute_pipeline_max_threads(pipeline) < local_size_threads) {
++      mtl_release(pipeline);
++      pipeline = NULL;
++   }
++
+    if (pipeline == NULL)
+       return VK_ERROR_INVALID_SHADER_NV;
+ 
+@@ -2690,6 +2730,33 @@ kk_compile_compute_pipeline(struct kk_device *device,
+    return VK_SUCCESS;
+ }
+ 
++static uint32_t
++kk_local_size_threads(const struct kk_shader *cs)
++{
++   return cs->info.cs.local_size.x * cs->info.cs.local_size.y *
++          cs->info.cs.local_size.z;
++}
++
++/* The first pipeline of a compute shader */
++static VkResult
++kk_compile_compute_shader(struct kk_device *dev, struct kk_shader *cs)
++{
++   const struct msl_compile_data *data = &cs->msl_data[MESA_SHADER_COMPUTE];
++   const uint32_t threads = kk_local_size_threads(cs);
++
++   if (data->split_body && KK_DEBUG(DIRECT_TWO_BODIES) &&
++       !KK_DEBUG(NO_TWO_BODIES)) {
++      if (kk_compile_compute_pipeline(dev, data, threads, true,
++                                      &cs->pipeline.cs) == VK_SUCCESS)
++         return VK_SUCCESS;
++      mesa_logw("Metal refused two bodies for CS %016" PRIx64 "%s",
++                cs->info.name.hash, kk_shader_name_suffix(&cs->info.name));
++   }
++
++   return kk_compile_compute_pipeline(dev, data, threads, false,
++                                      &cs->pipeline.cs);
++}
++
+ static mtl_depth_stencil_state *
+ kk_compile_ds_state(struct kk_device *device, struct kk_shader_info *info)
+ {
+@@ -2958,6 +3025,7 @@ struct kk_render_texts {
+    const struct msl_compile_data *fragment;
+    uint8_t missing_colors;
+    bool count_invocations;
++   bool two_bodies;
+ };
+ 
+ /* Everything of a render pipeline but the shaders and whether it supports
+@@ -3070,7 +3138,7 @@ kk_compile_render_pipeline(struct kk_device *device,
+ 
+    /* The vertex function's position is [[invariant]] */
+    mtl_library *vertex_library =
+-      kk_msl_new_library(device, texts->vertex, 0u, false, true);
++      kk_msl_new_library(device, texts->vertex, 0u, false, false, true);
+    if (vertex_library == NULL)
+       return NULL;
+ 
+@@ -3079,7 +3147,7 @@ kk_compile_render_pipeline(struct kk_device *device,
+ 
+    mtl_library *fragment_library =
+       kk_msl_new_library(device, texts->fragment, texts->missing_colors,
+-                         texts->count_invocations, false);
++                         texts->count_invocations, texts->two_bodies, false);
+    if (fragment_library == NULL)
+       goto destroy_vertex;
+    mtl_function_descriptor *fragment_function =
+@@ -3102,12 +3170,13 @@ destroy_vertex:
+ }
+ 
+ /* The render pipeline of vs for render passes with the color attachments of
+- * color_formats. The ones only vs has a format for are missing. *generic is
+- * what the pipeline was specialized from, if it was, and stays with it. */
++ * color_formats. The ones only vs has a format for are missing. two_bodies is
++ * for fragment shaders with split_body. *generic is what the pipeline was
++ * specialized from, if it was, and stays with it. */
+ static mtl_render_pipeline_state *
+ kk_new_render_pipeline(struct kk_device *device, struct kk_shader *vs,
+                        const enum mtl_pixel_format *color_formats,
+-                       enum kk_render_variant_kind kind,
++                       enum kk_render_variant_kind kind, bool two_bodies,
+                        struct kk_generic_pipeline **generic)
+ {
+    uint32_t raster_stages = vs->info.vs.additional_stages_bits &
+@@ -3118,6 +3187,7 @@ kk_new_render_pipeline(struct kk_device *device, struct kk_shader *vs,
+       .vertex = &vs->msl_data[vs_stage],
+       .fragment = &vs->msl_data[MESA_SHADER_FRAGMENT],
+       .count_invocations = kind == KK_RENDER_VARIANT_FS_STATS,
++      .two_bodies = two_bodies,
+    };
+    bool has_colors = false;
+    for (uint32_t i = 0u; i < MAX_DRAW_BUFFERS; ++i) {
+@@ -3140,7 +3210,7 @@ kk_new_render_pipeline(struct kk_device *device, struct kk_shader *vs,
+ 
+    *generic = NULL;
+    if (has_colors && !metal_blends && kind != KK_RENDER_VARIANT_ICB &&
+-       !KK_DEBUG(NO_SPECIALIZATION)) {
++       kind != KK_RENDER_VARIANT_LATE && !KK_DEBUG(NO_SPECIALIZATION)) {
+       blake3_hash key;
+       kk_generic_pipeline_key(vs, color_formats, &texts, key);
+       *generic = kk_generic_pipeline_ref(device, key);
+@@ -3175,12 +3245,32 @@ kk_new_render_pipeline(struct kk_device *device, struct kk_shader *vs,
+          mtl_render_pipeline_descriptor_set_support_indirect_command_buffers(
+             descriptor, true);
+       render = kk_compile_render_pipeline(device, descriptor, &texts, !icb);
++      if (render == NULL && two_bodies && kind == KK_RENDER_VARIANT_PLAIN) {
++         mesa_logw("Metal refused two bodies for FS of VS %016" PRIx64 "%s",
++                   vs->info.name.hash, kk_shader_name_suffix(&vs->info.name));
++         texts.two_bodies = false;
++         render = kk_compile_render_pipeline(device, descriptor, &texts, true);
++      }
+    }
+ 
+    mtl_release(descriptor);
+    return render;
+ }
+ 
++/* Whether a pipeline other than KK_RENDER_VARIANT_LATE has two bodies. The
++ * ones that count invocations only draw while a query runs and do without, and
++ * no draw waits for the ones for indirect command buffers. */
++static bool
++kk_starts_with_two_bodies(const struct kk_shader *vs,
++                          enum kk_render_variant_kind kind)
++{
++   return vs->msl_data[MESA_SHADER_FRAGMENT].split_body &&
++          !KK_DEBUG(NO_TWO_BODIES) &&
++          (kind == KK_RENDER_VARIANT_ICB ||
++           (KK_DEBUG(DIRECT_TWO_BODIES) &&
++            kind == KK_RENDER_VARIANT_PLAIN));
++}
++
+ static VkResult
+ kk_compile_graphics_pipeline(struct kk_device *device, struct kk_shader *vs)
+ {
+@@ -3199,7 +3289,7 @@ kk_compile_graphics_pipeline(struct kk_device *device, struct kk_shader *vs)
+                                       ? vs->info.vs.tess_local_thread_size
+                                       : KK_POLY_WG_SIZE;
+       result = kk_compile_compute_pipeline(device, &vs->msl_data[vs_stage],
+-                                           local_thread_size,
++                                           local_thread_size, false,
+                                            &pipe->gfx.pre_render[i]);
+ 
+       if (result != VK_SUCCESS)
+@@ -3212,14 +3302,14 @@ kk_compile_graphics_pipeline(struct kk_device *device, struct kk_shader *vs)
+    if (vs->info.vs.additional_stages_bits &
+        BITFIELD_BIT(MESA_SHADER_GEOMETRY)) {
+       result = kk_compile_compute_pipeline(
+-         device, &vs->gs_main, KK_POLY_WG_SIZE,
++         device, &vs->gs_main, KK_POLY_WG_SIZE, false,
+          &pipe->gfx.pre_render[pipe->gfx.pre_render_count++]);
+       if (result != VK_SUCCESS)
+          return VK_ERROR_INVALID_SHADER_NV;
+ 
+       if (vs->info.vs.gs.count_words && !vs->info.vs.gs.materialize) {
+          result = kk_compile_compute_pipeline(device, &vs->gs_count,
+-                                              KK_POLY_WG_SIZE,
++                                              KK_POLY_WG_SIZE, false,
+                                               &pipe->gfx.gs_count);
+          if (result != VK_SUCCESS)
+             return VK_ERROR_INVALID_SHADER_NV;
+@@ -3227,7 +3317,7 @@ kk_compile_graphics_pipeline(struct kk_device *device, struct kk_shader *vs)
+ 
+       if (vs->info.vs.gs.xfb) {
+          result = kk_compile_compute_pipeline(device, &vs->gs_pre, 1u,
+-                                              &pipe->gfx.gs_pre);
++                                              false, &pipe->gfx.gs_pre);
+          if (result != VK_SUCCESS)
+             return VK_ERROR_INVALID_SHADER_NV;
+       }
+@@ -3239,6 +3329,7 @@ kk_compile_graphics_pipeline(struct kk_device *device, struct kk_shader *vs)
+ 
+    pipe->gfx.render = kk_new_render_pipeline(
+       device, vs, vs->info.vs.rt_formats, KK_RENDER_VARIANT_PLAIN,
++      kk_starts_with_two_bodies(vs, KK_RENDER_VARIANT_PLAIN),
+       &pipe->gfx.generic);
+    if (pipe->gfx.render == NULL)
+       result = VK_ERROR_INVALID_SHADER_NV;
+@@ -3316,7 +3407,9 @@ kk_shader_get_render_variant(struct kk_device *dev, struct kk_shader *vs,
+    variant->kind = kind;
+    memcpy(variant->color_formats, pass_formats, sizeof(variant->color_formats));
+    variant->render =
+-      kk_new_render_pipeline(dev, vs, pass_formats, kind, &variant->generic);
++      kk_new_render_pipeline(dev, vs, pass_formats, kind,
++                             kk_starts_with_two_bodies(vs, kind),
++                             &variant->generic);
+    if (variant->render == NULL) {
+       free(variant);
+       return NULL;
+@@ -3338,6 +3431,7 @@ kk_compile_icb_variant(void *job, void *device, UNUSED int thread_index)
+ 
+    variant->render = kk_new_render_pipeline(
+       device, variant->vs, variant->color_formats, variant->kind,
++      kk_starts_with_two_bodies(variant->vs, variant->kind),
+       &variant->generic);
+    p_atomic_set(&variant->ready, 1u);
+ }
+@@ -3383,6 +3477,205 @@ kk_shader_get_icb_pipeline(struct kk_device *dev, struct kk_shader *vs,
+    return p_atomic_read(&variant->ready) ? variant->render : NULL;
+ }
+ 
++static void
++kk_begin_late_job(struct kk_device *dev)
++{
++   /* Behind the game's threads and the pipelines that it waits for */
++   pthread_set_qos_class_self_np(QOS_CLASS_UTILITY, 0);
++
++   if (dev->late_pipelines.first_ns == 0u)
++      dev->late_pipelines.first_ns = os_time_get_nano();
++}
++
++static void
++kk_end_late_job(struct kk_device *dev)
++{
++   p_atomic_set(&dev->late_pipelines.last_ns, os_time_get_nano());
++   p_atomic_dec(&dev->late_pipelines.pending);
++}
++
++static void
++kk_compile_late_variant(void *job, void *device, UNUSED int thread_index)
++{
++   struct kk_render_variant *variant = job;
++   struct kk_device *dev = device;
++
++   kk_begin_late_job(dev);
++
++   /* Once shaders need the full body, two of them only cost. Without them there
++    * is nothing left to do for a pipeline that was compiled whole. */
++   const bool two_bodies =
++      variant->vs->msl_data[MESA_SHADER_FRAGMENT].split_body &&
++      !KK_DEBUG(NO_TWO_BODIES) &&
++      (KK_DEBUG(DIRECT_TWO_BODIES) || !kk_sampler_heap_is_special(dev));
++   if (variant->specialized || two_bodies) {
++      variant->render = kk_new_render_pipeline(
++         dev, variant->vs, variant->color_formats, variant->kind, two_bodies,
++         &variant->generic);
++      if (variant->render == NULL)
++         p_atomic_inc(&dev->late_pipelines.failed);
++      else if (two_bodies)
++         p_atomic_inc(&dev->late_pipelines.two_bodies);
++      if (variant->render)
++         p_atomic_inc(&dev->late_pipelines.compiled);
++   }
++   p_atomic_set(&variant->ready, 1u);
++
++   kk_end_late_job(dev);
++}
++
++static void
++kk_compile_late_compute(void *job, void *device, UNUSED int thread_index)
++{
++   struct kk_shader *cs = job;
++   struct kk_device *dev = device;
++
++   kk_begin_late_job(dev);
++   if (!kk_sampler_heap_is_special(dev)) {
++      mtl_compute_pipeline_state *pipeline = NULL;
++      if (kk_compile_compute_pipeline(
++             dev, &cs->msl_data[MESA_SHADER_COMPUTE],
++             kk_local_size_threads(cs), true, &pipeline) == VK_SUCCESS) {
++         cs->pipeline.cs_late.pipeline = pipeline;
++         p_atomic_inc(&dev->late_pipelines.compiled);
++         p_atomic_inc(&dev->late_pipelines.two_bodies);
++         p_atomic_inc(&dev->late_pipelines.compute);
++      } else {
++         p_atomic_inc(&dev->late_pipelines.failed);
++      }
++   }
++   p_atomic_set(&cs->pipeline.cs_late.ready, 1u);
++   kk_end_late_job(dev);
++}
++
++/* The pipeline to dispatch with, as kk_shader_prefer_late_pipeline for draws.
++ * Compute pipelines are never specialized, so only two bodies are to gain. */
++mtl_compute_pipeline_state *
++kk_shader_prefer_late_compute(struct kk_device *dev, struct kk_shader *cs)
++{
++   struct kk_pipeline_handles *pipe = &cs->pipeline;
++
++   if (!cs->msl_data[MESA_SHADER_COMPUTE].split_body ||
++       KK_DEBUG(NO_TWO_BODIES) || KK_DEBUG(DIRECT_TWO_BODIES) ||
++       !dev->late_pipelines.enabled)
++      return pipe->cs;
++
++   if (p_atomic_read(&pipe->cs_late.ready))
++      return pipe->cs_late.pipeline ? pipe->cs_late.pipeline : pipe->cs;
++
++   /* One thread gets the number, and queues the job. */
++   if (p_atomic_read(&pipe->cs_late.uses) < KK_LATE_USES &&
++       p_atomic_inc_return(&pipe->cs_late.uses) == KK_LATE_USES) {
++      util_queue_fence_init(&pipe->cs_late.done);
++      p_atomic_inc(&dev->late_pipelines.pending);
++      util_queue_add_job(&dev->late_pipelines.compiler, cs,
++                         &pipe->cs_late.done, kk_compile_late_compute, NULL,
++                         0);
++   }
++   return pipe->cs;
++}
++
++/* Compiling a pipeline so that it draws fastest takes Metal long, and most
++ * pipelines of a game draw a few times or never. So the first one is quick to
++ * compile, and those that keep being used get a better one, in the order in
++ * which they reach KK_LATE_USES. The first one stays until the shader goes:
++ * command buffers may still have it.
++ *
++ * Both are right, but Metal may round differently in each. That must not come
++ * between two passes that compare depth for equality: the position is
++ * invariant, and a fragment shader that writes depth keeps its pipeline. */
++mtl_render_pipeline_state *
++kk_shader_prefer_late_pipeline(struct kk_device *dev, struct kk_shader *vs,
++                               const enum mtl_pixel_format *pass_formats,
++                               mtl_render_pipeline_state *render,
++                               bool specialized)
++{
++   const struct msl_compile_data *fragment =
++      &vs->msl_data[MESA_SHADER_FRAGMENT];
++   const bool gets_bodies = fragment->split_body && !KK_DEBUG(NO_TWO_BODIES) &&
++                            !KK_DEBUG(DIRECT_TWO_BODIES);
++   if (render == NULL || !dev->late_pipelines.enabled ||
++       fragment->writes_depth || !(specialized || gets_bodies))
++      return render;
++
++   struct kk_render_variant *head = p_atomic_read(&vs->pipeline.gfx.variants);
++   struct kk_render_variant *variant =
++      kk_find_render_variant(head, pass_formats, KK_RENDER_VARIANT_LATE);
++
++   if (variant == NULL) {
++      variant = calloc(1, sizeof(*variant));
++      if (variant == NULL)
++         return render;
++
++      variant->kind = KK_RENDER_VARIANT_LATE;
++      variant->vs = vs;
++      variant->specialized = specialized;
++      memcpy(variant->color_formats, pass_formats,
++             sizeof(variant->color_formats));
++      util_queue_fence_init(&variant->done);
++
++      struct kk_render_variant *found =
++         kk_add_render_variant(vs, head, variant);
++      if (found != variant) {
++         util_queue_fence_destroy(&variant->done);
++         free(variant);
++         variant = found;
++      }
++   }
++
++   if (p_atomic_read(&variant->ready))
++      return variant->render ? variant->render : render;
++
++   /* One thread gets the number, and queues the job. */
++   if (p_atomic_read(&variant->uses) < KK_LATE_USES &&
++       p_atomic_inc_return(&variant->uses) == KK_LATE_USES) {
++      p_atomic_inc(&dev->late_pipelines.pending);
++      util_queue_add_job(&dev->late_pipelines.compiler, variant,
++                         &variant->done, kk_compile_late_variant, NULL, 0);
++   }
++   return render;
++}
++
++/* Before anything the thread reads goes, and any shader: a game may destroy its
++ * device without its pipelines. The jobs that wait count as done then, so
++ * kk_shader_destroy does not touch the queue. */
++void
++kk_device_finish_late_pipelines(struct kk_device *dev)
++{
++   if (dev->late_pipelines.enabled)
++      util_queue_destroy(&dev->late_pipelines.compiler);
++   dev->late_pipelines.enabled = false;
++}
++
++/* Tells once the thread has had nothing to do for a while. Who measures a game
++ * should wait for that. Runs on each submit. */
++void
++kk_log_late_pipelines(struct kk_device *dev)
++{
++   if (!dev->late_pipelines.enabled ||
++       p_atomic_read(&dev->late_pipelines.pending) != 0u)
++      return;
++
++   const uint32_t compiled = p_atomic_read(&dev->late_pipelines.compiled);
++   const uint32_t failed = p_atomic_read(&dev->late_pipelines.failed);
++   const uint32_t told = p_atomic_read(&dev->late_pipelines.told);
++   if (compiled + failed == told)
++      return;
++
++   const uint64_t last = p_atomic_read(&dev->late_pipelines.last_ns);
++   if (os_time_get_nano() < last + 3000000000ull ||
++       p_atomic_cmpxchg(&dev->late_pipelines.told, told, compiled + failed) !=
++          told)
++      return;
++
++   mesa_logi("No pipeline in use left to improve for 3 s: %u were compiled "
++             "once more, %u of them with two bodies, %u refused, %u "
++             "compute; the last was ready %.0f s after the first began",
++             compiled, p_atomic_read(&dev->late_pipelines.two_bodies), failed,
++             p_atomic_read(&dev->late_pipelines.compute),
++             (last - dev->late_pipelines.first_ns) / 1e9);
++}
++
+ static bool
+ move_primitive_id(nir_builder *b, nir_intrinsic_instr *intr, void *data)
+ {
+@@ -4022,12 +4315,7 @@ kk_compile_shaders(struct vk_device *device, uint32_t shader_count,
+    if (shaders[0]->vk.stage == MESA_SHADER_COMPUTE) {
+       struct kk_shader *s = shaders[0];
+       s->info.cs.takes_from_queue = takes_from_queue;
+-      uint32_t local_size_threads = s->info.cs.local_size.x *
+-                                    s->info.cs.local_size.y *
+-                                    s->info.cs.local_size.z;
+-      result =
+-         kk_compile_compute_pipeline(dev, &s->msl_data[MESA_SHADER_COMPUTE],
+-                                     local_size_threads, &s->pipeline.cs);
++      result = kk_compile_compute_shader(dev, s);
+    } else {
+       if (empty_fs_index != UINT32_MAX) {
+          shaders[empty_fs_index]->info.has_fs_stats = false;
+@@ -4078,6 +4366,7 @@ kk_msl_serialize(const struct msl_compile_data *data, struct blob *blob)
+    uint32_t code_size = data->code ? data->code_size : 0;
+    blob_write_uint32(blob, code_size);
+    blob_write_uint32(blob, code_size ? data->uncompressed_size : 0);
++   blob_write_uint32(blob, data->split_body | data->writes_depth << 1);
+    blob_write_bytes(blob, data->code, code_size);
+ }
+ 
+@@ -4111,6 +4400,7 @@ kk_msl_deserialize(struct blob_reader *blob, struct msl_compile_data *data)
+ {
+    const uint32_t code_size = blob_read_uint32(blob);
+    const uint32_t uncompressed_size = blob_read_uint32(blob);
++   const uint32_t flags = blob_read_uint32(blob);
+    const char *code = blob_read_bytes(blob, code_size);
+    if (blob->overrun || (code_size == 0 && uncompressed_size != 0))
+       return VK_ERROR_INCOMPATIBLE_SHADER_BINARY_EXT;
+@@ -4128,6 +4418,8 @@ kk_msl_deserialize(struct blob_reader *blob, struct msl_compile_data *data)
+ 
+    data->code_size = code_size;
+    data->uncompressed_size = uncompressed_size;
++   data->split_body = flags & 1u;
++   data->writes_depth = flags & 2u;
+ 
+    return VK_SUCCESS;
+ }
+@@ -4194,12 +4486,7 @@ kk_deserialize_shader(struct vk_device *vk_dev, struct blob_reader *blob,
+    kk_device_lock_atomic64(dev, shader->info.atomic64_locked);
+ 
+    if (info.stage == MESA_SHADER_COMPUTE) {
+-      uint32_t local_size_threads = shader->info.cs.local_size.x *
+-                                    shader->info.cs.local_size.y *
+-                                    shader->info.cs.local_size.z;
+-      result = kk_compile_compute_pipeline(
+-         dev, &shader->msl_data[MESA_SHADER_COMPUTE], local_size_threads,
+-         &shader->pipeline.cs);
++      result = kk_compile_compute_shader(dev, shader);
+    } else if (info.stage == MESA_SHADER_VERTEX) {
+       result = kk_compile_graphics_pipeline(dev, shader);
+    }
+diff --git a/src/kosmickrisp/vulkan/kk_shader.h b/src/kosmickrisp/vulkan/kk_shader.h
+index 41e75b2..c86bb4a 100644
+--- a/src/kosmickrisp/vulkan/kk_shader.h
++++ b/src/kosmickrisp/vulkan/kk_shader.h
+@@ -173,6 +173,8 @@ struct kk_shader_info {
+  * that draw from one: Metal compiles longer for that, and refuses it for some
+  * shaders after it has compiled them.
+  *
++ * Or a pipeline that is used a lot once more, compiled to draw faster.
++ *
+  * The vertex shader's list only grows, by at most one entry for each set of
+  * color formats among the render passes the pipeline draws in and each kind.
+  * An entry does not change once it is in the list, but for ready and what
+@@ -181,6 +183,11 @@ enum kk_render_variant_kind {
+    KK_RENDER_VARIANT_PLAIN,
+    KK_RENDER_VARIANT_FS_STATS,
+    KK_RENDER_VARIANT_ICB,
++   /* The plain pipeline once more, compiled while the draws use that one:
++    * whole, where the plain one is specialized, which Metal links fast but
++    * optimizes less, and with a lean and a full body, which takes Metal
++    * longer. See kk_shader_prefer_late_pipeline. */
++   KK_RENDER_VARIANT_LATE,
+ };
+ 
+ struct kk_render_variant {
+@@ -190,10 +197,14 @@ struct kk_render_variant {
+    enum mtl_pixel_format color_formats[MAX_DRAW_BUFFERS];
+    enum kk_render_variant_kind kind;
+ 
+-   /* Of KK_RENDER_VARIANT_ICB, which a thread of the device compiles while the
+-    * draws go without: render is valid once ready is set, and NULL when Metal
+-    * refuses the shaders. */
++   /* Of KK_RENDER_VARIANT_ICB and _LATE, which a thread of the device
++    * compiles while the draws go without: render is valid once ready is set,
++    * and NULL when Metal refuses the shaders. */
+    uint32_t ready;
++   /* How often _LATE was asked for. It compiles from KK_LATE_USES on. */
++   uint32_t uses;
++   /* Whether the plain pipeline of _LATE is specialized */
++   bool specialized;
+    struct kk_shader *vs;
+    struct util_queue_fence done;
+ };
+@@ -217,7 +228,18 @@ struct kk_pipeline_handles {
+          mtl_depth_stencil_state *ds_missing[3];
+          uint32_t pre_render_count;
+       } gfx;
+-      mtl_compute_pipeline_state *cs;
++      struct {
++         mtl_compute_pipeline_state *cs;
++         /* The same with two bodies, for a shader that is in use: valid once
++          * ready is set, and NULL without one. The fence is there from
++          * KK_LATE_USES on. See kk_shader_prefer_late_compute. */
++         struct {
++            mtl_compute_pipeline_state *pipeline;
++            uint32_t ready;
++            uint32_t uses;
++            struct util_queue_fence done;
++         } cs_late;
++      };
+    };
+ };
+ 
+@@ -227,6 +249,11 @@ struct msl_compile_data {
+    char *code;
+    uint32_t code_size;
+    uint32_t uncompressed_size;
++   /* Of fragment and compute shaders: KK_TWO_BODIES splits the text into a lean and a full
++    * body, see nir_to_msl_options */
++   bool split_body;
++   /* Of fragment shaders: writes depth or stencil */
++   bool writes_depth;
+ };
+ 
+ struct kk_shader {
+@@ -291,6 +318,18 @@ void kk_device_finish_generic_pipelines(struct kk_device *dev);
+ mtl_render_pipeline_state *
+ kk_shader_get_icb_pipeline(struct kk_device *dev, struct kk_shader *vs,
+                            const enum mtl_pixel_format *pass_formats);
++
++/* The pipeline to draw with where render would do: its late one as soon as
++ * there is one, else render */
++mtl_render_pipeline_state *
++kk_shader_prefer_late_pipeline(struct kk_device *dev, struct kk_shader *vs,
++                               const enum mtl_pixel_format *pass_formats,
++                               mtl_render_pipeline_state *render,
++                               bool specialized);
++mtl_compute_pipeline_state *
++kk_shader_prefer_late_compute(struct kk_device *dev, struct kk_shader *cs);
++void kk_log_late_pipelines(struct kk_device *dev);
++void kk_device_finish_late_pipelines(struct kk_device *dev);
+ mtl_depth_stencil_state *kk_shader_get_ds_state(struct kk_device *dev,
+                                                 struct kk_shader *vs,
+                                                 bool has_depth,

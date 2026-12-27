@@ -288,14 +288,54 @@ pub fn play_member(
     on_epic_failure: Option<EpicLaunchFailed>,
     cx: &mut App,
 ) {
+    start(shop, object_id, epic, on_epic_failure, true, cx);
+}
+
+/// `play` for a game that is set to run with Steam on macOS, this once
+/// without it.
+fn play_without_steam(shop: &str, object_id: &str, cx: &mut App) {
+    start(shop, object_id, EpicLaunch::default(), None, false, cx);
+}
+
+fn start(
+    shop: &str,
+    object_id: &str,
+    epic: EpicLaunch,
+    on_epic_failure: Option<EpicLaunchFailed>,
+    with_steam: bool,
+    cx: &mut App,
+) {
     if shop == "launchbox" {
         super::classics::play(object_id, cx);
         return;
     }
+    let key = keys::game(shop, object_id);
+    let game: Option<Value> = app::db().get_in(keys::GAMES, &key);
+    let executable = game
+        .as_ref()
+        .and_then(|game| game["executablePath"].as_str())
+        .unwrap_or_default();
+    let (shop, object_id) = (shop.to_string(), object_id.to_string());
+    let start = move |cx: &mut App| {
+        start_checked(&shop, &object_id, epic, on_epic_failure, with_steam, cx);
+    };
+    super::mac_runs::check_anti_cheat(key, game.as_ref(), executable, start, cx);
+}
+
+fn start_checked(
+    shop: &str,
+    object_id: &str,
+    epic: EpicLaunch,
+    on_epic_failure: Option<EpicLaunchFailed>,
+    with_steam: bool,
+    cx: &mut App,
+) {
     let db = app::db();
     let key = keys::game(shop, object_id);
     let game: Option<Value> = db.get_in(keys::GAMES, &key);
+    // on macOS nothing starts a game through Epic, so it starts without
     let managed_epic = shop == "epic"
+        && !cfg!(target_os = "macos")
         && game
             .as_ref()
             .and_then(|g| g.get("epicInstallation"))
@@ -320,21 +360,36 @@ pub fn play_member(
     let (shop, object_id) = (shop.to_string(), object_id.to_string());
     let (steam_shop, steam_app_id) = (shop == "steam", object_id.clone());
     let analytics_shop = Shop::from(shop.as_str());
+    let retry_shop = shop.clone();
     ui_thread::spawn(
         "launch-game",
         move || {
             let launch = || {
-                let launched = hydra_launch::launch_game(
-                    &db,
-                    &shop,
-                    &object_id,
-                    &executable,
-                    options.as_deref(),
-                );
+                let launch_game = if with_steam {
+                    hydra_launch::launch_game
+                } else {
+                    hydra_launch::launch_game_without_steam
+                };
+                let launched = launch_game(&db, &shop, &object_id, &executable, options.as_deref());
                 let started = matches!(launched, Ok(hydra_launch::Launch::Started(_)));
                 track_launch(analytics_shop, started);
                 launched
             };
+            // before the cloud save gate restores anything
+            if let Some(reason) =
+                hydra_launch::unsupported(&keys::game(&shop, &object_id), &executable)
+            {
+                track_launch(analytics_shop, false);
+                return Some(Ok(hydra_launch::Launch::Unsupported(reason)));
+            }
+            if with_steam
+                && let Some(problem) =
+                    hydra_launch::steam_problem(&db, &keys::game(&shop, &object_id))
+            {
+                track_launch(analytics_shop, false);
+                let reason = hydra_launch::Unsupported::Steam(problem);
+                return Some(Ok(hydra_launch::Launch::Unsupported(reason)));
+            }
             if std::path::Path::new(&executable).exists() {
                 let mut outcome = None;
                 super::cloud_saves::gate_launch(&shop, &object_id, &executable, || {
@@ -373,6 +428,31 @@ pub fn play_member(
                 );
                 crate::big_picture::executable_not_found(cx);
             }
+            Some(Ok(hydra_launch::Launch::Unsupported(hydra_launch::Unsupported::Steam(
+                problem,
+            )))) => {
+                crate::game_launcher::close(cx);
+                log::warn!("{retry_shop}:{steam_app_id} can't start with Steam: {problem:?}");
+                ui_thread::spawn(
+                    "game-with-steam",
+                    || hydra_launch::game_with_steam(&app::db()),
+                    move |other, cx| {
+                        let play = move |cx: &mut App| {
+                            play_without_steam(&retry_shop, &steam_app_id, cx);
+                        };
+                        super::mac_steam::offer_to_play_without(
+                            problem,
+                            other.as_deref(),
+                            play,
+                            cx,
+                        );
+                    },
+                );
+            }
+            Some(Ok(hydra_launch::Launch::Unsupported(reason))) => {
+                crate::game_launcher::close(cx);
+                show_unsupported(reason, cx);
+            }
             Some(Ok(hydra_launch::Launch::Started(_))) => refresh_running(),
             Some(Err(error)) => {
                 crate::game_launcher::close(cx);
@@ -380,6 +460,50 @@ pub fn play_member(
             }
         },
     );
+}
+
+/// The title and description of why a Windows game can't run on this Mac.
+/// Nothing after a cancelled download, which the user asked for.
+pub fn unsupported_text(reason: hydra_launch::Unsupported) -> Option<(SharedString, SharedString)> {
+    let (title, description) = match reason {
+        hydra_launch::Unsupported::Needs32Bit => (
+            "game_details.windows_32_bit_title",
+            "game_details.windows_32_bit_description",
+        ),
+        hydra_launch::Unsupported::NotAProgram => (
+            "game_details.not_windows_program_title",
+            "game_details.not_windows_program_description",
+        ),
+        hydra_launch::Unsupported::NoRuntime => (
+            "game_details.wine_not_installed_title",
+            "game_details.wine_not_installed_description",
+        ),
+        hydra_launch::Unsupported::Download(problem) => {
+            let description = super::mac_wine::problem_text(problem)?;
+            return Some((
+                super::mac_wine::text("mac_wine.error_title", &[]),
+                description,
+            ));
+        }
+        hydra_launch::Unsupported::Steam(problem) => {
+            let description = super::mac_steam::problem_text(problem, None)?;
+            return Some((tr("mac_steam.error_title"), description));
+        }
+    };
+    Some((tr(title), super::mac_wine::text(description, &[])))
+}
+
+/// Long enough to read the two sentences.
+const UNSUPPORTED_MS: u64 = 8000;
+
+/// Tells why a Windows game can't run on this Mac, in every app window.
+pub fn show_unsupported(reason: hydra_launch::Unsupported, cx: &mut App) {
+    log::warn!("A Windows game can't run here: {reason:?}");
+    let Some((title, description)) = unsupported_text(reason) else {
+        return;
+    };
+    toast::error_with(title.clone(), description.clone(), UNSUPPORTED_MS, cx);
+    crate::big_picture::launch_unsupported(title, description, cx);
 }
 
 /// Analytics' `game_launch` (a launch the cloud save gate holds isn't one).

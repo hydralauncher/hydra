@@ -382,9 +382,13 @@ impl GameSettingsModal {
                 && subscribed;
         let emulation =
             emulation_saves::emulation_platform(game).is_some() && signed_in && subscribed;
-        // the main window's own check (Linux, or
+        // the main window's own check (Linux, a Windows game on macOS, or
         // `HYDRA_DEV_SHOW_COMPATIBILITY` to see its layout)
-        let compatibility = crate::game::compat::available();
+        let compatibility = crate::game::compat::available(
+            game.0
+                .get("executablePath")
+                .and_then(serde_json::Value::as_str),
+        );
         let downloads = shop != "custom";
 
         let mut tabs = vec![

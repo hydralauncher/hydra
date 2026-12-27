@@ -1,0 +1,167 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Fri, 25 Dec 2026 19:20:06 +0000
+Subject: [PATCH] ntdll: Tell our DLLs where the user shared data is mapped
+
+Without the cross-architecture entitlement nothing maps at 0x7ffe0000, and
+each read there faults and is emulated. That made GetTickCount take 2 us and
+GetTickCount64 6 us. Read the page where it is mapped instead.
+---
+ dlls/kernel32/process.c  |  4 +++-
+ dlls/kernel32/sync.c     |  4 +++-
+ dlls/kernelbase/memory.c |  4 +++-
+ dlls/kernelbase/sync.c   |  4 +++-
+ dlls/ntdll/ntdll.spec    |  1 +
+ dlls/ntdll/unix/loader.c | 12 ++++++++++++
+ dlls/win32u/message.c    |  2 +-
+ include/wine/unixlib.h   |  1 +
+ 8 files changed, 27 insertions(+), 5 deletions(-)
+
+diff --git a/dlls/kernel32/process.c b/dlls/kernel32/process.c
+index 9bbb18d..7d499df 100644
+--- a/dlls/kernel32/process.c
++++ b/dlls/kernel32/process.c
+@@ -39,7 +39,9 @@
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(process);
+ 
+-static const struct _KUSER_SHARED_DATA *user_shared_data = (struct _KUSER_SHARED_DATA *)0x7ffe0000;
++/* where the page is mapped, which is not 0x7ffe0000 when nothing can be mapped there */
++extern __declspec(dllimport) struct _KUSER_SHARED_DATA *__wine_user_shared_data;
++#define user_shared_data ((const struct _KUSER_SHARED_DATA *)__wine_user_shared_data)
+ 
+ typedef struct
+ {
+diff --git a/dlls/kernel32/sync.c b/dlls/kernel32/sync.c
+index f3ca404..f277943 100644
+--- a/dlls/kernel32/sync.c
++++ b/dlls/kernel32/sync.c
+@@ -42,7 +42,9 @@
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(sync);
+ 
+-static const struct _KUSER_SHARED_DATA *user_shared_data = (struct _KUSER_SHARED_DATA *)0x7ffe0000;
++/* where the page is mapped, which is not 0x7ffe0000 when nothing can be mapped there */
++extern __declspec(dllimport) struct _KUSER_SHARED_DATA *__wine_user_shared_data;
++#define user_shared_data ((const struct _KUSER_SHARED_DATA *)__wine_user_shared_data)
+ 
+ 
+ static void get_create_object_attributes( OBJECT_ATTRIBUTES *attr, UNICODE_STRING *nameW,
+diff --git a/dlls/kernelbase/memory.c b/dlls/kernelbase/memory.c
+index bcadd03..7185990 100644
+--- a/dlls/kernelbase/memory.c
++++ b/dlls/kernelbase/memory.c
+@@ -40,7 +40,9 @@ WINE_DEFAULT_DEBUG_CHANNEL(heap);
+ WINE_DECLARE_DEBUG_CHANNEL(virtual);
+ WINE_DECLARE_DEBUG_CHANNEL(globalmem);
+ 
+-static const struct _KUSER_SHARED_DATA *user_shared_data = (struct _KUSER_SHARED_DATA *)0x7ffe0000;
++/* where the page is mapped, which is not 0x7ffe0000 when nothing can be mapped there */
++extern __declspec(dllimport) struct _KUSER_SHARED_DATA *__wine_user_shared_data;
++#define user_shared_data ((const struct _KUSER_SHARED_DATA *)__wine_user_shared_data)
+ 
+ static CRITICAL_SECTION memstatus_section;
+ static CRITICAL_SECTION_DEBUG critsect_debug =
+diff --git a/dlls/kernelbase/sync.c b/dlls/kernelbase/sync.c
+index 94f846e..f2cf2f3 100644
+--- a/dlls/kernelbase/sync.c
++++ b/dlls/kernelbase/sync.c
+@@ -39,7 +39,9 @@
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(sync);
+ 
+-static const struct _KUSER_SHARED_DATA *user_shared_data = (struct _KUSER_SHARED_DATA *)0x7ffe0000;
++/* where the page is mapped, which is not 0x7ffe0000 when nothing can be mapped there */
++extern __declspec(dllimport) struct _KUSER_SHARED_DATA *__wine_user_shared_data;
++#define user_shared_data ((const struct _KUSER_SHARED_DATA *)__wine_user_shared_data)
+ 
+ /* check if current version is NT or Win95 */
+ static inline BOOL is_version_nt(void)
+diff --git a/dlls/ntdll/ntdll.spec b/dlls/ntdll/ntdll.spec
+index 14608fd..c9dfc96 100644
+--- a/dlls/ntdll/ntdll.spec
++++ b/dlls/ntdll/ntdll.spec
+@@ -1777,6 +1777,7 @@
+ @ extern -private __wine_unix_call_dispatcher
+ @ extern -private -arch=arm64ec __wine_unix_call_dispatcher_arm64ec
+ @ extern -private __wine_unixlib_handle
++@ extern __wine_user_shared_data user_shared_data
+ 
+ # Debugging
+ @ stdcall -norelay __wine_dbg_write(ptr long)
+diff --git a/dlls/ntdll/unix/loader.c b/dlls/ntdll/unix/loader.c
+index 71765b2..0766457 100644
+--- a/dlls/ntdll/unix/loader.c
++++ b/dlls/ntdll/unix/loader.c
+@@ -1558,6 +1558,7 @@ static void load_ntdll_functions( HMODULE module )
+     void **p__wine_unix_call_dispatcher;
+     void **p__wine_unix_call_dispatcher_arm64ec = NULL;
+     unixlib_handle_t *p__wine_unixlib_handle;
++    void **p__wine_user_shared_data;
+     const IMAGE_EXPORT_DIRECTORY *exports;
+ 
+     exports = get_module_data_dir( module, IMAGE_DIRECTORY_ENTRY_EXPORT, NULL );
+@@ -1579,6 +1580,7 @@ static void load_ntdll_functions( HMODULE module )
+     GET_FUNC( __wine_syscall_dispatcher );
+     GET_FUNC( __wine_unix_call_dispatcher );
+     GET_FUNC( __wine_unixlib_handle );
++    GET_FUNC( __wine_user_shared_data );
+     if (is_arm64ec())
+     {
+         GET_FUNC( __wine_unix_call_dispatcher_arm64ec );
+@@ -1586,6 +1588,7 @@ static void load_ntdll_functions( HMODULE module )
+     }
+     *p__wine_syscall_dispatcher = __wine_syscall_dispatcher;
+     *p__wine_unixlib_handle = (UINT_PTR)unix_call_funcs;
++    if (p__wine_user_shared_data) *p__wine_user_shared_data = user_shared_data;
+     if (p__wine_unix_call_dispatcher_arm64ec)
+     {
+         /* redirect __wine_unix_call_dispatcher to __wine_unix_call_dispatcher_arm64ec */
+@@ -1597,6 +1600,15 @@ static void load_ntdll_functions( HMODULE module )
+ }
+ 
+ 
++/***********************************************************************
++ *           ntdll_get_user_shared_data
++ */
++const struct _KUSER_SHARED_DATA *ntdll_get_user_shared_data(void)
++{
++    return user_shared_data;
++}
++
++
+ /***********************************************************************
+  *           load_ntdll_wow64_functions
+  */
+diff --git a/dlls/win32u/message.c b/dlls/win32u/message.c
+index f974ccb..6dc53f0 100644
+--- a/dlls/win32u/message.c
++++ b/dlls/win32u/message.c
+@@ -45,7 +45,6 @@ WINE_DECLARE_DEBUG_CHANNEL(relay);
+ #define QS_HARDWARE     0x40000000
+ #define QS_INTERNAL     (QS_DRIVER | QS_HARDWARE)
+ 
+-static const struct _KUSER_SHARED_DATA *user_shared_data = (struct _KUSER_SHARED_DATA *)0x7ffe0000;
+ 
+ static LONG atomic_load_long( const volatile LONG *ptr )
+ {
+@@ -67,6 +66,7 @@ static ULONG atomic_load_ulong( const volatile ULONG *ptr )
+ 
+ static UINT64 get_tick_count(void)
+ {
++    const struct _KUSER_SHARED_DATA *user_shared_data = ntdll_get_user_shared_data();
+     ULONG high, low;
+ 
+     do
+diff --git a/include/wine/unixlib.h b/include/wine/unixlib.h
+index 5c77d0c..92ad214 100644
+--- a/include/wine/unixlib.h
++++ b/include/wine/unixlib.h
+@@ -44,6 +44,7 @@ extern DECLSPEC_EXPORT const unixlib_entry_t __wine_unix_call_wow64_funcs[];
+ 
+ NTSYSAPI const WCHAR *ntdll_get_build_dir(void);
+ NTSYSAPI const WCHAR *ntdll_get_data_dir(void);
++NTSYSAPI const struct _KUSER_SHARED_DATA *ntdll_get_user_shared_data(void);
+ NTSYSAPI NTSTATUS ntdll_get_dos_file_name( const char *unix_name, WCHAR **dos, UINT disposition );
+ NTSYSAPI NTSTATUS ntdll_get_unix_file_name( const WCHAR *dos, char **unix_name, UINT disposition );
+ NTSYSAPI NTSTATUS ntdll_unmount_device( int fd, char *mount_point );

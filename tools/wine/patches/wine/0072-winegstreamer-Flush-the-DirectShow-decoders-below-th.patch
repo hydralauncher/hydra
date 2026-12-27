@@ -1,0 +1,45 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: hydra <hydra@localhost>
+Date: Sat, 26 Dec 2026 07:48:24 +0000
+Subject: [PATCH] winegstreamer: Flush the DirectShow decoders below the
+ stream_cs.
+
+A seek flushed the decoder while the streaming thread pushed data into it. The
+data then came before the segment event, and GStreamer complained.
+---
+ dlls/winegstreamer/quartz_transform.c | 16 +++++++++++-----
+ 1 file changed, 11 insertions(+), 5 deletions(-)
+
+diff --git a/dlls/winegstreamer/quartz_transform.c b/dlls/winegstreamer/quartz_transform.c
+index ba3b5be..539ae5a 100644
+--- a/dlls/winegstreamer/quartz_transform.c
++++ b/dlls/winegstreamer/quartz_transform.c
+@@ -454,17 +454,23 @@ static HRESULT transform_sink_eos(struct strmbase_sink *pin)
+ static HRESULT transform_sink_begin_flush(struct strmbase_sink *pin)
+ {
+     struct transform *filter = impl_from_strmbase_filter(pin->pin.filter);
+-    HRESULT hr;
++    HRESULT hr = S_OK;
+ 
+     TRACE("(%p)\n", pin);
+ 
+-    hr = wg_transform_flush(filter->transform);
+-
+-    wg_sample_queue_flush(filter->sample_queue, true);
+-
++    /* Downstream first, the streaming thread may be blocked there. */
+     if (filter->source.pin.peer)
+         IPin_BeginFlush(filter->source.pin.peer);
+ 
++    /* The streaming thread can still be in Receive(). */
++    EnterCriticalSection(&filter->filter.stream_cs);
++    if (filter->source.pin.peer && filter->filter.state != State_Stopped)
++    {
++        hr = wg_transform_flush(filter->transform);
++        wg_sample_queue_flush(filter->sample_queue, true);
++    }
++    LeaveCriticalSection(&filter->filter.stream_cs);
++
+     return hr;
+ }
+ 

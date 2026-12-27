@@ -1,0 +1,67 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sun, 27 Dec 2026 03:40:36 +0000
+Subject: [PATCH] Windows: Don't use the process heap for the path of an image
+
+A thread that makes the process heap grow holds the lock of the heap, and
+waits for ThreadCreationMutex to notify FEX of the new memory. A thread
+that loads a DLL holds ThreadCreationMutex when it converts the path of the
+DLL, with memory from that heap. The two waited for each other for good.
+
+Java 21 hung like that in about 1 of 100 starts, when a compiler thread
+loaded a DLL.
+---
+ Source/Windows/Common/Module.h | 26 ++++++++++++++------------
+ 1 file changed, 14 insertions(+), 12 deletions(-)
+
+diff --git a/Source/Windows/Common/Module.h b/Source/Windows/Common/Module.h
+index 2076e1f6f..e84a6199a 100644
+--- a/Source/Windows/Common/Module.h
++++ b/Source/Windows/Common/Module.h
+@@ -6,6 +6,18 @@
+ #include <winternl.h>
+ 
+ namespace FEX::Windows {
++// Converts on the stack. The process heap is no option: a thread that makes it grow holds its lock and waits for the
++// frontend's locks, to notify FEX of the new memory, and callers of this hold those already.
++template<size_t N>
++inline fextl::string ToAnsiPath(const UNICODE_STRING& PathW) {
++  std::array<char, N * 3> Buf;
++  STRING PathA {.Length = 0, .MaximumLength = Buf.size(), .Buffer = Buf.data()};
++  if (RtlUnicodeStringToAnsiString(&PathA, &PathW, FALSE)) {
++    return {};
++  }
++  return fextl::string(PathA.Buffer, PathA.Length);
++}
++
+ inline fextl::string GetExecutableFilePath() {
+   std::array<WCHAR, PATH_MAX> Buf;
+   UNICODE_STRING PathW {.Length = 0, .MaximumLength = Buf.size() * sizeof(WCHAR), .Buffer = Buf.data()};
+@@ -14,12 +26,7 @@ inline fextl::string GetExecutableFilePath() {
+     return {};
+   }
+ 
+-  STRING PathA;
+-  RtlUnicodeStringToAnsiString(&PathA, &PathW, TRUE);
+-  fextl::string Path(PathA.Buffer);
+-  RtlFreeAnsiString(&PathA);
+-
+-  return Path;
++  return ToAnsiPath<PATH_MAX>(PathW);
+ }
+ 
+ inline fextl::string GetSectionFilePath(uint64_t Address) {
+@@ -32,12 +39,7 @@ inline fextl::string GetSectionFilePath(uint64_t Address) {
+     return {};
+   }
+ 
+-  STRING PathA;
+-  RtlUnicodeStringToAnsiString(&PathA, &Buffer.Info.SectionFileName, TRUE);
+-  fextl::string Path(PathA.Buffer);
+-  RtlFreeAnsiString(&PathA);
+-
+-  return Path;
++  return ToAnsiPath<PATH_MAX>(Buffer.Info.SectionFileName);
+ }
+ 
+ inline std::string_view BaseName(std::string_view Path) {

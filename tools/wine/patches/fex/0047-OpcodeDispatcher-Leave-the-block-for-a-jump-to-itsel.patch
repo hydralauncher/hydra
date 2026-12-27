@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sun, 27 Dec 2026 02:51:24 +0000
+Subject: [PATCH] OpcodeDispatcher: Leave the block for a jump to itself
+
+Java replaces the start of a function by first writing a jump to itself there. As a loop inside
+the translation, it never got to the entry, which is where a dropped translation is left, and the
+thread waited forever.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ6rXe6qTpv4SbQBzxD
+---
+ FEXCore/Source/Interface/Core/OpcodeDispatcher.cpp | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/FEXCore/Source/Interface/Core/OpcodeDispatcher.cpp b/FEXCore/Source/Interface/Core/OpcodeDispatcher.cpp
+index 81e760fe5..713b85b04 100644
+--- a/FEXCore/Source/Interface/Core/OpcodeDispatcher.cpp
++++ b/FEXCore/Source/Interface/Core/OpcodeDispatcher.cpp
+@@ -1006,7 +1006,9 @@ void OpDispatchBuilder::JUMPOp(OpcodeArgs) {
+   // This is just an unconditional relative literal jump
+   if (Multiblock) {
+     auto JumpBlock = JumpTargets.find(TargetRIP);
+-    if (JumpBlock != JumpTargets.end()) {
++    // A jump to itself waits until another thread replaces it, as Java does with the start of functions. Leave the block
++    // for it: only its entry notices that it was dropped.
++    if (JumpBlock != JumpTargets.end() && TargetRIP != Op->PC) {
+       Jump(GetNewJumpBlock(TargetRIP));
+     } else {
+       // If the block isn't a jump target then we need to create an exit block

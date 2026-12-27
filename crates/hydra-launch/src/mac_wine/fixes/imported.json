@@ -1,0 +1,2334 @@
+{
+ "schema": 1,
+ "sources": {
+  "umu-protonfixes": {
+   "name": "umu-protonfixes",
+   "url": "https://github.com/Open-Wine-Components/umu-protonfixes",
+   "commit": "0b8253a84f045d0801e6ed983fd10568f5144228",
+   "license": "BSD-2-Clause",
+   "credit": "Copyright (c) 2018, Chris Simons, and the umu-protonfixes contributors"
+  },
+  "proton": {
+   "name": "Proton",
+   "url": "https://github.com/ValveSoftware/Proton",
+   "commit": "e78e12322b45bb31e95420a98d41e9aa13c2c07f",
+   "license": "BSD-3-Clause",
+   "credit": "Copyright (c) 2018-2022, Valve Corporation"
+  }
+ },
+ "fixes": [
+  {
+   "id": "umu-1017900",
+   "games": [
+    "steam:1017900"
+   ],
+   "title": "Age of Empires: DE",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/1017900.py",
+   "reason": "Changes the proton argument from the launcher to the game Replace launcher with game exe in proton arguments",
+   "state": "untested",
+   "settings": {
+    "arguments": [
+     "-NoStartup"
+    ]
+   }
+  },
+  {
+   "id": "umu-1062040",
+   "games": [
+    "steam:1062040"
+   ],
+   "title": "Dragon Star Varnir",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/1062040.py",
+   "reason": "Dragon Star Varnir fix Fixes the startup process.",
+   "state": "untested",
+   "settings": {
+    "dlls": {
+     "xactengine3_7": "n"
+    }
+   }
+  },
+  {
+   "id": "umu-110800",
+   "games": [
+    "steam:110800"
+   ],
+   "title": "L.A. Noire",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/110800.py",
+   "reason": "Installs d3dx9_43, d3dcompiler_43, d3dx11_43, d3dcompiler_47 forces dx11 (enables intro cinematics) without editing settings.ini https://github.com/ValveSoftware/Proton/issues/544#issuecomment-826150012",
+   "state": "untested",
+   "settings": {
+    "arguments": [
+     "-dx11"
+    ]
+   },
+   "components": [
+    "d3dcompiler_43",
+    "d3dcompiler_47",
+    "d3dx11_43",
+    "d3dx9_43"
+   ]
+  },
+  {
+   "id": "umu-1144400",
+   "games": [
+    "steam:1144400"
+   ],
+   "title": "Senren*Banka",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/1144400.py",
+   "reason": "Fixes audio stutters for in-game videos",
+   "state": "untested",
+   "settings": {
+    "arguments": [
+     "-vomstyle=layer"
+    ]
+   }
+  },
+  {
+   "id": "umu-1174180",
+   "games": [
+    "steam:1174180"
+   ],
+   "title": "Red Dead Redemption 2",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/1174180.py",
+   "reason": "Sometimes game will not launch if -fullscreen -vulkan is not specified",
+   "state": "untested",
+   "settings": {
+    "arguments": [
+     "-fullscreen",
+     "-vulkan"
+    ]
+   }
+  },
+  {
+   "id": "umu-1222700",
+   "games": [
+    "steam:1222700"
+   ],
+   "title": "A Way Out",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/1222700.py",
+   "reason": "Work around UE4 OpenSSL crash on Intel 10th-gen and newer CPUs. UE4.13-4.21 bundles OpenSSL 1.0, which crashes on CPUs with SHA extensions. This disables the buggy code path. https://github.com/ValveSoftware/Proton/issues/5830",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": ":~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "umu-1250410",
+   "games": [
+    "steam:1250410"
+   ],
+   "title": "Flight Simulator 2020",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/1250410.py",
+   "reason": "Needs fastlaunch option Fixes the startup process.",
+   "state": "untested",
+   "settings": {
+    "arguments": [
+     "-FastLaunch"
+    ]
+   }
+  },
+  {
+   "id": "umu-1286880",
+   "games": [
+    "steam:1286880"
+   ],
+   "title": "Ship Graveyard Simulator",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/1286880.py",
+   "reason": "Needs builtin vulkan-1",
+   "state": "untested",
+   "settings": {
+    "dlls": {
+     "vulkan-1": "b"
+    }
+   }
+  },
+  {
+   "id": "umu-1500540",
+   "games": [
+    "steam:1500540"
+   ],
+   "title": "Hardwar",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/1500540.py",
+   "reason": "DxWrapper component Music playback",
+   "state": "untested",
+   "settings": {
+    "dlls": {
+     "dinput": "n,b",
+     "winmm": "n,b"
+    }
+   }
+  },
+  {
+   "id": "umu-1662840",
+   "games": [
+    "steam:1662840"
+   ],
+   "title": "Parquet",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/1662840.py",
+   "reason": "",
+   "state": "untested",
+   "settings": {
+    "arguments": [
+     "-vomstyle=layer"
+    ]
+   }
+  },
+  {
+   "id": "umu-1664350",
+   "games": [
+    "steam:1664350"
+   ],
+   "title": "Ship Graveyard Simulator Prologue",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/1664350.py",
+   "reason": "Needs builtin vulkan-1",
+   "state": "untested",
+   "settings": {
+    "dlls": {
+     "vulkan-1": "b"
+    }
+   }
+  },
+  {
+   "id": "umu-16730",
+   "games": [
+    "steam:16730"
+   ],
+   "title": "Legendary",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/16730.py",
+   "reason": "Fixes broken textures issue",
+   "state": "untested",
+   "settings": {
+    "windows": "winxp64"
+   }
+  },
+  {
+   "id": "umu-1971870",
+   "games": [
+    "steam:1971870"
+   ],
+   "title": "Mortal Kombat 1",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/1971870.py",
+   "reason": "Will not launch without SteamDeck=0",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "SteamDeck": "0"
+    }
+   }
+  },
+  {
+   "id": "umu-201480",
+   "games": [
+    "steam:201480"
+   ],
+   "title": "Serious Sam: The Random Encounter",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/201480.py",
+   "reason": "Installs directmusic and directplay",
+   "state": "untested",
+   "settings": {
+    "dlls": {
+     "streamci": "n"
+    }
+   },
+   "components": [
+    "directplay",
+    "dmband",
+    "dmime",
+    "dmloader",
+    "dmstyle",
+    "dmsynth",
+    "dmusic",
+    "dsound",
+    "dswave"
+   ]
+  },
+  {
+   "id": "umu-206480",
+   "games": [
+    "steam:206480"
+   ],
+   "title": "Dungeons & Dragons Online",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/206480.py",
+   "reason": "Disable libglesv2 gpu acceleration on wined3d https://bugs.winehq.org/show_bug.cgi?id=44985 Make the store work.",
+   "state": "untested",
+   "settings": {
+    "dlls": {
+     "libglesv2": ""
+    }
+   }
+  },
+  {
+   "id": "umu-206500",
+   "games": [
+    "steam:206500"
+   ],
+   "title": "AirMech Strike",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/206500.py",
+   "reason": "",
+   "state": "untested",
+   "settings": {
+    "arguments": [
+     "/dx11"
+    ]
+   }
+  },
+  {
+   "id": "umu-212500",
+   "games": [
+    "steam:212500"
+   ],
+   "title": "The Lord of the Rings Online",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/212500.py",
+   "reason": "Disable libglesv2 gpu acceleration on wined3d https://bugs.winehq.org/show_bug.cgi?id=44985 Make the store work.",
+   "state": "untested",
+   "settings": {
+    "dlls": {
+     "libglesv2": ""
+    }
+   }
+  },
+  {
+   "id": "umu-2135150",
+   "games": [
+    "steam:2135150"
+   ],
+   "title": "Elin",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/2135150.py",
+   "reason": "Fixes Steam Workshop modding.",
+   "state": "untested",
+   "settings": {
+    "dlls": {
+     "winhttp": "n,b"
+    }
+   }
+  },
+  {
+   "id": "umu-214950",
+   "games": [
+    "steam:214950"
+   ],
+   "title": "Total War: Rome II",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/214950.py",
+   "reason": "Installs d3dcompiler_42, directplay Disable esync and fsync",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "WINE_FAST_SYNC": "0"
+    }
+   },
+   "components": [
+    "d3dcompiler_42",
+    "directplay"
+   ]
+  },
+  {
+   "id": "umu-2167580",
+   "games": [
+    "steam:2167580"
+   ],
+   "title": "Summoners War: Chronicles",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/2167580.py",
+   "reason": "Will not launch without SteamDeck=0",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "SteamDeck": "0"
+    }
+   }
+  },
+  {
+   "id": "umu-2167850",
+   "games": [
+    "steam:2167850"
+   ],
+   "title": "Summoner's War Chronicles",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/2167850.py",
+   "reason": "Setting SteamDeck=0 restores the original login method, allowing users to bypass forced account linking and log in as intended.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "SteamDeck": "0"
+    }
+   }
+  },
+  {
+   "id": "umu-223710",
+   "games": [
+    "steam:223710"
+   ],
+   "title": "Cry of Fear",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/223710.py",
+   "reason": "The game ships a wrapper opengl32.dll (\"PARANOIA_HACKS_V1\") that its custom renderer needs. Without it the flashlight, phone light and dynamic lights do not work (\"No paranoia hacked opengl32.dll, custom renderer disabled\").",
+   "state": "untested",
+   "settings": {
+    "dlls": {
+     "opengl32": "n,b"
+    }
+   }
+  },
+  {
+   "id": "umu-223750",
+   "games": [
+    "steam:223750"
+   ],
+   "title": "DCS World Steam Edition",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/223750.py",
+   "reason": "Based on https://www.digitalcombatsimulator.com/en/support/faq/SteamDeck/ doesn't seem to be strictly needed",
+   "state": "untested",
+   "settings": {
+    "dlls": {
+     "wbemprox": "n"
+    }
+   },
+   "components": [
+    "d3dcompiler_43",
+    "d3dcompiler_47",
+    "d3dx11_43"
+   ]
+  },
+  {
+   "id": "umu-228260",
+   "games": [
+    "steam:228260"
+   ],
+   "title": "Fallen Enchantress: Legendary Heroes",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/228260.py",
+   "reason": "",
+   "state": "untested",
+   "settings": {
+    "dlls": {
+     "sdnxlfonts": ""
+    }
+   },
+   "components": [
+    "d3dcompiler_43",
+    "d3dcompiler_47",
+    "d3dx9",
+    "usp10",
+    "vcrun2008",
+    "vcrun2015"
+   ]
+  },
+  {
+   "id": "umu-2322010",
+   "games": [
+    "steam:2322010"
+   ],
+   "title": "God of War Ragnarök",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/2322010.py",
+   "reason": "Game needs SteamDeck=1 to avoid PlayStation SDK install error.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "SteamDeck": "1"
+    }
+   }
+  },
+  {
+   "id": "umu-2399420",
+   "games": [
+    "steam:2399420"
+   ],
+   "title": "Le Mans Ultimate",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/2399420.py",
+   "reason": "Use the builtin d3dx11_43 and its CUR/ICO loader, the game crashes in VR without it",
+   "state": "untested",
+   "settings": {
+    "dlls": {
+     "d3dx11_43": "b"
+    }
+   }
+  },
+  {
+   "id": "umu-241990",
+   "games": [
+    "steam:241990"
+   ],
+   "title": "Sorcerer King",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/241990.py",
+   "reason": "",
+   "state": "untested",
+   "settings": {
+    "dlls": {
+     "sdnxlfonts": ""
+    }
+   },
+   "components": [
+    "d3dcompiler_43",
+    "d3dcompiler_47",
+    "d3dx9",
+    "usp10",
+    "vcrun2008",
+    "vcrun2015"
+   ]
+  },
+  {
+   "id": "umu-2426960",
+   "games": [
+    "steam:2426960"
+   ],
+   "title": "Summoners War",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/2426960.py",
+   "reason": "Will not launch without SteamDeck=0",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "SteamDeck": "0"
+    }
+   }
+  },
+  {
+   "id": "umu-2437170",
+   "games": [
+    "steam:2437170"
+   ],
+   "title": "Smite 2",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/2437170.py",
+   "reason": "Will not launch without SteamDeck=0",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "SteamDeck": "0"
+    }
+   }
+  },
+  {
+   "id": "umu-2552430",
+   "games": [
+    "steam:2552430"
+   ],
+   "title": "KINGDOM HEARTS -HD 1.5+2.5 ReMIX-",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/2552430.py",
+   "reason": "Game needs SteamDeck=1 for cutscenes to work.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "SteamDeck": "1"
+    }
+   }
+  },
+  {
+   "id": "umu-268050",
+   "games": [
+    "steam:268050"
+   ],
+   "title": "The Evil Within(268050)",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/268050.py",
+   "reason": "Changes the proton argument from the launcher to the game",
+   "state": "untested",
+   "settings": {
+    "windows": "win7"
+   }
+  },
+  {
+   "id": "umu-281280",
+   "games": [
+    "steam:281280"
+   ],
+   "title": "Mashed(281280)",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/281280.py",
+   "reason": "Mashed needs win xp otherwise cars may fall through the ground https://www.pcgamingwiki.com/wiki/Mashed#Jumping_Bug_Fix Hide the launcher",
+   "state": "untested",
+   "settings": {
+    "windows": "winxp64",
+    "arguments": [
+     "-VS0",
+     "-CS0"
+    ]
+   }
+  },
+  {
+   "id": "umu-282140",
+   "games": [
+    "steam:282140"
+   ],
+   "title": "SOMA",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/282140.py",
+   "reason": "",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "WINE_FAST_SYNC": "0"
+    }
+   }
+  },
+  {
+   "id": "umu-287310",
+   "games": [
+    "steam:287310"
+   ],
+   "title": "Re-Volt (287310)",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/287310.py",
+   "reason": "Sets the necessary dll overrides for the wrappers that are shipped with the game Set overrides",
+   "state": "untested",
+   "settings": {
+    "dlls": {
+     "ddraw": "n",
+     "dinput": "n"
+    }
+   }
+  },
+  {
+   "id": "umu-289130",
+   "games": [
+    "steam:289130"
+   ],
+   "title": "Endless Legend",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/289130.py",
+   "reason": "Enable -useembedded to get past loading hang Enable preload options",
+   "state": "untested",
+   "settings": {
+    "arguments": [
+     "-useembedded"
+    ]
+   }
+  },
+  {
+   "id": "umu-311240",
+   "games": [
+    "steam:311240"
+   ],
+   "title": "Zero Escape: Zero Time Dilemma",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/311240.py",
+   "reason": "",
+   "state": "untested",
+   "settings": {
+    "dlls": {
+     "libglesv2": ""
+    }
+   }
+  },
+  {
+   "id": "umu-311730",
+   "games": [
+    "steam:311730"
+   ],
+   "title": "DEAD OR ALIVE 5 Last Round",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/311730.py",
+   "reason": "Disables esync https://github.com/ValveSoftware/Proton/issues/1834#issuecomment-433672443",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "WINE_FAST_SYNC": "0"
+    }
+   }
+  },
+  {
+   "id": "umu-33460",
+   "games": [
+    "steam:33460"
+   ],
+   "title": "From Dust",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/33460.py",
+   "reason": "Game will get stuck on initial loading screen unless these are disabled",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "WINE_FAST_SYNC": "0"
+    }
+   }
+  },
+  {
+   "id": "umu-3681810",
+   "games": [
+    "steam:3681810"
+   ],
+   "title": "Blue Protocol: Star Resonance",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/3681810.py",
+   "reason": "Setting prefix to Windows 7 is needed for videos to play correctly",
+   "state": "untested",
+   "settings": {
+    "windows": "win7"
+   }
+  },
+  {
+   "id": "umu-39190",
+   "games": [
+    "steam:39190"
+   ],
+   "title": "Dungeon Siege",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/39190.py",
+   "reason": "Enable Multiplayer and protontricks directplay for full functionality",
+   "state": "untested",
+   "settings": {
+    "arguments": [
+     "Zonematch=true"
+    ]
+   },
+   "components": [
+    "directplay"
+   ]
+  },
+  {
+   "id": "umu-409710",
+   "games": [
+    "steam:409710"
+   ],
+   "title": "BioShock 2 Remastered",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/409720.py",
+   "reason": "Disable ESYNC and FSYNC ESYNC and FSYNC causes low quality texture problems in all BioShock 1 and 2 versions (Original and Remastered).",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "WINE_FAST_SYNC": "0"
+    }
+   }
+  },
+  {
+   "id": "umu-409720",
+   "games": [
+    "steam:409720"
+   ],
+   "title": "BioShock 2 Remastered",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/409720.py",
+   "reason": "Disable ESYNC and FSYNC ESYNC and FSYNC causes low quality texture problems in all BioShock 1 and 2 versions (Original and Remastered).",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "WINE_FAST_SYNC": "0"
+    }
+   }
+  },
+  {
+   "id": "umu-424840",
+   "games": [
+    "steam:424840"
+   ],
+   "title": "Little Nightmares",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/424840.py",
+   "reason": "Add launch parameter The game crashes if running with more than one CPU thread, adding \"-onethread\" will force the game to use only one CPU thread",
+   "state": "untested",
+   "settings": {
+    "arguments": [
+     "-onethread"
+    ]
+   }
+  },
+  {
+   "id": "umu-431930",
+   "games": [
+    "steam:431930"
+   ],
+   "title": "Kabounce",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/431930.py",
+   "reason": "Disable OpenSSL code check for SHA extensions Kabounce bundles OpenSSL 1.0.2, which is affected by the OpenSSL SHA Crash bug, which causes the game to crash on Intel 10th-gen and newer CPUs. This env disables the problematic code path. https://www.intel.com/content/www/us/en/developer/articles/troubleshooting/openssl-sha-crash-bug-requires-application-update.html",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": ":~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "umu-465280",
+   "games": [
+    "steam:465280"
+   ],
+   "title": "Yesterday Origins",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/465280.py",
+   "reason": "Set to win7 Fixes black screen during cutscenes.",
+   "state": "untested",
+   "settings": {
+    "windows": "win7"
+   }
+  },
+  {
+   "id": "umu-48190",
+   "games": [
+    "steam:48190"
+   ],
+   "title": "Assassin's Creed: Brotherhood",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/48190.py",
+   "reason": "Game uses an old customized Ubisoft launcher that's currently not working with Proton.",
+   "state": "untested",
+   "settings": {
+    "arguments": [
+     "-playoffline"
+    ]
+   }
+  },
+  {
+   "id": "umu-495420",
+   "games": [
+    "steam:495420"
+   ],
+   "title": "State of Decay 2",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/495420.py",
+   "reason": "Fix game crashes with d3dcompiler_47 and multiplayer crashes with win7",
+   "state": "untested",
+   "settings": {
+    "windows": "win7"
+   },
+   "components": [
+    "d3dcompiler_47"
+   ]
+  },
+  {
+   "id": "umu-506510",
+   "games": [
+    "steam:506510"
+   ],
+   "title": "Shadows of Adam",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/506510.py",
+   "reason": "Fixes game getting stuck on a white screen.",
+   "state": "untested",
+   "settings": {
+    "dlls": {
+     "dcomp": ""
+    }
+   }
+  },
+  {
+   "id": "umu-559620",
+   "games": [
+    "steam:559620"
+   ],
+   "title": "Outlaws + A Handful of Missions",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/559620.py",
+   "reason": "Override ddraw (cutscenes+menu perf) and WinMM (Music)",
+   "state": "untested",
+   "settings": {
+    "dlls": {
+     "ddraw": "n,b",
+     "winmm": "n,b"
+    }
+   }
+  },
+  {
+   "id": "umu-593600",
+   "games": [
+    "steam:593600"
+   ],
+   "title": "PixARK",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/593600.py",
+   "reason": "Overrides the mprapi.dll to native.",
+   "state": "untested",
+   "settings": {
+    "dlls": {
+     "mprapi": "n"
+    }
+   }
+  },
+  {
+   "id": "umu-638970",
+   "games": [
+    "steam:638970"
+   ],
+   "title": "Yakuza 0",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/638970.py",
+   "reason": "Disable FSYNC Disable fsync to fix saving issues",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "WINE_FAST_SYNC": "0"
+    }
+   }
+  },
+  {
+   "id": "umu-65930",
+   "games": [
+    "steam:65930"
+   ],
+   "title": "The Bureau: XCOM Declassified",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/65930.py",
+   "reason": "Disables esync and fsync https://github.com/ValveSoftware/Proton/issues/797#issuecomment-955180056",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "WINE_FAST_SYNC": "0"
+    }
+   }
+  },
+  {
+   "id": "umu-70400",
+   "games": [
+    "steam:70400"
+   ],
+   "title": "Recettear: An Item Shop's Tale",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/70400.py",
+   "reason": "Install directsound libraries Fix for audio stutter/desync",
+   "state": "untested",
+   "settings": {
+    "dlls": {
+     "streamci": "n"
+    }
+   },
+   "components": [
+    "dmime",
+    "dmloader",
+    "dmsynth",
+    "dmusic",
+    "dsound",
+    "dswave"
+   ]
+  },
+  {
+   "id": "umu-70420",
+   "games": [
+    "steam:70420"
+   ],
+   "title": "Chantelise - A Tale of Two Sisters",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/70420.py",
+   "reason": "Install directsound libraries Fix for audio stutter/desync",
+   "state": "untested",
+   "settings": {
+    "dlls": {
+     "streamci": "n"
+    }
+   },
+   "components": [
+    "dmime",
+    "dmloader",
+    "dmsynth",
+    "dmusic",
+    "dsound",
+    "dswave"
+   ]
+  },
+  {
+   "id": "umu-7670",
+   "games": [
+    "steam:7670"
+   ],
+   "title": "BioShock 2 Remastered",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/409720.py",
+   "reason": "Disable ESYNC and FSYNC ESYNC and FSYNC causes low quality texture problems in all BioShock 1 and 2 versions (Original and Remastered).",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "WINE_FAST_SYNC": "0"
+    }
+   }
+  },
+  {
+   "id": "umu-782330",
+   "games": [
+    "steam:782330"
+   ],
+   "title": "DOOM Eternal",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/782330.py",
+   "reason": "",
+   "state": "untested",
+   "settings": {
+    "arguments": [
+     "+com_skipSignInManager",
+     "1"
+    ]
+   }
+  },
+  {
+   "id": "umu-8190",
+   "games": [
+    "steam:8190"
+   ],
+   "title": "Just Cause 2",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/8190.py",
+   "reason": "Requires seccomp",
+   "state": "untested",
+   "settings": {
+    "arguments": [
+     "-borderless"
+    ]
+   },
+   "components": [
+    "d3dcompiler_43",
+    "d3dcompiler_47",
+    "d3dx10"
+   ]
+  },
+  {
+   "id": "umu-834530",
+   "games": [
+    "steam:834530"
+   ],
+   "title": "Yakuza Kiwami",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/834530.py",
+   "reason": "Disable FSYNC Disable fsync to fix saving issues and hang on exit",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "WINE_FAST_SYNC": "0"
+    }
+   }
+  },
+  {
+   "id": "umu-8850",
+   "games": [
+    "steam:8850"
+   ],
+   "title": "BioShock 2 Remastered",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/409720.py",
+   "reason": "Disable ESYNC and FSYNC ESYNC and FSYNC causes low quality texture problems in all BioShock 1 and 2 versions (Original and Remastered).",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "WINE_FAST_SYNC": "0"
+    }
+   }
+  },
+  {
+   "id": "umu-913740",
+   "games": [
+    "steam:913740"
+   ],
+   "title": "WORLD OF HORROR",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/913740.py",
+   "reason": "Disable esync esync causes occasional crashing",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "WINE_FAST_SYNC": "0"
+    }
+   }
+  },
+  {
+   "id": "umu-9350",
+   "games": [
+    "steam:9350"
+   ],
+   "title": "Supreme Commander",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/9350.py",
+   "reason": "Bad performance unless Esync and Fsync are disabled.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "WINE_FAST_SYNC": "0"
+    }
+   }
+  },
+  {
+   "id": "umu-9420",
+   "games": [
+    "steam:9420"
+   ],
+   "title": "Supreme Commander",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/9350.py",
+   "reason": "Bad performance unless Esync and Fsync are disabled.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "WINE_FAST_SYNC": "0"
+    }
+   }
+  },
+  {
+   "id": "umu-959880",
+   "games": [
+    "steam:959880"
+   ],
+   "title": "Dungeon Town",
+   "source": "umu-protonfixes",
+   "file": "gamefixes-steam/959880.py",
+   "reason": "The game loads Source Han Sans but requests it by PostScript name. Alias that name to the family name used by Wine. Force Wine's font-name selection to use its English fallback because regional English locales can discard the Japanese family aliases embedded in the game's other fonts.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "LC_ALL": "C.UTF-8"
+    },
+    "registry": [
+     {
+      "key": "HKLM\\Software\\Microsoft\\Windows NT\\CurrentVersion\\FontSubstitutes",
+      "name": "SourceHanSans-Medium",
+      "data": "Source Han Sans Medium"
+     }
+    ]
+   }
+  },
+  {
+   "id": "proton-2630",
+   "games": [
+    "steam:2630"
+   ],
+   "title": "Call of Duty 2",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: nofsync. Proton's own list for this game: noesync.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "WINE_FAST_SYNC": "0"
+    }
+   }
+  },
+  {
+   "id": "proton-201510",
+   "games": [
+    "steam:201510"
+   ],
+   "title": "Flatout 3",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: nofsync. Proton's own list for this game: noesync.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "WINE_FAST_SYNC": "0"
+    }
+   }
+  },
+  {
+   "id": "proton-249610",
+   "games": [
+    "steam:249610"
+   ],
+   "title": "Galactic Arms Race",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: fnad3d11.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "FNA3D_FORCE_DRIVER": "D3D11"
+    }
+   }
+  },
+  {
+   "id": "proton-280200",
+   "games": [
+    "steam:280200"
+   ],
+   "title": "Eterium",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: fnad3d11.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "FNA3D_FORCE_DRIVER": "D3D11"
+    }
+   }
+  },
+  {
+   "id": "proton-285190",
+   "games": [
+    "steam:285190"
+   ],
+   "title": "Warhammer 40,000: Dawn of War III",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-287240",
+   "games": [
+    "steam:287240"
+   ],
+   "title": "Eterium Demo",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: fnad3d11.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "FNA3D_FORCE_DRIVER": "D3D11"
+    }
+   }
+  },
+  {
+   "id": "proton-312530",
+   "games": [
+    "steam:312530"
+   ],
+   "title": "Duck Game",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: fnad3d11.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "FNA3D_FORCE_DRIVER": "D3D11"
+    }
+   }
+  },
+  {
+   "id": "proton-366870",
+   "games": [
+    "steam:366870"
+   ],
+   "title": "Narcosis",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-386360",
+   "games": [
+    "steam:386360"
+   ],
+   "title": "SMITE",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-392110",
+   "games": [
+    "steam:392110"
+   ],
+   "title": "ENDLESS Space 2",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-399810",
+   "games": [
+    "steam:399810"
+   ],
+   "title": "Call of Cthulhu",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-406970",
+   "games": [
+    "steam:406970"
+   ],
+   "title": "The Uncertain: Last Quiet Day",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-414740",
+   "games": [
+    "steam:414740"
+   ],
+   "title": "RAID: World War II",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: nofsync. Proton's own list for this game: noesync.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "WINE_FAST_SYNC": "0"
+    }
+   }
+  },
+  {
+   "id": "proton-415200",
+   "games": [
+    "steam:415200"
+   ],
+   "title": "Motorsport Manager",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-420290",
+   "games": [
+    "steam:420290"
+   ],
+   "title": "Blackwake",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-425670",
+   "games": [
+    "steam:425670"
+   ],
+   "title": "Seraph",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-433100",
+   "games": [
+    "steam:433100"
+   ],
+   "title": "The Town of Light",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-433530",
+   "games": [
+    "steam:433530"
+   ],
+   "title": "Heliborne - Enhanced Edition",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-437630",
+   "games": [
+    "steam:437630"
+   ],
+   "title": "State of Mind",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-442780",
+   "games": [
+    "steam:442780"
+   ],
+   "title": "STRAFE: Gold Edition",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-447020",
+   "games": [
+    "steam:447020"
+   ],
+   "title": "Farming Simulator 17",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-448230",
+   "games": [
+    "steam:448230"
+   ],
+   "title": "AsteroidsHD",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: fnad3d11.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "FNA3D_FORCE_DRIVER": "D3D11"
+    }
+   }
+  },
+  {
+   "id": "proton-451520",
+   "games": [
+    "steam:451520"
+   ],
+   "title": "theBlu: Season 1",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-463150",
+   "games": [
+    "steam:463150"
+   ],
+   "title": "BARRIER X",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-469610",
+   "games": [
+    "steam:469610"
+   ],
+   "title": "Rick and Morty: Virtual Rick-ality",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-485030",
+   "games": [
+    "steam:485030"
+   ],
+   "title": "PLANET ALPHA",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-487720",
+   "games": [
+    "steam:487720"
+   ],
+   "title": "Agony",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-492230",
+   "games": [
+    "steam:492230"
+   ],
+   "title": "Space Hulk: Tactics",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-500810",
+   "games": [
+    "steam:500810"
+   ],
+   "title": "Arcanum",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: ddraw=n,b.",
+   "state": "untested",
+   "settings": {
+    "dlls": {
+     "ddraw": "n,b"
+    }
+   }
+  },
+  {
+   "id": "proton-512490",
+   "games": [
+    "steam:512490"
+   ],
+   "title": "Zombie Estate 2",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: fnad3d11.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "FNA3D_FORCE_DRIVER": "D3D11"
+    }
+   }
+  },
+  {
+   "id": "proton-521890",
+   "games": [
+    "steam:521890"
+   ],
+   "title": "Hello Neighbor",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-522020",
+   "games": [
+    "steam:522020"
+   ],
+   "title": "Blue Effect VR",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-535850",
+   "games": [
+    "steam:535850"
+   ],
+   "title": "Micro Machines World Series",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-544920",
+   "games": [
+    "steam:544920"
+   ],
+   "title": "Darwin Project",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-551770",
+   "games": [
+    "steam:551770"
+   ],
+   "title": "ECHO",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-556180",
+   "games": [
+    "steam:556180"
+   ],
+   "title": "Mysterium: A Psychic Clue Game",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-558260",
+   "games": [
+    "steam:558260"
+   ],
+   "title": "Gravel",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-561600",
+   "games": [
+    "steam:561600"
+   ],
+   "title": "MXGP3 - The Official Motocross Videogame",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-649950",
+   "games": [
+    "steam:649950"
+   ],
+   "title": "Ashen",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-661920",
+   "games": [
+    "steam:661920"
+   ],
+   "title": "Claybook",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-682990",
+   "games": [
+    "steam:682990"
+   ],
+   "title": "Drug Dealer Simulator",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-711750",
+   "games": [
+    "steam:711750"
+   ],
+   "title": "Monster Energy Supercross - The Official Videogame",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-748360",
+   "games": [
+    "steam:748360"
+   ],
+   "title": "MY HERO ONE'S JUSTICE",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-759740",
+   "games": [
+    "steam:759740"
+   ],
+   "title": "RIDE 3",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-775900",
+   "games": [
+    "steam:775900"
+   ],
+   "title": "MotoGP18",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-783170",
+   "games": [
+    "steam:783170"
+   ],
+   "title": "INSOMNIA: The Ark",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-798290",
+   "games": [
+    "steam:798290"
+   ],
+   "title": "MXGP PRO",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-824280",
+   "games": [
+    "steam:824280"
+   ],
+   "title": "Monster Jam Steel Titans",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-834280",
+   "games": [
+    "steam:834280"
+   ],
+   "title": "Fishing Sim World: Pro Tour",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-879420",
+   "games": [
+    "steam:879420"
+   ],
+   "title": "Agony UNRATED",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-882020",
+   "games": [
+    "steam:882020"
+   ],
+   "title": "Monster Energy Supercross - The Official Videogame 2",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-890880",
+   "games": [
+    "steam:890880"
+   ],
+   "title": "FROSTBITE: Deadly Climate",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-967390",
+   "games": [
+    "steam:967390"
+   ],
+   "title": "Chronos: Before the Ashes",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-968870",
+   "games": [
+    "steam:968870"
+   ],
+   "title": "Close to the Sun",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-996580",
+   "games": [
+    "steam:996580"
+   ],
+   "title": "Spyro Reignited Trilogy",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-1029890",
+   "games": [
+    "steam:1029890"
+   ],
+   "title": "Layers of Fear 2",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-1051200",
+   "games": [
+    "steam:1051200"
+   ],
+   "title": "Trover Saves the Universe",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-1052070",
+   "games": [
+    "steam:1052070"
+   ],
+   "title": "Burning Daylight",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-1055610",
+   "games": [
+    "steam:1055610"
+   ],
+   "title": "Deep Space Battle Simulator",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-1058450",
+   "games": [
+    "steam:1058450"
+   ],
+   "title": "MY HERO ONE'S JUSTICE 2",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-1060210",
+   "games": [
+    "steam:1060210"
+   ],
+   "title": "Disaster Report 4: Summer Memories",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: nofsync. Proton's own list for this game: noesync.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "WINE_FAST_SYNC": "0"
+    }
+   }
+  },
+  {
+   "id": "proton-1072860",
+   "games": [
+    "steam:1072860"
+   ],
+   "title": "Real Scary",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: fnad3d11.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "FNA3D_FORCE_DRIVER": "D3D11"
+    }
+   }
+  },
+  {
+   "id": "proton-1092660",
+   "games": [
+    "steam:1092660"
+   ],
+   "title": "Blair Witch",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-1096570",
+   "games": [
+    "steam:1096570"
+   ],
+   "title": "SONG OF HORROR COMPLETE EDITION",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-1133320",
+   "games": [
+    "steam:1133320"
+   ],
+   "title": "Westworld Awakening",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-1150080",
+   "games": [
+    "steam:1150080"
+   ],
+   "title": "Azur Lane: Crosswave",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-1195460",
+   "games": [
+    "steam:1195460"
+   ],
+   "title": "Last Year",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-1233880",
+   "games": [
+    "steam:1233880"
+   ],
+   "title": "Disgaea 4 Complete+",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: nofsync. Proton's own list for this game: noesync.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "WINE_FAST_SYNC": "0"
+    }
+   }
+  },
+  {
+   "id": "proton-1237970",
+   "games": [
+    "steam:1237970"
+   ],
+   "title": "Titanfall® 2",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-1342260",
+   "games": [
+    "steam:1342260"
+   ],
+   "title": "SAMURAI SHODOWN",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: OPENSSL_ia32cap=~0x20000000.",
+   "state": "untested",
+   "settings": {
+    "environment": {
+     "OPENSSL_ia32cap": "~0x20000000"
+    }
+   }
+  },
+  {
+   "id": "proton-1928420",
+   "games": [
+    "steam:1928420"
+   ],
+   "title": "",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: gameinput=d.",
+   "state": "untested",
+   "settings": {
+    "dlls": {
+     "gameinput": ""
+    }
+   }
+  },
+  {
+   "id": "proton-2471120",
+   "games": [
+    "steam:2471120"
+   ],
+   "title": "",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: winmm=n,b.",
+   "state": "untested",
+   "settings": {
+    "dlls": {
+     "winmm": "n,b"
+    }
+   }
+  },
+  {
+   "id": "proton-3780660",
+   "games": [
+    "steam:3780660"
+   ],
+   "title": "",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: dinput=n,b.",
+   "state": "untested",
+   "settings": {
+    "dlls": {
+     "dinput": "n,b"
+    }
+   }
+  },
+  {
+   "id": "proton-4249100",
+   "games": [
+    "steam:4249100"
+   ],
+   "title": "Resident Evil",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: ddraw=n,b.",
+   "state": "untested",
+   "settings": {
+    "dlls": {
+     "ddraw": "n,b"
+    }
+   }
+  },
+  {
+   "id": "proton-4249110",
+   "games": [
+    "steam:4249110"
+   ],
+   "title": "Resident Evil 2",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: ddraw=n,b.",
+   "state": "untested",
+   "settings": {
+    "dlls": {
+     "ddraw": "n,b"
+    }
+   }
+  },
+  {
+   "id": "proton-4249130",
+   "games": [
+    "steam:4249130"
+   ],
+   "title": "Dino Crisis",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: ddraw=n,b.",
+   "state": "untested",
+   "settings": {
+    "dlls": {
+     "ddraw": "n,b"
+    }
+   }
+  },
+  {
+   "id": "proton-4249150",
+   "games": [
+    "steam:4249150"
+   ],
+   "title": "Breath of Fire IV",
+   "source": "proton",
+   "file": "proton",
+   "reason": "Proton's own list for this game: ddraw=n,b.",
+   "state": "untested",
+   "settings": {
+    "dlls": {
+     "ddraw": "n,b"
+    }
+   }
+  }
+ ]
+}

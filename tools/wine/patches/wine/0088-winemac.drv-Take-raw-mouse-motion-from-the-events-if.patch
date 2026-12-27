@@ -1,0 +1,172 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sun, 27 Dec 2026 00:51:09 +0000
+Subject: [PATCH] winemac.drv: Take raw mouse motion from the events if the
+ framework has none.
+
+Once the Game Controller framework knows a mouse, raw motion came from
+it alone. It doesn't report events that other programs post, for example
+for remote control, and with those raw input and DirectInput saw a mouse
+that never moved, while the cursor did. After three moves without motion
+from the framework use the deltas of the events, until it reports again.
+
+The option RawMotionFromEvents of the Mac driver turns this off.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ6rXe6qTpv4SbQBzxD
+---
+ dlls/winemac.drv/cocoa_app.h     |  1 +
+ dlls/winemac.drv/cocoa_app.m     | 18 +++++++++++++++++-
+ dlls/winemac.drv/cocoa_gcmouse.m | 21 ++++++++++++++++++++-
+ dlls/winemac.drv/macdrv_cocoa.h  |  2 ++
+ dlls/winemac.drv/macdrv_main.c   |  4 ++++
+ dlls/winemac.drv/mouse.c         |  3 ++-
+ 6 files changed, 46 insertions(+), 3 deletions(-)
+
+diff --git a/dlls/winemac.drv/cocoa_app.h b/dlls/winemac.drv/cocoa_app.h
+index c92e552..624a1ee 100644
+--- a/dlls/winemac.drv/cocoa_app.h
++++ b/dlls/winemac.drv/cocoa_app.h
+@@ -68,6 +68,7 @@ @interface WineApplicationController : NSObject <NSApplicationDelegate>
+     WineWindow* mouseCaptureWindow;
+     BOOL forceNextMouseMoveAbsolute;
+     double mouseMoveDeltaX, mouseMoveDeltaY;
++    double rawMoveDeltaX, rawMoveDeltaY;
+     NSUInteger unmatchedMouseDowns;
+ 
+     NSTimeInterval lastScrollTime;
+diff --git a/dlls/winemac.drv/cocoa_app.m b/dlls/winemac.drv/cocoa_app.m
+index 26e38c3..c26c394 100644
+--- a/dlls/winemac.drv/cocoa_app.m
++++ b/dlls/winemac.drv/cocoa_app.m
+@@ -1421,7 +1421,23 @@ - (void) handleMouseMove:(NSEvent*)anEvent
+                 mouseMoveDeltaY -= y / scale;
+             }
+ 
+-            macdrv_send_mouse_input(macdrv_get_window_hwnd(targetWindow), flags, x, y, 0, time_ms, NULL);
++            macdrv_gcmouse_count_move();
++            if (!macdrv_gcmouse_input_active() && ([anEvent deltaX] || [anEvent deltaY]))
++            {
++                double scale = retina_on ? 2 : 1;
++                struct raw_mouse raw = { .count = 1 };
++
++                /* The deltas are right even if the cursor doesn't move or was warped. */
++                rawMoveDeltaX += [anEvent deltaX] * scale;
++                rawMoveDeltaY += [anEvent deltaY] * scale;
++                raw.data[0].x = rawMoveDeltaX;
++                raw.data[0].y = rawMoveDeltaY;
++                rawMoveDeltaX -= raw.data[0].x;
++                rawMoveDeltaY -= raw.data[0].y;
++                macdrv_send_mouse_input(macdrv_get_window_hwnd(targetWindow), flags, x, y, 0, time_ms, &raw);
++            }
++            else
++                macdrv_send_mouse_input(macdrv_get_window_hwnd(targetWindow), flags, x, y, 0, time_ms, NULL);
+ 
+             lastTargetWindow = targetWindow;
+         }
+diff --git a/dlls/winemac.drv/cocoa_gcmouse.m b/dlls/winemac.drv/cocoa_gcmouse.m
+index 78e2ca4..5394f09 100644
+--- a/dlls/winemac.drv/cocoa_gcmouse.m
++++ b/dlls/winemac.drv/cocoa_gcmouse.m
+@@ -29,6 +29,11 @@
+ 
+ static NSMutableSet<GCMouse *> *configured_mice;
+ 
++/* Mouse move events since the last motion from the Game Controller framework. It
++   doesn't report events that were posted by other programs, e.g. for remote control. */
++static unsigned int moves_without_motion;
++#define MAX_MOVES_WITHOUT_MOTION 3
++
+ 
+ static void configure_mouse(GCMouse *mouse)
+ {
+@@ -42,6 +47,8 @@ static void configure_mouse(GCMouse *mouse)
+     [input setMouseMovedHandler:^(GCMouseInput *input, float delta_x, float delta_y) {
+         struct raw_mouse raw;
+ 
++        moves_without_motion = 0;
++
+         remainder_x += delta_x;
+         remainder_y -= delta_y;
+         raw.data[0].x = remainder_x;
+@@ -104,11 +111,23 @@ void macdrv_start_gcmouse_input(void)
+ }
+ 
+ 
++/* Whether raw motion comes from the Game Controller framework, rather than from
++   mouse move events. */
+ bool macdrv_gcmouse_input_active(void)
+ {
+ #ifdef MAC_OS_VERSION_11_0
+-    return [configured_mice count] != 0;
++    return [configured_mice count] != 0 && moves_without_motion < MAX_MOVES_WITHOUT_MOTION;
+ #else
+     return false;
+ #endif
+ }
++
++
++/* Counts a mouse move event. The framework's motion may come shortly after the event,
++   so only a few in a row without any mean that it doesn't know about them. */
++void macdrv_gcmouse_count_move(void)
++{
++#ifdef MAC_OS_VERSION_11_0
++    if (raw_motion_from_events && moves_without_motion < MAX_MOVES_WITHOUT_MOTION) moves_without_motion++;
++#endif
++}
+diff --git a/dlls/winemac.drv/macdrv_cocoa.h b/dlls/winemac.drv/macdrv_cocoa.h
+index 8d5ed5f..5fbd5cf 100644
+--- a/dlls/winemac.drv/macdrv_cocoa.h
++++ b/dlls/winemac.drv/macdrv_cocoa.h
+@@ -112,6 +112,7 @@
+ extern bool right_command_is_ctrl;
+ extern bool allow_immovable_windows;
+ extern bool use_confinement_cursor_clipping;
++extern bool raw_motion_from_events;
+ extern bool cursor_clipping_locks_windows;
+ extern bool use_precise_scrolling;
+ extern int gl_surface_mode;
+@@ -411,6 +412,7 @@ extern int macdrv_register_hot_key(WineEventQueue *queue, unsigned int vkey, uns
+ extern void macdrv_unregister_hot_key(WineEventQueue *queue, unsigned int vkey, unsigned int mod_flags);
+ extern void macdrv_start_gcmouse_input(void);
+ extern bool macdrv_gcmouse_input_active(void);
++extern void macdrv_gcmouse_count_move(void);
+ 
+ 
+ /* window */
+diff --git a/dlls/winemac.drv/macdrv_main.c b/dlls/winemac.drv/macdrv_main.c
+index 9c0e86f..67bb431 100644
+--- a/dlls/winemac.drv/macdrv_main.c
++++ b/dlls/winemac.drv/macdrv_main.c
+@@ -50,6 +50,7 @@ bool allow_immovable_windows = true;
+ bool use_confinement_cursor_clipping = true;
+ bool cursor_clipping_locks_windows = true;
+ bool use_precise_scrolling = true;
++bool raw_motion_from_events = true;
+ int gl_surface_mode = GL_SURFACE_IN_FRONT_OPAQUE;
+ bool retina_enabled = false;
+ bool enable_app_nap = false;
+@@ -346,6 +347,9 @@ static void setup_options(void)
+     if (!get_config_key(hkey, appkey, "UsePreciseScrolling", buffer, sizeof(buffer)))
+         use_precise_scrolling = IS_OPTION_TRUE(buffer[0]);
+ 
++    if (!get_config_key(hkey, appkey, "RawMotionFromEvents", buffer, sizeof(buffer)))
++        raw_motion_from_events = IS_OPTION_TRUE(buffer[0]);
++
+     if (!get_config_key(hkey, appkey, "OpenGLSurfaceMode", buffer, sizeof(buffer)))
+     {
+         static const WCHAR transparentW[] = {'t','r','a','n','s','p','a','r','e','n','t',0};
+diff --git a/dlls/winemac.drv/mouse.c b/dlls/winemac.drv/mouse.c
+index e35de0f..8ec7b04 100644
+--- a/dlls/winemac.drv/mouse.c
++++ b/dlls/winemac.drv/mouse.c
+@@ -138,7 +138,8 @@ void macdrv_send_mouse_input(HWND hwnd, UINT flags, int x, int y,
+     input.mi.time           = time;
+     input.mi.dwExtraInfo    = 0;
+ 
+-    NtUserSendHardwareInput(hwnd, macdrv_gcmouse_input_active() ? SEND_HWMSG_RAWINPUT : 0,
++    /* without raw motion from anywhere, wineserver derives it from the position */
++    NtUserSendHardwareInput(hwnd, raw || macdrv_gcmouse_input_active() ? SEND_HWMSG_RAWINPUT : 0,
+                             &input, (LPARAM)raw);
+ }
+ 

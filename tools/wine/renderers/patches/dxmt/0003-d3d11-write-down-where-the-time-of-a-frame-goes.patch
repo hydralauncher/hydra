@@ -1,0 +1,588 @@
+d3d11: Write down where the time of a frame goes
+
+DXMT_PROFILE names a file, as a Unix path, that gets a line of JSON for each shader,
+each pipeline and each presented frame: whether a shader had to be translated or was
+cached, how long Metal took, how long the encoding thread stood still for a pipeline or
+a drawable and the presenting thread for the GPU, what the process read from the disk,
+and with FEX_PROFILESTATS=1 how long FEX translated x86 code. A game's stalls can then
+be told apart. tests/stalls.py reads the file. Without the variable, nothing is measured.
+
+--- a/src/d3d11/d3d11_pipeline.cpp
++++ b/src/d3d11/d3d11_pipeline.cpp
+@@ -3,6 +3,7 @@
+ #include "d3d11_pipeline.hpp"
+ #include "d3d11_device.hpp"
+ #include "d3d11_shader.hpp"
++#include "dxmt_profile.hpp"
+ #include "log/log.hpp"
+ #include <atomic>
+ 
+@@ -47,6 +48,7 @@
+   }
+ 
+   void GetPipeline(MTL_COMPILED_GRAPHICS_PIPELINE *pPipeline) final {
++    profile::Timer timer(profile::pipeline_wait_ns);
+     ready_.wait(false, std::memory_order_acquire);
+     *pPipeline = {state_};
+   }
+@@ -96,7 +98,10 @@
+     info.immutable_vertex_buffers = (1 << 16) | (1 << 29) | (1 << 30);
+     info.immutable_fragment_buffers = (1 << 29) | (1 << 30);
+ 
++    auto start = profile::now();
+     state_ = device_->GetMTLDevice().newRenderPipelineState(info, err);
++    if (profile::enabled)
++      profile::pipeline("render", VertexShader->GetName() + (PixelShader ? "+" + PixelShader->GetName() : ""), start);
+ 
+     if (state_ == nullptr) {
+       ERR("Failed to create PSO: ", err.description().getUTF8String());
+@@ -151,6 +156,7 @@
+   }
+ 
+   void GetPipeline(MTL_COMPILED_COMPUTE_PIPELINE *pPipeline) final {
++    profile::Timer timer(profile::pipeline_wait_ns);
+     ready_.wait(false, std::memory_order_acquire);
+     *pPipeline = {state_};
+   }
+@@ -172,7 +178,10 @@
+     info.tgsize_is_multiple_of_sgwidth = tgsize_is_multiple_of_sgwidth;
+     info.immutable_buffers = (1 << 29) | (1 << 30);
+ 
++    auto start = profile::now();
+     state_ = device_->GetMTLDevice().newComputePipelineState(info, err);
++    if (profile::enabled)
++      profile::pipeline("compute", ComputeShader->GetName(), start);
+ 
+     if (!state_) {
+       ERR("Failed to create compute PSO: ", err.description().getUTF8String());
+--- a/src/d3d11/d3d11_pipeline_cache.cpp
++++ b/src/d3d11/d3d11_pipeline_cache.cpp
+@@ -3,6 +3,7 @@
+ #include "d3d11_device.hpp"
+ #include "d3d11_shader.hpp"
+ #include "d3d11_pipeline.hpp"
++#include "dxmt_profile.hpp"
+ #include "dxmt_shader_cache.hpp"
+ #include "dxmt_tasks.hpp"
+ #include "log/log.hpp"
+@@ -227,6 +228,7 @@
+         return shaders_.at(sha1).get();
+       }
+     }
++    profile::Timer timer(profile::create_shader_ns);
+     sm50_error_t err;
+     sm50_shader_t sm50;
+     MTL_SHADER_REFLECTION reflection;
+--- a/src/d3d11/d3d11_pipeline_gs.cpp
++++ b/src/d3d11/d3d11_pipeline_gs.cpp
+@@ -17,6 +17,7 @@
+  */
+ 
+ #include "Metal.hpp"
++#include "dxmt_profile.hpp"
+ #include "airconv_public.h"
+ #include "d3d11_device.hpp"
+ #include "d3d11_pipeline.hpp"
+@@ -63,6 +64,7 @@
+   }
+ 
+   void GetPipeline(MTL_COMPILED_GRAPHICS_PIPELINE *pPipeline) final {
++    profile::Timer timer(profile::pipeline_wait_ns);
+     ready_.wait(false, std::memory_order_acquire);
+     *pPipeline = {state_mesh_};
+   }
+@@ -131,7 +133,10 @@
+ 
+     info.raster_sample_count = SampleCount;
+ 
++    auto start = profile::now();
+     state_mesh_ = device_->GetMTLDevice().newRenderPipelineState(info, err);
++    if (profile::enabled)
++      profile::pipeline("geometry", VertexShader->GetName() + "+" + GeometryShader->GetName() + (PixelShader ? "+" + PixelShader->GetName() : ""), start);
+ 
+     if (state_mesh_ == nullptr) {
+       ERR("Failed to create mesh PSO: ", err.description().getUTF8String());
+--- a/src/d3d11/d3d11_pipeline_ts.cpp
++++ b/src/d3d11/d3d11_pipeline_ts.cpp
+@@ -17,6 +17,7 @@
+  */
+ 
+ #include "Metal.hpp"
++#include "dxmt_profile.hpp"
+ #include "airconv_public.h"
+ #include "config/config.hpp"
+ #include "d3d11_device.hpp"
+@@ -91,6 +92,7 @@
+   }
+ 
+   void GetPipeline(MTL_COMPILED_TESSELLATION_MESH_PIPELINE *pPipeline) final {
++    profile::Timer timer(profile::pipeline_wait_ns);
+     ready_.wait(false, std::memory_order_acquire);
+     *pPipeline = {state_rasterization_, hull_reflection.NumOutputElement,
+                   hull_reflection.ThreadsPerPatch};
+@@ -173,8 +175,11 @@
+ 
+     {
+       std::lock_guard<dxmt::mutex> lock(ts_global_mutex);
++      auto start = profile::now();
+       state_rasterization_ =
+           device_->GetMTLDevice().newRenderPipelineState(info, err);
++      if (profile::enabled)
++        profile::pipeline("tessellation", VertexHullShader->GetName() + "+" + DomainShader->GetName() + (PixelShader ? "+" + PixelShader->GetName() : ""), start);
+     }
+     if (state_rasterization_ == nullptr) {
+       ERR("Failed to create tessellation raster PSO: ",
+--- a/src/d3d11/d3d11_shader.cpp
++++ b/src/d3d11/d3d11_shader.cpp
+@@ -3,6 +3,7 @@
+ #include "airconv_public.h"
+ #include "config/config.hpp"
+ #include "d3d11_input_layout.hpp"
++#include "dxmt_profile.hpp"
+ #include "sha1/sha1_util.hpp"
+ #include <mutex>
+ 
+@@ -45,12 +46,17 @@
+     return ret;
+   }
+ 
++  const std::string &GetName() final { return func_name; }
++
+   ThreadpoolWork *
+   RunThreadpoolWork() {
++    auto start = profile::now(), library_start = start;
++    bool translated = false;
+     auto pool = WMT::MakeAutoreleasePool();
+     WMT::Reference<WMT::Error> err;
+     WMT::Reference<WMT::DispatchData> lib_data = shader_->find_cached_variant(variant_digest_);
+ 
++    library_start = profile::now();
+     while (lib_data != nullptr) {
+       auto library = device_->GetMTLDevice().newLibrary(lib_data, err);
+ 
+@@ -71,6 +77,7 @@
+     }
+ 
+     if (!lib_data) {
++      translated = true;
+       SM50_COMPILED_BITCODE bitcode;
+       sm50_bitcode_t compile_result = proc(func_name.c_str(), &sm50_common);
+ 
+@@ -78,6 +85,7 @@
+         return this;
+ 
+       SM50GetCompiledBitcode(compile_result, &bitcode);
++      library_start = profile::now();
+       lib_data = WMT::MakeDispatchData(bitcode.Data, bitcode.Size);
+       auto library = device_->GetMTLDevice().newLibrary(lib_data, err);
+ 
+@@ -98,6 +106,7 @@
+       }
+     }
+ 
++    profile::shader(func_name, translated, start, library_start);
+     return this;
+   }
+ 
+--- a/src/d3d11/d3d11_shader.hpp
++++ b/src/d3d11/d3d11_shader.hpp
+@@ -200,6 +200,7 @@
+   return false if it's not ready
+    */
+   virtual bool GetShader(MTL_COMPILED_SHADER *pShaderData) = 0;
++  virtual const std::string &GetName() = 0;
+ };
+ 
+ class Shader {
+--- a/src/d3d11/d3d11_swapchain.cpp
++++ b/src/d3d11/d3d11_swapchain.cpp
+@@ -8,6 +8,7 @@
+ #include "d3d11_context.hpp"
+ #include "dxmt_context.hpp"
+ #include "dxmt_hud_state.hpp"
++#include "dxmt_profile.hpp"
+ #include "dxmt_statistics.hpp"
+ #include "dxmt_presenter.hpp"
+ #include "log/log.hpp"
+@@ -822,6 +823,13 @@
+     lock.unlock(); // since PresentBoundary() will and should only stall current thread
+ 
+     cmd_queue.PresentBoundary();
++
++    if (profile::enabled) {
++      auto &statistics = cmd_queue.statistics;
++      auto next = cmd_queue.CurrentFrameSeq() - 1;
++      auto &ended = statistics.at(next - 1);
++      profile::frame(next, statistics.at(next).present_latency_interval, ended.commit_interval, ended.sync_interval);
++    }
+ 
+     return hr;
+   };
+--- a/src/dxmt/dxmt_context.cpp
++++ b/src/dxmt/dxmt_context.cpp
+@@ -23,6 +23,7 @@
+ #include "dxmt_format.hpp"
+ #include "dxmt_occlusion_query.hpp"
+ #include "dxmt_presenter.hpp"
++#include "dxmt_profile.hpp"
+ #include "wsi_platform.hpp"
+ #include <cstdint>
+ #include <cfloat>
+@@ -1098,6 +1099,8 @@
+       );
+       auto t1 = clock::now();
+       currentFrameStatistics().drawable_blocking_interval += (t1 - t0);
++      if (profile::enabled)
++        profile::drawable_wait_ns += std::chrono::nanoseconds(t1 - t0).count();
+       if (data->after > 0)
+         cmdbuf.presentDrawableAfterMinimumDuration(drawable, data->after);
+       else
+--- /dev/null
++++ b/src/dxmt/dxmt_profile.cpp
+@@ -0,0 +1,111 @@
++#include "dxmt_profile.hpp"
++#include "log/log.hpp"
++#include "thread.hpp"
++#include "util_env.hpp"
++#include "winemetal.h"
++#include <cstdarg>
++#include <cstdio>
++#include <mutex>
++
++namespace dxmt::profile {
++
++static FILE *
++open_file() {
++  auto path = env::getEnvVar("DXMT_PROFILE");
++  if (path.empty())
++    return nullptr;
++#ifdef _WIN32
++  if (path.starts_with("/"))
++    path = "\\\\?\\unix" + path;
++#endif
++  auto file = fopen(path.c_str(), "ab");
++  if (!file)
++    Logger::warn("DXMT_PROFILE: cannot open " + path);
++  return file;
++}
++
++static FILE *const file = open_file();
++const bool enabled = file != nullptr;
++std::atomic_uint64_t pipeline_wait_ns = 0;
++std::atomic_uint64_t drawable_wait_ns = 0;
++std::atomic_uint64_t create_shader_ns = 0;
++
++static std::atomic_uint32_t shaders = 0, pipelines = 0;
++static dxmt::mutex mutex;
++
++static double
++ms(clock::duration d) {
++  return std::chrono::duration<double, std::milli>(d).count();
++}
++
++static void
++line(const char *format, ...) {
++  // Seconds since 1970, to match with other logs. Always the end of what is told.
++  auto time = std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count();
++  va_list args;
++  va_start(args, format);
++  {
++    std::lock_guard<dxmt::mutex> lock(mutex);
++    fprintf(file, "{\"t\":%.4f,", time);
++    vfprintf(file, format, args);
++    fputs("}\n", file);
++    // A game rarely ends in a way that writes buffers out.
++    fflush(file);
++  }
++  va_end(args);
++}
++
++void
++shader(const std::string &name, bool translated, clock::time_point start, clock::time_point library_start) {
++  if (!enabled)
++    return;
++  shaders++;
++  auto end = clock::now();
++  line(
++      "\"e\":\"shader\",\"name\":\"%s\",\"translated\":%d,\"translate_ms\":%.2f,\"library_ms\":%.2f", name.c_str(),
++      translated, ms(library_start - start), ms(end - library_start)
++  );
++}
++
++void
++pipeline(const char *kind, const std::string &names, clock::time_point start) {
++  if (!enabled)
++    return;
++  pipelines++;
++  line("\"e\":\"pipeline\",\"kind\":\"%s\",\"shaders\":\"%s\",\"ms\":%.2f", kind, names.c_str(), ms(clock::now() - start));
++}
++
++void
++frame(uint64_t number, clock::duration gpu_wait, clock::duration commit_wait, clock::duration map_wait) {
++  if (!enabled)
++    return;
++  // One swapchain is presented from one thread at a time.
++  static clock::time_point last;
++  static WMTUsage before;
++  static uint64_t pipeline_before, drawable_before, create_before;
++  auto end = clock::now();
++  WMTUsage usage = {};
++  WMTGetUsage(&usage);
++  uint64_t pipeline_now = pipeline_wait_ns, drawable_now = drawable_wait_ns, create_now = create_shader_ns;
++  uint32_t new_shaders = shaders.exchange(0), new_pipelines = pipelines.exchange(0);
++  if (last != clock::time_point{})
++    line(
++        "\"e\":\"frame\",\"n\":%llu,\"ms\":%.2f,\"thread\":%u,\"thread_cpu_ms\":%.2f,\"gpu_wait_ms\":%.2f,\"commit_wait_ms\":%.2f,"
++        "\"map_wait_ms\":%.2f,\"pipeline_wait_ms\":%.2f,\"drawable_wait_ms\":%.2f,\"create_shader_ms\":%.2f,"
++        "\"shaders\":%u,\"pipelines\":%u,\"process_cpu_ms\":%.2f,\"disk_kb\":%llu,\"pageins\":%llu,"
++        "\"fex_ms\":%.2f,\"fex_worst_ms\":%.2f,\"fex_blocks\":%llu,\"fex_threads\":%llu",
++        (unsigned long long)number, ms(end - last), (unsigned)usage.thread,
++        usage.thread == before.thread ? (usage.thread_cpu_ns - before.thread_cpu_ns) / 1e6 : -1.0, ms(gpu_wait), ms(commit_wait),
++        ms(map_wait), (pipeline_now - pipeline_before) / 1e6, (drawable_now - drawable_before) / 1e6,
++        (create_now - create_before) / 1e6, new_shaders, new_pipelines,
++        (usage.process_cpu_ns - before.process_cpu_ns) / 1e6,
++        (unsigned long long)(usage.disk_read_bytes - before.disk_read_bytes) >> 10,
++        (unsigned long long)(usage.pageins - before.pageins), usage.fex_ns / 1e6, usage.fex_worst_ns / 1e6,
++        (unsigned long long)usage.fex_blocks, (unsigned long long)usage.fex_threads
++    );
++  last = end;
++  before = usage;
++  pipeline_before = pipeline_now, drawable_before = drawable_now, create_before = create_now;
++}
++
++} // namespace dxmt::profile
+--- /dev/null
++++ b/src/dxmt/dxmt_profile.hpp
+@@ -0,0 +1,54 @@
++#pragma once
++
++#include <atomic>
++#include <chrono>
++#include <cstdint>
++#include <string>
++
++/**
++Where the time of a frame goes. DXMT_PROFILE names a file, as a Unix path, that
++gets a line of JSON for each shader, pipeline and presented frame. Without it,
++nothing here does more than look at one bool.
++*/
++namespace dxmt::profile {
++
++using clock = std::chrono::high_resolution_clock;
++
++extern const bool enabled;
++
++extern std::atomic_uint64_t pipeline_wait_ns; // the encoding thread, for a pipeline
++extern std::atomic_uint64_t drawable_wait_ns; // the encoding thread, for a drawable
++extern std::atomic_uint64_t create_shader_ns; // any thread, parsing DXBC in Create*Shader
++
++/** Adds the time until its end to one of the above. */
++class Timer {
++  std::atomic_uint64_t &total_;
++  clock::time_point start_;
++
++public:
++  Timer(std::atomic_uint64_t &total) : total_(total) {
++    if (enabled)
++      start_ = clock::now();
++  }
++  ~Timer() {
++    if (enabled)
++      total_ += std::chrono::nanoseconds(clock::now() - start_).count();
++  }
++  Timer(const Timer &) = delete;
++};
++
++inline clock::time_point
++now() {
++  return enabled ? clock::now() : clock::time_point{};
++}
++
++/** A DXBC shader made an MTLFunction. `translated` is false if the cache had it. */
++void shader(const std::string &name, bool translated, clock::time_point start, clock::time_point library_start);
++
++/** newRenderPipelineState or newComputePipelineState, by the names of its shaders. */
++void pipeline(const char *kind, const std::string &shaders, clock::time_point start);
++
++/** The end of Present. The waits are those of the thread that called it. */
++void frame(uint64_t number, clock::duration gpu_wait, clock::duration commit_wait, clock::duration map_wait);
++
++} // namespace dxmt::profile
+--- a/src/dxmt/meson.build
++++ b/src/dxmt/meson.build
+@@ -14,6 +14,7 @@
+   'dxmt_hud_state.cpp',
+   'dxmt_allocation.cpp',
+   'dxmt_presenter.cpp',
++  'dxmt_profile.cpp',
+   'dxmt_sampler.cpp',
+   'dxmt_resource_initializer.cpp',
+   'dxmt_shader_cache.cpp',
+--- a/src/winemetal/unix/winemetal_unix.c
++++ b/src/winemetal/unix/winemetal_unix.c
+@@ -1,5 +1,11 @@
+ #include <stdatomic.h>
+ #include <dlfcn.h>
++#include <fcntl.h>
++#include <sys/mman.h>
++#include <sys/stat.h>
++#include <libproc.h>
++#include <pthread.h>
++#include <time.h>
+ #import <Cocoa/Cocoa.h>
+ #import <ColorSync/ColorSync.h>
+ #import <CoreFoundation/CFRunLoop.h>
+@@ -3180,6 +3186,87 @@
+ NTSTATUS _CacheWriter_alloc_init(void *obj);
+ NTSTATUS _CacheWriter_set(void *obj);
+ NTSTATUS _WMTSetMetalShaderCachePath(void *obj);
++
++// FEX's counters, from FEXCore/Utils/SHMStats.h, in memory it shares under a name made
++// of the process id. Version 3, of our FEX, has more in its header.
++struct fex_stats_header {
++  uint8_t version, app_type;
++  uint16_t thread_size;
++  char fex_version[48];
++  _Atomic uint32_t head, size;
++  uint32_t pad;
++};
++
++struct fex_thread_stats {
++  _Atomic uint32_t next, tid;
++  uint64_t jit_ticks, signal_ticks;
++  uint64_t sigbus, smc, float_fallbacks, cache_misses, cache_read_ticks, cache_write_ticks;
++  uint64_t jit_blocks;
++};
++
++static void
++read_fex_stats(struct WMTUsage *usage) {
++  static const char *memory;
++  static size_t size;
++  static struct { uint32_t tid; uint64_t ticks, blocks; } last[1024];
++  static bool tried;
++  if (!tried) {
++    tried = true;
++    char name[32];
++    struct stat st;
++    snprintf(name, sizeof name, "fex-%d-stats", getpid());
++    int fd = shm_open(name, O_RDONLY, 0);
++    if (fd < 0)
++      return;
++    if (!fstat(fd, &st) && st.st_size >= sizeof(struct fex_stats_header)) {
++      void *map = mmap(NULL, st.st_size, PROT_READ, MAP_SHARED, fd, 0);
++      if (map != MAP_FAILED)
++        memory = map, size = st.st_size;
++    }
++    close(fd);
++  }
++  const struct fex_stats_header *header = (const void *)memory;
++  if (!memory || header->version < 2 || header->thread_size < sizeof(struct fex_thread_stats))
++    return;
++  uint64_t frequency, ticks = 0, worst = 0;
++  __asm__("mrs %0, cntfrq_el0" : "=r"(frequency));
++  uint32_t offset = atomic_load(&header->head);
++  for (int i = 0; i < 1024 && offset && offset + sizeof(struct fex_thread_stats) <= size; i++) {
++    const struct fex_thread_stats *thread = (const void *)(memory + offset);
++    uint32_t slot = offset / header->thread_size, tid = atomic_load(&thread->tid);
++    if (slot < 1024) {
++      uint64_t now = thread->jit_ticks, blocks = thread->jit_blocks;
++      if (last[slot].tid != tid || now < last[slot].ticks)
++        last[slot].ticks = last[slot].blocks = 0;
++      uint64_t since = now - last[slot].ticks;
++      ticks += since;
++      worst = since > worst ? since : worst;
++      usage->fex_blocks += blocks - last[slot].blocks;
++      usage->fex_threads++;
++      last[slot].tid = tid, last[slot].ticks = now, last[slot].blocks = blocks;
++    }
++    offset = atomic_load(&thread->next);
++  }
++  usage->fex_ns = (double)ticks * 1e9 / frequency;
++  usage->fex_worst_ns = (double)worst * 1e9 / frequency;
++}
++
++static NTSTATUS
++_WMTGetUsage(void *obj) {
++  struct unixcall_getusage *params = obj;
++  struct rusage_info_v2 info = {0};
++  uint64_t thread = 0;
++  pthread_threadid_np(NULL, &thread);
++  params->usage.thread = thread;
++  params->usage.thread_cpu_ns = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID);
++  params->usage.process_cpu_ns = clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID);
++  if (!proc_pid_rusage(getpid(), RUSAGE_INFO_V2, (rusage_info_t *)&info)) {
++    params->usage.disk_read_bytes = info.ri_diskio_bytesread;
++    params->usage.pageins = info.ri_pageins;
++  }
++  read_fex_stats(&params->usage);
++  return STATUS_SUCCESS;
++}
+ 
+ const void *__wine_unix_call_funcs[] = {
+     &_NSObject_retain,
+@@ -3328,6 +3415,7 @@
+     &_MTLDevice_newIndirectCommandBuffer,
+     &_MTLDevice_newLibraryWithSource,
+     &_MTLTexture_getBytes,
++    &_WMTGetUsage,
+ };
+ 
+ #ifndef DXMT_NATIVE
+@@ -3478,5 +3566,6 @@
+     &_MTLDevice_newIndirectCommandBuffer,
+     &_MTLDevice_newLibraryWithSource,
+     &_MTLTexture_getBytes,
++    &_WMTGetUsage,
+ };
+ #endif
+--- a/src/winemetal/winemetal.h
++++ b/src/winemetal/winemetal.h
+@@ -2148,4 +2148,20 @@
+     struct WMTMemoryPointer data, uint64_t bytes_per_row, uint64_t bytes_per_image
+ );
+ 
+-#endif
+\ No newline at end of file
++struct WMTUsage {
++  uint64_t thread;          // the calling thread
++  uint64_t thread_cpu_ns;
++  uint64_t process_cpu_ns;  // all threads
++  uint64_t disk_read_bytes; // what came from the disk, not from the file cache
++  uint64_t pageins;
++  // Since the last call, what FEX needed to translate x86 code. 0 if it does not
++  // count, which it does with FEX_PROFILESTATS=1.
++  uint64_t fex_ns;        // all threads
++  uint64_t fex_worst_ns;  // the thread that needed most
++  uint64_t fex_blocks;
++  uint64_t fex_threads;   // counted
++};
++
++WINEMETAL_API void WMTGetUsage(struct WMTUsage *usage);
++
++#endif
+--- a/src/winemetal/winemetal_thunks.c
++++ b/src/winemetal/winemetal_thunks.c
+@@ -1331,3 +1331,10 @@
+   params.bytes_per_image = bytes_per_image;
+   UNIX_CALL(145, &params);
+ }
++
++WINEMETAL_API void
++WMTGetUsage(struct WMTUsage *usage) {
++  struct unixcall_getusage params = {0};
++  UNIX_CALL(146, &params);
++  *usage = params.usage;
++}
+--- a/src/winemetal/winemetal_thunks.h
++++ b/src/winemetal/winemetal_thunks.h
+@@ -339,6 +339,10 @@
+   obj_handle_t value_data;
+ };
+ 
++struct unixcall_getusage {
++  struct WMTUsage usage;
++};
++
+ struct unixcall_setmetalcachepath {
+   struct WMTConstMemoryPointer path;
+   uint64_t ret_success;

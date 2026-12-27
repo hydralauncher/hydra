@@ -1,0 +1,52 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sat, 26 Dec 2026 07:50:14 +0000
+Subject: [PATCH] server: Let programs use all loopback addresses on macOS
+
+GOG Galaxy listens on one other than 127.0.0.1, which macOS doesn't have.
+
+Based on CodeWeavers' CrossOver 26.3 (LGPL), hack 24472, which does this for bind only.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ7hp3wBgr6WfPdBbDj
+---
+ server/sock.c | 12 ++++++++++++
+ 1 file changed, 12 insertions(+)
+
+diff --git a/server/sock.c b/server/sock.c
+index dfb7ce1..d08ea21 100644
+--- a/server/sock.c
++++ b/server/sock.c
+@@ -2310,6 +2310,16 @@ static int bind_to_iface_name( int fd, in_addr_t bind_addr, const char *name )
+ 
+ #endif /* LINUX_BOUND_IF */
+ 
++/* All of 127.0.0.0/8 is this computer, but macOS only has 127.0.0.1 unless somebody adds the others. */
++static void rewrite_loopback_addr( union unix_sockaddr *addr )
++{
++#ifdef __APPLE__
++    if (addr->addr.sa_family == AF_INET && ntohl( addr->in.sin_addr.s_addr ) >> 24 == 127 &&
++        memcmp( &addr->in.sin_addr, magic_loopback_addr, 4 ))
++        addr->in.sin_addr.s_addr = htonl( INADDR_LOOPBACK );
++#endif
++}
++
+ /* Take bind() calls on any name corresponding to a local network adapter and
+  * restrict the given socket to operating only on the specified interface. This
+  * restriction consists of two components:
+@@ -2748,6 +2758,7 @@ static void sock_ioctl( struct fd *fd, ioctl_code_t code, struct async *async )
+         }
+         if (unix_addr.addr.sa_family == AF_INET && !memcmp( &unix_addr.in.sin_addr, magic_loopback_addr, 4 ))
+             unix_addr.in.sin_addr.s_addr = htonl( INADDR_LOOPBACK );
++        rewrite_loopback_addr( &unix_addr );
+ 
+         memcpy( &peer_addr, &unix_addr, sizeof(unix_addr) );
+         ret = connect( unix_fd, &unix_addr.addr, unix_len );
+@@ -3065,6 +3076,7 @@ static void sock_ioctl( struct fd *fd, ioctl_code_t code, struct async *async )
+             set_error( STATUS_INVALID_ADDRESS );
+             return;
+         }
++        rewrite_loopback_addr( &unix_addr );
+         bind_addr = unix_addr;
+ 
+         if (unix_addr.addr.sa_family == AF_INET)

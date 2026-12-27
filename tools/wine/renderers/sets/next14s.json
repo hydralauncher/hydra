@@ -1,0 +1,36 @@
+{
+  "renderers": {
+    "dxmt": {
+      "commit": "c325f0f22a571eea85de6f49b5b94bd22f693371",
+      "build": "46680ac8b35f"
+    },
+    "mtld3d": {
+      "commit": "c325f0f22a571eea85de6f49b5b94bd22f693371",
+      "build": "e7f15d2ffc55"
+    },
+    "kosmickrisp": {
+      "commit": "91ca63f98aa0c29d819aff248c61391b401476af",
+      "build": "b53c81b8f413"
+    },
+    "vkd3d-proton": {
+      "commit": "430513394974d1eff6cecaa145916a72bcd6b382",
+      "build": "2062de53281a"
+    },
+    "d9mt": {
+      "commit": "c325f0f22a571eea85de6f49b5b94bd22f693371",
+      "build": "e7bb6a5797c8"
+    },
+    "dxvk": {
+      "commit": "c325f0f22a571eea85de6f49b5b94bd22f693371",
+      "build": "5720553156b4"
+    },
+    "moltenvk": {
+      "commit": "c325f0f22a571eea85de6f49b5b94bd22f693371",
+      "build": "fb57e2c147f6"
+    },
+    "frames": {
+      "commit": "c325f0f22a571eea85de6f49b5b94bd22f693371",
+      "build": "8f7cc8366d8b"
+    }
+  }
+}

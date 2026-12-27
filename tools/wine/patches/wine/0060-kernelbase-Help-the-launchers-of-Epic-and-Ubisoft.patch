@@ -1,0 +1,66 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sat, 26 Dec 2026 07:50:14 +0000
+Subject: [PATCH] kernelbase: Help the launchers of Epic and Ubisoft
+
+Start the Epic Games Launcher on the desktop that is on the screen, and
+write the file for SwiftShader that Ubisoft Connect points to.
+
+Based on CodeWeavers' CrossOver 26.3 (LGPL), hacks 24938 and 19252.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ7hp3wBgr6WfPdBbDj
+---
+ dlls/kernelbase/process.c | 25 +++++++++++++++++++++++++
+ 1 file changed, 25 insertions(+)
+
+diff --git a/dlls/kernelbase/process.c b/dlls/kernelbase/process.c
+index a6f34ef..08eb6cb 100644
+--- a/dlls/kernelbase/process.c
++++ b/dlls/kernelbase/process.c
+@@ -175,6 +175,8 @@ static RTL_USER_PROCESS_PARAMETERS *create_process_params( const WCHAR *filename
+     RtlInitUnicodeString( &cmdlineW, cmdline );
+     RtlInitUnicodeString( &titleW, startup->lpTitle ? startup->lpTitle : imagepath );
+     RtlInitUnicodeString( &desktopW, startup->lpDesktop );
++    /* the Epic Games Launcher starts itself again on a desktop of its own, which nobody sees */
++    if (wcsstr( cmdline, L"EpicGamesLauncher.exe" )) RtlInitUnicodeString( &desktopW, L"winsta0\\Default" );
+     runtimeW.Buffer = (WCHAR *)startup->lpReserved2;
+     runtimeW.Length = runtimeW.MaximumLength = startup->cbReserved2;
+     if (RtlCreateProcessParametersEx( &params, &imageW, NULL, cur_dir ? &curdirW : NULL,
+@@ -1768,6 +1770,27 @@ BOOL WINAPI DECLSPEC_HOTPATCH SetEnvironmentVariableA( LPCSTR name, LPCSTR value
+ }
+ 
+ 
++/* Ubisoft Connect wants to draw with the SwiftShader that it comes with, but doesn't bring the file that names it */
++static void write_ubisoft_vulkan_json( const WCHAR *path )
++{
++    static const char json[] = "{\"file_format_version\": \"1.0.0\", \"ICD\": "
++                               "{\"library_path\": \".\\\\vk_swiftshader.dll\", \"api_version\": \"1.0.5\"}}";
++    WCHAR name[MAX_PATH], *exe;
++    DWORD written;
++    HANDLE file;
++
++    if (wcschr( path, ';' ) || !wcsstr( path, L"vk_swiftshader_icd.json" )) return;
++    if (!GetModuleFileNameW( NULL, name, ARRAY_SIZE(name) )) return;
++    exe = (exe = wcsrchr( name, '\\' )) ? exe + 1 : name;
++    if (wcsicmp( exe, L"upc.exe" ) && wcsicmp( exe, L"UplayWebCore.exe" )) return;
++
++    file = CreateFileW( path, GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL );
++    if (file == INVALID_HANDLE_VALUE) return;
++    WriteFile( file, json, sizeof(json) - 1, &written, NULL );
++    CloseHandle( file );
++}
++
++
+ /***********************************************************************
+  *           SetEnvironmentVariableW   (kernelbase.@)
+  */
+@@ -1784,6 +1807,8 @@ BOOL WINAPI DECLSPEC_HOTPATCH SetEnvironmentVariableW( LPCWSTR name, LPCWSTR val
+         return FALSE;
+     }
+ 
++    if (value && !wcscmp( name, L"VK_ICD_FILENAMES" )) write_ubisoft_vulkan_json( value );
++
+     RtlInitUnicodeString( &us_name, name );
+     if (value)
+     {

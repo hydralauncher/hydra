@@ -1,0 +1,154 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Fri, 25 Dec 2026 17:50:58 +0000
+Subject: [PATCH] JIT: Raise EXCEPTION_INT_DIVIDE_BY_ZERO for x86 divides on
+ Windows
+
+A64 divides give zero for a zero divisor, so DIV and IDIV never raised #DE and
+a program that catches the exception went on with a wrong result. Check the
+divisor and run the trap that Windows on ARM defines for this. The guest state
+is rebuilt as for a faulting load, so give the four instructions a RIP entry.
+
+A quotient that does not fit still raises nothing.
+---
+ FEXCore/Source/Interface/Core/JIT/ALUOps.cpp  | 34 ++++++++++++++++---
+ .../Core/X86Tables/PrimaryGroupTables.cpp     |  8 ++---
+ 2 files changed, 34 insertions(+), 8 deletions(-)
+
+diff --git a/FEXCore/Source/Interface/Core/JIT/ALUOps.cpp b/FEXCore/Source/Interface/Core/JIT/ALUOps.cpp
+index 7d553cd41..2f3a1f54b 100644
+--- a/FEXCore/Source/Interface/Core/JIT/ALUOps.cpp
++++ b/FEXCore/Source/Interface/Core/JIT/ALUOps.cpp
+@@ -1018,6 +1018,22 @@ void Arm64JITCore::EmitDivllu(ARMEmitter::Register Quotient, ARMEmitter::Registe
+   orr(EmitSize, Quotient, Remainder, Quotient, ARMEmitter::ShiftType::LSL, 32);
+ }
+ 
++// A64 divides by zero give zero. Windows on ARM raises EXCEPTION_INT_DIVIDE_BY_ZERO for this
++// trap, and compilers emit it in front of native divides too. The DIV and IDIV table entries
++// carry FLAGS_DEBUG_MEM_ACCESS, so the exception finds the RIP of the guest instruction.
++#ifdef _WIN32
++static constexpr uint16_t DivideByZeroTrap {0xF004};
++#define TRAP_DIVIDE_BY_ZERO(Size, Divisor)   \
++  do {                                       \
++    ARMEmitter::ForwardLabel NotZero;        \
++    (void)cbnz(Size, Divisor, &NotZero);     \
++    brk(DivideByZeroTrap);                   \
++    (void)Bind(&NotZero);                    \
++  } while (0)
++#else
++#define TRAP_DIVIDE_BY_ZERO(Size, Divisor) (void)0
++#endif
++
+ DEF_OP(Div) {
+   auto Op = IROp->C<IR::IROp_Div>();
+   const auto OpSize = IROp->Size;
+@@ -1044,6 +1060,7 @@ DEF_OP(Div) {
+       Divisor = TMP2;
+     }
+ 
++    TRAP_DIVIDE_BY_ZERO(EmitSize, Divisor);
+     sdiv(EmitSize, Quotient, Lower, Divisor);
+     msub(EmitSize, Remainder, Quotient, Divisor, Lower);
+     return;
+@@ -1059,6 +1076,7 @@ DEF_OP(Div) {
+     uxth(EmitSize, TMP1, Lower);
+     bfi(EmitSize, TMP1, Upper, 16, 16);
+     sxth(EmitSize, TMP2, Divisor);
++    TRAP_DIVIDE_BY_ZERO(EmitSize, TMP2);
+     sdiv(EmitSize, Quotient, TMP1, TMP2);
+     msub(EmitSize, Remainder, Quotient, TMP2, TMP1);
+     break;
+@@ -1068,6 +1086,7 @@ DEF_OP(Div) {
+     mov(EmitSize, TMP1, Lower);
+     bfi(EmitSize, TMP1, Upper, 32, 32);
+     sxtw(TMP2, Divisor.W());
++    TRAP_DIVIDE_BY_ZERO(EmitSize, TMP2);
+     sdiv(EmitSize, Quotient, TMP1, TMP2);
+     msub(EmitSize, Remainder, Quotient, TMP2, TMP1);
+     break;
+@@ -1076,6 +1095,8 @@ DEF_OP(Div) {
+     ARMEmitter::ForwardLabel Only64Bit {};
+     ARMEmitter::ForwardLabel LongDIVRet {};
+ 
++    TRAP_DIVIDE_BY_ZERO(EmitSize, Divisor);
++
+     // Check if the upper bits match the top bit of the lower 64-bits
+     // Sign extend the top bit of lower bits
+     sbfx(EmitSize, TMP1, Lower, 63, 1);
+@@ -1083,8 +1104,8 @@ DEF_OP(Div) {
+ 
+     // If the sign bit matches then the result is zero
+     (void)cbz(EmitSize, TMP1, &Only64Bit);
+-    // The x86 instruction raises #DE when the divisor is zero which we don't do.
+-    // TODO: #DE
++    // The x86 instruction raises #DE when the divisor is zero, which only the Windows build does.
++    // TODO: #DE for a quotient that does not fit
+     (void)cbz(EmitSize, Divisor, &Only64Bit);
+ 
+     // Long divide
+@@ -1157,6 +1178,7 @@ DEF_OP(UDiv) {
+   // So you can have up to a 128bit divide from x86-64=
+   if (Op->Upper.IsInvalid()) {
+     const auto EmitSize = ConvertSize(IROp);
++    TRAP_DIVIDE_BY_ZERO(EmitSize, Divisor);
+     udiv(EmitSize, Quotient, Lower, Divisor);
+     msub(EmitSize, Remainder, Quotient, Divisor, Lower);
+     return;
+@@ -1169,6 +1191,7 @@ DEF_OP(UDiv) {
+   case IR::OpSize::i16Bit: {
+     uxth(EmitSize, TMP1, Lower);
+     bfi(EmitSize, TMP1, Upper, 16, 16);
++    TRAP_DIVIDE_BY_ZERO(EmitSize, Divisor);
+     udiv(EmitSize, Quotient, TMP1, Divisor);
+     msub(EmitSize, Remainder, Quotient, Divisor, TMP1);
+     break;
+@@ -1181,6 +1204,7 @@ DEF_OP(UDiv) {
+     // TODO: 32-bit operation should be guaranteed not to leave garbage in the upper bits.
+     mov(EmitSize, TMP1, Lower);
+     bfi(EmitSize, TMP1, Upper, 32, 32);
++    TRAP_DIVIDE_BY_ZERO(EmitSize, TMP2);
+     udiv(EmitSize, Quotient, TMP1, TMP2);
+     msub(EmitSize, Remainder, Quotient, TMP2, TMP1);
+     break;
+@@ -1189,11 +1213,13 @@ DEF_OP(UDiv) {
+     ARMEmitter::ForwardLabel Only64Bit {};
+     ARMEmitter::ForwardLabel LongDIVRet {};
+ 
++    TRAP_DIVIDE_BY_ZERO(EmitSize, Divisor);
++
+     // Check the upper bits for zero
+     // If the upper bits are zero then we can do a 64-bit divide
+     (void)cbz(EmitSize, Upper, &Only64Bit);
+-    // The x86 instruction raises #DE when the divisor is zero which we don't do.
+-    // TODO: #DE
++    // The x86 instruction raises #DE when the divisor is zero, which only the Windows build does.
++    // TODO: #DE for a quotient that does not fit
+     (void)cbz(EmitSize, Divisor, &Only64Bit);
+ 
+     // Long divide
+diff --git a/FEXCore/Source/Interface/Core/X86Tables/PrimaryGroupTables.cpp b/FEXCore/Source/Interface/Core/X86Tables/PrimaryGroupTables.cpp
+index cab98f95d..2e22a24d1 100644
+--- a/FEXCore/Source/Interface/Core/X86Tables/PrimaryGroupTables.cpp
++++ b/FEXCore/Source/Interface/Core/X86Tables/PrimaryGroupTables.cpp
+@@ -165,8 +165,8 @@ constexpr std::array<X86InstInfo, MAX_INST_GROUP_TABLE_SIZE> PrimaryInstGroupOps
+     {OPD(TYPE_GROUP_3, OpToIndex(0xF6), 3), 1, X86InstInfo{"NEG",  TYPE_INST, GenFlagsSameSize(SIZE_8BIT) | FLAGS_MODRM | FLAGS_SF_MOD_DST | FLAGS_SUPPORTS_LOCK,                                      0}},
+     {OPD(TYPE_GROUP_3, OpToIndex(0xF6), 4), 1, X86InstInfo{"MUL",  TYPE_INST, GenFlagsSameSize(SIZE_8BIT) | FLAGS_MODRM | FLAGS_SF_MOD_DST,                                      0}},
+     {OPD(TYPE_GROUP_3, OpToIndex(0xF6), 5), 1, X86InstInfo{"IMUL", TYPE_INST, GenFlagsSameSize(SIZE_8BIT) | FLAGS_MODRM | FLAGS_SF_MOD_DST,                                      0}},
+-    {OPD(TYPE_GROUP_3, OpToIndex(0xF6), 6), 1, X86InstInfo{"DIV",  TYPE_INST, GenFlagsSameSize(SIZE_8BIT) | FLAGS_MODRM | FLAGS_SF_MOD_DST,                                      0}},
+-    {OPD(TYPE_GROUP_3, OpToIndex(0xF6), 7), 1, X86InstInfo{"IDIV", TYPE_INST, GenFlagsSameSize(SIZE_8BIT) | FLAGS_MODRM | FLAGS_SF_MOD_DST,                                      0}},
++    {OPD(TYPE_GROUP_3, OpToIndex(0xF6), 6), 1, X86InstInfo{"DIV",  TYPE_INST, GenFlagsSameSize(SIZE_8BIT) | FLAGS_MODRM | FLAGS_SF_MOD_DST | FLAGS_DEBUG_MEM_ACCESS,             0}},
++    {OPD(TYPE_GROUP_3, OpToIndex(0xF6), 7), 1, X86InstInfo{"IDIV", TYPE_INST, GenFlagsSameSize(SIZE_8BIT) | FLAGS_MODRM | FLAGS_SF_MOD_DST | FLAGS_DEBUG_MEM_ACCESS,             0}},
+ 
+     {OPD(TYPE_GROUP_3, OpToIndex(0xF7), 0), 1, X86InstInfo{"TEST", TYPE_INST, FLAGS_MODRM | FLAGS_SF_MOD_DST | FLAGS_SRC_SEXT64BIT | FLAGS_DISPLACE_SIZE_DIV_2 | FLAGS_LITERAL_PATCHABLE,                          4}},
+     {OPD(TYPE_GROUP_3, OpToIndex(0xF7), 1), 1, X86InstInfo{"TEST", TYPE_INST, FLAGS_MODRM | FLAGS_SF_MOD_DST | FLAGS_SRC_SEXT64BIT | FLAGS_DISPLACE_SIZE_DIV_2,                          4}},
+@@ -174,8 +174,8 @@ constexpr std::array<X86InstInfo, MAX_INST_GROUP_TABLE_SIZE> PrimaryInstGroupOps
+     {OPD(TYPE_GROUP_3, OpToIndex(0xF7), 3), 1, X86InstInfo{"NEG",  TYPE_INST, FLAGS_MODRM | FLAGS_SF_MOD_DST | FLAGS_SUPPORTS_LOCK,                                                      0}},
+     {OPD(TYPE_GROUP_3, OpToIndex(0xF7), 4), 1, X86InstInfo{"MUL",  TYPE_INST, FLAGS_MODRM | FLAGS_SF_MOD_DST,                                                      0}},
+     {OPD(TYPE_GROUP_3, OpToIndex(0xF7), 5), 1, X86InstInfo{"IMUL", TYPE_INST, FLAGS_MODRM | FLAGS_SF_MOD_DST,                                                      0}},
+-    {OPD(TYPE_GROUP_3, OpToIndex(0xF7), 6), 1, X86InstInfo{"DIV",  TYPE_INST, FLAGS_MODRM | FLAGS_SF_MOD_DST,                                                      0}},
+-    {OPD(TYPE_GROUP_3, OpToIndex(0xF7), 7), 1, X86InstInfo{"IDIV", TYPE_INST, FLAGS_MODRM | FLAGS_SF_MOD_DST,                                                      0}},
++    {OPD(TYPE_GROUP_3, OpToIndex(0xF7), 6), 1, X86InstInfo{"DIV",  TYPE_INST, FLAGS_MODRM | FLAGS_SF_MOD_DST | FLAGS_DEBUG_MEM_ACCESS,                             0}},
++    {OPD(TYPE_GROUP_3, OpToIndex(0xF7), 7), 1, X86InstInfo{"IDIV", TYPE_INST, FLAGS_MODRM | FLAGS_SF_MOD_DST | FLAGS_DEBUG_MEM_ACCESS,                             0}},
+ 
+     // GROUP 4
+     {OPD(TYPE_GROUP_4, OpToIndex(0xFE), 0), 1, X86InstInfo{"INC",   TYPE_INST, GenFlagsSameSize(SIZE_8BIT) | FLAGS_MODRM | FLAGS_SF_MOD_DST | FLAGS_SUPPORTS_LOCK,                                     0}},

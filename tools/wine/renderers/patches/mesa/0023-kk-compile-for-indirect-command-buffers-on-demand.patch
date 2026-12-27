@@ -1,0 +1,483 @@
+kk: compile for indirect command buffers on demand
+
+Only draws with an indirect count and 1024 slots or more run from an indirect
+command buffer, but every render pipeline was compiled to support them. Metal
+refuses that for some shaders, after it has compiled them, and they were
+compiled again without: 1623 times in Resident Evil Requiem. Now the first
+such draw asks a thread for the pipeline, and the draws take the other path
+until it is there.
+
+Ours; not sent upstream.
+
+diff --git a/src/kosmickrisp/vulkan/kk_cmd_buffer.h b/src/kosmickrisp/vulkan/kk_cmd_buffer.h
+index fc8a6c3..c5b5363 100644
+--- a/src/kosmickrisp/vulkan/kk_cmd_buffer.h
++++ b/src/kosmickrisp/vulkan/kk_cmd_buffer.h
+@@ -187,7 +187,8 @@ struct kk_graphics_state {
+ 
+    mtl_depth_stencil_state *depth_stencil_state;
+    bool fs_stats_bound;
+-   /* The bound render pipeline supports indirect command buffers */
++   /* The bound render pipeline is the one for indirect command buffers. Other
++    * draws get the plain one back. */
+    bool icb_bound;
+    mtl_render_pass_descriptor *render_pass_descriptor;
+    bool is_depth_stencil_dynamic;
+diff --git a/src/kosmickrisp/vulkan/kk_cmd_draw.c b/src/kosmickrisp/vulkan/kk_cmd_draw.c
+index 0b4c6b2..62ca194 100644
+--- a/src/kosmickrisp/vulkan/kk_cmd_draw.c
++++ b/src/kosmickrisp/vulkan/kk_cmd_draw.c
+@@ -1171,25 +1171,26 @@ kk_flush_pipeline(struct kk_cmd_buffer *cmd)
+    }
+ 
+    bool fs_stats = kk_stats_fs_counter(cmd) != 0u;
+-   if (IS_SHADER_DIRTY(VERTEX) || fs_stats != gfx->fs_stats_bound) {
++   if (IS_SHADER_DIRTY(VERTEX) || fs_stats != gfx->fs_stats_bound ||
++       gfx->icb_bound) {
+       struct kk_shader *vs = cmd->state.shaders[MESA_SHADER_VERTEX];
+       mtl_render_pipeline_state *render = vs->pipeline.gfx.render;
+-      gfx->icb_bound = vs->pipeline.gfx.render_icb;
+       if (fs_stats ||
+           !kk_shader_has_color_slots(vs, gfx->render.color_formats)) {
+          const struct kk_render_variant *variant = kk_shader_get_render_variant(
+-            device, vs, gfx->render.color_formats, fs_stats);
++            device, vs, gfx->render.color_formats,
++            fs_stats ? KK_RENDER_VARIANT_FS_STATS : KK_RENDER_VARIANT_PLAIN);
+          /* Without the variant nothing draws any more, see kk_dispatch_draw:
+           * the pipeline itself would write into other attachments. */
+          if (!variant)
+             vk_command_buffer_set_error(&cmd->vk,
+                                         VK_ERROR_OUT_OF_DEVICE_MEMORY);
+          render = variant ? variant->render : NULL;
+-         gfx->icb_bound = variant && variant->icb;
+       }
+       if (render)
+          mtl_render_set_pipeline_state(enc, render);
+       gfx->fs_stats_bound = fs_stats;
++      gfx->icb_bound = false;
+       if (!gfx->is_depth_stencil_dynamic)
+          gfx->depth_stencil_state = kk_shader_get_ds_state(
+             device, vs, pass_has_depth, pass_has_stencil);
+@@ -3058,10 +3059,9 @@ kk_can_draw_icb(struct kk_cmd_buffer *cmd, struct kk_draw_command *data)
+        data->draw_count < min_draws || data->draw_count > KK_ICB_MAX_DRAWS)
+       return false;
+ 
+-   /* The bound pipeline has to support indirect command buffers. Statistics
+-    * use another pipeline. */
+-   if (!dev->icbs.fill || !vs || !cmd->state.gfx.icb_bound ||
+-       cmd->state.stats.active || kk_stats_fs_counter(cmd))
++   /* Statistics use another pipeline */
++   if (!dev->icbs.fill || !vs || cmd->state.stats.active ||
++       kk_stats_fs_counter(cmd))
+       return false;
+ 
+    return !cmd->state.shaders[MESA_SHADER_TESS_EVAL] && !kk_gs_info(cmd) &&
+@@ -3080,6 +3080,11 @@ kk_draw_icb(struct kk_cmd_buffer *cmd, struct kk_draw_command *data)
+    if (!kk_can_draw_icb(cmd, data))
+       return false;
+ 
++   mtl_render_pipeline_state *pipeline = kk_shader_get_icb_pipeline(
++      dev, cmd->state.shaders[MESA_SHADER_VERTEX], gfx->render.color_formats);
++   if (pipeline == NULL)
++      return false;
++
+    gfx->per_draw_data.draw_id = 0u;
+    gfx->per_draw_data.fs_invocations = 0u;
+    gfx->per_draw_data.provoking_ids = 0u;
+@@ -3147,6 +3152,8 @@ kk_draw_icb(struct kk_cmd_buffer *cmd, struct kk_draw_command *data)
+    /* The kernel split the render encoder */
+    kk_flush_gfx_state(cmd);
+    mtl_render_encoder *render = cs_get_render(cmd);
++   mtl_render_set_pipeline_state(render, pipeline);
++   gfx->icb_bound = true;
+    /* The draws read their index copies in the geometry heap. A kernel after
+     * the render encoder that resets the heap waits for them (kk_heap), and
+     * the pre-render command buffer, which runs before the encoder, does not
+diff --git a/src/kosmickrisp/vulkan/kk_device.h b/src/kosmickrisp/vulkan/kk_device.h
+index a1b95f2..c941216 100644
+--- a/src/kosmickrisp/vulkan/kk_device.h
++++ b/src/kosmickrisp/vulkan/kk_device.h
+@@ -20,6 +20,7 @@
+ 
+ #include "util/u_dynarray.h"
+ #include "util/u_idalloc.h"
++#include "util/u_queue.h"
+ #include "util/vma.h"
+ 
+ #include "vk_device.h"
+@@ -110,12 +111,14 @@ struct kk_device {
+       struct util_dynarray free;
+    } timestamps;
+ 
+-   /* Indirect command buffers no command buffer holds (struct kk_icb *),
+-    * and the kernel that fills them (kk_icb.c) */
++   /* Indirect command buffers no command buffer holds (struct kk_icb *), the
++    * kernel that fills them (kk_icb.c), NULL without them, and the thread that
++    * compiles the pipelines that draw from them (kk_shader.c) */
+    struct {
+       simple_mtx_t lock;
+       struct util_dynarray free;
+       mtl_compute_pipeline_state *fill;
++      struct util_queue compiler;
+    } icbs;
+ 
+    /* Track all heaps the user allocated so we can set them all as resident when
+diff --git a/src/kosmickrisp/vulkan/kk_icb.c b/src/kosmickrisp/vulkan/kk_icb.c
+index 905aa7c..247d52e 100644
+--- a/src/kosmickrisp/vulkan/kk_icb.c
++++ b/src/kosmickrisp/vulkan/kk_icb.c
+@@ -169,6 +169,12 @@ kk_device_init_icbs(struct kk_device *dev)
+    simple_mtx_init(&dev->icbs.lock, mtx_plain);
+    util_dynarray_init(&dev->icbs.free, NULL);
+    dev->icbs.fill = kk_icb_fill_pipeline(dev);
++   if (dev->icbs.fill &&
++       !util_queue_init(&dev->icbs.compiler, "icb", 32, 1,
++                        UTIL_QUEUE_INIT_RESIZE_IF_FULL, dev)) {
++      mtl_release(dev->icbs.fill);
++      dev->icbs.fill = NULL;
++   }
+    if (dev->icbs.fill == NULL)
+       mesa_logw("Cannot compile the indirect command buffer kernel; "
+                 "indirect-count draws issue one Metal draw per slot");
+@@ -188,8 +194,10 @@ kk_device_finish_icbs(struct kk_device *dev)
+    util_dynarray_foreach(&dev->icbs.free, struct kk_icb *, icb)
+       kk_icb_destroy(dev, *icb);
+    util_dynarray_fini(&dev->icbs.free);
+-   if (dev->icbs.fill)
++   if (dev->icbs.fill) {
++      util_queue_destroy(&dev->icbs.compiler);
+       mtl_release(dev->icbs.fill);
++   }
+    simple_mtx_destroy(&dev->icbs.lock);
+ }
+ 
+diff --git a/src/kosmickrisp/vulkan/kk_shader.c b/src/kosmickrisp/vulkan/kk_shader.c
+index 6ec079d..a3d6908 100644
+--- a/src/kosmickrisp/vulkan/kk_shader.c
++++ b/src/kosmickrisp/vulkan/kk_shader.c
+@@ -28,6 +28,9 @@
+ 
+ #include "poly/nir/poly_nir.h"
+ 
++#include "util/os_time.h"
++#include "util/u_queue.h"
++
+ #include "vk_blend.h"
+ #include "vk_format.h"
+ #include "vk_graphics_state.h"
+@@ -1724,7 +1727,12 @@ kk_shader_destroy(struct vk_device *vk_dev, struct kk_shader *shader,
+       while (pipe->gfx.variants) {
+          struct kk_render_variant *variant = pipe->gfx.variants;
+          pipe->gfx.variants = variant->next;
+-         mtl_release(variant->render);
++         if (variant->kind == KK_RENDER_VARIANT_ICB) {
++            util_queue_drop_job(&dev->icbs.compiler, &variant->done);
++            util_queue_fence_destroy(&variant->done);
++         }
++         if (variant->render)
++            mtl_release(variant->render);
+          free(variant);
+       }
+       for (uint32_t i = 0u; i < ARRAY_SIZE(pipe->gfx.ds_missing); ++i) {
+@@ -2771,14 +2779,13 @@ gather_graphics_pipeline_create_info(
+       vk_primitive_topology_to_mtl_primitive_topology_class(topology);
+ }
+ 
+-/* With *icb, the pipeline supports indirect command buffers if Metal accepts
+- * that for its shaders, and *icb says whether it does. The pipeline names the
+- * color attachments of color_formats. It does not write the ones vs has no
+- * format for, and the ones only vs has a format for are missing. */
++/* The pipeline names the color attachments of color_formats. It does not write
++ * the ones vs has no format for, and the ones only vs has a format for are
++ * missing. */
+ static mtl_render_pipeline_state *
+ kk_new_render_pipeline(struct kk_device *device, struct kk_shader *vs,
+                        const enum mtl_pixel_format *color_formats,
+-                       bool fs_stats, bool *icb)
++                       enum kk_render_variant_kind kind)
+ {
+    mtl_render_pipeline_state *render = NULL;
+    uint8_t missing_colors = 0u;
+@@ -2804,7 +2811,8 @@ kk_new_render_pipeline(struct kk_device *device, struct kk_shader *vs,
+ 
+    mtl_library *fragment_library =
+       kk_msl_new_library(device, &vs->msl_data[MESA_SHADER_FRAGMENT],
+-                         missing_colors, fs_stats, false);
++                         missing_colors, kind == KK_RENDER_VARIANT_FS_STATS,
++                         false);
+    if (fragment_library == NULL)
+       goto destroy_vertex;
+    mtl_function_descriptor *fragment_function =
+@@ -2860,23 +2868,15 @@ kk_new_render_pipeline(struct kk_device *device, struct kk_shader *vs,
+             pipeline_descriptor, 0, &vs->info.vs.rt0_blend);
+    }
+ 
+-   if (*icb) {
++   /* Metal refuses indirect command buffers for some shaders ("AGX:
++    * second-level indirections not handled in EI uniform ABI"). Their draws go
++    * without. */
++   const bool icb = kind == KK_RENDER_VARIANT_ICB;
++   if (icb)
+       mtl_render_pipeline_descriptor_set_support_indirect_command_buffers(
+          pipeline_descriptor, true);
+-      render = mtl_new_render_pipeline(device->mtl_compiler_handle,
+-                                       pipeline_descriptor, false);
+-      if (render == NULL) {
+-         /* Metal refuses indirect command buffers for some shaders ("AGX:
+-          * second-level indirections not handled in EI uniform ABI") */
+-         *icb = false;
+-         mtl_render_pipeline_descriptor_set_support_indirect_command_buffers(
+-            pipeline_descriptor, false);
+-      }
+-   }
+-
+-   if (render == NULL)
+-      render = mtl_new_render_pipeline(device->mtl_compiler_handle,
+-                                       pipeline_descriptor, true);
++   render = mtl_new_render_pipeline(device->mtl_compiler_handle,
++                                    pipeline_descriptor, !icb);
+ 
+    mtl_release(pipeline_descriptor);
+    mtl_release(fragment_function);
+@@ -2944,13 +2944,8 @@ kk_compile_graphics_pipeline(struct kk_device *device, struct kk_shader *vs)
+       pipe->gfx.ds_handle = kk_compile_ds_state(device, &vs->info);
+    }
+ 
+-   /* Only draws without a tessellation or geometry stage run from indirect
+-    * command buffers */
+-   pipe->gfx.render_icb = !(vs->info.vs.additional_stages_bits &
+-                            (BITFIELD_BIT(MESA_SHADER_TESS_EVAL) |
+-                             BITFIELD_BIT(MESA_SHADER_GEOMETRY)));
+    pipe->gfx.render = kk_new_render_pipeline(
+-      device, vs, vs->info.vs.rt_formats, false, &pipe->gfx.render_icb);
++      device, vs, vs->info.vs.rt_formats, KK_RENDER_VARIANT_PLAIN);
+    if (pipe->gfx.render == NULL)
+       result = VK_ERROR_INVALID_SHADER_NV;
+ 
+@@ -2972,65 +2967,123 @@ kk_shader_has_color_slots(const struct kk_shader *vs,
+    return true;
+ }
+ 
+-static const struct kk_render_variant *
+-kk_find_render_variant(const struct kk_render_variant *variant,
++static struct kk_render_variant *
++kk_find_render_variant(struct kk_render_variant *variant,
+                        const enum mtl_pixel_format *color_formats,
+-                       bool fs_stats)
++                       enum kk_render_variant_kind kind)
+ {
+-   while (variant && (variant->fs_stats != fs_stats ||
++   while (variant && (variant->kind != kind ||
+                       memcmp(variant->color_formats, color_formats,
+                              sizeof(variant->color_formats))))
+       variant = variant->next;
+    return variant;
+ }
+ 
++/* Puts variant into the list of vs. Command buffers record on several threads:
++ * when another one put the same variant there since head was read, returns
++ * that one, and the caller keeps its own. */
++static struct kk_render_variant *
++kk_add_render_variant(struct kk_shader *vs, struct kk_render_variant *head,
++                      struct kk_render_variant *variant)
++{
++   while (true) {
++      variant->next = head;
++      struct kk_render_variant *old =
++         p_atomic_cmpxchg(&vs->pipeline.gfx.variants, head, variant);
++      if (old == head)
++         return variant;
++
++      head = old;
++      struct kk_render_variant *found = kk_find_render_variant(
++         head, variant->color_formats, variant->kind);
++      if (found)
++         return found;
++   }
++}
++
+ /* The pipeline of vs for render passes with the given color attachments, NULL
+  * when it does not compile. */
+ const struct kk_render_variant *
+ kk_shader_get_render_variant(struct kk_device *dev, struct kk_shader *vs,
+                              const enum mtl_pixel_format *pass_formats,
+-                             bool fs_stats)
++                             enum kk_render_variant_kind kind)
+ {
+-   struct kk_render_variant **list = &vs->pipeline.gfx.variants;
+-   struct kk_render_variant *head = p_atomic_read(list);
+-   const struct kk_render_variant *found =
+-      kk_find_render_variant(head, pass_formats, fs_stats);
+-   if (found || (fs_stats && !vs->info.has_fs_stats))
++   assert(kind != KK_RENDER_VARIANT_ICB);
++   struct kk_render_variant *head = p_atomic_read(&vs->pipeline.gfx.variants);
++   struct kk_render_variant *found =
++      kk_find_render_variant(head, pass_formats, kind);
++   if (found || (kind == KK_RENDER_VARIANT_FS_STATS && !vs->info.has_fs_stats))
+       return found;
+ 
+-   struct kk_render_variant *variant = malloc(sizeof(*variant));
++   struct kk_render_variant *variant = calloc(1, sizeof(*variant));
+    if (variant == NULL)
+       return NULL;
+ 
+-   *variant = (struct kk_render_variant){
+-      .fs_stats = fs_stats,
+-      /* Draws that count invocations do not use indirect command buffers */
+-      .icb = !fs_stats && vs->pipeline.gfx.render_icb,
+-   };
++   variant->kind = kind;
+    memcpy(variant->color_formats, pass_formats, sizeof(variant->color_formats));
+-   variant->render = kk_new_render_pipeline(dev, vs, pass_formats, fs_stats,
+-                                            &variant->icb);
++   variant->render = kk_new_render_pipeline(dev, vs, pass_formats, kind);
+    if (variant->render == NULL) {
+       free(variant);
+       return NULL;
+    }
+ 
+-   /* Command buffers record on several threads. When another one put the same
+-    * variant into the list first, that one stays and this one goes. */
+-   while (true) {
+-      variant->next = head;
+-      struct kk_render_variant *old = p_atomic_cmpxchg(list, head, variant);
+-      if (old == head)
+-         return variant;
++   found = kk_add_render_variant(vs, head, variant);
++   if (found != variant) {
++      mtl_release(variant->render);
++      free(variant);
++   }
++   return found;
++}
+ 
+-      head = old;
+-      found = kk_find_render_variant(head, pass_formats, fs_stats);
+-      if (found) {
+-         mtl_release(variant->render);
++static void
++kk_compile_icb_variant(void *job, void *device, UNUSED int thread_index)
++{
++   struct kk_render_variant *variant = job;
++
++   variant->render = kk_new_render_pipeline(
++      device, variant->vs, variant->color_formats, variant->kind);
++   p_atomic_set(&variant->ready, 1u);
++}
++
++/* The pipeline of vs that supports indirect command buffers. NULL when Metal
++ * refuses that for the shaders, and as long as it is not compiled: the draws
++ * have another path, and a frame should not wait for the compiler. */
++mtl_render_pipeline_state *
++kk_shader_get_icb_pipeline(struct kk_device *dev, struct kk_shader *vs,
++                           const enum mtl_pixel_format *pass_formats)
++{
++   struct kk_render_variant *head = p_atomic_read(&vs->pipeline.gfx.variants);
++   struct kk_render_variant *variant =
++      kk_find_render_variant(head, pass_formats, KK_RENDER_VARIANT_ICB);
++
++   if (variant == NULL) {
++      variant = calloc(1, sizeof(*variant));
++      if (variant == NULL)
++         return NULL;
++
++      variant->kind = KK_RENDER_VARIANT_ICB;
++      variant->vs = vs;
++      memcpy(variant->color_formats, pass_formats,
++             sizeof(variant->color_formats));
++      util_queue_fence_init(&variant->done);
++
++      struct kk_render_variant *found =
++         kk_add_render_variant(vs, head, variant);
++      if (found != variant) {
++         util_queue_fence_destroy(&variant->done);
+          free(variant);
+-         return found;
++         variant = found;
++      } else {
++         util_queue_add_job(&dev->icbs.compiler, variant, &variant->done,
++                            kk_compile_icb_variant, NULL, 0);
+       }
+    }
++
++   /* Who wants all draws to run from indirect command buffers is testing them */
++   while (KK_DEBUG(FORCE_ICB) && !p_atomic_read(&variant->ready))
++      os_time_sleep(100);
++
++   return p_atomic_read(&variant->ready) ? variant->render : NULL;
+ }
+ 
+ static bool
+diff --git a/src/kosmickrisp/vulkan/kk_shader.h b/src/kosmickrisp/vulkan/kk_shader.h
+index ee4885d..3b1ce42 100644
+--- a/src/kosmickrisp/vulkan/kk_shader.h
++++ b/src/kosmickrisp/vulkan/kk_shader.h
+@@ -18,6 +18,8 @@
+ 
+ #include "vk_pipeline_cache.h"
+ 
++#include "util/u_queue.h"
++
+ #include "vk_shader.h"
+ 
+ struct kk_cmd_buffer;
+@@ -166,17 +168,32 @@ struct kk_shader_info {
+  * with other color attachments than the pipeline names, for counting fragment
+  * shader invocations, or both. Metal wants both to name the same ones.
+  *
++ * Or a pipeline that supports indirect command buffers, for the few shaders
++ * that draw from one: Metal compiles longer for that, and refuses it for some
++ * shaders after it has compiled them.
++ *
+  * The vertex shader's list only grows, by at most one entry for each set of
+- * color formats among the render passes the pipeline draws in and either value
+- * of fs_stats, and an entry does not change once it is in the list.
+- * kk_shader_destroy frees them all. */
++ * color formats among the render passes the pipeline draws in and each kind.
++ * An entry does not change once it is in the list, but for ready and what
++ * ready guards. kk_shader_destroy frees them all. */
++enum kk_render_variant_kind {
++   KK_RENDER_VARIANT_PLAIN,
++   KK_RENDER_VARIANT_FS_STATS,
++   KK_RENDER_VARIANT_ICB,
++};
++
+ struct kk_render_variant {
+    struct kk_render_variant *next;
+    mtl_render_pipeline_state *render;
+    enum mtl_pixel_format color_formats[MAX_DRAW_BUFFERS];
+-   bool fs_stats;
+-   /* render supports indirect command buffers */
+-   bool icb;
++   enum kk_render_variant_kind kind;
++
++   /* Of KK_RENDER_VARIANT_ICB, which a thread of the device compiles while the
++    * draws go without: render is valid once ready is set, and NULL when Metal
++    * refuses the shaders. */
++   uint32_t ready;
++   struct kk_shader *vs;
++   struct util_queue_fence done;
+ };
+ 
+ /* Metal handles for binding. */
+@@ -195,8 +212,6 @@ struct kk_pipeline_handles {
+           * stencil attachment and without either, made on first use */
+          mtl_depth_stencil_state *ds_missing[3];
+          uint32_t pre_render_count;
+-         /* render supports indirect command buffers */
+-         bool render_icb;
+       } gfx;
+       mtl_compute_pipeline_state *cs;
+    };
+@@ -267,7 +282,10 @@ bool kk_shader_has_color_slots(const struct kk_shader *vs,
+ const struct kk_render_variant *
+ kk_shader_get_render_variant(struct kk_device *dev, struct kk_shader *vs,
+                              const enum mtl_pixel_format *pass_formats,
+-                             bool fs_stats);
++                             enum kk_render_variant_kind kind);
++mtl_render_pipeline_state *
++kk_shader_get_icb_pipeline(struct kk_device *dev, struct kk_shader *vs,
++                           const enum mtl_pixel_format *pass_formats);
+ mtl_depth_stencil_state *kk_shader_get_ds_state(struct kk_device *dev,
+                                                 struct kk_shader *vs,
+                                                 bool has_depth,

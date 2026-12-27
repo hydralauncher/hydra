@@ -1,0 +1,23 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Fri, 25 Dec 2026 19:08:39 +0000
+Subject: [PATCH] wineusb.sys: Don't report an interrupted wait as an error.
+
+---
+ dlls/wineusb.sys/unixlib.c | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/dlls/wineusb.sys/unixlib.c b/dlls/wineusb.sys/unixlib.c
+index 1d6c646..2fd1124 100644
+--- a/dlls/wineusb.sys/unixlib.c
++++ b/dlls/wineusb.sys/unixlib.c
+@@ -259,7 +259,8 @@ static NTSTATUS usb_main_loop(void *args)
+     {
+         if (get_event(params->event)) return STATUS_PENDING;
+ 
+-        if ((ret = libusb_handle_events(NULL)))
++        /* a signal, for example when the server ends us */
++        if ((ret = libusb_handle_events(NULL)) && ret != LIBUSB_ERROR_INTERRUPTED)
+             ERR("Error handling events: %s\n", libusb_strerror(ret));
+     }
+ 

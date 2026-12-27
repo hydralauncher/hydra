@@ -1,6 +1,7 @@
 //! The Compatibility tab: the Linux defaults (Wine prefix, Proton version,
-//! GameMode / MangoHud, Proton logs) and, on Windows, the common
-//! redistributables check and installer.
+//! GameMode / MangoHud, Proton logs), the macOS ones (Hydra's Wine, the Wine
+//! prefix, Wine logs) and, on Windows, the common redistributables check and
+//! installer.
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -15,6 +16,7 @@ use super::{SettingsPage, group_title};
 use crate::app::{self, tr};
 use crate::components::{ButtonTheme, button};
 use crate::game::compat::{proton_log_toggle, radio_row, tool_toggle};
+use crate::services::mac_wine::text as engine_text;
 use crate::services::prefs;
 use crate::theme::{self, hex};
 use crate::ui_thread;
@@ -65,8 +67,8 @@ pub fn can_install_common_redist() -> bool {
 }
 
 /// The default Wine prefix: the preference, else <userData>/wine-prefixes
-fn wine_prefix(p: &Map<String, Value>) -> String {
-    if !cfg!(target_os = "linux") {
+pub(crate) fn wine_prefix(p: &Map<String, Value>) -> String {
+    if cfg!(windows) {
         return String::new();
     }
     p.get("defaultWinePrefixPath")
@@ -79,11 +81,95 @@ fn wine_prefix(p: &Map<String, Value>) -> String {
         .unwrap_or_default()
 }
 
+/// Hydra's Wine on macOS: its state, and the button for it.
+fn mac_wine_row() -> AnyElement {
+    let status = crate::services::mac_wine::status();
+    let button = status.action.map(|action| {
+        button("settings-mac-wine", ButtonTheme::Outline)
+            .label(action.label())
+            .on_click(move |_, _, _| action.run())
+            .into_any_element()
+    });
+    state_row(
+        "mac_wine",
+        Some("mac_wine.credits"),
+        status.text,
+        button.into_iter().collect(),
+    )
+}
+
+/// The Windows Steam client on macOS, where Hydra's Wine can run it.
+fn mac_steam_row() -> Option<AnyElement> {
+    let status = crate::services::mac_steam::status()?;
+    let buttons = status.actions.into_iter().map(|action| {
+        button(action.id(), ButtonTheme::Outline)
+            .label(action.label())
+            .on_click(move |_, _, cx| action.run(cx))
+            .into_any_element()
+    });
+    Some(state_row(
+        "mac_steam",
+        Some("mac_steam.privacy"),
+        status.text,
+        buttons.collect(),
+    ))
+}
+
+/// The logs of Windows games on macOS: a file of all of them.
+fn mac_runs_row() -> AnyElement {
+    let export = button("settings-mac-runs-export", ButtonTheme::Outline)
+        .label(tr("mac_runs.export"))
+        .on_click(|_, _, cx| crate::services::mac_runs::export(cx))
+        .into_any_element();
+    let saved = crate::services::mac_runs::saved();
+    state_row("mac_runs", None, saved, vec![export])
+}
+
+/// The title and description of a locale section, a note under them, a state
+/// and its buttons.
+fn state_row(
+    section: &str,
+    note: Option<&str>,
+    state: gpui::SharedString,
+    buttons: Vec<AnyElement>,
+) -> AnyElement {
+    let small = |text| {
+        div()
+            .text_size(px(theme::SMALL_SIZE))
+            .text_color(hex(theme::MUTED))
+            .child(text)
+    };
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(8.))
+        .child(
+            div()
+                .text_color(hex(theme::BODY))
+                .child(engine_text(&format!("{section}.title"), &[])),
+        )
+        .child(small(engine_text(&format!("{section}.description"), &[])))
+        .children(note.map(|note| small(tr(note))))
+        .child(
+            div()
+                .min_h(px(40.))
+                .flex()
+                .items_center()
+                .gap(px(16.))
+                .when(!state.is_empty(), |row| {
+                    row.child(div().min_w_0().text_color(hex(theme::BODY)).child(state))
+                })
+                .children(buttons),
+        )
+        .into_any_element()
+}
+
 impl SettingsPage {
     /// The tab opened: tools on PATH and the installed Proton versions, off
     /// the UI thread; the redistributables poll on Windows.
     fn compat_opened(&mut self, cx: &mut Context<Self>) {
         self.compat.loaded = true;
+        crate::services::mac_wine::refresh();
         if cfg!(target_os = "linux") {
             let weak = cx.entity().downgrade();
             ui_thread::spawn(
@@ -278,7 +364,8 @@ impl SettingsPage {
         }
         let p = prefs::get();
         let mut out = div().flex().flex_col().gap(px(16.));
-        if cfg!(target_os = "linux") {
+        if !cfg!(windows) {
+            let mac = cfg!(target_os = "macos");
             let prefix = wine_prefix(&p);
             let custom = p.get("defaultWinePrefixPath").is_some_and(|v| !v.is_null());
             let proton_path = p
@@ -339,6 +426,11 @@ impl SettingsPage {
                     .flex()
                     .flex_col()
                     .gap(px(16.))
+                    .when(mac, |d| {
+                        d.child(mac_wine_row())
+                            .children(mac_steam_row())
+                            .child(mac_runs_row())
+                    })
                     // the default Wine prefix (read-only, Change / Clear)
                     .child(
                         div()
@@ -408,19 +500,21 @@ impl SettingsPage {
                             ),
                     )
                     // __proton-section: description (12px muted), the picker
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap(px(4.))
-                            .child(
-                                div()
-                                    .text_size(px(theme::SMALL_SIZE))
-                                    .text_color(hex(theme::MUTED))
-                                    .child(tr("settings.default_proton_version_description")),
-                            )
-                            .child(div().flex().flex_col().gap(px(4.)).children(radios)),
-                    )
+                    .when(!mac, |d| {
+                        d.child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap(px(4.))
+                                .child(
+                                    div()
+                                        .text_size(px(theme::SMALL_SIZE))
+                                        .text_color(hex(theme::MUTED))
+                                        .child(tr("settings.default_proton_version_description")),
+                                )
+                                .child(div().flex().flex_col().gap(px(4.)).children(radios)),
+                        )
+                    })
                     // __global-toggles: padding-top 4, gap 12
                     .child(
                         div()
@@ -434,24 +528,45 @@ impl SettingsPage {
                                     .text_color(hex(theme::BODY))
                                     .child(tr("settings.behavior")),
                             )
-                            .child(tool_toggle(
-                                "GameMode",
-                                "https://github.com/FeralInteractive/gamemode",
-                                gamemode_on,
-                                !self.compat.gamemode,
-                                SharedString::default(),
-                                "settings-autoRunGamemode",
-                                toggle("autoRunGamemode"),
-                            ))
-                            .child(tool_toggle(
-                                "MangoHud",
-                                "https://github.com/flightlessmango/MangoHud",
-                                mangohud_on,
-                                !self.compat.mangohud,
-                                SharedString::default(),
-                                "settings-autoRunMangohud",
-                                toggle("autoRunMangohud"),
-                            ))
+                            .when(!mac, |d| {
+                                d.child(tool_toggle(
+                                    "GameMode",
+                                    "https://github.com/FeralInteractive/gamemode",
+                                    gamemode_on,
+                                    !self.compat.gamemode,
+                                    SharedString::default(),
+                                    "settings-autoRunGamemode",
+                                    toggle("autoRunGamemode"),
+                                ))
+                                .child(tool_toggle(
+                                    "MangoHud",
+                                    "https://github.com/flightlessmango/MangoHud",
+                                    mangohud_on,
+                                    !self.compat.mangohud,
+                                    SharedString::default(),
+                                    "settings-autoRunMangohud",
+                                    toggle("autoRunMangohud"),
+                                ))
+                            })
+                            .when(mac, |d| {
+                                let on = crate::services::mac_runs::is_on(&p);
+                                d.child(
+                                    crate::components::checkbox::checkbox(
+                                        "settings-macRunLogs",
+                                        on,
+                                        tr("mac_runs.switch"),
+                                        false,
+                                    )
+                                    .on_click(cx.listener(
+                                        move |_, _, _, cx| {
+                                            let key = hydra_launch::RUN_LOGS_PREFERENCE;
+                                            let patch = [(key.to_string(), (!on).into())];
+                                            prefs::update(patch.into_iter().collect(), cx);
+                                            cx.notify();
+                                        },
+                                    )),
+                                )
+                            })
                             .child(proton_log_toggle(
                                 prefs::flag(&p, "protonLogEnabled"),
                                 false,

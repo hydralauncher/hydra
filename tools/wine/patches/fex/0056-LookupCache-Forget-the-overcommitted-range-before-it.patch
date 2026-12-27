@@ -1,0 +1,39 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sun, 27 Dec 2026 07:42:04 +0000
+Subject: [PATCH] LookupCache: Forget the overcommitted range before its memory
+ is freed
+
+A lookup cache is reserved and gets its pages when they are first touched:
+the fault is handled if the address is in a list of such ranges. A thread
+that ended released the memory first and took the range off the list
+afterwards. The ARM64EC module does this without the lock for the creation
+of threads, so a thread that started in between could get the same
+addresses and mark them, and then lost the mark.
+
+The next access to its cache was then a crash. It mostly came while another
+thread invalidated code for all threads. That one holds the code
+invalidation mutex, and the handler of the crash translates code, which
+needs it too, so the program stood still for good.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ6rXe6qTpv4SbQBzxD
+---
+ FEXCore/Source/Interface/Core/LookupCache.cpp | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/FEXCore/Source/Interface/Core/LookupCache.cpp b/FEXCore/Source/Interface/Core/LookupCache.cpp
+index 2a4e4cfd1..f6ab1dec4 100644
+--- a/FEXCore/Source/Interface/Core/LookupCache.cpp
++++ b/FEXCore/Source/Interface/Core/LookupCache.cpp
+@@ -76,8 +76,9 @@ LookupCache::LookupCache(FEXCore::Context::ContextImpl* CTX)
+ }
+ 
+ LookupCache::~LookupCache() {
+-  FEXCore::Allocator::VirtualFree(reinterpret_cast<void*>(CacheBase), TotalCacheSize);
++  // Before the memory is free: from then on the cache of a thread that starts can get the same addresses and mark them.
+   ctx->SyscallHandler->UnmarkOvercommitRange(CacheBase, TotalCacheSize);
++  FEXCore::Allocator::VirtualFree(reinterpret_cast<void*>(CacheBase), TotalCacheSize);
+ 
+   // No need to free BlockLinks map.
+   // These will get freed when their memory allocators are deallocated.

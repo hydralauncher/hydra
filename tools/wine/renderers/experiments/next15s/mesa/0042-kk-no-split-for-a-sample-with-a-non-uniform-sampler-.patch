@@ -1,0 +1,38 @@
+From d81ad3f047f205398b7c0096ac82242497954d99 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sun, 27 Dec 2026 16:41:10 +0000
+Subject: [PATCH 42/43] kk: no split for a sample with a non-uniform sampler
+ index
+
+A sampler index that differs inside a pixel quad would put the pixels of
+one quad in different arms of the test, and the samples in the arms take
+implicit derivatives. Leave such samples to the two passes as before.
+
+Generated-by: LLM
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ6rXe6qTpv4SbQBzxD
+---
+ src/kosmickrisp/vulkan/kk_nir_split_special_samplers.c | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/src/kosmickrisp/vulkan/kk_nir_split_special_samplers.c b/src/kosmickrisp/vulkan/kk_nir_split_special_samplers.c
+index 2b0c3d9..8043a67 100644
+--- a/src/kosmickrisp/vulkan/kk_nir_split_special_samplers.c
++++ b/src/kosmickrisp/vulkan/kk_nir_split_special_samplers.c
+@@ -70,6 +70,13 @@ split(nir_builder *b, nir_tex_instr *tex, void *data)
+        nir_tex_instr_src_index(tex, nir_tex_src_sampler_deref) < 0)
+       return false;
+ 
++   /* A sampler index that differs inside a pixel quad would put the pixels of
++    * the quad in different arms, and a sample in an arm takes its implicit
++    * derivatives from the quad. Such samples keep the code of the two passes
++    * as it was. */
++   if (tex->sampler_non_uniform)
++      return false;
++
+    const uint32_t mask =
+       (ctx->border && border_applies(tex) ? KK_SAMPLER_CUSTOM_BORDER : 0u) |
+       (ctx->minmax && minmax_applies(tex) ? KK_SAMPLER_MINMAX_MODE_MASK : 0u);
+-- 
+2.54.0 (Apple Git-157)
+

@@ -1,0 +1,229 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sun, 27 Dec 2026 02:51:24 +0000
+Subject: [PATCH] LookupCache: Remove every dropped block from the caches of
+ threads
+
+A thread knows a block under the pages it had when the thread looked it up. Another translation
+that contains the same address adds pages to it, and when one of these changed, the block was
+dropped, but stayed in the caches of the thread. The dropped block sent the thread back to the
+dispatcher, which found it again, forever. Java and .NET hung this way.
+
+Give the threads the addresses that were dropped, look blocks up in the shared table only, and
+have dropped blocks return to the dispatcher behind its own lookup.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ6rXe6qTpv4SbQBzxD
+---
+ FEXCore/Source/Interface/Context/Context.h    |  3 ++
+ FEXCore/Source/Interface/Core/Core.cpp        |  5 +-
+ .../Interface/Core/Dispatcher/Dispatcher.cpp  |  7 +++
+ .../Interface/Core/Dispatcher/Dispatcher.h    |  1 +
+ FEXCore/Source/Interface/Core/JIT/JIT.cpp     |  3 +-
+ FEXCore/Source/Interface/Core/LookupCache.h   | 52 ++++++-------------
+ FEXCore/include/FEXCore/Core/CoreState.h      |  1 +
+ 7 files changed, 33 insertions(+), 39 deletions(-)
+
+diff --git a/FEXCore/Source/Interface/Context/Context.h b/FEXCore/Source/Interface/Context/Context.h
+index e1d9c6a8a..004b0b286 100644
+--- a/FEXCore/Source/Interface/Context/Context.h
++++ b/FEXCore/Source/Interface/Context/Context.h
+@@ -233,6 +233,9 @@ public:
+   void OnCodeBufferAllocated(const std::shared_ptr<CPU::CodeBuffer>&) override;
+   void ClearCodeCache(FEXCore::Core::InternalThreadState* Thread, bool NewCodeBuffer = true) override;
+   void InvalidateCodeBuffersCodeRange(uint64_t Start, uint64_t Length) override;
++  // The blocks dropped by the last call of it, which InvalidateThreadCachedCodeRange has to remove from the caches of the
++  // threads. Needs CodeInvalidationMutex.
++  fextl::vector<uint64_t> DroppedBlocks;
+   // Gives the 64-bit immediate at Address in the guest code a new value without dropping the translations made from
+   // it, if all of them can follow. If not, nothing is written and false is returned.
+   bool RepatchImmediate(uint64_t Address, uint64_t Value);
+diff --git a/FEXCore/Source/Interface/Core/Core.cpp b/FEXCore/Source/Interface/Core/Core.cpp
+index 62bf5c679..ec14d55dc 100644
+--- a/FEXCore/Source/Interface/Core/Core.cpp
++++ b/FEXCore/Source/Interface/Core/Core.cpp
+@@ -1254,11 +1254,12 @@ void ContextImpl::InvalidateCodeBuffersCodeRange(uint64_t Start, uint64_t Length
+   FEXCORE_PROFILE_SCOPED("InvalidateCodeBuffersCodeRange");
+ 
+   LOGMAN_THROW_A_FMT(CodeInvalidationMutex.try_lock() == false, "CodeInvalidationMutex needs to be unique_locked here");
++  DroppedBlocks.clear();
+   std::scoped_lock lk {CodeBufferListLock};
+   auto it = CodeBufferList.begin();
+   while (it != CodeBufferList.end()) {
+     if (auto Strong = it->lock()) {
+-      Strong->LookupCache->InvalidateRange(Start, Length);
++      Strong->LookupCache->InvalidateRange(Start, Length, DroppedBlocks);
+       it++;
+     } else {
+       it = CodeBufferList.erase(it);
+@@ -1306,7 +1307,7 @@ void ContextImpl::InvalidateThreadCachedCodeRange(FEXCore::Core::InternalThreadS
+   // Accessing FrontendDecoder is safe as the thread's code invalidation mutex must be locked here.
+   Thread->FrontendDecoder->ResetExecutableRangeCache();
+ 
+-  if (Thread->LookupCache->InvalidateCacheRange(Start, Length)) {
++  if (Thread->LookupCache->InvalidateCacheRange(Start, Length, DroppedBlocks)) {
+     FEXCORE_PROFILE_SCOPED("InvalidateCallRet");
+ 
+     // This may cause access violations in the thread on Windows as zeroing is not atomic, this is handled by the frontend
+diff --git a/FEXCore/Source/Interface/Core/Dispatcher/Dispatcher.cpp b/FEXCore/Source/Interface/Core/Dispatcher/Dispatcher.cpp
+index f2e76f235..2d038ff23 100644
+--- a/FEXCore/Source/Interface/Core/Dispatcher/Dispatcher.cpp
++++ b/FEXCore/Source/Interface/Core/Dispatcher/Dispatcher.cpp
+@@ -315,6 +315,12 @@ void Dispatcher::EmitDispatcher() {
+     br(TMP1);
+   }
+ 
++  // From the exits of dropped blocks: look the address up again, but not in the L2 cache
++  DroppedBlockAddress = GetCursorAddress<uint64_t>();
++  ldr(RipReg, STATE_PTR(CpuStateFrame, State.rip));
++  ldrb(TMP1, STATE_PTR(CpuStateFrame, State.flags[X86State::RFLAG_TF_RAW_LOC]));
++  (void)cbnz(ARMEmitter::Size::i32Bit, TMP1, &LoopTop);
++
+   // Need to create the block
+   {
+     (void)Bind(&NoBlock);
+@@ -3404,6 +3410,7 @@ void Dispatcher::InitThreadPointers(FEXCore::Core::InternalThreadState* Thread)
+     auto& Ptrs = Thread->CurrentFrame->Pointers;
+ 
+     Ptrs.DispatcherLoopTop = AbsoluteLoopTopAddress;
++    Ptrs.DispatcherDroppedBlock = DroppedBlockAddress;
+     Ptrs.DispatcherLoopTopFillSRA = AbsoluteLoopTopAddressFillSRA;
+     Ptrs.DispatcherLoopTopEnterEC = AbsoluteLoopTopAddressEnterEC;
+     Ptrs.DispatcherLoopTopEnterECFillSRA = AbsoluteLoopTopAddressEnterECFillSRA;
+diff --git a/FEXCore/Source/Interface/Core/Dispatcher/Dispatcher.h b/FEXCore/Source/Interface/Core/Dispatcher/Dispatcher.h
+index 901cf4756..a79024de8 100644
+--- a/FEXCore/Source/Interface/Core/Dispatcher/Dispatcher.h
++++ b/FEXCore/Source/Interface/Core/Dispatcher/Dispatcher.h
+@@ -77,6 +77,7 @@ private:
+   uint64_t ThreadStopHandlerAddressSpillSRA {};
+   uint64_t AbsoluteLoopTopAddress {};
+   uint64_t AbsoluteLoopTopAddressFillSRA {};
++  uint64_t DroppedBlockAddress {};
+   uint64_t AbsoluteLoopTopAddressEnterEC {};
+   uint64_t AbsoluteLoopTopAddressEnterECFillSRA {};
+   uint64_t ThreadPauseHandlerAddress {};
+diff --git a/FEXCore/Source/Interface/Core/JIT/JIT.cpp b/FEXCore/Source/Interface/Core/JIT/JIT.cpp
+index 24adc4ee7..d91a51727 100644
+--- a/FEXCore/Source/Interface/Core/JIT/JIT.cpp
++++ b/FEXCore/Source/Interface/Core/JIT/JIT.cpp
+@@ -1366,7 +1366,8 @@ CPUBackend::CompiledCode Arm64JITCore::EmitJITCode(uint64_t Entry, uint64_t Size
+     CodeData.EntryExits.emplace(GuestRIP, GetCursorAddress<uint8_t*>());
+     InsertGuestRIPMove(TMP1, GuestRIP);
+     str(TMP1, STATE, offsetof(FEXCore::Core::CpuStateFrame, State.rip));
+-    ldr(TMP2, STATE, offsetof(FEXCore::Core::CpuStateFrame, Pointers.DispatcherLoopTop));
++    // Not the start of the loop: if its cache still had this block, it would come back here forever
++    ldr(TMP2, STATE, offsetof(FEXCore::Core::CpuStateFrame, Pointers.DispatcherDroppedBlock));
+     br(TMP2);
+   }
+ 
+diff --git a/FEXCore/Source/Interface/Core/LookupCache.h b/FEXCore/Source/Interface/Core/LookupCache.h
+index c03f51e31..043c96487 100644
+--- a/FEXCore/Source/Interface/Core/LookupCache.h
++++ b/FEXCore/Source/Interface/Core/LookupCache.h
+@@ -170,7 +170,8 @@ struct GuestToHostMap {
+     return true;
+   }
+ 
+-  void InvalidateRange(uint64_t Start, uint64_t Length) {
++  // Appends the addresses it drops, for LookupCache::InvalidateCacheRange.
++  void InvalidateRange(uint64_t Start, uint64_t Length, fextl::vector<uint64_t>& DroppedBlocks) {
+     auto lk = AcquireWriteLock();
+     // Erase delinks blocks by patching code. The block delinkers rely on this write window.
+     FEXCore::Allocator::ScopedJITWrite JITWrite;
+@@ -181,6 +182,7 @@ struct GuestToHostMap {
+     [[maybe_unused]] uint64_t Dropped = 0;
+     for (auto it = lower; it != upper; it++) {
+       Dropped += it->second.size();
++      DroppedBlocks.insert(DroppedBlocks.end(), it->second.begin(), it->second.end());
+       for (const auto& Entry : it->second) {
+         Erase(Entry, lk);
+       }
+@@ -372,11 +374,8 @@ public:
+   }
+ 
+   uintptr_t FindBlock(FEXCore::Core::InternalThreadState* Thread, uint64_t Address) {
+-    // Don't try L1: the JIT and dispatcher have, unless they come from a dropped block. The dispatcher copies entries
+-    // from L2 to L1 without a lock, so it can put one back that was just invalidated. It is replaced here.
+-    auto& L1Entry = reinterpret_cast<LookupCacheEntry*>(L1Pointer)[Address & L1PointerMask];
+-
+-    // L2 and L3 need to be locked
++    // Don't try L1 and L2: the JIT and dispatcher have, unless they come from a dropped block. The dispatcher copies
++    // entries from L2 to L1 without a lock, so it can put one back that was just invalidated. Both are replaced here.
+     uintptr_t HostPtr {};
+     {
+       std::optional<FEXCore::SHMStats::AccumulationBlock<uint64_t>> LockTime(
+@@ -384,34 +383,10 @@ public:
+       auto lk = Shared->AcquireReadLock();
+       LockTime.reset();
+ 
+-      if (!DisableL2Cache()) {
+-        // Try L2
+-        const auto PageIndex = (Address & (VirtualMemSize - 1)) >> 12;
+-        const auto PageOffset = Address & (0x0FFF);
+-
+-        const auto Pointers = reinterpret_cast<uintptr_t*>(PagePointer);
+-        auto LocalPagePointer = Pointers[PageIndex];
+-
+-        // Do we a page pointer for this address?
+-        if (LocalPagePointer) {
+-          // Find there pointer for the address in the blocks
+-          auto BlockPointers = reinterpret_cast<LookupCacheEntry*>(LocalPagePointer);
+-
+-          if (BlockPointers[PageOffset].GuestCode == Address) {
+-            L1Entry.GuestCode = Address;
+-            L1Entry.HostCode = BlockPointers[PageOffset].HostCode;
+-            HostPtr = L1Entry.HostCode;
+-          }
+-        }
+-      }
+-
+-      if (!HostPtr) {
+-        // Try L3
+-        auto Entry = Shared->FindBlock(Address, lk);
+-        if (Entry) {
+-          CacheBlockMapping(Address, *Entry, false, lk);
+-          HostPtr = Entry->HostCode;
+-        }
++      auto Entry = Shared->FindBlock(Address, lk);
++      if (Entry) {
++        CacheBlockMapping(Address, *Entry, false, lk);
++        HostPtr = Entry->HostCode;
+       }
+     }
+ 
+@@ -533,8 +508,10 @@ public:
+   }
+ 
+   // Invalidates all L1/L2 entries for all guest block that intersect the given range
++  // and those of the blocks that GuestToHostMap::InvalidateRange dropped for it. These can be more: when another thread
++  // translates a larger piece of code with the same address in it, the block gets pages that this thread doesn't know of.
+   // Returns whether the call-return stack may hold addresses of them that weren't redirected.
+-  bool InvalidateCacheRange(uint64_t Start, uint64_t Length) {
++  bool InvalidateCacheRange(uint64_t Start, uint64_t Length, std::span<const uint64_t> DroppedBlocks) {
+     auto lk = Shared->AcquireWriteLock();
+ 
+     auto lower = CachedCodePages.lower_bound(Start >> 12);
+@@ -545,7 +522,10 @@ public:
+         InvalidateCache(Entry, lk);
+       }
+     }
+-    bool ret = upper != lower && Shared->HasFixedEntries;
++    for (const auto Address : DroppedBlocks) {
++      InvalidateCache(Address, lk);
++    }
++    bool ret = (upper != lower || !DroppedBlocks.empty()) && Shared->HasFixedEntries;
+     CachedCodePages.erase(lower, upper);
+     return ret;
+   }
+diff --git a/FEXCore/include/FEXCore/Core/CoreState.h b/FEXCore/include/FEXCore/Core/CoreState.h
+index 3bd55f467..8b7102b6c 100644
+--- a/FEXCore/include/FEXCore/Core/CoreState.h
++++ b/FEXCore/include/FEXCore/Core/CoreState.h
+@@ -467,6 +467,7 @@ struct JITPointers {
+    * @name Dispatcher pointers
+    * @{ */
+   uint64_t DispatcherLoopTop {};
++  uint64_t DispatcherDroppedBlock {};
+   uint64_t DispatcherLoopTopFillSRA {};
+   uint64_t DispatcherLoopTopEnterEC {};
+   uint64_t DispatcherLoopTopEnterECFillSRA {};

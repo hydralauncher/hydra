@@ -1,0 +1,71 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Alexander=20Thei=C3=9Fen?= <alex@theissen.io>
+Date: Mon, 16 Nov 2026 06:44:22 +0400
+Subject: [PATCH] ntdll: Hold fd_cache_mutex in NtDuplicateObject() only to
+ close the source.
+
+A duplicate that closes nothing removes nothing from the fd cache or the
+in-process sync cache, so it does not need the mutex, which keeps a
+removal and the close request together. Holding it there made a thread
+wait behind another one that duplicated or closed handles in a loop:
+macOS's pthread mutexes are first-fit, and the looping thread takes the
+mutex again before the woken waiter runs, for milliseconds to seconds.
+On ARM64EC, NtTerminateThread() runs FEX's ThreadTerm() first, which
+duplicates the thread handle before it suspends the thread, so
+terminating a thread in such a loop took up to a second.
+
+Both caches are keyed by handle value, filled under the mutex from a
+server reply about the value as it is at that moment
+(server_get_unix_fd(), get_inproc_sync()), and cleared under the mutex
+before the close request frees the value (NtClose(),
+NtDuplicateObject() with DUPLICATE_CLOSE_SOURCE). So no entry exists
+for a free value, and the server hands out only free values; the value
+a plain duplicate returns has no entry. A plain duplicate that runs
+between a close's removal and its close request gets another value, as
+the closed one is not free yet. One that runs between a fill's miss and
+its add can return the filled value only if the value was free when the
+fill asked the server, which then failed the fill, or the fill asked
+after the duplicate and got its object.
+
+A plain duplicate now makes one server call with the server signals
+blocked by wine_server_call(), instead of also taking the mutex and
+blocking them around it: two sigprocmask system calls and a lock and
+unlock fewer.
+---
+ dlls/ntdll/unix/server.c | 14 +++++++-------
+ 1 file changed, 7 insertions(+), 7 deletions(-)
+
+diff --git a/dlls/ntdll/unix/server.c b/dlls/ntdll/unix/server.c
+index f0cd099..ab8f8e5 100644
+--- a/dlls/ntdll/unix/server.c
++++ b/dlls/ntdll/unix/server.c
+@@ -1960,14 +1960,14 @@ NTSTATUS WINAPI NtDuplicateObject( HANDLE source_process, HANDLE source, HANDLE
+         return result.dup_handle.status;
+     }
+ 
+-    /* hold fd_cache_mutex to prevent the fd from being added again between the
+-     * call to remove_fd_from_cache and close_handle */
+-    server_enter_uninterrupted_section( &fd_cache_mutex, &sigset );
+-
+-    /* always remove the cached fd; if the server request fails we'll just
+-     * retrieve it again */
+     if (options & DUPLICATE_CLOSE_SOURCE)
+     {
++        /* hold fd_cache_mutex to prevent the fd from being added again between the
++         * call to remove_fd_from_cache and close_handle */
++        server_enter_uninterrupted_section( &fd_cache_mutex, &sigset );
++
++        /* always remove the cached fd; if the server request fails we'll just
++         * retrieve it again */
+         fd = remove_fd_from_cache( source );
+         close_inproc_sync( source );
+     }
+@@ -1987,7 +1987,7 @@ NTSTATUS WINAPI NtDuplicateObject( HANDLE source_process, HANDLE source, HANDLE
+     }
+     SERVER_END_REQ;
+ 
+-    server_leave_uninterrupted_section( &fd_cache_mutex, &sigset );
++    if (options & DUPLICATE_CLOSE_SOURCE) server_leave_uninterrupted_section( &fd_cache_mutex, &sigset );
+ 
+     if (fd != -1) close( fd );
+     return ret;

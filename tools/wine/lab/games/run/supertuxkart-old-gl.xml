@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<stkconfig version="8" >
+    <Video
+        force_legacy_device="true"
+        />
+    <GFX
+        geometry-level="2"
+        anisotropic="16"
+        swap-interval-vsync="0"
+        />
+</stkconfig>

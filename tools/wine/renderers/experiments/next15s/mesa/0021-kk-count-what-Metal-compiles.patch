@@ -1,0 +1,172 @@
+kk: count what Metal compiles
+
+MESA_KK_DEBUG=memory also logs how many compiles run, the most that ran at
+the same time, and how many libraries, render pipelines, specializations and
+compute pipelines there were and how long they took. The times of compiles
+that ran at the same time add up.
+
+Ours; not sent upstream.
+
+diff --git a/src/kosmickrisp/bridge/mtl_compiler.h b/src/kosmickrisp/bridge/mtl_compiler.h
+index 3b8173b..4d2b4e2 100644
+--- a/src/kosmickrisp/bridge/mtl_compiler.h
++++ b/src/kosmickrisp/bridge/mtl_compiler.h
+@@ -16,4 +16,23 @@
+ enum mtl_pixel_format;
+ 
++/* What Metal's compiler did for this process, for logs. The times of compiles
++ * that run at the same time add up. */
++enum mtl_compile_kind {
++   MTL_COMPILE_LIBRARY,
++   MTL_COMPILE_COMPUTE_PIPELINE,
++   MTL_COMPILE_RENDER_PIPELINE,
++   MTL_COMPILE_SPECIALIZATION,
++   MTL_COMPILE_KINDS,
++};
++
++struct mtl_compile_stats {
++   uint32_t running;
++   uint32_t most_running;
++   uint32_t count[MTL_COMPILE_KINDS];
++   uint64_t time_ns[MTL_COMPILE_KINDS];
++};
++
++void mtl_get_compile_stats(struct mtl_compile_stats *stats);
++
+ /* Compiler */
+ mtl_compiler *mtl_new_compiler(mtl_device *device);
+diff --git a/src/kosmickrisp/bridge/mtl_compiler.m b/src/kosmickrisp/bridge/mtl_compiler.m
+index 6941baa..d6c12b5 100644
+--- a/src/kosmickrisp/bridge/mtl_compiler.m
++++ b/src/kosmickrisp/bridge/mtl_compiler.m
+@@ -23,7 +23,9 @@
+ #include <stdlib.h>
+ #include <string.h>
++#include <time.h>
+ #include <unistd.h>
+ 
+ #include "util/log.h"
++#include "util/u_atomic.h"
+ 
+ #define XXH_INLINE_ALL
+@@ -51,10 +53,44 @@
+ }
+ 
++static struct mtl_compile_stats compile_stats;
++
++void
++mtl_get_compile_stats(struct mtl_compile_stats *stats)
++{
++   stats->running = p_atomic_read(&compile_stats.running);
++   stats->most_running = p_atomic_read(&compile_stats.most_running);
++   for (uint32_t i = 0; i < MTL_COMPILE_KINDS; i++) {
++      stats->count[i] = p_atomic_read(&compile_stats.count[i]);
++      stats->time_ns[i] = p_atomic_read(&compile_stats.time_ns[i]);
++   }
++}
++
++static id
++compile_counted(enum mtl_compile_kind kind, NSError **error, id (^compile)(NSError **))
++{
++   const uint32_t running = p_atomic_inc_return(&compile_stats.running);
++   uint32_t most = p_atomic_read(&compile_stats.most_running);
++   while (running > most) {
++      const uint32_t old = p_atomic_cmpxchg(&compile_stats.most_running, most, running);
++      if (old == most)
++         break;
++      most = old;
++   }
++
++   const uint64_t start_ns = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
++   id result = compile(error);
++   p_atomic_add(&compile_stats.time_ns[kind], clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - start_ns);
++   p_atomic_inc(&compile_stats.count[kind]);
++   p_atomic_dec(&compile_stats.running);
++   return result;
++}
++
+ /* get_name names the source and all options of the compile. */
+ static id
+-compile_with_retry(NSString * (^get_name)(void), NSError **error, id (^compile)(NSError **))
++compile_with_retry(enum mtl_compile_kind kind, NSString * (^get_name)(void), NSError **error,
++                   id (^compile)(NSError **))
+ {
+    pthread_rwlock_rdlock(&compile_lock);
+-   id result = compile(error);
++   id result = compile_counted(kind, error, compile);
+    pthread_rwlock_unlock(&compile_lock);
+ 
+@@ -74,5 +110,5 @@
+    retry = ![given_up containsObject:name];
+    if (retry) {
+-      result = compile(error);
++      result = compile_counted(kind, error, compile);
+       if (result == nil && was_interrupted(*error)) {
+          outcome = "it was on its own too";
+@@ -149,4 +185,5 @@
+       NSError *error = nil;
+       id<MTLLibrary> lib = compile_with_retry(
++         MTL_COMPILE_LIBRARY,
+          ^{ return [NSString stringWithFormat:@"library %016" PRIx64, hash]; }, &error,
+          ^id(NSError **err) { return [comp newLibraryWithDescriptor:desc error:err]; });
+@@ -205,4 +242,5 @@
+       NSError *error = nil;
+       id<MTLComputePipelineState> pipeline = compile_with_retry(
++         MTL_COMPILE_COMPUTE_PIPELINE,
+          ^{
+             return [NSString stringWithFormat:@"compute pipeline of library %016" PRIx64 " for %" PRIu64 " threads",
+@@ -413,4 +451,5 @@
+       NSError *error = nil;
+       id<MTLRenderPipelineState> pipeline = compile_with_retry(
++         MTL_COMPILE_RENDER_PIPELINE,
+          ^{
+             return [NSString stringWithFormat:@"render pipeline of libraries %016" PRIx64 " and %016" PRIx64
+diff --git a/src/kosmickrisp/bridge/stubs/mtl_compiler.c b/src/kosmickrisp/bridge/stubs/mtl_compiler.c
+index 3e45796..262aebd 100644
+--- a/src/kosmickrisp/bridge/stubs/mtl_compiler.c
++++ b/src/kosmickrisp/bridge/stubs/mtl_compiler.c
+@@ -9,4 +9,10 @@
+ #include "mtl_format.h"
+ 
++void
++mtl_get_compile_stats(struct mtl_compile_stats *stats)
++{
++   *stats = (struct mtl_compile_stats){0};
++}
++
+ /* Compiler */
+ mtl_compiler *
+diff --git a/src/kosmickrisp/vulkan/kk_queue.c b/src/kosmickrisp/vulkan/kk_queue.c
+index 66e5b59..547b1ff 100644
+--- a/src/kosmickrisp/vulkan/kk_queue.c
++++ b/src/kosmickrisp/vulkan/kk_queue.c
+@@ -372,4 +372,22 @@ check_device_lost(const struct kk_commit_data *commit,
+ #define KK_MEMORY_REPORT_NS 5000000000ull
+ 
++static void
++kk_report_compiles(void)
++{
++   struct mtl_compile_stats c;
++   mtl_get_compile_stats(&c);
++   mesa_logi("compiler: %u compiles running, at most %u at once; so far %u "
++             "libraries %.1f s, %u render pipelines %.1f s, %u "
++             "specializations %.1f s, %u compute pipelines %.1f s",
++             c.running, c.most_running, c.count[MTL_COMPILE_LIBRARY],
++             c.time_ns[MTL_COMPILE_LIBRARY] / 1e9,
++             c.count[MTL_COMPILE_RENDER_PIPELINE],
++             c.time_ns[MTL_COMPILE_RENDER_PIPELINE] / 1e9,
++             c.count[MTL_COMPILE_SPECIALIZATION],
++             c.time_ns[MTL_COMPILE_SPECIALIZATION] / 1e9,
++             c.count[MTL_COMPILE_COMPUTE_PIPELINE],
++             c.time_ns[MTL_COMPILE_COMPUTE_PIPELINE] / 1e9);
++}
++
+ /* Every few seconds, says what the process holds. What Metal counts leaves
+  * the command allocators out, which the footprint has. */
+@@ -396,4 +414,6 @@ kk_queue_report_memory_locked(struct kk_queue *queue,
+       return;
+ 
++   kk_report_compiles();
++
+    task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&vm, &vm_count);
+    mesa_logi("memory: footprint %" PRIu64 " MB, Metal counts %" PRIu64

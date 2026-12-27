@@ -1,0 +1,15 @@
+{
+  "about": "Steam app 1966720, from build/games/1966720. Measures the title screen: the lab gives no input. Without a Steam client in the prefix the game may refuse to go on; that is a result, and the lab doesn't work around it",
+  "programs": [
+    {
+      "id": "lethal-company",
+      "game": {"folder": "1966720", "anti_cheat": {"value": "none", "source": "https://store.steampowered.com/app/1966720/ has no anti-cheat notice; the lab also searches the game's folder before every run"}},
+      "protocol": "exit-code",
+      "exe": {"x86_64": "Lethal Company.exe"},
+      "args": ["-screen-fullscreen", "0", "-screen-width", "640", "-screen-height", "360"],
+      "measure_s": [15, 45],
+      "timeout_s": 180,
+      "logs": ["user/AppData/LocalLow/ZeekerssRBLX/Lethal Company/Player.log", "user/AppData/Local/Temp/ZeekerssRBLX/**/*.log"]
+    }
+  ]
+}

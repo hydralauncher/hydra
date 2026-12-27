@@ -1,0 +1,25 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Fri, 25 Dec 2026 19:06:48 +0000
+Subject: [PATCH] Config: Make split locks atomic within the process by default
+
+Two threads doing a locked operation on a value that crosses a cache line lost
+updates, which x86 never does. The lock is only taken for these operations,
+which already trap, and StrictInProcessSplitLocks=0 turns it off again.
+---
+ FEXCore/Source/Interface/Config/Config.json.in | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/FEXCore/Source/Interface/Config/Config.json.in b/FEXCore/Source/Interface/Config/Config.json.in
+index 6bd89a1e5..4c50b9e83 100644
+--- a/FEXCore/Source/Interface/Config/Config.json.in
++++ b/FEXCore/Source/Interface/Config/Config.json.in
+@@ -641,7 +641,7 @@
+       },
+       "StrictInProcessSplitLocks": {
+         "Type": "bool",
+-        "Default": "false",
++        "Default": "true",
+         "AffectsCodeGen": "false",
+         "Desc": [
+           "Strict global lock when handling an unaligned atomic that crosses a 16-byte or cacheline granularity",

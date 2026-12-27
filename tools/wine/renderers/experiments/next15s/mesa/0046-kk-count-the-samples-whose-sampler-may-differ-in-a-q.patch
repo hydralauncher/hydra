@@ -1,0 +1,73 @@
+From cf40fdbdd2dce94dd6d0270af11e2c0dbed3d6fb Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sun, 27 Dec 2026 18:09:02 +0000
+Subject: [PATCH 46/46] kk: count the samples whose sampler may differ in a
+ quad
+
+One line per fragment shader that has such samples, under
+MESA_KK_DEBUG=passes: those are the samples that pay for the gradients
+before the branch.
+
+Generated-by: LLM
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ6rXe6qTpv4SbQBzxD
+---
+ .../vulkan/kk_nir_split_special_samplers.c        | 15 ++++++++++++---
+ 1 file changed, 12 insertions(+), 3 deletions(-)
+
+diff --git a/src/kosmickrisp/vulkan/kk_nir_split_special_samplers.c b/src/kosmickrisp/vulkan/kk_nir_split_special_samplers.c
+index 710e962..f76b605 100644
+--- a/src/kosmickrisp/vulkan/kk_nir_split_special_samplers.c
++++ b/src/kosmickrisp/vulkan/kk_nir_split_special_samplers.c
+@@ -44,6 +44,7 @@
+  *    texture, see kk_nir_lower_null_images.
+  */
+ 
++#include "kk_debug.h"
+ #include "kk_shader.h"
+ 
+ #include "nir_builder.h"
+@@ -71,7 +72,7 @@ struct split_ctx {
+ bool
+ kk_nir_mark_quad_varying(nir_shader *nir)
+ {
+-   bool progress = false;
++   unsigned samples = 0, marked = 0;
+ 
+    if (nir->info.stage != MESA_SHADER_FRAGMENT)
+       return false;
+@@ -94,13 +95,14 @@ kk_nir_mark_quad_varying(nir_shader *nir)
+                nir_tex_instr_src_index(tex, nir_tex_src_sampler_deref);
+             if (sampler < 0)
+                continue;
++            samples++;
+ 
+             /* At the use: an index from a loop that pixels leave at different
+              * turns is the same inside the loop and differs after it */
+             if (tex->sampler_non_uniform ||
+                 nir_src_is_divergent(&tex->src[sampler].src)) {
+                tex->backend_flags |= KK_TEXTURE_FLAG_QUAD_VARYING;
+-               progress = true;
++               marked++;
+             }
+          }
+       }
+@@ -108,7 +110,14 @@ kk_nir_mark_quad_varying(nir_shader *nir)
+       nir_progress(true, impl, nir_metadata_all & ~nir_metadata_divergence);
+    }
+ 
+-   return progress;
++   /* What the gradients before the branch cost a game: nothing where no
++    * shader is listed here */
++   if (marked && KK_DEBUG(PASSES))
++      mesa_logi("passes: %u of %u samples of a fragment shader take their "
++                "gradients before the branch: the sampler may differ in a quad",
++                marked, samples);
++
++   return marked != 0;
+ }
+ 
+ /* Inserts the sample with explicit gradients in place of the implicit ones.
+-- 
+2.54.0 (Apple Git-157)
+

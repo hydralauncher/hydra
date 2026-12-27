@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Fri, 25 Dec 2026 21:43:23 +0000
+Subject: [PATCH] Config: Enable the L2 lookup cache
+
+Only the L1 cache is looked at in assembly. It is direct-mapped, starts small
+and doubles once per second, and entry points that share its index evict each
+other for good. A Unity game missed up to 3.5 million times in a second while
+loading and 27,000 to 45,000 times per second forever after, each time calling
+into C++ with a lock. With the L2 cache it is close to none, for 32 MB.
+---
+ FEXCore/Source/Interface/Config/Config.json.in | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/FEXCore/Source/Interface/Config/Config.json.in b/FEXCore/Source/Interface/Config/Config.json.in
+index 4c50b9e83..337904937 100644
+--- a/FEXCore/Source/Interface/Config/Config.json.in
++++ b/FEXCore/Source/Interface/Config/Config.json.in
+@@ -336,7 +336,7 @@
+       },
+       "DisableL2Cache": {
+         "Type": "bool",
+-        "Default": "true",
++        "Default": "false",
+         "AffectsCodeGen": "false",
+         "Desc": [
+           "Disables FEXCore's JIT L2 cache lookup. Saving memory.",

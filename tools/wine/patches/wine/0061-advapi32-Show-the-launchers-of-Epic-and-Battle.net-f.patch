@@ -1,0 +1,94 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sat, 26 Dec 2026 07:50:14 +0000
+Subject: [PATCH] advapi32: Show the launchers of Epic and Battle.net files
+ that all users share
+
+Based on CodeWeavers' CrossOver 26.3 (LGPL), hacks 23881 and 27245.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ7hp3wBgr6WfPdBbDj
+---
+ dlls/advapi32/security.c | 62 ++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 62 insertions(+)
+
+diff --git a/dlls/advapi32/security.c b/dlls/advapi32/security.c
+index b6f91af..0f014a7 100644
+--- a/dlls/advapi32/security.c
++++ b/dlls/advapi32/security.c
+@@ -2761,6 +2761,67 @@ DWORD WINAPI GetNamedSecurityInfoA(const char *pObjectName,
+     return r;
+ }
+ 
++/* The launcher of Epic and the agent of Battle.net don't go on unless files belong to the administrators, who
++ * together with all users have full access to them. Our files belong to the user. */
++static BOOL needs_shared_files( const WCHAR *file )
++{
++    WCHAR name[MAX_PATH], *exe;
++
++    if (!GetModuleFileNameW( NULL, name, ARRAY_SIZE(name) )) return FALSE;
++    exe = (exe = wcsrchr( name, '\\' )) ? exe + 1 : name;
++    if (!wcsicmp( exe, L"EpicGamesLauncher.exe" )) return TRUE;
++    return !wcsicmp( exe, L"Agent.exe" ) && (wcsstr( file, L"/ProgramData/Battle.net/Agent" ) ||
++                                            wcsstr( file, L"\\ProgramData\\Battle.net_components" ) ||
++                                            wcsstr( file, L"/Program Files (x86)/Battle.net" ));
++}
++
++static void share_file_descriptor( PSID *owner, PSID *group, PACL *dacl, PACL *sacl, PSECURITY_DESCRIPTOR *descriptor )
++{
++    static const WELL_KNOWN_SID_TYPE types[] = { WinBuiltinAdministratorsSid, WinBuiltinUsersSid, WinInteractiveSid };
++    BYTE sids[ARRAY_SIZE(types)][SECURITY_MAX_SID_SIZE];
++    EXPLICIT_ACCESSW entries[ARRAY_SIZE(types)] = { 0 };
++    PSECURITY_DESCRIPTOR new_sd;
++    SECURITY_DESCRIPTOR sd;
++    PACL old_dacl = NULL, old_sacl = NULL, new_dacl;
++    BOOL present, defaulted;
++    PSID old_group = NULL;
++    DWORD i, size;
++
++    for (i = 0; i < ARRAY_SIZE(types); i++)
++    {
++        size = sizeof(sids[i]);
++        if (!CreateWellKnownSid( types[i], NULL, sids[i], &size )) return;
++        entries[i].grfAccessMode = SET_ACCESS;
++        entries[i].grfInheritance = OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE;
++        entries[i].grfAccessPermissions = FILE_ALL_ACCESS;
++        entries[i].Trustee.TrusteeForm = TRUSTEE_IS_SID;
++        entries[i].Trustee.ptstrName = (WCHAR *)sids[i];
++    }
++    GetSecurityDescriptorDacl( *descriptor, &present, &old_dacl, &defaulted );
++    GetSecurityDescriptorSacl( *descriptor, &present, &old_sacl, &defaulted );
++    GetSecurityDescriptorGroup( *descriptor, &old_group, &defaulted );
++    if (SetEntriesInAclW( ARRAY_SIZE(types), entries, old_dacl, &new_dacl )) return;
++
++    InitializeSecurityDescriptor( &sd, SECURITY_DESCRIPTOR_REVISION );
++    SetSecurityDescriptorOwner( &sd, sids[0], FALSE );
++    SetSecurityDescriptorGroup( &sd, old_group, FALSE );
++    SetSecurityDescriptorDacl( &sd, TRUE, new_dacl, FALSE );
++    if (old_sacl) SetSecurityDescriptorSacl( &sd, TRUE, old_sacl, FALSE );
++    size = 0;
++    MakeSelfRelativeSD( &sd, NULL, &size );
++    if ((new_sd = LocalAlloc( 0, size )) && MakeSelfRelativeSD( &sd, new_sd, &size ))
++    {
++        LocalFree( *descriptor );
++        *descriptor = new_sd;
++        if (owner) GetSecurityDescriptorOwner( new_sd, owner, &defaulted );
++        if (group) GetSecurityDescriptorGroup( new_sd, group, &defaulted );
++        if (dacl) GetSecurityDescriptorDacl( new_sd, &present, dacl, &defaulted );
++        if (sacl) GetSecurityDescriptorSacl( new_sd, &present, sacl, &defaulted );
++    }
++    else LocalFree( new_sd );
++    LocalFree( new_dacl );
++}
++
+ /******************************************************************************
+  * GetNamedSecurityInfoW [ADVAPI32.@]
+  */
+@@ -2812,6 +2873,7 @@ DWORD WINAPI GetNamedSecurityInfoW( const WCHAR *name, SE_OBJECT_TYPE type,
+         {
+             err = GetSecurityInfo( handle, type, info, owner, group, dacl, sacl, descriptor );
+             CloseHandle( handle );
++            if (!err && descriptor && needs_shared_files( name )) share_file_descriptor( owner, group, dacl, sacl, descriptor );
+         }
+         break;
+     default:

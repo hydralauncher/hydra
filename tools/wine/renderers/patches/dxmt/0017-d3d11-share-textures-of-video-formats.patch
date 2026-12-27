@@ -1,0 +1,477 @@
+d3d11: Share textures of video formats and give out fences
+
+Media Foundation plays a film on a device of its own, and the engine Unity opens its NV12
+textures on the game's device. Such a texture has a Metal texture for each plane, so there is
+a port for each, too.
+
+ID3D11Device5::CreateFence refused devices with video support, to make Unity decode films in
+software while video textures were missing. They are here now.
+
+A shared fence could not be opened: the name of its port was to go to a synchronization
+object, and Wine takes such data for resources only. It is the data of a resource now.
+
+--- a/src/d3d11/d3d11_device.cpp
++++ b/src/d3d11/d3d11_device.cpp
+@@ -1112,8 +1112,6 @@
+   virtual HRESULT STDMETHODCALLTYPE CreateFence(UINT64 InitialValue,
+                                                 D3D11_FENCE_FLAG Flags,
+                                                 REFIID riid, void **ppFence) final {
+-    if (feature_flags_ & D3D11_CREATE_DEVICE_VIDEO_SUPPORT)
+-      return E_FAIL;
+     return dxmt::CreateFence(this, InitialValue, Flags, riid, ppFence);
+   };
+ 
+--- a/src/d3d11/d3d11_fence.cpp
++++ b/src/d3d11/d3d11_fence.cpp
+@@ -15,9 +15,10 @@
+ 
+   ~MTLD3D11FenceImpl() {
+     if (local_kmt) {
+-      D3DKMT_DESTROYSYNCHRONIZATIONOBJECT destroy = {};
+-      destroy.hSyncObject = local_kmt;
+-      D3DKMTDestroySynchronizationObject(&destroy);
++      D3DKMT_DESTROYALLOCATION destroy = {};
++      destroy.hDevice = this->m_parent->GetLocalD3DKMT();
++      destroy.hResource = local_kmt;
++      D3DKMTDestroyAllocation(&destroy);
+     }
+   };
+ 
+@@ -98,17 +99,6 @@
+       ERR("D3D11Fence: Invalid device handle");
+       return E_FAIL;
+     }
+-    D3DKMT_CREATESYNCHRONIZATIONOBJECT2 create = {};
+-    create.hDevice = pDevice->GetLocalD3DKMT();
+-    create.Info.Type = D3DDDI_FENCE;
+-    create.Info.Flags.Shared = 1;
+-    create.Info.Flags.NtSecuritySharing = 1;
+-    if (D3DKMTCreateSynchronizationObject2(&create)) {
+-      ERR("D3D11Fence: Failed to create D3DKMT handle");
+-      return E_FAIL;
+-    }
+-    local_kmt = create.hSyncObject;
+-
+     mach_port_t mach_port = event.createMachPort();
+     if (!mach_port) {
+       ERR("D3D11Fence: Failed to create mach port for shared fence");
+@@ -120,15 +110,30 @@
+       ERR("D3D11Fence: Failed to register mach port for shared fence");
+       return E_FAIL;
+     }
+-    D3DKMT_ESCAPE escape = {};
+-    escape.Type = D3DKMT_ESCAPE_UPDATE_RESOURCE_WINE;
+-    escape.pPrivateDriverData = mach_port_name;
+-    escape.PrivateDriverDataSize = sizeof(mach_port_name);
+-    escape.hContext = local_kmt;
+-    if (!D3DKMTEscape(&escape)) {
+-      ERR("D3D11Fence: Failed to escape mach port for shared fence");
++    // The name goes with the handle as the data of a resource without memory: Wine keeps no
++    // data for synchronization objects.
++    D3DKMT_CREATEALLOCATION create = {};
++    create.hDevice = pDevice->GetLocalD3DKMT();
++    create.pPrivateRuntimeData = mach_port_name;
++    create.PrivateRuntimeDataSize = sizeof(mach_port_name);
++    create.Flags.StandardAllocation = 1;
++    create.NumAllocations = 1;
++    D3DDDI_ALLOCATIONINFO2 allocationInfo = {};
++    create.pAllocationInfo2 = &allocationInfo;
++    D3DKMT_CREATESTANDARDALLOCATION standardAllocation = {};
++    create.pStandardAllocation = &standardAllocation;
++    standardAllocation.Type = D3DKMT_STANDARDALLOCATIONTYPE_EXISTINGHEAP;
++    create.Flags.ExistingSysMem = 1;
++    D3DDDI_ALLOCATIONINFO systemMem;
++    allocationInfo.pSystemMem = &systemMem;
++    create.Flags.CreateResource = 1;
++    create.Flags.CreateShared = 1;
++    create.Flags.NtSecuritySharing = 1;
++    if (D3DKMTCreateAllocation2(&create)) {
++      ERR("D3D11Fence: Failed to create D3DKMT handle");
+       return E_FAIL;
+     }
++    local_kmt = create.hResource;
+   }
+   event.signalValue(InitialValue);
+   auto fence = Com(new MTLD3D11FenceImpl(pDevice, std::move(event), local_kmt));
+@@ -166,11 +171,19 @@
+     return E_INVALIDARG;
+   }
+ 
+-  D3DKMT_OPENSYNCOBJECTFROMNTHANDLE2 open = {};
++  D3DDDI_OPENALLOCATIONINFO2 alloc = {};
++  D3DKMT_OPENRESOURCEFROMNTHANDLE open = {};
++  char dummy;
+   open.hDevice = pDevice->GetLocalD3DKMT();
+   open.hNtHandle = hResource;
++  open.NumAllocations = 1;
++  open.pOpenAllocationInfo2 = &alloc;
++  open.pPrivateRuntimeData = mach_port_name;
++  open.PrivateRuntimeDataSize = sizeof(mach_port_name);
++  open.pTotalPrivateDriverDataBuffer = &dummy;
++  open.TotalPrivateDriverDataBufferSize = 0;
+ 
+-  if (D3DKMTOpenSyncObjectFromNtHandle2(&open)) {
++  if (D3DKMTOpenResourceFromNtHandle(&open)) {
+     WARN(str::format("OpenSharedFence: Failed to open resource: ", hResource));
+     return E_INVALIDARG;
+   }
+@@ -184,7 +197,7 @@
+   auto fence = Com(new MTLD3D11FenceImpl(
+       pDevice,
+       pDevice->GetMTLDevice().newSharedEventWithMachPort(mach_port),
+-      open.hSyncObject));
++      open.hResource));
+   return fence->QueryInterface(riid, ppFence);
+ }
+ 
+--- a/src/d3d11/d3d11_resource_helper.cpp
++++ b/src/d3d11/d3d11_resource_helper.cpp
+@@ -518,9 +518,7 @@
+ 
+ bool
+ CheckPlanarTexture(const D3D11_TEXTURE2D_DESC1 &Desc) {
+-  constexpr UINT refused_misc = D3D11_RESOURCE_MISC_SHARED | D3D11_RESOURCE_MISC_SHARED_NTHANDLE |
+-                                D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX | D3D11_RESOURCE_MISC_TEXTURECUBE |
+-                                D3D11_RESOURCE_MISC_GENERATE_MIPS;
++  constexpr UINT refused_misc = D3D11_RESOURCE_MISC_TEXTURECUBE | D3D11_RESOURCE_MISC_GENERATE_MIPS;
+   if (Desc.Width && Desc.Height && Desc.ArraySize && !(Desc.Width & 1) && !(Desc.Height & 1) && Desc.MipLevels == 1 &&
+       Desc.SampleDesc.Count == 1 && !(Desc.MiscFlags & refused_misc) && !(Desc.BindFlags & D3D11_BIND_DEPTH_STENCIL))
+     return true;
+--- a/src/d3d11/d3d11_texture_device.cpp
++++ b/src/d3d11/d3d11_texture_device.cpp
+@@ -353,7 +353,8 @@
+ };
+ 
+ struct SharedResourceData {
+-  char mach_port_name[54];
++  // One for each plane of a video format
++  char mach_port_name[2][54];
+   D3D11_RESOURCE_DIMENSION dimension;
+   union {
+     D3D11_TEXTURE1D_DESC desc1d;
+@@ -363,6 +364,61 @@
+   D3DKMT_HANDLE mutex_handle;
+ };
+ 
++constexpr UINT kSharedMiscFlags =
++    D3D11_RESOURCE_MISC_SHARED | D3D11_RESOURCE_MISC_SHARED_NTHANDLE | D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX;
++
++static bool
++RegisterSharedAllocation(TextureAllocation *allocation, char (&mach_port_name)[54]) {
++  mach_port_t mach_port = allocation->machPort;
++  if (!mach_port) {
++    ERR("DeviceTexture: Failed to get mach port for shared texture");
++    return false;
++  }
++  MakeUniqueSharedName(mach_port_name);
++  if (!WMTBootstrapRegister(mach_port_name, mach_port)) {
++    ERR("DeviceTexture: Failed to register mach port for shared texture");
++    return false;
++  }
++  return true;
++}
++
++// Gives the texture its handles, and its mutex if the flags ask for one.
++static bool
++CreateSharedResource(
++    MTLD3D11Device *pDevice, UINT MiscFlags, SharedResourceData &runtimeData, Rc<KeyedMutex> &keyed_mutex,
++    D3DKMT_HANDLE &hLocal, D3DKMT_HANDLE &hGlobal
++) {
++  if (MiscFlags & D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX) {
++    keyed_mutex = KeyedMutex::create(pDevice->GetMTLDevice());
++  }
++  runtimeData.mutex_handle = keyed_mutex ? keyed_mutex->globalHandle() : 0;
++
++  D3DKMT_CREATEALLOCATION create = {};
++  create.hDevice = pDevice->GetLocalD3DKMT();
++  create.pPrivateRuntimeData = &runtimeData;
++  create.PrivateRuntimeDataSize = sizeof(runtimeData);
++  create.Flags.StandardAllocation = 1;
++  create.NumAllocations = 1;
++  D3DDDI_ALLOCATIONINFO2 allocationInfo = {};
++  create.pAllocationInfo2 = &allocationInfo;
++  D3DKMT_CREATESTANDARDALLOCATION standardAllocation = {};
++  create.pStandardAllocation = &standardAllocation;
++  standardAllocation.Type = D3DKMT_STANDARDALLOCATIONTYPE_EXISTINGHEAP;
++  create.Flags.ExistingSysMem = 1;
++  D3DDDI_ALLOCATIONINFO systemMem;
++  allocationInfo.pSystemMem = &systemMem;
++  create.Flags.CreateResource = 1;
++  create.Flags.CreateShared = 1;
++  create.Flags.NtSecuritySharing = !!(MiscFlags & D3D11_RESOURCE_MISC_SHARED_NTHANDLE);
++  if (D3DKMTCreateAllocation2(&create)) {
++    ERR("DeviceTexture: Failed to create D3DKMT for shared texture");
++    return false;
++  }
++  hLocal = create.hResource;
++  hGlobal = create.hGlobalShare;
++  return true;
++}
++
+ template <typename tag>
+ HRESULT CreateDeviceTextureInternal(MTLD3D11Device *pDevice,
+                                     const typename tag::DESC1 *pDesc,
+@@ -399,9 +455,7 @@
+     }
+   };
+ 
+-  auto shared_flag =
+-      D3D11_RESOURCE_MISC_SHARED | D3D11_RESOURCE_MISC_SHARED_NTHANDLE | D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX;
+-  if (finalDesc.MiscFlags & shared_flag) {
++  if (finalDesc.MiscFlags & kSharedMiscFlags) {
+     if (!(pDevice->GetLocalD3DKMT() & 0xc0000000)) {
+       ERR("DeviceTexture: Invalid device handle");
+       return E_FAIL;
+@@ -417,53 +471,22 @@
+     flags.set(TextureAllocationFlag::Shared);
+     auto allocation = texture->allocate(flags);
+ 
+-    mach_port_t mach_port = allocation->machPort;
+-    if (!mach_port) {
+-      ERR("DeviceTexture: Failed to get mach port for shared texture");
++    SharedResourceData runtimeData = {};
++    if (!RegisterSharedAllocation(allocation.ptr(), runtimeData.mach_port_name[0]))
+       return E_FAIL;
+-    }
+-    SharedResourceData runtimeData;
+-    MakeUniqueSharedName(runtimeData.mach_port_name);
+-    if (!WMTBootstrapRegister(runtimeData.mach_port_name, mach_port)) {
+-      ERR("DeviceTexture: Failed to register mach port for shared texture");
+-      return E_FAIL;
+-    }
+     runtimeData.dimension = tag::dimension;
+     memcpy(&runtimeData.desc, pDesc, sizeof(typename tag::DESC1));
+ 
+     Rc<KeyedMutex> keyed_mutex = {};
+-    if (finalDesc.MiscFlags & D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX) {
+-      keyed_mutex = KeyedMutex::create(pDevice->GetMTLDevice());
+-    }
+-    runtimeData.mutex_handle = keyed_mutex ? keyed_mutex->globalHandle() : 0;
+-
+-    D3DKMT_CREATEALLOCATION create = {};
+-    create.hDevice = pDevice->GetLocalD3DKMT();
+-    create.pPrivateRuntimeData = &runtimeData;
+-    create.PrivateRuntimeDataSize = sizeof(runtimeData);
+-    create.Flags.StandardAllocation = 1;
+-    create.NumAllocations = 1;
+-    D3DDDI_ALLOCATIONINFO2 allocationInfo = {};
+-    create.pAllocationInfo2 = &allocationInfo;
+-    D3DKMT_CREATESTANDARDALLOCATION standardAllocation = {};
+-    create.pStandardAllocation = &standardAllocation;
+-    standardAllocation.Type = D3DKMT_STANDARDALLOCATIONTYPE_EXISTINGHEAP;
+-    create.Flags.ExistingSysMem = 1;
+-    D3DDDI_ALLOCATIONINFO systemMem;
+-    allocationInfo.pSystemMem = &systemMem;
+-    create.Flags.CreateResource = 1;
+-    create.Flags.CreateShared = 1;
+-    create.Flags.NtSecuritySharing = !!(finalDesc.MiscFlags & D3D11_RESOURCE_MISC_SHARED_NTHANDLE);
+-    if (D3DKMTCreateAllocation2(&create)) {
+-      ERR("DeviceTexture: Failed to create D3DKMT for shared texture");
++    D3DKMT_HANDLE local_kmt, global_kmt;
++    if (!CreateSharedResource(pDevice, finalDesc.MiscFlags, runtimeData, keyed_mutex, local_kmt, global_kmt))
+       return E_FAIL;
+-    }
+ 
+     initialize(std::move(allocation));
+     initializer.wait(initializer.flushToWait());
+     *ppTexture = reinterpret_cast<typename tag::COM_IMPL *>(
+-        ref(new DeviceTexture<tag>(&finalDesc, std::move(texture), create.hResource,
+-                                   create.hGlobalShare, std::move(keyed_mutex), pDevice))
++        ref(new DeviceTexture<tag>(&finalDesc, std::move(texture), local_kmt,
++                                   global_kmt, std::move(keyed_mutex), pDevice))
+     );
+     return S_OK;
+   }
+@@ -510,10 +533,39 @@
+       flags.set(TextureAllocationFlag::ShaderReadonly);
+     if (pDesc->Usage == D3D11_USAGE_IMMUTABLE)
+       flags.set(TextureAllocationFlag::GpuReadonly);
++    const bool shared = pDesc->MiscFlags & kSharedMiscFlags;
++    if (shared) {
++      if (!(pDevice->GetLocalD3DKMT() & 0xc0000000)) {
++        ERR("DeviceTexture: Invalid device handle");
++        return E_FAIL;
++      }
++      flags.set(TextureAllocationFlag::Shared);
++    }
+     Rc<Texture> planes[2];
+     if (auto hr = CreatePlaneTextures(pDevice, *pDesc, flags, pInitialData, planes); FAILED(hr))
+       return hr;
+-    auto texture = new DeviceTexture<tag_texture_2d>(pDesc, std::move(planes[0]), pDevice);
++    DeviceTexture<tag_texture_2d> *texture;
++    if (shared) {
++      SharedResourceData runtimeData = {};
++      for (unsigned plane = 0; plane < 2; plane++) {
++        if (!RegisterSharedAllocation(planes[plane]->current(), runtimeData.mach_port_name[plane]))
++          return E_FAIL;
++      }
++      runtimeData.dimension = D3D11_RESOURCE_DIMENSION_TEXTURE2D;
++      runtimeData.desc.desc2d = *pDesc;
++      Rc<KeyedMutex> keyed_mutex = {};
++      D3DKMT_HANDLE local_kmt, global_kmt;
++      if (!CreateSharedResource(pDevice, pDesc->MiscFlags, runtimeData, keyed_mutex, local_kmt, global_kmt))
++        return E_FAIL;
++      // Another device does not wait for this one's first writes.
++      auto &initializer = pDevice->GetDXMTDevice().queue().initializer;
++      initializer.wait(initializer.flushToWait());
++      texture = new DeviceTexture<tag_texture_2d>(
++          pDesc, std::move(planes[0]), local_kmt, global_kmt, std::move(keyed_mutex), pDevice
++      );
++    } else {
++      texture = new DeviceTexture<tag_texture_2d>(pDesc, std::move(planes[0]), pDevice);
++    }
+     texture->chroma_ = std::move(planes[1]);
+     *ppTexture = reinterpret_cast<ID3D11Texture2D1 *>(ref(texture));
+     return S_OK;
+@@ -532,30 +584,72 @@
+ }
+ 
+ template <typename tag>
+-HRESULT
++static HRESULT
+ ImportSharedTextureInternal(
+-    MTLD3D11Device *pDevice, const typename tag::DESC1 *pDescUnchecked, mach_port_t MachPort, 
+-    D3DKMT_HANDLE hSharedKeyedMutex, REFIID riid, void **ppTexture
++    MTLD3D11Device *pDevice, const typename tag::DESC1 *pDescUnchecked, const SharedResourceData &runtimeData,
++    REFIID riid, void **ppTexture
+ ) {
+-  WMTTextureInfo info;
+-  typename tag::DESC1 finalDesc;
+-  if (FAILED(CreateMTLTextureDescriptor(pDevice, pDescUnchecked, &finalDesc, &info)))
+-    return E_INVALIDARG;
++  typename tag::DESC1 finalDesc = *pDescUnchecked;
++  Rc<Texture> planes[2];
++  uint32_t plane_formats[2];
++  const unsigned plane_count = GetPlaneFormats(pDescUnchecked->Format, plane_formats) ? 2 : 1;
++  for (unsigned plane = 0; plane < plane_count; plane++) {
++    typename tag::DESC1 plane_desc = *pDescUnchecked;
++    if constexpr (std::is_same_v<tag, tag_texture_2d>)
++      plane_desc = GetPlaneDescription(*pDescUnchecked, plane);
++    typename tag::DESC1 plane_final_desc;
++    WMTTextureInfo info;
++    if (FAILED(CreateMTLTextureDescriptor(pDevice, &plane_desc, &plane_final_desc, &info)))
++      return E_INVALIDARG;
++    if (plane_count == 1)
++      finalDesc = plane_final_desc;
++    else // as it was created
++      info.usage = (WMTTextureUsage)(info.usage | WMTTextureUsagePixelFormatView);
+ 
+-  auto texture = Rc<Texture>(new Texture(info, pDevice->GetMTLDevice()));
+-  auto allocation = texture->import(MachPort);
+-  if (!allocation)
+-    return E_FAIL;
+-  texture->rename(std::move(allocation));
++    mach_port_t mach_port;
++    if (!WMTBootstrapLookUp(runtimeData.mach_port_name[plane], &mach_port)) {
++      ERR("ImportSharedTexture: Failed to look up mach port");
++      return E_INVALIDARG;
++    }
++    auto texture = Rc<Texture>(new Texture(info, pDevice->GetMTLDevice()));
++    auto allocation = texture->import(mach_port);
++    if (!allocation)
++      return E_FAIL;
++    texture->rename(std::move(allocation));
++    planes[plane] = std::move(texture);
++  }
+ 
+   Rc<KeyedMutex> keyed_mutex;
+-  if (hSharedKeyedMutex & 0xc0000000)
+-    keyed_mutex = KeyedMutex::import(pDevice->GetMTLDevice(), hSharedKeyedMutex);
++  if (runtimeData.mutex_handle & 0xc0000000)
++    keyed_mutex = KeyedMutex::import(pDevice->GetMTLDevice(), runtimeData.mutex_handle);
+ 
+-  Com<DeviceTexture<tag>> device_texture = (ref(new DeviceTexture<tag>(&finalDesc, std::move(texture), std::move(keyed_mutex), pDevice)));
++  Com<DeviceTexture<tag>> device_texture = (ref(new DeviceTexture<tag>(&finalDesc, std::move(planes[0]), std::move(keyed_mutex), pDevice)));
++  device_texture->chroma_ = std::move(planes[1]);
+   return device_texture->QueryInterface(riid, ppTexture);
+ }
+ 
++static HRESULT
++ImportSharedTexture(MTLD3D11Device *pDevice, const SharedResourceData &runtimeData, REFIID riid, void **ppTexture) {
++  switch (runtimeData.dimension)
++  {
++  case D3D11_RESOURCE_DIMENSION_TEXTURE1D:
++    return ImportSharedTextureInternal<tag_texture_1d>(
++        pDevice, &runtimeData.desc.desc1d, runtimeData, riid, ppTexture
++    );
++  case D3D11_RESOURCE_DIMENSION_TEXTURE2D:
++    return ImportSharedTextureInternal<tag_texture_2d>(
++        pDevice, &runtimeData.desc.desc2d, runtimeData, riid, ppTexture
++    );
++  case D3D11_RESOURCE_DIMENSION_TEXTURE3D:
++    return ImportSharedTextureInternal<tag_texture_3d>(
++        pDevice, &runtimeData.desc.desc3d, runtimeData, riid, ppTexture
++    );
++  default:
++    ERR("ImportSharedTexture: Unsupported resource dimension");
++    return E_INVALIDARG;
++  }
++}
++
+ HRESULT
+ ImportSharedTexture(MTLD3D11Device *pDevice, HANDLE hResource, REFIID riid, void **ppTexture) {
+   InitReturnPtr(ppTexture);
+@@ -605,30 +699,7 @@
+   destroy.hResource = open.hResource;
+   D3DKMTDestroyAllocation(&destroy);
+ 
+-  mach_port_t mach_port;
+-  if (!WMTBootstrapLookUp(runtimeData.mach_port_name, &mach_port)) {
+-    ERR("ImportSharedTexture: Failed to look up mach port");
+-    return E_INVALIDARG;
+-  }
+-
+-  switch (runtimeData.dimension)
+-  {
+-  case D3D11_RESOURCE_DIMENSION_TEXTURE1D:
+-    return ImportSharedTextureInternal<tag_texture_1d>(
+-        pDevice, &runtimeData.desc.desc1d, mach_port, runtimeData.mutex_handle, riid, ppTexture
+-    );
+-  case D3D11_RESOURCE_DIMENSION_TEXTURE2D:
+-    return ImportSharedTextureInternal<tag_texture_2d>(
+-        pDevice, &runtimeData.desc.desc2d, mach_port, runtimeData.mutex_handle, riid, ppTexture
+-    );
+-  case D3D11_RESOURCE_DIMENSION_TEXTURE3D:
+-    return ImportSharedTextureInternal<tag_texture_3d>(
+-        pDevice, &runtimeData.desc.desc3d, mach_port, runtimeData.mutex_handle, riid, ppTexture
+-    );
+-  default:
+-    ERR("ImportSharedTexture: Unsupported resource dimension");
+-    return E_INVALIDARG;
+-  }
++  return ImportSharedTexture(pDevice, runtimeData, riid, ppTexture);
+ }
+ 
+ HRESULT
+@@ -697,30 +768,7 @@
+     D3DKMTDestroyKeyedMutex(&destroyMutex);
+   }
+ 
+-  mach_port_t mach_port;
+-  if (!WMTBootstrapLookUp(runtimeData.mach_port_name, &mach_port)) {
+-    ERR("ImportSharedTexture: Failed to look up mach port");
+-    return E_INVALIDARG;
+-  }
+-
+-  switch (runtimeData.dimension)
+-  {
+-  case D3D11_RESOURCE_DIMENSION_TEXTURE1D:
+-    return ImportSharedTextureInternal<tag_texture_1d>(
+-        pDevice, &runtimeData.desc.desc1d, mach_port, runtimeData.mutex_handle, riid, ppTexture
+-    );
+-  case D3D11_RESOURCE_DIMENSION_TEXTURE2D:
+-    return ImportSharedTextureInternal<tag_texture_2d>(
+-        pDevice, &runtimeData.desc.desc2d, mach_port, runtimeData.mutex_handle, riid, ppTexture
+-    );
+-  case D3D11_RESOURCE_DIMENSION_TEXTURE3D:
+-    return ImportSharedTextureInternal<tag_texture_3d>(
+-        pDevice, &runtimeData.desc.desc3d, mach_port, runtimeData.mutex_handle, riid, ppTexture
+-    );
+-  default:
+-    ERR("ImportSharedTexture: Unsupported resource dimension");
+-    return E_INVALIDARG;
+-  }
++  return ImportSharedTexture(pDevice, runtimeData, riid, ppTexture);
+ }
+ 
+ HRESULT

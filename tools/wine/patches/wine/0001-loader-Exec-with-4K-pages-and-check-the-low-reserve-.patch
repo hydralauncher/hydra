@@ -1,0 +1,297 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Alexander=20Thei=C3=9Fen?= <alex@theissen.io>
+Date: Thu, 15 Oct 2026 21:23:55 +0800
+Subject: [PATCH] loader: Exec with 4K pages and check the low reserve on arm64
+ macOS.
+
+loader: Exec the loader with 4K pages on arm64 macOS:
+
+The cross-architecture entitlement lets the kernel give the process 4K
+pages at exec time, so Wine does not have to merge four Windows pages
+into one 16K host page. The loader re-execs itself with posix_spawn and
+the 4K page attribute before it maps anything, and stops with an error
+if the page size is still not 4K after that exec. Before the exec it
+checks that it can map in the low reserved area, which only the
+entitlement allows, and otherwise exits with an error saying the loader
+must run from the signed app with the entitlement. Without that check
+the exec would kill such a process and print nothing. ntdll starts new
+Wine processes with 4K pages itself, so the exec only runs for a loader
+started from outside Wine or through a plain exec.
+
+The exec keeps the path the loader was started with, such as a bin/wine
+symlink: macOS takes the process's bundle, and with it its identity, from
+that path, and a loader that an app starts through such a symlink stays
+on that app's launch record. A process outside a bundle takes its
+Info.plist from the __TEXT,__info_plist section of its executable, so
+makedep embeds the INFO_PLIST of an app bundle in its executable as well
+as copying it to Contents/Info.plist. Without an identifier, Metal uses
+the per-user compiler cache that every command-line tool shares, which
+can take seconds to open. The LOADER_INFO_PLIST configure variable names
+the Info.plist of wine.app, loader/wine_info.plist by default, so a
+build can give the app an Info.plist of its own: a process outside
+wine.app and one started inside it then have the same Info.plist,
+identifier and Metal compiler cache.
+
+loader: Don't report a low reserved area that could not be mapped:
+
+init_reserved_areas() ignored the result of mmap(), and ntdll takes
+every area of the list for reserved and maps over it. End the list at
+the first area that could not be mapped, and print an error that names
+it: without the area, 32-bit programs fail later with no message. The
+check before the exec only covers the 16K-aligned part of the area that
+16K pages can map.
+---
+ configure          |   8 ++++
+ configure.ac       |   2 +
+ loader/Makefile.in |   2 +-
+ loader/main.c      | 105 ++++++++++++++++++++++++++++++++++++++++++++-
+ tools/makedep.c    |   5 +++
+ 5 files changed, 119 insertions(+), 3 deletions(-)
+
+diff --git a/configure b/configure
+index 770c34e..76078bd 100755
+--- a/configure
++++ b/configure
+@@ -885,6 +885,7 @@ build_os
+ build_vendor
+ build_cpu
+ build
++LOADER_INFO_PLIST
+ PROVISIONING_PROFILE
+ CODESIGN_IDENTITY
+ system_dllpath
+@@ -1910,6 +1911,7 @@ host_alias
+ target_alias
+ CODESIGN_IDENTITY
+ PROVISIONING_PROFILE
++LOADER_INFO_PLIST
+ CC
+ CFLAGS
+ LDFLAGS
+@@ -2731,6 +2733,9 @@ Some influential environment variables:
+               Code signing identity to use on ARM64 macOS
+   PROVISIONING_PROFILE
+               Path to a provisioning profile to use on ARM64 macOS
++  LOADER_INFO_PLIST
++              Path of the Info.plist of the loader app on ARM64 macOS; a
++              relative one is in the loader's build directory
+   CC          C compiler command
+   CFLAGS      C compiler flags
+   LDFLAGS     linker flags, e.g. -L<lib dir> if you have libraries in a
+@@ -4693,6 +4698,7 @@ fi
+ 
+ 
+ 
++
+   # Make sure we can run config.sub.
+ $SHELL "${ac_aux_dir}config.sub" sun4 >/dev/null 2>&1 ||
+   as_fn_error $? "cannot run $SHELL ${ac_aux_dir}config.sub" "$LINENO" 5
+@@ -12508,6 +12514,7 @@ fi
+ 
+ 
+         CODESIGN_IDENTITY=${CODESIGN_IDENTITY:-"-"}
++        LOADER_INFO_PLIST=${LOADER_INFO_PLIST:-wine_info.plist}
+         if test "x$CODESIGN_IDENTITY" = x-
+ then :
+   as_fn_append wine_warnings "|Using ad-hoc code-signing; Wine will crash on launch on an unmodified macOS system."
+@@ -24097,6 +24104,7 @@ ECHO_T = $ECHO_T
+ system_dllpath = $system_dllpath
+ CODESIGN_IDENTITY = $CODESIGN_IDENTITY
+ PROVISIONING_PROFILE = $PROVISIONING_PROFILE
++LOADER_INFO_PLIST = $LOADER_INFO_PLIST
+ build = $build
+ build_cpu = $build_cpu
+ build_vendor = $build_vendor
+diff --git a/configure.ac b/configure.ac
+index 1ff1767..976da37 100644
+--- a/configure.ac
++++ b/configure.ac
+@@ -92,6 +92,7 @@ AC_ARG_WITH(wine64,    AS_HELP_STRING([--with-wine64=DIR],[use the 64-bit Wine i
+ 
+ AC_ARG_VAR(CODESIGN_IDENTITY,[Code signing identity to use on ARM64 macOS])
+ AC_ARG_VAR(PROVISIONING_PROFILE,[Path to a provisioning profile to use on ARM64 macOS])
++AC_ARG_VAR(LOADER_INFO_PLIST,[Path of the Info.plist of the loader app on ARM64 macOS; a relative one is in the loader's build directory])
+ 
+ AC_CANONICAL_HOST
+ AC_SUBST(srcdir)
+@@ -1002,6 +1003,7 @@ case $host_os in
+         AS_VAR_IF([PROVISIONING_PROFILE],[],[WINE_WARNING([No provisioning profile supplied; Wine will crash on launch on an unmodified macOS system.])])
+         AC_PATH_PROG([CODESIGN],[codesign])
+         CODESIGN_IDENTITY=${CODESIGN_IDENTITY:-"-"}
++        LOADER_INFO_PLIST=${LOADER_INFO_PLIST:-wine_info.plist}
+         AS_VAR_IF([CODESIGN_IDENTITY],[-],[WINE_WARNING([Using ad-hoc code-signing; Wine will crash on launch on an unmodified macOS system.])])
+         ;;
+       x86_64)
+diff --git a/loader/Makefile.in b/loader/Makefile.in
+index 687d54a..0206d9e 100644
+--- a/loader/Makefile.in
++++ b/loader/Makefile.in
+@@ -19,7 +19,7 @@ wine_LDFLAGS = $(WINELOADER_LDFLAGS) $(LDEXECFLAGS) $(PTHREAD_LIBS)
+ wine_app_OBJS = main.o
+ wine_app_DEPS = wine_arm64_entitlements.plist
+ wine_app_LDFLAGS = $(WINELOADER_LDFLAGS) $(LDEXECFLAGS) $(PTHREAD_LIBS)
+-wine_app_INFO_PLIST = wine_info.plist
++wine_app_INFO_PLIST = $(LOADER_INFO_PLIST)
+ wine_app_CODESIGN_FLAGS = -s "$(CODESIGN_IDENTITY)" -f --entitlements $(srcdir)/wine_arm64_entitlements.plist
+ 
+ wine_preloader_OBJS = preloader.o preloader_mac.o
+diff --git a/loader/main.c b/loader/main.c
+index ca55eb1..e35405c 100644
+--- a/loader/main.c
++++ b/loader/main.c
+@@ -20,6 +20,7 @@
+ 
+ #include "config.h"
+ 
++#include <errno.h>
+ #include <fcntl.h>
+ #include <pthread.h>
+ #include <stdio.h>
+@@ -39,6 +40,7 @@
+ # include <dlfcn.h>
+ # include <mach-o/dyld.h>
+ # include <mach-o/getsect.h>
++# include <spawn.h>
+ #endif
+ 
+ #include "main.h"
+@@ -87,8 +89,17 @@ static void init_reserved_areas(void)
+     for (i = 0; wine_main_preload_info[i].size != 0; i++)
+     {
+         /* Match how the preloader maps reserved areas: */
+-        mmap(wine_main_preload_info[i].addr, wine_main_preload_info[i].size, PROT_NONE,
+-             MAP_FIXED | MAP_NORESERVE | MAP_PRIVATE | MAP_ANON, -1, 0);
++        if (mmap(wine_main_preload_info[i].addr, wine_main_preload_info[i].size, PROT_NONE,
++                 MAP_FIXED | MAP_NORESERVE | MAP_PRIVATE | MAP_ANON, -1, 0) != wine_main_preload_info[i].addr)
++        {
++            fprintf( stderr, "wine: could not reserve the address space %p-%p: %s\n",
++                     wine_main_preload_info[i].addr,
++                     (char *)wine_main_preload_info[i].addr + wine_main_preload_info[i].size,
++                     strerror( errno ));
++            /* ntdll takes every listed area for reserved, so end the list here */
++            wine_main_preload_info[i].size = 0;
++            break;
++        }
+     }
+ }
+ 
+@@ -190,6 +201,93 @@ static void *try_dlopen( const char *argv0 )
+ }
+ 
+ 
++#if defined(__APPLE__) && defined(__aarch64__)
++
++extern char **environ;
++
++static const char exec_marker[] = "__WINE_4K_EXEC";
++
++/* exec the loader with 4K pages and exec_marker set; returns an error on failure */
++static int exec_self_4k( char *argv[], const char **call )
++{
++    posix_spawnattr_t attr;
++    char *exe;
++    int err;
++
++    errno = 0;
++    *call = "executable path";
++    /* keep the path the loader was started with, not its resolved path inside wine.app:
++     * macOS takes the process's bundle from that path, and a loader started through a
++     * symlink in another app has to stay part of that app. Outside a bundle, the process
++     * takes its identifier from the Info.plist embedded in the loader. */
++    if (!(exe = (char *)get_self_exe()))
++        return errno ? errno : ENAMETOOLONG;  /* _NSGetExecutablePath sets no errno */
++
++    *call = "posix_spawnattr_init";
++    if (!(err = posix_spawnattr_init( &attr )))
++    {
++        if ((err = posix_spawnattr_setflags( &attr, POSIX_SPAWN_SETEXEC )))
++            *call = "posix_spawnattr_setflags";
++        else if ((err = posix_spawnattr_set_4k_page_size_np( &attr )))
++            *call = "posix_spawnattr_set_4k_page_size_np";
++        else if (setenv( exec_marker, "1", 1 ))
++        {
++            *call = "setenv";
++            err = errno;
++        }
++        else
++        {
++            *call = "posix_spawn";
++            err = posix_spawn( NULL, exe, NULL, &attr, argv, environ );
++            unsetenv( exec_marker );
++        }
++        posix_spawnattr_destroy( &attr );
++    }
++    free( exe );
++    return err;
++}
++
++/* Windows code expects 4K pages, and on 16K pages Wine has to merge four of them into one
++ * host page. The kernel grants a process 4K pages at exec time when its binary has the
++ * cross-architecture entitlement, so re-exec the loader with them, before anything is
++ * mapped. A forked child keeps the page size; a plain exec drops it and comes back here.
++ * ntdll starts new Wine processes with 4K pages, so this exec only runs for a loader started
++ * from outside Wine, or through a plain exec such as a Unix spawn. A binary without the
++ * entitlement would be killed in that exec, with no message, so first check that the low
++ * reserved area can be mapped, which only the entitlement allows, and exit with an error
++ * saying so otherwise. __WINE_4K_EXEC marks a re-exec'd loader, so that it stops instead of
++ * exec'ing again if the page size did not change. It is removed at once, so no child
++ * inherits it. */
++static void exec_with_4k_pages( char *argv[] )
++{
++    const char *call, *reason = NULL;
++    int err = 0, reexec = getenv( exec_marker ) != NULL;
++    void *probe = (void *)0x10000;
++
++    unsetenv( exec_marker );
++    if (sysconf( _SC_PAGESIZE ) == 0x1000) return;
++
++    errno = 0;
++    if (reexec)
++    {
++        call = "exec with 4K pages";
++        reason = "the page size is still not 4K";
++    }
++    else if (mmap( probe, 0x4000, PROT_NONE, MAP_FIXED | MAP_PRIVATE | MAP_ANON, -1, 0 ) != probe)
++    {
++        call = "mmap in the low reserved area";
++        err = errno;
++    }
++    else err = exec_self_4k( argv, &call );
++
++    fprintf( stderr, "wine: %s failed: %s\n", call, reason ? reason : strerror( err ));
++    fprintf( stderr, "wine: the loader must run from the signed wine.app "
++             "with the cross-architecture entitlement\n" );
++    exit(1);
++}
++
++#endif
++
+ /**********************************************************************
+  *           main
+  */
+@@ -197,6 +295,9 @@ int main( int argc, char *argv[] )
+ {
+     void *handle;
+ 
++#if defined(__APPLE__) && defined(__aarch64__)
++    exec_with_4k_pages( argv );
++#endif
+     init_reserved_areas();
+ 
+     if ((handle = try_dlopen( get_self_exe() )) ||
+diff --git a/tools/makedep.c b/tools/makedep.c
+index 812e866..89b422b 100644
+--- a/tools/makedep.c
++++ b/tools/makedep.c
+@@ -4257,6 +4257,11 @@ static void output_programs( struct makefile *make )
+                 output( "\n" );
+                 output( "\t%scp %s $@\n", cmd_prefix( "GEN" ), obj_dir_path( make, info_plist ) );
+                 strarray_add( &bundle_files, strmake( "%s/Info.plist", appdir ) );
++                /* a process started through a path outside the bundle takes its
++                 * Info.plist from this section instead */
++                strarray_add( &deps, obj_dir_path( make, info_plist ));
++                strarray_add( &ldflags, strmake( "-Wl,-sectcreate,__TEXT,__info_plist,%s",
++                                                 obj_dir_path( make, info_plist )));
+             }
+             if (provisioning_profile)
+             {

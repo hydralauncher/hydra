@@ -1,0 +1,52 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sat, 26 Dec 2026 02:51:48 +0000
+Subject: [PATCH] ntdll: Don't complete a receive before its options are known.
+
+The server tells which control messages the program wants in the reply to
+the recv_socket request. When data comes right after the request, the
+completion runs in a signal handler as soon as the server has replied, and
+so before the reply is stored: the TOS and ECN of that datagram were then
+missing. Block signals until the options are stored.
+---
+ dlls/ntdll/unix/socket.c | 10 ++++++++--
+ 1 file changed, 8 insertions(+), 2 deletions(-)
+
+diff --git a/dlls/ntdll/unix/socket.c b/dlls/ntdll/unix/socket.c
+index 8157292..ff08155 100644
+--- a/dlls/ntdll/unix/socket.c
++++ b/dlls/ntdll/unix/socket.c
+@@ -1040,8 +1040,9 @@ static NTSTATUS sock_recv( HANDLE handle, HANDLE event, PIO_APC_ROUTINE apc, voi
+                            int fd, struct async_recv_ioctl *async, int force_async )
+ {
+     HANDLE wait_handle;
+-    BOOL nonblocking;
++    BOOL nonblocking, control = !!async->control;
+     unsigned int i, status;
++    sigset_t sigset;
+     ULONG options;
+ 
+     for (i = 0; i < async->count; ++i)
+@@ -1053,6 +1054,10 @@ static NTSTATUS sock_recv( HANDLE handle, HANDLE event, PIO_APC_ROUTINE apc, voi
+         }
+     }
+ 
++    /* If data comes at once, then async_recv_proc() runs in a signal handler as soon as the server has replied.
++     * It needs the options from the reply for control data. Without that signals are not blocked, and "async" may
++     * be gone after the call. */
++    if (control) pthread_sigmask( SIG_BLOCK, &server_block_set, &sigset );
+     SERVER_START_REQ( recv_socket )
+     {
+         req->force_async = force_async;
+@@ -1062,9 +1067,10 @@ static NTSTATUS sock_recv( HANDLE handle, HANDLE event, PIO_APC_ROUTINE apc, voi
+         wait_handle = wine_server_ptr_handle( reply->wait );
+         options     = reply->options;
+         nonblocking = reply->nonblocking;
+-        async->ctrlrecv_options = reply->ctrlrecv_options;
++        if (control) async->ctrlrecv_options = reply->ctrlrecv_options;
+     }
+     SERVER_END_REQ;
++    if (control) pthread_sigmask( SIG_SETMASK, &sigset, NULL );
+ 
+     /* the server currently will never succeed immediately */
+     assert(status == STATUS_ALERTED || status == STATUS_PENDING || NT_ERROR(status));

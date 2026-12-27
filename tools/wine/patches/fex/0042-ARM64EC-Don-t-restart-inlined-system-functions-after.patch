@@ -1,0 +1,64 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sat, 26 Dec 2026 07:38:15 +0000
+Subject: [PATCH] ARM64EC: Don't restart inlined system functions after a write
+ fault
+
+A write to a page that the running block has code in starts the guest
+instruction again. An inlined RtlEnterCriticalSection may have taken the
+section by then and would wait for itself.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ7hp3wBgr6WfPdBbDj
+---
+ .../Source/Interface/Core/OpcodeDispatcher.cpp   |  2 ++
+ Source/Windows/ARM64EC/Module.cpp                | 16 +++++++++++++++-
+ 2 files changed, 17 insertions(+), 1 deletion(-)
+
+diff --git a/FEXCore/Source/Interface/Core/OpcodeDispatcher.cpp b/FEXCore/Source/Interface/Core/OpcodeDispatcher.cpp
+index 9c1becd7b..efca8e4cd 100644
+--- a/FEXCore/Source/Interface/Core/OpcodeDispatcher.cpp
++++ b/FEXCore/Source/Interface/Core/OpcodeDispatcher.cpp
+@@ -926,6 +926,8 @@ bool OpDispatchBuilder::InlineNativeFunction(OpcodeArgs, uint64_t Target, int64_
+     SetTrueJumpTarget(Waiters, PutBack);
+     SetCurrentCodeBlock(PutBack);
+     StartNewBlock();
++    // This block comes after others, whose instructions faults in here would be taken for
++    _GuestOpcode(Op->PC - Entry, true);
+     Section = LoadGPRRegister(X86State::REG_RCX);
+     // Values don't live across blocks. The owner is this thread, or the program is wrong and the native function
+     // clears the owner again all the same.
+diff --git a/Source/Windows/ARM64EC/Module.cpp b/Source/Windows/ARM64EC/Module.cpp
+index f325f1541..b328a44cd 100644
+--- a/Source/Windows/ARM64EC/Module.cpp
++++ b/Source/Windows/ARM64EC/Module.cpp
+@@ -570,6 +570,17 @@ namespace NativeFunctions {
+     }
+     return std::nullopt;
+   }
++
++  // Whether this host code stands for one of them. It belongs to the jump to the native code, which writes nothing itself.
++  bool IsInlined(FEXCore::Core::InternalThreadState* Thread, uint64_t HostPc) {
++    const auto* Code = reinterpret_cast<const uint8_t*>(CTX->RestoreRIPFromHostPC(Thread, HostPc));
++    if (!Enabled || *Code != 0xe9) {
++      return false;
++    }
++    int32_t Offset;
++    memcpy(&Offset, Code + 1, sizeof(Offset));
++    return Lookup(reinterpret_cast<uint64_t>(Code) + 5 + Offset).has_value();
++  }
+ } // namespace NativeFunctions
+ 
+ void HandleImageMap(uint64_t Address, bool MainImage = false) {
+@@ -1216,7 +1227,10 @@ bool ResetToConsistentStateImpl(const ThreadCPUArea CPUArea, EXCEPTION_RECORD* E
+       FEXCORE_PROFILE_INSTANT_INCREMENT(Thread, AccumulatedSMCCount, 1);
+       if (CTX->IsAddressInCodeBuffer(Thread, NativeContext->Pc) && !CTX->IsBlockSingleInst(Thread, NativeContext->Pc) &&
+           CTX->IsAddressInBlock(Thread, NativeContext->Pc, FaultAddress & ~(InvalidationTracker->GetTrapSize() - 1),
+-                                InvalidationTracker->GetTrapSize())) {
++                                InvalidationTracker->GetTrapSize()) &&
++          !NativeFunctions::IsInlined(Thread, NativeContext->Pc)) {
++        // An inlined native function is not restarted: it may have taken a critical section already, and no guest code of
++        // this block runs after it.
+         // If we are not patching ourself (single inst block case) and potentially patching the current block, this is inline SMC. Reconstruct the current context (before the SMC write) then single step the write to reduce it to regular SMC.
+         Exception::ReconstructThreadState(Thread, *NativeContext);
+         LogMan::Msg::DFmt("Handled inline self-modifying code: pc: {:X} rip: {:X} fault: {:X}", NativeContext->Pc,

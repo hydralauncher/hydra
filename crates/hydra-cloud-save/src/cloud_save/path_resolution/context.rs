@@ -344,7 +344,7 @@ pub fn build_context(input: &ResolveSaveRulesInput) -> Result<PathResolutionCont
         .then(|| input.steam_path.as_deref().map(normalize_separators))
         .flatten()
         .filter(|root| derived_steam_root.as_ref() != Some(root));
-    let windows_compatibility = input.platform == "linux"
+    let windows_compatibility = matches!(input.platform.as_str(), "linux" | "mac")
         && input
             .executable_path
             .as_deref()

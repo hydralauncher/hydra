@@ -1,0 +1,84 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sat, 26 Dec 2026 15:19:37 +0000
+Subject: [PATCH] Mono: keep following call patches in code that stays out of
+ the disk cache
+
+With the disk cache active no call site was patched in place, because
+cached code takes its immediates from relocations. Code without a file
+behind it is neither looked up nor stored when anonymous caching is off
+(FEX_DISKCACHEANONCACHING=0), so a JIT's call sites there can keep their
+patchable literal. The cache then serves the game's own modules while
+Mono's code keeps the fast call patch and can be translated past calls.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ7hp3wBgr6WfPdBbDj
+---
+ FEXCore/Source/Interface/Core/DiskCache.h  |  3 +++
+ FEXCore/Source/Interface/Core/Frontend.cpp | 11 +++++++++--
+ FEXCore/Source/Interface/Core/Frontend.h   |  2 ++
+ 3 files changed, 14 insertions(+), 2 deletions(-)
+
+diff --git a/FEXCore/Source/Interface/Core/DiskCache.h b/FEXCore/Source/Interface/Core/DiskCache.h
+index 3bf25b2..691cc46 100644
+--- a/FEXCore/Source/Interface/Core/DiskCache.h
++++ b/FEXCore/Source/Interface/Core/DiskCache.h
+@@ -223,6 +223,9 @@ namespace DiskCache {
+     bool IsReadingDiskCache() const {
+       return ReadingDiskCache;
+     }
++    bool CachesAnonymousCode() const {
++      return AnonCaching();
++    }
+     bool IsValidating() const {
+       return Validation;
+     }
+diff --git a/FEXCore/Source/Interface/Core/Frontend.cpp b/FEXCore/Source/Interface/Core/Frontend.cpp
+index 1bf077f..31d2693 100644
+--- a/FEXCore/Source/Interface/Core/Frontend.cpp
++++ b/FEXCore/Source/Interface/Core/Frontend.cpp
+@@ -1580,7 +1580,7 @@ void Decoder::DecodeLoop(const uint8_t* _InstStream, uint64_t GuestSizePause) {
+   // counter-intuitively, the masks are also needed for lookup on anon prefix decodes, not just stores
+   bool WantsDataMasks = CTX->DiskCache.IsReadingDiskCache() || CTX->DiskCache.IsWritingDiskCache();
+   // Code from the disk cache takes its immediates from relocations, which a literal doesn't have
+-  const bool MonoRepatch = CTX->AreMonoHacksActive() && CTX->Config.MonoCallRepatch && BlockInfo.Is64BitMode && !WantsDataMasks;
++  const bool MonoRepatch = CTX->AreMonoHacksActive() && CTX->Config.MonoCallRepatch && BlockInfo.Is64BitMode && (!WantsDataMasks || OutsideDiskCache);
+ 
+   while (!FinalInstruction && (Paused || !BlocksToDecode.empty())) {
+     bool Pausing = false;
+@@ -1704,7 +1704,8 @@ void Decoder::DecodeLoop(const uint8_t* _InstStream, uint64_t GuestSizePause) {
+       // Mono calls the methods it compiled with "mov r11, imm64; call r11" and gives the immediate, which it aligns, its
+       // final value when the call first runs. Load it in a way that can follow the change, see GuestToHostMap::Repatch.
+       if (MonoRepatch && ExecutableRangeWritable && BlockIt->BlockStatus == DecodedBlockStatus::SUCCESS && DecodeInst->OPRaw >= 0xB8 && DecodeInst->OPRaw <= 0xBF &&
+-          LastFieldReadSize == 8 && ((OpAddress + LastFieldReadOffset) & 7) == 0 && DecodeInst->Src[0].IsLiteral() &&
++          LastFieldReadSize == 8 && ((OpAddress + LastFieldReadOffset) & 7) == 0 &&
++          (DecodeInst->Src[0].IsLiteral() || DecodeInst->Src[0].IsLiteralPatchable()) &&
+           DecodeInst->Dest.IsGPR() && DecodeInst->Dest.Data.GPR.GPR == FEXCore::X86State::REG_R11) {
+         auto& Src = DecodeInst->Src[0];
+         Src.Type = X86Tables::DecodedOperand::OpType::LiteralPatchable;
+@@ -1849,6 +1850,12 @@ void Decoder::SetupDecodeInstructionsAtEntry(FEXCore::Core::InternalThreadState*
+   Paused = false;
+   BlockResume = -1;
+   DecodedSize = 0;
++  // Code without a file behind it (a JIT's output) stays out of the disk cache when anonymous caching is off
++  OutsideDiskCache = false;
++  if ((CTX->DiskCache.IsReadingDiskCache() || CTX->DiskCache.IsWritingDiskCache()) && !CTX->DiskCache.CachesAnonymousCode()) {
++    const auto Section = CTX->SyscallHandler->LookupExecutableFileSection(Thread, PC);
++    OutsideDiskCache = !Section || !Section->FileStartVA;
++  }
+   if (MaxInst == 0) {
+     MaxInst = CTX->Config.MaxInstPerBlock;
+   }
+diff --git a/FEXCore/Source/Interface/Core/Frontend.h b/FEXCore/Source/Interface/Core/Frontend.h
+index fdc8eb3..5209f1a 100644
+--- a/FEXCore/Source/Interface/Core/Frontend.h
++++ b/FEXCore/Source/Interface/Core/Frontend.h
+@@ -152,6 +152,8 @@ private:
+   bool FinalInstruction {};
+   uint64_t MaxInst {};
+   bool Paused {};
++  // The disk cache is active, but the code that is being decoded is neither looked up in it nor stored
++  bool OutsideDiskCache {};
+   int64_t BlockResume = -1;
+   uint64_t PCOffset {};
+   uint64_t BlockStartOffset {};

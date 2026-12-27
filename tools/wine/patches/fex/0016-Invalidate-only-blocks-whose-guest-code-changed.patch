@@ -1,0 +1,722 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Fri, 25 Dec 2026 21:43:23 +0000
+Subject: [PATCH] Invalidate only blocks whose guest code changed
+
+A guest write to a few bytes, a flush or a file read dropped every block in
+the 4K pages it touched. Unity games written in C# patch thousands of call
+sites per second while Mono compiles methods, and each patch had all methods
+of the page translated again.
+
+Keep where a translation comes from and a hash of the bytes that the decoder
+read, and when the contents of a page may have changed drop only the blocks
+that no longer match. Protection changes, frees and trapped writes still drop
+whole pages.
+
+This also fixes stale code in three cases:
+- A write by another thread between decoding a block and tracking its pages
+  went unnoticed. Compare the bytes once the pages are tracked, and list and
+  track a page in one step, as a second thread relied on the first.
+- A thread that reached a block only through a link did not have its
+  call-return stack cleared when the block was dropped, and returned to the
+  old code. Every entry point now starts with a NOP that is replaced with a
+  branch to the dispatcher, so that no thread's stack needs to be cleared.
+- A block dropped between its lookup and linking stayed linked.
+---
+ FEXCore/Source/Interface/Context/Context.h    |   3 +
+ FEXCore/Source/Interface/Core/CPUBackend.h    |   3 +
+ FEXCore/Source/Interface/Core/Core.cpp        |  52 ++++++-
+ FEXCore/Source/Interface/Core/Frontend.cpp    |  34 +++++
+ FEXCore/Source/Interface/Core/Frontend.h      |  13 ++
+ FEXCore/Source/Interface/Core/GuestCode.h     |  37 +++++
+ .../Source/Interface/Core/JIT/BranchOps.cpp   |   4 +-
+ FEXCore/Source/Interface/Core/JIT/JIT.cpp     |  21 ++-
+ FEXCore/Source/Interface/Core/LookupCache.h   | 138 ++++++++++++++++--
+ FEXCore/include/FEXCore/Core/Context.h        |   9 ++
+ Source/Windows/Common/InvalidationTracker.cpp |  20 ++-
+ 11 files changed, 314 insertions(+), 20 deletions(-)
+ create mode 100644 FEXCore/Source/Interface/Core/GuestCode.h
+
+diff --git a/FEXCore/Source/Interface/Context/Context.h b/FEXCore/Source/Interface/Context/Context.h
+index 44589f145..9bf4819a2 100644
+--- a/FEXCore/Source/Interface/Context/Context.h
++++ b/FEXCore/Source/Interface/Context/Context.h
+@@ -231,6 +231,7 @@ public:
+   void OnCodeBufferAllocated(const std::shared_ptr<CPU::CodeBuffer>&) override;
+   void ClearCodeCache(FEXCore::Core::InternalThreadState* Thread, bool NewCodeBuffer = true) override;
+   void InvalidateCodeBuffersCodeRange(uint64_t Start, uint64_t Length) override;
++  void RevalidateCodeRange(std::span<FEXCore::Core::InternalThreadState* const> Threads, uint64_t Start, uint64_t Length) override;
+   void InvalidateThreadCachedCodeRange(FEXCore::Core::InternalThreadState* Thread, uint64_t Start, uint64_t Length) override;
+   FEXCore::Utils::WritePriorityMutex::Mutex& GetCodeInvalidationMutex() override {
+     return CodeInvalidationMutex;
+@@ -387,6 +388,8 @@ public:
+   bool HostRNGAvailable {};
+ 
+   FEXCore::Utils::WritePriorityMutex::Mutex CodeInvalidationMutex {};
++  // Taken with CodeInvalidationMutex shared, to list the blocks of a guest page and have the frontend track it
++  std::mutex CodeTrackingMutex {};
+ 
+   uint32_t StrictSplitLockMutex {};
+ 
+diff --git a/FEXCore/Source/Interface/Core/CPUBackend.h b/FEXCore/Source/Interface/Core/CPUBackend.h
+index 1d19bc123..c7f546919 100644
+--- a/FEXCore/Source/Interface/Core/CPUBackend.h
++++ b/FEXCore/Source/Interface/Core/CPUBackend.h
+@@ -55,6 +55,9 @@ namespace CPU {
+       // Where this code block begins.
+       uint8_t* BlockBegin;
+       fextl::map<uint64_t, uint8_t*> EntryPoints;
++      // For each entry point, code that leaves for the dispatcher to look its guest address up again.
++      // Empty if the entry points can't be redirected.
++      fextl::map<uint64_t, uint8_t*> EntryExits;
+       // The total size of the codeblock from [BlockBegin, BlockBegin+Size).
+       size_t Size;
+       // Offset of BlockBegin from the start of the CodeBuffer it lives in
+diff --git a/FEXCore/Source/Interface/Core/Core.cpp b/FEXCore/Source/Interface/Core/Core.cpp
+index 70e24e5ec..54d0a225f 100644
+--- a/FEXCore/Source/Interface/Core/Core.cpp
++++ b/FEXCore/Source/Interface/Core/Core.cpp
+@@ -907,6 +907,8 @@ uintptr_t ContextImpl::CompileBlock(FEXCore::Core::CpuStateFrame* Frame, uint64_
+     return HostCode;
+   }
+ 
++  uint32_t Attempts {};
++Retry:
+   Thread->FrontendDecoder->SetupDecodeInstructionsAtEntry(Thread, GuestRIP, MaxInst);
+ 
+   std::optional<ExecutableFileSectionInfo> Region = SyscallHandler->LookupExecutableFileSection(Thread, GuestRIP);
+@@ -1007,13 +1009,18 @@ uintptr_t ContextImpl::CompileBlock(FEXCore::Core::CpuStateFrame* Frame, uint64_
+   }
+ 
+   fextl::vector<uint64_t> CodePages;
++  fextl::shared_ptr<GuestCode> Code;
+ 
+   if (NeedsAddGuestCodeRanges) {
++    Code = Thread->FrontendDecoder->GetGuestCode();
+     // Track in the guest to host map all entrypoints for all pages the compiled block touches, if any page didn't previously
+     // contain code, inform the frontend so it can setup SMC detection.
+     auto BlockInfo = Thread->FrontendDecoder->GetDecodedBlockInfo();
+     CodePages.reserve(BlockInfo->CodePages.size());
+     CodePages.insert(CodePages.end(), BlockInfo->CodePages.begin(), BlockInfo->CodePages.end());
++
++    // A thread that finds a page already listed relies on its writes being tracked, so list and track it in one step
++    auto TrackingLock = GuardSignalDeferringSection<std::unique_lock>(CodeTrackingMutex, Thread);
+     for (auto CodePage : BlockInfo->CodePages) {
+       if (Thread->LookupCache->AddBlockExecutableRange(Thread, BlockInfo->EntryPoints, CodePage, FEXCore::Utils::FEX_PAGE_SIZE)) {
+         SyscallHandler->MarkGuestExecutableRange(Thread, CodePage, FEXCore::Utils::FEX_PAGE_SIZE);
+@@ -1021,6 +1028,18 @@ uintptr_t ContextImpl::CompileBlock(FEXCore::Core::CpuStateFrame* Frame, uint64_
+     }
+   }
+ 
++  // Another thread may have written to the code while it was decoded, before its pages were tracked. That write went
++  // unnoticed, and the instructions can even be a mix of old and new bytes.
++  static constexpr uint32_t MaxAttempts = 8;
++  if (Code && !Code->MatchesMemory() && ++Attempts < MaxAttempts) {
++    if (!CodeCache.IsGeneratingCache) {
++      Thread->CPUBackend->ClearRelocations();
++    }
++    Thread->FrontendDecoder->ValidateDisownedOrFree();
++    Thread->OpDispatcher->ValidateDisownedOrFree();
++    goto Retry;
++  }
++
+   // Disk Cache
+   if (!CodeCache.IsGeneratingCache) {
+     if (DiskCacheGuestCodeKey) {
+@@ -1041,7 +1060,9 @@ uintptr_t ContextImpl::CompileBlock(FEXCore::Core::CpuStateFrame* Frame, uint64_
+ 
+   // Insert to lookup cache
+   for (auto [GuestAddr, HostAddr] : CompiledCode.EntryPoints) {
+-    Thread->LookupCache->AddBlockMapping(Thread, GuestAddr, CodePages, HostAddr);
++    const auto Exit = CompiledCode.EntryExits.find(GuestAddr);
++    Thread->LookupCache->AddBlockMapping(Thread, GuestAddr, CodePages, HostAddr, Code,
++                                         Exit == CompiledCode.EntryExits.end() ? nullptr : Exit->second);
+   }
+ 
+   // Clear any relocations that might have been generated
+@@ -1186,6 +1207,35 @@ void ContextImpl::RemoveForceTSOInformation(uint64_t Address, uint64_t Size) {
+   ForceTSOInstructions.erase(ForceTSOInstructions.lower_bound(Address), ForceTSOInstructions.upper_bound(Address + Size));
+ }
+ 
++void ContextImpl::RevalidateCodeRange(std::span<FEXCore::Core::InternalThreadState* const> Threads, uint64_t Start, uint64_t Length) {
++  FEXCORE_PROFILE_SCOPED("RevalidateCodeRange");
++  LOGMAN_THROW_A_FMT(CodeInvalidationMutex.try_lock() == false, "CodeInvalidationMutex needs to be unique_locked here");
++
++  fextl::vector<uint64_t> Dropped;
++  fextl::set<uint64_t> Pages;
++  {
++    std::scoped_lock lk {CodeBufferListLock};
++    std::erase_if(CodeBufferList, [&](const auto& Buffer) {
++      auto Strong = Buffer.lock();
++      if (Strong) {
++        Strong->LookupCache->RevalidateRange(Start, Length, Dropped, Pages);
++      }
++      return !Strong;
++    });
++  }
++
++  if (Dropped.empty()) {
++    return;
++  }
++
++  for (auto Thread : Threads) {
++    if (Thread->LookupCache->InvalidateCachedBlocks(Dropped, Pages)) {
++      // See InvalidateThreadCachedCodeRange
++      Allocator::VirtualDontNeed(Thread->CallRetStackBase, FEXCore::Core::InternalThreadState::CALLRET_STACK_SIZE);
++    }
++  }
++}
++
+ void ContextImpl::MarkMonoBackpatcherBlock(uint64_t BlockEntry) {
+   MonoBackpatcherBlock.store(BlockEntry, std::memory_order_relaxed);
+ }
+diff --git a/FEXCore/Source/Interface/Core/Frontend.cpp b/FEXCore/Source/Interface/Core/Frontend.cpp
+index ca6f70552..19628b7f4 100644
+--- a/FEXCore/Source/Interface/Core/Frontend.cpp
++++ b/FEXCore/Source/Interface/Core/Frontend.cpp
+@@ -167,6 +167,9 @@ std::pair<uint64_t, bool> Decoder::ReadData(uint8_t Size) {
+   auto ReadableSize = CheckRangeExecutable(Address, Size);
+   if (ReadableSize == Size) {
+     std::memcpy(&Res, &InstStream.AdjustedInstStream[InstructionSize], Size);
++    if (InstructionSize + Size <= MAX_INST_SIZE) {
++      std::memcpy(&Instruction[InstructionSize], &Res, Size);
++    }
+   } else {
+     HitNonExecutableRange = true;
+     // See PeekByte, this specific case may cause some executable memory to read as 0 but it doesn't matter as the entire instruction will be rolled back anyway.
+@@ -1606,6 +1609,8 @@ void Decoder::DecodeLoop(const uint8_t* _InstStream, uint64_t GuestSizePause) {
+ 
+       PCOffset = 0;
+       BlockStartOffset = DecodedSize;
++      CodeBlockEntry = RIPToDecode;
++      CodeBlockStart = CodeBytes.size();
+       EraseBlock = true; // Unset once the block contains an instruction
+ 
+       BlockIt->DecodedInstructions = &DecodedBuffer[BlockStartOffset];
+@@ -1668,6 +1673,13 @@ void Decoder::DecodeLoop(const uint8_t* _InstStream, uint64_t GuestSizePause) {
+       }
+ 
+       EraseBlock = false; // Block contains at least one valid instruction, so unset erase
++      if (BlockIt->BlockStatus != DecodedBlockStatus::SUCCESS || DecodeInst->InstSize != InstructionSize || InstructionSize > MAX_INST_SIZE ||
++          InstStream.InstStream != InstStream.AdjustedInstStream) {
++        CodeUnverifiable |= EntryBlock || BlockIt->BlockStatus == DecodedBlockStatus::SUCCESS ||
++                            BlockIt->BlockStatus == DecodedBlockStatus::BAD_RELOCATION;
++      } else {
++        CodeBytes.insert(CodeBytes.end(), Instruction.begin(), Instruction.begin() + InstructionSize);
++      }
+       ++TotalInstructions;
+       ++DecodedSize;
+       ++BlockIt->NumInstructions;
+@@ -1755,7 +1767,11 @@ void Decoder::DecodeLoop(const uint8_t* _InstStream, uint64_t GuestSizePause) {
+     // NOTE: BlockIt is only valid here in the EraseBlock case
+     if (EraseBlock) {
+       BlockInfo.Blocks.erase(BlockIt);
++      CodeBytes.resize(CodeBlockStart);
+     } else {
++      if (CodeBytes.size() > CodeBlockStart) {
++        CodeRanges.push_back({CodeBlockEntry, CodeBytes.size() - CodeBlockStart});
++      }
+       BlocksToDecode.merge(CurrentBlockTargets);
+     }
+ 
+@@ -1785,6 +1801,21 @@ void Decoder::DecodeLoop(const uint8_t* _InstStream, uint64_t GuestSizePause) {
+   }
+ }
+ 
++fextl::shared_ptr<GuestCode> Decoder::GetGuestCode() const {
++  if (CodeUnverifiable || CodeRanges.empty()) {
++    return {};
++  }
++
++  auto Code = fextl::make_shared<GuestCode>();
++  Code->Ranges = CodeRanges;
++  const uint8_t* Bytes = CodeBytes.data();
++  for (const auto& Range : CodeRanges) {
++    Code->Hash = GuestCode::HashRange(Code->Hash, Bytes, Range.Size);
++    Bytes += Range.Size;
++  }
++  return Code;
++}
++
+ void Decoder::SetupDecodeInstructionsAtEntry(FEXCore::Core::InternalThreadState* Thread, uint64_t PC, uint64_t MaxInst) {
+   FEXCORE_PROFILE_SCOPED("DecodeInstructions");
+   BlockInfo.TotalInstructionCount = 0;
+@@ -1834,6 +1865,9 @@ void Decoder::SetupDecodeInstructionsAtEntry(FEXCore::Core::InternalThreadState*
+   CurrentCodePage = PC & FEXCore::Utils::FEX_PAGE_MASK;
+ 
+   BlockInfo.CodePages = {CurrentCodePage};
++  CodeBytes.clear();
++  CodeRanges.clear();
++  CodeUnverifiable = false;
+ 
+   EntryBlock = true;
+   FinalInstruction = false;
+diff --git a/FEXCore/Source/Interface/Core/Frontend.h b/FEXCore/Source/Interface/Core/Frontend.h
+index 5207b52d2..fdc8eb390 100644
+--- a/FEXCore/Source/Interface/Core/Frontend.h
++++ b/FEXCore/Source/Interface/Core/Frontend.h
+@@ -1,12 +1,14 @@
+ // SPDX-License-Identifier: MIT
+ #pragma once
+ 
++#include "Interface/Core/GuestCode.h"
+ #include "Interface/Core/X86Tables/X86Tables.h"
+ #include "Interface/IR/IR.h"
+ 
+ #include <FEXCore/Config/Config.h>
+ #include <FEXCore/Core/CodeCache.h>
+ #include <FEXCore/Utils/ThreadPoolAllocator.h>
++#include <FEXCore/fextl/memory.h>
+ #include <FEXCore/fextl/set.h>
+ #include <FEXCore/fextl/vector.h>
+ #include <FEXCore/fextl/robin_map.h>
+@@ -74,6 +76,9 @@ public:
+     return &BlockInfo;
+   }
+ 
++  // What the last decoded code was made from. Null if that can't be told from the bytes of its instructions alone.
++  fextl::shared_ptr<GuestCode> GetGuestCode() const;
++
+   uint64_t DecodedMinAddress {};
+   uint64_t DecodedMaxAddress {~0ULL};
+ 
+@@ -150,6 +155,14 @@ private:
+   int64_t BlockResume = -1;
+   uint64_t PCOffset {};
+   uint64_t BlockStartOffset {};
++
++  // The bytes that the decoder read for the instructions of the blocks it kept, which may no longer be in memory, and
++  // where they are from. Blocks can be split later on, so these are not the ranges of BlockInfo.Blocks.
++  fextl::vector<uint8_t> CodeBytes;
++  fextl::vector<GuestCode::Range> CodeRanges;
++  uint64_t CodeBlockEntry {};
++  size_t CodeBlockStart {};
++  bool CodeUnverifiable {};
+   bool EraseBlock {};
+ 
+   uint8_t LastFieldReadOffset;
+diff --git a/FEXCore/Source/Interface/Core/GuestCode.h b/FEXCore/Source/Interface/Core/GuestCode.h
+new file mode 100644
+index 000000000..cbfa80c1d
+--- /dev/null
++++ b/FEXCore/Source/Interface/Core/GuestCode.h
+@@ -0,0 +1,37 @@
++// SPDX-License-Identifier: MIT
++#pragma once
++#include <FEXCore/fextl/vector.h>
++
++#include <cstddef>
++#include <cstdint>
++#include <xxhash.h>
++
++namespace FEXCore {
++/**
++ * @brief The guest code that a translation was made from, to tell whether it still is what memory holds.
++ */
++struct GuestCode {
++  struct Range {
++    uint64_t Start;
++    uint64_t Size;
++  };
++  fextl::vector<Range> Ranges;
++  uint64_t Hash {};
++
++  // Result of the check in the invalidation with this number, as the entry points of a translation share it.
++  uint64_t CheckedIn {};
++  bool Unchanged {};
++
++  static uint64_t HashRange(uint64_t Hash, const void* Data, size_t Size) {
++    return XXH3_64bits_withSeed(Data, Size, Hash);
++  }
++
++  bool MatchesMemory() const {
++    uint64_t Current {};
++    for (const auto& Range : Ranges) {
++      Current = HashRange(Current, reinterpret_cast<const void*>(Range.Start), Range.Size);
++    }
++    return Current == Hash;
++  }
++};
++} // namespace FEXCore
+diff --git a/FEXCore/Source/Interface/Core/JIT/BranchOps.cpp b/FEXCore/Source/Interface/Core/JIT/BranchOps.cpp
+index ae3ed51e4..9ac31db03 100644
+--- a/FEXCore/Source/Interface/Core/JIT/BranchOps.cpp
++++ b/FEXCore/Source/Interface/Core/JIT/BranchOps.cpp
+@@ -101,8 +101,8 @@ DEF_OP(ExitFunction) {
+       // a shadow stack of <GuestReturnRIP, HostReturnPC> pairs is maintained, acting as a first level cache for any
+       // return operations. As the guest may not balance calls and returns exactly, an exception handler is expected to
+       // be installed by the frontend, to reset the shadow stack to the middle of its valid bounds on overflow/underflow.
+-      // This shadow stack is also cleared on block invalidation operations or codebuffer switches, to ensure all pointed-to
+-      // host code is always valid.
++      // This shadow stack is also cleared on codebuffer switches, to ensure all pointed-to host code is always valid. When
++      // a block is invalidated its entry points, which returns go to, are redirected to the dispatcher instead.
+ 
+       // This code will be backpatched by Arm64JITCore_ExitFunctionLink, below is an enumeration of all the possible cases.
+       // Jump thunks are emitted in JIT.cpp after compilation of the entire multiblock.
+diff --git a/FEXCore/Source/Interface/Core/JIT/JIT.cpp b/FEXCore/Source/Interface/Core/JIT/JIT.cpp
+index d907994ab..2f8b2ae70 100644
+--- a/FEXCore/Source/Interface/Core/JIT/JIT.cpp
++++ b/FEXCore/Source/Interface/Core/JIT/JIT.cpp
+@@ -507,7 +507,7 @@ void Arm64JITCore::Op_Unhandled(const IR::IROp_Header* IROp, IR::Ref Node) {
+   }
+ }
+ 
+-// Block delinkers only run from GuestToHostMap::InvalidateRange, inside its JIT write window.
++// Block delinkers only run from GuestToHostMap::Erase, inside the JIT write window of its caller.
+ static void DirectBlockDelinker(FEXCore::Context::ExitFunctionLinkData* Record, bool Call) {
+   uintptr_t JumpThunkStartAddress = reinterpret_cast<uintptr_t>(Record) - 0x10;
+   uintptr_t CallerAddress = JumpThunkStartAddress + Record->CallerOffset;
+@@ -581,6 +581,11 @@ uint64_t Arm64JITCore::ExitFunctionLink(FEXCore::Core::CpuStateFrame* Frame, FEX
+   // Lock here is necessary to prevent simultaneous linking and delinking
+   auto lk = Thread->LookupCache->AcquireWriteLock();
+ 
++  // The block may have been dropped before the locks were taken, and only a link to a known block is undone with it
++  if (const auto Block = Thread->LookupCache->Shared->FindBlock(GuestRip, lk); !Block || Block->HostCode != HostCode) {
++    return HostCode;
++  }
++
+   // The callsite and link record are in the CodeBuffer
+   FEXCore::Allocator::ScopedJITWrite JITWrite;
+ 
+@@ -892,6 +897,7 @@ CPUBackend::CompiledCode Arm64JITCore::EmitJITCode(uint64_t Entry, uint64_t Size
+   Relocations.resize(PrevNumAllocations, FEXCore::CPU::Relocation::Default()); // Discard any relocations generated from a previous attempt
+ 
+   CodeData.EntryPoints.clear();
++  CodeData.EntryExits.clear();
+ 
+   // Fairly excessive buffer range to make sure we don't overflow
+   // One page baseline, plus SSANodeMultipler bytes, plus another page for guard page.
+@@ -979,6 +985,8 @@ CPUBackend::CompiledCode Arm64JITCore::EmitJITCode(uint64_t Entry, uint64_t Size
+ 
+         BindOrRestart(&IsReturnTarget->second);
+         CodeData.EntryPoints.emplace(BlockStartRIP, GetCursorAddress<uint8_t*>());
++        // Replaced when the block is dropped, see GuestToHostMap::Translation
++        nop();
+         DebugData->GuestOpcodes.push_back({BlockIROp->GuestEntryOffset, GetCursorAddress<uint8_t*>() - CodeData.BlockBegin});
+ 
+         EmitEntryPoint(JITCodeHeaderLabel, CheckTF);
+@@ -1050,6 +1058,14 @@ CPUBackend::CompiledCode Arm64JITCore::EmitJITCode(uint64_t Entry, uint64_t Size
+   BindOrRestart(&l_ExitLink);
+   PlaceNamedSymbolLiteral(InsertNamedSymbolLiteral(RelocNamedSymbolLiteral::NamedSymbol::SYMBOL_LITERAL_EXITFUNCTION_LINKER));
+ 
++  for (auto [GuestRIP, EntryPoint] : CodeData.EntryPoints) {
++    CodeData.EntryExits.emplace(GuestRIP, GetCursorAddress<uint8_t*>());
++    InsertGuestRIPMove(TMP1, GuestRIP);
++    str(TMP1, STATE, offsetof(FEXCore::Core::CpuStateFrame, State.rip));
++    ldr(TMP2, STATE, offsetof(FEXCore::Core::CpuStateFrame, Pointers.DispatcherLoopTop));
++    br(TMP2);
++  }
++
+   // CodeSize not including the header or tail data.
+   const uint64_t CodeOnlySize = GetCursorAddress<uint8_t*>() - CodeBegin;
+ 
+@@ -1137,6 +1153,9 @@ CPUBackend::CompiledCode Arm64JITCore::EmitJITCode(uint64_t Entry, uint64_t Size
+     for (auto& EntryPoint : CodeData.EntryPoints) {
+       EntryPoint.second += Delta;
+     }
++    for (auto& EntryExit : CodeData.EntryExits) {
++      EntryExit.second += Delta;
++    }
+     CodeBegin += Delta;
+     CodeData.HostCodeOffset = CodeData.BlockBegin - CurrentCodeBuffer->GetBufferBase();
+ 
+diff --git a/FEXCore/Source/Interface/Core/LookupCache.h b/FEXCore/Source/Interface/Core/LookupCache.h
+index f746ed7b4..64b621020 100644
+--- a/FEXCore/Source/Interface/Core/LookupCache.h
++++ b/FEXCore/Source/Interface/Core/LookupCache.h
+@@ -1,6 +1,7 @@
+ // SPDX-License-Identifier: MIT
+ #pragma once
+ #include "Interface/Context/Context.h"
++#include "Interface/Core/GuestCode.h"
+ #include <FEXCore/Utils/AllocatorHooks.h>
+ #include <FEXCore/Utils/LogManager.h>
+ #include <FEXCore/Utils/SHMStats.h>
+@@ -10,9 +11,12 @@
+ #include <FEXCore/fextl/memory_resource.h>
+ #include <FEXCore/fextl/robin_map.h>
+ #include <FEXCore/fextl/robin_set.h>
++#include <FEXCore/fextl/memory.h>
++#include <FEXCore/fextl/set.h>
+ #include <FEXCore/fextl/vector.h>
+-#include <FEXCore/fextl/memory_resource.h>
+ 
++#include <algorithm>
++#include <atomic>
+ #include <cstdint>
+ #include <span>
+ #include <stddef.h>
+@@ -83,30 +87,59 @@ struct GuestToHostMap {
+   fextl::unique_ptr<std::pmr::polymorphic_allocator<std::byte>> BlockLinks_pma;
+   BlockLinksMapType* BlockLinks;
+ 
++  struct Translation {
++    fextl::shared_ptr<GuestCode> Code; // Null if it can't be checked
++    uint8_t* Entry;
++    uint8_t* Exit; // See CompiledCode::EntryExits, null if there is none
++
++    // Sends everything that still gets here to the dispatcher: return addresses in the call-return stacks of threads,
++    // and threads that looked the entry up but didn't jump yet. Needs a JIT write window. The entry starts with a NOP,
++    // which may be replaced with a branch while other threads run it.
++    void Redirect() const {
++      const uint32_t Branch = 0x1400'0000 | (((Exit - Entry) >> 2) & 0x03ff'ffff);
++      std::atomic_ref<uint32_t>(*reinterpret_cast<uint32_t*>(Entry)).store(Branch, std::memory_order_relaxed);
++      __builtin___clear_cache(reinterpret_cast<char*>(Entry), reinterpret_cast<char*>(Entry) + 4);
++    }
++  };
++
+   struct BlockEntry {
+     uint64_t HostCode;
+     fextl::vector<uint64_t> CodePages;
++    // The translations made for the address since it was last dropped. Usually one, but another one can replace it, and
++    // threads and block links may still use the first.
++    fextl::vector<Translation> Translations;
+   };
+ 
+   fextl::robin_map<uint64_t, BlockEntry> BlockList;
++  uint64_t RevalidationCount {};
++  // Whether there were translations without an exit, so that dropping a block has to clear the call-return stacks.
++  bool HasFixedEntries {};
+ 
+   fextl::map<uint64_t, fextl::vector<uint64_t>> CodePages;
+ 
+   GuestToHostMap();
+ 
+   // Adds to Guest -> Host code mapping
+-  const BlockEntry& AddBlockMapping(uint64_t Address, std::span<const uint64_t> CodePages, void* HostCode, const LookupCacheWriteLockToken&) {
++  const BlockEntry& AddBlockMapping(uint64_t Address, std::span<const uint64_t> CodePages, void* HostCode, const LookupCacheWriteLockToken&,
++                                    const fextl::shared_ptr<GuestCode>& Code = {}, uint8_t* Exit = nullptr) {
+     // This may replace an existing mapping
+     // NOTE: Generally no previous entry should exist, however there is one exception:
+     //       If the backend updates the active thread's CodeBuffer, the new associated LookupCache
+     //       may already contain the block address. Since is comparatively rare, we'll just leak
+     //       one of the two blocks in this case.
+-    return BlockList
+-      .insert_or_assign(Address, BlockEntry {(uintptr_t)HostCode, fextl::vector<uint64_t>(CodePages.begin(), CodePages.end())})
+-      .first->second;
++    auto& Entry = BlockList[Address];
++    Entry.HostCode = (uintptr_t)HostCode;
++    for (auto Page : CodePages) {
++      if (std::ranges::find(Entry.CodePages, Page) == Entry.CodePages.end()) {
++        Entry.CodePages.push_back(Page);
++      }
++    }
++    Entry.Translations.push_back({Code, reinterpret_cast<uint8_t*>(HostCode), Exit});
++    HasFixedEntries |= Exit == nullptr;
++    return Entry;
+   }
+ 
+-  const BlockEntry* FindBlock(uint64_t Address, const LookupCacheReadLockToken&) {
++  const BlockEntry* FindBlock(uint64_t Address, const LookupCacheBaseLockToken&) {
+     auto HostCode = BlockList.find(Address);
+     if (HostCode == BlockList.end()) {
+       return nullptr;
+@@ -122,8 +155,17 @@ struct GuestToHostMap {
+       it->second(it->first.HostLink);
+     }
+ 
+-    // Remove from BlockList
+-    return BlockList.erase(Address) != 0;
++    const auto Entry = BlockList.find(Address);
++    if (Entry == BlockList.end()) {
++      return false;
++    }
++    for (const auto& Translation : Entry->second.Translations) {
++      if (Translation.Exit) {
++        Translation.Redirect();
++      }
++    }
++    BlockList.erase(Entry);
++    return true;
+   }
+ 
+   void InvalidateRange(uint64_t Start, uint64_t Length) {
+@@ -147,6 +189,67 @@ struct GuestToHostMap {
+     CodePages.erase(lower, upper);
+   }
+ 
++  // Drops the blocks in the pages of the range whose guest code is no longer what they were translated from, and
++  // appends their addresses and pages. What the others were translated from must be readable.
++  void RevalidateRange(uint64_t Start, uint64_t Length, fextl::vector<uint64_t>& Dropped, fextl::set<uint64_t>& DroppedPages) {
++    auto lk = AcquireWriteLock();
++    const auto First = Dropped.size();
++    ++RevalidationCount;
++
++    const auto Unchanged = [this](const Translation& Translation) {
++      const auto& Code = Translation.Code;
++      if (!Code) {
++        return false;
++      }
++      if (Code->CheckedIn != RevalidationCount) {
++        Code->CheckedIn = RevalidationCount;
++        Code->Unchanged = Code->MatchesMemory();
++      }
++      return Code->Unchanged;
++    };
++
++    const auto lower = CodePages.lower_bound(Start >> 12);
++    const auto upper = CodePages.upper_bound((Start + Length - 1) >> 12);
++    for (auto it = lower; it != upper; it++) {
++      // Blocks that were dropped through another of their pages are still listed
++      std::erase_if(it->second, [&](uint64_t Address) {
++        const auto Entry = BlockList.find(Address);
++        if (Entry == BlockList.end()) {
++          return true;
++        }
++        if (!std::ranges::all_of(Entry->second.Translations, Unchanged)) {
++          Dropped.push_back(Address);
++        }
++        return false;
++      });
++    }
++
++    if (Dropped.size() == First) {
++      return;
++    }
++
++    std::sort(Dropped.begin() + First, Dropped.end());
++    Dropped.erase(std::unique(Dropped.begin() + First, Dropped.end()), Dropped.end());
++
++    FEXCore::Allocator::ScopedJITWrite JITWrite;
++    for (auto i = First; i < Dropped.size(); i++) {
++      for (auto Page : BlockList.find(Dropped[i])->second.CodePages) {
++        DroppedPages.insert(Page >> 12);
++        if (auto it = CodePages.find(Page >> 12); it != CodePages.end()) {
++          std::erase(it->second, Dropped[i]);
++          if (it->second.empty()) {
++            // Code compiled from the page has the frontend track it again
++            CodePages.erase(it);
++          }
++        }
++      }
++      Erase(Dropped[i], lk);
++    }
++    if (auto Stats = FEXCore::SHMStats::Process.load(std::memory_order_acquire)) {
++      Stats->InvalidatedBlocks.fetch_add(Dropped.size() - First, std::memory_order_relaxed);
++    }
++  }
++
+   void AddBlockLink(uint64_t GuestDestination, FEXCore::Context::ExitFunctionLinkData* HostLink,
+                     const FEXCore::Context::BlockDelinkerFunc& delinker, const LookupCacheWriteLockToken&) {
+     BlockLinks->insert({{GuestDestination, HostLink}, delinker});
+@@ -302,13 +405,14 @@ public:
+   }
+ 
+   // Adds to Guest -> Host code mapping
+-  void AddBlockMapping(FEXCore::Core::InternalThreadState* Thread, uint64_t Address, std::span<const uint64_t> CodePages, void* HostCode) {
++  void AddBlockMapping(FEXCore::Core::InternalThreadState* Thread, uint64_t Address, std::span<const uint64_t> CodePages, void* HostCode,
++                       const fextl::shared_ptr<GuestCode>& Code = {}, uint8_t* Exit = nullptr) {
+     std::optional<FEXCore::SHMStats::AccumulationBlock<uint64_t>> LockTime(
+       Thread->ThreadStats ? &Thread->ThreadStats->AccumulatedCacheWriteLockTime : nullptr);
+     auto lk = Shared->AcquireWriteLock();
+     LockTime.reset();
+ 
+-    const auto& Entry = Shared->AddBlockMapping(Address, CodePages, HostCode, lk);
++    const auto& Entry = Shared->AddBlockMapping(Address, CodePages, HostCode, lk, Code, Exit);
+ 
+     // There is no need to update L1 or L2, they will get updated on first lookup
+     // However, adding to L1 here increases performance
+@@ -347,6 +451,7 @@ public:
+   }
+ 
+   // Invalidates all L1/L2 entries for all guest block that intersect the given range
++  // Returns whether the call-return stack may hold addresses of them that weren't redirected.
+   bool InvalidateCacheRange(uint64_t Start, uint64_t Length) {
+     auto lk = Shared->AcquireWriteLock();
+ 
+@@ -358,11 +463,22 @@ public:
+         InvalidateCache(Entry, lk);
+       }
+     }
+-    bool ret = upper != lower;
++    bool ret = upper != lower && Shared->HasFixedEntries;
+     CachedCodePages.erase(lower, upper);
+     return ret;
+   }
+ 
++  // Invalidates L1/L2 entries for the given guest blocks.
++  // Returns whether the call-return stack may hold addresses of them that weren't redirected.
++  bool InvalidateCachedBlocks(std::span<const uint64_t> Blocks, const fextl::set<uint64_t>& Pages) {
++    auto lk = Shared->AcquireWriteLock();
++
++    for (auto Address : Blocks) {
++      InvalidateCache(Address, lk);
++    }
++    return Shared->HasFixedEntries && std::ranges::any_of(Pages, [this](uint64_t Page) { return CachedCodePages.contains(Page); });
++  }
++
+   void AddBlockLink(uint64_t GuestDestination, FEXCore::Context::ExitFunctionLinkData* HostLink,
+                     const FEXCore::Context::BlockDelinkerFunc& delinker, const LookupCacheWriteLockToken& lk) {
+     Shared->AddBlockLink(GuestDestination, HostLink, delinker, lk);
+diff --git a/FEXCore/include/FEXCore/Core/Context.h b/FEXCore/include/FEXCore/Core/Context.h
+index 27045fdf7..188a3681f 100644
+--- a/FEXCore/include/FEXCore/Core/Context.h
++++ b/FEXCore/include/FEXCore/Core/Context.h
+@@ -1,6 +1,7 @@
+ // SPDX-License-Identifier: MIT
+ #pragma once
+ #include <functional>
++#include <span>
+ #include <stdint.h>
+ 
+ #include <FEXCore/Core/SignalDelegator.h>
+@@ -148,6 +149,14 @@ public:
+   FEX_DEFAULT_VISIBILITY virtual void InvalidateCodeBuffersCodeRange(uint64_t Start, uint64_t Length) = 0;
+   FEX_DEFAULT_VISIBILITY virtual void
+   InvalidateThreadCachedCodeRange(FEXCore::Core::InternalThreadState* Thread, uint64_t Start, uint64_t Length) = 0;
++
++  /**
++   * @brief Drops the blocks in the pages of a range whose guest code changed, from the code buffers and the threads.
++   *
++   * For ranges whose contents may have changed, but not their protection. CodeInvalidationMutex must be unique_locked.
++   */
++  FEX_DEFAULT_VISIBILITY virtual void
++  RevalidateCodeRange(std::span<FEXCore::Core::InternalThreadState* const> Threads, uint64_t Start, uint64_t Length) = 0;
+   FEX_DEFAULT_VISIBILITY virtual FEXCore::Utils::WritePriorityMutex::Mutex& GetCodeInvalidationMutex() = 0;
+ 
+   FEX_DEFAULT_VISIBILITY virtual void
+diff --git a/Source/Windows/Common/InvalidationTracker.cpp b/Source/Windows/Common/InvalidationTracker.cpp
+index 12432e0b9..ae7c1e5ac 100644
+--- a/Source/Windows/Common/InvalidationTracker.cpp
++++ b/Source/Windows/Common/InvalidationTracker.cpp
+@@ -300,7 +300,7 @@ void InvalidationTracker::EndUntrackedWrite(uint64_t Address, uint64_t Size) {
+     }
+   }
+   // Compiling it again protects the pages
+-  InvalidateIntervalInternalLocked(AlignedBase, AlignedEnd - AlignedBase, Reason::Read);
++  InvalidateIntervalInternalLocked(AlignedBase, AlignedEnd - AlignedBase, Reason::Other);
+ }
+ 
+ bool InvalidationTracker::HostPageStaysWritable(uint64_t Address) const {
+@@ -410,9 +410,19 @@ void InvalidationTracker::InvalidateIntervalInternalLocked(uint64_t Address, uin
+   // NOTE: This assumes CodeInvalidationMutex is locked by the caller
+   auto Stats = FEXCore::SHMStats::Process.load(std::memory_order_acquire);
+   const auto Begin = Stats ? FEXCore::SHMStats::GetCycleCounter() : 0;
+-  CTX.InvalidateCodeBuffersCodeRange(Address, Size);
+-  for (auto Thread : Threads) {
+-    CTX.InvalidateThreadCachedCodeRange(Thread.second, Address, Size);
++  if (Why == Reason::Flush || Why == Reason::Read || Why == Reason::Backpatch) {
++    // Only the contents can have changed, often of a few bytes in a page full of code that keeps running
++    fextl::vector<FEXCore::Core::InternalThreadState*> States;
++    States.reserve(Threads.size());
++    for (auto Thread : Threads) {
++      States.push_back(Thread.second);
++    }
++    CTX.RevalidateCodeRange(States, Address, Size);
++  } else {
++    CTX.InvalidateCodeBuffersCodeRange(Address, Size);
++    for (auto Thread : Threads) {
++      CTX.InvalidateThreadCachedCodeRange(Thread.second, Address, Size);
++    }
+   }
+   if (Stats) {
+     Stats->InvalidationCount.fetch_add(1, std::memory_order_relaxed);
+@@ -439,7 +449,7 @@ bool InvalidationTracker::ProtectRWXIntervalsInternal(uint64_t Address, uint64_t
+           // applied and the invalidation mutex must be locked throughout.
+           // Do this lazily only when an RWX region is actually hit.
+           // NOTE: This assumes CodeInvalidationMutex is locked by the caller
+-          InvalidateIntervalInternalLocked(Address, Size, Reason::Read);
++          InvalidateIntervalInternalLocked(Address, Size, Reason::Other);
+         }
+         HitRWXInterval = true;
+       }

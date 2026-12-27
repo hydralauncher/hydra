@@ -1,0 +1,400 @@
+From 202508d25b1f4867794fbd2d525042a82f62d97b Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sun, 27 Dec 2026 16:08:42 +0000
+Subject: [PATCH 40/43] kk: load every value of a descriptor once in a shader
+
+The sampler emulation passes and the null descriptor check put copies of a
+texture instruction into the arms of branches, and descriptor lowering gives
+each copy its own loads of the set address, the texture handle, the sampler
+index and handle and the sampler flags. CSE only joins an instruction with
+one that dominates it, and Metal's compiler keeps the copies as well: in 11
+G-buffer fragment shaders of one game, 246 to 1,613 of 554 to 2,238 loads
+repeat an earlier load's address.
+
+kk_nir_merge_descriptor_loads joins equal descriptor loads and their address
+arithmetic and moves the one that stays to the closest block dominating all
+copies. Texture and sampler handles only move when descriptor indices are
+clamped; sampler indices are clamped to the table for that.
+
+MESA_KK_DEBUG=no_load_merge turns it off. The feature key keeps both kinds
+of shaders apart in the cache.
+
+Checked with -fsyntax-only only: not built into a driver and not run yet.
+
+Generated-by: LLM
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ6rXe6qTpv4SbQBzxD
+---
+ src/kosmickrisp/vulkan/kk_debug.c             |   1 +
+ src/kosmickrisp/vulkan/kk_debug.h             |   3 +
+ .../vulkan/kk_nir_merge_descriptor_loads.c    | 263 ++++++++++++++++++
+ src/kosmickrisp/vulkan/kk_shader.c            |  17 ++
+ src/kosmickrisp/vulkan/kk_shader.h            |   1 +
+ src/kosmickrisp/vulkan/meson.build            |   1 +
+ 6 files changed, 286 insertions(+)
+ create mode 100644 src/kosmickrisp/vulkan/kk_nir_merge_descriptor_loads.c
+
+diff --git a/src/kosmickrisp/vulkan/kk_debug.c b/src/kosmickrisp/vulkan/kk_debug.c
+index c6b154c..dba481e 100644
+--- a/src/kosmickrisp/vulkan/kk_debug.c
++++ b/src/kosmickrisp/vulkan/kk_debug.c
+@@ -20,6 +20,7 @@ const struct debug_named_value debug_flags[] = {
+    {"no_minmax", KK_DEBUG_NO_MINMAX},
+    {"no_custom_border", KK_DEBUG_NO_CUSTOM_BORDER},
+    {"no_static_samplers", KK_DEBUG_NO_STATIC_SAMPLERS},
++   {"no_load_merge", KK_DEBUG_NO_LOAD_MERGE},
+    {NULL, 0},
+ };
+ 
+diff --git a/src/kosmickrisp/vulkan/kk_debug.h b/src/kosmickrisp/vulkan/kk_debug.h
+index 0801b2e..dc6d721 100644
+--- a/src/kosmickrisp/vulkan/kk_debug.h
++++ b/src/kosmickrisp/vulkan/kk_debug.h
+@@ -32,6 +32,9 @@ enum kk_debug {
+    /* Treats immutable samplers like any other, see
+     * kk_nir_mark_static_samplers */
+    KK_DEBUG_NO_STATIC_SAMPLERS = 1ull << 9,
++   /* Leaves the loads of a descriptor where each use made them, see
++    * kk_nir_merge_descriptor_loads */
++   KK_DEBUG_NO_LOAD_MERGE = 1ull << 21,
+ };
+ 
+ extern enum kk_debug kk_mesa_debug_flags;
+diff --git a/src/kosmickrisp/vulkan/kk_nir_merge_descriptor_loads.c b/src/kosmickrisp/vulkan/kk_nir_merge_descriptor_loads.c
+new file mode 100644
+index 0000000..2340f09
+--- /dev/null
++++ b/src/kosmickrisp/vulkan/kk_nir_merge_descriptor_loads.c
+@@ -0,0 +1,263 @@
++/*
++ * Copyright 2026 Hydra Launcher
++ * SPDX-License-Identifier: MIT
++ */
++
++/* Loads every value of a descriptor once in a shader.
++ *
++ * The passes that emulate samplers (custom borders, min/max reduction) and
++ * the null descriptor check put copies of a texture instruction into the
++ * arms of branches. Descriptor lowering then gives each copy its own loads
++ * of the set's address, the texture handle, the sampler's index and handle
++ * and the sampler's flags. Common subexpression elimination only joins an
++ * instruction with one that dominates it, so the copies in sibling arms
++ * stay, and Metal's compiler keeps them too.
++ *
++ * This pass joins equal loads and the address arithmetic they are made of
++ * wherever they are, and moves the one that stays to the closest block that
++ * dominates all of its copies. Descriptors are constant while a shader runs,
++ * so two loads of one address give one value.
++ *
++ * Moving a load up runs it on paths that did not run it before. That is only
++ * done when it cannot read outside of what is mapped:
++ *
++ * - Loads of constant memory that descriptor lowering marked
++ *   ACCESS_CAN_SPECULATE.
++ * - Texture handles, when descriptor indices are clamped to their binding
++ *   (hoist_handles), so the address is inside the set whatever the index.
++ * - Sampler handles, with the index clamped to the sampler table here: a
++ *   descriptor without a second sampler holds a negative index, which the
++ *   shader only skips with a branch.
++ *
++ * Everything else is only joined with an equal instruction that already
++ * dominates it, which is what CSE does.
++ */
++
++#include "kk_shader.h"
++
++#include "kosmickrisp/compiler/nir_to_msl.h"
++
++#include "compiler/nir/nir.h"
++#include "compiler/nir/nir_builder.h"
++#include "compiler/nir/nir_instr_set.h"
++
++struct merge_state {
++   struct set instrs;
++   bool hoist_handles;
++   bool progress;
++};
++
++static bool
++is_handle_load(const nir_intrinsic_instr *intr)
++{
++   return intr->intrinsic == nir_intrinsic_load_texture_handle_kk ||
++          intr->intrinsic == nir_intrinsic_load_depth_texture_kk;
++}
++
++/* Loads that this pass starts from */
++static bool
++is_descriptor_load(const nir_intrinsic_instr *intr)
++{
++   switch (intr->intrinsic) {
++   case nir_intrinsic_load_global_constant:
++   case nir_intrinsic_load_global_constant_offset:
++      return nir_intrinsic_access(intr) & ACCESS_CAN_SPECULATE;
++   case nir_intrinsic_load_texture_handle_kk:
++   case nir_intrinsic_load_depth_texture_kk:
++   case nir_intrinsic_load_sampler_handle_kk:
++      return true;
++   default:
++      return false;
++   }
++}
++
++/* Instructions that may be joined with an equal one: the loads above and
++ * what their addresses are made of. */
++static bool
++is_mergeable(const nir_instr *instr)
++{
++   switch (instr->type) {
++   case nir_instr_type_alu:
++   case nir_instr_type_load_const:
++      return true;
++   case nir_instr_type_intrinsic: {
++      const nir_intrinsic_instr *intr = nir_instr_as_intrinsic(instr);
++      return is_descriptor_load(intr) ||
++             intr->intrinsic == nir_intrinsic_load_buffer_ptr_kk;
++   }
++   default:
++      return false;
++   }
++}
++
++/* Whether the instruction may run where it did not run before */
++static bool
++can_speculate(const nir_instr *instr, const struct merge_state *state)
++{
++   if (instr->type != nir_instr_type_intrinsic)
++      return true;
++
++   const nir_intrinsic_instr *intr = nir_instr_as_intrinsic(instr);
++   if (is_handle_load(intr))
++      return state->hoist_handles;
++
++   /* The index is clamped to the table in clamp_sampler_indices() */
++   if (intr->intrinsic == nir_intrinsic_load_sampler_handle_kk)
++      return state->hoist_handles;
++
++   return true;
++}
++
++static bool
++allow_handle_loads(const nir_intrinsic_instr *intr, UNUSED const void *data)
++{
++   return is_handle_load(intr);
++}
++
++static bool
++instr_is_before(const nir_instr *a, const nir_instr *b)
++{
++   assert(a->block == b->block);
++   for (const nir_instr *i = nir_instr_next((nir_instr *)a); i;
++        i = nir_instr_next((nir_instr *)i)) {
++      if (i == b)
++         return true;
++   }
++   return false;
++}
++
++/* Only one state at a time: nir_instr_set's callback takes no data */
++static const struct merge_state *cond_state;
++
++/* Called for an instruction `keep` of the set and an equal instruction
++ * `drop`. Makes `keep` dominate `drop` if that is allowed, and says whether
++ * the uses of `drop` may take `keep` instead. Both have the same sources,
++ * which dominate both, so they dominate every block that dominates both. */
++static bool
++make_dominate(const nir_instr *const_keep, const nir_instr *const_drop)
++{
++   nir_instr *keep = (nir_instr *)const_keep;
++   nir_instr *drop = (nir_instr *)const_drop;
++
++   if (keep->block == drop->block) {
++      if (!instr_is_before(keep, drop))
++         nir_instr_move(nir_before_instr(drop), keep);
++      return true;
++   }
++
++   /* NULL if one of the blocks cannot be reached */
++   nir_block *lca = nir_dominance_lca(keep->block, drop->block);
++   if (lca == NULL)
++      return false;
++   if (lca == keep->block)
++      return true;
++
++   if (!can_speculate(keep, cond_state))
++      return false;
++
++   if (lca == drop->block)
++      nir_instr_move(nir_before_instr(drop), keep);
++   else
++      nir_instr_move(nir_after_block_before_jump(lca), keep);
++   return true;
++}
++
++/* Joins the instruction of `def` with an equal one seen before, after doing
++ * the same for what it is computed from. */
++static void
++merge_def(nir_def *def, struct merge_state *state);
++
++static bool
++merge_src(nir_src *src, void *state)
++{
++   merge_def(src->ssa, state);
++   return true;
++}
++
++static void
++merge_def(nir_def *def, struct merge_state *state)
++{
++   nir_instr *instr = nir_def_instr(def);
++
++   /* Done already, or nothing to join */
++   if (instr->pass_flags || !is_mergeable(instr))
++      return;
++   instr->pass_flags = 1;
++
++   nir_foreach_src(instr, merge_src, state);
++
++   cond_state = state;
++   nir_instr *match = nir_instr_set_add_or_rewrite(
++      &state->instrs, instr, allow_handle_loads, NULL, make_dominate);
++   if (match) {
++      nir_instr_remove(instr);
++      state->progress = true;
++   }
++}
++
++/* A sampler index outside of the table reads past it once its load runs on
++ * every path. Valid indices are below MSL_MAX_SAMPLERS and do not change. */
++static bool
++clamp_sampler_index(nir_builder *b, nir_intrinsic_instr *intr,
++                    UNUSED void *data)
++{
++   if (intr->intrinsic != nir_intrinsic_load_sampler_handle_kk)
++      return false;
++
++   b->cursor = nir_before_instr(&intr->instr);
++   nir_def *index = intr->src[0].ssa;
++   nir_src_rewrite(&intr->src[0],
++                   nir_umin(b, index,
++                            nir_imm_intN_t(b, MSL_MAX_SAMPLERS - 1,
++                                           index->bit_size)));
++   return true;
++}
++
++static bool
++merge_impl(nir_function_impl *impl, bool hoist_handles)
++{
++   struct merge_state state = {
++      .hoist_handles = hoist_handles,
++   };
++
++   /* nir_dominance_lca() needs its own tables beside the dominance tree */
++   nir_metadata_require(impl,
++                        nir_metadata_dominance | nir_metadata_dominance_lca);
++
++   nir_foreach_block(block, impl) {
++      nir_foreach_instr(instr, block)
++         instr->pass_flags = 0;
++   }
++
++   nir_instr_set_init(&state.instrs, NULL);
++
++   nir_foreach_block(block, impl) {
++      nir_foreach_instr_safe(instr, block) {
++         if (instr->type != nir_instr_type_intrinsic ||
++             !is_descriptor_load(nir_instr_as_intrinsic(instr)))
++            continue;
++
++         merge_def(&nir_instr_as_intrinsic(instr)->def, &state);
++      }
++   }
++
++   nir_instr_set_fini(&state.instrs);
++
++   return nir_progress(state.progress, impl, nir_metadata_control_flow);
++}
++
++bool
++kk_nir_merge_descriptor_loads(nir_shader *nir, bool hoist_handles)
++{
++   bool progress = false;
++
++   if (hoist_handles) {
++      progress |= nir_shader_intrinsics_pass(
++         nir, clamp_sampler_index, nir_metadata_control_flow, NULL);
++   }
++
++   nir_foreach_function_impl(impl, nir)
++      progress |= merge_impl(impl, hoist_handles);
++
++   return progress;
++}
+diff --git a/src/kosmickrisp/vulkan/kk_shader.c b/src/kosmickrisp/vulkan/kk_shader.c
+index 11d2bc1..a382298 100644
+--- a/src/kosmickrisp/vulkan/kk_shader.c
++++ b/src/kosmickrisp/vulkan/kk_shader.c
+@@ -292,6 +292,8 @@ enum kk_feature_key {
+    KK_FEAT_ROBUST_IMAGE_ACCESS = BITFIELD_BIT(9),
+    KK_FEAT_ROBUST_IMAGE_ACCESS_2 = BITFIELD_BIT(10),
+    KK_FEAT_STATIC_SAMPLERS = BITFIELD_BIT(11),
++   /* kk_nir_merge_descriptor_loads */
++   KK_FEAT_MERGE_DESCRIPTOR_LOADS = BITFIELD_BIT(12),
+ };
+ 
+ /* Whether a draw may have a forced UNORM depth bias with depth clip off, whose
+@@ -340,6 +342,8 @@ kk_make_feature_key(const struct vk_features *feats,
+       key |= KK_FEAT_CUSTOM_BORDER;
+    if (!KK_DEBUG(NO_STATIC_SAMPLERS))
+       key |= KK_FEAT_STATIC_SAMPLERS;
++   if (!KK_DEBUG(NO_LOAD_MERGE))
++      key |= KK_FEAT_MERGE_DESCRIPTOR_LOADS;
+    if (feats->nullDescriptor)
+       key |= KK_FEAT_NULL_DESCRIPTOR;
+    /* Emulated in shader on M5 and below */
+@@ -1569,6 +1573,19 @@ kk_lower_nir(struct kk_device *dev, nir_shader *nir, bool emulated_stage,
+    if (features & KK_FEAT_NULL_DESCRIPTOR)
+       NIR_PASS(_, nir, kk_nir_lower_null_images);
+ 
++   /* After every pass that copies texture instructions or adds loads of
++    * descriptors. Handles only move where the index stays inside the
++    * binding, which kk_nir_lower_descriptors sees to under any robustness. */
++   if (features & KK_FEAT_MERGE_DESCRIPTOR_LOADS) {
++      const bool clamped =
++         rs->storage_buffers !=
++            VK_PIPELINE_ROBUSTNESS_BUFFER_BEHAVIOR_DISABLED ||
++         rs->uniform_buffers !=
++            VK_PIPELINE_ROBUSTNESS_BUFFER_BEHAVIOR_DISABLED ||
++         rs->images != VK_PIPELINE_ROBUSTNESS_IMAGE_BEHAVIOR_DISABLED;
++      NIR_PASS(_, nir, kk_nir_merge_descriptor_loads, clamped);
++   }
++
+    NIR_PASS(_, nir, nir_lower_global_vars_to_local);
+    return may_wait_for_own_write;
+ }
+diff --git a/src/kosmickrisp/vulkan/kk_shader.h b/src/kosmickrisp/vulkan/kk_shader.h
+index 6f2c38a..19c79f9 100644
+--- a/src/kosmickrisp/vulkan/kk_shader.h
++++ b/src/kosmickrisp/vulkan/kk_shader.h
+@@ -298,6 +298,7 @@ mtl_depth_stencil_state *kk_shader_get_ds_state(struct kk_device *dev,
+ bool kk_nir_lower_float64(nir_shader *nir, struct kk_physical_device *pdev);
+ 
+ bool kk_nir_lower_null_images(nir_shader *nir);
++bool kk_nir_merge_descriptor_loads(nir_shader *nir, bool hoist_handles);
+ 
+ bool kk_nir_order_stores_after_atomics(nir_shader *nir);
+ bool kk_nir_order_loads(nir_shader *nir);
+diff --git a/src/kosmickrisp/vulkan/meson.build b/src/kosmickrisp/vulkan/meson.build
+index 4d5a8c0..d1a5208 100644
+--- a/src/kosmickrisp/vulkan/meson.build
++++ b/src/kosmickrisp/vulkan/meson.build
+@@ -106,6 +106,7 @@ kk_files = files(
+   'kk_nir_lower_multiview.c',
+   'kk_nir_lower_non_seamless_cube.c',
+   'kk_nir_lower_null_images.c',
++  'kk_nir_merge_descriptor_loads.c',
+   'kk_nir_lower_pixel_subgroups.c',
+   'kk_nir_lower_pixel_writes.c',
+   'kk_nir_lower_textures.c',
+-- 
+2.54.0 (Apple Git-157)
+

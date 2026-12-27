@@ -1,0 +1,29 @@
+dxil: Give a gather without an offset the offset 0
+
+The offset is undefined in DXIL from Mesa's compiler, which Godot uses. Passed on as it
+was, it crashed Metal's compiler service, which also failed the pipelines that were
+compiled at the same time. The tangent of an SM6 shader was its sine.
+
+--- a/src/airconv/nt/dxil_converter_base.cpp
++++ b/src/airconv/nt/dxil_converter_base.cpp
+@@ -2094,6 +2094,11 @@
+   if (!Component)
+     return Component.takeError();
+ 
++  // A gather without an offset has it undefined, on which Metal's compiler crashes
++  for (auto *O : {&*O0, &*O1})
++    if (isa<UndefValue>(*O))
++      *O = ir.getInt32(0);
++
+   Value *Offset = nullptr;
+   Value *Coord = nullptr;
+   Value *Array = nullptr;
+@@ -2185,7 +2190,7 @@
+     FPUnOp = AIRBuilder::sin;
+     break;
+   case kOpTan:
+-    FPUnOp = AIRBuilder::sin;
++    FPUnOp = AIRBuilder::tan;
+     break;
+   case kOpAcos:
+     FPUnOp = AIRBuilder::acos;

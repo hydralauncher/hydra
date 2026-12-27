@@ -1,0 +1,1412 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sat, 26 Dec 2026 12:04:53 +0000
+Subject: [PATCH] X87: Calculate the transcendental instructions with integers
+
+FSIN, FCOS, FSINCOS, FPTAN, FPATAN, F2XM1, FYL2X, FYL2XP1 and FSCALE went
+through hundreds of 128-bit float operations in software. In SuperTuxKart,
+a 64-bit program, that was 27% of the time of the game's main thread.
+
+X87Fast.h calculates the same values with 128-bit integers, with a stated
+error bound, and rounds only where every value within the bound rounds the
+same way. Otherwise, for one argument in a thousand or less common ones,
+the 128-bit calculation runs as before. So every bit and every flag stays
+what it was. They take 12 to 44 ns instead of 117 to 440.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ7hp3wBgr6WfPdBbDj
+---
+ FEXCore/Scripts/x87_fast_tables.py      |  77 ++++
+ FEXCore/Source/Common/SoftFloat.h       | 117 +++--
+ FEXCore/Source/Common/X87Fast.h         | 550 ++++++++++++++++++++++++
+ FEXCore/Source/Common/X87FastTables.inc | 542 +++++++++++++++++++++++
+ 4 files changed, 1262 insertions(+), 24 deletions(-)
+ create mode 100644 FEXCore/Scripts/x87_fast_tables.py
+ create mode 100644 FEXCore/Source/Common/X87Fast.h
+ create mode 100644 FEXCore/Source/Common/X87FastTables.inc
+
+diff --git a/FEXCore/Scripts/x87_fast_tables.py b/FEXCore/Scripts/x87_fast_tables.py
+new file mode 100644
+index 000000000..a132e4e9d
+--- /dev/null
++++ b/FEXCore/Scripts/x87_fast_tables.py
+@@ -0,0 +1,77 @@
++#!/usr/bin/env python3
++# Writes the constants of X87Fast.h: x87_fast_tables.py > FEXCore/Source/Common/X87FastTables.inc
++from decimal import Decimal as D, getcontext, ROUND_FLOOR
++from math import factorial
++getcontext().prec = 110
++
++def atan(x):
++    # atan(x) = 2 atan(x / (1 + sqrt(1 + x^2))), four times, then the series
++    n = 0
++    while x > D('0.05'):
++        x = x / (1 + (1 + x * x).sqrt()); n += 1
++    s, t, k = D(0), x, 0
++    while abs(t) > D(10) ** -108:
++        s += t / (2 * k + 1); t = -t * x * x; k += 1
++    return s * 2 ** n
++
++PI = 4 * atan(D(1))
++LN2 = D(2).ln()
++
++def fix(v, q):
++    return int((v * D(2) ** q).to_integral_value(rounding=ROUND_FLOOR))
++def u128(v):
++    assert 0 <= v < 1 << 128, hex(v)
++    return "U128(0x%016xULL, 0x%016xULL)" % (v >> 64, v & (1 << 64) - 1)
++def u64(v):
++    assert 0 <= v < 1 << 64, hex(v)
++    return "0x%016xULL" % v
++
++out = []
++def one(name, v, q): out.append("constexpr uint128_t %s = %s;" % (name, u128(fix(v, q))))
++def arr(name, typ, vals, f): out.append("constexpr %s %s[%d] = {\n%s};" % (typ, name, len(vals), "".join("  %s,\n" % f(v) for v in vals)))
++
++c = fix(2 / PI, 192)
++out.append("// 2/pi with 192 bits after the point, lowest word first.")
++arr("TwoOverPi", "uint64_t", [c & (1 << 64) - 1, c >> 64 & (1 << 64) - 1, c >> 128], u64)
++one("PiQ126", PI, 126)
++one("HalfPiQ126", PI / 2, 126)
++one("HalfPiQ127", PI / 2, 127)
++one("InvLn2Q127", 1 / LN2, 127)
++one("Ln2Q128", LN2, 128)
++out.append("// 1/(2n+1)!, n = 1 to 3 with 128 bits after the point, n = 4 to 11 with 82.")
++arr("SinHigh", "uint128_t", [fix(D(1) / factorial(2 * n + 1), 128) for n in range(1, 4)], u128)
++arr("SinLow", "uint64_t", [fix(D(1) / factorial(2 * n + 1), 82) for n in range(4, 12)], u64)
++out.append("// 1/(2n)!, n = 1 to 4 with 128 bits after the point, n = 5 to 11 with 85.")
++arr("CosHigh", "uint128_t", [fix(D(1) / factorial(2 * n), 128) for n in range(1, 5)], u128)
++arr("CosLow", "uint64_t", [fix(D(1) / factorial(2 * n), 85) for n in range(5, 12)], u64)
++out.append("// 1/3 with 128 bits, 1/(2n+1), n = 2 to 5 with 64 bits after the point.")
++one("AtanThird", D(1) / 3, 128)
++arr("AtanLow", "uint64_t", [fix(D(1) / (2 * n + 1), 64) for n in range(2, 6)], u64)
++out.append("// atan(k/64) with 128 bits after the point.")
++arr("AtanTable", "uint128_t", [fix(atan(D(k) / 64), 128) for k in range(65)], u128)
++out.append("// 1/3 with 128 bits, 1/(n+1), n = 3 to 11 with 63 bits after the point.")
++one("LogThird", D(1) / 3, 128)
++arr("LogLow", "uint64_t", [fix(D(1) / (n + 1), 63) for n in range(3, 12)], u64)
++# The mantissa m in [1 + i/128, 1 + (i+1)/128) is multiplied by c/512, so that
++# the product is within 2^-7 of 1. The first and the last interval use 1 and 1/2
++# exactly: there the logarithm may be close to zero.
++cs = []
++for i in range(128):
++    lo, hi = D(1) + D(i) / 128, D(1) + D(i + 1) / 128
++    c = 512 if i == 0 else 256 if i == 127 else int((1024 / (lo + hi)).to_integral_value())
++    assert max(abs(lo * c / 512 - 1), abs(hi * c / 512 - 1)) <= D(1) / 128, i
++    cs.append(c)
++out.append("// Multiplier c of each interval of the mantissa, and -log2(c/512) - (is the")
++out.append("// multiplier below 363, i.e. the mantissa above the square root of two) with 112")
++out.append("// bits after the point, two's complement.")
++arr("LogFactor", "uint16_t", cs, str)
++def tab(c):
++    v = -(D(c) / 512).ln() / LN2 - (1 if c < 363 else 0)
++    return fix(v, 112) % (1 << 128)
++arr("LogTable", "uint128_t", [tab(c) for c in cs], u128)
++out.append("// 1/2 and 1/6 with 128 bits, 1/(n+1)!, n = 3 to 8 with 64 bits after the point.")
++arr("ExpHigh", "uint128_t", [fix(D(1) / 2, 128), fix(D(1) / 6, 128)], u128)
++arr("ExpLow", "uint64_t", [fix(D(1) / factorial(n + 1), 64) for n in range(3, 9)], u64)
++out.append("// 2^(k/64), k = -64 to 64, with 126 bits after the point.")
++arr("ExpTable", "uint128_t", [fix((LN2 * k / 64).exp(), 126) for k in range(-64, 65)], u128)
++print("// SPDX-License-Identifier: MIT\n// Constants of X87Fast.h, rounded down.\n" + "\n".join(out))
+diff --git a/FEXCore/Source/Common/SoftFloat.h b/FEXCore/Source/Common/SoftFloat.h
+index 0613b47a6..1ff6ef462 100644
+--- a/FEXCore/Source/Common/SoftFloat.h
++++ b/FEXCore/Source/Common/SoftFloat.h
+@@ -12,6 +12,7 @@
+ #include <stdint.h>
+ 
+ #include "Common/VectorRegType.h"
++#include "Common/X87Fast.h"
+ 
+ extern "C" {
+ #include "SoftFloat-3e/platform.h"
+@@ -317,6 +318,19 @@ struct FEX_PACKED X80SoftFloat {
+     *nan = !(*eq) && !(*lt) && !gt;
+   }
+ 
++  // The calculation with 128-bit floats, for everything that X87Fast.h refuses.
++  FEXCORE_PRESERVE_ALL_ATTR __attribute__((noinline)) static X80SoftFloat FSCALEExact(softfloat_state* state, const X80SoftFloat& lhs, const X80SoftFloat& rhs) {
++    extFloat80_t Zero {0, 0};
++    if (extF80_eq(state, lhs, Zero)) {
++      return FSCALE(state, lhs, rhs);
++    }
++    X80SoftFloat Int = FRNDINT(state, rhs, softfloat_round_minMag);
++    BIGFLOAT Src2_d = Int.ToFMax(state);
++    Src2_d = FEXCore::cephes_128bit::exp2l(Src2_d);
++    X80SoftFloat Src2_X80(state, Src2_d);
++    return extF80_mul(state, lhs, Src2_X80);
++  }
++
+   FEXCORE_PRESERVE_ALL_ATTR static X80SoftFloat FSCALE(softfloat_state* state, const X80SoftFloat& lhs, const X80SoftFloat& rhs) {
+ #ifdef DEBUG_X86_FLOAT
+     BIGFLOAT Result;
+@@ -346,14 +360,24 @@ struct FEX_PACKED X80SoftFloat {
+       return lhs;
+     }
+     X80SoftFloat Int = FRNDINT(state, rhs, softfloat_round_minMag);
+-    BIGFLOAT Src2_d = Int.ToFMax(state);
+-    Src2_d = FEXCore::cephes_128bit::exp2l(Src2_d);
+-    X80SoftFloat Src2_X80(state, Src2_d);
+-    X80SoftFloat Result = extF80_mul(state, lhs, Src2_X80);
+-    return Result;
++    if (Int.Top.Exponent < ExponentBias + 31 && ((Int.Significand & IntegerBit) || Int.Significand == 0)) {
++      const int32_t Whole = Int.Significand ? static_cast<int32_t>(Int.Significand >> (ExponentBias + 63 - Int.Top.Exponent)) : 0;
++      X80SoftFloat Power(state, FEXCore::X87Fast::Exp2OfWhole(Int.Top.Sign ? -Whole : Whole));
++      return extF80_mul(state, lhs, Power);
++    }
++    return FSCALEExact(state, lhs, rhs);
+ #endif
+   }
+ 
++  // The calculation with 128-bit floats, for everything that X87Fast.h refuses.
++  FEXCORE_PRESERVE_ALL_ATTR __attribute__((noinline)) static X80SoftFloat F2XM1Exact(softfloat_state* state, const X80SoftFloat& lhs) {
++    auto Src1_d = lhs.ToFMax(state);
++    auto Result = FEXCore::cephes_128bit::exp2l(Src1_d);
++
++    static const float128_t one {0x0ULL, 0x3fff000000000000ULL};
++    return X80SoftFloat(state, f128_sub(state, Result, one));
++  }
++
+   FEXCORE_PRESERVE_ALL_ATTR static X80SoftFloat F2XM1(softfloat_state* state, const X80SoftFloat& lhs) {
+ #ifdef DEBUG_X86_FLOAT
+     BIGFLOAT Result;
+@@ -369,12 +393,21 @@ struct FEX_PACKED X80SoftFloat {
+ 
+     return Result;
+ #else
++    float128_t Fast;
++    if (FEXCore::X87Fast::Exp2Minus1(lhs.Significand, lhs.Top.Raw, &Fast)) {
++      return X80SoftFloat(state, Fast);
++    }
++    return F2XM1Exact(state, lhs);
++#endif
++  }
++
++  // The calculation with 128-bit floats, for everything that X87Fast.h refuses.
++  FEXCORE_PRESERVE_ALL_ATTR __attribute__((noinline)) static X80SoftFloat FYL2XExact(softfloat_state* state, const X80SoftFloat& lhs, const X80SoftFloat& rhs) {
+     auto Src1_d = lhs.ToFMax(state);
+-    auto Result = FEXCore::cephes_128bit::exp2l(Src1_d);
++    auto Src2_d = rhs.ToFMax(state);
+ 
+-    static const float128_t one {0x0ULL, 0x3fff000000000000ULL};
+-    return X80SoftFloat(state, f128_sub(state, Result, one));
+-#endif
++    auto Tmp = f128_mul(state, Src2_d, FEXCore::cephes_128bit::log2l(Src1_d));
++    return X80SoftFloat(state, Tmp);
+   }
+ 
+   FEXCORE_PRESERVE_ALL_ATTR static X80SoftFloat FYL2X(softfloat_state* state, const X80SoftFloat& lhs, const X80SoftFloat& rhs) {
+@@ -393,12 +426,20 @@ struct FEX_PACKED X80SoftFloat {
+ 
+     return Result;
+ #else
+-    auto Src1_d = lhs.ToFMax(state);
+-    auto Src2_d = rhs.ToFMax(state);
++    float128_t Fast;
++    if (FEXCore::X87Fast::YLog2X(lhs.Significand, lhs.Top.Raw, rhs.Significand, rhs.Top.Raw, &Fast)) {
++      return X80SoftFloat(state, Fast);
++    }
++    return FYL2XExact(state, lhs, rhs);
++#endif
++  }
+ 
+-    auto Tmp = f128_mul(state, Src2_d, FEXCore::cephes_128bit::log2l(Src1_d));
++  // The calculation with 128-bit floats, for everything that X87Fast.h refuses.
++  FEXCORE_PRESERVE_ALL_ATTR __attribute__((noinline)) static X80SoftFloat FATANExact(softfloat_state* state, const X80SoftFloat& lhs, const X80SoftFloat& rhs) {
++    BIGFLOAT Src1_d = lhs.ToFMax(state);
++    BIGFLOAT Src2_d = rhs.ToFMax(state);
++    BIGFLOAT Tmp = FEXCore::cephes_128bit::atan2l(Src1_d, Src2_d);
+     return X80SoftFloat(state, Tmp);
+-#endif
+   }
+ 
+   FEXCORE_PRESERVE_ALL_ATTR static X80SoftFloat FATAN(softfloat_state* state, const X80SoftFloat& lhs, const X80SoftFloat& rhs) {
+@@ -417,13 +458,21 @@ struct FEX_PACKED X80SoftFloat {
+ 
+     return Result;
+ #else
+-    BIGFLOAT Src1_d = lhs.ToFMax(state);
+-    BIGFLOAT Src2_d = rhs.ToFMax(state);
+-    BIGFLOAT Tmp = FEXCore::cephes_128bit::atan2l(Src1_d, Src2_d);
+-    return X80SoftFloat(state, Tmp);
++    float128_t Fast;
++    if (FEXCore::X87Fast::Atan2(lhs.Significand, lhs.Top.Raw, rhs.Significand, rhs.Top.Raw, &Fast)) {
++      return X80SoftFloat(state, Fast);
++    }
++    return FATANExact(state, lhs, rhs);
+ #endif
+   }
+ 
++  // The calculation with 128-bit floats, for everything that X87Fast.h refuses.
++  FEXCORE_PRESERVE_ALL_ATTR __attribute__((noinline)) static X80SoftFloat FTANExact(softfloat_state* state, const X80SoftFloat& lhs) {
++    BIGFLOAT Src_d = lhs.ToFMax(state);
++    Src_d = FEXCore::cephes_128bit::tanl(Src_d);
++    return X80SoftFloat(state, Src_d);
++  }
++
+   FEXCORE_PRESERVE_ALL_ATTR static X80SoftFloat FTAN(softfloat_state* state, const X80SoftFloat& lhs) {
+ #ifdef DEBUG_X86_FLOAT
+     BIGFLOAT Result;
+@@ -445,10 +494,19 @@ struct FEX_PACKED X80SoftFloat {
+       return result;
+     }
+ 
++    float128_t Fast;
++    if (FEXCore::X87Fast::Tan(lhs.Significand, lhs.Top.Raw, &Fast)) {
++      return X80SoftFloat(state, Fast);
++    }
++    return FTANExact(state, lhs);
++#endif
++  }
++
++  // The calculation with 128-bit floats, for everything that X87Fast.h refuses.
++  FEXCORE_PRESERVE_ALL_ATTR __attribute__((noinline)) static X80SoftFloat FSINExact(softfloat_state* state, const X80SoftFloat& lhs) {
+     BIGFLOAT Src_d = lhs.ToFMax(state);
+-    Src_d = FEXCore::cephes_128bit::tanl(Src_d);
++    Src_d = FEXCore::cephes_128bit::sinl(Src_d);
+     return X80SoftFloat(state, Src_d);
+-#endif
+   }
+ 
+   FEXCORE_PRESERVE_ALL_ATTR static X80SoftFloat FSIN(softfloat_state* state, const X80SoftFloat& lhs) {
+@@ -471,10 +529,19 @@ struct FEX_PACKED X80SoftFloat {
+       return result;
+     }
+ 
++    float128_t Fast;
++    if (FEXCore::X87Fast::Sin(lhs.Significand, lhs.Top.Raw, &Fast)) {
++      return X80SoftFloat(state, Fast);
++    }
++    return FSINExact(state, lhs);
++#endif
++  }
++
++  // The calculation with 128-bit floats, for everything that X87Fast.h refuses.
++  FEXCORE_PRESERVE_ALL_ATTR __attribute__((noinline)) static X80SoftFloat FCOSExact(softfloat_state* state, const X80SoftFloat& lhs) {
+     BIGFLOAT Src_d = lhs.ToFMax(state);
+-    Src_d = FEXCore::cephes_128bit::sinl(Src_d);
++    Src_d = FEXCore::cephes_128bit::cosl(Src_d);
+     return X80SoftFloat(state, Src_d);
+-#endif
+   }
+ 
+   FEXCORE_PRESERVE_ALL_ATTR static X80SoftFloat FCOS(softfloat_state* state, const X80SoftFloat& lhs) {
+@@ -497,9 +564,11 @@ struct FEX_PACKED X80SoftFloat {
+       return result;
+     }
+ 
+-    BIGFLOAT Src_d = lhs.ToFMax(state);
+-    Src_d = FEXCore::cephes_128bit::cosl(Src_d);
+-    return X80SoftFloat(state, Src_d);
++    float128_t Fast;
++    if (FEXCore::X87Fast::Cos(lhs.Significand, lhs.Top.Raw, &Fast)) {
++      return X80SoftFloat(state, Fast);
++    }
++    return FCOSExact(state, lhs);
+ #endif
+   }
+ 
+diff --git a/FEXCore/Source/Common/X87Fast.h b/FEXCore/Source/Common/X87Fast.h
+new file mode 100644
+index 000000000..588d69f9e
+--- /dev/null
++++ b/FEXCore/Source/Common/X87Fast.h
+@@ -0,0 +1,550 @@
++// SPDX-License-Identifier: MIT
++/*
++$info$
++tags: fexcore|x87
++desc: Fast versions of the x87 transcendental instructions with the results of the 128-bit ones
++$end_info$
++*/
++#pragma once
++
++#include <cstdint>
++
++extern "C" {
++#include "SoftFloat-3e/platform.h"
++#include "SoftFloat-3e/softfloat.h"
++}
++
++/*
++ * The x87 instructions FSIN, FCOS, FPTAN, FPATAN, F2XM1, FYL2X and FYL2XP1 are
++ * calculated with 128-bit floats in software (Cephes) and rounded to the 64
++ * bits of an x87 register at the end. That takes hundreds of operations of the
++ * software float library.
++ *
++ * The functions here calculate the same value with 128-bit integers. They return
++ * true only if rounding their value gives the same register and the same flags
++ * as rounding the value of Cephes, in every rounding mode:
++ *
++ *  - f128_to_extF80 always rounds to 64 bits. Its result and flags can change
++ *    only where the value crosses a number with 64 significant bits or the middle
++ *    between two of them, which is a number with 65 significant bits.
++ *  - Both values are close to the exact mathematical one. The relative error is
++ *    below 2^-80 here (see each function) and below 2^-100 for Cephes, in the
++ *    ranges that the functions accept.
++ *  - Pack refuses a value closer than a relative 2^-76 to a number of 65 bits.
++ *    Exact results are such numbers, so they are always refused.
++ *
++ * After a refusal, about once in a thousand random arguments, the caller uses
++ * Cephes. So does every special case: zeros, infinities, NaNs, denormals and
++ * results at the ends of the exponent range.
++ *
++ * Only integers are used, because the floating-point control register holds the
++ * rounding mode of the guest here, and because the vector registers then need
++ * not be saved.
++ *
++ * Notation: Qn is a fixed-point number with n bits after the point. An "ulp" is
++ * the last bit of the number in question. All constants are rounded down.
++ */
++namespace FEXCore::X87Fast {
++using uint128_t = unsigned __int128;
++using int128_t = __int128;
++
++constexpr uint128_t U128(uint64_t High, uint64_t Low) {
++  return (uint128_t {High} << 64) | Low;
++}
++
++#include "Common/X87FastTables.inc"
++
++#ifdef X87FAST_TEST_VALUES
++// The test compares values with those of Cephes without looking at the margin.
++static thread_local bool IgnoreMargin;
++#else
++constexpr bool IgnoreMargin = false;
++#endif
++
++#define X87FAST_INLINE static inline __attribute__((always_inline))
++
++// Value is Mantissa * 2^(Exponent - 127), with the top bit of Mantissa set.
++struct Number {
++  uint128_t Mantissa;
++  int32_t Exponent;
++};
++
++// An x87 register with a normal number.
++struct Argument {
++  uint64_t Mantissa; // top bit set
++  int32_t Exponent;  // the value is Mantissa * 2^(Exponent - 63)
++  bool Negative;
++};
++
++X87FAST_INLINE uint64_t High64(uint64_t A, uint64_t B) {
++  return (uint128_t {A} * B) >> 64;
++}
++
++// A * B / 2^128, less by at most 3 ulp.
++X87FAST_INLINE uint128_t High128(uint128_t A, uint128_t B) {
++  const uint64_t A1 = A >> 64, A0 = A, B1 = B >> 64, B0 = B;
++  return uint128_t {A1} * B1 + High64(A1, B0) + High64(A0, B1);
++}
++
++// A * B / 2^64, less by at most 1 ulp.
++X87FAST_INLINE uint128_t High128x64(uint128_t A, uint64_t B) {
++  return uint128_t {static_cast<uint64_t>(A >> 64)} * B + High64(A, B);
++}
++
++X87FAST_INLINE int CountLeadingZeros(uint128_t A) {
++  const uint64_t High = A >> 64;
++  return High ? __builtin_clzll(High) : 64 + __builtin_clzll(static_cast<uint64_t>(A));
++}
++
++// A is not zero.
++X87FAST_INLINE Number Normalize(uint128_t A, int32_t Exponent) {
++  const int Shift = CountLeadingZeros(A);
++  return {A << Shift, Exponent - Shift};
++}
++
++X87FAST_INLINE bool Unpack(uint64_t Significand, uint16_t SignExponent, Argument* Out) {
++  const uint32_t Exponent = SignExponent & 0x7FFF;
++  *Out = {Significand, static_cast<int32_t>(Exponent) - 16383, (SignExponent >> 15) != 0};
++  return (Significand >> 63) && Exponent != 0 && Exponent != 0x7FFF;
++}
++
++X87FAST_INLINE bool Pack(Number Value, bool Negative, float128_t* Out) {
++  // 2^-76 of a mantissa between 2^127 and 2^128.
++  constexpr uint64_t Margin = 1ULL << 52;
++  const uint64_t Rest = static_cast<uint64_t>(Value.Mantissa) & (~0ULL >> 1);
++  if (Rest - Margin > (~0ULL >> 1) - 2 * Margin && !IgnoreMargin) {
++    return false;
++  }
++  if (Value.Exponent < -16300 || Value.Exponent > 16300) {
++    return false;
++  }
++  // 113 bits are kept. The bits below cannot matter, as the rest is not zero.
++  const uint128_t Fraction = (Value.Mantissa << 1) >> 16;
++  Out->v[0] = static_cast<uint64_t>(Fraction);
++  Out->v[1] =
++    (uint64_t {Negative} << 63) | (static_cast<uint64_t>(Value.Exponent + 16383) << 48) | static_cast<uint64_t>(Fraction >> 64);
++  return true;
++}
++
++// Quotient of two mantissas with the top bit set, as Q127. Relative error below 2^-112.
++X87FAST_INLINE uint128_t Divide(uint128_t A, uint128_t B) {
++  const uint64_t B1 = B >> 64;
++  // Inverse is 2^127 / B1: 30 bits from a division, 59 after a step of Newton's method.
++  const uint64_t Quotient = (1ULL << 63) / (B1 >> 32);
++  const uint64_t First = Quotient >> 32 ? ~0ULL : Quotient << 32;
++  const int64_t Error = static_cast<int64_t>((1ULL << 63) - High64(B1, First));
++  const int64_t Correction = static_cast<int64_t>((static_cast<int128_t>(Error) * static_cast<int64_t>(First >> 1)) >> 62);
++  uint64_t Inverse = First + static_cast<uint64_t>(Correction);
++  if (Correction > 0 && Inverse < First) {
++    Inverse = ~0ULL;
++  }
++
++  // The first part of the quotient is too small by 1 to 2^8 ulp, so that the
++  // remainder, below 2^73, is not negative.
++  uint64_t Q1 = High64(A >> 64, Inverse);
++  Q1 -= 100;
++  const uint128_t Remainder = (A >> 1) - High128x64(B, Q1);
++  const uint128_t Q2 = (uint128_t {static_cast<uint64_t>(Remainder >> 10)} * Inverse) >> 53;
++  return (uint128_t {Q1} << 64) + Q2;
++}
++
++struct Reduced {
++  Number Angle;     // absolute value
++  uint128_t Square; // Q128
++  uint32_t Quadrant;
++  bool Negative;
++};
++
++/*
++ * X = Quadrant * pi/2 + Angle, with an absolute value of Angle up to pi/4.
++ *
++ * Below 1/2 the argument is used as it is. Otherwise it is multiplied by 192 bits
++ * of 2/pi. That constant is too small by less than 2^-192, so the product, for an
++ * exponent up to 31, by less than 2^-160. Cutting the fraction to Q128 and
++ * multiplying it by pi/2 gives an absolute error below 2^-124. An angle below
++ * 2^-42 is refused, so the relative error of the others is below 2^-82.
++ */
++X87FAST_INLINE bool Reduce(const Argument& X, Reduced* Out) {
++  if (X.Exponent < -1) {
++    // Such results are too close to the argument, or to 1.
++    if (X.Exponent < -40) {
++      return false;
++    }
++    Out->Angle = {uint128_t {X.Mantissa} << 64, X.Exponent};
++    Out->Square = (uint128_t {X.Mantissa} * X.Mantissa) >> (-2 * X.Exponent - 2);
++    Out->Quadrant = 0;
++    Out->Negative = false;
++    return true;
++  }
++  if (X.Exponent > 31) {
++    return false;
++  }
++
++  const uint128_t P0 = uint128_t {X.Mantissa} * TwoOverPi[0];
++  const uint128_t P1 = uint128_t {X.Mantissa} * TwoOverPi[1] + static_cast<uint64_t>(P0 >> 64);
++  const uint128_t High = uint128_t {X.Mantissa} * TwoOverPi[2] + static_cast<uint64_t>(P1 >> 64);
++  const uint128_t Low = (uint128_t {static_cast<uint64_t>(P1)} << 64) | static_cast<uint64_t>(P0);
++  // The point is Shift bits below the top.
++  const int Shift = X.Exponent + 1;
++  uint128_t Fraction = (High << Shift) | ((Low >> 1) >> (127 - Shift));
++  uint32_t Quadrant = static_cast<uint32_t>((High >> 1) >> (127 - Shift));
++  const bool Negative = (Fraction >> 127) != 0;
++  if (Negative) {
++    Fraction = -Fraction;
++    ++Quadrant;
++  }
++
++  const uint128_t Angle = High128(Fraction, HalfPiQ127); // Q127
++  if (Angle < (uint128_t {1} << 85)) {
++    return false;
++  }
++  Out->Angle = Normalize(Angle, 0);
++  Out->Square = High128(Angle << 1, Angle << 1);
++  Out->Quadrant = Quadrant;
++  Out->Negative = Negative;
++  return true;
++}
++
++/*
++ * 1 - sin(z)/z and 1 - cos(z) in Q128, for W = z^2 up to 0.617: the Taylor series up to
++ * W^11. The next terms are below 0.617^12/25! < 2^-91 and 0.617^12/24! < 2^-87.
++ *
++ * Horner's method: each step cuts its product and has a constant that is cut, so
++ * it adds at most 2 ulp, and the error of the inner value is multiplied by W. The
++ * steps with 64 bits together have an error below 2/(1 - 0.617) = 5.3 ulp. In
++ * the result that counts 5.3 * 2^-82 * 0.617^4 < 2^-82 for the sine and
++ * 5.3 * 2^-85 * 0.617^5 < 2^-86 for the cosine. The steps with 128 bits add
++ * less than 2^-124. The inner values fit: they are below 1/9! < 2^-18 and
++ * 1/10! < 2^-21.
++ */
++X87FAST_INLINE uint128_t SinRest(uint128_t W) {
++  const uint64_t W1 = W >> 64;
++  uint64_t P = SinLow[7];
++  for (int i = 6; i >= 0; --i) {
++    P = SinLow[i] - High64(W1, P);
++  }
++  uint128_t R = uint128_t {P} << 46;
++  for (int i = 2; i >= 0; --i) {
++    R = SinHigh[i] - High128(W, R);
++  }
++  return High128(W, R);
++}
++
++X87FAST_INLINE uint128_t CosRest(uint128_t W) {
++  const uint64_t W1 = W >> 64;
++  uint64_t P = CosLow[6];
++  for (int i = 5; i >= 0; --i) {
++    P = CosLow[i] - High64(W1, P);
++  }
++  uint128_t R = uint128_t {P} << 43;
++  for (int i = 3; i >= 0; --i) {
++    R = CosHigh[i] - High128(W, R);
++  }
++  return High128(W, R);
++}
++
++// The factor 1 - SinRest is above 0.9, so the result has the relative error of the angle plus 2^-81.
++X87FAST_INLINE Number SinOf(const Reduced& Z) {
++  return Normalize(Z.Angle.Mantissa - High128(Z.Angle.Mantissa, SinRest(Z.Square)), Z.Angle.Exponent);
++}
++
++// The result is above 0.7. The square of the angle has an absolute error below 2^-122.
++X87FAST_INLINE Number CosOf(const Reduced& Z) {
++  return {-CosRest(Z.Square), -1};
++}
++
++X87FAST_INLINE bool SinCos(const Argument& X, bool Cos, float128_t* Out) {
++  Reduced Z;
++  if (!Reduce(X, &Z)) {
++    return false;
++  }
++  const uint32_t Quadrant = Z.Quadrant + Cos;
++  bool Negative = (Quadrant & 2) != 0;
++  if (!Cos) {
++    Negative ^= X.Negative;
++  }
++  if (Quadrant & 1) {
++    return Pack(CosOf(Z), Negative, Out);
++  }
++  return Pack(SinOf(Z), Negative ^ Z.Negative, Out);
++}
++
++X87FAST_INLINE bool Sin(uint64_t Significand, uint16_t SignExponent, float128_t* Out) {
++  Argument X;
++  return Unpack(Significand, SignExponent, &X) && SinCos(X, false, Out);
++}
++
++X87FAST_INLINE bool Cos(uint64_t Significand, uint16_t SignExponent, float128_t* Out) {
++  Argument X;
++  return Unpack(Significand, SignExponent, &X) && SinCos(X, true, Out);
++}
++
++/*
++ * Relative error: that of the sine, the cosine and the division, together below 2^-80.
++ *
++ * Cephes returns the angle itself if its square is below 10^-20, a relative error of up
++ * to 2^-68. So angles below 2^-32 are refused.
++ */
++X87FAST_INLINE bool Tan(uint64_t Significand, uint16_t SignExponent, float128_t* Out) {
++  Argument X;
++  Reduced Z;
++  if (!Unpack(Significand, SignExponent, &X) || !Reduce(X, &Z) || Z.Angle.Exponent < -32) {
++    return false;
++  }
++  Number A = SinOf(Z), B = CosOf(Z);
++  const bool Swap = (Z.Quadrant & 1) != 0;
++  if (Swap) {
++    const Number C = A;
++    A = B;
++    B = C;
++  }
++  return Pack(Normalize(Divide(A.Mantissa, B.Mantissa), A.Exponent - B.Exponent), X.Negative ^ Z.Negative ^ Swap, Out);
++}
++
++/*
++ * atan2(Y, X). With r = smaller/larger absolute value and k/64 the closest fraction,
++ *
++ *   atan(r) = atan(k/64) + atan(t),  t = (r - k/64) / (1 + r k/64),  |t| <= 2^-7 (1 + 2^-20)
++ *
++ * Numerator and denominator of t are exact, only their quotient is rounded. With
++ * w = t^2 <= 2^-13.9 the Taylor series is used up to w^5/11; the next term is below 2^-87.
++ * The two inner steps have an error of 2^-62 at w^2, and 2^-76 at w after its
++ * multiplication by a w of 77 bits, which counts 2^-89 in 1 - atan(t)/t.
++ *
++ * For k = 0 the result is t with a relative error below 2^-86. Otherwise it is at
++ * least 2^-7 and the absolute error is below 2^-93 + 2^-126. Subtracting from pi or
++ * pi/2, or adding, gives at least pi/4, with that absolute error.
++ */
++X87FAST_INLINE bool Atan2(uint64_t YSignificand, uint16_t YSignExponent, uint64_t XSignificand, uint16_t XSignExponent, float128_t* Out) {
++  Argument Y, X;
++  if (!Unpack(YSignificand, YSignExponent, &Y) || !Unpack(XSignificand, XSignExponent, &X)) {
++    return false;
++  }
++
++  const bool Swap = Y.Exponent > X.Exponent || (Y.Exponent == X.Exponent && Y.Mantissa > X.Mantissa);
++  const uint64_t Large = Swap ? Y.Mantissa : X.Mantissa;
++  const uint64_t Small = Swap ? X.Mantissa : Y.Mantissa;
++  const int32_t Shift = Swap ? Y.Exponent - X.Exponent : X.Exponent - Y.Exponent;
++  // Below 2^-40 the arctangent is too close to the quotient.
++  if (Shift > 40) {
++    return false;
++  }
++
++  const uint64_t Estimate = (((Small >> 32) << 7) >> Shift) / (Large >> 32);
++  const uint32_t K = static_cast<uint32_t>((Estimate + 1) >> 1);
++
++  Number T;
++  bool Below = false;
++  if (K == 0) {
++    T = Normalize(Divide(uint128_t {Small} << 64, uint128_t {Large} << 64), -Shift);
++  } else {
++    // K is not zero, so Shift is at most 7. Both are multiplied by 2^13.
++    const int128_t Numerator = (static_cast<int128_t>(Small) << (13 - Shift)) - static_cast<int128_t>(uint128_t {Large} * K << 7);
++    const uint128_t Denominator = (uint128_t {Large} << 13) + (uint128_t {Small} * K << (7 - Shift));
++    if (Numerator == 0) {
++      T = {0, -127};
++    } else {
++      Below = Numerator < 0;
++      const Number A = Normalize(Below ? -static_cast<uint128_t>(Numerator) : static_cast<uint128_t>(Numerator), 0);
++      const Number B = Normalize(Denominator, 0);
++      T = Normalize(Divide(A.Mantissa, B.Mantissa), A.Exponent - B.Exponent);
++    }
++  }
++
++  // T.Exponent is at most -7: t < 2^-6 even with the error of the estimate.
++  const uint128_t TQ128 = T.Exponent < -128 ? 0 : T.Mantissa >> (-1 - T.Exponent);
++  const uint128_t W = High128(TQ128 << 6, TQ128 << 6); // t^2 in Q140, below 2^128
++  const uint64_t W76 = W >> 64;
++  uint64_t P = AtanLow[3];
++  P = AtanLow[2] - (High64(W76, P) >> 12);
++  P = AtanLow[1] - (High64(W76, P) >> 12);
++  P = AtanLow[0] - (High64(W76, P) >> 12);
++  const uint128_t R = AtanThird - ((uint128_t {W76} * P) >> 12);
++  const uint128_t Rest = High128(W, R) >> 12;
++  T.Mantissa -= High128(T.Mantissa, Rest);
++
++  const bool Straight = !Swap && !X.Negative;
++  if (K == 0 && Straight) {
++    return Pack(Normalize(T.Mantissa, T.Exponent), Y.Negative, Out);
++  }
++
++  const uint128_t Small128 = T.Exponent < -128 ? 0 : T.Mantissa >> (-1 - T.Exponent);
++  uint128_t Angle = AtanTable[K]; // Q128, at most pi/4
++  Angle = Below ? Angle - Small128 : Angle + Small128;
++  if (Straight) {
++    return Pack(Normalize(Angle, -1), Y.Negative, Out);
++  }
++  Angle >>= 2; // Q126
++  if (!Swap) {
++    Angle = PiQ126 - Angle;
++  } else if (X.Negative) {
++    Angle = HalfPiQ126 + Angle;
++  } else {
++    Angle = HalfPiQ126 - Angle;
++  }
++  return Pack(Normalize(Angle, 1), Y.Negative, Out);
++}
++
++/*
++ * 2^X - 1 for |X| < 1. With k/64 the closest fraction to X and u = (X - k/64) ln 2, |u| < 2^-7.5,
++ *
++ *   2^X - 1 = (2^(k/64) - 1) + 2^(k/64) (e^u - 1)
++ *
++ * X - k/64 is exact. The Taylor series of (e^u - 1)/u is used up to u^8/9!; the next
++ * term is below 2^-89. The steps with 64 bits have an error below 2^-61 at u^3,
++ * which counts 2^-83.
++ *
++ * For k = 0 the relative error is that of the series, below 2^-82. Otherwise the result
++ * is at least 2^-7.6, and the absolute error is below 2 * 2^-7.5 * 2^-82 = 2^-88.5.
++ *
++ * Cephes calculates 2^X first and subtracts 1, so that its relative error grows as X gets
++ * smaller: an absolute 2^-111 is a relative 2^-90 for the smallest X taken here.
++ */
++X87FAST_INLINE bool Exp2Minus1(uint64_t Significand, uint16_t SignExponent, float128_t* Out) {
++  Argument X;
++  if (!Unpack(Significand, SignExponent, &X) || X.Exponent > -1 || X.Exponent < -20) {
++    return false;
++  }
++
++  // |X| in Q83 is exact, and k/64 is a multiple of 2^77.
++  const uint128_t Fixed = uint128_t {X.Mantissa} << (20 + X.Exponent);
++  const uint32_t K = static_cast<uint32_t>((Fixed + (uint128_t {1} << 76)) >> 77);
++  const int128_t Difference = static_cast<int128_t>(Fixed) - static_cast<int128_t>(uint128_t {K} << 77);
++  if (Difference == 0) {
++    return false;
++  }
++  const bool Negative = (Difference < 0) ^ X.Negative;
++  const Number R = Normalize(Difference < 0 ? -static_cast<uint128_t>(Difference) : static_cast<uint128_t>(Difference), 127 - 83);
++  Number U = Normalize(High128(R.Mantissa, Ln2Q128), R.Exponent);
++
++  // u in Q135, below 2^128, and its top 64 bits.
++  const uint128_t UQ135 = U.Exponent < -120 ? 0 : U.Mantissa >> (-8 - U.Exponent);
++  const uint64_t U71 = UQ135 >> 64;
++  uint64_t P = ExpLow[5];
++  uint128_t S;
++  if (Negative) {
++    for (int i = 4; i >= 0; --i) {
++      P = ExpLow[i] - (High64(U71, P) >> 7);
++    }
++    S = ExpHigh[1] - (High128x64(UQ135, P) >> 7);
++    S = ExpHigh[0] - (High128(UQ135, S) >> 7);
++  } else {
++    for (int i = 4; i >= 0; --i) {
++      P = ExpLow[i] + (High64(U71, P) >> 7);
++    }
++    S = ExpHigh[1] + (High128x64(UQ135, P) >> 7);
++    S = ExpHigh[0] + (High128(UQ135, S) >> 7);
++  }
++  // e^u - 1 = u (1 + u S), with u S below 2^-8.
++  const uint128_t Rest = High128(UQ135, S) >> 7;
++  const uint128_t Change = High128(U.Mantissa, Rest);
++
++  if (K == 0) {
++    if (Negative) {
++      return Pack(Normalize(U.Mantissa - Change, U.Exponent), true, Out);
++    }
++    const uint128_t Half = (U.Mantissa >> 1) + (Change >> 1);
++    return Pack(Normalize(Half, U.Exponent + 1), false, Out);
++  }
++
++  const uint128_t Half = Negative ? (U.Mantissa >> 1) - (Change >> 1) : (U.Mantissa >> 1) + (Change >> 1);
++  const uint128_t Exp = U.Exponent < -120 ? 0 : Half >> (-2 - U.Exponent); // |e^u - 1| in Q128
++  const uint128_t Power = ExpTable[X.Negative ? 64 - K : 64 + K];          // Q126
++  const uint128_t Product = High128(Power, Exp);
++  const uint128_t Sum = Negative ? Power - Product : Power + Product;
++  const uint128_t One = uint128_t {1} << 126;
++  return Pack(Normalize(X.Negative ? One - Sum : Sum - One, 1), X.Negative, Out);
++}
++
++/*
++ * Y log2(X) for X > 0. The mantissa of X times a factor c/512 of at most 10 bits is
++ * 1 + r, exact, with |r| <= 2^-7, and
++ *
++ *   log2(X) = n + table + r p(r) / ln 2,  p(r) = ln(1 + r) / r = 1 - r/2 + r^2/3 - ...
++ *
++ * The series is used up to r^11/12; the next term is below 2^-87. The steps with
++ * 64 bits have an error below 2^-61 at r^3, which counts 2^-82.
++ *
++ * For X between 1 - 2^-8 and 1 + 2^-7 n and the table are zero, and the result is the
++ * product alone, with a relative error below 2^-81. Otherwise |log2(X)| is at least 2^-7.5,
++ * and the absolute error is below 2^-6.4 * 2^-81 + 2^-110, a relative 2^-79.8. The
++ * multiplication by Y adds 2^-126.
++ */
++X87FAST_INLINE bool YLog2X(uint64_t XSignificand, uint16_t XSignExponent, uint64_t YSignificand, uint16_t YSignExponent, float128_t* Out) {
++  Argument X, Y;
++  if (!Unpack(XSignificand, XSignExponent, &X) || X.Negative || !Unpack(YSignificand, YSignExponent, &Y)) {
++    return false;
++  }
++
++  const uint32_t Index = (X.Mantissa >> 56) & 0x7F;
++  const uint32_t Factor = LogFactor[Index];
++  const int32_t N = X.Exponent + (Factor < 363);
++  // Q72: the mantissa has 63 bits after the point, the factor 9.
++  const int128_t Difference = static_cast<int128_t>(uint128_t {X.Mantissa} * Factor) - (static_cast<int128_t>(1) << 72);
++  const bool Below = Difference < 0;
++
++  Number R {0, -127};
++  if (Difference != 0) {
++    R = Normalize(Below ? -static_cast<uint128_t>(Difference) : static_cast<uint128_t>(Difference), 127 - 72);
++    // |r| in Q135. At 2^-7 itself, the largest value, one bit less than 2^128 is used.
++    const uint128_t RQ135 = R.Exponent == -7 ? ~uint128_t {0} : R.Mantissa >> (-8 - R.Exponent);
++    const uint64_t R71 = RQ135 >> 64;
++    uint64_t P = LogLow[8];
++    uint128_t S;
++    if (Below) {
++      for (int i = 7; i >= 0; --i) {
++        P = LogLow[i] + (High64(R71, P) >> 7);
++      }
++      S = LogThird + (High128x64(RQ135, P) >> 6);
++      S = (uint128_t {1} << 127) + (High128(RQ135, S) >> 7);
++    } else {
++      for (int i = 7; i >= 0; --i) {
++        P = LogLow[i] - (High64(R71, P) >> 7);
++      }
++      S = LogThird - (High128x64(RQ135, P) >> 6);
++      S = (uint128_t {1} << 127) - (High128(RQ135, S) >> 7);
++    }
++    const uint128_t Rest = High128(RQ135, S) >> 8; // Q127
++    const uint128_t Series = Below ? (uint128_t {1} << 127) + Rest : (uint128_t {1} << 127) - Rest;
++    // Q127 * Q127 is Q126, below 1.46.
++    R = Normalize(High128(R.Mantissa, High128(Series, InvLn2Q127)), R.Exponent + 2);
++  }
++
++  Number Log = R;
++  bool Negative = Below;
++  if (N != 0 || LogTable[Index] != 0) {
++    uint128_t Sum = (static_cast<uint128_t>(static_cast<int128_t>(N)) << 112) + LogTable[Index];
++    const uint128_t Small = R.Exponent < -112 ? 0 : R.Mantissa >> (15 - R.Exponent);
++    Sum = Below ? Sum - Small : Sum + Small;
++    Negative = (Sum >> 127) != 0;
++    if (Negative) {
++      Sum = -Sum;
++    }
++    if (Sum == 0) {
++      return false;
++    }
++    Log = Normalize(Sum, 15);
++  } else if (Difference == 0) {
++    return false;
++  }
++
++  const uint128_t Product = High128x64(Log.Mantissa, Y.Mantissa);
++  return Pack(Normalize(Product, Log.Exponent + Y.Exponent + 1), Negative ^ Y.Negative, Out);
++}
++
++/*
++ * 2^N for a whole number N, which is what FSCALE needs: exactly what Cephes gives,
++ * including its largest number from 2^14 and its zero below -16382.
++ */
++X87FAST_INLINE float128_t Exp2OfWhole(int32_t N) {
++  if (N >= 16384) {
++    return {{0xFFFFFFFFFFFFFFFFULL, 0x7FFEFFFFFFFFFFFFULL}};
++  }
++  if (N < -16382) {
++    return {{0, 0}};
++  }
++  return {{0, static_cast<uint64_t>(N + 16383) << 48}};
++}
++
++#undef X87FAST_INLINE
++} // namespace FEXCore::X87Fast
+diff --git a/FEXCore/Source/Common/X87FastTables.inc b/FEXCore/Source/Common/X87FastTables.inc
+new file mode 100644
+index 000000000..61a55e984
+--- /dev/null
++++ b/FEXCore/Source/Common/X87FastTables.inc
+@@ -0,0 +1,542 @@
++// SPDX-License-Identifier: MIT
++// Constants of X87Fast.h, rounded down.
++// 2/pi with 192 bits after the point, lowest word first.
++constexpr uint64_t TwoOverPi[3] = {
++  0xdb6295993c439041ULL,
++  0xfc2757d1f534ddc0ULL,
++  0xa2f9836e4e441529ULL,
++};
++constexpr uint128_t PiQ126 = U128(0xc90fdaa22168c234ULL, 0xc4c6628b80dc1cd1ULL);
++constexpr uint128_t HalfPiQ126 = U128(0x6487ed5110b4611aULL, 0x62633145c06e0e68ULL);
++constexpr uint128_t HalfPiQ127 = U128(0xc90fdaa22168c234ULL, 0xc4c6628b80dc1cd1ULL);
++constexpr uint128_t InvLn2Q127 = U128(0xb8aa3b295c17f0bbULL, 0xbe87fed0691d3e88ULL);
++constexpr uint128_t Ln2Q128 = U128(0xb17217f7d1cf79abULL, 0xc9e3b39803f2f6afULL);
++// 1/(2n+1)!, n = 1 to 3 with 128 bits after the point, n = 4 to 11 with 82.
++constexpr uint128_t SinHigh[3] = {
++  U128(0x2aaaaaaaaaaaaaaaULL, 0xaaaaaaaaaaaaaaaaULL),
++  U128(0x0222222222222222ULL, 0x2222222222222222ULL),
++  U128(0x000d00d00d00d00dULL, 0x00d00d00d00d00d0ULL),
++};
++constexpr uint64_t SinLow[8] = {
++  0xb8ef1d2ab6399c7dULL,
++  0x01ae64567f544e38ULL,
++  0x0002c248c2750da1ULL,
++  0x0000035cfe7ce677ULL,
++  0x000000032a58ee06ULL,
++  0x00000000025e9368ULL,
++  0x00000000000171b8ULL,
++  0x00000000000000bbULL,
++};
++// 1/(2n)!, n = 1 to 4 with 128 bits after the point, n = 5 to 11 with 85.
++constexpr uint128_t CosHigh[4] = {
++  U128(0x8000000000000000ULL, 0x0000000000000000ULL),
++  U128(0x0aaaaaaaaaaaaaaaULL, 0xaaaaaaaaaaaaaaaaULL),
++  U128(0x005b05b05b05b05bULL, 0x05b05b05b05b05b0ULL),
++  U128(0x0001a01a01a01a01ULL, 0xa01a01a01a01a01aULL),
++};
++constexpr uint64_t CosLow[7] = {
++  0x93f27dbbc4fae397ULL,
++  0x011eed8eff8d897bULL,
++  0x000193974a8c07c9ULL,
++  0x000001ae7f3e733bULL,
++  0x000000016827863bULL,
++  0x0000000000f2a15dULL,
++  0x0000000000008671ULL,
++};
++// 1/3 with 128 bits, 1/(2n+1), n = 2 to 5 with 64 bits after the point.
++constexpr uint128_t AtanThird = U128(0x5555555555555555ULL, 0x5555555555555555ULL);
++constexpr uint64_t AtanLow[4] = {
++  0x3333333333333333ULL,
++  0x2492492492492492ULL,
++  0x1c71c71c71c71c71ULL,
++  0x1745d1745d1745d1ULL,
++};
++// atan(k/64) with 128 bits after the point.
++constexpr uint128_t AtanTable[65] = {
++  U128(0x0000000000000000ULL, 0x0000000000000000ULL),
++  U128(0x03ffeaab776e5356ULL, 0xef9e31590057dd81ULL),
++  U128(0x07ff556eea5d892aULL, 0x13bcebbb6ed46310ULL),
++  U128(0x0bfdc0c2186d14fcULL, 0xf220e10d61df56ecULL),
++  U128(0x0ffaaddb967ef4e3ULL, 0x6cb2792dc0e2e0d5ULL),
++  U128(0x13f59f0e7c559d6bULL, 0x1338a177e11cd9beULL),
++  U128(0x17ee182602f10e8cULL, 0x126acfcf099f06ceULL),
++  U128(0x1be39ebe6f07c37dULL, 0xee3ca681661cbb3dULL),
++  U128(0x1fd5ba9aac2f6dc6ULL, 0x5912f313e7d111deULL),
++  U128(0x23c3f5f6086e4dc9ULL, 0x6f4dd64a60e82be6ULL),
++  U128(0x27adddd18cc4d8b0ULL, 0xd1d8674940d83fa1ULL),
++  U128(0x2b93023c7d84d3beULL, 0xad534ffbc30b7a65ULL),
++  U128(0x2f72f6979cb6044dULL, 0x1ec2d3e207271d21ULL),
++  U128(0x334d51d2d90c4c39ULL, 0xec03cf68691bbaceULL),
++  U128(0x3721aea524c14408ULL, 0xbd88697072d54bc0ULL),
++  U128(0x3aefabbe40ae6ce3ULL, 0x2468a9a2cbef5e39ULL),
++  U128(0x3eb6ebf25901bac5ULL, 0x5b71e7bd7de885f9ULL),
++  U128(0x4277165f618d8962ULL, 0xe47390cb8655e9d1ULL),
++  U128(0x462fd68c2fc5e098ULL, 0x6523a458dfc414c6ULL),
++  U128(0x49e0dc815fbd16f8ULL, 0x8322c92037f0a23dULL),
++  U128(0x4d89dcdc1faf2f34ULL, 0xe2d5da4c693d7994ULL),
++  U128(0x512a90db0abc26a2ULL, 0xa1bc3aa4c45c6cf1ULL),
++  U128(0x54c2b6654735276dULL, 0x4cdbfbbdfbecf460ULL),
++  U128(0x5852100c273f8658ULL, 0xda8ea8ee100507e1ULL),
++  U128(0x5bd86507937bc239ULL, 0xc55190916e7f2241ULL),
++  U128(0x5f55812d8ecfdd69ULL, 0xc885c2b249a08813ULL),
++  U128(0x62c934e5286c95b6ULL, 0xd0ba3748fa85146eULL),
++  U128(0x6633551535ac619eULL, 0x6c988fd0a76cdbe1ULL),
++  U128(0x6993bb0f308ff2dbULL, 0x213e4af4800f389bULL),
++  U128(0x6cea44769971b1aeULL, 0x187b1ca504031a2eULL),
++  U128(0x7036d3253b27be33ULL, 0xe318f6cb3cc65c01ULL),
++  U128(0x73794d0cb04d425dULL, 0x305bbe70e536e164ULL),
++  U128(0x76b19c1586ed3da2ULL, 0xb7f222f65e1d4681ULL),
++  U128(0x79dfadfc5d68d10eULL, 0x53dc1bf34356f9fdULL),
++  U128(0x7d03742d50505f2eULL, 0x33691e3eaee47661ULL),
++  U128(0x801ce39e0d205c99ULL, 0xa6d6c6c54d938596ULL),
++  U128(0x832bf4a6d9867e2aULL, 0x4b6a09cb61a515c0ULL),
++  U128(0x8630a2dada1ed065ULL, 0xd3e84ed5013ca37dULL),
++  U128(0x892aecdfde9547b5ULL, 0x094478fc472b4afbULL),
++  U128(0x8c1ad445f3e09b8cULL, 0x439d801860205920ULL),
++  U128(0x8f005d5ef7f59f9bULL, 0x5c835e1665c43747ULL),
++  U128(0x91db8f1664f350e2ULL, 0x10e4f9c1126e021fULL),
++  U128(0x94ac72c9847186f6ULL, 0x18c4f393f78a32f8ULL),
++  U128(0x97731420365e538bULL, 0xabd3fe19f1aeb6b2ULL),
++  U128(0x9a2f80e671bdda20ULL, 0x4226f8e2204ff3bcULL),
++  U128(0x9ce1c8e6a0b8cdb9ULL, 0xf799c4e8174cf11cULL),
++  U128(0x9f89fdc4f4b7a1ecULL, 0xf8b492644f0701dfULL),
++  U128(0xa22832dbcadaae08ULL, 0x92fe9c08637af0e5ULL),
++  U128(0xa4bc7d1934f70924ULL, 0x19a87f2a457dac9eULL),
++  U128(0xa746f2ddb7602294ULL, 0x67b7d66f2d74e019ULL),
++  U128(0xa9c7abdc4830f5c8ULL, 0x916a84b5be7933f5ULL),
++  U128(0xac3ec0fb997dd6a1ULL, 0xa36273a56afa8ef4ULL),
++  U128(0xaeac4c38b4d8c080ULL, 0x14725e2f3e52070aULL),
++  U128(0xb110688aebdc6f6aULL, 0x43d65788b9f6a7b5ULL),
++  U128(0xb36b31c91f043691ULL, 0x590141744462f939ULL),
++  U128(0xb5bcc49059ecc4afULL, 0xf8f3cee75e3907d5ULL),
++  U128(0xb8053e2bc2319e73ULL, 0xcb2da55210a4443dULL),
++  U128(0xba44bc7dd470782fULL, 0x654c2cb10942e386ULL),
++  U128(0xbc7b5deae98af280ULL, 0xd4113006e80fb290ULL),
++  U128(0xbea94144fd049aacULL, 0x1043c5e755282e7dULL),
++  U128(0xc0ce85b8ac526640ULL, 0x89dd62c46e92fa24ULL),
++  U128(0xc2eb4abb661628b5ULL, 0xb373fe45c61bb9faULL),
++  U128(0xc4ffaffabf8fbd54ULL, 0x8cb43d10bc9e0221ULL),
++  U128(0xc70bd54ce602ee13ULL, 0xe7d54fbd09f2be38ULL),
++  U128(0xc90fdaa22168c234ULL, 0xc4c6628b80dc1cd1ULL),
++};
++// 1/3 with 128 bits, 1/(n+1), n = 3 to 11 with 63 bits after the point.
++constexpr uint128_t LogThird = U128(0x5555555555555555ULL, 0x5555555555555555ULL);
++constexpr uint64_t LogLow[9] = {
++  0x2000000000000000ULL,
++  0x1999999999999999ULL,
++  0x1555555555555555ULL,
++  0x1249249249249249ULL,
++  0x1000000000000000ULL,
++  0x0e38e38e38e38e38ULL,
++  0x0cccccccccccccccULL,
++  0x0ba2e8ba2e8ba2e8ULL,
++  0x0aaaaaaaaaaaaaaaULL,
++};
++// Multiplier c of each interval of the mantissa, and -log2(c/512) - (is the
++// multiplier below 363, i.e. the mantissa above the square root of two) with 112
++// bits after the point, two's complement.
++constexpr uint16_t LogFactor[128] = {
++  512,
++  506,
++  502,
++  498,
++  495,
++  491,
++  487,
++  484,
++  480,
++  477,
++  473,
++  470,
++  466,
++  463,
++  460,
++  457,
++  454,
++  450,
++  447,
++  444,
++  441,
++  438,
++  435,
++  433,
++  430,
++  427,
++  424,
++  421,
++  419,
++  416,
++  413,
++  411,
++  408,
++  406,
++  403,
++  401,
++  398,
++  396,
++  394,
++  391,
++  389,
++  387,
++  384,
++  382,
++  380,
++  378,
++  376,
++  373,
++  371,
++  369,
++  367,
++  365,
++  363,
++  361,
++  359,
++  357,
++  355,
++  353,
++  351,
++  350,
++  348,
++  346,
++  344,
++  342,
++  340,
++  339,
++  337,
++  335,
++  334,
++  332,
++  330,
++  329,
++  327,
++  325,
++  324,
++  322,
++  320,
++  319,
++  317,
++  316,
++  314,
++  313,
++  311,
++  310,
++  308,
++  307,
++  306,
++  304,
++  303,
++  301,
++  300,
++  299,
++  297,
++  296,
++  295,
++  293,
++  292,
++  291,
++  289,
++  288,
++  287,
++  286,
++  284,
++  283,
++  282,
++  281,
++  279,
++  278,
++  277,
++  276,
++  275,
++  274,
++  272,
++  271,
++  270,
++  269,
++  268,
++  267,
++  266,
++  265,
++  264,
++  263,
++  262,
++  261,
++  260,
++  259,
++  258,
++  256,
++};
++constexpr uint128_t LogTable[128] = {
++  U128(0x0000000000000000ULL, 0x0000000000000000ULL),
++  U128(0x0000045a88788282ULL, 0x9142f24d04e397bcULL),
++  U128(0x00000748ebf1244eULL, 0x7e26f36b9ef504a1ULL),
++  U128(0x00000a3d5039abb8ULL, 0x2795a51cc6227b89ULL),
++  U128(0x00000c789adc083cULL, 0x88cea04199ad66d4ULL),
++  U128(0x00000f77bc92845bULL, 0x4eb09b992dcd8ef4ULL),
++  U128(0x0000127d24bae824ULL, 0xdac200a1fb6ae825ULL),
++  U128(0x000014c560fe68afULL, 0x880e0a0f337d5556ULL),
++  U128(0x000017d60496cfbbULL, 0x4c673b4511f8c2b4ULL),
++  U128(0x00001a26ccd99818ULL, 0x52899427dd616c9fULL),
++  U128(0x00001d4300a2524dULL, 0x4176b34bb5c8820cULL),
++  U128(0x00001f9c95dc1d11ULL, 0x64e932b2d51c5d09ULL),
++  U128(0x000022c4b2630db4ULL, 0xdf883c090f5a8b9aULL),
++  U128(0x00002527587b834cULL, 0xd0cbcb0cff178453ULL),
++  U128(0x0000278df6ca19bcULL, 0xa142c8958f27b651ULL),
++  U128(0x000029f89a9b3766ULL, 0x26be1618b95c357bULL),
++  U128(0x00002c67517e86f9ULL, 0xc2154fae008fbb59ULL),
++  U128(0x00002fac092d9f76ULL, 0x98ce768a23f18569ULL),
++  U128(0x00003224782a518dULL, 0x9bde9b19bcc25995ULL),
++  U128(0x000034a1296a9a50ULL, 0x50809db75675c907ULL),
++  U128(0x000037222bb70747ULL, 0xba5a6a57d4a3cb1dULL),
++  U128(0x000039a78e25a622ULL, 0x1264bbabd0273221ULL),
++  U128(0x00003c31601c2624ULL, 0x7a0cdfbaf846fc7dULL),
++  U128(0x00003de51559ae44ULL, 0x62418c4f9e73c770ULL),
++  U128(0x000040766ef3e987ULL, 0x51768994400ca0a2ULL),
++  U128(0x0000430c62bb7fcfULL, 0x01d99b6125b9d354ULL),
++  U128(0x000045a7014d8fc5ULL, 0x61c8d43e017579b7ULL),
++  U128(0x000048465ba1d1cfULL, 0x42cbc07866e35e12ULL),
++  U128(0x00004a0896ed7992ULL, 0x8fa3aac2fde8bef1ULL),
++  U128(0x00004caffb8dc3b9ULL, 0xa1968925e378d67cULL),
++  U128(0x00004f5c4afe7277ULL, 0xbb3188dc8a0e2e98ULL),
++  U128(0x000051274457bdf6ULL, 0x1db1edc2a4a845d0ULL),
++  U128(0x000053dbeecb3b16ULL, 0x61e393a16b94b51cULL),
++  U128(0x000055ac8b9ad5e3ULL, 0x927279ace2aa25e2ULL),
++  U128(0x00005869c5f2b066ULL, 0x0c457c07a3f7dab5ULL),
++  U128(0x00005a402a20db43ULL, 0x541d3cd794eee08bULL),
++  U128(0x00005d062b3aefc6ULL, 0x3ad94000fecc68aaULL),
++  U128(0x00005ee27c0b3caaULL, 0xb4c7c4f175aa9d93ULL),
++  U128(0x000060c13643047fULL, 0x4ca8eac292d569c9ULL),
++  U128(0x00006393e0fe8517ULL, 0xb6bf20f1e8c3a8b9ULL),
++  U128(0x00006578be6d47c1ULL, 0x38bc99b3611ce567ULL),
++  U128(0x000067601baf2648ULL, 0x6e306e2df7f5ca4aULL),
++  U128(0x00006a3fe5c60429ULL, 0x78605ff4edf5f974ULL),
++  U128(0x00006c2d9fd3d1a0ULL, 0x3fd43d88f8e28b06ULL),
++  U128(0x00006e1df15ec6c1ULL, 0xbfbf899cf2b3bf62ULL),
++  U128(0x00007010e1678bf6ULL, 0xcdedf515c63dd877ULL),
++  U128(0x00007206770b517fULL, 0x90e25762b11993c8ULL),
++  U128(0x000074fbdddb50ffULL, 0xcfc3a990e014c68aULL),
++  U128(0x000076f831630f3fULL, 0xc695a974fdd165d1ULL),
++  U128(0x000078f74455941fULL, 0x77628aa1aed816d9ULL),
++  U128(0x00007af91e5838f0ULL, 0x21ff93949a1897d6ULL),
++  U128(0x00007cfdc7306d8aULL, 0x6e0b3707063401edULL),
++  U128(0x00007f0546c46cd9ULL, 0x006e6a0421734ecaULL),
++  U128(0xffff810fa51bf65fULL, 0xd7715c999d61ec43ULL),
++  U128(0xffff831cea610ceaULL, 0xfcbc0720b4bd04a9ULL),
++  U128(0xffff852d1ee0ba90ULL, 0xc6b068d867f0a137ULL),
++  U128(0xffff87404b0bda35ULL, 0x9fc8376aa3177aa9ULL),
++  U128(0xffff89567777e6c1ULL, 0x1bfb62d6a3aa7b92ULL),
++  U128(0xffff8b6facdfd036ULL, 0x0ab7a904ad5ac2d9ULL),
++  U128(0xffff8c7d6db7169eULL, 0x0cda8bd744617e9bULL),
++  U128(0xffff8e9b414b5a92ULL, 0xa606046ad444333cULL),
++  U128(0xffff90bc345861bfULL, 0x3d52ef4c737fba4fULL),
++  U128(0xffff92e050231df5ULL, 0x7d6fae441c09d761ULL),
++  U128(0xffff95079e1a0382ULL, 0xdc796e36aa9ce90aULL),
++  U128(0xffff973227d6027eULL, 0xbd8a0efca1a184e9ULL),
++  U128(0xffff9848a6299368ULL, 0x81dc938c18e544d1ULL),
++  U128(0xffff9a781beb62fdULL, 0x91cc298a148e6c9aULL),
++  U128(0xffff9caae63128f2ULL, 0x39530bdb6949301fULL),
++  U128(0xffff9dc58e347d37ULL, 0x696d266d6cdc9591ULL),
++  U128(0xffff9ffd6a73a78eULL, 0xaf354527d82c8214ULL),
++  U128(0xffffa238b5160413ULL, 0x106e404cabb76d60ULL),
++  U128(0xffffa357a720d0f9ULL, 0xf5af2c99ad757fe3ULL),
++  U128(0xffffa5982b6dccadULL, 0x1e5ceadeaf2d2412ULL),
++  U128(0xffffa7dc392f5addULL, 0x49a43fc62b7e68fdULL),
++  U128(0xffffa8ff971810a5ULL, 0xe1817fd3b7d7e5d1ULL),
++  U128(0xffffab49080ecda5ULL, 0x3208c27c6780d92bULL),
++  U128(0xffffad961ed0cb91ULL, 0xd406db502402c940ULL),
++  U128(0xffffaebe0c048ac0ULL, 0xf1aca97d800ce473ULL),
++  U128(0xffffb110b17d788cULL, 0x15a9f3c8bc9672d8ULL),
++  U128(0xffffb23b6cc56cc8ULL, 0x4c99bb324da7e046ULL),
++  U128(0xffffb493bc0ec995ULL, 0x4243b21709ce430cULL),
++  U128(0xffffb5c153293365ULL, 0xf273f17a56f741a7ULL),
++  U128(0xffffb81f68249dc7ULL, 0xb3505e5cb020c8b3ULL),
++  U128(0xffffb94fe935b83eULL, 0x3eb5ce31e481cd79ULL),
++  U128(0xffffbbb3e094b3d2ULL, 0x28d3da3e961a96c5ULL),
++  U128(0xffffbce75a2aaf55ULL, 0xc56c13816f9f47fcULL),
++  U128(0xffffbe1bd4913f3fULL, 0xda43f396598aae91ULL),
++  U128(0xffffc087d28dfb2fULL, 0xebb8ae4cceb0f621ULL),
++  U128(0xffffc1bf598dbee1ULL, 0xb17115ab319ce62bULL),
++  U128(0xffffc43180389d6fULL, 0xe23c837b1865c37cULL),
++  U128(0xffffc56c23679b4dULL, 0x206e169535fb8bf5ULL),
++  U128(0xffffc6a7d38711e4ULL, 0x6ed2766b4e9dc38dULL),
++  U128(0xffffc92261d140d4ULL, 0x2d2824e663a09708ULL),
++  U128(0xffffca6143a49626ULL, 0xd8203dc2687fcf93ULL),
++  U128(0xffffcba139b9be8fULL, 0x2a6b8ef5b1b50bbfULL),
++  U128(0xffffce246a2f95a9ULL, 0x2894657bccd6cc96ULL),
++  U128(0xffffcf67a85fa1f8ULL, 0x9a045bb6e23138adULL),
++  U128(0xffffd0ac02705f44ULL, 0x421d0364be23e873ULL),
++  U128(0xffffd338120a6dd9ULL, 0xd3066758fb3d7751ULL),
++  U128(0xffffd47fcb8c0852ULL, 0xf0c0bfe9dbebf2e8ULL),
++  U128(0xffffd5c8a8df0b46ULL, 0xeb6e9feecf48100bULL),
++  U128(0xffffd712ac0cf811ULL, 0x659d8e2d7d378127ULL),
++  U128(0xffffd9aa2c3b0ea3ULL, 0xcbc15c1a7f14b168ULL),
++  U128(0xffffdaf7ad69f0b3ULL, 0x80e512eaa6b7bba7ULL),
++  U128(0xffffdc465cd155a9ULL, 0x0942b7579f0f8d3dULL),
++  U128(0xffffdd963c96edf3ULL, 0xa40194b7dfe0d99aULL),
++  U128(0xffffe03995f0f4ffULL, 0x5b6fb2cb9c6af721ULL),
++  U128(0xffffe18d13ee805aULL, 0x4de3424a2623d60dULL),
++  U128(0xffffe2e1cb1ca47dULL, 0x25b2f4c70cdc341aULL),
++  U128(0xffffe437bdbf5254ULL, 0x459c4d3a591ae685ULL),
++  U128(0xffffe58eee20cb7bULL, 0x6c14bba7e1c43d2cULL),
++  U128(0xffffe6e75e91b9ccULL, 0xa5518dcdb6b24c5cULL),
++  U128(0xffffe99c090536ecULL, 0xe98333ac7d9ebba8ULL),
++  U128(0xffffeaf847c9fcc4ULL, 0x492b0d2c84965d2bULL),
++  U128(0xffffec55d022d80eULL, 0x3d27fb2eede4b59dULL),
++  U128(0xffffedb4a481eca5ULL, 0xc3765d30caea09a5ULL),
++  U128(0xffffef14c7605d60ULL, 0x654c308b454666deULL),
++  U128(0xfffff0763b3e66d6ULL, 0x302f197ca2243527ULL),
++  U128(0xfffff1d902a37aaaULL, 0x50858383cb0ce23bULL),
++  U128(0xfffff33d201e5b57ULL, 0x35cfaf8e257842f7ULL),
++  U128(0xfffff4a296453881ULL, 0x3c6764fc87b4a41fULL),
++  U128(0xfffff60967b5cbd2ULL, 0xecefec5a47e03b6bULL),
++  U128(0xfffff77197157665ULL, 0xf6893f5d7d82b65cULL),
++  U128(0xfffff8db27115ebcULL, 0x1e66645fc23a2cb1ULL),
++  U128(0xfffffa461a5e8f4bULL, 0x759d6476077b9fbdULL),
++  U128(0xfffffbb273ba15a1ULL, 0x3ced12f964dbbbadULL),
++  U128(0xfffffd2035e9221eULL, 0xf5d00e3909ffd0d6ULL),
++  U128(0x0000000000000000ULL, 0x0000000000000000ULL),
++};
++// 1/2 and 1/6 with 128 bits, 1/(n+1)!, n = 3 to 8 with 64 bits after the point.
++constexpr uint128_t ExpHigh[2] = {
++  U128(0x8000000000000000ULL, 0x0000000000000000ULL),
++  U128(0x2aaaaaaaaaaaaaaaULL, 0xaaaaaaaaaaaaaaaaULL),
++};
++constexpr uint64_t ExpLow[6] = {
++  0x0aaaaaaaaaaaaaaaULL,
++  0x0222222222222222ULL,
++  0x005b05b05b05b05bULL,
++  0x000d00d00d00d00dULL,
++  0x0001a01a01a01a01ULL,
++  0x00002e3bc74aad8eULL,
++};
++// 2^(k/64), k = -64 to 64, with 126 bits after the point.
++constexpr uint128_t ExpTable[129] = {
++  U128(0x2000000000000000ULL, 0x0000000000000000ULL),
++  U128(0x2059347cef00c1dcULL, 0xdef95949ef4537bdULL),
++  U128(0x20b361a62b0ae875ULL, 0xcf8a91d6d19482ffULL),
++  U128(0x210e8a30eb379011ULL, 0x86be4bb284ff4560ULL),
++  U128(0x216ab0d9f3121ec5ULL, 0x317256e30855306cULL),
++  U128(0x21c7d865a7a34404ULL, 0x0e85c9f15ed4aa55ULL),
++  U128(0x222603a024b6a149ULL, 0xd77e35db26319d58ULL),
++  U128(0x2285355d525bbf66ULL, 0x820328764b0da030ULL),
++  U128(0x22e57078faa2f5b9ULL, 0xbef918a1d6294f24ULL),
++  U128(0x2346b7d6df96ea79ULL, 0x6d31ed25a3906b4dULL),
++  U128(0x23a90e62d17354f0ULL, 0x0b70051321e0f531ULL),
++  U128(0x240c7710c519ac77ULL, 0x1dd6052a1253a1f8ULL),
++  U128(0x2470f4dceac470cdULL, 0x83f5b6382b96b276ULL),
++  U128(0x24d68acbc4f9ba4aULL, 0xf4ce6503a76493b9ULL),
++  U128(0x253d3bea3fbdc258ULL, 0x4ba2beb449547795ULL),
++  U128(0x25a50b4dc8061680ULL, 0x123aa6da0ea708b1ULL),
++  U128(0x260dfc14636e2a5bULL, 0xd1ab48c60b90bdbdULL),
++  U128(0x26781164c82dfe99ULL, 0x390c21b2cd2d7f2bULL),
++  U128(0x26e34e6e7553954eULL, 0x28aa05e8a8f30fc7ULL),
++  U128(0x274fb669cb3fedd4ULL, 0x3792533c143a66c2ULL),
++  U128(0x27bd4c982468446bULL, 0x682447c27aee7f74ULL),
++  U128(0x282c1443ee5c53f0ULL, 0x864b71e7b6c3f66aULL),
++  U128(0x289c10c0c3125a06ULL, 0x26de813be033f7a9ULL),
++  U128(0x290d456b8279a027ULL, 0x83476d20c5e0787bULL),
++  U128(0x297fb5aa6c544e3aULL, 0x872f5fd885c41c06ULL),
++  U128(0x29f364ed3a594d5aULL, 0x67b16d3540e7dcabULL),
++  U128(0x2a6856ad3a9f03beULL, 0x1507893b0d4c7e9cULL),
++  U128(0x2ade8e6d6a4fb4cdULL, 0xd96008ec9d67801eULL),
++  U128(0x2b560fba90a852b1ULL, 0x92602a323d668bb1ULL),
++  U128(0x2bcede2b5a4290ddULL, 0x37c9840732ecd40cULL),
++  U128(0x2c48fd6074ab0963ULL, 0xe1f40dfa5b485763ULL),
++  U128(0x2cc47104aa444922ULL, 0x4fb3c5371e629466ULL),
++  U128(0x2d413cccfe779921ULL, 0x165f626cdd52afa7ULL),
++  U128(0x2dbf6478ca345de4ULL, 0x41c597c377550696ULL),
++  U128(0x2e3eebd1d8bee7baULL, 0x46e1e5de159ad968ULL),
++  U128(0x2ebfd6ac84cf917eULL, 0xdd3546749164e0e3ULL),
++  U128(0x2f4228e7d6030dafULL, 0xaa2047ed9b43ebdeULL),
++  U128(0x2fc5e66d9e9cc420ULL, 0xba05742af2fc2e14ULL),
++  U128(0x304b1332999c2515ULL, 0x9f115f56694021edULL),
++  U128(0x30d1b3368925d901ULL, 0xc83b21584a2e0e90ULL),
++  U128(0x3159ca845541b6b7ULL, 0x4f8ab432593767cdULL),
++  U128(0x31e35d322aee6c57ULL, 0x304e8b8e5db009dfULL),
++  U128(0x326e6f619b8bc9e8ULL, 0xa0387e4a81445a5fULL),
++  U128(0x32fb053fbc9c9f17ULL, 0x3d241f23d17afdb7ULL),
++  U128(0x3389230547e12038ULL, 0xf88d60e3e57cb1bbULL),
++  U128(0x3418ccf6bbcac965ULL, 0x35b5171956693540ULL),
++  U128(0x34aa07647c4ab916ULL, 0x84892395f0f7900aULL),
++  U128(0x353cd6aaf3fb7e87ULL, 0xd64877bfe9898b16ULL),
++  U128(0x35d13f32b5a75abdULL, 0x0e69a2ee640b4ff7ULL),
++  U128(0x366745709e2bf5edULL, 0x7fa1cf7b28f84aeaULL),
++  U128(0x36feede5f6bc8dd5ULL, 0x4f610356a78a6a99ULL),
++  U128(0x37983d209783a448ULL, 0xf741e8b67a119a16ULL),
++  U128(0x383337bb0aa53844ULL, 0x419625412374ccf2ULL),
++  U128(0x38cfe25cafa29694ULL, 0x426ffa41e56603bbULL),
++  U128(0x396e41b9df20d22aULL, 0x0797a3d293b6ec3bULL),
++  U128(0x3a0e5a940f12f71aULL, 0x1e45e4342b1c31f7ULL),
++  U128(0x3ab031b9f7490e4bULL, 0xb40b5d6cdc1b953eULL),
++  U128(0x3b53cc07b6650ae1ULL, 0x18034b6da992fec4ULL),
++  U128(0x3bf92e66f736bd72ULL, 0xd195873da5236e44ULL),
++  U128(0x3ca05dcf167fec4eULL, 0x7a2602a7323d1e92ULL),
++  U128(0x3d495f454921b30bULL, 0x1ee7431ebb6603f0ULL),
++  U128(0x3df437dcc2b44eeeULL, 0x3fa43525b583edbaULL),
++  U128(0x3ea0ecb6dc8a80ceULL, 0x9f096ec50c575ff3ULL),
++  U128(0x3f4f83033d21b05dULL, 0x214fce964c783b80ULL),
++  U128(0x4000000000000000ULL, 0x0000000000000000ULL),
++  U128(0x40b268f9de0183b9ULL, 0xbdf2b293de8a6f7aULL),
++  U128(0x4166c34c5615d0ebULL, 0x9f1523ada32905ffULL),
++  U128(0x421d1461d66f2023ULL, 0x0d7c976509fe8ac1ULL),
++  U128(0x42d561b3e6243d8aULL, 0x62e4adc610aa60d9ULL),
++  U128(0x438fb0cb4f468808ULL, 0x1d0b93e2bda954abULL),
++  U128(0x444c0740496d4293ULL, 0xaefc6bb64c633ab1ULL),
++  U128(0x450a6abaa4b77ecdULL, 0x040650ec961b4061ULL),
++  U128(0x45cae0f1f545eb73ULL, 0x7df23143ac529e48ULL),
++  U128(0x468d6fadbf2dd4f2ULL, 0xda63da4b4720d69bULL),
++  U128(0x47521cc5a2e6a9e0ULL, 0x16e00a2643c1ea62ULL),
++  U128(0x4818ee218a3358eeULL, 0x3bac0a5424a743f1ULL),
++  U128(0x48e1e9b9d588e19bULL, 0x07eb6c70572d64ecULL),
++  U128(0x49ad159789f37495ULL, 0xe99cca074ec92773ULL),
++  U128(0x4a7a77d47f7b84b0ULL, 0x97457d6892a8ef2aULL),
++  U128(0x4b4a169b900c2d00ULL, 0x24754db41d4e1162ULL),
++  U128(0x4c1bf828c6dc54b7ULL, 0xa356918c17217b7bULL),
++  U128(0x4cf022c9905bfd32ULL, 0x721843659a5afe57ULL),
++  U128(0x4dc69cdceaa72a9cULL, 0x51540bd151e61f8fULL),
++  U128(0x4e9f6cd3967fdba8ULL, 0x6f24a6782874cd85ULL),
++  U128(0x4f7a993048d088d6ULL, 0xd0488f84f5dcfee8ULL),
++  U128(0x50582887dcb8a7e1ULL, 0x0c96e3cf6d87ecd4ULL),
++  U128(0x513821818624b40cULL, 0x4dbd0277c067ef53ULL),
++  U128(0x521a8ad704f3404fULL, 0x068eda418bc0f0f7ULL),
++  U128(0x52ff6b54d8a89c75ULL, 0x0e5ebfb10b88380dULL),
++  U128(0x53e6c9da74b29ab4ULL, 0xcf62da6a81cfb957ULL),
++  U128(0x54d0ad5a753e077cULL, 0x2a0f12761a98fd39ULL),
++  U128(0x55bd1cdad49f699bULL, 0xb2c011d93acf003cULL),
++  U128(0x56ac1f752150a563ULL, 0x24c054647acd1762ULL),
++  U128(0x579dbc56b48521baULL, 0x6f93080e65d9a819ULL),
++  U128(0x5891fac0e95612c7ULL, 0xc3e81bf4b690aec7ULL),
++  U128(0x5988e20954889244ULL, 0x9f678a6e3cc528cdULL),
++  U128(0x5a827999fcef3242ULL, 0x2cbec4d9baa55f4fULL),
++  U128(0x5b7ec8f19468bbc8ULL, 0x838b2f86eeaa0d2cULL),
++  U128(0x5c7dd7a3b17dcf74ULL, 0x8dc3cbbc2b35b2d0ULL),
++  U128(0x5d7fad59099f22fdULL, 0xba6a8ce922c9c1c6ULL),
++  U128(0x5e8451cfac061b5fULL, 0x54408fdb3687d7bdULL),
++  U128(0x5f8bccdb3d398841ULL, 0x740ae855e5f85c28ULL),
++  U128(0x6096266533384a2bULL, 0x3e22beacd28043daULL),
++  U128(0x61a3666d124bb203ULL, 0x907642b0945c1d21ULL),
++  U128(0x62b39508aa836d6eULL, 0x9f156864b26ecf9bULL),
++  U128(0x63c6ba6455dcd8aeULL, 0x609d171cbb6013bfULL),
++  U128(0x64dcdec3371793d1ULL, 0x4070fc950288b4bfULL),
++  U128(0x65f60a7f79393e2eULL, 0x7a483e47a2f5fb6eULL),
++  U128(0x6712460a8fc24071ULL, 0xf11ac1c7caf96376ULL),
++  U128(0x683199ed779592caULL, 0x6b6a2e32acd26a81ULL),
++  U128(0x69540ec8f895722dULL, 0x0912472be1ef2014ULL),
++  U128(0x6a79ad55e7f6fd0fULL, 0xac90ef7fd313162dULL),
++  U128(0x6ba27e656b4eb57aULL, 0x1cd345dcc8169fefULL),
++  U128(0x6cce8ae13c57ebdaULL, 0xff439ef651f095d5ULL),
++  U128(0x6dfddbcbed791baaULL, 0x9ec206ad4f14d532ULL),
++  U128(0x6f307a412f074891ULL, 0xee83d16cf423342cULL),
++  U128(0x70666f76154a7088ULL, 0x832c4a8246e999e5ULL),
++  U128(0x719fc4b95f452d28ULL, 0x84dff483cacc0776ULL),
++  U128(0x72dc8373be41a454ULL, 0x0f2f47a5276dd876ULL),
++  U128(0x741cb5281e25ee34ULL, 0x3c8bc868563863eeULL),
++  U128(0x75606373ee921c97ULL, 0x6816bad9b8372a7dULL),
++  U128(0x76a7980f6cca15c2ULL, 0x300696db5325fd89ULL),
++  U128(0x77f25ccdee6d7ae5ULL, 0xa32b0e7b4a46dc89ULL),
++  U128(0x7940bb9e2cffd89cULL, 0xf44c054e647a3d25ULL),
++  U128(0x7a92be8a92436616ULL, 0x3dce863d76cc07e1ULL),
++  U128(0x7be86fb985689ddcULL, 0x7f486a4b6b07db75ULL),
++  U128(0x7d41d96db915019dULL, 0x3e12dd8a18aebfe6ULL),
++  U128(0x7e9f06067a4360baULL, 0x429f9d2c98f07701ULL),
++  U128(0x8000000000000000ULL, 0x0000000000000000ULL),
++};

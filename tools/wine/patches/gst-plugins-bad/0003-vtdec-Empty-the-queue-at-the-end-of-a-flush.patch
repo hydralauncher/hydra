@@ -1,0 +1,39 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sun, 27 Dec 2026 04:10:08 +0000
+Subject: [PATCH] vtdec: Empty the queue at the end of a flush.
+
+When the push of a frame returns FLUSHING, the output loop pauses itself, possibly after the flush resumed it.
+Decoded frames then stayed in the queue and came out after the flush, between the new ones. In one of eight
+short films the first frames came twice, because a player seeks to the start before it plays.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ6rXe6qTpv4SbQBzxD
+---
+ sys/applemedia/vtdec.c | 13 +++++++++++++
+ 1 file changed, 13 insertions(+)
+
+diff --git a/sys/applemedia/vtdec.c b/sys/applemedia/vtdec.c
+index a13c7cb..ae4fd8a 100644
+--- a/sys/applemedia/vtdec.c
++++ b/sys/applemedia/vtdec.c
+@@ -1848,6 +1848,19 @@ gst_vtdec_drain_decoder (GstVideoDecoder * decoder, gboolean flush)
+ 
+   g_mutex_lock (&vtdec->queue_mutex);
+   if (flush) {
++    GstVideoCodecFrame *frame;
++
++    /* If the push of a frame returned FLUSHING, the output loop pauses itself,
++     * and may do so after it was resumed above. Nobody emptied the queue then,
++     * and what is left would come out after the flush, between new frames. */
++    while ((frame = gst_vec_deque_pop_head (vtdec->reorder_queue))) {
++      g_mutex_unlock (&vtdec->queue_mutex);
++      GST_DEBUG_OBJECT (vtdec, "dropping frame %d that the output loop left",
++          frame->system_frame_number);
++      gst_video_decoder_release_frame (decoder, frame);
++      g_mutex_lock (&vtdec->queue_mutex);
++    }
++
+     GST_DEBUG_OBJECT (vtdec, "clearing flushing flag");
+     vtdec->is_flushing = FALSE;
+   } else {

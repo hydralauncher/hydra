@@ -1,0 +1,29 @@
+From: Sercan Firat (nivogli)
+Source: https://github.com/nivogli/nivovk, src/mesa-patches/0110; MIT, as the files it changes
+Date: Fri, 25 Dec 2026 16:05:41 +0300
+Subject: [PATCH 110/113] kk: Run nir_opt_fp_math_ctrl
+
+Metal's fmin and fmax do not order signed zeros, so KosmicKrisp adds a
+compare, two casts, a bitwise operation and a select to each one that has
+to preserve them. Games that ask for signed zeros everywhere pay for that
+in every min and max, although most results only reach a comparison or a
+texture coordinate, where the sign of a zero has no effect.
+
+nir_opt_fp_math_ctrl removes the requirement where it cannot be observed,
+as other drivers already do.
+
+Assisted-by: LLM
+
+diff -ruN a/src/kosmickrisp/compiler/nir_to_msl.c b/src/kosmickrisp/compiler/nir_to_msl.c
+--- a/src/kosmickrisp/compiler/nir_to_msl.c	2026-12-27 06:05:47
++++ b/src/kosmickrisp/compiler/nir_to_msl.c	2026-12-27 06:05:47
+@@ -3123,6 +3123,9 @@
+     * the store. */
+    NIR_PASS(_, nir, nir_opt_shrink_stores, false);
+    NIR_PASS(_, nir, nir_lower_load_const_to_scalar);
++   /* Metal's min and max do not order signed zeros, so ours carry a guard when
++    * they have to. Drop the requirement where the sign cannot be observed. */
++   NIR_PASS(_, nir, nir_opt_fp_math_ctrl);
+    NIR_PASS(_, nir, msl_nir_lower_algebraic_late);
+    NIR_PASS(_, nir, nir_convert_from_ssa, true, false);
+    NIR_PASS(_, nir, nir_trivialize_registers);

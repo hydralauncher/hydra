@@ -23,6 +23,7 @@ pub mod modals;
 pub mod motion;
 pub mod nav;
 pub mod pages;
+pub mod question;
 pub mod router;
 pub mod theme;
 
@@ -320,6 +321,26 @@ pub fn executable_not_found(cx: &mut App) {
                 crate::app::tr("game_details.executable_not_found_big_picture_description")
                     .to_string(),
             ),
+            ..Default::default()
+        },
+        cx,
+    );
+}
+
+/// A Windows game can't run on this Mac: Big Picture's error toast while it
+/// is open.
+pub fn launch_unsupported(
+    title: gpui::SharedString,
+    description: gpui::SharedString,
+    cx: &mut App,
+) {
+    if !is_open() {
+        return;
+    }
+    components::toast::show_error(
+        title,
+        hydra_bp_data::toast::ToastOptions {
+            message: Some(description.to_string()),
             ..Default::default()
         },
         cx,

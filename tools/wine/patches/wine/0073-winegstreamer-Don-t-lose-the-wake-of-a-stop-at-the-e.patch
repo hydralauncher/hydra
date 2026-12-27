@@ -1,0 +1,54 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sat, 26 Dec 2026 11:25:33 +0000
+Subject: [PATCH] winegstreamer: Don't lose the wake of a stop at the end of a
+ DirectShow stream.
+
+The streaming thread checks that it is still streaming, and then sleeps on
+eos_cv once the stream has ended. A stop between the two set streaming to
+false and woke nobody, and then waited for the thread forever. Seen as a
+program that hangs when it stops an MP3 right at its end, about once in some
+hundred runs under load.
+
+Check again with flushing_cs held, and wake with it held.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ7hp3wBgr6WfPdBbDj
+---
+ dlls/winegstreamer/quartz_parser.c | 15 ++++++++++++++-
+ 1 file changed, 14 insertions(+), 1 deletion(-)
+
+diff --git a/dlls/winegstreamer/quartz_parser.c b/dlls/winegstreamer/quartz_parser.c
+index 687d292..cb8116e 100644
+--- a/dlls/winegstreamer/quartz_parser.c
++++ b/dlls/winegstreamer/quartz_parser.c
+@@ -1502,7 +1502,16 @@ static DWORD CALLBACK stream_thread(void *arg)
+ 
+         if (pin->eos)
+         {
+-            SleepConditionVariableCS(&pin->eos_cv, &pin->flushing_cs, INFINITE);
++            bool streaming;
++
++            /* It may have been stopped since the check above, and the wake
++             * that comes with that would be over already. */
++            EnterCriticalSection(&filter->streaming_cs);
++            streaming = filter->streaming;
++            LeaveCriticalSection(&filter->streaming_cs);
++
++            if (streaming)
++                SleepConditionVariableCS(&pin->eos_cv, &pin->flushing_cs, INFINITE);
+             LeaveCriticalSection(&pin->flushing_cs);
+             continue;
+         }
+@@ -1710,7 +1719,11 @@ static HRESULT parser_cleanup_stream(struct strmbase_filter *iface)
+ 
+         IMemAllocator_Decommit(pin->pin.pAllocator);
+ 
++        /* With the lock, the streaming thread either sees that it has to end,
++         * or sleeps already. */
++        EnterCriticalSection(&pin->flushing_cs);
+         WakeConditionVariable(&pin->eos_cv);
++        LeaveCriticalSection(&pin->flushing_cs);
+         WaitForSingleObject(pin->thread, INFINITE);
+         CloseHandle(pin->thread);
+         pin->thread = NULL;

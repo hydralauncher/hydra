@@ -1,0 +1,200 @@
+winemetal: Count the calls of the Unix library for the profile
+
+Each has a cost under FEX, which switches the memory order around it. With DXMT_PROFILE,
+every frame tells how many the presenting thread, DXMT's two threads and all others made,
+and every 120 frames a line for each names the most frequent. Without it, a call tests
+one flag more. Calls that translate shaders are not counted.
+
+--- a/src/dxmt/dxmt_profile.cpp
++++ b/src/dxmt/dxmt_profile.cpp
+@@ -3,8 +3,11 @@
+ #include "thread.hpp"
+ #include "util_env.hpp"
+ #include "winemetal.h"
++#include <algorithm>
++#include <array>
+ #include <cstdarg>
+ #include <cstdio>
++#include <cstring>
+ #include <mutex>
+ 
+ namespace dxmt::profile {
+@@ -32,6 +35,7 @@
+ std::atomic_uint64_t encode_cpu_ns = 0, finish_cpu_ns = 0;
+ 
+ static std::atomic_uint32_t shaders = 0, pipelines = 0;
++static std::atomic_uint32_t encode_thread = 0, finish_thread = 0;
+ static dxmt::mutex mutex;
+ 
+ static double
+@@ -84,6 +88,56 @@
+   usage.thread_only = 1;
+   WMTGetUsage(&usage);
+   total = usage.thread_cpu_ns;
++  (&total == &encode_cpu_ns ? encode_thread : finish_thread) = GetCurrentThreadId();
++}
++
++enum Caller { Present, Encode, Finish, Others, Callers };
++
++/**
++What the presenting thread, DXMT's two and all others called of the Unix library
++since the frame before. Every 120 frames, a line of its own names the most frequent.
++*/
++static std::array<uint32_t, Callers>
++unix_calls() {
++  static const char *const *names;
++  static const WMTUnixCalls *const calls = WMTCountUnixCalls(&names);
++  static WMTUnixCalls before[WMT_UNIX_CALL_THREADS];
++  static uint32_t sums[Callers][WMT_UNIX_CALLS], frames;
++  std::array<uint32_t, Callers> all = {};
++  for (int i = 0; i < WMT_UNIX_CALL_THREADS; i++) {
++    uint32_t thread = calls[i].thread;
++    if (!thread)
++      continue;
++    auto caller = thread == GetCurrentThreadId() ? Present
++                  : thread == encode_thread      ? Encode
++                  : thread == finish_thread      ? Finish
++                                                 : Others;
++    for (int code = 0; code < WMT_UNIX_CALLS; code++) {
++      uint32_t count = calls[i].counts[code], fresh = count - before[i].counts[code];
++      before[i].counts[code] = count;
++      sums[caller][code] += fresh;
++      all[caller] += fresh;
++    }
++  }
++  if (++frames < 120)
++    return all;
++  static const char *const callers[] = {"present", "encode", "finish", "others"};
++  for (int caller = 0; caller < Callers; caller++) {
++    std::string text;
++    for (int n = 0; n < 12; n++) {
++      auto most = std::max_element(sums[caller], sums[caller] + WMT_UNIX_CALLS);
++      if (!*most)
++        break;
++      char part[160];
++      snprintf(part, sizeof part, "%s\"%s\":%.2f", n ? "," : "", names[most - sums[caller]], *most / 120.0);
++      text += part;
++      *most = 0;
++    }
++    line("\"e\":\"calls\",\"caller\":\"%s\",\"per_frame\":{%s}", callers[caller], text.c_str());
++  }
++  memset(sums, 0, sizeof sums);
++  frames = 0;
++  return all;
+ }
+ 
+ void
+@@ -104,6 +158,7 @@
+   uint64_t pipeline_now = pipeline_wait_ns, drawable_now = drawable_wait_ns, create_now = create_shader_ns;
+   uint64_t encode_now = encode_cpu_ns, finish_now = finish_cpu_ns;
+   uint32_t new_shaders = shaders.exchange(0), new_pipelines = pipelines.exchange(0);
++  auto calls = unix_calls();
+   if (last != clock::time_point{})
+     line(
+         "\"e\":\"frame\",\"n\":%llu,\"ms\":%.2f,\"thread\":%u,\"thread_cpu_ms\":%.2f,\"gpu_wait_ms\":%.2f,\"commit_wait_ms\":%.2f,"
+@@ -112,7 +167,8 @@
+         "\"fex_ms\":%.2f,\"fex_worst_ms\":%.2f,\"fex_blocks\":%llu,\"fex_threads\":%llu,"
+         "\"encode_cpu_ms\":%.2f,\"finish_cpu_ms\":%.2f,\"profile_ms\":%.3f,"
+         "\"render_passes\":%u,\"render_merged\":%u,\"clear_passes\":%u,\"clear_merged\":%u,\"resolve_merged\":%u,"
+-        "\"compute_passes\":%u,\"blit_passes\":%u,\"command_buffers\":%u",
++        "\"compute_passes\":%u,\"blit_passes\":%u,\"command_buffers\":%u,"
++        "\"present_calls\":%u,\"encode_calls\":%u,\"finish_calls\":%u,\"other_calls\":%u",
+         (unsigned long long)number, ms(end - last), (unsigned)usage.thread,
+         usage.thread == before.thread ? (usage.thread_cpu_ns - before.thread_cpu_ns) / 1e6 : -1.0, ms(gpu_wait), ms(commit_wait),
+         ms(map_wait), (pipeline_now - pipeline_before) / 1e6, (drawable_now - drawable_before) / 1e6,
+@@ -123,7 +179,8 @@
+         (unsigned long long)usage.fex_blocks, (unsigned long long)usage.fex_threads, (encode_now - encode_before) / 1e6,
+         (finish_now - finish_before) / 1e6, spent, encoded.render_pass_count, encoded.render_pass_optimized,
+         encoded.clear_pass_count, encoded.clear_pass_optimized, encoded.resolve_pass_optimized,
+-        encoded.compute_pass_count, encoded.blit_pass_count, encoded.command_buffer_count
++        encoded.compute_pass_count, encoded.blit_pass_count, encoded.command_buffer_count,
++        calls[Present], calls[Encode], calls[Finish], calls[Others]
+     );
+   last = end;
+   before = usage;
+--- a/src/winemetal/winemetal.h
++++ b/src/winemetal/winemetal.h
+@@ -2165,4 +2165,18 @@
+ 
+ WINEMETAL_API void WMTGetUsage(struct WMTUsage *usage);
+ 
++enum { WMT_UNIX_CALLS = 160, WMT_UNIX_CALL_THREADS = 64 };
++
++struct WMTUnixCalls {
++  uint32_t thread; // the Windows thread ID, 0 if the entry is free
++  uint32_t counts[WMT_UNIX_CALLS];
++};
++
++/**
++Counts the calls of the Unix library from now on, except WMTGetUsage and those that
++translate shaders. Returns WMT_UNIX_CALL_THREADS entries, which only ever grow, and
++the names of the calls. A thread that finds no free entry is not counted.
++*/
++WINEMETAL_API const struct WMTUnixCalls *WMTCountUnixCalls(const char *const **names);
++
+ #endif
+--- a/src/winemetal/winemetal_thunks.c
++++ b/src/winemetal/winemetal_thunks.c
+@@ -6,14 +6,46 @@
+ 
+ #include "winemetal_thunks.h"
+ #include <wineunixlib.h>
++#include <processthreadsapi.h>
+ #include "assert.h"
+ #include "string.h"
+ 
++static int counting;
++static struct WMTUnixCalls unix_calls[WMT_UNIX_CALL_THREADS];
++static const char *unix_call_names[WMT_UNIX_CALLS];
++
++static __attribute__((noinline)) void
++count_unix_call(unsigned int code, const char *name) {
++  uint32_t thread = GetCurrentThreadId();
++  for (unsigned int n = 0, i = thread >> 2; n < WMT_UNIX_CALL_THREADS; n++, i++) {
++    struct WMTUnixCalls *calls = &unix_calls[i % WMT_UNIX_CALL_THREADS];
++    // Only its own thread writes to an entry once it is taken.
++    if (calls->thread != thread &&
++        (calls->thread || InterlockedCompareExchange((volatile LONG *)&calls->thread, thread, 0)))
++      continue;
++    unix_call_names[code] = name;
++    calls->counts[code]++;
++    return;
++  }
++}
++
++#define COUNT_UNIX_CALL(code)                                                                                          \
++  do {                                                                                                                 \
++    _Static_assert(code < WMT_UNIX_CALLS, "make WMT_UNIX_CALLS larger");                                               \
++    if (__builtin_expect(counting, 0))                                                                                 \
++      count_unix_call(code, __func__);                                                                                 \
++  } while (0)
++
+ #ifdef NDEBUG
+-#define UNIX_CALL(code, params) WINE_UNIX_CALL(code, params)
++#define UNIX_CALL(code, params)                                                                                        \
++  do {                                                                                                                 \
++    COUNT_UNIX_CALL(code);                                                                                             \
++    WINE_UNIX_CALL(code, params);                                                                                      \
++  } while (0)
+ #else
+ #define UNIX_CALL(code, params)                                                                                        \
+   {                                                                                                                    \
++    COUNT_UNIX_CALL(code);                                                                                             \
+     NTSTATUS status = WINE_UNIX_CALL(code, params);                                                                    \
+     assert(!status && "unix call failed");                                                                             \
+   }
+@@ -1335,6 +1367,13 @@
+ WINEMETAL_API void
+ WMTGetUsage(struct WMTUsage *usage) {
+   struct unixcall_getusage params = {.usage = {.thread_only = usage->thread_only}};
+-  UNIX_CALL(146, &params);
++  WINE_UNIX_CALL(146, &params);
+   *usage = params.usage;
+ }
++
++WINEMETAL_API const struct WMTUnixCalls *
++WMTCountUnixCalls(const char *const **names) {
++  counting = 1;
++  *names = unix_call_names;
++  return unix_calls;
++}

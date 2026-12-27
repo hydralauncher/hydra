@@ -1,0 +1,206 @@
+kk: Elect only threads that can write at more samples
+
+At more than one sample Metal runs a fragment function that writes memory in a loop over the
+samples of the pixel, and drops the writes of those that are not covered. It takes subgroup
+operations out of that loop, so that they have threads that do not run for the sample. Where a
+subgroup elects one invocation to write for all, as the clustered lighting of the engine Godot
+does, the write could be lost: lights were missing in squares of 32 pixels. A loop over the
+values of a subgroup could wait for a thread that never runs: the GPU hung.
+
+--- a/src/kosmickrisp/vulkan/kk_nir_lower_pixel_subgroups.c
++++ b/src/kosmickrisp/vulkan/kk_nir_lower_pixel_subgroups.c
+@@ -0,0 +1,163 @@
++/* SPDX-License-Identifier: MIT */
++
++#include "kk_shader.h"
++
++#include "nir.h"
++#include "nir_builder.h"
++
++/* At more than one sample Metal runs a fragment function that writes memory or
++ * uses the sample in a loop over the samples of the pixel (KK_WORKAROUND_23).
++ * It takes a SIMD-group operation out of that loop if the operand is the same
++ * for all samples. The operation then also has the threads that have no run
++ * for this sample, or are in another branch:
++ *
++ * - simd_broadcast_first() can return the value of such a thread, also with an
++ *   operand that depends on the sample. A loop that ends for the threads with
++ *   the first one's value, turn by turn, never ends then.
++ * - Where a subgroup elects one invocation to write for all, as the clustered
++ *   lighting of the engine Godot does, it can elect one whose write is dropped.
++ *
++ * So build all of them from reductions of an operand that depends on the
++ * sample. Metal does not fold the sample id >> 8, which is 0. */
++
++struct state {
++   /* Whether this run writes memory, NULL if the shader does not */
++   nir_def *writes;
++};
++
++static nir_def *
++reduce_or(nir_builder *b, nir_def *v)
++{
++   nir_def *zero = nir_ushr_imm(b, nir_load_sample_id(b), 8);
++   return nir_reduce(b, nir_iadd(b, v, zero), .reduction_op = nir_op_ior);
++}
++
++static nir_def *
++ballot(nir_builder *b, nir_def *v)
++{
++   return reduce_or(
++      b, nir_ishl(b, nir_b2i32(b, v), nir_load_subgroup_invocation(b)));
++}
++
++static nir_def *
++per_sample(nir_builder *b, nir_def *v)
++{
++   nir_def *zero = nir_ushr_imm(b, nir_load_sample_id(b), 8);
++   return v->bit_size == 1
++             ? nir_ixor(b, v, nir_ine_imm(b, zero, 0))
++             : nir_iadd(b, v, nir_u2uN(b, zero, v->bit_size));
++}
++
++static nir_def *
++build_op(nir_builder *b, const nir_intrinsic_instr *intr)
++{
++   switch (intr->intrinsic) {
++   case nir_intrinsic_ballot:
++      return ballot(b, intr->src[0].ssa);
++   case nir_intrinsic_vote_any:
++      return nir_ine_imm(b, ballot(b, intr->src[0].ssa), 0);
++   case nir_intrinsic_vote_all:
++      return nir_ieq_imm(b, ballot(b, nir_inot(b, intr->src[0].ssa)), 0);
++   case nir_intrinsic_first_invocation:
++      return nir_find_lsb(b, ballot(b, nir_imm_true(b)));
++   case nir_intrinsic_elect:
++      return nir_ieq(b, nir_find_lsb(b, ballot(b, nir_imm_true(b))),
++                     nir_load_subgroup_invocation(b));
++   case nir_intrinsic_read_first_invocation:
++      return nir_read_invocation(b, intr->src[0].ssa,
++                                 nir_find_lsb(b, ballot(b, nir_imm_true(b))));
++   default: {
++      nir_def *operand = per_sample(b, intr->src[0].ssa);
++      nir_instr *clone = nir_instr_clone(b->shader, &intr->instr);
++      nir_builder_instr_insert(b, clone);
++      nir_src_rewrite(&nir_instr_as_intrinsic(clone)->src[0], operand);
++      return nir_instr_def(clone);
++   }
++   }
++}
++
++static bool
++is_subgroup_op(const nir_intrinsic_instr *intr)
++{
++   switch (intr->intrinsic) {
++   case nir_intrinsic_ballot:
++      return intr->def.num_components == 1 && intr->def.bit_size == 32;
++   case nir_intrinsic_vote_any:
++   case nir_intrinsic_vote_all:
++   case nir_intrinsic_first_invocation:
++   case nir_intrinsic_elect:
++   case nir_intrinsic_read_first_invocation:
++   case nir_intrinsic_reduce:
++   case nir_intrinsic_inclusive_scan:
++   case nir_intrinsic_exclusive_scan:
++      return true;
++   default:
++      return false;
++   }
++}
++
++/* The operation in both branches, so each kind of thread is among its own. */
++static bool
++lower_subgroup_op(nir_builder *b, nir_intrinsic_instr *intr, void *data)
++{
++   const struct state *state = data;
++   if (!is_subgroup_op(intr))
++      return false;
++
++   b->cursor = nir_before_instr(&intr->instr);
++   nir_def *def;
++   if (state->writes) {
++      nir_push_if(b, state->writes);
++      nir_def *live = build_op(b, intr);
++      nir_push_else(b, NULL);
++      nir_def *other = build_op(b, intr);
++      nir_pop_if(b, NULL);
++      def = nir_if_phi(b, live, other);
++   } else {
++      def = build_op(b, intr);
++   }
++   nir_def_replace(&intr->def, def);
++   return true;
++}
++
++static bool
++has_subgroup_op(nir_function_impl *impl)
++{
++   nir_foreach_block(block, impl) {
++      nir_foreach_instr(instr, block) {
++         if (instr->type == nir_instr_type_intrinsic &&
++             is_subgroup_op(nir_instr_as_intrinsic(instr)))
++            return true;
++      }
++   }
++   return false;
++}
++
++/* In a shader that writes memory, the runs that write are a subgroup of their
++ * own, <once> per pixel or with each covered sample. The others are one too:
++ * they still run for the color of their sample. Shuffles reach both.
++ *
++ * Run after kk_nir_lower_pixel_writes(), which looks for readers of the
++ * coverage, and before the passes that use the sample id themselves. */
++bool
++kk_nir_lower_pixel_subgroups(nir_shader *nir, bool once)
++{
++   assert(nir->info.stage == MESA_SHADER_FRAGMENT);
++   nir_function_impl *impl = nir_shader_get_entrypoint(nir);
++
++   if ((!nir->info.writes_memory && !nir->info.fs.uses_sample_shading) ||
++       !has_subgroup_op(impl))
++      return false;
++
++   struct state state = {0};
++   if (nir->info.writes_memory) {
++      nir_builder b = nir_builder_at(nir_before_impl(impl));
++      nir_def *covered = nir_load_sample_mask_in(&b);
++      nir_def *sample = nir_ishl(&b, nir_imm_int(&b, 1), nir_load_sample_id(&b));
++      if (once && !nir->info.fs.uses_sample_shading)
++         covered = nir_iand(&b, covered, nir_ineg(&b, covered));
++      state.writes = nir_ine_imm(&b, nir_iand(&b, covered, sample), 0);
++   }
++   return nir_shader_intrinsics_pass(nir, lower_subgroup_op,
++                                     nir_metadata_none, &state);
++}
+--- a/src/kosmickrisp/vulkan/kk_shader.c
++++ b/src/kosmickrisp/vulkan/kk_shader.c
+@@ -1072,6 +1072,8 @@
+    if (state->ms && state->ms->rasterization_samples > 1 &&
+        !may_wait_for_own_write)
+       NIR_PASS(_, nir, kk_nir_lower_pixel_writes);
++   if (state->ms && state->ms->rasterization_samples > 1)
++      NIR_PASS(_, nir, kk_nir_lower_pixel_subgroups, !may_wait_for_own_write);
+ 
+    bool metal_atoc = kk_pipeline_alpha_to_coverage(state, NULL);
+ 
+--- a/src/kosmickrisp/vulkan/kk_shader.h
++++ b/src/kosmickrisp/vulkan/kk_shader.h
+@@ -257,6 +257,7 @@
+ bool kk_nir_is_coherent_load(nir_intrinsic_instr *load);
+ bool kk_nir_takes_from_queue(nir_shader *nir);
+ bool kk_nir_may_wait_for_own_write(const nir_shader *nir);
++bool kk_nir_lower_pixel_subgroups(nir_shader *nir, bool once);
+ bool kk_nir_lower_pixel_writes(nir_shader *nir);
+ bool kk_nir_writes_texture(nir_shader *nir);
+ bool kk_nir_lower_discarded_writes(nir_shader *nir);
+--- a/src/kosmickrisp/vulkan/meson.build
++++ b/src/kosmickrisp/vulkan/meson.build
+@@ -105,6 +105,7 @@
+   'kk_nir_lower_multiview.c',
+   'kk_nir_lower_non_seamless_cube.c',
+   'kk_nir_lower_null_images.c',
++  'kk_nir_lower_pixel_subgroups.c',
+   'kk_nir_lower_pixel_writes.c',
+   'kk_nir_lower_textures.c',
+   'kk_nir_lower_vbo.h',

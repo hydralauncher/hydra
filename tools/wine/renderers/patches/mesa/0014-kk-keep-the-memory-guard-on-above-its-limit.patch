@@ -1,0 +1,29 @@
+From: Sercan Firat (nivogli)
+Source: https://github.com/nivogli/nivovk, src/mesa-patches/0077; MIT, as the files it changes
+Date: Fri, 25 Dec 2026 03:29:48 +0300
+Subject: [PATCH 077/109] kk: Keep KK_WORKAROUND_20 on above its limit
+
+If more memory was in use than the limit, the unsigned subtraction wrapped
+around and the check let every allocation through. Fail in that case too.
+
+Assisted-by: LLM
+---
+ src/kosmickrisp/vulkan/kk_bo.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/src/kosmickrisp/vulkan/kk_bo.c b/src/kosmickrisp/vulkan/kk_bo.c
+index fee03418332..e23e12d1671 100644
+--- a/src/kosmickrisp/vulkan/kk_bo.c
++++ b/src/kosmickrisp/vulkan/kk_bo.c
+@@ -47,7 +47,7 @@ kk_alloc_bo(struct kk_device *dev, struct vk_object_base *log_obj,
+       uint64_t used = mtl_device_current_allocated_size(dev->mtl_handle);
+       /* Only allow 95% */
+       uint64_t limit = (budget / 100) * 95;
+-      if (size_B > limit - used)
++      if (used > limit || size_B > limit - used)
+          return vk_errorf(
+             log_obj, VK_ERROR_OUT_OF_DEVICE_MEMORY,
+             "Allocation could potentially trigger a known kernel panic");
+-- 
+2.52.0
+

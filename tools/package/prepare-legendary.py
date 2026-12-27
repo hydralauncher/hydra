@@ -21,7 +21,7 @@ HASH_CHUNK_BYTES = 1024 * 1024
 HTTP_OK = 200
 INDEX = "managed-runtime.json"
 CACHE_MANIFEST = ".runtime-files.json"
-PLATFORMS = ("win32", "linux")
+PLATFORMS = ("win32", "linux", "darwin")
 ARCHES = ("x64", "arm64")
 AR_MAGIC = b"!<arch>\n"
 AR_HEADER_BYTES = 60
@@ -456,7 +456,7 @@ def verify_version(binary, expected):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Prepare legendary/<win32|linux>/<arch> for a Hydra build."
+        description="Prepare legendary/<win32|linux|darwin>/<arch> for a Hydra build."
     )
     parser.add_argument("--platform", default=host_os())
     parser.add_argument("--arch", default=host_arch())
@@ -475,10 +475,14 @@ def main():
         binary, cached = prepare_linux(args.arch, manifest)
         directory = binary.parent
     else:
-        directory = REPO / "legendary" / "win32" / args.arch
+        directory = REPO / "legendary" / args.platform / args.arch
         binary = directory / artifact["fileName"]
         cached = download(artifact, binary)
-    prepare_managed(directory, args.platform, args.arch, manifest)
+    if args.platform == "darwin":
+        # the official executable only: managed installs are Windows and Linux
+        binary.chmod(0o755)
+    else:
+        prepare_managed(directory, args.platform, args.arch, manifest)
     if args.platform == host_os() and args.arch == host_arch():
         verify_version(binary, manifest["version"])
     suffix = " (cache verified)" if cached else ""

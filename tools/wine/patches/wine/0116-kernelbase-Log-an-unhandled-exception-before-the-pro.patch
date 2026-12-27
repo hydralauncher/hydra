@@ -1,0 +1,115 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sun, 27 Dec 2026 09:04:30 +0000
+Subject: [PATCH] kernelbase: Log an unhandled exception before the program's
+ own filter runs.
+
+Many programs install a filter that writes a report of its own, or hangs, and
+the log showed nothing. Name the code, the address and the module with offset,
+and the caller when the address is no module or in ntdll, as for a call of a
+missing function. No loader lock, no file paths, at most 32 lines per process.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ6rXe6qTpv4SbQBzxD
+---
+ dlls/kernelbase/debug.c | 80 +++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 80 insertions(+)
+
+diff --git a/dlls/kernelbase/debug.c b/dlls/kernelbase/debug.c
+index 7754333..aa80dbb 100644
+--- a/dlls/kernelbase/debug.c
++++ b/dlls/kernelbase/debug.c
+@@ -689,6 +689,85 @@ static BOOL check_resource_write( void *addr )
+ }
+ 
+ 
++/* the loaded image that holds an address, without the loader lock, which another thread may hold */
++static BOOL find_image( const void *addr, WCHAR *name, DWORD size, SIZE_T *offset )
++{
++    MEMORY_BASIC_INFORMATION info;
++    WCHAR *p;
++
++    if (NtQueryVirtualMemory( GetCurrentProcess(), addr, MemoryBasicInformation, &info, sizeof(info), NULL )) return FALSE;
++    if (info.State != MEM_COMMIT || info.Type != MEM_IMAGE) return FALSE;
++    *offset = (const char *)addr - (const char *)info.AllocationBase;
++    if (!GetMappedFileNameW( GetCurrentProcess(), info.AllocationBase, name, size )) wcscpy( name, L"?" );
++    else if ((p = wcsrchr( name, '\\' ))) memmove( name, p + 1, (wcslen( p + 1 ) + 1) * sizeof(WCHAR) );
++    return TRUE;
++}
++
++
++/* Say in the normal log that a thread crashed, before the program's own filter gets the exception.
++ * Many programs then write a report of their own, or hang, and nothing else shows the crash. */
++static void report_unhandled_exception( const EXCEPTION_POINTERS *epointers )
++{
++    static LONG count;
++    const EXCEPTION_RECORD *rec = epointers->ExceptionRecord;
++    const CONTEXT *context = epointers->ContextRecord;
++    ULONG_PTR candidates[2] = { 0 }, info[2] = { 0 }, sp;
++    const void *addr = rec->ExceptionAddress, *caller = NULL;
++    WCHAR name[MAX_PATH], caller_name[MAX_PATH];
++    SIZE_T offset = 0, caller_offset = 0, size;
++    DWORD err = GetLastError();
++    BOOL known;
++    unsigned int i;
++    LONG nr;
++
++    if (count >= 32 || (nr = InterlockedIncrement( &count )) > 32) return;
++
++    if (rec->NumberParameters > 0) info[0] = rec->ExceptionInformation[0];
++    if (rec->NumberParameters > 1) info[1] = rec->ExceptionInformation[1];
++
++    if (rec->ExceptionCode == EXCEPTION_STACK_OVERFLOW)  /* no room for more */
++    {
++        ERR( "unhandled exception %08lx (stack overflow) at %p\n", rec->ExceptionCode, addr );
++        SetLastError( err );
++        return;
++    }
++
++    known = find_image( addr, name, ARRAY_SIZE(name), &offset );
++    if (!known) wcscpy( name, L"no module" );
++
++    /* a call of a missing function: the address says nothing, the caller does */
++    if (!known || !wcsicmp( name, L"ntdll.dll" ))
++    {
++#if defined(__i386__)
++        sp = context->Esp;
++#elif defined(__aarch64__) && !defined(__arm64ec__)
++        candidates[0] = context->Lr;
++        sp = 0;
++#else
++#ifdef __arm64ec__
++        candidates[0] = ((const ARM64EC_NT_CONTEXT *)context)->Lr;
++#endif
++        sp = context->Rsp;
++#endif
++        if (sp && NtReadVirtualMemory( GetCurrentProcess(), (void *)sp, &candidates[1], sizeof(candidates[1]), &size ))
++            candidates[1] = 0;
++        for (i = 0; i < ARRAY_SIZE(candidates) && !caller; i++)
++            if (candidates[i] && find_image( (void *)candidates[i], caller_name, ARRAY_SIZE(caller_name), &caller_offset ))
++                caller = (void *)candidates[i];
++    }
++
++    if (caller)
++        ERR( "unhandled exception %08lx at %p (%s+%#Ix), info %#Ix %#Ix, probably called from %p (%s+%#Ix)%s\n",
++             rec->ExceptionCode, addr, debugstr_w(name), offset, info[0], info[1],
++             caller, debugstr_w(caller_name), caller_offset, nr == 32 ? "; further ones are not logged" : "" );
++    else
++        ERR( "unhandled exception %08lx at %p (%s+%#Ix), info %#Ix %#Ix%s\n",
++             rec->ExceptionCode, addr, debugstr_w(name), offset, info[0], info[1],
++             nr == 32 ? "; further ones are not logged" : "" );
++    SetLastError( err );
++}
++
++
+ /*******************************************************************
+  *         UnhandledExceptionFilter   (kernelbase.@)
+  */
+@@ -719,6 +798,7 @@ LONG WINAPI UnhandledExceptionFilter( EXCEPTION_POINTERS *epointers )
+         }
+ 
+         nested = rec->ExceptionFlags & EXCEPTION_NESTED_CALL;
++        if (!nested) report_unhandled_exception( epointers );
+         if (top_filter && !nested)
+         {
+             LONG ret = top_filter( epointers );

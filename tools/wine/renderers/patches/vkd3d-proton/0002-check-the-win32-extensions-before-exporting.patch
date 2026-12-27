@@ -1,0 +1,112 @@
+From: Alexander Theißen (athei)
+Source: https://github.com/athei/vkd3d-proton/commit/029b50c47295528eb22943b9b63f83524dff05f5; LGPL-2.1
+Date: Thu, 12 Nov 2026 22:58:05 +0400
+Subject: [PATCH] vkd3d: Check the Win32 external extensions before exporting
+ objects.
+
+A committed resource with D3D12_HEAP_FLAG_SHARED chains a
+VkExportMemoryAllocateInfo for VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_WIN32_BIT
+and then calls d3d12_resource_open_export_kmt, which calls
+vkGetMemoryWin32HandleKHR whenever the device has a D3DKMT handle. A shared
+fence does the same with vkGetSemaphoreWin32HandleKHR, and so does
+CreateSharedHandle after D3DKMTShareObjects fails. None of them checks that
+the device has VK_KHR_external_memory_win32 or
+VK_KHR_external_semaphore_win32, and without the extension the function
+pointer is NULL.
+
+Wine's winemac driver offers neither extension, whatever the host driver
+supports, while Wine still implements the D3DKMT device calls. So on macOS
+every D3D12 application that creates a shared committed resource, such as
+an Unreal Engine 5 game with an embedded browser, crashes with an access
+violation at address 0 in CreateCommittedResource.
+
+Without VK_KHR_external_memory_win32, skip the export allocate info, so
+d3d12_resource_open_export_kmt is not reached, and also return from that
+function early. Return from d3d12_shared_fence_open_export_kmt early
+without VK_KHR_external_semaphore_win32. In CreateSharedHandle, return
+E_NOTIMPL for a resource or fence whose extension is missing once
+D3DKMTShareObjects has failed. The resource is created as an ordinary
+one, and only sharing it fails.
+---
+ libs/vkd3d/d3dkmt.c   | 12 ++++++++++++
+ libs/vkd3d/device.c   | 14 ++++++++++++++
+ libs/vkd3d/resource.c |  4 ++++
+ 3 files changed, 30 insertions(+)
+
+diff --git a/libs/vkd3d/d3dkmt.c b/libs/vkd3d/d3dkmt.c
+index 8fabb2456d..8ff6fc5a23 100644
+--- a/libs/vkd3d/d3dkmt.c
++++ b/libs/vkd3d/d3dkmt.c
+@@ -61,6 +61,12 @@ void d3d12_shared_fence_open_export_kmt(struct d3d12_shared_fence *fence, struct
+         return;
+     }
+ 
++    if (!device->vk_info.KHR_external_semaphore_win32)
++    {
++        WARN("VK_KHR_external_semaphore_win32 is not supported, cannot export shared fence.\n");
++        return;
++    }
++
+     win32_handle_info.sType = VK_STRUCTURE_TYPE_SEMAPHORE_GET_WIN32_HANDLE_INFO_KHR;
+     win32_handle_info.pNext = NULL;
+     win32_handle_info.semaphore = fence->timeline_semaphore;
+@@ -102,6 +108,12 @@ void d3d12_resource_open_export_kmt(struct d3d12_resource *resource, struct d3d1
+         return;
+     }
+ 
++    if (!device->vk_info.KHR_external_memory_win32)
++    {
++        WARN("VK_KHR_external_memory_win32 is not supported, cannot export shared resource.\n");
++        return;
++    }
++
+     open.hDevice = device->kmt_local;
+     open.NumAllocations = 1;
+     open.pOpenAllocationInfo2 = &alloc;
+diff --git a/libs/vkd3d/device.c b/libs/vkd3d/device.c
+index c872979d41..6e0f19ea32 100644
+--- a/libs/vkd3d/device.c
++++ b/libs/vkd3d/device.c
+@@ -6858,6 +6858,13 @@ static HRESULT STDMETHODCALLTYPE d3d12_device_CreateSharedHandle(d3d12_device_if
+             return S_OK;
+         }
+ 
++        if (!device->vk_info.KHR_external_memory_win32)
++        {
++            WARN("VK_KHR_external_memory_win32 is not supported, cannot share resource.\n");
++            ID3D12Resource_Release(resource_iface);
++            return E_NOTIMPL;
++        }
++
+         if (attributes)
+             FIXME("attributes %p not handled.\n", attributes);
+         if (access)
+@@ -6929,6 +6936,13 @@ static HRESULT STDMETHODCALLTYPE d3d12_device_CreateSharedHandle(d3d12_device_if
+             return S_OK;
+         }
+ 
++        if (!device->vk_info.KHR_external_semaphore_win32)
++        {
++            WARN("VK_KHR_external_semaphore_win32 is not supported, cannot share fence.\n");
++            ID3D12Fence_Release(fence_iface);
++            return E_NOTIMPL;
++        }
++
+         if (attributes)
+             FIXME("attributes %p not handled\n", attributes);
+         if (access)
+diff --git a/libs/vkd3d/resource.c b/libs/vkd3d/resource.c
+index aa4d9a571a..2c326d480e 100644
+--- a/libs/vkd3d/resource.c
++++ b/libs/vkd3d/resource.c
+@@ -4386,6 +4386,10 @@ HRESULT d3d12_resource_create_committed(struct d3d12_device *device, const D3D12
+                 import_info.name = NULL;
+                 allocate_info.pNext = &import_info;
+             }
++            else if (!device->vk_info.KHR_external_memory_win32)
++            {
++                WARN("VK_KHR_external_memory_win32 is not supported, shared resource cannot be exported.\n");
++            }
+             else
+             {
+                 export_info.sType = VK_STRUCTURE_TYPE_EXPORT_MEMORY_ALLOCATE_INFO;

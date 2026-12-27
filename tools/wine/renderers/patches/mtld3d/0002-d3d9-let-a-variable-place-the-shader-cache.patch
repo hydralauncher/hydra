@@ -1,0 +1,27 @@
+d3d9: Let a variable place the shader cache
+
+mtld3d_shaders.bin goes beside the game's executable, which may be read-only or
+checked by the game's launcher, and outlives the renderer that wrote it.
+MTLD3D_SHADER_CACHE_PATH names a folder instead, as a Unix path.
+
+--- a/windows/d3d9/src/encoder.rs
++++ b/windows/d3d9/src/encoder.rs
+@@ -132,10 +132,15 @@
+         config: &Mtld3dConfig,
+         vertex_float_rows: u32,
+     ) -> Result<Self, i32> {
+-        let cache_path = std::env::current_exe()
++        let cache_path = std::env::var("MTLD3D_SHADER_CACHE_PATH")
+             .ok()
+-            .and_then(|exe| exe.parent().map(|parent| parent.join("mtld3d_shaders.bin")))
+-            .and_then(|path| crate::platform::unix_path(&path));
++            .filter(|folder| folder.starts_with('/'))
++            .map(|folder| format!("{}/mtld3d_shaders.bin", folder.trim_end_matches('/')))
++            .or_else(|| {
++                let exe = std::env::current_exe().ok()?;
++                let path = exe.parent()?.join("mtld3d_shaders.bin");
++                crate::platform::unix_path(&path)
++            });
+         if config.shader_cache_enable && cache_path.is_none() {
+             mtld3d_shared::log_once_warn!(target: LOG_TARGET, "encoder: cannot translate game shader cache path");
+         }

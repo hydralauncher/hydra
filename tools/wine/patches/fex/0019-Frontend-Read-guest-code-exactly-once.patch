@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Fri, 25 Dec 2026 22:23:38 +0000
+Subject: [PATCH] Frontend: Read guest code exactly once
+
+Another thread may be rewriting the code that is being decoded. The compiler could turn the two copies in ReadData into two reads of guest memory, so that a block was translated from the old bytes and recorded with the hash of the new ones. A flush then kept it.
+---
+ FEXCore/Source/Interface/Core/Frontend.cpp | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/FEXCore/Source/Interface/Core/Frontend.cpp b/FEXCore/Source/Interface/Core/Frontend.cpp
+index 19628b7f4..5ba5d269c 100644
+--- a/FEXCore/Source/Interface/Core/Frontend.cpp
++++ b/FEXCore/Source/Interface/Core/Frontend.cpp
+@@ -151,7 +151,7 @@ uint8_t Decoder::ReadByte() {
+ std::optional<uint8_t> Decoder::PeekByte(uint8_t Offset) {
+   uint64_t ByteAddress = reinterpret_cast<uint64_t>(InstStream.InstStream + InstructionSize + Offset);
+   if (CheckRangeExecutable(ByteAddress, 1) == 1) {
+-    return InstStream.AdjustedInstStream[InstructionSize + Offset];
++    return *const_cast<const volatile uint8_t*>(&InstStream.AdjustedInstStream[InstructionSize + Offset]);
+   } else {
+     return std::nullopt;
+   }
+@@ -167,6 +167,9 @@ std::pair<uint64_t, bool> Decoder::ReadData(uint8_t Size) {
+   auto ReadableSize = CheckRangeExecutable(Address, Size);
+   if (ReadableSize == Size) {
+     std::memcpy(&Res, &InstStream.AdjustedInstStream[InstructionSize], Size);
++    // Another thread may be writing to the code, and GetGuestCode has to describe what was translated. Without this the
++    // compiler may merge the copies and fill Instruction from guest memory, a second read.
++    __asm volatile("" : "+r"(Res)::"memory");
+     if (InstructionSize + Size <= MAX_INST_SIZE) {
+       std::memcpy(&Instruction[InstructionSize], &Res, Size);
+     }

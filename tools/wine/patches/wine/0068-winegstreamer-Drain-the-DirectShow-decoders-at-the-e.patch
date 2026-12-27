@@ -1,0 +1,144 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: hydra <hydra@localhost>
+Date: Sat, 26 Dec 2026 06:48:20 +0000
+Subject: [PATCH] winegstreamer: Drain the DirectShow decoders at the end of
+ the stream.
+
+The last frames were still in the decoder when the filter passed on the end of
+the stream, so a film lost them.
+---
+ dlls/winegstreamer/quartz_transform.c | 100 +++++++++++++++++---------
+ 1 file changed, 68 insertions(+), 32 deletions(-)
+
+diff --git a/dlls/winegstreamer/quartz_transform.c b/dlls/winegstreamer/quartz_transform.c
+index f919178..2016422 100644
+--- a/dlls/winegstreamer/quartz_transform.c
++++ b/dlls/winegstreamer/quartz_transform.c
+@@ -307,6 +307,53 @@ static bool compare_media_types(const AM_MEDIA_TYPE *a, const AM_MEDIA_TYPE *b)
+             && !memcmp(a->pbFormat, b->pbFormat, a->cbFormat);
+ }
+ 
++/* Takes the reference to the first output sample. */
++static HRESULT transform_deliver_output(struct transform *filter, IMediaSample *output_sample)
++{
++    struct wg_sample *wg_sample;
++    HRESULT hr;
++
++    for (;;)
++    {
++        hr = wg_sample_create_quartz(output_sample, &wg_sample);
++        if (FAILED(hr))
++        {
++            IMediaSample_Release(output_sample);
++            return hr;
++        }
++
++        hr = wg_transform_read_quartz(filter->transform, wg_sample);
++        wg_sample_release(wg_sample);
++
++        if (hr == MF_E_TRANSFORM_NEED_MORE_INPUT)
++        {
++            IMediaSample_Release(output_sample);
++            break;
++        }
++        if (FAILED(hr))
++        {
++            IMediaSample_Release(output_sample);
++            return hr;
++        }
++
++        wg_sample_queue_flush(filter->sample_queue, false);
++
++        hr = IMemInputPin_Receive(filter->source.pMemInputPin, output_sample);
++        if (FAILED(hr))
++        {
++            IMediaSample_Release(output_sample);
++            return hr;
++        }
++
++        IMediaSample_Release(output_sample);
++
++        if (FAILED(hr = IMemAllocator_GetBuffer(filter->source.pAllocator, &output_sample, NULL, NULL, 0)))
++            return hr;
++    }
++
++    return S_OK;
++}
++
+ static HRESULT WINAPI transform_sink_receive(struct strmbase_sink *pin, IMediaSample *sample)
+ {
+     struct transform *filter = impl_from_strmbase_filter(pin->pin.filter);
+@@ -372,45 +419,33 @@ static HRESULT WINAPI transform_sink_receive(struct strmbase_sink *pin, IMediaSa
+     if (FAILED(hr))
+         return hr;
+ 
+-    for (;;)
+-    {
+-        hr = wg_sample_create_quartz(output_sample, &wg_sample);
+-        if (FAILED(hr))
+-        {
+-            IMediaSample_Release(output_sample);
+-            return hr;
+-        }
+-
+-        hr = wg_transform_read_quartz(filter->transform, wg_sample);
+-        wg_sample_release(wg_sample);
++    return transform_deliver_output(filter, output_sample);
++}
+ 
+-        if (hr == MF_E_TRANSFORM_NEED_MORE_INPUT)
+-        {
+-            IMediaSample_Release(output_sample);
+-            break;
+-        }
+-        if (FAILED(hr))
+-        {
+-            IMediaSample_Release(output_sample);
+-            return hr;
+-        }
++static HRESULT transform_sink_eos(struct strmbase_sink *pin)
++{
++    struct transform *filter = impl_from_strmbase_filter(pin->pin.filter);
++    IMediaSample *output_sample;
++    HRESULT hr;
+ 
+-        wg_sample_queue_flush(filter->sample_queue, false);
++    TRACE("filter %p.\n", filter);
+ 
+-        hr = IMemInputPin_Receive(filter->source.pMemInputPin, output_sample);
+-        if (FAILED(hr))
+-        {
+-            IMediaSample_Release(output_sample);
+-            return hr;
+-        }
++    if (pin->flushing)
++        return S_FALSE;
+ 
+-        IMediaSample_Release(output_sample);
++    if (!filter->source.pin.peer)
++        return S_OK;
+ 
+-        if (FAILED(hr = IMemAllocator_GetBuffer(filter->source.pAllocator, &output_sample, NULL, NULL, 0)))
+-            return hr;
++    /* Decoders keep the last frames until they know that nothing follows. */
++    if (filter->source.pMemInputPin && filter->filter.state != State_Stopped
++            && SUCCEEDED(wg_transform_drain(filter->transform))
++            && SUCCEEDED(IMemAllocator_GetBuffer(filter->source.pAllocator, &output_sample, NULL, NULL, 0)))
++    {
++        if (FAILED(hr = transform_deliver_output(filter, output_sample)))
++            WARN("Failed to deliver the last samples, hr %#lx.\n", hr);
+     }
+ 
+-    return S_OK;
++    return IPin_EndOfStream(filter->source.pin.peer);
+ }
+ 
+ static HRESULT transform_sink_begin_flush(struct strmbase_sink *pin)
+@@ -435,6 +470,7 @@ static const struct strmbase_sink_ops sink_ops =
+     .base.pin_query_accept = transform_sink_query_accept,
+     .base.pin_query_interface = transform_sink_query_interface,
+     .pfnReceive = transform_sink_receive,
++    .sink_eos = transform_sink_eos,
+     .sink_begin_flush = transform_sink_begin_flush,
+ };
+ 

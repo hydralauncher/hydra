@@ -248,7 +248,8 @@ impl SettingsPage {
         } else if !self.integrations.inputs.is_empty() {
             self.integrations = Default::default();
         }
-        // Compatibility: the common redistributables' check on mount, then every 5s
+        // Compatibility: the common redistributables' check on mount, then
+        // every 5s (macOS: Wine's state, which tells of its changes)
         if self.shown.as_deref() == Some("compatibility") {
             if !self.compatibility.requested {
                 self.compatibility.requested = true;
@@ -500,7 +501,7 @@ fn initial_focus(tab: &str) -> Option<String> {
         "big-picture" => Some(bigpicture::ENABLE_VIRTUAL_KEYBOARD.into()),
         "emulation" => Some(emulation::card_focus_id("ps1")),
         "integrations" => integrations::first_checkbox().map(Into::into),
-        "compatibility" => Some(compatibility::COMMON_REDIST_BUTTON_ID.into()),
+        "compatibility" => Some(compatibility::first_item().into()),
         "account-privacy" => crate::app::user_details()
             .is_some()
             .then(|| account_privacy::PRIVACY_SELECT_ID.into()),

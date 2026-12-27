@@ -149,7 +149,7 @@ pub fn requeue(dir: &Path, reports: Vec<Report>) {
 /// install).
 pub fn arm(dir: &Path, version: &str, from: &str, plan: Plan) -> Result<(), String> {
     // an earlier install still waiting: this one replaces it for good
-    discard(dir);
+    discard(dir, &plan.restore);
     write_json(
         &pending_path(dir),
         &Pending {
@@ -162,8 +162,9 @@ pub fn arm(dir: &Path, version: &str, from: &str, plan: Plan) -> Result<(), Stri
 }
 
 /// Drops the old files of the waiting install (it's confirmed, or
-/// replaced). Files still held are left for the next start.
-fn discard(dir: &Path) {
+/// replaced). Files still held are left for the next start. `keep`: what
+/// the install replacing it kept, often under the same names.
+fn discard(dir: &Path, keep: &[(PathBuf, PathBuf)]) {
     let Some(pending) = read_json::<Pending>(&pending_path(dir)) else {
         return;
     };
@@ -172,7 +173,8 @@ fn discard(dir: &Path) {
         .restore
         .iter()
         .map(|(_, old)| old.clone())
-        .filter(|old| old.exists() && std::fs::remove_file(old).is_err())
+        .filter(|old| !keep.iter().any(|(_, kept)| kept == old))
+        .filter(|old| old.exists() && crate::apply::remove(old).is_err())
         .collect();
     crate::apply::leave_for_next_start(dir, left);
     let _ = std::fs::remove_file(pending_path(dir));
@@ -187,7 +189,7 @@ pub fn confirm(dir: &Path, current: &str) {
         return;
     }
     log::info!("Update {} confirmed", pending.version);
-    discard(dir);
+    discard(dir, &[]);
     push_report(
         dir,
         Report {
@@ -210,7 +212,7 @@ fn bad_name(path: &Path) -> PathBuf {
     let mut name = path.as_os_str().to_owned();
     name.push(BAD_SUFFIX);
     let first = PathBuf::from(name);
-    if !first.exists() || std::fs::remove_file(&first).is_ok() {
+    if !first.exists() || crate::apply::remove(&first).is_ok() {
         return first;
     }
     (1..100)
@@ -239,6 +241,17 @@ pub fn undo(plan: &Plan) -> Result<Vec<PathBuf>, String> {
     for (target, old) in &plan.restore {
         if !old.exists() {
             // already put back by an earlier try
+            continue;
+        }
+        // a macOS app: exchanged in one step, so there is always one there
+        #[cfg(target_os = "macos")]
+        if target.is_dir() && crate::apply::exchange(old, target).is_ok() {
+            // under its own name, or the next try would put it back
+            let to = bad_name(target);
+            bad.push(match std::fs::rename(old, &to) {
+                Ok(()) => to,
+                Err(_) => old.clone(),
+            });
             continue;
         }
         if target.exists() {
@@ -309,5 +322,38 @@ pub fn on_start(dir: &Path, current: &str) -> Start {
             write_or_log(&pending_path(dir), &pending);
             Start::Normal
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Two updates in a row, the first never confirmed, keep their old file
+    /// under the same name: it has to survive the second one.
+    #[test]
+    fn a_second_install_keeps_its_own_old_file() {
+        let dir =
+            std::env::temp_dir().join(format!("hydra-update-test-{}-arm", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let (app, old) = (dir.join("Hydra.AppImage"), dir.join(".Hydra.hydra-old"));
+        let plan = Plan {
+            restore: vec![(app.clone(), old.clone())],
+            remove: Vec::new(),
+            relaunch: app.clone(),
+        };
+
+        std::fs::write(&app, "2").unwrap();
+        std::fs::write(&old, "1").unwrap();
+        arm(&dir, "2.0.0", "1.0.0", plan.clone()).unwrap();
+        std::fs::write(&app, "3").unwrap();
+        std::fs::write(&old, "2").unwrap();
+        arm(&dir, "3.0.0", "2.0.0", plan.clone()).unwrap();
+
+        assert_eq!(std::fs::read_to_string(&old).unwrap(), "2");
+        undo(&plan).unwrap();
+        assert_eq!(std::fs::read_to_string(&app).unwrap(), "2");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

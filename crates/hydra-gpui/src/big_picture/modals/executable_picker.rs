@@ -47,7 +47,7 @@ pub fn executable_filters() -> Vec<hydra_core::file_explorer::FileFilter> {
     } else {
         vec![FileFilter {
             name: label,
-            extensions: vec!["app".into()],
+            extensions: ["app", "exe"].map(String::from).to_vec(),
         }]
     }
 }

@@ -1,0 +1,54 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Fri, 25 Dec 2026 22:23:39 +0000
+Subject: [PATCH] ntdll: Keep the x87 state of emulated code in ARM64 contexts
+
+The conversion to an x64 context left the control word at 0: single precision, with all exceptions unmasked. In Veloren, 625 to the power of 1/4 then was 4.9999995.
+---
+ dlls/ntdll/unwind.h | 19 +++++++++++++++++--
+ 1 file changed, 17 insertions(+), 2 deletions(-)
+
+diff --git a/dlls/ntdll/unwind.h b/dlls/ntdll/unwind.h
+index 156119b..f63648a 100644
+--- a/dlls/ntdll/unwind.h
++++ b/dlls/ntdll/unwind.h
+@@ -141,6 +141,10 @@ static inline UINT fpcsr_to_mxcsr( UINT fpcr, UINT fpsr )
+     return ret;
+ }
+ 
++/* An ARM64 context has no room for the x87 control, status and tag words. While it describes emulated code they are kept
++ * in x13 and x14, which ARM64EC code can't use. The emulator does the same for the contexts that it creates. */
++#define X87_STATE_MAGIC 0x3738782d61726448ull
++
+ static inline NTSTATUS context_x64_to_arm( ARM64_NT_CONTEXT *arm_ctx, const ARM64EC_NT_CONTEXT *ec_ctx )
+ {
+     NTSTATUS status = STATUS_SUCCESS;
+@@ -162,8 +166,12 @@ static inline NTSTATUS context_x64_to_arm( ARM64_NT_CONTEXT *arm_ctx, const ARM6
+     arm_ctx->X10  = ec_ctx->X10;
+     arm_ctx->X11  = ec_ctx->X11;
+     arm_ctx->X12  = ec_ctx->X12;
+-    arm_ctx->X13  = 0;
+-    arm_ctx->X14  = 0;
++    if ((ec_ctx->ContextFlags & CONTEXT_AMD64_FLOATING_POINT) == CONTEXT_AMD64_FLOATING_POINT)
++    {
++        arm_ctx->X13  = X87_STATE_MAGIC;
++        arm_ctx->X14  = ec_ctx->AMD64_ControlWord | ((DWORD64)ec_ctx->AMD64_StatusWord << 16) | ((DWORD64)ec_ctx->AMD64_TagWord << 32);
++    }
++    else arm_ctx->X13 = arm_ctx->X14 = 0;
+     arm_ctx->X15  = ec_ctx->X15;
+     arm_ctx->X16  = ec_ctx->X16_0 | ((DWORD64)ec_ctx->X16_1 << 16) | ((DWORD64)ec_ctx->X16_2 << 32) | ((DWORD64)ec_ctx->X16_3 << 48);
+     arm_ctx->X17  = ec_ctx->X17_0 | ((DWORD64)ec_ctx->X17_1 << 16) | ((DWORD64)ec_ctx->X17_2 << 32) | ((DWORD64)ec_ctx->X17_3 << 48);
+@@ -217,6 +225,13 @@ static inline void context_arm_to_x64( ARM64EC_NT_CONTEXT *ec_ctx, const ARM64_N
+     ec_ctx->AMD64_SegSs  = 0x2b;
+     ec_ctx->AMD64_EFlags = cpsr_to_eflags( arm_ctx->Cpsr );
+     ec_ctx->AMD64_MxCsr  = ec_ctx->AMD64_MxCsr_copy = fpcsr_to_mxcsr( arm_ctx->Fpcr, arm_ctx->Fpsr );
++    if (arm_ctx->X13 == X87_STATE_MAGIC)
++    {
++        ec_ctx->AMD64_ControlWord = arm_ctx->X14;
++        ec_ctx->AMD64_StatusWord  = arm_ctx->X14 >> 16;
++        ec_ctx->AMD64_TagWord     = arm_ctx->X14 >> 32;
++    }
++    else ec_ctx->AMD64_ControlWord = 0x27f;
+ 
+     ec_ctx->X8    = arm_ctx->X8;
+     ec_ctx->X0    = arm_ctx->X0;

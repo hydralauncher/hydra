@@ -1,0 +1,306 @@
+From: Alexander Theißen (athei)
+Source: https://github.com/athei/dxmt/commit/d79539c36a18a773f7455b1267266a60d8ab715d; LGPL-2.1
+Date: Thu, 24 Dec 2026 00:00:22 -0600
+Subject: [PATCH] d3d11: Take only the buffer view formats Metal has.
+
+CheckFormatSupport reported BUFFER for every format that is neither
+block compressed nor depth, and a buffer took a typed view in each of
+them. Metal has no texture buffer in the sRGB, 16-bit packed, shared
+exponent and 4:2:2 formats, and aborts under API validation. A
+B8G8R8A8_UNORM texture buffer can only be read, but every view got write
+usage, which aborts too.
+
+Report BUFFER where the format table has a texture buffer, refuse a view
+in the other formats with E_INVALIDARG, and give B8G8R8A8_UNORM no write
+usage. An unordered access view of a buffer in that format is refused as
+well. Its TYPED_UNORDERED_ACCESS_VIEW bit stays for its textures, which
+Metal writes.
+
+Two formats Metal lacks have to work, since D3D11 requires them for
+buffers:
+
+- An R32G32B32 view was one of R32 texels, so a shader read one component
+  from a third of the right offset. Read three texels for an element,
+  behind a bit in the view's metadata. D3D11 has no unordered access to
+  these formats, so stop reporting it.
+- A B8G8R8X8_UNORM view read the unused byte as alpha. Give the texture
+  buffer a swizzle that reads 1.
+
+https://github.com/athei/mach9/issues/508
+---
+ src/airconv/airconv_public.h           |  6 +++++
+ src/airconv/nt/dxbc_converter_base.cpp | 36 +++++++++++++++++++++++---
+ src/airconv/nt/dxbc_converter_base.hpp | 10 ++++++-
+ src/d3d11/d3d11_buffer.cpp             | 18 +++++++++++--
+ src/d3d11/d3d11_device.cpp             | 20 +++++++++-----
+ src/dxmt/dxmt_buffer.cpp               |  4 ++-
+ src/winemetal/unix/winemetal_unix.c    | 28 +++++++++++++-------
+ 7 files changed, 99 insertions(+), 23 deletions(-)
+
+diff --git a/src/airconv/airconv_public.h b/src/airconv/airconv_public.h
+index 800e18766..42c9cb7f3 100644
+--- a/src/airconv/airconv_public.h
++++ b/src/airconv/airconv_public.h
+@@ -43,6 +43,12 @@ enum SM50_BINDING_INDEX: uint32_t {
+   SM50_BINDING_INDEX_STATIC_SAMPLERS = 1,
+ };
+ 
++/* The metadata of a typed buffer view is its first texel and, in the high half,
++   its element count. Metal has no 96-bit pixel format, so a view in an
++   R32G32B32 format is one of R32 texels, three to an element, which this bit
++   of the count says. A view has at most 2^27 elements. */
++#define SM50_TYPED_BUFFER_RGB32 (1u << 31)
++
+ enum MTL_SM50_SHADER_ARGUMENT_FLAG : uint32_t {
+   MTL_SM50_SHADER_ARGUMENT_BUFFER = 1 << 0,
+   MTL_SM50_SHADER_ARGUMENT_TEXTURE = 1 << 1,
+diff --git a/src/airconv/nt/dxbc_converter_base.cpp b/src/airconv/nt/dxbc_converter_base.cpp
+index 00e431e34..88ab7f078 100644
+--- a/src/airconv/nt/dxbc_converter_base.cpp
++++ b/src/airconv/nt/dxbc_converter_base.cpp
+@@ -1364,12 +1364,15 @@ Converter::operator()(const InstLoad &load) {
+   llvm::Value *SampleIndex = nullptr;
+   llvm::Constant *Offset = nullptr;
+   llvm::Value *OOB = nullptr;
++  llvm::Value *RGB32 = nullptr;
+ 
+   switch (Tex->Logical) {
+   case Texture::texture_buffer:
+-    Address = LoadOperand(load.src_address, kMaskComponentX);
+-    Offset = air.getInt(load.offsets[0]);
+-    OOB = ir.CreateICmpUGE(ir.CreateAdd(Address, Offset), DecodeTextureBufferElement(Tex->Metadata));
++    Address = ir.CreateAdd(LoadOperand(load.src_address, kMaskComponentX), air.getInt(load.offsets[0]));
++    Offset = air.getInt(0);
++    OOB = ir.CreateICmpUGE(Address, DecodeTextureBufferElement(Tex->Metadata));
++    RGB32 = DecodeTextureBufferRGB32(Tex->Metadata);
++    Address = ir.CreateMul(Address, ir.CreateSelect(RGB32, air.getInt(3), air.getInt(1)));
+     Address = ir.CreateAdd(Address, DecodeTextureBufferOffset(Tex->Metadata));
+     break;
+   case Texture::texture1d:
+@@ -1426,6 +1429,33 @@ Converter::operator()(const InstLoad &load) {
+   auto [Value, Residency] =
+       air.CreateRead(Tex->Texture, Tex->Handle, Address, ArrayIndex, SampleIndex, LOD, Tex->GlobalCoherent);
+ 
++  // An R32G32B32 element's green and blue are the next two R32 texels. Its
++  // alpha is the 1 that R32 reads.
++  mask_t Used = MemoryAccessMask(GetMask(load.dst), Tex->Swizzle);
++  if (RGB32 && (Used & (kMaskComponentY | kMaskComponentZ))) {
++    auto &Context = ir.getContext();
++    auto FirstBB = ir.GetInsertBlock();
++    auto RestBB = llvm::BasicBlock::Create(Context, "rgb32_rest", FirstBB->getParent());
++    auto DoneBB = llvm::BasicBlock::Create(Context, "rgb32_done", FirstBB->getParent());
++    ir.CreateCondBr(RGB32, RestBB, DoneBB);
++    ir.SetInsertPoint(RestBB);
++    llvm::Value *Element = Value;
++    for (unsigned i = 1; i < 3; i++) {
++      if (!(Used & (1 << i)))
++        continue;
++      auto Next = ir.CreateSelect(OOB, Address, ir.CreateAdd(Address, air.getInt(i)));
++      auto Texel =
++          air.CreateRead(Tex->Texture, Tex->Handle, Next, ArrayIndex, SampleIndex, LOD, Tex->GlobalCoherent).first;
++      Element = ir.CreateInsertElement(Element, ir.CreateExtractElement(Texel, uint64_t(0)), i);
++    }
++    ir.CreateBr(DoneBB);
++    ir.SetInsertPoint(DoneBB);
++    auto Merged = ir.CreatePHI(Value->getType(), 2);
++    Merged->addIncoming(Value, FirstBB);
++    Merged->addIncoming(Element, RestBB);
++    Value = Merged;
++  }
++
+   StoreOperand(load.dst, MaskSwizzle(Value, GetMask(load.dst), Tex->Swizzle));
+ }
+ void
+diff --git a/src/airconv/nt/dxbc_converter_base.hpp b/src/airconv/nt/dxbc_converter_base.hpp
+index 5b4b4ffe3..c75b4f1bb 100644
+--- a/src/airconv/nt/dxbc_converter_base.hpp
++++ b/src/airconv/nt/dxbc_converter_base.hpp
+@@ -23,6 +23,7 @@
+ #include "llvm/IR/IRBuilder.h"
+ #include "llvm/IR/Value.h"
+ 
++#include "../airconv_public.h"
+ #include "../dxbc_instructions.hpp"
+ #include "adt.hpp"
+ #include "air_builder.hpp"
+@@ -476,7 +477,14 @@ class Converter {
+ 
+   llvm::Value *
+   DecodeTextureBufferElement(llvm::Value *Metadata) {
+-    return ir.CreateTrunc(ir.CreateLShr(Metadata, 32uLL), air.getIntTy());
++    return ir.CreateAnd(
++        ir.CreateTrunc(ir.CreateLShr(Metadata, 32uLL), air.getIntTy()), uint64_t(~SM50_TYPED_BUFFER_RGB32)
++    );
++  }
++
++  llvm::Value *
++  DecodeTextureBufferRGB32(llvm::Value *Metadata) {
++    return ir.CreateIsNotNull(ir.CreateAnd(Metadata, uint64_t(SM50_TYPED_BUFFER_RGB32) << 32));
+   }
+ 
+   llvm::Value *ClampArrayIndex(llvm::Value *ShaderValue, llvm::Value *Metadata);
+diff --git a/src/d3d11/d3d11_buffer.cpp b/src/d3d11/d3d11_buffer.cpp
+index e43ca4511..5d233c56a 100644
+--- a/src/d3d11/d3d11_buffer.cpp
++++ b/src/d3d11/d3d11_buffer.cpp
+@@ -223,12 +223,20 @@ class D3D11Buffer : public TResourceBase<tag_buffer> {
+         ERR("D3D11Buffer::CreateShaderResourceView: not an ordinary or packed format: ", finalDesc.Format);
+         return E_FAIL;
+       }
+-
+       view_format = format.PixelFormat;
++      if (!any_bit_set(m_parent->GetMTLPixelFormatCapability(view_format) & FormatCapability::TextureBufferRead)) {
++        WARN("D3D11Buffer::CreateShaderResourceView: Metal has no texture buffer of format ", finalDesc.Format);
++        return E_INVALIDARG;
++      }
++
+       offset = finalDesc.Buffer.FirstElement * format.BytesPerTexel;
+       size = finalDesc.Buffer.NumElements * format.BytesPerTexel;
+       viewElementOffset = finalDesc.Buffer.FirstElement;
+       viewElementWidth = finalDesc.Buffer.NumElements;
++      if (format.BytesPerTexel == 12) {
++        viewElementOffset *= 3;
++        viewElementWidth |= SM50_TYPED_BUFFER_RGB32;
++      }
+     }
+ 
+     if (!ppView) {
+@@ -301,8 +309,14 @@ class D3D11Buffer : public TResourceBase<tag_buffer> {
+         ERR("D3D11Buffer::CreateUnorderedAccessView: not an ordinary or packed format: ", finalDesc.Format);
+         return E_FAIL;
+       }
+-
+       view_format = format.PixelFormat;
++      // D3D11 has no unordered access to R32G32B32 formats either
++      if (format.BytesPerTexel == 12 ||
++          !any_bit_set(m_parent->GetMTLPixelFormatCapability(view_format) & FormatCapability::TextureBufferWrite)) {
++        WARN("D3D11Buffer::CreateUnorderedAccessView: no typed buffer writes in format ", finalDesc.Format);
++        return E_INVALIDARG;
++      }
++
+       offset = finalDesc.Buffer.FirstElement * format.BytesPerTexel;
+       size = finalDesc.Buffer.NumElements * format.BytesPerTexel;
+       viewElementOffset = finalDesc.Buffer.FirstElement;
+diff --git a/src/d3d11/d3d11_device.cpp b/src/d3d11/d3d11_device.cpp
+index 0474751ec..135ad7c94 100644
+--- a/src/d3d11/d3d11_device.cpp
++++ b/src/d3d11/d3d11_device.cpp
+@@ -783,7 +783,7 @@ friend class MTLD3D11DXGIDevice;
+                           D3D11_FORMAT_SUPPORT_CAST_WITHIN_BIT_LAYOUT;
+ 
+       if (!(metal_format.Flag & (MTL_DXGI_FORMAT_BC | MTL_DXGI_FORMAT_DEPTH_PLANER | MTL_DXGI_FORMAT_STENCIL_PLANER))) {
+-        outFormatSupport |= D3D11_FORMAT_SUPPORT_BUFFER | D3D11_FORMAT_SUPPORT_MIP_AUTOGEN;
++        outFormatSupport |= D3D11_FORMAT_SUPPORT_MIP_AUTOGEN;
+       }
+ 
+       if (metal_format.Flag & MTL_DXGI_FORMAT_BACKBUFFER) {
+@@ -802,6 +802,10 @@ friend class MTLD3D11DXGIDevice;
+ 
+     auto Capability = GetMTLPixelFormatCapability(metal_format.PixelFormat);
+ 
++    if (any_bit_set(Capability & FormatCapability::TextureBufferRead)) {
++      outFormatSupport |= D3D11_FORMAT_SUPPORT_BUFFER;
++    }
++
+     if (any_bit_set(Capability & FormatCapability::Color)) {
+       outFormatSupport |= D3D11_FORMAT_SUPPORT_RENDER_TARGET;
+     }
+@@ -824,7 +828,10 @@ friend class MTLD3D11DXGIDevice;
+       outFormatSupport |= D3D11_FORMAT_SUPPORT_MULTISAMPLE_RENDERTARGET;
+     }
+ 
+-    if (any_bit_set(Capability & FormatCapability::Write)) {
++    // The R32 texels of an R32G32B32 buffer cannot be written as elements.
++    // B8G8R8A8_UNORM has the bit for its textures: Metal writes those, but no
++    // texture buffer, so a buffer refuses the view.
++    if (any_bit_set(Capability & FormatCapability::Write) && metal_format.BytesPerTexel != 12) {
+       outFormatSupport |= D3D11_FORMAT_SUPPORT_TYPED_UNORDERED_ACCESS_VIEW;
+     }
+ 
+@@ -932,13 +939,14 @@ friend class MTLD3D11DXGIDevice;
+         return E_INVALIDARG;
+       }
+       auto Capability = GetMTLPixelFormatCapability(metal_format.PixelFormat);
++      if (metal_format.BytesPerTexel == 12)
++        return S_OK;
+ 
+-      if (any_bit_set(Capability & FormatCapability::TextureBufferRead)) {
+-        info->OutFormatSupport2 |= D3D11_FORMAT_SUPPORT2_UAV_TYPED_LOAD;
+-      }
+-
++      // B8G8R8A8_UNORM is only read, which takes a shader resource view
+       if (any_bit_set(Capability & FormatCapability::TextureBufferWrite)) {
+         info->OutFormatSupport2 |= D3D11_FORMAT_SUPPORT2_UAV_TYPED_STORE;
++        if (any_bit_set(Capability & FormatCapability::TextureBufferRead))
++          info->OutFormatSupport2 |= D3D11_FORMAT_SUPPORT2_UAV_TYPED_LOAD;
+       }
+ 
+       if (any_bit_set(Capability & FormatCapability::TextureBufferReadWrite)) {
+diff --git a/src/dxmt/dxmt_buffer.cpp b/src/dxmt/dxmt_buffer.cpp
+index 9a4139d71..15538212f 100644
+--- a/src/dxmt/dxmt_buffer.cpp
++++ b/src/dxmt/dxmt_buffer.cpp
+@@ -137,7 +137,9 @@ Buffer::prepareAllocationViews(BufferAllocation *allocation) {
+     auto usage = WMTTextureUsageShaderRead;
+     if (!allocation->flags().test(BufferAllocationFlag::GpuReadonly) &&
+        ( allocation->flags().test(BufferAllocationFlag::GpuManaged) ||  allocation->flags().test(BufferAllocationFlag::GpuPrivate))) {
+-      usage |= WMTTextureUsageShaderWrite;
++      // the one texture buffer format Metal only reads
++      if (ORIGINAL_FORMAT(format) != WMTPixelFormatBGRA8Unorm)
++        usage |= WMTTextureUsageShaderWrite;
+       if (format == WMTPixelFormatR32Uint || format == WMTPixelFormatR32Sint ||
+           (format == WMTPixelFormatRG32Uint && device_.supportsFamily(WMTGPUFamilyApple8))) {
+         usage |= WMTTextureUsageShaderAtomic;
+diff --git a/src/winemetal/unix/winemetal_unix.c b/src/winemetal/unix/winemetal_unix.c
+index f9653b3bc..b10191077 100644
+--- a/src/winemetal/unix/winemetal_unix.c
++++ b/src/winemetal/unix/winemetal_unix.c
+@@ -286,6 +286,16 @@ _MTLDevice_newTexture(void *obj) {
+   return STATUS_SUCCESS;
+ }
+ 
++static inline MTLTextureSwizzleChannels
++to_metal_swizzle(struct WMTTextureSwizzleChannels swizzle, enum WMTPixelFormat format) {
++  return MTLTextureSwizzleChannelsMake(
++      (MTLTextureSwizzle)DECODE_FORMAT_COMPONENT_SWIZZLE(format, 0, swizzle.r),
++      (MTLTextureSwizzle)DECODE_FORMAT_COMPONENT_SWIZZLE(format, 1, swizzle.g),
++      (MTLTextureSwizzle)DECODE_FORMAT_COMPONENT_SWIZZLE(format, 2, swizzle.b),
++      (MTLTextureSwizzle)DECODE_FORMAT_COMPONENT_SWIZZLE(format, 3, swizzle.a)
++  );
++}
++
+ static NTSTATUS
+ _MTLBuffer_newTexture(void *obj) {
+   struct unixcall_mtlbuffer_newtexture *params = obj;
+@@ -293,6 +303,14 @@ _MTLBuffer_newTexture(void *obj) {
+   struct WMTTextureInfo *info = params->info.ptr;
+   MTLTextureDescriptor *desc = [[MTLTextureDescriptor alloc] init];
+   fill_texture_descriptor(desc, info);
++  // other textures of a buffer get their swizzle with a view
++  if (info->type == WMTTextureTypeTextureBuffer)
++    desc.swizzle = to_metal_swizzle(
++        (struct WMTTextureSwizzleChannels){
++            WMTTextureSwizzleRed, WMTTextureSwizzleGreen, WMTTextureSwizzleBlue, WMTTextureSwizzleAlpha
++        },
++        info->pixel_format
++    );
+ 
+   id<MTLTexture> ret = [buffer newTextureWithDescriptor:desc offset:params->offset bytesPerRow:params->bytes_per_row];
+   params->ret = (obj_handle_t)ret;
+@@ -303,16 +321,6 @@ _MTLBuffer_newTexture(void *obj) {
+   return STATUS_SUCCESS;
+ }
+ 
+-static inline MTLTextureSwizzleChannels
+-to_metal_swizzle(struct WMTTextureSwizzleChannels swizzle, enum WMTPixelFormat format) {
+-  return MTLTextureSwizzleChannelsMake(
+-      (MTLTextureSwizzle)DECODE_FORMAT_COMPONENT_SWIZZLE(format, 0, swizzle.r),
+-      (MTLTextureSwizzle)DECODE_FORMAT_COMPONENT_SWIZZLE(format, 1, swizzle.g),
+-      (MTLTextureSwizzle)DECODE_FORMAT_COMPONENT_SWIZZLE(format, 2, swizzle.b),
+-      (MTLTextureSwizzle)DECODE_FORMAT_COMPONENT_SWIZZLE(format, 3, swizzle.a)
+-  );
+-}
+-
+ static NTSTATUS
+ _MTLTexture_newTextureView(void *obj) {
+   struct unixcall_mtltexture_newtextureview *params = obj;

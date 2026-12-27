@@ -978,7 +978,41 @@ fn resolve_launch_entry(entry: &LaunchEntry, install_directory: &Path) -> Option
     if segments.is_empty() || segments.iter().any(|s| s == "..") {
         return None;
     }
+    #[cfg(target_os = "macos")]
+    if segments
+        .last()
+        .and_then(|name| Path::new(name).extension())
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("app"))
+    {
+        return resolve_bundle(install_directory, &segments);
+    }
     resolve_ignoring_case(install_directory, &segments)
+}
+
+/// Mac games often name their bundle (`Game.app`): the program in it, named
+/// after the bundle or the only file there.
+#[cfg(target_os = "macos")]
+fn resolve_bundle(install_directory: &Path, segments: &[String]) -> Option<PathBuf> {
+    let name = Path::new(segments.last()?).file_stem()?.to_str()?;
+    let inside = |file: &str| {
+        let mut path = segments.to_vec();
+        path.extend(["Contents".into(), "MacOS".into(), file.to_string()]);
+        resolve_ignoring_case(install_directory, &path)
+    };
+    if let Some(program) = inside(name) {
+        return Some(program);
+    }
+    let folder = segments
+        .iter()
+        .fold(install_directory.to_path_buf(), |p, s| p.join(s))
+        .join("Contents/MacOS");
+    let mut files = std::fs::read_dir(folder)
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.is_file());
+    let only = files.next()?;
+    files.next().is_none().then_some(only)
 }
 
 /// Installed game apps with their launch executable, and the folders of
@@ -1059,6 +1093,44 @@ pub fn is_inside(file: &Path, directory: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_mac_games_bundle_resolves_to_its_program() {
+        let root = std::env::temp_dir().join(format!("hydra-steam-bundle-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let program = |path: &str| {
+            let path = root.join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, b"").unwrap();
+            path
+        };
+        let resolve = |executable: &str| {
+            let entry = LaunchEntry {
+                executable: executable.into(),
+                arguments: None,
+                kind: None,
+                oslist: vec!["macos".into()],
+                osarch: None,
+                betakey: None,
+            };
+            resolve_launch_entry(&entry, &root)
+        };
+        let named = program("Named.app/Contents/MacOS/Named");
+        program("Named.app/Contents/MacOS/helper");
+        let single = program("Single.app/Contents/MacOS/game-bin");
+        program("Unclear.app/Contents/MacOS/one");
+        program("Unclear.app/Contents/MacOS/two");
+        let plain = program("bin/plain");
+
+        assert_eq!(resolve("Named.app"), Some(named.clone()));
+        assert_eq!(resolve("Named.app/Contents/MacOS/Named"), Some(named));
+        assert_eq!(resolve("Single.app"), Some(single));
+        assert_eq!(resolve("Unclear.app"), None);
+        assert_eq!(resolve("Missing.app"), None);
+        assert_eq!(resolve("bin\\plain"), Some(plain));
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 
     fn shard(app_id: u32, shard_index: u32, executable: &str) -> Vec<u8> {
         let strings = [

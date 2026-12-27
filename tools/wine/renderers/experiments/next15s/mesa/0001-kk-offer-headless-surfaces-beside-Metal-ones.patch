@@ -1,0 +1,18 @@
+kk: Offer headless surfaces beside Metal ones
+
+The window system code has them on every platform but Windows. Wine's null
+display driver needs them for VK_KHR_win32_surface, and with it the tests run
+where there is no display, such as over SSH.
+
+--- a/src/kosmickrisp/vulkan/kk_instance.c
++++ b/src/kosmickrisp/vulkan/kk_instance.c
+@@ -61,9 +61,7 @@
+ #ifdef VK_USE_PLATFORM_METAL_EXT
+    .EXT_metal_surface = true,
+ #endif
+-#ifndef VK_USE_PLATFORM_METAL_EXT
+    .EXT_headless_surface = true,
+-#endif
+    .KHR_device_group_creation = true,
+    .KHR_external_fence_capabilities = true,
+    .KHR_external_memory_capabilities = true,

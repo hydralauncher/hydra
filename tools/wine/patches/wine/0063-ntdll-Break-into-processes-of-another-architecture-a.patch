@@ -1,0 +1,78 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sat, 26 Dec 2026 08:20:37 +0000
+Subject: [PATCH] ntdll: Break into processes of another architecture at their
+ own address
+
+winedbg is an ARM64 program. In an x86-64 program that crashed it started
+the thread that breaks in at the ARM64 function, which was then run as
+x86-64 code. That raised an illegal instruction, and the program ended
+with this code or with 0 instead of that of its crash.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ7hp3wBgr6WfPdBbDj
+---
+ dlls/ntdll/process.c | 43 ++++++++++++++++++++++++++++++++++++++++++-
+ 1 file changed, 42 insertions(+), 1 deletion(-)
+
+diff --git a/dlls/ntdll/process.c b/dlls/ntdll/process.c
+index 713db1e..29314a5 100644
+--- a/dlls/ntdll/process.c
++++ b/dlls/ntdll/process.c
+@@ -742,6 +742,47 @@ NTSTATUS WINAPI DbgUiConvertStateChangeStructure( DBGUI_WAIT_STATE_CHANGE *state
+     return STATUS_SUCCESS;
+ }
+ 
++#if defined(__aarch64__) || defined(__arm64ec__)
++/* Where DbgUiRemoteBreakin is for another process. ntdll is at the same address there, but an ARM64X image has
++ * other functions for ARM64 programs than for x86-64 ones, so take it from the exports that the process sees. */
++static void *get_remote_breakin( HANDLE process )
++{
++    const DWORD *names, *functions;
++    const WORD *ordinals;
++    IMAGE_EXPORT_DIRECTORY *exports = NULL;
++    IMAGE_DATA_DIRECTORY dir;
++    IMAGE_NT_HEADERS nt;
++    IMAGE_DOS_HEADER dos;
++    void *ret = DbgUiRemoteBreakin;
++    char *base, *data;
++    SIZE_T size;
++    DWORD i;
++
++    if (!RtlPcToFileHeader( DbgUiRemoteBreakin, (void **)&base )) return ret;
++    if (NtReadVirtualMemory( process, base, &dos, sizeof(dos), &size ) || dos.e_magic != IMAGE_DOS_SIGNATURE) return ret;
++    if (NtReadVirtualMemory( process, base + dos.e_lfanew, &nt, sizeof(nt), &size ) || nt.Signature != IMAGE_NT_SIGNATURE) return ret;
++    dir = nt.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT];
++    if (dir.Size < sizeof(*exports) || !(exports = RtlAllocateHeap( GetProcessHeap(), 0, dir.Size ))) return ret;
++    data = (char *)exports - dir.VirtualAddress;
++    if (!NtReadVirtualMemory( process, base + dir.VirtualAddress, exports, dir.Size, &size ))
++    {
++        names = (const DWORD *)(data + exports->AddressOfNames);
++        ordinals = (const WORD *)(data + exports->AddressOfNameOrdinals);
++        functions = (const DWORD *)(data + exports->AddressOfFunctions);
++        for (i = 0; i < exports->NumberOfNames; i++)
++        {
++            if (strcmp( data + names[i], "DbgUiRemoteBreakin" )) continue;
++            ret = base + functions[ordinals[i]];
++            break;
++        }
++    }
++    RtlFreeHeap( GetProcessHeap(), 0, exports );
++    return ret;
++}
++#else
++static void *get_remote_breakin( HANDLE process ) { return DbgUiRemoteBreakin; }
++#endif
++
+ /***********************************************************************
+  *      DbgUiIssueRemoteBreakin (NTDLL.@)
+  */
+@@ -751,7 +792,7 @@ NTSTATUS WINAPI DbgUiIssueRemoteBreakin( HANDLE process )
+     NTSTATUS status;
+     OBJECT_ATTRIBUTES attr = { sizeof(attr) };
+ 
+-    status = NtCreateThreadEx( &handle, THREAD_ALL_ACCESS, &attr, process, DbgUiRemoteBreakin, NULL,
++    status = NtCreateThreadEx( &handle, THREAD_ALL_ACCESS, &attr, process, get_remote_breakin( process ), NULL,
+                                THREAD_CREATE_FLAGS_SKIP_THREAD_ATTACH, 0, 0, 0, NULL );
+ #ifdef _WIN64
+     /* FIXME: hack for debugging 32-bit wow64 process without a 64-bit ntdll */

@@ -1,0 +1,43 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sun, 27 Dec 2026 02:16:29 +0000
+Subject: [PATCH] kernelbase: Implement GetProcessGroupAffinity.
+
+Java wrote a warning for every thread.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ6rXe6qTpv4SbQBzxD
+---
+ dlls/kernelbase/process.c | 19 ++++++++++++++++---
+ 1 file changed, 16 insertions(+), 3 deletions(-)
+
+diff --git a/dlls/kernelbase/process.c b/dlls/kernelbase/process.c
+index 08eb6cb..006e7d7 100644
+--- a/dlls/kernelbase/process.c
++++ b/dlls/kernelbase/process.c
+@@ -898,9 +898,22 @@ DWORD WINAPI DECLSPEC_HOTPATCH GetPriorityClass( HANDLE process )
+  */
+ BOOL WINAPI DECLSPEC_HOTPATCH GetProcessGroupAffinity( HANDLE process, USHORT *count, USHORT *array )
+ {
+-    FIXME( "(%p,%p,%p): stub\n", process, count, array );
+-    SetLastError( ERROR_CALL_NOT_IMPLEMENTED );
+-    return FALSE;
++    USHORT size = *count;
++    ULONG_PTR mask;
++
++    TRACE( "(%p,%p,%p)\n", process, count, array );
++
++    if (!set_ntstatus( NtQueryInformationProcess( process, ProcessAffinityMask, &mask, sizeof(mask), NULL )))
++        return FALSE;
++    /* the server knows one mask, the one of the first group */
++    *count = 1;
++    if (!size)
++    {
++        SetLastError( ERROR_INSUFFICIENT_BUFFER );
++        return FALSE;
++    }
++    array[0] = 0;
++    return TRUE;
+ }
+ 
+ 

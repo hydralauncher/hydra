@@ -1,0 +1,4 @@
+<body style="margin:0;background:rgb(255,0,0)"><canvas id="c"></canvas><script>
+const { ipcRenderer } = require('electron'); let sum = 0; for (let i = 0; i < 1e6; i++) sum += i; const gl = document.getElementById('c').getContext('webgl');
+document.getElementById('c').remove(); requestAnimationFrame(() => setTimeout(() => ipcRenderer.send('page', { sum, webgl: gl ? gl.getParameter(gl.VERSION) : null, cores: navigator.hardwareConcurrency }), 1000));
+</script></body>

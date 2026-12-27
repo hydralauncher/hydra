@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- package-macos.sh fills in the @...@ values -->
+<plist version="1.0">
+<dict>
+  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <key>CFBundleName</key><string>Hydra</string>
+  <key>CFBundleDisplayName</key><string>Hydra</string>
+  <key>CFBundleIdentifier</key><string>gg.hydralauncher.hydra</string>
+  <key>CFBundleExecutable</key><string>hydra</string>
+  <key>CFBundleIconFile</key><string>icon</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>@VERSION@</string>
+  <key>CFBundleVersion</key><string>@BUNDLE_VERSION@</string>
+  <key>LSMinimumSystemVersion</key><string>@MINIMUM_SYSTEM@</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.games</string>
+  <key>NSPrincipalClass</key><string>NSApplication</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSHumanReadableCopyright</key><string>Copyright Los Broxas</string>
+  <key>NSAppleEventsUsageDescription</key><string>Hydra asks System Events to open it when you log in.</string>
+  <key>NSLocalNetworkUsageDescription</key><string>Hydra finds torrent peers on your network and asks your router for an open port.</string>
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key><string>gg.hydralauncher.hydra</string>
+      <key>CFBundleTypeRole</key><string>Viewer</string>
+      <key>CFBundleURLSchemes</key><array><string>hydralauncher</string></array>
+    </dict>
+  </array>
+</dict>
+</plist>

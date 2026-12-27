@@ -1,0 +1,30 @@
+winemetal: Look Wine's symbols up at load time
+
+The unix library was linked against one Wine's ntdll.so and winemac.so, so it
+could only be built once that Wine was, and only for it.
+
+--- a/src/winemetal/unix/meson.build
++++ b/src/winemetal/unix/meson.build
+@@ -3,19 +3,11 @@
+   'cache.c',
+ ]
+ 
+-if wine_build_path != ''
+-  winemac_so = join_paths(wine_build_path, 'dlls/winemac.drv/winemac.so')
+-  ntdll_so = join_paths(wine_build_path, 'dlls/ntdll/ntdll.so')
+-elif wine_install_path != ''
+-  winemac_so = join_paths(wine_install_path, 'lib/wine', unix_install_dir, 'winemac.so')
+-  ntdll_so = join_paths(wine_install_path, 'lib/wine', unix_install_dir, 'ntdll.so')
+-else
+-  error('One of the options -Dwine_build_path or -Dwine_install_path is required')
+-endif
+-
+ winemetal_unix_ld_args = [
+   '-Wl,-install_name,@rpath/winemetal.so',
+-  winemac_so, ntdll_so,
++  # Wine loads ntdll.so and winemac.so before this library, so their symbols are
++  # there by the time it is loaded. Not linking them keeps one build for any Wine.
++  '-Wl,-undefined,dynamic_lookup',
+   '-weak_framework', 'CoreFoundation', '-weak_framework', 'Metal',
+   '-framework', 'MetalFX', '-weak_framework', 'Foundation',
+   '-weak_framework', 'CoreGraphics', '-weak_framework', 'QuartzCore',

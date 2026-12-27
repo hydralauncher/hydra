@@ -1,0 +1,99 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Fri, 25 Dec 2026 18:44:51 +0000
+Subject: [PATCH] winevulkan: Convert an embedded struct chain that only
+ returns data.
+
+VkPhysicalDeviceLayeredApiVulkanPropertiesKHR holds a
+VkPhysicalDeviceProperties2 by value. As the member is returnedonly,
+make_vulkan generated no input conversion for it, so the host got an
+uninitialized sType and pNext and followed the latter.
+---
+ dlls/winevulkan/make_vulkan     | 12 +++++++++---
+ dlls/winevulkan/vulkan_thunks.c |  6 ++++++
+ 2 files changed, 15 insertions(+), 3 deletions(-)
+
+diff --git a/dlls/winevulkan/make_vulkan b/dlls/winevulkan/make_vulkan
+index 7029827..3a43983 100755
+--- a/dlls/winevulkan/make_vulkan
++++ b/dlls/winevulkan/make_vulkan
+@@ -1419,6 +1419,10 @@ class VkMember(VkVariable):
+ 
+         return text
+ 
++    def is_chain(self):
++        """ Check if member is an embedded struct with its own sType and pNext, which the host reads. """
++        return not self.is_pointer() and self.is_struct() and bool(self.struct.chain_next)
++
+     def is_struct_forward_declaration(self):
+         return self.struct_fwd_decl
+ 
+@@ -1439,9 +1443,9 @@ class VkMember(VkVariable):
+             return False
+ 
+         if direction == Direction.INPUT:
+-            # returnedonly members don't needs input conversions
++            # returnedonly members don't needs input conversions, unless they start a struct chain
+             if not self.is_pointer() and self.returnedonly:
+-                return False
++                return self.is_chain()
+             # pointer arrays always need input conversion
+             if conv and self.is_dynamic_array() and self.pointer_array:
+                 return True
+@@ -1913,7 +1917,7 @@ class Record(Type):
+             # for non-pointer members, check for returnedonly and const attributes
+             if not m.is_pointer() or m.type_name == "void":
+                 if direction == Direction.INPUT:
+-                    if m.returnedonly:
++                    if m.returnedonly and not m.is_chain():
+                         continue
+                 else:
+                     if is_const or m.is_const():
+@@ -2432,8 +2436,10 @@ class Generator(object):
+         f.write("    }\n")
+         f.write("}\n\n")
+ 
++        f.write("static void convert_VkPhysicalDeviceProperties2_win32_to_host(struct conversion_context *ctx, const VkPhysicalDeviceProperties232 *in, VkPhysicalDeviceProperties2 *out);\n")
+         f.write("static void convert_VkPhysicalDeviceProperties2_host_to_win32(const VkPhysicalDeviceProperties2 *in, VkPhysicalDeviceProperties232 *out);\n")
+         f.write("#ifdef _WIN64\n")
++        f.write("static void convert_VkPhysicalDeviceProperties2_win64_to_host(struct conversion_context *ctx, const VkPhysicalDeviceProperties2 *in, VkPhysicalDeviceProperties2 *out);\n")
+         f.write("static void convert_VkPhysicalDeviceProperties2_host_to_win64(const VkPhysicalDeviceProperties2 *in, VkPhysicalDeviceProperties2 *out);\n")
+         f.write("#endif\n")
+ 
+diff --git a/dlls/winevulkan/vulkan_thunks.c b/dlls/winevulkan/vulkan_thunks.c
+index 7bb1cf1..a1e7796 100644
+--- a/dlls/winevulkan/vulkan_thunks.c
++++ b/dlls/winevulkan/vulkan_thunks.c
+@@ -11226,8 +11226,10 @@ static uint64_t wine_vk_unwrap_handle(uint32_t type, uint64_t handle)
+     }
+ }
+ 
++static void convert_VkPhysicalDeviceProperties2_win32_to_host(struct conversion_context *ctx, const VkPhysicalDeviceProperties232 *in, VkPhysicalDeviceProperties2 *out);
+ static void convert_VkPhysicalDeviceProperties2_host_to_win32(const VkPhysicalDeviceProperties2 *in, VkPhysicalDeviceProperties232 *out);
+ #ifdef _WIN64
++static void convert_VkPhysicalDeviceProperties2_win64_to_host(struct conversion_context *ctx, const VkPhysicalDeviceProperties2 *in, VkPhysicalDeviceProperties2 *out);
+ static void convert_VkPhysicalDeviceProperties2_host_to_win64(const VkPhysicalDeviceProperties2 *in, VkPhysicalDeviceProperties2 *out);
+ #endif
+ static void convert_VkAcquireNextImageInfoKHR_win32_to_unwrapped_host(const VkAcquireNextImageInfoKHR32 *in, VkAcquireNextImageInfoKHR *out)
+@@ -40932,8 +40934,10 @@ static void convert_VkPhysicalDeviceLayeredApiPropertiesKHR_win64_to_host(struct
+         case VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_LAYERED_API_VULKAN_PROPERTIES_KHR:
+         {
+             VkPhysicalDeviceLayeredApiVulkanPropertiesKHR *out_ext = conversion_context_alloc(ctx, sizeof(*out_ext));
++            const VkPhysicalDeviceLayeredApiVulkanPropertiesKHR *in_ext = (const VkPhysicalDeviceLayeredApiVulkanPropertiesKHR *)in_header;
+             out_ext->sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_LAYERED_API_VULKAN_PROPERTIES_KHR;
+             out_ext->pNext = NULL;
++            convert_VkPhysicalDeviceProperties2_win64_to_host(ctx, &in_ext->properties, &out_ext->properties);
+             out_header->pNext = (void *)out_ext;
+             out_header = (void *)out_ext;
+             break;
+@@ -43779,8 +43783,10 @@ static void convert_VkPhysicalDeviceLayeredApiPropertiesKHR_win32_to_host(struct
+         case VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_LAYERED_API_VULKAN_PROPERTIES_KHR:
+         {
+             VkPhysicalDeviceLayeredApiVulkanPropertiesKHR *out_ext = conversion_context_alloc(ctx, sizeof(*out_ext));
++            const VkPhysicalDeviceLayeredApiVulkanPropertiesKHR32 *in_ext = (const VkPhysicalDeviceLayeredApiVulkanPropertiesKHR32 *)in_header;
+             out_ext->sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_LAYERED_API_VULKAN_PROPERTIES_KHR;
+             out_ext->pNext = NULL;
++            convert_VkPhysicalDeviceProperties2_win32_to_host(ctx, &in_ext->properties, &out_ext->properties);
+             out_header->pNext = (void *)out_ext;
+             out_header = (void *)out_ext;
+             break;

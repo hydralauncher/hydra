@@ -131,7 +131,10 @@ pub fn launch_from(origin: Origin, object_id: &str, disc: Option<String>, force:
             match &result {
                 // held by the cloud save gate
                 Ok(Launched::CloudSaveBlocked { .. }) => {}
-                Ok(Launched::Executable(hydra_launch::Launch::ExecutableNotFound)) | Err(_) => {
+                Ok(Launched::Executable(
+                    hydra_launch::Launch::ExecutableNotFound | hydra_launch::Launch::Unsupported(_),
+                ))
+                | Err(_) => {
                     super::games::track_launch(hydra_analytics::Shop::Launchbox, false);
                 }
                 Ok(_) => super::games::track_launch(hydra_analytics::Shop::Launchbox, true),
@@ -146,6 +149,9 @@ pub fn launch_from(origin: Origin, object_id: &str, disc: Option<String>, force:
                         cx,
                     );
                     crate::big_picture::executable_not_found(cx);
+                }
+                Ok(Launched::Executable(hydra_launch::Launch::Unsupported(reason))) => {
+                    super::games::show_unsupported(reason, cx);
                 }
                 // the cloud save gate: the game page (Big Picture's while it is
                 // open)

@@ -1,0 +1,241 @@
+From 721a1f99e17bd17caf7cfee4a5aa88de61411f7c Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sun, 27 Dec 2026 19:28:15 +0000
+Subject: [PATCH] kk: the two forms of the text for compute shaders too
+
+Compute passes hold a large part of a frame in games that light in
+compute, and their samples sit behind the same test. A compute shader
+with that test gets the text with both forms, like a fragment shader:
+one body as it is, the lean and the full one with KK_TWO_BODIES in front.
+The entry point makes the threads of a SIMD group agree on the word with
+simd_broadcast_first.
+
+Not for a shader with a barrier or with memory of its thread group: at
+the moment the word changes, threads of one group may be in different
+bodies. MESA_KK_DEBUG=no_compute_bodies leaves compute texts as they
+were; the feature key has a bit for it.
+
+Nothing defines the macro yet. Tested on the debug driver with a line
+that is not in this commit: the renderers' lateword test has every
+dispatch right, and every one wrong once the word is held at 0, unless
+no_compute_bodies is set.
+
+Generated-by: LLM
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ6rXe6qTpv4SbQBzxD
+---
+ src/kosmickrisp/compiler/nir_to_msl.c         | 66 ++++++++++++++-----
+ src/kosmickrisp/compiler/nir_to_msl.h         |  3 +-
+ src/kosmickrisp/vulkan/kk_debug.c             |  1 +
+ src/kosmickrisp/vulkan/kk_debug.h             |  3 +
+ .../vulkan/kk_nir_split_special_samplers.c    |  7 +-
+ src/kosmickrisp/vulkan/kk_shader.c            |  9 ++-
+ 6 files changed, 68 insertions(+), 21 deletions(-)
+
+diff --git a/src/kosmickrisp/compiler/nir_to_msl.c b/src/kosmickrisp/compiler/nir_to_msl.c
+index fe9c0ee..6041a1b 100644
+--- a/src/kosmickrisp/compiler/nir_to_msl.c
++++ b/src/kosmickrisp/compiler/nir_to_msl.c
+@@ -3199,18 +3199,44 @@ msl_gather_info(struct nir_to_msl_ctx *ctx, struct nir_to_msl_options *options)
+    }
+ }
+ 
++/* Whether the text gets its two forms. In a compute shader the threads of a
++ * group may be in different bodies at the moment the word changes: a barrier
++ * would then not be one, and the group's memory is declared in the entry
++ * point, so shaders with either keep one body. The block of workaround 19
++ * has both. */
+ static bool
+-has_special_samplers_value(nir_function_impl *impl)
++has_two_bodies(const struct nir_to_msl_ctx *ctx, nir_shader *shader,
++               nir_function_impl *impl)
+ {
++   if (!(ctx->disabled_workarounds & BITFIELD64_BIT(19)))
++      return false;
++   if (shader->info.stage == MESA_SHADER_COMPUTE) {
++      if (shader->info.shared_size)
++         return false;
++   } else if (shader->info.stage != MESA_SHADER_FRAGMENT) {
++      return false;
++   }
++
++   bool has_value = false;
+    nir_foreach_block(block, impl) {
+       nir_foreach_instr(instr, block) {
+-         if (instr->type == nir_instr_type_intrinsic &&
+-             nir_instr_as_intrinsic(instr)->intrinsic ==
+-                nir_intrinsic_load_special_samplers_kk)
+-            return true;
++         if (instr->type != nir_instr_type_intrinsic)
++            continue;
++
++         switch (nir_instr_as_intrinsic(instr)->intrinsic) {
++         case nir_intrinsic_load_special_samplers_kk:
++            has_value = true;
++            break;
++         case nir_intrinsic_barrier:
++            if (shader->info.stage == MESA_SHADER_COMPUTE)
++               return false;
++            break;
++         default:
++            break;
++         }
+       }
+    }
+-   return false;
++   return has_value;
+ }
+ 
+ /* The body of a fragment shader as a function of its own, written once and
+@@ -3222,11 +3248,12 @@ static void
+ emit_body_start(struct nir_to_msl_ctx *ctx, nir_shader *shader)
+ {
+    P(ctx, "template <int KK_FULL_BODY> static __attribute__((always_inline)) "
+-          "FragmentOut kk_body(\n");
++          "%s kk_body(\n", output_type(shader));
+    ctx->indentlevel++;
+    emit_sysvals(ctx, shader, MSL_PARAM_PLAIN);
+    /* Not a copy: the struct may hold interpolants */
+-   P_IND(ctx, "thread FragmentIn &in,\n");
++   if (shader->info.stage == MESA_SHADER_FRAGMENT)
++      P_IND(ctx, "thread FragmentIn &in,\n");
+    P_IND(ctx, "constant Buffer &buf0,\n");
+    P_IND(ctx, "constant SamplerTable &sampler_table%s\n",
+          ctx->uses_per_draw_data ? "," : "");
+@@ -3270,10 +3297,18 @@ emit_entry_start(struct nir_to_msl_ctx *ctx, nir_shader *shader,
+ static void
+ emit_body_choice(struct nir_to_msl_ctx *ctx, nir_shader *shader)
+ {
++   /* A compute thread has no quad, but the threads of a SIMD group must agree
++    * too: the operations on the group, which the application may use, would
++    * else see a part of it. Threads of different groups share nothing that
++    * the two bodies do differently, as long as the shader has no barrier and
++    * no memory of the thread group: has_two_bodies() sees to that. */
+    P_IND(ctx,
+-         "const uint kk_special = quad_broadcast(*(device const uint "
+-         "*)((ulong)&sampler_table + %uul), 0);\n",
+-         (unsigned)MSL_SPECIAL_SAMPLERS_OFFSET);
++         "const uint kk_special = %s(*(device const uint "
++         "*)((ulong)&sampler_table + %uul)%s);\n",
++         shader->info.stage == MESA_SHADER_FRAGMENT ? "quad_broadcast"
++                                                    : "simd_broadcast_first",
++         (unsigned)MSL_SPECIAL_SAMPLERS_OFFSET,
++         shader->info.stage == MESA_SHADER_FRAGMENT ? ", 0" : "");
+ }
+ 
+ static void
+@@ -3281,7 +3316,8 @@ emit_body_call(struct nir_to_msl_ctx *ctx, nir_shader *shader, unsigned body)
+ {
+    P_IND(ctx, "return kk_body<%u>(", body);
+    emit_sysvals(ctx, shader, MSL_PARAM_NAME);
+-   P(ctx, "in, buf0, sampler_table%s);\n",
++   P(ctx, "%sbuf0, sampler_table%s);\n",
++     shader->info.stage == MESA_SHADER_FRAGMENT ? "in, " : "",
+      ctx->uses_per_draw_data ? ", per_draw" : "");
+ }
+ 
+@@ -3434,10 +3470,8 @@ nir_to_msl(nir_shader *shader, struct nir_to_msl_options *options)
+       shader->info.stage == MESA_SHADER_FRAGMENT && options->count_offset;
+    /* The count of invocations stays with whatever reads per_draw, and the
+     * block of workaround 19 with its parameter: both are in the entry point */
+-   ctx.two_bodies = options->two_bodies &&
+-                    shader->info.stage == MESA_SHADER_FRAGMENT &&
+-                    (ctx.disabled_workarounds & BITFIELD64_BIT(19)) &&
+-                    has_special_samplers_value(impl);
++   ctx.two_bodies =
++      options->two_bodies && has_two_bodies(&ctx, shader, impl);
+    options->split_body = ctx.two_bodies;
+ 
+    /* One text for both forms. Without KK_TWO_BODIES it is the text of a
+diff --git a/src/kosmickrisp/compiler/nir_to_msl.h b/src/kosmickrisp/compiler/nir_to_msl.h
+index faa4850..30b0238 100644
+--- a/src/kosmickrisp/compiler/nir_to_msl.h
++++ b/src/kosmickrisp/compiler/nir_to_msl.h
+@@ -42,7 +42,8 @@ struct nir_to_msl_options {
+    uint32_t count_offset;
+    bool count_early;
+ 
+-   /* Of a fragment shader with load_special_samplers_kk: write the text so
++   /* Of a fragment or compute shader with load_special_samplers_kk, the
++    * compute shader without barriers and memory of its group: write the text so
+     * that it has two forms. Compiled as it is, the shader has one body, in
+     * which that value is true. Compiled with KK_TWO_BODIES defined in front
+     * of it, the body is there twice, once where the value is false and once
+diff --git a/src/kosmickrisp/vulkan/kk_debug.c b/src/kosmickrisp/vulkan/kk_debug.c
+index 454f3b8..657c83f 100644
+--- a/src/kosmickrisp/vulkan/kk_debug.c
++++ b/src/kosmickrisp/vulkan/kk_debug.c
+@@ -25,6 +25,7 @@ const struct debug_named_value debug_flags[] = {
+    {"no_sampler_split", KK_DEBUG_NO_SAMPLER_SPLIT},
+    {"no_quad_gradients", KK_DEBUG_NO_QUAD_GRADIENTS},
+    {"no_two_bodies", KK_DEBUG_NO_TWO_BODIES},
++   {"no_compute_bodies", KK_DEBUG_NO_COMPUTE_BODIES},
+    {NULL, 0},
+ };
+ 
+diff --git a/src/kosmickrisp/vulkan/kk_debug.h b/src/kosmickrisp/vulkan/kk_debug.h
+index 4432017..05f03a1 100644
+--- a/src/kosmickrisp/vulkan/kk_debug.h
++++ b/src/kosmickrisp/vulkan/kk_debug.h
+@@ -48,6 +48,9 @@ enum kk_debug {
+    /* Fragment shaders are never compiled with their lean and full body: the
+     * tests for emulated samplers stay in all of them; see nir_to_msl_options */
+    KK_DEBUG_NO_TWO_BODIES = 1ull << 25,
++   /* Compute shaders get no text with a lean and a full body: unlike
++    * no_two_bodies this changes their text */
++   KK_DEBUG_NO_COMPUTE_BODIES = 1ull << 26,
+ };
+ 
+ extern enum kk_debug kk_mesa_debug_flags;
+diff --git a/src/kosmickrisp/vulkan/kk_nir_split_special_samplers.c b/src/kosmickrisp/vulkan/kk_nir_split_special_samplers.c
+index 7343b47..3c8c7fe 100644
+--- a/src/kosmickrisp/vulkan/kk_nir_split_special_samplers.c
++++ b/src/kosmickrisp/vulkan/kk_nir_split_special_samplers.c
+@@ -279,9 +279,10 @@ kk_nir_split_special_samplers(nir_shader *nir, bool border, bool minmax,
+       .split = split_all,
+       /* Not where the shader writes depth: the two bodies may round
+        * differently, and a later pass may test for the same depth */
+-      .two_bodies = two_bodies && nir->info.stage == MESA_SHADER_FRAGMENT &&
+-                    !(nir->info.outputs_written &
+-                      BITFIELD64_BIT(FRAG_RESULT_DEPTH)),
++      .two_bodies = two_bodies &&
++                    !(nir->info.stage == MESA_SHADER_FRAGMENT &&
++                      (nir->info.outputs_written &
++                       BITFIELD64_BIT(FRAG_RESULT_DEPTH))),
+    };
+    bool progress = nir_shader_tex_pass(nir, split, nir_metadata_none, &ctx);
+ 
+diff --git a/src/kosmickrisp/vulkan/kk_shader.c b/src/kosmickrisp/vulkan/kk_shader.c
+index 647409c..e0b9e1f 100644
+--- a/src/kosmickrisp/vulkan/kk_shader.c
++++ b/src/kosmickrisp/vulkan/kk_shader.c
+@@ -300,6 +300,8 @@ enum kk_feature_key {
+    KK_FEAT_QUAD_GRADIENTS = BITFIELD_BIT(15),
+    /* A lean and a full body in fragment shaders, see nir_to_msl_options */
+    KK_FEAT_TWO_BODIES = BITFIELD_BIT(16),
++   /* The same in compute shaders */
++   KK_FEAT_COMPUTE_BODIES = BITFIELD_BIT(17),
+ };
+ 
+ /* Whether a draw may have a forced UNORM depth bias with depth clip off, whose
+@@ -373,6 +375,8 @@ kk_make_feature_key(const struct vk_features *feats,
+    if ((key & (KK_FEAT_CUSTOM_BORDER | KK_FEAT_SAMPLER_MINMAX)) &&
+        (key & (KK_FEAT_SPLIT_SPECIAL_SAMPLERS | KK_FEAT_QUAD_GRADIENTS)))
+       key |= KK_FEAT_TWO_BODIES;
++   if ((key & KK_FEAT_TWO_BODIES) && !KK_DEBUG(NO_COMPUTE_BODIES))
++      key |= KK_FEAT_COMPUTE_BODIES;
+    if (feats->robustBufferAccess)
+       key |= KK_FEAT_ROBUST_BUFFER_ACCESS;
+    if (feats->robustBufferAccess2)
+@@ -1571,7 +1575,10 @@ kk_lower_nir(struct kk_device *dev, nir_shader *nir, bool emulated_stage,
+                features & KK_FEAT_CUSTOM_BORDER,
+                features & KK_FEAT_SAMPLER_MINMAX,
+                features & KK_FEAT_SPLIT_SPECIAL_SAMPLERS,
+-               features & KK_FEAT_TWO_BODIES);
++               nir->info.stage == MESA_SHADER_FRAGMENT
++                  ? features & KK_FEAT_TWO_BODIES
++                  : nir->info.stage == MESA_SHADER_COMPUTE &&
++                       (features & KK_FEAT_COMPUTE_BODIES));
+ 
+    if (features & KK_FEAT_CUSTOM_BORDER)
+       NIR_PASS(_, nir, kk_nir_lower_custom_border);

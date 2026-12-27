@@ -1,0 +1,580 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sun, 27 Dec 2026 01:14:57 +0000
+Subject: [PATCH] server: Tell programs about changes of directories on macOS.
+
+There was only an implementation for inotify, so that
+ReadDirectoryChangesW and FindFirstChangeNotification never answered.
+Launchers, mod managers and Electron programs wait for them.
+
+Use FSEvents, which knows single files and folders below. It tells the
+flags of earlier changes again for a while, so remember what was told
+about a name. The frameworks are loaded with the first watch.
+WINE_WATCH_DIRECTORIES=0 turns it off.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ6rXe6qTpv4SbQBzxD
+---
+ server/Makefile.in |   1 +
+ server/change.c    | 120 +++++++++++++++++
+ server/fsevents.c  | 329 +++++++++++++++++++++++++++++++++++++++++++++
+ server/fsevents.h  |  50 +++++++
+ 4 files changed, 500 insertions(+)
+ create mode 100644 server/fsevents.c
+ create mode 100644 server/fsevents.h
+
+diff --git a/server/Makefile.in b/server/Makefile.in
+index f384656..6e65a84 100644
+--- a/server/Makefile.in
++++ b/server/Makefile.in
+@@ -16,6 +16,7 @@ SOURCES = \
+ 	event.c \
+ 	fd.c \
+ 	file.c \
++	fsevents.c \
+ 	handle.c \
+ 	hook.c \
+ 	fast_sync.c \
+diff --git a/server/change.c b/server/change.c
+index a81a39d..4980111 100644
+--- a/server/change.c
++++ b/server/change.c
+@@ -25,6 +25,7 @@
+ #include <fcntl.h>
+ #include <stdio.h>
+ #include <stdlib.h>
++#include <string.h>
+ #include <signal.h>
+ #include <sys/stat.h>
+ #include <sys/types.h>
+@@ -47,6 +48,9 @@
+ #include "process.h"
+ #include "security.h"
+ #include "winternl.h"
++#ifdef __APPLE__
++#include "fsevents.h"
++#endif
+ 
+ /* dnotify support */
+ 
+@@ -434,6 +438,9 @@ static void dir_destroy( struct object *obj )
+     {
+         release_object( inotify_fd );
+         inotify_fd = NULL;
++#ifdef __APPLE__
++        fs_changes_close();
++#endif
+     }
+ }
+ 
+@@ -1097,6 +1104,119 @@ static void dir_add_to_existing_notify( struct dir *dir )
+     free( link );
+ }
+ 
++#elif defined(__APPLE__)
++
++/* no changes are lost for a program that reads slowly, but one that stopped reading must not fill the memory */
++#define MAX_CHANGE_RECORDS 8192
++
++struct inode
++{
++    struct fs_watch *watch;
++    unsigned int     records;  /* how many the queue of the directory got since it was empty */
++};
++
++static int fsevents_get_poll_events( struct fd *fd )
++{
++    return POLLIN;
++}
++
++static void fsevents_notify( struct dir *dir, const struct fs_change *change )
++{
++    static const unsigned int actions[] = { FILE_ACTION_ADDED, FILE_ACTION_REMOVED, FILE_ACTION_RENAMED_OLD_NAME,
++                                            FILE_ACTION_RENAMED_NEW_NAME, FILE_ACTION_MODIFIED };
++    struct change_record *record;
++    unsigned int filter = 0;
++    size_t len;
++
++    if (change->action != FS_MODIFIED)
++        filter |= (change->flags & FS_IS_DIR) ? FILE_NOTIFY_CHANGE_DIR_NAME : FILE_NOTIFY_CHANGE_FILE_NAME;
++    if (change->action == FS_ADDED)
++        filter |= FILE_NOTIFY_CHANGE_CREATION;
++    if (change->flags & FS_CONTENT)
++        filter |= FILE_NOTIFY_CHANGE_SIZE | FILE_NOTIFY_CHANGE_LAST_WRITE | FILE_NOTIFY_CHANGE_LAST_ACCESS;
++    if (change->flags & FS_ATTRIB)
++        filter |= FILE_NOTIFY_CHANGE_ATTRIBUTES | FILE_NOTIFY_CHANGE_SECURITY;
++    if (!(filter & dir->filter)) return;
++
++    if (dir->want_data)
++    {
++        if (list_empty( &dir->change_records )) dir->inode->records = 0;
++        if (dir->inode->records++ >= MAX_CHANGE_RECORDS) return;
++        len = strlen( change->name );
++        if (!(record = malloc( offsetof( struct change_record, event.name[len] )))) return;
++        record->cookie = change->cookie;
++        record->event.action = actions[change->action];
++        record->event.len = len;
++        memcpy( record->event.name, change->name, len );
++        list_add_tail( &dir->change_records, &record->entry );
++    }
++    fd_async_wake_up( dir->fd, ASYNC_TYPE_WAIT, STATUS_ALERTED );
++}
++
++static void fsevents_poll_event( struct fd *fd, int event )
++{
++    struct fs_change *change, *next;
++    char buffer[64];
++
++    while (read( get_unix_fd( fd ), buffer, sizeof(buffer) ) == sizeof(buffer)) /* nothing */;
++
++    for (change = fs_changes_get(); change; change = next)
++    {
++        next = change->next;
++        fsevents_notify( change->user, change );
++        free( change );
++    }
++}
++
++static const struct fd_ops fsevents_fd_ops =
++{
++    .get_poll_events = fsevents_get_poll_events,
++    .poll_event      = fsevents_poll_event,
++};
++
++static int init_inotify( void )
++{
++    const char *env = getenv( "WINE_WATCH_DIRECTORIES" );
++    int unix_fd;
++
++    if (inotify_fd) return 1;
++    if (env && !strcmp( env, "0" )) return 0;
++    if ((unix_fd = fs_changes_open()) == -1) return 0;
++    if (!(inotify_fd = create_anonymous_fd( &fsevents_fd_ops, unix_fd, NULL, 0 )))
++    {
++        fs_changes_close();
++        return 0;
++    }
++    set_fd_events( inotify_fd, POLLIN );
++    return 1;
++}
++
++static int inotify_adjust_changes( struct dir *dir )
++{
++    struct inode *inode;
++
++    if (dir->inode) return 1;
++    if (!inotify_fd || !(inode = calloc( 1, sizeof(*inode) ))) return 0;
++    if (!(inode->watch = fs_watch_create( get_unix_fd( dir->fd ), dir->subtree, dir )))
++    {
++        free( inode );
++        return 0;
++    }
++    list_init( &dir->in_entry );
++    dir->inode = inode;
++    return 1;
++}
++
++static void free_inode( struct inode *inode )
++{
++    fs_watch_free( inode->watch );
++    free( inode );
++}
++
++static void dir_add_to_existing_notify( struct dir *dir )
++{
++}
++
+ #else
+ 
+ static int init_inotify( void )
+diff --git a/server/fsevents.c b/server/fsevents.c
+new file mode 100644
+index 0000000..02d5910
+--- /dev/null
++++ b/server/fsevents.c
+@@ -0,0 +1,329 @@
++/*
++ * Changes of directories on macOS
++ *
++ * Copyright 2026 Hydra contributors
++ *
++ * This library is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2.1 of the License, or (at your option) any later version.
++ *
++ * This library is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
++ * Lesser General Public License for more details.
++ *
++ * You should have received a copy of the GNU Lesser General Public
++ * License along with this library; if not, write to the Free Software
++ * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
++ */
++
++#ifdef __APPLE__
++
++#include "config.h"
++
++#include <dlfcn.h>
++#include <fcntl.h>
++#include <pthread.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <sys/stat.h>
++#include <unistd.h>
++#include <dispatch/dispatch.h>
++#include <CoreServices/CoreServices.h>
++
++#include "fsevents.h"
++
++/* The frameworks are loaded with the first watch: that is after wineserver has forked, as they don't work in
++ * a forked process otherwise, and most programs never need them. */
++#define FUNCS(X) X(CFRelease) X(CFArrayCreate) X(CFArrayGetValueAtIndex) X(CFDictionaryGetValue) X(CFNumberGetValue) \
++    X(CFStringCreateWithFileSystemRepresentation) X(CFStringGetFileSystemRepresentation) \
++    X(FSEventStreamCreate) X(FSEventStreamSetDispatchQueue) X(FSEventStreamStart) X(FSEventStreamStop) \
++    X(FSEventStreamInvalidate) X(FSEventStreamRelease)
++#define DECL(f) static __typeof__(f) *p##f;
++FUNCS(DECL)
++#undef DECL
++static CFStringRef path_key, inode_key;
++static const CFArrayCallBacks *array_callbacks;
++
++#define KNOWN_SIZE 1024
++
++struct known
++{
++    char            *name;
++    uint64_t         inode;    /* 0 if it is gone */
++    struct timespec  written, changed;
++};
++
++struct fs_watch
++{
++    FSEventStreamRef  stream;
++    void             *user;
++    int               subtree;
++    struct timespec   start;
++    size_t            root_len;
++    char              root[PATH_MAX];
++    /* what this watch has last told about a name. FSEvents repeats the flags of earlier changes of the same
++     * file for a while, so that the flags alone don't tell what is new */
++    struct known      known[KNOWN_SIZE];
++};
++
++static dispatch_queue_t queue;     /* all watches use it, so that no two callbacks run at once */
++static pthread_mutex_t changes_lock = PTHREAD_MUTEX_INITIALIZER;
++static struct fs_change *changes, **changes_tail = &changes;
++static struct fs_change *batch, **batch_tail = &batch;  /* only for the queue */
++static int notify_fd = -1;
++
++static int load_frameworks(void)
++{
++    static int loaded;
++    void *module;
++
++    if (loaded) return loaded > 0;
++    loaded = -1;
++    if (!(module = dlopen( "/System/Library/Frameworks/CoreServices.framework/CoreServices", RTLD_LAZY ))) return 0;
++#define LOAD(f) if (!(p##f = dlsym( module, #f ))) return 0;
++    FUNCS(LOAD)
++#undef LOAD
++    if (!(array_callbacks = dlsym( module, "kCFTypeArrayCallBacks" ))) return 0;
++    path_key = pCFStringCreateWithFileSystemRepresentation( NULL, "path" );  /* kFSEventStreamEventExtendedDataPathKey */
++    inode_key = pCFStringCreateWithFileSystemRepresentation( NULL, "fileID" );
++    if (!path_key || !inode_key) return 0;
++    if (!(queue = dispatch_queue_create( "wineserver.changes", DISPATCH_QUEUE_SERIAL ))) return 0;
++    loaded = 1;
++    return 1;
++}
++
++static void add_change( struct fs_watch *watch, enum fs_action action, unsigned int flags,
++                        uint64_t inode, const char *name )
++{
++    size_t len = strlen( name ) + 1;
++    struct fs_change *change = malloc( offsetof( struct fs_change, name[len] ));
++
++    if (!change) return;
++    change->next   = NULL;
++    change->user   = watch->user;
++    change->action = action;
++    change->flags  = flags;
++    change->cookie = (unsigned int)inode ? (unsigned int)inode : 1;
++    memcpy( change->name, name, len );
++    *batch_tail = change;
++    batch_tail = &change->next;
++}
++
++/* all at once, so that the two parts of a renaming stay together */
++static void send_batch(void)
++{
++    int was_empty;
++
++    if (!batch) return;
++    pthread_mutex_lock( &changes_lock );
++    was_empty = !changes;
++    *changes_tail = batch;
++    changes_tail = batch_tail;
++    batch = NULL;
++    batch_tail = &batch;
++    if (was_empty) write( notify_fd, "", 1 );
++    pthread_mutex_unlock( &changes_lock );
++}
++
++/* a name is told apart by its slot only as long as no other one takes that */
++static struct known *get_known( struct fs_watch *watch, const char *name, int *is_new )
++{
++    unsigned int hash = 5381;
++    const char *p;
++
++    for (p = name; *p; p++) hash = hash * 33 + (unsigned char)*p;
++    hash %= KNOWN_SIZE;
++    if ((*is_new = !watch->known[hash].name || strcmp( watch->known[hash].name, name )))
++    {
++        free( watch->known[hash].name );
++        watch->known[hash].name = strdup( name );
++        watch->known[hash].inode = 0;
++        watch->known[hash].written = watch->known[hash].changed = watch->start;
++    }
++    return &watch->known[hash];
++}
++
++/* is the time another one than what was told last, and not from before the watch? */
++static int update_time( struct timespec *last, const struct timespec *now, const struct timespec *start, int is_new )
++{
++    if (last->tv_sec == now->tv_sec && last->tv_nsec == now->tv_nsec) return 0;
++    if (is_new && (now->tv_sec < start->tv_sec || (now->tv_sec == start->tv_sec && now->tv_nsec < start->tv_nsec))) return 0;
++    *last = *now;
++    return 1;
++}
++
++static void handle_event( struct fs_watch *watch, const char *path, uint64_t inode, FSEventStreamEventFlags flags )
++{
++    const FSEventStreamEventFlags attrib = kFSEventStreamEventFlagItemInodeMetaMod | kFSEventStreamEventFlagItemChangeOwner |
++                                           kFSEventStreamEventFlagItemXattrMod | kFSEventStreamEventFlagItemFinderInfoMod;
++    unsigned int type = (flags & kFSEventStreamEventFlagItemIsDir) ? FS_IS_DIR : 0, changed = 0;
++    int exists, is_new, announce = 0;
++    const char *name;
++    struct known *known;
++    struct stat st;
++
++    if (strncmp( path, watch->root, watch->root_len )) return;
++    name = path + watch->root_len;
++    if (watch->root_len > 1)
++    {
++        if (*name != '/') return;
++        name++;
++    }
++    if (!*name || (!watch->subtree && strchr( name, '/' ))) return;
++
++    exists = !lstat( path, &st );
++    known = get_known( watch, name, &is_new );
++
++    if (exists && known->inode != st.st_ino)
++    {
++        /* New, or only told again? The first event of a new file can be about its attributes. */
++        announce = (flags & kFSEventStreamEventFlagItemRenamed) || !is_new ||
++                   st.st_birthtimespec.tv_sec > watch->start.tv_sec ||
++                   (st.st_birthtimespec.tv_sec == watch->start.tv_sec &&
++                    st.st_birthtimespec.tv_nsec >= watch->start.tv_nsec);
++        if (known->inode && announce && !(flags & kFSEventStreamEventFlagItemRenamed))
++            add_change( watch, FS_REMOVED, type, known->inode, name );  /* deleted and made again */
++        known->inode = st.st_ino;
++        if (announce)
++            add_change( watch, (flags & kFSEventStreamEventFlagItemRenamed) ? FS_RENAMED_TO : FS_ADDED,
++                        type, st.st_ino, name );
++    }
++    else if (!exists && (is_new || known->inode))
++    {
++        int gone_before = is_new && (flags & kFSEventStreamEventFlagItemCreated);
++
++        if (gone_before) add_change( watch, FS_ADDED, type, inode, name );  /* it lived shorter than the event took */
++        add_change( watch, (flags & kFSEventStreamEventFlagItemRenamed) && !(flags & kFSEventStreamEventFlagItemRemoved) ?
++                    FS_RENAMED_FROM : FS_REMOVED, type, inode, name );
++        known->inode = 0;
++    }
++
++    if (!exists) return;
++    if ((flags & kFSEventStreamEventFlagItemModified) &&
++        update_time( &known->written, &st.st_mtimespec, &watch->start, is_new )) changed |= FS_CONTENT;
++    if ((flags & attrib) && update_time( &known->changed, &st.st_ctimespec, &watch->start, is_new )) changed |= FS_ATTRIB;
++    if (changed) add_change( watch, FS_MODIFIED, type | changed, st.st_ino, name );
++}
++
++static void callback( ConstFSEventStreamRef stream, void *info, size_t count, void *paths,
++                      const FSEventStreamEventFlags *flags, const FSEventStreamEventId *ids )
++{
++    char path[PATH_MAX];
++    size_t i;
++
++    for (i = 0; i < count; i++)
++    {
++        CFDictionaryRef event = pCFArrayGetValueAtIndex( paths, i );
++        CFNumberRef number = pCFDictionaryGetValue( event, inode_key );
++        SInt64 inode = 0;
++
++        if (!pCFStringGetFileSystemRepresentation( pCFDictionaryGetValue( event, path_key ), path, sizeof(path) )) continue;
++        if (number) pCFNumberGetValue( number, kCFNumberSInt64Type, &inode );
++        handle_event( info, path, inode, flags[i] );
++    }
++    send_batch();
++}
++
++int fs_changes_open(void)
++{
++    int fds[2];
++
++    if (!load_frameworks() || pipe( fds )) return -1;
++    fcntl( fds[0], F_SETFD, FD_CLOEXEC );
++    fcntl( fds[1], F_SETFD, FD_CLOEXEC );
++    fcntl( fds[0], F_SETFL, O_NONBLOCK );
++    fcntl( fds[1], F_SETFL, O_NONBLOCK );
++    notify_fd = fds[1];
++    return fds[0];
++}
++
++void fs_changes_close(void)
++{
++    close( notify_fd );
++    notify_fd = -1;
++}
++
++struct fs_change *fs_changes_get(void)
++{
++    struct fs_change *ret;
++
++    pthread_mutex_lock( &changes_lock );
++    ret = changes;
++    changes = NULL;
++    changes_tail = &changes;
++    pthread_mutex_unlock( &changes_lock );
++    return ret;
++}
++
++struct fs_watch *fs_watch_create( int fd, int subtree, void *user )
++{
++    FSEventStreamContext context = { 0 };
++    struct fs_watch *watch;
++    CFStringRef string;
++    CFArrayRef array;
++
++    if (!(watch = calloc( 1, sizeof(*watch) ))) return NULL;
++    if (fcntl( fd, F_GETPATH, watch->root ) == -1)
++    {
++        free( watch );
++        return NULL;
++    }
++    watch->root_len = strlen( watch->root );
++    watch->subtree = subtree;
++    watch->user = user;
++    clock_gettime( CLOCK_REALTIME, &watch->start );
++    context.info = watch;
++
++    string = pCFStringCreateWithFileSystemRepresentation( NULL, watch->root );
++    array = pCFArrayCreate( NULL, (const void **)&string, 1, array_callbacks );
++    watch->stream = pFSEventStreamCreate( NULL, callback, &context, array, kFSEventStreamEventIdSinceNow, 0,
++                                          kFSEventStreamCreateFlagNoDefer | kFSEventStreamCreateFlagFileEvents |
++                                          kFSEventStreamCreateFlagUseCFTypes | kFSEventStreamCreateFlagUseExtendedData );
++    pCFRelease( array );
++    pCFRelease( string );
++    if (watch->stream)
++    {
++        pFSEventStreamSetDispatchQueue( watch->stream, queue );
++        if (pFSEventStreamStart( watch->stream )) return watch;
++        pFSEventStreamInvalidate( watch->stream );
++        pFSEventStreamRelease( watch->stream );
++    }
++    free( watch );
++    return NULL;
++}
++
++static void nothing( void *arg )
++{
++}
++
++void fs_watch_free( struct fs_watch *watch )
++{
++    struct fs_change **ptr, *change;
++    unsigned int i;
++
++    pFSEventStreamStop( watch->stream );
++    pFSEventStreamInvalidate( watch->stream );
++    pFSEventStreamRelease( watch->stream );
++    dispatch_sync_f( queue, NULL, nothing );  /* a callback may still run */
++
++    pthread_mutex_lock( &changes_lock );
++    for (ptr = &changes; (change = *ptr); )
++    {
++        if (change->user == watch->user)
++        {
++            *ptr = change->next;
++            free( change );
++        }
++        else ptr = &change->next;
++    }
++    changes_tail = ptr;
++    pthread_mutex_unlock( &changes_lock );
++
++    for (i = 0; i < KNOWN_SIZE; i++) free( watch->known[i].name );
++    free( watch );
++}
++
++#endif  /* __APPLE__ */
+diff --git a/server/fsevents.h b/server/fsevents.h
+new file mode 100644
+index 0000000..985ece4
+--- /dev/null
++++ b/server/fsevents.h
+@@ -0,0 +1,50 @@
++/*
++ * Changes of directories on macOS
++ *
++ * Copyright 2026 Hydra contributors
++ *
++ * This library is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2.1 of the License, or (at your option) any later version.
++ *
++ * This library is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
++ * Lesser General Public License for more details.
++ *
++ * You should have received a copy of the GNU Lesser General Public
++ * License along with this library; if not, write to the Free Software
++ * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
++ */
++
++#ifndef __WINE_SERVER_FSEVENTS_H
++#define __WINE_SERVER_FSEVENTS_H
++
++/* No Wine types here: Apple's headers have others of the same names. */
++
++struct fs_watch;
++
++enum fs_action { FS_ADDED, FS_REMOVED, FS_RENAMED_FROM, FS_RENAMED_TO, FS_MODIFIED };
++
++#define FS_IS_DIR   1  /* the entry is a directory */
++#define FS_CONTENT  2  /* its content changed */
++#define FS_ATTRIB   4  /* its attributes, owner or mode changed */
++
++struct fs_change
++{
++    struct fs_change  *next;
++    void              *user;    /* what fs_watch_create() got */
++    enum fs_action     action;
++    unsigned int       flags;
++    unsigned int       cookie;  /* the same in both parts of a renaming */
++    char               name[];  /* relative to the directory, separated by slashes */
++};
++
++extern int fs_changes_open(void);                /* returns a descriptor that is readable if there are changes */
++extern void fs_changes_close(void);              /* closes the other end, after the last watch is gone */
++extern struct fs_change *fs_changes_get(void);   /* takes all changes; free() each one */
++extern struct fs_watch *fs_watch_create( int fd, int subtree, void *user );
++extern void fs_watch_free( struct fs_watch *watch );  /* no changes of this watch come after it */
++
++#endif  /* __WINE_SERVER_FSEVENTS_H */

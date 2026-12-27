@@ -1399,6 +1399,7 @@ impl BigPicture {
         // the game menu (after the sidebar in the tree)
         self.render_sidebar_game_menu(window, cx);
         self.render_sidebar_pending_action(window, cx);
+        crate::big_picture::question::render(window);
         // its own layer portal (the page modals' layer)
         let _ = self.sidebar.download_modal.render(window, cx);
         // the game settings modal while open: the record of the game it was

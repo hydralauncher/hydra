@@ -1,0 +1,41 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Alexander=20Thei=C3=9Fen?= <alex@theissen.io>
+Date: Sat, 12 Dec 2026 01:28:47 -0500
+Subject: [PATCH] server: Give a process that closed its socket a second to
+ exit.
+
+A process that ends itself closes its server socket in
+process_exit_wrapper() and then calls exit(). The server starts its
+SIGKILL timer when it sees the socket close and sent SIGKILL 31/64 s
+later. On macOS exit() runs the handlers of system frameworks, and some of
+them talk to daemons: CoreAnalytics' handler waits up to 300 ms for
+analyticsd. On CI a d3d9 test process died 0.5 s after it closed its
+last window, where a passing run took 7 ms, and ended with signal 9
+instead of its exit code.
+
+Once the socket is closed, send SIGKILL after 63/64 s, the second the
+server waited before it polled at increasing delays. The polls are
+unchanged, so a process that exits at once is still noticed after
+1/64 s. A process killed while its socket is open keeps the shorter
+limit. Waiters on the process are signaled when its last thread ends,
+before the timer starts, so the longer limit only delays the cleanup
+once the unix process is gone.
+---
+ server/process.c | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/server/process.c b/server/process.c
+index 8429e1b..c55392b 100644
+--- a/server/process.c
++++ b/server/process.c
+@@ -565,7 +565,9 @@ static void process_sigkill( void *private )
+     int signal = 0;
+ 
+     process->sigkill_delay *= 2;
+-    if (process->sigkill_delay >= TICKS_PER_SEC / 2)
++    /* a process that closed its socket is in exit(), whose handlers on macOS
++     * wait for system daemons, CoreAnalytics' for up to 300 ms */
++    if (process->sigkill_delay >= (process->msg_fd ? TICKS_PER_SEC / 2 : TICKS_PER_SEC))
+         signal = SIGKILL;
+ 
+     if (!kill( process->unix_pid, signal ) && !signal)

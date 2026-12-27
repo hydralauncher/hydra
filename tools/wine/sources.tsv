@@ -1,0 +1,26 @@
+# kind	name	version	url	sha256
+# tar: sha256 of the archive. git: version is the commit; sha256 is of the
+# recursive file manifest (mode, blob id, path), submodules included.
+# tool: builds the runtime and is not part of it; sha256 of the archive.
+tool	llvm-mingw	20261215	https://github.com/mstorsjo/llvm-mingw/releases/download/20261215/llvm-mingw-20261215-ucrt-macos-universal.tar.xz	b4351e7d29b9b0a706802a29e9006b0c617e06608d8d781d521d463c783bf46c
+tar	wine	12.0-rc3	https://dl.winehq.org/wine/source/12.0/wine-12.0-rc3.tar.xz	99e8c611ad69ceeabc62862d9bea4b11e8b81d8e3c3f9dcdf503311dfd3b60e5
+tar	freetype	2.14.1	https://download.savannah.gnu.org/releases/freetype/freetype-2.14.1.tar.xz	32427e8c471ac095853212a37aef816c60b42052d4d9e48230bab3bdf2936ccc
+git	fex	89de358992ff7d14a789010f320d067866d9697d	https://github.com/FEX-Emu/FEX.git	5a39850bd5ec8971e5f6934924e8a5f241d47d23c3a38e6155072b830a229f98
+tar	gmp	6.3.0	https://ftp.gnu.org/gnu/gmp/gmp-6.3.0.tar.xz	a3c2b80201b89e68616f4ad30bc66aee4927c3ce50e33929ca819d5c43538898
+tar	nettle	3.10.2	https://ftp.gnu.org/gnu/nettle/nettle-3.10.2.tar.gz	fe9ff51cb1f2abb5e65a6b8c10a92da0ab5ab6eaf26e7fc2b675c45f1fb519b5
+tar	libtasn1	4.21.0	https://ftp.gnu.org/gnu/libtasn1/libtasn1-4.21.0.tar.gz	1d8a444a223cc5464240777346e125de51d8e6abf0b8bac742ac84609167dc87
+tar	gnutls	3.8.14	https://www.gnupg.org/ftp/gcrypt/gnutls/v3.8/gnutls-3.8.14.tar.xz	7e2d258071f5db9620aa7ff34259331d004f7beafa3eb18560cfaf60acfbf02a
+tar	libusb	1.0.30	https://github.com/libusb/libusb/releases/download/v1.0.30/libusb-1.0.30.tar.bz2	fea36f34f9156400209595e300840767ab1a385ede1dc7ee893015aea9c6dbaf
+tar	pcre2	10.46	https://github.com/PCRE2Project/pcre2/releases/download/pcre2-10.46/pcre2-10.46.tar.bz2	15fbc5aba6beee0b17aecb04602ae39432393aba1ebd8e39b7cabf7db883299f
+tar	proxy-libintl	0.5	https://github.com/mesonbuild/wrapdb/releases/download/proxy-libintl_0.5-1/proxy-libintl-0.5.tar.gz	f7a1cbd7579baaf575c66f9d99fb6295e9b0684a28b095967cfda17857595303
+tar	glib	2.88.4	https://download.gnome.org/sources/glib/2.88/glib-2.88.4.tar.xz	25fd169f3b2f91fe2391ad297883ce0fcf30c69fc789ffd1c9672d1332b1c5a8
+tar	gstreamer	1.28.10	https://gstreamer.freedesktop.org/src/gstreamer/gstreamer-1.28.10.tar.xz	041320e1889a998af84084546dbc4028d977727c4b9e247e67b6716dc0e597f8
+tar	gst-plugins-base	1.28.10	https://gstreamer.freedesktop.org/src/gst-plugins-base/gst-plugins-base-1.28.10.tar.xz	b8794b37bf24ab961444a32e4584d80718ef46f6172b5894a1cff472703520ab
+tar	gst-plugins-good	1.28.10	https://gstreamer.freedesktop.org/src/gst-plugins-good/gst-plugins-good-1.28.10.tar.xz	1d5b4eadb355abebc73007431040802697331f50800b301369dcdbe1435ecd80
+tar	gst-plugins-bad	1.28.10	https://gstreamer.freedesktop.org/src/gst-plugins-bad/gst-plugins-bad-1.28.10.tar.xz	d1f977b31a955f2e4056bf76e4140aedb6514dd4ac6cf827677053b6778b37ae
+tar	gst-plugins-ugly	1.28.10	https://gstreamer.freedesktop.org/src/gst-plugins-ugly/gst-plugins-ugly-1.28.10.tar.xz	4805392d6f87d745642ffab4ff65cfbb8fb2b99f973400e3ecea4efb3642f3b0
+tar	gst-libav	1.28.10	https://gstreamer.freedesktop.org/src/gst-libav/gst-libav-1.28.10.tar.xz	0a1988dff6fee52a238544187c58a843091d054b2c93bcb559cb505153930153
+tar	ffmpeg	8.1.4	https://ffmpeg.org/releases/ffmpeg-8.1.4.tar.xz	8155bdaf6640bfcec206d543a152832d1737a225eb64edf7d9e4f912f0f04bac
+git	vulkan-headers	ca4ece43971296ea761ab4d80425b2bdc142db71	https://github.com/KhronosGroup/Vulkan-Headers.git	8414e484231a8177efeb0fa84eaf081224bebc794c39770e5ddbdbfb1407b5fb
+git	vulkan-loader	664d675319b3b59671709f9af46563ac65a51e6b	https://github.com/KhronosGroup/Vulkan-Loader.git	6666d9e6f400d9c89467a5ab10aaaf5229e093705abbe8210adf0390fc521b6b
+file	wine-mono	11.3.0	https://dl.winehq.org/wine/wine-mono/11.3.0/wine-mono-11.3.0-x86.msi	df2dfc1665c2511882e7cabd56eafd0c0a3d94e5a7e86f969277f6c189d418d3

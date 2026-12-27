@@ -52,6 +52,13 @@ pub enum Compat {
     #[default]
     Idle,
     Preparing,
+    /// macOS: Hydra's Wine, on the first Windows game.
+    DownloadingWine,
+    InstallingWine,
+    /// What Steam does before its game runs, as the text's key.
+    Steam(&'static str),
+    SteamStops,
+    SteamGameRuns,
     Failed,
 }
 
@@ -102,6 +109,21 @@ pub fn status(key: &str, status: &str, detail: Option<String>) {
                     s.compat = Compat::Preparing;
                     s.compat_detail = detail;
                 }
+                "downloading_wine" => {
+                    s.compat = Compat::DownloadingWine;
+                    s.compat_detail = detail;
+                }
+                "installing_wine" => {
+                    s.compat = Compat::InstallingWine;
+                    s.compat_detail = detail;
+                }
+                "starting_steam" => s.compat = Compat::Steam("mac_steam.starting"),
+                "steam_asks_licence" => s.compat = Compat::Steam("mac_steam.asks_licence"),
+                "steam_asks" => s.compat = Compat::Steam("mac_steam.asks"),
+                "steam_updates" => s.compat = Compat::Steam("mac_steam.updates"),
+                "steam_prepares" => s.compat = Compat::Steam("mac_steam.prepares"),
+                "steam_stops" => s.compat = Compat::SteamStops,
+                "steam_game_runs" => s.compat = Compat::SteamGameRuns,
                 "compatibility_layer_ready" => {
                     s.compat = Compat::Idle;
                     s.compat_detail = None;
@@ -696,6 +718,19 @@ impl GameLauncher {
                     &[("detail", detail.clone().into())],
                 );
             }
+            (Compat::DownloadingWine | Compat::InstallingWine, percent) => {
+                return crate::services::mac_wine::progress_text(
+                    if s.compat == Compat::DownloadingWine {
+                        "mac_wine.downloading"
+                    } else {
+                        "mac_wine.installing"
+                    },
+                    percent.as_deref().unwrap_or("0"),
+                );
+            }
+            (Compat::Steam(text), _) => return tr(text),
+            (Compat::SteamStops, _) => return tr("mac_steam.stops"),
+            (Compat::SteamGameRuns, _) => return tr("mac_steam.game_runs"),
             (Compat::Preparing, None) => return tr("game_launcher.preparing_compatibility_layer"),
             _ => {}
         }
@@ -713,13 +748,22 @@ impl GameLauncher {
     }
 }
 
+/// Gives up the start of a game that waits for Steam.
+fn stop_steam(key: &str) {
+    #[cfg(target_os = "macos")]
+    hydra_launch::mac_wine::steam::stop_start(key);
+    status(key, "steam_stops", None);
+}
+
 /// Whether the window may close on its own.
 pub fn can_auto_close(
     preflight_finished: bool,
     generating_achievements: bool,
     compat: Compat,
 ) -> bool {
-    preflight_finished && !generating_achievements && compat == Compat::Idle
+    preflight_finished
+        && !generating_achievements
+        && matches!(compat, Compat::Idle | Compat::SteamGameRuns)
 }
 
 /// The playtime: minutes below two hours, then hours.
@@ -767,9 +811,16 @@ impl Render for GameLauncher {
         let failed = s.compat == Compat::Failed;
         // the actions
         let show_open_hydra = !self.main_window_open;
-        let show_close = s.compat != Compat::Idle;
+        // while Steam prepares the game this window is the only way to stop it,
+        // so it stays
+        let waits_for_steam = matches!(s.compat, Compat::Steam(_));
+        let show_close = s.compat != Compat::Idle && !waits_for_steam;
         // the dots: four steps over 1.5 s
-        let dots = ["", ".", "..", "..."][((app::now_ms() % 1500) / 375) as usize];
+        // where Hydra works; a question to the user is a sentence with its own end
+        let dots = match s.compat {
+            Compat::Steam("mac_steam.asks" | "mac_steam.asks_licence") => "",
+            _ => ["", ".", "..", "..."][((app::now_ms() % 1500) / 375) as usize],
+        };
         let d = &self.data;
         let cover_h = HEIGHT - 48.;
         // the info column's width: the window less the padding, the gap and the cover
@@ -843,7 +894,7 @@ impl Render for GameLauncher {
                 })
                 .children(d.proton.clone().map(|p| stat("tools-14", p.into())))
         });
-        let actions = (show_open_hydra || show_close).then(|| {
+        let actions = (show_open_hydra || show_close || waits_for_steam).then(|| {
             div()
                 .flex()
                 .gap(px(8.))
@@ -853,10 +904,23 @@ impl Render for GameLauncher {
                         div().flex_1().mt(px(16.)).child(
                             button("launcher-open-hydra", ButtonTheme::Primary)
                                 .label(tr("game_launcher.open_hydra"))
-                                .on_click(|_, _, cx| {
+                                .on_click(move |_, _, cx| {
                                     crate::services::deeplink::show_main_window(cx);
-                                    cx.defer(close);
+                                    if !waits_for_steam {
+                                        cx.defer(close);
+                                    }
                                 })
+                                .w_full(),
+                        ),
+                    )
+                })
+                .when(waits_for_steam, |e| {
+                    let key = s.key.clone();
+                    e.child(
+                        div().flex_1().mt(px(16.)).child(
+                            button("launcher-stop", ButtonTheme::Outline)
+                                .label(tr("mac_steam.stop"))
+                                .on_click(move |_, _, _| stop_steam(&key))
                                 .w_full(),
                         ),
                     )
@@ -957,8 +1021,18 @@ impl Render for GameLauncher {
                                                 } else {
                                                     theme::MUTED
                                                 }))
-                                                .child(Self::message(&s))
-                                                .when(!failed, |e| {
+                                                .child(match waits_for_steam {
+                                                    // Steam's sentences wrap
+                                                    true => div()
+                                                        .min_w_0()
+                                                        .child(format!(
+                                                            "{}{dots}",
+                                                            Self::message(&s)
+                                                        ))
+                                                        .into_any_element(),
+                                                    false => Self::message(&s).into_any_element(),
+                                                })
+                                                .when(!failed && !waits_for_steam, |e| {
                                                     e.child(div().w(px(20.)).child(dots))
                                                 }),
                                         )
@@ -975,6 +1049,13 @@ impl Render for GameLauncher {
                                                 )
                                             },
                                         )
+                                        .children(waits_for_steam.then(|| {
+                                            div()
+                                                .text_size(px(theme::SMALL_SIZE))
+                                                .text_color(hex(theme::BODY))
+                                                .w_full()
+                                                .child(tr("mac_steam.stop_hint"))
+                                        }))
                                         .children(actions),
                                 )
                                 .children(stats),
@@ -1009,6 +1090,7 @@ pub fn dev_open(cx: &mut App) {
             "compatibility_layer_failed",
             Some("umu-run exited with code 1: Proton could not create the prefix".into()),
         ),
+        Ok(steam) if steam.starts_with("steam_") => status(&key, steam, None),
         Ok("achievements") => status(&key, "generating_achievements", None),
         _ => {}
     }

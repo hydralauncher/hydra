@@ -1,0 +1,29 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sat, 26 Dec 2026 01:19:27 +0000
+Subject: [PATCH] wineboot: Start only one service manager.
+
+---
+ programs/wineboot/wineboot.c | 9 +++++++++
+ 1 file changed, 9 insertions(+)
+
+diff --git a/programs/wineboot/wineboot.c b/programs/wineboot/wineboot.c
+index 65b402e..871732f 100644
+--- a/programs/wineboot/wineboot.c
++++ b/programs/wineboot/wineboot.c
+@@ -1490,6 +1490,15 @@ static BOOL start_services_process(void)
+     PROCESS_INFORMATION pi;
+     HANDLE wait_handles[2];
+ 
++    /* "wineboot -i" in a new prefix comes after the one that made the prefix. A second service manager would answer
++     * every other request, and not know of the services that were added through the first. */
++    if ((wait_handles[0] = OpenEventW( SYNCHRONIZE, FALSE, svcctl_started_event )))
++    {
++        DWORD ret = WaitForSingleObject( wait_handles[0], 0 );
++        CloseHandle( wait_handles[0] );
++        if (ret == WAIT_OBJECT_0) return TRUE;
++    }
++
+     if (!create_native_process( L"C:\\windows\\system32\\services.exe", NULL,
+                                 TRUE, DETACHED_PROCESS, L"C:\\windows\\system32", &pi))
+     {

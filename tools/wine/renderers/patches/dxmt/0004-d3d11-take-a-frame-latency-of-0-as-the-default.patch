@@ -1,0 +1,20 @@
+d3d11: Take a maximum frame latency of 0 as the default
+
+IDXGIDevice1::SetMaximumFrameLatency(0) asks for the default of 3. It was kept as 0, so
+that Present waited until the GPU had finished the frame just given to it. Values over 16
+are refused, as documented.
+
+--- a/src/d3d11/d3d11_device.cpp
++++ b/src/d3d11/d3d11_device.cpp
+@@ -1266,7 +1266,10 @@
+   }
+ 
+   HRESULT STDMETHODCALLTYPE SetMaximumFrameLatency(UINT MaxLatency) override {
+-    cmd_queue_.SetMaxLatency(MaxLatency);
++    if (MaxLatency > 16)
++      return DXGI_ERROR_INVALID_CALL;
++    // 0 stands for the default. Taken as it is, Present would wait for its own frame.
++    cmd_queue_.SetMaxLatency(MaxLatency ? MaxLatency : 3);
+     return S_OK;
+   }
+ 

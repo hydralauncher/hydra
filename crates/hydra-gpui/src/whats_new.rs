@@ -324,6 +324,16 @@ pub fn schedule(cx: &mut App) {
         mark_startup_checked();
         return;
     }
+    // a test version on a Mac has news of its own
+    if !forced && hydra_core::config::mac_test_version().is_some() {
+        cx.spawn(async move |cx| {
+            cx.background_executor().timer(START_DELAY).await;
+            cx.update(crate::services::mac_runs::welcome);
+            mark_startup_checked();
+        })
+        .detach();
+        return;
+    }
     let site = dev
         .filter(|v| v.starts_with("http"))
         .map(|v| v.trim_end_matches('/').to_string())

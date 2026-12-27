@@ -38,6 +38,9 @@ KINDS = [
     (re.compile(r"-(aarch64|arm64)\.AppImage$"), ("linux", "arm64", "appimage")),
     (re.compile(r"-amd64\.deb$"), ("linux", "x64", "deb")),
     (re.compile(r"-arm64\.deb$"), ("linux", "arm64", "deb")),
+    # the updater installs the zip; the dmg is the first install
+    (re.compile(r"-macos-arm64\.zip$"), ("macos", "arm64", "zip")),
+    (re.compile(r"-macos-arm64\.dmg$"), ("macos", "arm64", "dmg")),
 ]
 
 SEMVER = re.compile(r"^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$")

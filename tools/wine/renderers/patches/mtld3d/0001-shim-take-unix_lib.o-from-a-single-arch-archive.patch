@@ -1,0 +1,16 @@
+shim: Take unix_lib.o from an archive of one architecture
+
+Wine 11.23's i386 libwinecrt0.a stores bare member names, not the folder the
+build script looks for.
+
+--- a/windows/shim/build.rs
++++ b/windows/shim/build.rs
+@@ -85,6 +85,8 @@
+     let member = listing
+         .lines()
+         .find(|member| member.ends_with(&format!("{object_arch}/unix_lib.o")))
++        // Wine names no folder in an archive that holds one architecture only.
++        .or_else(|| listing.lines().find(|member| *member == "unix_lib.o"))
+         .unwrap_or_else(|| panic!("{archive} carries no {object_arch}/unix_lib.o"));
+ 
+     let status = std::process::Command::new(llvm_ar)

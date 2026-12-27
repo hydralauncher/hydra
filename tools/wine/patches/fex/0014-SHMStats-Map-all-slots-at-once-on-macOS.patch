@@ -1,0 +1,46 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Fri, 25 Dec 2026 20:57:36 +0000
+Subject: [PATCH] SHMStats: Map all slots at once on macOS
+
+macOS sets the size of a shared memory object only once, so growing the
+statistics failed. The failure returned a size of 0, the slot count wrapped
+and the 35th thread walked past the mapping while it was being set up, which
+hung the program. Map the maximum at the start, and keep the current slots
+if growing fails.
+---
+ Source/Windows/Common/SHMStats.cpp    | 4 ++--
+ Source/Windows/UnixLib/FEXUnixLib.cpp | 5 +++++
+ 2 files changed, 7 insertions(+), 2 deletions(-)
+
+diff --git a/Source/Windows/Common/SHMStats.cpp b/Source/Windows/Common/SHMStats.cpp
+index 498fc2cda..f53323baf 100644
+--- a/Source/Windows/Common/SHMStats.cpp
++++ b/Source/Windows/Common/SHMStats.cpp
+@@ -21,8 +21,8 @@ uint32_t StatAlloc::FrontendAllocateSlots(uint32_t NewSize) {
+ 
+   auto Result = UnixLib::AllocateSHMSlots(Base, std::min(NewSize, MAX_STATS_SIZE), MAX_STATS_SIZE);
+ 
+-  // Return the new size allocated, if it happened to change.
+-  return Result.MappedSize;
++  // Return the new size allocated, if it happened to change. On failure the current slots stay usable.
++  return Result.SHMBase ? Result.MappedSize : CurrentSize;
+ }
+ 
+ StatAlloc::StatAlloc(FEXCore::SHMStats::AppType AppType) {
+diff --git a/Source/Windows/UnixLib/FEXUnixLib.cpp b/Source/Windows/UnixLib/FEXUnixLib.cpp
+index d522efebe..b7b15dafe 100644
+--- a/Source/Windows/UnixLib/FEXUnixLib.cpp
++++ b/Source/Windows/UnixLib/FEXUnixLib.cpp
+@@ -233,6 +233,11 @@ err:
+ static NTSTATUS FEXUnixLib_GetSHMStatsVMAHandler(void* _Args) {
+   auto Args = reinterpret_cast<FEXUnixLib_GetSHMStatsVMA*>(_Args);
+   if (Args->SHMBase == nullptr) {
++#ifdef __APPLE__
++    // macOS sets the size of a shared memory object once, a second ftruncate fails. Untouched pages take no
++    // memory, so map everything now.
++    Args->MapSize = Args->MaxSize;
++#endif
+     Args->SHMBase = InitializeSHM(Args->MapSize, Args->MaxSize, Args->MinAddress);
+     return Args->SHMBase ? STATUS_SUCCESS : STATUS_INTERNAL_ERROR;
+   }

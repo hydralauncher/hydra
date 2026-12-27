@@ -717,6 +717,8 @@ pub struct Confirm {
     /// Runs when the dialog closes without confirming (Cancel, X, Escape,
     /// the backdrop).
     pub on_cancel: Option<Box<dyn FnOnce(&mut Window, &mut App)>>,
+    /// A second action, between the other two buttons. Not a cancel.
+    pub other: Option<(SharedString, Box<dyn FnOnce(&mut App)>)>,
 }
 
 impl Confirm {
@@ -745,6 +747,7 @@ impl Confirm {
             keep_open: false,
             pinned: false,
             on_cancel: None,
+            other: None,
         }
     }
 
@@ -1012,6 +1015,22 @@ impl Render for Dialogs {
                 let close = close.clone();
                 move |_, window, cx| close(window, cx)
             });
+        let other = c.other.as_ref().map(|(label, _)| {
+            button("confirm-other", ButtonTheme::Outline)
+                .theme_slot(crate::custom_theme::slot::MODAL_BUTTON_OUTLINE)
+                .label(label.clone())
+                .disabled(self.busy)
+                .on_click(cx.listener(|d: &mut Dialogs, _, window, cx| {
+                    if let Some((c, anim)) = d.current.as_mut()
+                        && !anim.closing
+                        && let Some((_, action)) = c.other.take()
+                    {
+                        anim.close();
+                        window.defer(cx, move |_, cx| action(cx));
+                    }
+                    cx.notify();
+                }))
+        });
         let hint = c.checkbox_hint.clone();
         let checkbox = c.checkbox.clone().map(|label| {
             let check =
@@ -1099,7 +1118,15 @@ impl Render for Dialogs {
                 )
                 .children(checkbox)
                 // Cancel, then the action, at the end
-                .child(div().flex().self_end().gap(px(8.)).child(cancel).child(ok))
+                .child(
+                    div()
+                        .flex()
+                        .self_end()
+                        .gap(px(8.))
+                        .child(cancel)
+                        .children(other)
+                        .child(ok),
+                )
                 .into_any_element()
         };
         let spec = ModalSpec {

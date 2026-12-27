@@ -1,0 +1,105 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sat, 26 Dec 2026 07:13:39 +0000
+Subject: [PATCH] Windows: Give contexts the x87 registers from the top of the
+ stack
+
+FXSAVE has them in that order. FEX had them in the order of the tag bits,
+which made exception handlers and debuggers read other registers, and
+ConvertFromAbridgedFTW compute tags from them. FloatSave had none.
+---
+ FEXCore/include/FEXCore/Core/CoreState.h | 14 ++++++++++++--
+ Source/Windows/ARM64EC/Module.cpp        |  5 +----
+ Source/Windows/WOW64/Module.cpp          |  8 ++++----
+ 3 files changed, 17 insertions(+), 10 deletions(-)
+
+diff --git a/FEXCore/include/FEXCore/Core/CoreState.h b/FEXCore/include/FEXCore/Core/CoreState.h
+index d27a7d02f..3bd55f467 100644
+--- a/FEXCore/include/FEXCore/Core/CoreState.h
++++ b/FEXCore/include/FEXCore/Core/CoreState.h
+@@ -145,10 +145,11 @@ struct alignas(64) CPUState {
+   // Translated code stores an x87 register as a double with this next to it if it can, instead of an 80-bit float.
+   static constexpr uint64_t X87DoubleMark = 1ULL << 63;
+ 
+-  // All x87 registers as 80-bit floats
++  // All x87 registers as 80-bit floats, from the top of the stack like FXSAVE has them
+   void X87Registers(uint64_t (&Out)[8][2]) const {
+     for (size_t i = 0; i < 8; ++i) {
+-      const uint64_t Low = mm[i][0], High = mm[i][1];
++      const auto& Register = mm[(flags[X86State::X87FLAG_TOP_LOC] + i) & 7];
++      const uint64_t Low = Register[0], High = Register[1];
+       Out[i][0] = Low;
+       Out[i][1] = High;
+       if (High & X87DoubleMark) {
+@@ -159,6 +160,15 @@ struct alignas(64) CPUState {
+     }
+   }
+ 
++  // The reverse. The top of the stack has to be set already.
++  void SetX87Registers(const void* Registers) {
++    for (size_t i = 0; i < 8; ++i) {
++      auto& Register = mm[(flags[X86State::X87FLAG_TOP_LOC] + i) & 7];
++      memcpy(Register, static_cast<const uint64_t*>(Registers) + i * 2, sizeof(Register));
++      Register[1] &= 0xffff;
++    }
++  }
++
+   // 32bit x86 state
+   struct gdt_segment {
+     uint16_t Limit0;
+diff --git a/Source/Windows/ARM64EC/Module.cpp b/Source/Windows/ARM64EC/Module.cpp
+index 86a1fae36..02c377573 100644
+--- a/Source/Windows/ARM64EC/Module.cpp
++++ b/Source/Windows/ARM64EC/Module.cpp
+@@ -668,10 +668,6 @@ static void LoadStateFromECContext(FEXCore::Core::InternalThreadState* Thread, C
+     } else {
+       CTX->SetXMMRegistersFromState(Thread, reinterpret_cast<const __uint128_t*>(Context.FltSave.XmmRegisters), nullptr);
+     }
+-    memcpy(State.mm, Context.FltSave.FloatRegisters, sizeof(State.mm));
+-    for (auto& Register : State.mm) {
+-      Register[1] &= 0xffff;
+-    }
+ 
+     // FPCR was set from the context already. Its copy of "denormals are zero" can't be trusted, as native code that captures
+     // a context doesn't know about it.
+@@ -684,6 +680,7 @@ static void LoadStateFromECContext(FEXCore::Core::InternalThreadState* Thread, C
+     State.flags[FEXCore::X86State::X87FLAG_C2_LOC] = (Context.FltSave.StatusWord >> 10) & 1;
+     State.flags[FEXCore::X86State::X87FLAG_C3_LOC] = (Context.FltSave.StatusWord >> 14) & 1;
+     State.flags[FEXCore::X86State::X87FLAG_TOP_LOC] = (Context.FltSave.StatusWord >> 11) & 0b111;
++    State.SetX87Registers(Context.FltSave.FloatRegisters);
+     State.AbridgedFTW = Context.FltSave.TagWord;
+   }
+ 
+diff --git a/Source/Windows/WOW64/Module.cpp b/Source/Windows/WOW64/Module.cpp
+index a7581be73..cd0b3f823 100644
+--- a/Source/Windows/WOW64/Module.cpp
++++ b/Source/Windows/WOW64/Module.cpp
+@@ -424,10 +424,6 @@ void LoadStateFromWowContext(FEXCore::Core::InternalThreadState* Thread) {
+     Ymm = (XState->Mask & XSTATE_MASK_AVX) ? reinterpret_cast<__uint128_t*>(&XState->YmmContext) : ZeroYmm;
+   }
+   CTX->SetXMMRegistersFromState(Thread, reinterpret_cast<const __uint128_t*>(XSave->XmmRegisters), Ymm);
+-  memcpy(State.mm, XSave->FloatRegisters, sizeof(State.mm));
+-  for (auto& Register : State.mm) {
+-    Register[1] &= 0xffff;
+-  }
+ 
+   if ((State.mxcsr ^ XSave->MxCsr) & 0xFFC0) {
+     // The JIT keeps the rounding mode and flush to zero in FPCR, and reads the rest from the state
+@@ -447,6 +443,7 @@ void LoadStateFromWowContext(FEXCore::Core::InternalThreadState* Thread) {
+   State.flags[FEXCore::X86State::X87FLAG_C2_LOC] = (XSave->StatusWord >> 10) & 1;
+   State.flags[FEXCore::X86State::X87FLAG_C3_LOC] = (XSave->StatusWord >> 14) & 1;
+   State.flags[FEXCore::X86State::X87FLAG_TOP_LOC] = (XSave->StatusWord >> 11) & 0b111;
++  State.SetX87Registers(XSave->FloatRegisters);
+   State.AbridgedFTW = XSave->TagWord;
+ 
+   // If any of the debug register state changed then we need to invalidate.
+@@ -557,6 +554,9 @@ void StoreWowContextFromState(WOW64_CONTEXT* Context) {
+   Context->FloatSave.ControlWord = XSave->ControlWord;
+   Context->FloatSave.StatusWord = XSave->StatusWord;
+   Context->FloatSave.TagWord = FEXCore::FPState::ConvertFromAbridgedFTW(XSave->StatusWord, X87, XSave->TagWord);
++  for (size_t i = 0; i < 8; ++i) {
++    memcpy(Context->FloatSave.RegisterArea + i * 10, X87[i], 10);
++  }
+   Context->FloatSave.ErrorOffset = XSave->ErrorOffset;
+   Context->FloatSave.ErrorSelector = XSave->ErrorSelector | (XSave->ErrorOpcode << 16);
+   Context->FloatSave.DataOffset = XSave->DataOffset;

@@ -1,0 +1,269 @@
+log: Write nothing beside the game
+
+A process that crashed before Direct3DCreate9 left its report in mtld3d-logs beside the
+executable, since log.dir was read only later, and so did every process without a
+log.dir. The game's folder is not ours to write into. MTLD3D_CONFIG_LOG_DIR and
+MTLD3D_CONFIG now count from the time d3d9.dll is loaded, and without a log.dir the
+lines go to stderr.
+
+--- a/windows/d3d9/src/log_location.rs
++++ b/windows/d3d9/src/log_location.rs
+@@ -7,25 +7,24 @@
+ 
+ use crate::{LOG_TARGET, unix_call::unix_call};
+ 
+-/// The log directory beside the executable when `log.dir` is empty.
+-const DEFAULT_DIR: &str = "mtld3d-logs";
+-
+ /// Name the process's log location to the unix side.
+ ///
+ /// The directory is `log.dir` resolved against the executable's directory
+-/// (an absolute value stands as is), or `mtld3d-logs` beside the executable
+-/// when the key is empty; it is created here, the file itself by the unix
+-/// side with the first line it writes. When the directory cannot be created
+-/// or has no unix path, the thunk still goes out, empty, so the unix side
+-/// releases its backlog to stderr instead of holding it forever. The same
+-/// thunk carries `debug.mainThreadChecker`, the one resolved option the unix
++/// (an absolute value stands as is); it is created here, the file itself by
++/// the unix side with the first line it writes. When the key is empty,
++/// nothing is written into the game's folder: the lines go to stderr. Then,
++/// and when the directory cannot be created or has no unix path, the thunk
++/// still goes out, empty, so the unix side releases its backlog to stderr
++/// instead of holding it forever. The same thunk carries `debug.mainThreadChecker`, the one resolved option the unix
+ /// side acts on once per process.
+ pub fn open(cfg: &mtld3d_core::config::Mtld3dConfig) {
+     let location = log_location(cfg);
+     let (unix_dir, stem) = match &location {
+         Ok(pair) => (pair.0.as_str(), pair.1.as_str()),
+         Err(why) => {
+-            warn!(target: LOG_TARGET, "log file: {why}, logging to stderr");
++            if !cfg.log_dir.is_empty() {
++                warn!(target: LOG_TARGET, "log file: {why}, logging to stderr");
++            }
+             ("", "")
+         }
+     };
+@@ -48,7 +47,7 @@
+ ///
+ /// The thunk also names where a crash report goes if one comes before
+ /// `Direct3DCreate9` names the log location ([`early_location`]); empty when
+-/// that cannot be derived, which is warned once the logger is up.
++/// the environment names no directory, and the report then goes to stderr.
+ pub fn init_logger() {
+     let filter = std::env::var("RUST_LOG").unwrap_or_default();
+     let early = early_location();
+@@ -65,43 +64,47 @@
+         pad0: 0,
+     };
+     unix_call(&mut params);
+-    if early.is_none() {
+-        mtld3d_shared::log_once_warn!(
+-            target: LOG_TARGET,
+-            "log file: no default location at load, a crash before Direct3DCreate9 reports to stderr"
+-        );
+-    }
+ }
+ 
+-/// The default log location as a unix path, plus the executable's stem, or `None`.
++/// The log location the environment names as a unix path, plus the executable's stem, or `None`.
+ ///
+-/// Derived at load, before `mtld3d.conf` is read, so `log.dir` plays no
+-/// part: this is where a crash report goes when it comes before
+-/// `Direct3DCreate9` names the location. Nothing is created here; the unix
+-/// side creates the directory only if a crash report needs it. The
+-/// executable's directory is mapped rather than the log directory itself,
++/// Derived at load, before `mtld3d.conf` is read, so only
++/// `MTLD3D_CONFIG_LOG_DIR` and `MTLD3D_CONFIG` count: this is where a crash
++/// report goes when it comes before `Direct3DCreate9` names the location.
++/// Nothing is created here; the unix side creates the directory only if a
++/// crash report needs it, and only the last part of its path. The part of
++/// the path that exists is mapped rather than the log directory itself,
+ /// since a directory that does not exist yet may have no unix path.
+ pub fn early_location() -> Option<(String, String)> {
++    let log_dir = crate::config::environment_log_dir();
++    if log_dir.is_empty() {
++        return None;
++    }
+     let exe = std::env::current_exe().ok()?;
+-    let exe_dir = exe.parent()?;
+-    let unix_exe_dir = crate::platform::unix_path(exe_dir)?;
++    let dir = exe.parent()?.join(log_dir);
++    let existing = dir.ancestors().find(|part| part.is_dir())?;
++    let mut unix_dir = crate::platform::unix_path(existing)?;
++    for part in dir.strip_prefix(existing).ok()?.components() {
++        if !unix_dir.ends_with('/') {
++            unix_dir.push('/');
++        }
++        unix_dir.push_str(part.as_os_str().to_str()?);
++    }
+     let stem = exe.file_stem().map_or_else(
+         || String::from("mtld3d"),
+         |s| s.to_string_lossy().into_owned(),
+     );
+-    let separator = if unix_exe_dir.ends_with('/') { "" } else { "/" };
+-    Some((format!("{unix_exe_dir}{separator}{DEFAULT_DIR}"), stem))
++    Some((unix_dir, stem))
+ }
+ 
+ /// The log directory as a unix path plus the executable's stem, or why not.
+ fn log_location(cfg: &mtld3d_core::config::Mtld3dConfig) -> Result<(String, String), String> {
++    if cfg.log_dir.is_empty() {
++        return Err(String::from("log.dir is not set"));
++    }
+     let exe = std::env::current_exe().map_err(|e| format!("current_exe() unavailable ({e})"))?;
+     let exe_dir = exe.parent().unwrap_or_else(|| Path::new("."));
+-    let dir = if cfg.log_dir.is_empty() {
+-        exe_dir.join(DEFAULT_DIR)
+-    } else {
+-        exe_dir.join(&cfg.log_dir)
+-    };
++    let dir = exe_dir.join(&cfg.log_dir);
+     std::fs::create_dir_all(&dir).map_err(|e| format!("cannot create {} ({e})", dir.display()))?;
+     let stem = exe.file_stem().map_or_else(
+         || String::from("mtld3d"),
+--- a/windows/d3d9/src/config.rs
++++ b/windows/d3d9/src/config.rs
+@@ -53,6 +53,19 @@
+         &variables,
+         env_override.as_deref(),
+     )
++}
++
++/// The log directory the environment names, empty if none.
++///
++/// What `DllMain` can know: the profile and the file are read at
++/// `Direct3DCreate9`, and a process may crash before that.
++pub fn environment_log_dir() -> String {
++    let variables: Vec<_> = option_variables()
++        .into_iter()
++        .filter(|(name, _)| name == "MTLD3D_CONFIG_LOG_DIR")
++        .collect();
++    let env_override = std::env::var("MTLD3D_CONFIG").ok();
++    parse(None, "", &variables, env_override.as_deref()).log_dir
+ }
+ 
+ /// The `MTLD3D_CONFIG_<KEY>` variables that hold a value, sorted by name.
+--- a/windows/d3d9/src/platform/win32/log_sink.rs
++++ b/windows/d3d9/src/platform/win32/log_sink.rs
+@@ -24,13 +24,12 @@
+ //! until it is gone.
+ //!
+ //! [`open`] names that file's location first: the directory `log.dir` picks,
+-//! or `mtld3d-logs` next to the executable, as a unix path the unix side can
+-//! create, plus the executable's stem for the file name. The pid in the name
++//! as a unix path the unix side can create, or none and with it stderr, plus the executable's stem for the file name. The pid in the name
+ //! is the unix side's own: the one this side sees is Wine's process id, which
+ //! repeats from one launch to the next.
+ //!
+-//! A crash cannot wait for that. [`early_location`] derives the default
+-//! location at load for `InitLogger`, and [`write_crash`], the path of a
++//! A crash cannot wait for that. [`early_location`] derives the location
++//! the environment names at load for `InitLogger`, and [`write_crash`], the path of a
+ //! fault that ends the process, marks its lines as a crash report, which
+ //! opens that location on the unix side when nothing has named one yet. A
+ //! fault that may still be handled goes through [`write_fault`] instead,
+--- a/windows/core/src/config.rs
++++ b/windows/core/src/config.rs
+@@ -162,9 +162,9 @@
+     /// Directory the process's log file and GPU traces go into.
+     ///
+     /// Resolved against the executable's directory; an absolute path stands
+-    /// as is. Empty string = `mtld3d-logs` beside the executable. The log
++    /// as is. Empty string = stderr. The log
+     /// file is one per process, so the first `Direct3DCreate9` names its
+-    /// location and later ones leave it. Default: `""`. File key: `log.dir`.
++    /// location and later ones leave it. Default: `""`, stderr. File key: `log.dir`.
+     pub log_dir: String,
+     /// Directory to dump raw DXSO bytecode into on first sight of each shader id.
+     ///
+--- a/unix/unix/src/log_file.rs
++++ b/unix/unix/src/log_file.rs
+@@ -19,9 +19,8 @@
+ //! cannot be created or opened falls back to stderr with one line saying so.
+ //!
+ //! A crash cannot wait for `OpenLog`: the process will not live to send it.
+-//! `InitLogger` therefore names an early location, the default one
+-//! (`mtld3d-logs` beside the executable, before `mtld3d.conf` can move it),
+-//! and the report of a terminal fault that arrives while the location is
++//! `InitLogger` therefore names an early location, the one the environment
++//! gives (`MTLD3D_CONFIG_LOG_DIR`, before `mtld3d.conf` can move it), and the report of a terminal fault that arrives while the location is
+ //! still pending opens that file and writes the backlog ahead of itself
+ //! ([`write_crash`] from an ordinary thread, [`crash_fd`] from a signal
+ //! handler). Without an early location the backlog and the report go to
+@@ -186,7 +185,7 @@
+ 
+ /// Name the early location, `<dir>/<stem>-<pid>.log`, for a crash report before `OpenLog`.
+ ///
+-/// `dir` is the default log directory as the PE side derives it at load,
++/// `dir` is the log directory of the environment as the PE side reads it at load,
+ /// before `mtld3d.conf` is read. Kept only while the location is pending;
+ /// nothing is created until a crash report needs it.
+ pub fn set_early_location(dir: &str, stem: &str) {
+--- a/unix/shared/src/params.rs
++++ b/unix/shared/src/params.rs
+@@ -96,12 +96,12 @@
+ /// Fired once from d3d9.dll on load, before other thunks can log.
+ /// The UTF-8 filter comes from the PE process environment and is borrowed for the call.
+ ///
+-/// `early_dir` and `early_stem` name the default log location, the unix path
+-/// of `mtld3d-logs` beside the executable and the executable's stem, both
++/// `early_dir` and `early_stem` name the log location of the environment, the
++/// unix path of the directory and the executable's stem, both
+ /// UTF-8 without a terminator and borrowed for the call. A crash report that
+ /// arrives before `OpenLog` opens `<early_dir>/<early_stem>-<pid>.log` there,
+ /// since the process may die before `Direct3DCreate9` names the real one. A
+-/// zero length means the PE side could not derive it.
++/// zero length means that there is none, and the report goes to stderr.
+ #[repr(C, align(8))]
+ pub struct InitLoggerParams {
+     pub filter_ptr: u64,
+--- a/mtld3d.conf
++++ b/mtld3d.conf
+@@ -66,8 +66,9 @@
+ # location and a later interface leaves it where it is. While the lines go
+ # to stderr, a later interface that names a usable directory starts the file
+ # there, with the lines written after it; the earlier ones stay on stderr. A
+-# crash (a fault that ends the process) before that call, when this key has
+-# not been read yet, writes its report to the default location after the
++# crash (a fault that ends the process) before that call, when this file has
++# not been read yet, writes its report to the directory that the variable
++# MTLD3D_CONFIG_LOG_DIR or MTLD3D_CONFIG names, or else to stderr, after the
+ # lines mtld3d.so logged before it. d3d9.dll's lines from before that call go
+ # ahead of it too for a panic, but not for an exception code that always
+ # ends the process (heap corruption, stack buffer overrun, assertion
+@@ -78,9 +79,9 @@
+ # only its first-chance line on stderr. A fault the game recovers moves
+ # nothing.
+ #
+-# Default: "" (`mtld3d-logs` next to the executable)
++# Default: "" (no file: the lines go to stderr)
+ # Supported values: a directory path, relative to the executable's
+-# directory or absolute; empty means the default
++# directory or absolute; empty means stderr
+ 
+ # log.dir = ""
+ 
+--- a/README.md
++++ b/README.md
+@@ -147,8 +147,8 @@
+ 
+ ## Logs, games and bug reports
+ 
+-Every process writes `mtld3d-logs/<exe>-<pid>.log` next to the executable,
+-never to the standard streams. `RUST_LOG` filters it: unset, everything logs
++Every process writes `<exe>-<pid>.log` into the directory `log.dir` names,
++or to stderr if none is set: nothing is written beside the executable. `RUST_LOG` filters it: unset, everything logs
+ at `info`, and `RUST_LOG=mtld3d=warn` quiets the whole project. The log
+ targets, the levels and the Ctrl+Shift+P frame capture are described in
+ [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#logging). The capture hotkey
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -1277,7 +1277,7 @@
+ | `mtld3d::unix::depth`     | comparison-sampler creation, the unix mirror of `d3d9::depth` (trace)    |
+ | `mtld3d::unix::visibility` | occlusion queries: a frame that fills a visibility buffer continuing in another, one row per full buffer (debug) |
+ 
+-Each cdylib initializes the logger independently and idempotently; `mtld3d.so` has no owning entry point, so `d3d9.dll` dispatches a one-shot `InitLogger` thunk from its init path. Every line goes to the process's log file, `<exe>-<pid>.log` under `mtld3d-logs` beside the executable (`log.dir` moves it), never to the standard streams: a game a launcher spawned has no usable ones. `<pid>` is the macOS process id, so a launch never overwrites the log of the one before it; the directory keeps the ten newest logs and the ten newest traces of each executable name, counting only the names `mtld3d_shared::log_paths` gives (`<exe>-<pid>.log` and `<exe>-<pid>-<n>.gputrace`), so another executable's files and other programs' files in a shared directory stay, and the file appears with the first line written, so a process that logs nothing leaves nothing behind. A process can crash before its first `Direct3DCreate9` names the location, so `InitLogger` already carries the default one, `mtld3d-logs` beside the executable as the PE side derives it at load. A crash here is a terminal fault: one in `mtld3d.so`, an abort, a foreign fault on a thread Wine cannot serve, an exception code that is always fatal, or a panic. Its report, from the unix signal handler or from the PE side, opens `<exe>-<pid>.log` there while the location is still pending, with the unix side's backlog ahead of it: every line `mtld3d.so` logged so far and every d3d9.dll line already forwarded. The d3d9.dll lines still queued for a logging thread that has not started (before `Direct3DCreate9`, every line since `DllMain`) go ahead of it only for a panic, whose hook forwards them first; a report from the exception handler, an always-fatal code, goes without them. A panic's report opens with the account std's default hook prints to stderr, `thread '<name>' (<id>) panicked at <file>:<line>:<column>:` and the message on the next line, behind a `[mtld3d::d3d9] PANIC: ` prefix and ahead of the crumb trail: the hook writes it synchronously, from a fixed buffer, with the thread's name read from its Win32 description rather than from std, since under `panic = "abort"` nothing runs after the hooks and the default hook's copy reaches only stderr (`mtld3d_core::crash_report::PanicLine`). Without a default location the report and those lines go to stderr. The signal handler does this with `mkdir(2)`, `open(2)` and `write(2)` alone, on a path built when the location was named, only tries the sink's lock, and leaves `errno` as it found it (`log_file::crash_fd`). A first-chance fault, which the game or Wine may still recover (a protection probe, a guard page, a handled access violation), opens nothing: its report goes to stderr from the signal handler and into the backlog from the PE side, so a process that lives on keeps its log where `log.dir` puts it, or has none if it never creates a device. A game-code fault that Wine then finds unhandled keeps only its first-chance stderr line, the PC labelled `memory=guest` when it lies in the guest's address space: Wine ends such a process with `TerminateProcess` on itself, with or without a debugger, which ends in `_exit(2)` and runs nothing of ours, and the PE line in the backlog dies with it. A top-level unhandled-exception filter would see the exception while the process is still alive, but it is not installed: the startup code MSVC links into every executable it builds (Visual Studio 2015 and later, `__scrt_set_unhandled_exception_filter`) replaces such a filter after a statically imported d3d9.dll's `DllMain` without chaining to it, and a filter left behind by a `FreeLibrary` before any device would point into unmapped code unless the image were pinned from load.
++Each cdylib initializes the logger independently and idempotently; `mtld3d.so` has no owning entry point, so `d3d9.dll` dispatches a one-shot `InitLogger` thunk from its init path. Every line goes to the process's log file, `<exe>-<pid>.log` in the directory `log.dir` names, or to stderr if it names none: nothing is written beside the executable. `<pid>` is the macOS process id, so a launch never overwrites the log of the one before it; the directory keeps the ten newest logs and the ten newest traces of each executable name, counting only the names `mtld3d_shared::log_paths` gives (`<exe>-<pid>.log` and `<exe>-<pid>-<n>.gputrace`), so another executable's files and other programs' files in a shared directory stay, and the file appears with the first line written, so a process that logs nothing leaves nothing behind. A process can crash before its first `Direct3DCreate9` names the location, so `InitLogger` already carries the one of the environment (`MTLD3D_CONFIG_LOG_DIR`), which the PE side reads at load; without it the report goes to stderr. A crash here is a terminal fault: one in `mtld3d.so`, an abort, a foreign fault on a thread Wine cannot serve, an exception code that is always fatal, or a panic. Its report, from the unix signal handler or from the PE side, opens `<exe>-<pid>.log` there while the location is still pending, with the unix side's backlog ahead of it: every line `mtld3d.so` logged so far and every d3d9.dll line already forwarded. The d3d9.dll lines still queued for a logging thread that has not started (before `Direct3DCreate9`, every line since `DllMain`) go ahead of it only for a panic, whose hook forwards them first; a report from the exception handler, an always-fatal code, goes without them. A panic's report opens with the account std's default hook prints to stderr, `thread '<name>' (<id>) panicked at <file>:<line>:<column>:` and the message on the next line, behind a `[mtld3d::d3d9] PANIC: ` prefix and ahead of the crumb trail: the hook writes it synchronously, from a fixed buffer, with the thread's name read from its Win32 description rather than from std, since under `panic = "abort"` nothing runs after the hooks and the default hook's copy reaches only stderr (`mtld3d_core::crash_report::PanicLine`). Without a default location the report and those lines go to stderr. The signal handler does this with `mkdir(2)`, `open(2)` and `write(2)` alone, on a path built when the location was named, only tries the sink's lock, and leaves `errno` as it found it (`log_file::crash_fd`). A first-chance fault, which the game or Wine may still recover (a protection probe, a guard page, a handled access violation), opens nothing: its report goes to stderr from the signal handler and into the backlog from the PE side, so a process that lives on keeps its log where `log.dir` puts it, or has none if it never creates a device. A game-code fault that Wine then finds unhandled keeps only its first-chance stderr line, the PC labelled `memory=guest` when it lies in the guest's address space: Wine ends such a process with `TerminateProcess` on itself, with or without a debugger, which ends in `_exit(2)` and runs nothing of ours, and the PE line in the backlog dies with it. A top-level unhandled-exception filter would see the exception while the process is still alive, but it is not installed: the startup code MSVC links into every executable it builds (Visual Studio 2015 and later, `__scrt_set_unhandled_exception_filter`) replaces such a filter after a statically imported d3d9.dll's `DllMain` without chaining to it, and a filter left behind by a `FreeLibrary` before any device would point into unmapped code unless the image were pinned from load.
+ 
+ The Unix initialization also records CoreFoundation's loaded path, Mach-O
+ header address and UUID at `info` level under `mtld3d::unix`. It resolves the

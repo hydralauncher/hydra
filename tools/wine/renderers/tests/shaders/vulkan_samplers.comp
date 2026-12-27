@@ -1,0 +1,12 @@
+#version 460
+layout(local_size_x = 64) in;
+layout(constant_id = 0) const uint count = 1;
+layout(push_constant) uniform P { uint first; } p;
+layout(set = 0, binding = 0) uniform texture2D t;
+layout(set = 0, binding = 1) uniform sampler s[count];
+layout(set = 0, binding = 2) buffer O { vec4 o[]; };
+void main() {
+  uint i = gl_GlobalInvocationID.x;
+  vec2 at = vec2(i % 64, i / 64) / 32 - 0.5;
+  for (uint k = 0; k < count; ++k) o[k * 4096 + i] = textureLod(sampler2D(t, s[(k + p.first) % count]), at, float(i % 5) * 0.4);
+}

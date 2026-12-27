@@ -1,0 +1,39 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Alexander=20Thei=C3=9Fen?= <alex@theissen.io>
+Date: Tue, 1 Dec 2026 11:33:09 -0500
+Subject: [PATCH] ntdll: Skip the thread attach of a 64-bit thread in a wow64
+ process.
+
+A thread with a 64-bit entry point stays native in a wow64 process, but
+unless it was created with THREAD_CREATE_FLAGS_SKIP_THREAD_ATTACH, as
+DbgUiIssueRemoteBreakin() does, loader_init() went on to the thread
+attach of the 64-bit ntdll. The first thread of the process never ran
+the process attach there, so this one took the first-time path, and
+process_attach() dereferenced the NULL node_kernel32: the 64-bit side
+of wow64 loads no kernel32. A 64-bit program that starts a thread at a
+64-bit address in a 32-bit process with CreateRemoteThread() hits this.
+
+Return before the attach for such a thread, as for one that skips it.
+---
+ dlls/ntdll/loader.c | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/dlls/ntdll/loader.c b/dlls/ntdll/loader.c
+index d0c2145..d5ec00e 100644
+--- a/dlls/ntdll/loader.c
++++ b/dlls/ntdll/loader.c
+@@ -4522,6 +4522,14 @@ void loader_init( CONTEXT *context, void **entry )
+     {
+ #ifdef _WIN64
+         if (NtCurrentTeb()->WowTebOffset && !((ULONG_PTR)*entry >> 32)) init_wow64( context );
++        /* init_wow64() does not return, so this is a thread with a 64-bit entry
++         * point; the 64-bit side of a wow64 process never ran its process
++         * attach, and has no kernel32 to attach the thread to */
++        if (NtCurrentTeb()->WowTebOffset)
++        {
++            RtlLeaveCriticalSection( &loader_section );
++            return;
++        }
+ #endif
+ #ifdef __arm64ec__
+         arm64ec_thread_init();

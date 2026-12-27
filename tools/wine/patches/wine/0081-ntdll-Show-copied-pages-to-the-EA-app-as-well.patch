@@ -1,0 +1,69 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sat, 26 Dec 2026 15:50:53 +0000
+Subject: [PATCH] ntdll: Show copied pages to the EA app as well.
+
+It is a 64-bit program, so keep track of the whole address space.
+
+That the EA app needs this is known from Proton-GE's settings for it.
+---
+ dlls/ntdll/unix/virtual.c | 20 ++++++++++++++++----
+ 1 file changed, 16 insertions(+), 4 deletions(-)
+
+diff --git a/dlls/ntdll/unix/virtual.c b/dlls/ntdll/unix/virtual.c
+index 1966fd5..a9b0d25 100644
+--- a/dlls/ntdll/unix/virtual.c
++++ b/dlls/ntdll/unix/virtual.c
+@@ -1700,14 +1700,15 @@ static void unregister_view( struct file_view *view )
+ 
+ 
+ /* Windows gives a program its own copy of a page of an image once it writes to it, and from then on the page is
+- * PAGE_READWRITE instead of PAGE_WRITECOPY. The protections of the launchers of Battle.net and Ubisoft look for that.
++ * PAGE_READWRITE instead of PAGE_WRITECOPY. The protections of the launchers of Battle.net, EA and Ubisoft look for that.
+  * We don't see the writes. For these programs, a page counts as copied once its protection has been changed. */
+-static BYTE copied_pages[(1 << 20) / 8];  /* both are 32-bit */
++static BYTE *copied_pages;  /* one bit per page of the address space, only touched where pages were copied */
+ 
+ static BOOL simulate_writecopy(void)
+ {
+     static const WCHAR battle_net[] = {'B','a','t','t','l','e','.','n','e','t','.','e','x','e',0};
+     static const WCHAR uplay[] = {'U','p','l','a','y','W','e','b','C','o','r','e','.','e','x','e',0};
++    static const WCHAR ea_dir[] = {'\\','E','A',' ','D','e','s','k','t','o','p','\\'};
+     static int simulate = -1;
+     const char *str;
+     WCHAR *name;
+@@ -1715,6 +1716,8 @@ static BOOL simulate_writecopy(void)
+     if (simulate != -1) return simulate;
+     if ((str = getenv( "WINE_SIMULATE_WRITECOPY" ))) return simulate = atoi( str );
+     if (!main_wargv) return FALSE;
++    for (name = main_wargv[0]; *name; name++)
++        if (!wcsnicmp( name, ea_dir, ARRAY_SIZE(ea_dir) )) return simulate = TRUE;
+     name = (name = wcsrchr( main_wargv[0], '\\' )) ? name + 1 : main_wargv[0];
+     return simulate = !wcsicmp( name, battle_net ) || !wcsicmp( name, uplay );
+ }
+@@ -1722,14 +1725,23 @@ static BOOL simulate_writecopy(void)
+ static BOOL is_copied_page( const void *addr )
+ {
+     ULONG_PTR page = (ULONG_PTR)addr >> page_shift;
+-    return page < 1 << 20 && (copied_pages[page / 8] & (1 << (page % 8)));
++    return copied_pages && addr < host_addr_space_limit && (copied_pages[page / 8] & (1 << (page % 8)));
+ }
+ 
+ static void set_copied_pages( const void *addr, SIZE_T size, BOOL copied )
+ {
+     ULONG_PTR page = (ULONG_PTR)addr >> page_shift, end = page + (size >> page_shift);
++    ULONG_PTR limit = (ULONG_PTR)host_addr_space_limit >> page_shift;
+ 
+-    for (; page < min( end, 1 << 20 ); page++)
++    if (!copied_pages)
++    {
++        void *ptr;
++        if (!copied) return;
++        ptr = mmap( NULL, limit / 8 + 1, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0 );
++        if (ptr == MAP_FAILED) return;
++        copied_pages = ptr;
++    }
++    for (end = min( end, limit ); page < end; page++)
+         if (copied) copied_pages[page / 8] |= 1 << (page % 8);
+         else copied_pages[page / 8] &= ~(1 << (page % 8));
+ }

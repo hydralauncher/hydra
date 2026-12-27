@@ -1,0 +1,308 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sat, 26 Dec 2026 03:02:07 +0000
+Subject: [PATCH] ARM64EC: Inline the system functions that games call most.
+
+GetCurrentThreadId, TlsGetValue and QueryPerformanceCounter do less than the
+switch to native code and back, which also has to clear the AFP bits of
+FPCR and to set them again. A Unity game was seen to call them 2.7 million
+times a second. When a jump leads to one of them, put the function in its
+place. The counter is read from the CPU, after a check at the start that
+Wine derives it from there without an offset. InlineNativeFunctions=0 turns
+this off.
+---
+ .../Source/Interface/Config/Config.json.in    |   9 ++
+ .../Interface/Core/OpcodeDispatcher.cpp       |  67 ++++++++++++
+ .../Source/Interface/Core/OpcodeDispatcher.h  |   3 +
+ FEXCore/include/FEXCore/HLE/SyscallHandler.h  |  18 +++
+ Source/Windows/ARM64EC/Module.cpp             | 103 ++++++++++++++++++
+ 5 files changed, 200 insertions(+)
+
+diff --git a/FEXCore/Source/Interface/Config/Config.json.in b/FEXCore/Source/Interface/Config/Config.json.in
+index 7a6de56e1..422d0fcd5 100644
+--- a/FEXCore/Source/Interface/Config/Config.json.in
++++ b/FEXCore/Source/Interface/Config/Config.json.in
+@@ -709,6 +709,15 @@
+           "Contrains the startup sleep to only apply to processes that match this name."
+         ]
+       },
++      "InlineNativeFunctions": {
++        "Type": "bool",
++        "Default": "true",
++        "AffectsCodeGen": "true",
++        "Desc": [
++          "ARM64EC only: puts the most called functions of Wine's system DLLs into the translated code",
++          "instead of switching to native code for them."
++        ]
++      },
+       "MonoHacks": {
+         "Type": "bool",
+         "Default": "true",
+diff --git a/FEXCore/Source/Interface/Core/OpcodeDispatcher.cpp b/FEXCore/Source/Interface/Core/OpcodeDispatcher.cpp
+index 4a92cad5c..5a8396455 100644
+--- a/FEXCore/Source/Interface/Core/OpcodeDispatcher.cpp
++++ b/FEXCore/Source/Interface/Core/OpcodeDispatcher.cpp
+@@ -834,6 +834,68 @@ void OpDispatchBuilder::LoopOp(OpcodeArgs) {
+   }
+ }
+ 
++#ifdef ARCHITECTURE_arm64ec
++bool OpDispatchBuilder::InlineNativeFunction(OpcodeArgs, uint64_t Target, int64_t TargetOffset) {
++  if (!RtlIsEcCode(Target)) {
++    return false;
++  }
++  const auto Native = CTX->SyscallHandler->LookupNativeFunction(Target);
++  if (!Native) {
++    return false;
++  }
++
++  constexpr int64_t TEBThreadId = 0x48;
++  constexpr int64_t TEBLastError = 0x68;
++  constexpr int64_t TEBTlsSlots = 0x1480;
++  constexpr uint32_t TlsSlotBits = 6;
++
++  const auto GetTEB = [&]() -> Ref {
++    return _LoadContextGPR(OpSize::i64Bit, offsetof(FEXCore::Core::CPUState, gs_cached));
++  };
++  const auto Return = [&](Ref Result) {
++    StoreGPRRegister(X86State::REG_RAX, Result);
++    Ref SP = _RMWHandle(LoadGPRRegister(X86State::REG_RSP));
++    Ref NewRIP = Pop(OpSize::i64Bit, SP);
++    StoreGPRRegister(X86State::REG_RSP, SP);
++    ExitFunction(NewRIP, BranchHint::Return);
++  };
++
++  switch (Native->Function) {
++  case HLE::NativeFunction::Id::GetCurrentThreadId: {
++    Return(_LoadMemGPR(OpSize::i32Bit, Add(OpSize::i64Bit, GetTEB(), TEBThreadId), OpSize::i32Bit));
++    break;
++  }
++  case HLE::NativeFunction::Id::QueryPerformanceCounter: {
++    auto Counter = _UMulH(OpSize::i64Bit, _CycleCounter(true), Constant(Native->CounterScale));
++    _StoreMemGPRAutoTSO(OpSize::i64Bit, LoadGPRRegister(X86State::REG_RCX), Counter);
++    Return(Constant(1));
++    break;
++  }
++  case HLE::NativeFunction::Id::TlsGetValue: {
++    // The slots after the first 64 are left to the native function
++    auto High = _Lshr(OpSize::i32Bit, LoadGPRRegister(X86State::REG_RCX), Constant(TlsSlotBits));
++    auto IsHigh = CondJump(High, CondClass::NEQ);
++    auto Inline = CreateNewCodeBlockAfter(GetCurrentBlock());
++    SetFalseJumpTarget(IsHigh, Inline);
++    SetCurrentCodeBlock(Inline);
++    StartNewBlock();
++    auto TEB = GetTEB();
++    _StoreMemGPR(OpSize::i32Bit, Add(OpSize::i64Bit, TEB, TEBLastError), Constant(0), OpSize::i32Bit);
++    auto Index = _Bfe(OpSize::i64Bit, TlsSlotBits, 0, LoadGPRRegister(X86State::REG_RCX));
++    Return(_LoadMemGPR(OpSize::i64Bit, Add(OpSize::i64Bit, TEB, TEBTlsSlots), Index, OpSize::i64Bit, MemOffsetType::SXTX, 8));
++
++    auto Call = CreateNewCodeBlockAtEnd();
++    SetTrueJumpTarget(IsHigh, Call);
++    SetCurrentCodeBlock(Call);
++    StartNewBlock();
++    ExitRelocatedPC(Op, TargetOffset);
++    break;
++  }
++  }
++  return true;
++}
++#endif
++
+ void OpDispatchBuilder::JUMPOp(OpcodeArgs) {
+   // Calculate flags early.
+   CalculateDeferredFlags();
+@@ -859,6 +921,11 @@ void OpDispatchBuilder::JUMPOp(OpcodeArgs) {
+   }
+ 
+   CalculateDeferredFlags();
++#ifdef ARCHITECTURE_arm64ec
++  if (InlineNativeFunction(Op, TargetRIP, TargetOffset)) {
++    return;
++  }
++#endif
+   // This is just an unconditional relative literal jump
+   if (Multiblock) {
+     auto JumpBlock = JumpTargets.find(TargetRIP);
+diff --git a/FEXCore/Source/Interface/Core/OpcodeDispatcher.h b/FEXCore/Source/Interface/Core/OpcodeDispatcher.h
+index d3e523d9b..c3c9b2d9b 100644
+--- a/FEXCore/Source/Interface/Core/OpcodeDispatcher.h
++++ b/FEXCore/Source/Interface/Core/OpcodeDispatcher.h
+@@ -1657,6 +1657,9 @@ private:
+     ExitFunction(_GetRelocatedPC(Op, Offset, true /* Inline */), Hint, CallReturnAddress, CallReturnBlock, PatchOffset, PatchSize);
+   }
+ 
++  // Replaces a jump to one of the functions in HLE::NativeFunction by the function and a return
++  bool InlineNativeFunction(FEXCore::X86Tables::DecodedOp Op, uint64_t Target, int64_t TargetOffset);
++
+   void ExitRelocatedPC(const FEXCore::X86Tables::DecodedOp& Op, int64_t Offset = 0) {
+     ExitRelocatedPC(Op, Offset, BranchHint::None, InvalidNode, InvalidNode);
+   }
+diff --git a/FEXCore/include/FEXCore/HLE/SyscallHandler.h b/FEXCore/include/FEXCore/HLE/SyscallHandler.h
+index d77213b79..9b8d3d663 100644
+--- a/FEXCore/include/FEXCore/HLE/SyscallHandler.h
++++ b/FEXCore/include/FEXCore/HLE/SyscallHandler.h
+@@ -28,6 +28,19 @@ struct ExecutableRangeInfo {
+ class SyscallHandler;
+ class SourcecodeResolver;
+ 
++// Small functions of ARM64EC system DLLs that translated code calls so often that the switch to native code and back costs
++// more than the function itself. The JIT puts its own version into the translated code instead.
++struct NativeFunction {
++  enum class Id {
++    GetCurrentThreadId,
++    TlsGetValue,
++    QueryPerformanceCounter,
++  };
++  Id Function;
++  // For QueryPerformanceCounter: the value is the high half of the cycle counter times this.
++  uint64_t CounterScale {};
++};
++
+ class SyscallHandler {
+ public:
+   virtual ~SyscallHandler() = default;
+@@ -43,6 +56,11 @@ public:
+ 
+   virtual void PreCompile() {}
+ 
++  // The function that the native code at an address belongs to, if it is one of those above.
++  virtual std::optional<NativeFunction> LookupNativeFunction(uint64_t Address) {
++    return std::nullopt;
++  }
++
+   virtual SourcecodeResolver* GetSourcecodeResolver() {
+     return nullptr;
+   }
+diff --git a/Source/Windows/ARM64EC/Module.cpp b/Source/Windows/ARM64EC/Module.cpp
+index 5d6e5ace8..c25f52e5a 100644
+--- a/Source/Windows/ARM64EC/Module.cpp
++++ b/Source/Windows/ARM64EC/Module.cpp
+@@ -464,11 +464,108 @@ void EnsureHardwareTSOForContinue(const ThreadCPUArea CPUArea, uint64_t Pc) {
+   }
+ }
+ 
++// Finds the functions that the JIT has its own version of, see FEXCore::HLE::NativeFunction. Only those of Wine, whose
++// behaviour is known.
++namespace NativeFunctions {
++  using Id = FEXCore::HLE::NativeFunction::Id;
++  struct Export {
++    std::string_view Module;
++    std::string_view Name;
++    Id Function;
++  };
++  constexpr std::array Exports {
++    Export {"kernel32.dll", "GetCurrentThreadId", Id::GetCurrentThreadId},
++    Export {"kernelbase.dll", "TlsGetValue", Id::TlsGetValue},
++    Export {"ntdll.dll", "RtlQueryPerformanceCounter", Id::QueryPerformanceCounter},
++  };
++  // Address of the native code. Each DLL is loaded once, before any code that calls it is compiled.
++  std::array<std::atomic<uint64_t>, Exports.size()> Addresses;
++  uint64_t CounterScale;
++  bool Enabled;
++
++  void Init(HMODULE NtDll) {
++    FEX_CONFIG_OPT(InlineNativeFunctions, INLINENATIVEFUNCTIONS);
++    Enabled = InlineNativeFunctions() && GetProcAddress(NtDll, "wine_get_version");
++
++    // Wine's counter must be the cycle counter at another frequency, without an offset.
++    uint64_t Frequency;
++    __asm volatile("mrs %0, CNTFRQ_EL0" : "=r"(Frequency));
++    LARGE_INTEGER Counter, CounterFrequency;
++    const auto Read = [&](uint64_t Scale) {
++      uint64_t Cycles;
++      __asm volatile("isb; mrs %0, CNTVCT_EL0" : "=r"(Cycles));
++      return static_cast<int64_t>((static_cast<unsigned __int128>(Cycles) * Scale) >> 64);
++    };
++    if (NtQueryPerformanceCounter(&Counter, &CounterFrequency) || !Frequency || CounterFrequency.QuadPart >= static_cast<int64_t>(Frequency)) {
++      return;
++    }
++    const auto Scale = static_cast<uint64_t>((static_cast<unsigned __int128>(CounterFrequency.QuadPart) << 64) / Frequency) + 1;
++    const auto Before = Read(Scale);
++    NtQueryPerformanceCounter(&Counter, nullptr);
++    const auto After = Read(Scale);
++    // The two don't tick at the same moment
++    if (Counter.QuadPart >= Before - 1 && Counter.QuadPart <= After + 1) {
++      CounterScale = Scale;
++    }
++  }
++
++  void HandleImageMap(std::string_view Module, uint64_t Base) {
++    if (!Enabled) {
++      return;
++    }
++    for (size_t i = 0; i < Exports.size(); ++i) {
++      const auto EqualCase = [](char A, char B) {
++        return (A >= 'A' && A <= 'Z' ? A + 0x20 : A) == B;
++      };
++      if (!std::ranges::equal(Module, Exports[i].Module, EqualCase) || Addresses[i]) {
++        continue;
++      }
++      ULONG Size;
++      const auto* Directory = reinterpret_cast<IMAGE_EXPORT_DIRECTORY*>(
++        RtlImageDirectoryEntryToData(reinterpret_cast<HMODULE>(Base), true, IMAGE_DIRECTORY_ENTRY_EXPORT, &Size));
++      if (!Directory) {
++        continue;
++      }
++      const auto* Names = reinterpret_cast<uint32_t*>(Base + Directory->AddressOfNames);
++      const auto* Functions = reinterpret_cast<uint32_t*>(Base + Directory->AddressOfFunctions);
++      const auto* Ordinals = reinterpret_cast<uint16_t*>(Base + Directory->AddressOfNameOrdinals);
++      for (uint32_t Idx = 0; Idx < Directory->NumberOfNames; Idx++) {
++        if (Exports[i].Name != reinterpret_cast<const char*>(Base + Names[Idx])) {
++          continue;
++        }
++        // The fast forward sequence that every export of an ARM64EC DLL points to: mov rax, rsp; mov [rax+0x20], rbx;
++        // push rbp; pop rbp; jmp <native code>
++        static constexpr std::array<uint8_t, 10> Sequence {0x48, 0x8b, 0xc4, 0x48, 0x89, 0x58, 0x20, 0x55, 0x5d, 0xe9};
++        const auto* Code = reinterpret_cast<const uint8_t*>(Base + Functions[Ordinals[Idx]]);
++        if (!memcmp(Code, Sequence.data(), Sequence.size())) {
++          int32_t Offset;
++          memcpy(&Offset, Code + Sequence.size(), sizeof(Offset));
++          Addresses[i] = reinterpret_cast<uint64_t>(Code) + Sequence.size() + sizeof(Offset) + Offset;
++        }
++        break;
++      }
++    }
++  }
++
++  std::optional<FEXCore::HLE::NativeFunction> Lookup(uint64_t Address) {
++    for (size_t i = 0; i < Exports.size(); ++i) {
++      if (Addresses[i] == Address) {
++        if (Exports[i].Function == Id::QueryPerformanceCounter && !CounterScale) {
++          return std::nullopt;
++        }
++        return FEXCore::HLE::NativeFunction {Exports[i].Function, CounterScale};
++      }
++    }
++    return std::nullopt;
++  }
++} // namespace NativeFunctions
++
+ void HandleImageMap(uint64_t Address, bool MainImage = false) {
+   fextl::string ModulePath = FEX::Windows::GetSectionFilePath(Address);
+   fextl::string ModuleName = fextl::string {FEX::Windows::BaseName(ModulePath)};
+   InvalidationTracker->HandleImageMap(ModuleName, Address);
+   ImageTracker->HandleImageMap(ModulePath, Address, MainImage);
++  NativeFunctions::HandleImageMap(ModuleName, Address);
+ }
+ 
+ void HandleImageUnmap(uint64_t Address, uint64_t Size) {
+@@ -863,6 +960,10 @@ public:
+   void PreCompile() override {
+     ProcessCrossProcessWork();
+   }
++
++  std::optional<FEXCore::HLE::NativeFunction> LookupNativeFunction(uint64_t Address) override {
++    return NativeFunctions::Lookup(Address);
++  }
+ };
+ } // namespace Exception
+ 
+@@ -936,6 +1037,8 @@ NTSTATUS ProcessInit() {
+   InvalidationTracker.emplace(*CTX, Threads);
+   ImageTracker.emplace(*CTX, false);
+ 
++  NativeFunctions::Init(NtDll);
++
+   auto MainModule = reinterpret_cast<__TEB*>(NtCurrentTeb())->Peb->ImageBaseAddress;
+   HandleImageMap(reinterpret_cast<uint64_t>(MainModule), true);
+ 

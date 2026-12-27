@@ -2152,6 +2152,7 @@ fn confirm_delete(id: String, cx: &mut gpui::App) {
                     },
                 );
             }),
+            other: None,
         },
         cx,
     );

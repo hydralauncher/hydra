@@ -1,0 +1,38 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sun, 27 Dec 2026 05:16:17 +0000
+Subject: [PATCH] crypt32: Refuse certificates of unknown issuers in the SSL
+ policy.
+
+A server that sends its own certificate without the one of its issuer gives a partial chain. The policy did not
+look at that, so CertVerifyCertificateChainPolicy accepted a certificate that anybody could have made. WinHTTP
+and WinINet check it themselves, programs that use Schannel rely on the policy.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ6rXe6qTpv4SbQBzxD
+---
+ dlls/crypt32/chain.c | 11 +++++++++++
+ 1 file changed, 11 insertions(+)
+
+diff --git a/dlls/crypt32/chain.c b/dlls/crypt32/chain.c
+index aff7c81..d753868 100644
+--- a/dlls/crypt32/chain.c
++++ b/dlls/crypt32/chain.c
+@@ -3564,6 +3564,17 @@ static BOOL WINAPI verify_ssl_policy(LPCSTR szPolicyOID,
+          CERT_TRUST_IS_UNTRUSTED_ROOT, &pPolicyStatus->lChainIndex,
+          &pPolicyStatus->lElementIndex);
+     }
++    else if (pChainContext->TrustStatus.dwErrorStatus &
++     CERT_TRUST_IS_PARTIAL_CHAIN &&
++     !(checks & SECURITY_FLAG_IGNORE_UNKNOWN_CA) &&
++     !(baseChecks & CERT_CHAIN_POLICY_ALLOW_UNKNOWN_CA_FLAG))
++    {
++        /* The issuer is unknown, so nobody vouches for this certificate */
++        pPolicyStatus->dwError = CERT_E_UNTRUSTEDROOT;
++        find_element_with_error(pChainContext,
++         CERT_TRUST_IS_PARTIAL_CHAIN, &pPolicyStatus->lChainIndex,
++         &pPolicyStatus->lElementIndex);
++    }
+     else if (pChainContext->TrustStatus.dwErrorStatus & CERT_TRUST_IS_CYCLIC)
+     {
+         pPolicyStatus->dwError = CERT_E_UNTRUSTEDROOT;

@@ -1,0 +1,94 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Fri, 25 Dec 2026 22:23:38 +0000
+Subject: [PATCH] JIT: Notice suspend requests in loops within a block
+
+Only unconditional branches back checked for them. A thread in a loop that ends with a conditional branch could not be suspended, and GetThreadContext on it never returned.
+---
+ FEXCore/Source/Interface/Core/Core.cpp       |  3 +-
+ FEXCore/Source/Interface/Core/JIT/JIT.cpp    | 36 ++++++++++++++++++++
+ FEXCore/Source/Interface/Core/JIT/JITClass.h |  2 ++
+ 3 files changed, 40 insertions(+), 1 deletion(-)
+
+diff --git a/FEXCore/Source/Interface/Core/Core.cpp b/FEXCore/Source/Interface/Core/Core.cpp
+index bd2112218..85a17662c 100644
+--- a/FEXCore/Source/Interface/Core/Core.cpp
++++ b/FEXCore/Source/Interface/Core/Core.cpp
+@@ -641,7 +641,8 @@ ContextImpl::GenerateIR(FEXCore::Core::InternalThreadState* Thread, uint64_t Gue
+         // that more explicitly later.
+         Thread->OpDispatcher->FlushRegisterCache(true);
+ 
+-        if (ExtendedDebugInfo || Thread->OpDispatcher->CanHaveSideEffects(TableInfo, DecodedInfo)) {
++        // The JIT may have to check for a suspend request at the start of a block, which needs the exact address
++        if (ExtendedDebugInfo || i == 0 || Thread->OpDispatcher->CanHaveSideEffects(TableInfo, DecodedInfo)) {
+           Thread->OpDispatcher->_GuestOpcode(InstAddress - GuestRIP);
+         }
+ 
+diff --git a/FEXCore/Source/Interface/Core/JIT/JIT.cpp b/FEXCore/Source/Interface/Core/JIT/JIT.cpp
+index 2f8b2ae70..b93740a5f 100644
+--- a/FEXCore/Source/Interface/Core/JIT/JIT.cpp
++++ b/FEXCore/Source/Interface/Core/JIT/JIT.cpp
+@@ -950,6 +950,28 @@ CPUBackend::CompiledCode Arm64JITCore::EmitJITCode(uint64_t Entry, uint64_t Size
+   PendingTargetLabel = nullptr;
+   PendingCallReturnTargetLabel = nullptr;
+ 
++#ifdef _WIN32
++  // A loop inside the block has to notice that the thread is to be suspended. Unconditional branches back check for it
++  // themselves, for conditional ones the target does.
++  LoopHeaders.assign(IR->GetHeader()->BlockCount, false);
++  {
++    fextl::vector<bool> Seen(IR->GetHeader()->BlockCount, false);
++    for (auto [BlockNode, BlockHeader] : IR->GetBlocks()) {
++      const auto BlockIROp = BlockHeader->CW<FEXCore::IR::IROp_CodeBlock>();
++      Seen[BlockIROp->ID] = true;
++      auto Last = IR->at(BlockIROp->Last);
++      --Last;
++      const auto [LastNode, LastOp] = Last();
++      if (LastOp->Op == IR::OP_CONDJUMP) {
++        const auto Target = IR->GetOp<IR::IROp_CodeBlock>(LastOp->C<IR::IROp_CondJump>()->TrueBlock);
++        if (Seen[Target->ID]) {
++          LoopHeaders[Target->ID] = true;
++        }
++      }
++    }
++  }
++#endif
++
+   for (auto [BlockNode, BlockHeader] : IR->GetBlocks()) {
+     auto BlockIROp = BlockHeader->CW<FEXCore::IR::IROp_CodeBlock>();
+ #if defined(ASSERTIONS_ENABLED) && ASSERTIONS_ENABLED
+@@ -1002,7 +1024,21 @@ CPUBackend::CompiledCode Arm64JITCore::EmitJITCode(uint64_t Entry, uint64_t Size
+       BindOrRestart(Target);
+     }
+ 
++#ifdef _WIN32
++    // Only at the start of a guest instruction, not in the loops that make up a single one such as REP MOVS
++    bool CheckSuspend = LoopHeaders[BlockIROp->ID];
++#endif
+     for (auto [CodeNode, IROp] : IR->GetCode(BlockNode)) {
++#ifdef _WIN32
++      if (CheckSuspend && IROp->Op != IR::OP_BEGINBLOCK) {
++        CheckSuspend = false;
++        if (IROp->Op == IR::OP_GUESTOPCODE) {
++          Op_GuestOpcode(IROp, CodeNode);
++          EmitSuspendInterruptCheck();
++          continue;
++        }
++      }
++#endif
+       switch (IROp->Op) {
+ #define REGISTER_OP(op, x) \
+   case FEXCore::IR::IROps::OP_##op: Op_##x(IROp, CodeNode); break
+diff --git a/FEXCore/Source/Interface/Core/JIT/JITClass.h b/FEXCore/Source/Interface/Core/JIT/JITClass.h
+index 55286855f..b6f69cf85 100644
+--- a/FEXCore/Source/Interface/Core/JIT/JITClass.h
++++ b/FEXCore/Source/Interface/Core/JIT/JITClass.h
+@@ -97,6 +97,8 @@ private:
+   CPUBackend::CompiledCode CodeData {};
+ 
+   fextl::vector<ARMEmitter::BiDirectionalLabel> JumpTargets;
++  // Blocks that a later (or the same) block may branch back to conditionally, by ID
++  fextl::vector<bool> LoopHeaders;
+ 
+   ARMEmitter::BiDirectionalLabel* JumpTarget(IR::OrderedNodeWrapper Node) {
+     auto Block = IR->GetOp<IR::IROp_CodeBlock>(Node);

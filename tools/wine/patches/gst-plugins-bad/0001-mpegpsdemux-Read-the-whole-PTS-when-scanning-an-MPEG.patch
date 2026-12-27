@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: hydra <hydra@localhost>
+Date: Sat, 26 Dec 2026 06:48:20 +0000
+Subject: [PATCH] mpegpsdemux: Read the whole PTS when scanning an MPEG-1
+ stream.
+
+In MPEG-1 the flags share a byte with the first bits of the PTS. The scan
+skipped that byte, found no PTS in the file and so no duration, and the parsers
+behind it answered with a guess from the bit rate: minutes for a film of
+seconds.
+---
+ gst/mpegdemux/gstmpegdemux.c | 5 +----
+ 1 file changed, 1 insertion(+), 4 deletions(-)
+
+diff --git a/gst/mpegdemux/gstmpegdemux.c b/gst/mpegdemux/gstmpegdemux.c
+index b76b0bb..3df408d 100644
+--- a/gst/mpegdemux/gstmpegdemux.c
++++ b/gst/mpegdemux/gstmpegdemux.c
+@@ -2819,16 +2819,13 @@ gst_ps_demux_scan_ts (GstPsDemux * demux, const guint8 * data,
+ 
+     if (!gst_byte_reader_peek_uint8 (&pes_br, &b))
+       goto beach;
++    /* In mpeg1 the byte with these flags also has the first bits of the PTS. */
+     /* PTS but no DTS, never for mpeg2 */
+     if ((b & 0xf0) == 0x20) {
+-      if (!gst_byte_reader_skip (&pes_br, 1))
+-        goto beach;
+       READ_TS_BR (pes_br, pts);
+     }
+     /* PTS and DTS, never for mpeg2 */
+     else if ((b & 0xf0) == 0x30) {
+-      if (!gst_byte_reader_skip (&pes_br, 1))
+-        goto beach;
+       READ_TS_BR (pes_br, pts);
+       READ_TS_BR (pes_br, dts);
+     } else if ((b & 0xc0) == 0x80) {

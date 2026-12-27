@@ -1,0 +1,203 @@
+kk: Subgroups before the rasterizer, and wide lines for two games
+
+Metal has no SIMD-group functions in vertex shaders, so the driver offered subgroups in
+compute and fragment shaders alone, and DOOM Eternal does not start without them in the
+vertex stage. Vulkan leaves it open which invocations share a subgroup there. Each one is now
+the only active one of its own, and every operation follows from that at no cost.
+
+kk_claim_wide_lines reports wideLines while lines stay one pixel wide. It is on for DOOM
+Eternal and No Man's Sky, for which Mesa's dzn does the same, and says so in the log.
+
+--- a/src/kosmickrisp/compiler/msl_nir_lower_subgroups.c
++++ b/src/kosmickrisp/compiler/msl_nir_lower_subgroups.c
+@@ -110,9 +110,129 @@
+    }
+ }
+ 
++/* Metal has no SIMD-group functions in vertex shaders. Vulkan lets an
++ * implementation choose which invocations share a subgroup there, and
++ * subgroups need not be full, so each invocation of the stages before the
++ * rasterizer is the only active one of its own subgroup, at index 0. The size
++ * stays the one the device reports. The results of operations that name
++ * another invocation are undefined and give the own value.
++ */
++static bool
++lower_single_invocation(nir_builder *b, nir_intrinsic_instr *intrin,
++                        UNUSED void *data)
++{
++   nir_def *const src = nir_intrinsic_infos[intrin->intrinsic].num_srcs
++                           ? intrin->src[0].ssa
++                           : NULL;
++   const unsigned comps = intrin->def.num_components;
++   const unsigned bits = intrin->def.bit_size;
++   uint64_t mask = 0;
++   nir_def *def;
++
++   b->cursor = nir_before_instr(&intrin->instr);
++
++   switch (intrin->intrinsic) {
++   case nir_intrinsic_barrier:
++      if (nir_intrinsic_execution_scope(intrin) != SCOPE_SUBGROUP)
++         return false;
++      /* Nobody to wait for. The order of memory still matters, see
++       * uses_image_atomics in nir_to_msl. */
++      nir_intrinsic_set_execution_scope(intrin, SCOPE_NONE);
++      return true;
++
++   case nir_intrinsic_load_subgroup_size:
++      def = nir_imm_int(b, 32);
++      break;
++   case nir_intrinsic_load_subgroup_invocation:
++   case nir_intrinsic_first_invocation:
++      def = nir_imm_int(b, 0);
++      break;
++   case nir_intrinsic_elect:
++   case nir_intrinsic_vote_ieq:
++   case nir_intrinsic_vote_feq:
++      def = nir_imm_true(b);
++      break;
++
++   case nir_intrinsic_load_subgroup_ge_mask:
++      mask = 0xffffffff;
++      goto ballot_mask;
++   case nir_intrinsic_load_subgroup_gt_mask:
++      mask = 0xfffffffe;
++      goto ballot_mask;
++   case nir_intrinsic_load_subgroup_eq_mask:
++   case nir_intrinsic_load_subgroup_le_mask:
++      mask = 1;
++      goto ballot_mask;
++   case nir_intrinsic_load_subgroup_lt_mask:
++   ballot_mask:
++      def = nir_vector_insert_imm(b, nir_imm_zero(b, comps, bits),
++                                  nir_imm_intN_t(b, mask, bits), 0);
++      break;
++   case nir_intrinsic_ballot:
++      def = nir_vector_insert_imm(b, nir_imm_zero(b, comps, bits),
++                                  nir_b2iN(b, src, bits), 0);
++      break;
++   case nir_intrinsic_inverse_ballot:
++      def = nir_test_mask(b, nir_channel(b, src, 0), 1);
++      break;
++
++   case nir_intrinsic_exclusive_scan: {
++      const nir_const_value identity =
++         nir_alu_binop_identity(nir_intrinsic_reduction_op(intrin), bits);
++      def = nir_replicate(b, nir_build_imm(b, 1, bits, &identity), comps);
++      break;
++   }
++   case nir_intrinsic_reduce:
++   case nir_intrinsic_inclusive_scan:
++   case nir_intrinsic_vote_any:
++   case nir_intrinsic_vote_all:
++   case nir_intrinsic_read_invocation:
++   case nir_intrinsic_read_first_invocation:
++   case nir_intrinsic_shuffle:
++   case nir_intrinsic_shuffle_xor:
++   case nir_intrinsic_shuffle_up:
++   case nir_intrinsic_shuffle_down:
++   case nir_intrinsic_rotate:
++   case nir_intrinsic_quad_broadcast:
++   case nir_intrinsic_quad_swap_horizontal:
++   case nir_intrinsic_quad_swap_vertical:
++   case nir_intrinsic_quad_swap_diagonal:
++   case nir_intrinsic_quad_vote_any:
++   case nir_intrinsic_quad_vote_all:
++      def = src;
++      break;
++   default:
++      return false;
++   }
++
++   nir_def_replace(&intrin->def, def);
++   return true;
++}
++
++static void
++lower_to_single_invocations(nir_shader *nir)
++{
++   /* Counts and searches in ballots become masks of the invocation. */
++   const nir_lower_subgroups_options ballots = {
++      .subgroup_size = 32,
++      .ballot_bit_size = 32,
++      .ballot_components = 1,
++   };
++   NIR_PASS(_, nir, nir_shader_intrinsics_pass, lower_single_invocation,
++            nir_metadata_control_flow, NULL);
++   NIR_PASS(_, nir, nir_lower_subgroups, &ballots);
++   NIR_PASS(_, nir, nir_shader_intrinsics_pass, lower_single_invocation,
++            nir_metadata_control_flow, NULL);
++}
++
+ void
+ msl_nir_lower_subgroups(nir_shader *nir)
+ {
++   if (nir->info.stage <= MESA_SHADER_GEOMETRY) {
++      lower_to_single_invocations(nir);
++      return;
++   }
++
+    const struct subgroups_filter filter = {
+       .subgroup_size = 32,
+       .stage = nir->info.stage,
+--- a/src/kosmickrisp/vulkan/00-kk-defaults.conf
++++ b/src/kosmickrisp/vulkan/00-kk-defaults.conf
+@@ -17,6 +17,17 @@
+            <option name="kk_expose_device_local_only_memory_type" value="true" />
+        </engine>
+ 
++        <!--
++           These two ask for wide lines. Mesa's dzn has none either and only claims them for the same two
++           games (dzn_claim_wide_lines).
++        -->
++        <application name="DOOM Eternal" application_name_match="^DOOMEternal">
++           <option name="kk_claim_wide_lines" value="true" />
++        </application>
++        <application name="No Man's Sky" application_name_match="^No Man's Sky">
++           <option name="kk_claim_wide_lines" value="true" />
++        </application>
++
+         <application name="Wolfenstein: Youngblood" application_name_match="Wolfenstein: Youngblood">
+            <!--
+               The game takes host-visible memory in blocks of 32 MiB, or of 40 MiB when the vendor is Intel.
+--- a/src/kosmickrisp/vulkan/kk_drirc_gen.py
++++ b/src/kosmickrisp/vulkan/kk_drirc_gen.py
+@@ -19,6 +19,9 @@
+         B("kk_fake_depth_bounds", False,
+           "Reports support for depth bounds test even if the hardware does not support it",
+           c_name="fake_depth_bounds"),
++        B("kk_claim_wide_lines", False,
++          "Reports support for wide lines, but draws every line one pixel wide",
++          c_name="claim_wide_lines"),
+         B("vs_position_always_invariant", False,
+           "Forces all pre-rasterization shader geometry outputs to be invariant",
+           c_name="position_always_invariant"),
+--- a/src/kosmickrisp/vulkan/kk_physical_device.c
++++ b/src/kosmickrisp/vulkan/kk_physical_device.c
+@@ -282,6 +282,7 @@
+       .textureCompressionBC = info->supports_bc_texture_compression,
+       .textureCompressionETC2 = true,
+       .vertexPipelineStoresAndAtomics = true,
++      .wideLines = instance->drirc.misc.claim_wide_lines,
+ 
+       /* Vulkan 1.1 */
+       .multiview = true,
+@@ -730,7 +731,7 @@
+       /* Vulkan 1.1 properties */
+       .subgroupSize = 32,
+       .subgroupSupportedStages =
+-         VK_SHADER_STAGE_COMPUTE_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
++         VK_SHADER_STAGE_COMPUTE_BIT | VK_SHADER_STAGE_ALL_GRAPHICS,
+       .subgroupSupportedOperations =
+          VK_SUBGROUP_FEATURE_BASIC_BIT | VK_SUBGROUP_FEATURE_VOTE_BIT |
+          VK_SUBGROUP_FEATURE_ARITHMETIC_BIT | VK_SUBGROUP_FEATURE_BALLOT_BIT |
+@@ -1301,6 +1302,9 @@
+    kk_get_device_extensions(instance, pdev, &supported_extensions);
+ 
+    struct vk_features supported_features;
++   if (instance->drirc.misc.claim_wide_lines)
++      mesa_logw_once("kk: this game gets wideLines reported, but lines are "
++                     "always one pixel wide");
+    kk_get_device_features(&pdev->info, instance, &supported_extensions,
+                           &supported_features);
+ 

@@ -1,0 +1,402 @@
+kk: keep one text of a fragment shader
+
+With pipelineStatisticsQuery, which vkd3d-proton and DXVK always ask for,
+each fragment shader was translated twice, the second time with code that
+counts its invocations. Half of all text in the shader cache was that. Now
+the one text has the code in it, for the compiles that define
+KK_COUNT_INVOCATIONS.
+
+Ours; not sent upstream.
+
+diff --git a/src/kosmickrisp/compiler/nir_to_msl.c b/src/kosmickrisp/compiler/nir_to_msl.c
+index a9117d9..dfee25c 100644
+--- a/src/kosmickrisp/compiler/nir_to_msl.c
++++ b/src/kosmickrisp/compiler/nir_to_msl.c
+@@ -96,7 +96,7 @@ emit_sysvals(struct nir_to_msl_ctx *ctx, nir_shader *shader)
+ }
+ 
+ static void
+-emit_inputs(struct nir_to_msl_ctx *ctx, nir_shader *shader)
++emit_inputs(struct nir_to_msl_ctx *ctx, nir_shader *shader, bool may_count)
+ {
+    switch (shader->info.stage) {
+    case MESA_SHADER_FRAGMENT:
+@@ -113,6 +113,10 @@ emit_inputs(struct nir_to_msl_ctx *ctx, nir_shader *shader)
+    if (ctx->uses_per_draw_data) {
+       P(ctx, ",\n");
+       P_IND(ctx, "constant Buffer &per_draw [[buffer(2)]]\n");
++   } else if (may_count) {
++      P(ctx, "\n#ifdef KK_COUNT_INVOCATIONS\n");
++      P_IND(ctx, ", constant Buffer &per_draw [[buffer(2)]]\n");
++      P(ctx, "#endif\n");
+    } else {
+       P(ctx, "\n");
+    }
+@@ -3257,6 +3261,29 @@ msl_emit_constant_data(struct nir_to_msl_ctx *ctx, nir_shader *shader)
+    P(ctx, "};\n");
+ }
+ 
++/* Counts the invocations of a fragment shader that are not helpers. The first
++ * thread of the SIMD group adds them all, and carries into the upper half. */
++static void
++emit_invocation_count(struct nir_to_msl_ctx *ctx, uint32_t offset)
++{
++   P(ctx, "#ifdef KK_COUNT_INVOCATIONS\n");
++   P_IND(ctx, "if (!simd_is_helper_thread()) {\n");
++   P_IND(ctx, "    uint kk_count = simd_sum(1u);\n");
++   P_IND(ctx, "    if (simd_is_first()) {\n");
++   P_IND(ctx,
++         "        device atomic_uint *kk_counter = *(device atomic_uint "
++         "*constant *)((constant uchar *)&per_draw.contents[0] + %u);\n",
++         offset);
++   P_IND(ctx, "        uint kk_old = atomic_fetch_add_explicit(kk_counter, "
++              "kk_count, memory_order_relaxed);\n");
++   P_IND(ctx, "        if (kk_old + kk_count < kk_old)\n");
++   P_IND(ctx, "            atomic_fetch_add_explicit(kk_counter + 1, 1u, "
++              "memory_order_relaxed);\n");
++   P_IND(ctx, "    }\n");
++   P_IND(ctx, "}\n");
++   P(ctx, "#endif\n");
++}
++
+ char *
+ nir_to_msl(nir_shader *shader, struct nir_to_msl_options *options)
+ {
+@@ -3289,14 +3316,21 @@ nir_to_msl(nir_shader *shader, struct nir_to_msl_options *options)
+    msl_emit_constant_data(&ctx, shader);
+ 
+    msl_emit_io_blocks(&ctx, shader);
++   const bool may_count =
++      shader->info.stage == MESA_SHADER_FRAGMENT && options->count_offset;
+    if (shader->info.stage == MESA_SHADER_FRAGMENT &&
+-       shader->info.fs.early_fragment_tests)
++       shader->info.fs.early_fragment_tests) {
++      P(&ctx, "[[early_fragment_tests]]\n");
++   } else if (may_count && options->count_early) {
++      P(&ctx, "#ifdef KK_COUNT_INVOCATIONS\n");
+       P(&ctx, "[[early_fragment_tests]]\n");
++      P(&ctx, "#endif\n");
++   }
+    P(&ctx, "%s %s %s(\n", get_stage_string(shader->info.stage),
+      output_type(shader), get_entrypoint_name(shader));
+    ctx.indentlevel++;
+    emit_sysvals(&ctx, shader);
+-   emit_inputs(&ctx, shader);
++   emit_inputs(&ctx, shader, may_count);
+    ctx.indentlevel--;
+    P(&ctx, ")\n");
+    P(&ctx, "{\n");
+@@ -3315,6 +3349,8 @@ nir_to_msl(nir_shader *shader, struct nir_to_msl_options *options)
+    msl_emit_output_var(&ctx, shader);
+    emit_local_vars(&ctx, shader);
+    predeclare_ssa_values(&ctx, impl);
++   if (may_count)
++      emit_invocation_count(&ctx, options->count_offset);
+    foreach_list_typed(nir_cf_node, node, node, &impl->body) {
+       cf_node_to_metal(&ctx, node);
+    }
+diff --git a/src/kosmickrisp/compiler/nir_to_msl.h b/src/kosmickrisp/compiler/nir_to_msl.h
+index 4200b1d..c0cc418 100644
+--- a/src/kosmickrisp/compiler/nir_to_msl.h
++++ b/src/kosmickrisp/compiler/nir_to_msl.h
+@@ -27,6 +27,14 @@ struct nir_to_msl_options {
+    /* Write Metal's own texture types, for code that is compiled without a
+     * second try. See msl_textures.h. */
+    bool metal_textures;
++
++   /* Of a fragment shader: where the per-draw data holds the address of a
++    * 64-bit count of invocations, or 0. The text counts only when it is
++    * compiled with KK_COUNT_INVOCATIONS. count_early: the shader has no effect
++    * that the depth test would have to come before, so counting must not move
++    * the test after the shader. */
++   uint32_t count_offset;
++   bool count_early;
+ };
+ 
+ /* Assumes nir_shader_gather_info has been called beforehand. */
+diff --git a/src/kosmickrisp/vulkan/kk_shader.c b/src/kosmickrisp/vulkan/kk_shader.c
+index c0fe844..6ec079d 100644
+--- a/src/kosmickrisp/vulkan/kk_shader.c
++++ b/src/kosmickrisp/vulkan/kk_shader.c
+@@ -1627,11 +1627,12 @@ kk_msl_store(const char *msl, struct msl_compile_data *data)
+ /* nir_to_msl names every entry point this */
+ static const char kk_msl_entrypoint[] = "main_entrypoint";
+ 
+-/* missing_colors is for fragment shaders, see fs_input_block */
++/* missing_colors and count_invocations are for fragment shaders, see
++ * fs_input_block and emit_invocation_count */
+ static mtl_library *
+ kk_msl_new_library(struct kk_device *device,
+                    const struct msl_compile_data *data, uint8_t missing_colors,
+-                   bool preserve_invariance)
++                   bool count_invocations, bool preserve_invariance)
+ {
+    struct kk_physical_device *pdev = kk_device_physical(device);
+ 
+@@ -1660,9 +1661,10 @@ kk_msl_new_library(struct kk_device *device,
+    }
+ 
+    char *variant = NULL;
+-   if (missing_colors) {
+-      variant = ralloc_asprintf(NULL, "#define KK_MISSING_COLORS %u\n%s",
+-                                missing_colors, msl);
++   if (missing_colors || count_invocations) {
++      variant = ralloc_asprintf(
++         NULL, "#define KK_MISSING_COLORS %u\n%s%s", missing_colors,
++         count_invocations ? "#define KK_COUNT_INVOCATIONS\n" : "", msl);
+       if (variant == NULL) {
+          free(text);
+          return NULL;
+@@ -1752,7 +1754,6 @@ kk_shader_destroy(struct vk_device *vk_dev, struct kk_shader *shader,
+    kk_msl_free(&shader->gs_main);
+    kk_msl_free(&shader->gs_count);
+    kk_msl_free(&shader->gs_pre);
+-   kk_msl_free(&shader->fs_stats);
+ 
+    vk_shader_free(&dev->vk, pAllocator, &shader->vk);
+ }
+@@ -2068,53 +2069,28 @@ kk_nir_lower_vertex_id_zero_base(struct nir_shader *nir)
+    return progress;
+ }
+ 
+-static void
+-kk_nir_count_fs_invocations(nir_shader *nir)
++/* Whether the depth test of a fragment shader that does not ask for early tests
++ * may still come before it. Metal moves the test after a shader that writes to
++ * memory, as one that counts its invocations does. */
++static bool
++kk_nir_tests_may_be_early(nir_shader *nir)
+ {
+-   nir_function_impl *impl = nir_shader_get_entrypoint(nir);
+-   nir_shader_gather_info(nir, impl);
++   /* The passes to come see the info as it was */
++   const struct shader_info before = nir->info;
++   nir_shader_gather_info(nir, nir_shader_get_entrypoint(nir));
++   const struct shader_info info = nir->info;
++   nir->info = before;
+ 
+    const uint64_t late_outputs = BITFIELD64_BIT(FRAG_RESULT_DEPTH) |
+                                  BITFIELD64_BIT(FRAG_RESULT_STENCIL) |
+                                  BITFIELD64_BIT(FRAG_RESULT_SAMPLE_MASK);
+-   if (!nir->info.fs.uses_discard && !nir->info.writes_memory &&
+-       !(nir->info.outputs_written & late_outputs))
+-      nir->info.fs.early_fragment_tests = true;
+-
+-   nir_builder b = nir_builder_at(nir_before_impl(impl));
+-
+-   nir_def *per_draw = nir_load_per_draw_ptr_kk(&b, 1, 64);
+-   nir_def *counter = nir_build_load_global_constant(
+-      &b, 1, 64,
+-      nir_iadd_imm(&b, per_draw,
+-                   offsetof(struct kk_per_draw_data, fs_invocations)),
+-      .align_mul = 8, .access = ACCESS_CAN_SPECULATE);
+-
+-   nir_push_if(&b, nir_inot(&b, nir_load_helper_invocation(&b, 1)));
+-   {
+-      nir_def *count = nir_reduce(&b, nir_imm_int(&b, 1),
+-                                  .reduction_op = nir_op_iadd);
+-      nir_push_if(&b, nir_elect(&b, 1));
+-      {
+-         nir_def *old = nir_global_atomic(&b, 32, counter, count,
+-                                          .atomic_op = nir_atomic_op_iadd);
+-         nir_push_if(&b, nir_ult(&b, nir_iadd(&b, old, count), old));
+-         nir_global_atomic(&b, 32, nir_iadd_imm(&b, counter, 4),
+-                           nir_imm_int(&b, 1),
+-                           .atomic_op = nir_atomic_op_iadd);
+-         nir_pop_if(&b, NULL);
+-      }
+-      nir_pop_if(&b, NULL);
+-   }
+-   nir_pop_if(&b, NULL);
+-
+-   /* For msl_nir_lower_coherent_access() */
+-   nir->info.writes_memory = true;
+-   nir_progress(true, impl, nir_metadata_none);
++   return !info.fs.uses_discard && !info.writes_memory &&
++          !(info.outputs_written & late_outputs);
+ }
+ 
+ /* Consumes nir. <stage> is the stage of the application's shader, which
+- * nir->info.stage no longer is for the stages that run as kernels. Returns
++ * nir->info.stage no longer is for the stages that run as kernels. With
++ * may_count, the text of a fragment shader can count its invocations. Returns
+  * false when out of memory.
+  */
+ static bool
+@@ -2122,10 +2098,11 @@ kk_compile_msl(struct kk_physical_device *pdev, nir_shader *nir,
+                mesa_shader_stage stage,
+                const struct vk_graphics_pipeline_state *state,
+                struct msl_compile_data *data, uint8_t *atomic64_locked,
+-               const bool apply_wa19)
++               const bool apply_wa19, const bool may_count)
+ {
+    const bool multisampled =
+       state && state->ms && state->ms->rasterization_samples > 1;
++   const bool tests_may_be_early = may_count && kk_nir_tests_may_be_early(nir);
+ 
+    NIR_PASS(_, nir, kk_nir_lower_poly);
+    NIR_PASS(_, nir, kk_nir_lower_atomic64, atomic64_locked,
+@@ -2156,6 +2133,11 @@ kk_compile_msl(struct kk_physical_device *pdev, nir_shader *nir,
+       .mem_ctx = NULL,
+       .disabled_workarounds = pdev->settings.disabled_workarounds,
+    };
++   if (may_count) {
++      translate_options.count_offset =
++         offsetof(struct kk_per_draw_data, fs_invocations);
++      translate_options.count_early = tests_may_be_early;
++   }
+ 
+    if (!apply_wa19)
+       translate_options.disabled_workarounds |= BITFIELD64_BIT(19);
+@@ -2349,14 +2331,15 @@ kk_compile_shader(struct kk_device *dev, nir_shader *nir,
+          count->xfb_info = NULL;
+          NIR_PASS(_, count, kk_nir_guard_threads, true);
+          stored &= kk_compile_msl(pdev, count, stage, state, &shader->gs_count,
+-                                  &shader->info.atomic64_locked, apply_wa19);
++                                  &shader->info.atomic64_locked, apply_wa19,
++                                  false);
+       } else {
+          ralloc_free(count);
+       }
+ 
+       if (shader->info.gs.xfb)
+          stored &= kk_compile_msl(pdev, pre_gs, stage, state, &shader->gs_pre,
+-                                  &shader->info.atomic64_locked, false);
++                                  &shader->info.atomic64_locked, false, false);
+       else
+          ralloc_free(pre_gs);
+ 
+@@ -2365,7 +2348,8 @@ kk_compile_shader(struct kk_device *dev, nir_shader *nir,
+       nir->xfb_info = NULL;
+       NIR_PASS(_, nir, kk_nir_guard_threads, true);
+       stored &= kk_compile_msl(pdev, nir, stage, state, &shader->gs_main,
+-                               &shader->info.atomic64_locked, apply_wa19);
++                               &shader->info.atomic64_locked, apply_wa19,
++                               false);
+ 
+       /* From here on, nir is the rasterization VS of the GS */
+       nir = rast;
+@@ -2383,22 +2367,18 @@ kk_compile_shader(struct kk_device *dev, nir_shader *nir,
+                false);
+    }
+ 
+-   /* Only a pipeline statistics query runs the variant, and a device can
+-    * create one only with pipelineStatisticsQuery */
+-   if (stage == MESA_SHADER_FRAGMENT &&
+-       dev->vk.enabled_features.pipelineStatisticsQuery) {
+-      nir_shader *counted = nir_shader_clone(NULL, nir);
+-      kk_nir_count_fs_invocations(counted);
+-      stored &= kk_compile_msl(pdev, counted, stage, state, &shader->fs_stats,
+-                               &shader->info.atomic64_locked, false);
+-      shader->info.has_fs_stats = true;
+-   }
++   /* Only for a pipeline statistics query, and a device can create one only
++    * with pipelineStatisticsQuery */
++   shader->info.has_fs_stats =
++      stage == MESA_SHADER_FRAGMENT &&
++      dev->vk.enabled_features.pipelineStatisticsQuery;
+ 
+    /* KK_WORKAROUND_19 Only the stage that feeds geometry will be dispatched
+     * through the buggy Metal entry point. */
+    apply_wa19 &= next_stage == MESA_SHADER_GEOMETRY;
+    stored &= kk_compile_msl(pdev, nir, stage, state, &shader->msl_data[stage],
+-                            &shader->info.atomic64_locked, apply_wa19);
++                            &shader->info.atomic64_locked, apply_wa19,
++                            shader->info.has_fs_stats);
+ 
+    if (!stored) {
+       kk_shader_destroy(&dev->vk, shader, pAllocator);
+@@ -2510,7 +2490,7 @@ kk_compile_compute_pipeline(struct kk_device *device,
+                             uint32_t local_size_threads,
+                             mtl_compute_pipeline_state **pipe)
+ {
+-   mtl_library *library = kk_msl_new_library(device, data, 0u, false);
++   mtl_library *library = kk_msl_new_library(device, data, 0u, false, false);
+    if (library == NULL)
+       return VK_ERROR_INVALID_SHADER_NV;
+ 
+@@ -2739,10 +2719,7 @@ gather_graphics_pipeline_create_info(
+       mesa_shader_stage stage = s->info.stage;
+       kk_msl_move(&vs->msl_data[stage], &s->msl_data[stage]);
+ 
+-      if (s->info.has_fs_stats) {
+-         kk_msl_move(&vs->fs_stats, &s->fs_stats);
+-         info->has_fs_stats = true;
+-      }
++      info->has_fs_stats |= s->info.has_fs_stats;
+ 
+       info->vs.additional_stages_bits |= BITFIELD_BIT(stage);
+ 
+@@ -2803,8 +2780,6 @@ kk_new_render_pipeline(struct kk_device *device, struct kk_shader *vs,
+                        const enum mtl_pixel_format *color_formats,
+                        bool fs_stats, bool *icb)
+ {
+-   const struct msl_compile_data *fs_data =
+-      fs_stats ? &vs->fs_stats : &vs->msl_data[MESA_SHADER_FRAGMENT];
+    mtl_render_pipeline_state *render = NULL;
+    uint8_t missing_colors = 0u;
+    for (uint32_t i = 0u; i < MAX_DRAW_BUFFERS; ++i) {
+@@ -2820,7 +2795,7 @@ kk_new_render_pipeline(struct kk_device *device, struct kk_shader *vs,
+    const struct msl_compile_data *vs_data = &vs->msl_data[vs_stage];
+    /* The vertex function's position is [[invariant]] */
+    mtl_library *vertex_library =
+-      kk_msl_new_library(device, vs_data, 0u, true);
++      kk_msl_new_library(device, vs_data, 0u, false, true);
+    if (vertex_library == NULL)
+       return NULL;
+ 
+@@ -2828,7 +2803,8 @@ kk_new_render_pipeline(struct kk_device *device, struct kk_shader *vs,
+       mtl_new_library_function_descriptor(vertex_library, kk_msl_entrypoint);
+ 
+    mtl_library *fragment_library =
+-      kk_msl_new_library(device, fs_data, missing_colors, false);
++      kk_msl_new_library(device, &vs->msl_data[MESA_SHADER_FRAGMENT],
++                         missing_colors, fs_stats, false);
+    if (fragment_library == NULL)
+       goto destroy_vertex;
+    mtl_function_descriptor *fragment_function =
+@@ -3704,9 +3680,7 @@ kk_compile_shaders(struct vk_device *device, uint32_t shader_count,
+                                      local_size_threads, &s->pipeline.cs);
+    } else {
+       if (empty_fs_index != UINT32_MAX) {
+-         struct kk_shader *empty = shaders[empty_fs_index];
+-         kk_msl_free(&empty->fs_stats);
+-         empty->info.has_fs_stats = false;
++         shaders[empty_fs_index]->info.has_fs_stats = false;
+       }
+       gather_graphics_pipeline_create_info(state, shaders, total_shaders);
+       shaders[0]->info.vs.internal_gs = passthrough_index != UINT32_MAX;
+@@ -3778,8 +3752,6 @@ kk_shader_serialize(struct vk_device *vk_dev, const struct vk_shader *vk_shader,
+       kk_msl_serialize(&shader->gs_count, blob);
+    if (gs && gs->xfb)
+       kk_msl_serialize(&shader->gs_pre, blob);
+-   if (shader->info.has_fs_stats)
+-      kk_msl_serialize(&shader->fs_stats, blob);
+ 
+    return !blob->out_of_memory;
+ }
+@@ -3868,12 +3840,6 @@ kk_deserialize_shader(struct vk_device *vk_dev, struct blob_reader *blob,
+          goto fail;
+    }
+ 
+-   if (info.has_fs_stats) {
+-      result = kk_msl_deserialize(blob, &shader->fs_stats);
+-      if (result != VK_SUCCESS)
+-         goto fail;
+-   }
+-
+    /* Not for an entry that was rejected above */
+    kk_device_lock_atomic64(dev, shader->info.atomic64_locked);
+ 
+diff --git a/src/kosmickrisp/vulkan/kk_shader.h b/src/kosmickrisp/vulkan/kk_shader.h
+index 28e92bd..ee4885d 100644
+--- a/src/kosmickrisp/vulkan/kk_shader.h
++++ b/src/kosmickrisp/vulkan/kk_shader.h
+@@ -221,7 +221,6 @@ struct kk_shader {
+    struct msl_compile_data gs_main;
+    struct msl_compile_data gs_count;
+    struct msl_compile_data gs_pre;
+-   struct msl_compile_data fs_stats;
+ };
+ 
+ VK_DEFINE_NONDISP_HANDLE_CASTS(kk_shader, vk.base, VkShaderEXT,

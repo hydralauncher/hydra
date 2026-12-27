@@ -1,0 +1,5034 @@
+{
+ "fetched": "2026-12-25",
+ "games": [
+  {
+   "steam_app_id": 12150,
+   "why": "asked for",
+   "name": {
+    "value": "Max Payne 2: The Fall of Max Payne",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/12150/"
+   },
+   "listed_on_steam": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/12150/"
+   },
+   "released_on_steam": {
+    "value": "Jan 4, 2008",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/12150/"
+   },
+   "size": {
+    "value": "1.5 GB",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/12150/"
+   },
+   "controller_on_steam": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam lists no controller support"
+   },
+   "native_mac_version": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/12150/"
+   },
+   "free": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/12150/"
+   },
+   "valve_anti_cheat": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/12150/"
+   },
+   "drm_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "account_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "graphics_api": {
+    "value": {
+     "Direct3D": "8.1"
+    },
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Max_Payne_2%3A_The_Fall_of_Max_Payne?oldid=1828484"
+   },
+   "windows_executables": {
+    "value": [
+     "32-bit"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Max_Payne_2%3A_The_Fall_of_Max_Payne?oldid=1828484"
+   },
+   "engine": {
+    "value": [
+     "MAX-FX"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Max_Payne_2%3A_The_Fall_of_Max_Payne?oldid=1828484"
+   },
+   "controller": {
+    "value": "hackable",
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Max_Payne_2%3A_The_Fall_of_Max_Payne?oldid=1828484"
+   },
+   "launcher_or_drm": {
+    "value": null,
+    "status": "unverified",
+    "note": "the page's Steam row names none"
+   },
+   "anti_cheat_on_wiki": {
+    "value": null,
+    "status": "unverified"
+   },
+   "anti_cheat": {
+    "value": null,
+    "status": "unverified",
+    "note": "not on areweanticheatyet.com; that isn't proof of none"
+   }
+  },
+  {
+   "steam_app_id": 21690,
+   "why": "asked for",
+   "name": {
+    "value": "Resident Evil 5",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/21690/"
+   },
+   "listed_on_steam": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/21690/"
+   },
+   "released_on_steam": {
+    "value": "Sep 15, 2009",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/21690/"
+   },
+   "size": {
+    "value": "15 GB",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/21690/"
+   },
+   "controller_on_steam": {
+    "value": "full",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/21690/"
+   },
+   "native_mac_version": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/21690/"
+   },
+   "free": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/21690/"
+   },
+   "valve_anti_cheat": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/21690/"
+   },
+   "drm_notice": {
+    "value": "The Enigma Protector",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/21690/"
+   },
+   "account_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "graphics_api": {
+    "value": {
+     "Direct3D": "9.0c, 10"
+    },
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Resident_Evil_5?oldid=1840807"
+   },
+   "windows_executables": {
+    "value": [
+     "32-bit"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Resident_Evil_5?oldid=1840807"
+   },
+   "engine": {
+    "value": [
+     "MT Framework"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Resident_Evil_5?oldid=1840807"
+   },
+   "controller": {
+    "value": "true",
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Resident_Evil_5?oldid=1840807"
+   },
+   "launcher_or_drm": {
+    "value": null,
+    "status": "unverified",
+    "note": "the page's Steam row names none"
+   },
+   "anti_cheat_on_wiki": {
+    "value": null,
+    "status": "unverified"
+   },
+   "anti_cheat": {
+    "value": null,
+    "status": "unverified",
+    "note": "not on areweanticheatyet.com; that isn't proof of none"
+   }
+  },
+  {
+   "steam_app_id": 1966720,
+   "why": "asked for",
+   "name": {
+    "value": "Lethal Company",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1966720/"
+   },
+   "listed_on_steam": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1966720/"
+   },
+   "released_on_steam": {
+    "value": "Oct 23, 2023",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1966720/"
+   },
+   "size": {
+    "value": "4 GB",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1966720/"
+   },
+   "controller_on_steam": {
+    "value": "partial",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1966720/"
+   },
+   "native_mac_version": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1966720/"
+   },
+   "free": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1966720/"
+   },
+   "valve_anti_cheat": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1966720/"
+   },
+   "drm_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "account_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "graphics_api": {
+    "value": {
+     "Direct3D": "11"
+    },
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Lethal_Company?oldid=1799225"
+   },
+   "windows_executables": {
+    "value": [
+     "64-bit"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Lethal_Company?oldid=1799225"
+   },
+   "engine": {
+    "value": [
+     "Unity"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Lethal_Company?oldid=1799225"
+   },
+   "controller": {
+    "value": "true",
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Lethal_Company?oldid=1799225"
+   },
+   "launcher_or_drm": {
+    "value": null,
+    "status": "unverified",
+    "note": "the page's Steam row names none"
+   },
+   "anti_cheat_on_wiki": {
+    "value": null,
+    "status": "unverified"
+   },
+   "anti_cheat": {
+    "value": null,
+    "status": "unverified",
+    "note": "not on areweanticheatyet.com; that isn't proof of none"
+   }
+  },
+  {
+   "steam_app_id": 304430,
+   "why": "asked for",
+   "name": {
+    "value": "INSIDE",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/304430/"
+   },
+   "listed_on_steam": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/304430/"
+   },
+   "released_on_steam": {
+    "value": "Jul 7, 2016",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/304430/"
+   },
+   "size": {
+    "value": "3 GB",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/304430/"
+   },
+   "controller_on_steam": {
+    "value": "full",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/304430/"
+   },
+   "native_mac_version": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/304430/"
+   },
+   "free": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/304430/"
+   },
+   "valve_anti_cheat": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/304430/"
+   },
+   "drm_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "account_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "graphics_api": {
+    "value": {
+     "Direct3D": "9.0c, 11"
+    },
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Inside?oldid=1802514"
+   },
+   "windows_executables": {
+    "value": [
+     "64-bit"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Inside?oldid=1802514"
+   },
+   "engine": {
+    "value": [
+     "Unity"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Inside?oldid=1802514"
+   },
+   "controller": {
+    "value": "true",
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Inside?oldid=1802514"
+   },
+   "launcher_or_drm": {
+    "value": null,
+    "status": "unverified",
+    "note": "the page's Steam row names none"
+   },
+   "anti_cheat_on_wiki": {
+    "value": null,
+    "status": "unverified"
+   },
+   "anti_cheat": {
+    "value": null,
+    "status": "unverified",
+    "note": "not on areweanticheatyet.com; that isn't proof of none. The list gives this app id to Dying Light, so check by hand"
+   }
+  },
+  {
+   "steam_app_id": 1546970,
+   "why": "asked for",
+   "name": {
+    "value": "Grand Theft Auto III – The Definitive Edition",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1546970/"
+   },
+   "listed_on_steam": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1546970/"
+   },
+   "released_on_steam": {
+    "value": "Jan 19, 2023",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1546970/"
+   },
+   "size": {
+    "value": "5 GB",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1546970/"
+   },
+   "controller_on_steam": {
+    "value": "full",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1546970/"
+   },
+   "native_mac_version": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1546970/"
+   },
+   "free": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1546970/"
+   },
+   "valve_anti_cheat": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1546970/"
+   },
+   "drm_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "account_notice": {
+    "value": "Rockstar Games Social Club ",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1546970/"
+   },
+   "graphics_api": {
+    "value": {
+     "Direct3D": "11"
+    },
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Grand_Theft_Auto_III_%E2%80%93_The_Definitive_Edition?oldid=1839686"
+   },
+   "windows_executables": {
+    "value": [
+     "64-bit"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Grand_Theft_Auto_III_%E2%80%93_The_Definitive_Edition?oldid=1839686"
+   },
+   "engine": {
+    "value": [
+     "Unreal Engine 4"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Grand_Theft_Auto_III_%E2%80%93_The_Definitive_Edition?oldid=1839686"
+   },
+   "controller": {
+    "value": "true",
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Grand_Theft_Auto_III_%E2%80%93_The_Definitive_Edition?oldid=1839686"
+   },
+   "launcher_or_drm": {
+    "value": [
+     "Rockstar Games Launcher"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Grand_Theft_Auto_III_%E2%80%93_The_Definitive_Edition?oldid=1839686"
+   },
+   "anti_cheat_on_wiki": {
+    "value": null,
+    "status": "unverified"
+   },
+   "anti_cheat": {
+    "value": null,
+    "status": "unverified",
+    "note": "not on areweanticheatyet.com; that isn't proof of none"
+   }
+  },
+  {
+   "steam_app_id": 3527290,
+   "why": "asked for",
+   "name": {
+    "value": "PEAK",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/3527290/"
+   },
+   "listed_on_steam": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/3527290/"
+   },
+   "released_on_steam": {
+    "value": "Jun 16, 2025",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/3527290/"
+   },
+   "size": {
+    "value": "16 GB",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/3527290/"
+   },
+   "controller_on_steam": {
+    "value": "full",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/3527290/"
+   },
+   "native_mac_version": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/3527290/"
+   },
+   "free": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/3527290/"
+   },
+   "valve_anti_cheat": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/3527290/"
+   },
+   "drm_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "account_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "graphics_api": {
+    "value": {
+     "Direct3D": "11, 12",
+     "Vulkan": "true"
+    },
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/PEAK?oldid=1820383"
+   },
+   "windows_executables": {
+    "value": [
+     "64-bit"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/PEAK?oldid=1820383"
+   },
+   "engine": {
+    "value": [
+     "Unity"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/PEAK?oldid=1820383"
+   },
+   "controller": {
+    "value": "true",
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/PEAK?oldid=1820383"
+   },
+   "launcher_or_drm": {
+    "value": null,
+    "status": "unverified",
+    "note": "the page's Steam row names none"
+   },
+   "anti_cheat_on_wiki": {
+    "value": null,
+    "status": "unverified"
+   },
+   "anti_cheat": {
+    "value": null,
+    "status": "unverified",
+    "note": "not on areweanticheatyet.com; that isn't proof of none"
+   }
+  },
+  {
+   "steam_app_id": 1817230,
+   "why": "asked for",
+   "name": {
+    "value": "Hi-Fi RUSH",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1817230/"
+   },
+   "listed_on_steam": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1817230/"
+   },
+   "released_on_steam": {
+    "value": "Jan 25, 2023",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1817230/"
+   },
+   "size": {
+    "value": "20 GB",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1817230/"
+   },
+   "controller_on_steam": {
+    "value": "full",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1817230/"
+   },
+   "native_mac_version": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1817230/"
+   },
+   "free": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1817230/"
+   },
+   "valve_anti_cheat": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1817230/"
+   },
+   "drm_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "account_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "graphics_api": {
+    "value": {
+     "Direct3D": "12"
+    },
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Hi-Fi_Rush?oldid=1747901"
+   },
+   "windows_executables": {
+    "value": [
+     "64-bit"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Hi-Fi_Rush?oldid=1747901"
+   },
+   "engine": {
+    "value": [
+     "Unreal Engine 4"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Hi-Fi_Rush?oldid=1747901"
+   },
+   "controller": {
+    "value": "true",
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Hi-Fi_Rush?oldid=1747901"
+   },
+   "launcher_or_drm": {
+    "value": null,
+    "status": "unverified",
+    "note": "the page's Steam row names none"
+   },
+   "anti_cheat_on_wiki": {
+    "value": null,
+    "status": "unverified"
+   },
+   "anti_cheat": {
+    "value": null,
+    "status": "unverified",
+    "note": "not on areweanticheatyet.com; that isn't proof of none"
+   }
+  },
+  {
+   "steam_app_id": 38400,
+   "why": "DirectDraw, 256 colours",
+   "name": {
+    "value": "Fallout: A Post Nuclear Role Playing Game",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/38400/"
+   },
+   "listed_on_steam": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/38400/"
+   },
+   "released_on_steam": {
+    "value": "Nov 1, 2015",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/38400/"
+   },
+   "size": {
+    "value": "565 MB",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/38400/"
+   },
+   "controller_on_steam": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam lists no controller support"
+   },
+   "native_mac_version": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/38400/"
+   },
+   "free": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/38400/"
+   },
+   "valve_anti_cheat": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/38400/"
+   },
+   "drm_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "account_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "graphics_api": {
+    "value": {
+     "Direct3D": "9",
+     "DirectDraw": "3, 7",
+     "OpenGL": "true"
+    },
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Fallout?oldid=1837686"
+   },
+   "windows_executables": {
+    "value": [
+     "32-bit"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Fallout?oldid=1837686"
+   },
+   "engine": {
+    "value": [
+     "Fallout Engine"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Fallout?oldid=1837686"
+   },
+   "controller": {
+    "value": "false",
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Fallout?oldid=1837686"
+   },
+   "launcher_or_drm": {
+    "value": null,
+    "status": "unverified",
+    "note": "the page's Steam row names none"
+   },
+   "anti_cheat_on_wiki": {
+    "value": null,
+    "status": "unverified"
+   },
+   "anti_cheat": {
+    "value": null,
+    "status": "unverified",
+    "note": "not on areweanticheatyet.com; that isn't proof of none"
+   }
+  },
+  {
+   "steam_app_id": 238210,
+   "why": "Dark engine, early Direct3D",
+   "name": {
+    "value": "System Shock® 2 (1999)",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/238210/"
+   },
+   "listed_on_steam": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/238210/"
+   },
+   "released_on_steam": {
+    "value": "May 10, 2013",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/238210/"
+   },
+   "size": {
+    "value": "2 GB",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/238210/"
+   },
+   "controller_on_steam": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam lists no controller support"
+   },
+   "native_mac_version": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/238210/"
+   },
+   "free": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/238210/"
+   },
+   "valve_anti_cheat": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/238210/"
+   },
+   "drm_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "account_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "graphics_api": {
+    "value": {
+     "Direct3D": "6.1, 9.0c",
+     "DirectDraw": "6.1"
+    },
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/System_Shock_2?oldid=1832496"
+   },
+   "windows_executables": {
+    "value": [
+     "32-bit"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/System_Shock_2?oldid=1832496"
+   },
+   "engine": {
+    "value": [
+     "Dark Engine"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/System_Shock_2?oldid=1832496"
+   },
+   "controller": {
+    "value": "false",
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/System_Shock_2?oldid=1832496"
+   },
+   "launcher_or_drm": {
+    "value": null,
+    "status": "unverified",
+    "note": "the page's Steam row names none"
+   },
+   "anti_cheat_on_wiki": {
+    "value": null,
+    "status": "unverified"
+   },
+   "anti_cheat": {
+    "value": null,
+    "status": "unverified",
+    "note": "not on areweanticheatyet.com; that isn't proof of none"
+   }
+  },
+  {
+   "steam_app_id": 6910,
+   "why": "Unreal Engine 1",
+   "name": {
+    "value": "Deus Ex: Game of the Year Edition",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/6910/"
+   },
+   "listed_on_steam": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/6910/"
+   },
+   "released_on_steam": {
+    "value": "Mar 29, 2007",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/6910/"
+   },
+   "size": {
+    "value": null,
+    "status": "unverified"
+   },
+   "controller_on_steam": {
+    "value": "full",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/6910/"
+   },
+   "native_mac_version": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/6910/"
+   },
+   "free": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/6910/"
+   },
+   "valve_anti_cheat": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/6910/"
+   },
+   "drm_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "account_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "graphics_api": {
+    "value": {
+     "Direct3D": "7",
+     "OpenGL": "1.2",
+     "Glide": "2",
+     "software": "true"
+    },
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Deus_Ex?oldid=1839284"
+   },
+   "windows_executables": {
+    "value": [
+     "32-bit"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Deus_Ex?oldid=1839284"
+   },
+   "engine": {
+    "value": [
+     "Unreal Engine 1"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Deus_Ex?oldid=1839284"
+   },
+   "controller": {
+    "value": "hackable",
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Deus_Ex?oldid=1839284"
+   },
+   "launcher_or_drm": {
+    "value": null,
+    "status": "unverified",
+    "note": "the page's Steam row names none"
+   },
+   "anti_cheat_on_wiki": {
+    "value": null,
+    "status": "unverified"
+   },
+   "anti_cheat": {
+    "value": null,
+    "status": "unverified",
+    "note": "not on areweanticheatyet.com; that isn't proof of none"
+   }
+  },
+  {
+   "steam_app_id": 12140,
+   "why": "Direct3D 8",
+   "name": {
+    "value": "Max Payne",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/12140/"
+   },
+   "listed_on_steam": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/12140/"
+   },
+   "released_on_steam": {
+    "value": "Jan 6, 2011",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/12140/"
+   },
+   "size": {
+    "value": "830 MB",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/12140/"
+   },
+   "controller_on_steam": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam lists no controller support"
+   },
+   "native_mac_version": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/12140/"
+   },
+   "free": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/12140/"
+   },
+   "valve_anti_cheat": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/12140/"
+   },
+   "drm_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "account_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "graphics_api": {
+    "value": {
+     "Direct3D": "8",
+     "DirectDraw": "true",
+     "OpenGL": "1.2"
+    },
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Max_Payne?oldid=1840474"
+   },
+   "windows_executables": {
+    "value": [
+     "32-bit"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Max_Payne?oldid=1840474"
+   },
+   "engine": {
+    "value": [
+     "MAX-FX"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Max_Payne?oldid=1840474"
+   },
+   "controller": {
+    "value": "hackable",
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Max_Payne?oldid=1840474"
+   },
+   "launcher_or_drm": {
+    "value": null,
+    "status": "unverified",
+    "note": "the page's Steam row names none"
+   },
+   "anti_cheat_on_wiki": {
+    "value": null,
+    "status": "unverified"
+   },
+   "anti_cheat": {
+    "value": null,
+    "status": "unverified",
+    "note": "not on areweanticheatyet.com; that isn't proof of none"
+   }
+  },
+  {
+   "steam_app_id": 12120,
+   "why": "RenderWare, Direct3D 9",
+   "name": {
+    "value": "Grand Theft Auto: San Andreas",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/12120/"
+   },
+   "listed_on_steam": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/12120/"
+   },
+   "released_on_steam": {
+    "value": "Jan 4, 2008",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/12120/"
+   },
+   "size": {
+    "value": "3.6 GB",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/12120/"
+   },
+   "controller_on_steam": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam lists no controller support"
+   },
+   "native_mac_version": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/12120/"
+   },
+   "free": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/12120/"
+   },
+   "valve_anti_cheat": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/12120/"
+   },
+   "drm_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "account_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "graphics_api": {
+    "value": {
+     "Direct3D": "9",
+     "OpenGL": "2.0"
+    },
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Grand_Theft_Auto%3A_San_Andreas?oldid=1833948"
+   },
+   "windows_executables": {
+    "value": [
+     "32-bit"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Grand_Theft_Auto%3A_San_Andreas?oldid=1833948"
+   },
+   "engine": {
+    "value": [
+     "RenderWare"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Grand_Theft_Auto%3A_San_Andreas?oldid=1833948"
+   },
+   "controller": {
+    "value": "true",
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Grand_Theft_Auto%3A_San_Andreas?oldid=1833948"
+   },
+   "launcher_or_drm": {
+    "value": [
+     "SecuROM"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Grand_Theft_Auto%3A_San_Andreas?oldid=1833948"
+   },
+   "anti_cheat_on_wiki": {
+    "value": null,
+    "status": "unverified"
+   },
+   "anti_cheat": {
+    "value": null,
+    "status": "unverified",
+    "note": "not on areweanticheatyet.com; that isn't proof of none"
+   }
+  },
+  {
+   "steam_app_id": 3830,
+   "why": "custom engine, 2005",
+   "name": {
+    "value": "Psychonauts",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/3830/"
+   },
+   "listed_on_steam": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/3830/"
+   },
+   "released_on_steam": {
+    "value": "Oct 11, 2006",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/3830/"
+   },
+   "size": {
+    "value": "3.75 GB",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/3830/"
+   },
+   "controller_on_steam": {
+    "value": "partial",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/3830/"
+   },
+   "native_mac_version": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/3830/"
+   },
+   "free": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/3830/"
+   },
+   "valve_anti_cheat": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/3830/"
+   },
+   "drm_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "account_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "graphics_api": {
+    "value": {
+     "Direct3D": "9.0c",
+     "OpenGL": "2.0"
+    },
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Psychonauts?oldid=1831854"
+   },
+   "windows_executables": {
+    "value": [
+     "32-bit"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Psychonauts?oldid=1831854"
+   },
+   "engine": {
+    "value": null,
+    "status": "unverified"
+   },
+   "controller": {
+    "value": "true",
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Psychonauts?oldid=1831854"
+   },
+   "launcher_or_drm": {
+    "value": null,
+    "status": "unverified",
+    "note": "the page's Steam row names none"
+   },
+   "anti_cheat_on_wiki": {
+    "value": null,
+    "status": "unverified"
+   },
+   "anti_cheat": {
+    "value": null,
+    "status": "unverified",
+    "note": "not on areweanticheatyet.com; that isn't proof of none"
+   }
+  },
+  {
+   "steam_app_id": 26800,
+   "why": "small custom engine",
+   "name": {
+    "value": "Braid",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/26800/"
+   },
+   "listed_on_steam": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/26800/"
+   },
+   "released_on_steam": {
+    "value": "Apr 10, 2009",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/26800/"
+   },
+   "size": {
+    "value": "200 MB",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/26800/"
+   },
+   "controller_on_steam": {
+    "value": "full",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/26800/"
+   },
+   "native_mac_version": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/26800/"
+   },
+   "free": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/26800/"
+   },
+   "valve_anti_cheat": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/26800/"
+   },
+   "drm_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "account_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "graphics_api": {
+    "value": {
+     "Direct3D": "9.0c",
+     "OpenGL": "2.0"
+    },
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Braid?oldid=1834629"
+   },
+   "windows_executables": {
+    "value": [
+     "32-bit"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Braid?oldid=1834629"
+   },
+   "engine": {
+    "value": null,
+    "status": "unverified"
+   },
+   "controller": {
+    "value": "true",
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Braid?oldid=1834629"
+   },
+   "launcher_or_drm": {
+    "value": null,
+    "status": "unverified",
+    "note": "the page's Steam row names none"
+   },
+   "anti_cheat_on_wiki": {
+    "value": null,
+    "status": "unverified"
+   },
+   "anti_cheat": {
+    "value": null,
+    "status": "unverified",
+    "note": "not on areweanticheatyet.com; that isn't proof of none"
+   }
+  },
+  {
+   "steam_app_id": 400,
+   "why": "Source, Direct3D 9",
+   "name": {
+    "value": "Portal",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/400/"
+   },
+   "listed_on_steam": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/400/"
+   },
+   "released_on_steam": {
+    "value": "Oct 10, 2007",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/400/"
+   },
+   "size": {
+    "value": null,
+    "status": "unverified"
+   },
+   "controller_on_steam": {
+    "value": "full",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/400/"
+   },
+   "native_mac_version": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/400/"
+   },
+   "free": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/400/"
+   },
+   "valve_anti_cheat": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/400/"
+   },
+   "drm_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "account_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "graphics_api": {
+    "value": {
+     "Direct3D": "9",
+     "OpenGL": "2.1",
+     "Vulkan": "true"
+    },
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Portal?oldid=1834645"
+   },
+   "windows_executables": {
+    "value": [
+     "32-bit"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Portal?oldid=1834645"
+   },
+   "engine": {
+    "value": [
+     "Source"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Portal?oldid=1834645"
+   },
+   "controller": {
+    "value": "limited",
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Portal?oldid=1834645"
+   },
+   "launcher_or_drm": {
+    "value": null,
+    "status": "unverified",
+    "note": "the page's Steam row names none"
+   },
+   "anti_cheat_on_wiki": {
+    "value": null,
+    "status": "unverified"
+   },
+   "anti_cheat": {
+    "value": null,
+    "status": "unverified",
+    "note": "not on areweanticheatyet.com; that isn't proof of none"
+   }
+  },
+  {
+   "steam_app_id": 7670,
+   "why": "Unreal Engine 2.5, Direct3D 9 and 10",
+   "name": {
+    "value": "BioShock™ (2007)",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/7670/"
+   },
+   "listed_on_steam": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/7670/"
+   },
+   "released_on_steam": {
+    "value": "Aug 21, 2007",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/7670/"
+   },
+   "size": {
+    "value": "8 GB",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/7670/"
+   },
+   "controller_on_steam": {
+    "value": "partial",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/7670/"
+   },
+   "native_mac_version": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/7670/"
+   },
+   "free": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/7670/"
+   },
+   "valve_anti_cheat": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/7670/"
+   },
+   "drm_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "account_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "graphics_api": {
+    "value": {
+     "Direct3D": "9.0c, 10",
+     "OpenGL": "2.0"
+    },
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/BioShock?oldid=1839714"
+   },
+   "windows_executables": {
+    "value": [
+     "32-bit"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/BioShock?oldid=1839714"
+   },
+   "engine": {
+    "value": [
+     "Unreal Engine 2.5"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/BioShock?oldid=1839714"
+   },
+   "controller": {
+    "value": "true",
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/BioShock?oldid=1839714"
+   },
+   "launcher_or_drm": {
+    "value": [
+     "Origin",
+     "SecuROM"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/BioShock?oldid=1839714"
+   },
+   "anti_cheat_on_wiki": {
+    "value": null,
+    "status": "unverified"
+   },
+   "anti_cheat": {
+    "value": null,
+    "status": "unverified",
+    "note": "not on areweanticheatyet.com; that isn't proof of none"
+   }
+  },
+  {
+   "steam_app_id": 17410,
+   "why": "Unreal Engine 3 with PhysX",
+   "name": {
+    "value": "Mirror's Edge™",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/17410/"
+   },
+   "listed_on_steam": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/17410/"
+   },
+   "released_on_steam": {
+    "value": "Jan 14, 2009",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/17410/"
+   },
+   "size": {
+    "value": "8 GB",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/17410/"
+   },
+   "controller_on_steam": {
+    "value": "full",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/17410/"
+   },
+   "native_mac_version": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/17410/"
+   },
+   "free": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/17410/"
+   },
+   "valve_anti_cheat": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/17410/"
+   },
+   "drm_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "account_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "graphics_api": {
+    "value": {
+     "Direct3D": "9.0c"
+    },
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Mirror%27s_Edge?oldid=1839906"
+   },
+   "windows_executables": {
+    "value": [
+     "32-bit"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Mirror%27s_Edge?oldid=1839906"
+   },
+   "engine": {
+    "value": [
+     "Unreal Engine 3"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Mirror%27s_Edge?oldid=1839906"
+   },
+   "controller": {
+    "value": "true",
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Mirror%27s_Edge?oldid=1839906"
+   },
+   "launcher_or_drm": {
+    "value": null,
+    "status": "unverified",
+    "note": "the page's Steam row names none"
+   },
+   "anti_cheat_on_wiki": {
+    "value": null,
+    "status": "unverified"
+   },
+   "anti_cheat": {
+    "value": null,
+    "status": "unverified",
+    "note": "not on areweanticheatyet.com; that isn't proof of none"
+   }
+  },
+  {
+   "steam_app_id": 17470,
+   "why": "custom engine, Direct3D 9",
+   "name": {
+    "value": "Dead Space (2008)",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/17470/"
+   },
+   "listed_on_steam": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/17470/"
+   },
+   "released_on_steam": {
+    "value": "Jan 9, 2009",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/17470/"
+   },
+   "size": {
+    "value": "7.5 GB",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/17470/"
+   },
+   "controller_on_steam": {
+    "value": "full",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/17470/"
+   },
+   "native_mac_version": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/17470/"
+   },
+   "free": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/17470/"
+   },
+   "valve_anti_cheat": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/17470/"
+   },
+   "drm_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "account_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "graphics_api": {
+    "value": {
+     "Direct3D": "9.0c"
+    },
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Dead_Space?oldid=1836802"
+   },
+   "windows_executables": {
+    "value": [
+     "32-bit"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Dead_Space?oldid=1836802"
+   },
+   "engine": {
+    "value": [
+     "Visceral Engine"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Dead_Space?oldid=1836802"
+   },
+   "controller": {
+    "value": "true",
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Dead_Space?oldid=1836802"
+   },
+   "launcher_or_drm": {
+    "value": [
+     "EA app"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Dead_Space?oldid=1836802"
+   },
+   "anti_cheat_on_wiki": {
+    "value": null,
+    "status": "unverified"
+   },
+   "anti_cheat": {
+    "value": null,
+    "status": "unverified",
+    "note": "not on areweanticheatyet.com; that isn't proof of none"
+   }
+  },
+  {
+   "steam_app_id": 22380,
+   "why": "Gamebryo, Direct3D 9, large address space",
+   "name": {
+    "value": "Fallout: New Vegas",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/22380/"
+   },
+   "listed_on_steam": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/22380/"
+   },
+   "released_on_steam": {
+    "value": "Oct 19, 2010",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/22380/"
+   },
+   "size": {
+    "value": "10 GB",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/22380/"
+   },
+   "controller_on_steam": {
+    "value": "partial",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/22380/"
+   },
+   "native_mac_version": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/22380/"
+   },
+   "free": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/22380/"
+   },
+   "valve_anti_cheat": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/22380/"
+   },
+   "drm_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "account_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "graphics_api": {
+    "value": {
+     "Direct3D": "9.0c"
+    },
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Fallout%3A_New_Vegas?oldid=1836286"
+   },
+   "windows_executables": {
+    "value": [
+     "32-bit"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Fallout%3A_New_Vegas?oldid=1836286"
+   },
+   "engine": {
+    "value": [
+     "Gamebryo (TES Engine)"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Fallout%3A_New_Vegas?oldid=1836286"
+   },
+   "controller": {
+    "value": "true",
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Fallout%3A_New_Vegas?oldid=1836286"
+   },
+   "launcher_or_drm": {
+    "value": null,
+    "status": "unverified",
+    "note": "the page's Steam row names none"
+   },
+   "anti_cheat_on_wiki": {
+    "value": null,
+    "status": "unverified"
+   },
+   "anti_cheat": {
+    "value": null,
+    "status": "unverified",
+    "note": "not on areweanticheatyet.com; that isn't proof of none"
+   }
+  },
+  {
+   "steam_app_id": 205100,
+   "why": "Unreal Engine 3, Direct3D 9",
+   "name": {
+    "value": "Dishonored",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/205100/"
+   },
+   "listed_on_steam": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/205100/"
+   },
+   "released_on_steam": {
+    "value": "Oct 8, 2012",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/205100/"
+   },
+   "size": {
+    "value": "9 GB",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/205100/"
+   },
+   "controller_on_steam": {
+    "value": "partial",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/205100/"
+   },
+   "native_mac_version": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/205100/"
+   },
+   "free": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/205100/"
+   },
+   "valve_anti_cheat": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/205100/"
+   },
+   "drm_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "account_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "graphics_api": {
+    "value": {
+     "Direct3D": "9.0c"
+    },
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Dishonored?oldid=1839555"
+   },
+   "windows_executables": {
+    "value": [
+     "32-bit",
+     "64-bit"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Dishonored?oldid=1839555"
+   },
+   "engine": {
+    "value": [
+     "Unreal Engine 3"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Dishonored?oldid=1839555"
+   },
+   "controller": {
+    "value": "true",
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Dishonored?oldid=1839555"
+   },
+   "launcher_or_drm": {
+    "value": null,
+    "status": "unverified",
+    "note": "the page's Steam row names none"
+   },
+   "anti_cheat_on_wiki": {
+    "value": null,
+    "status": "unverified"
+   },
+   "anti_cheat": {
+    "value": null,
+    "status": "unverified",
+    "note": "not on areweanticheatyet.com; that isn't proof of none"
+   }
+  },
+  {
+   "steam_app_id": 40800,
+   "why": "small custom engine",
+   "name": {
+    "value": "Super Meat Boy",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/40800/"
+   },
+   "listed_on_steam": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/40800/"
+   },
+   "released_on_steam": {
+    "value": "Nov 30, 2010",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/40800/"
+   },
+   "size": {
+    "value": "300 MB",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/40800/"
+   },
+   "controller_on_steam": {
+    "value": "full",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/40800/"
+   },
+   "native_mac_version": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/40800/"
+   },
+   "free": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/40800/"
+   },
+   "valve_anti_cheat": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/40800/"
+   },
+   "drm_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "account_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "graphics_api": {
+    "value": {
+     "Direct3D": "9.0c",
+     "OpenGL": "2.0"
+    },
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Super_Meat_Boy?oldid=1837649"
+   },
+   "windows_executables": {
+    "value": [
+     "32-bit"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Super_Meat_Boy?oldid=1837649"
+   },
+   "engine": {
+    "value": [
+     "Tommunism Engine"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Super_Meat_Boy?oldid=1837649"
+   },
+   "controller": {
+    "value": "true",
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Super_Meat_Boy?oldid=1837649"
+   },
+   "launcher_or_drm": {
+    "value": null,
+    "status": "unverified",
+    "note": "the page's Steam row names none"
+   },
+   "anti_cheat_on_wiki": {
+    "value": null,
+    "status": "unverified"
+   },
+   "anti_cheat": {
+    "value": null,
+    "status": "unverified",
+    "note": "not on areweanticheatyet.com; that isn't proof of none"
+   }
+  },
+  {
+   "steam_app_id": 219150,
+   "why": "GameMaker",
+   "name": {
+    "value": "Hotline Miami",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/219150/"
+   },
+   "listed_on_steam": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/219150/"
+   },
+   "released_on_steam": {
+    "value": "Oct 23, 2012",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/219150/"
+   },
+   "size": {
+    "value": "250 MB",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/219150/"
+   },
+   "controller_on_steam": {
+    "value": "full",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/219150/"
+   },
+   "native_mac_version": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/219150/"
+   },
+   "free": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/219150/"
+   },
+   "valve_anti_cheat": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/219150/"
+   },
+   "drm_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "account_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "graphics_api": {
+    "value": {
+     "Direct3D": "8",
+     "OpenGL": "2.1"
+    },
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Hotline_Miami?oldid=1837942"
+   },
+   "windows_executables": {
+    "value": [
+     "32-bit"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Hotline_Miami?oldid=1837942"
+   },
+   "engine": {
+    "value": [
+     "GameMaker",
+     "GameBaker",
+     "PhyreEngine"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Hotline_Miami?oldid=1837942"
+   },
+   "controller": {
+    "value": "true",
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Hotline_Miami?oldid=1837942"
+   },
+   "launcher_or_drm": {
+    "value": null,
+    "status": "unverified",
+    "note": "the page's Steam row names none"
+   },
+   "anti_cheat_on_wiki": {
+    "value": null,
+    "status": "unverified"
+   },
+   "anti_cheat": {
+    "value": null,
+    "status": "unverified",
+    "note": "not on areweanticheatyet.com; that isn't proof of none"
+   }
+  },
+  {
+   "steam_app_id": 391540,
+   "why": "GameMaker, very small",
+   "name": {
+    "value": "Undertale",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/391540/"
+   },
+   "listed_on_steam": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/391540/"
+   },
+   "released_on_steam": {
+    "value": "Sep 15, 2015",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/391540/"
+   },
+   "size": {
+    "value": "200 MB",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/391540/"
+   },
+   "controller_on_steam": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam lists no controller support"
+   },
+   "native_mac_version": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/391540/"
+   },
+   "free": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/391540/"
+   },
+   "valve_anti_cheat": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/391540/"
+   },
+   "drm_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "account_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "graphics_api": {
+    "value": {
+     "Direct3D": "9",
+     "OpenGL": "2.0"
+    },
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Undertale?oldid=1754657"
+   },
+   "windows_executables": {
+    "value": [
+     "32-bit"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Undertale?oldid=1754657"
+   },
+   "engine": {
+    "value": [
+     "GameMaker"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Undertale?oldid=1754657"
+   },
+   "controller": {
+    "value": "true",
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Undertale?oldid=1754657"
+   },
+   "launcher_or_drm": {
+    "value": null,
+    "status": "unverified",
+    "note": "the page's Steam row names none"
+   },
+   "anti_cheat_on_wiki": {
+    "value": null,
+    "status": "unverified"
+   },
+   "anti_cheat": {
+    "value": null,
+    "status": "unverified",
+    "note": "not on areweanticheatyet.com; that isn't proof of none"
+   }
+  },
+  {
+   "steam_app_id": 107100,
+   "why": "XNA, .NET",
+   "name": {
+    "value": "Bastion",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/107100/"
+   },
+   "listed_on_steam": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/107100/"
+   },
+   "released_on_steam": {
+    "value": "Aug 16, 2011",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/107100/"
+   },
+   "size": {
+    "value": "1.0 GB",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/107100/"
+   },
+   "controller_on_steam": {
+    "value": "full",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/107100/"
+   },
+   "native_mac_version": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/107100/"
+   },
+   "free": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/107100/"
+   },
+   "valve_anti_cheat": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/107100/"
+   },
+   "drm_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "account_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "graphics_api": {
+    "value": {
+     "Direct3D": "9.0c",
+     "OpenGL": "2.0"
+    },
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Bastion?oldid=1829966"
+   },
+   "windows_executables": {
+    "value": [
+     "32-bit"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Bastion?oldid=1829966"
+   },
+   "engine": {
+    "value": [
+     "XNA",
+     "FNA"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Bastion?oldid=1829966"
+   },
+   "controller": {
+    "value": "true",
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Bastion?oldid=1829966"
+   },
+   "launcher_or_drm": {
+    "value": null,
+    "status": "unverified",
+    "note": "the page's Steam row names none"
+   },
+   "anti_cheat_on_wiki": {
+    "value": null,
+    "status": "unverified"
+   },
+   "anti_cheat": {
+    "value": null,
+    "status": "unverified",
+    "note": "not on areweanticheatyet.com; that isn't proof of none"
+   }
+  },
+  {
+   "steam_app_id": 105600,
+   "why": "XNA, .NET",
+   "name": {
+    "value": "Terraria",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/105600/"
+   },
+   "listed_on_steam": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/105600/"
+   },
+   "released_on_steam": {
+    "value": "May 16, 2011",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/105600/"
+   },
+   "size": {
+    "value": "200 MB",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/105600/"
+   },
+   "controller_on_steam": {
+    "value": "full",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/105600/"
+   },
+   "native_mac_version": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/105600/"
+   },
+   "free": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/105600/"
+   },
+   "valve_anti_cheat": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/105600/"
+   },
+   "drm_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "account_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "graphics_api": {
+    "value": {
+     "Direct3D": "9.0c",
+     "OpenGL": "3.0",
+     "Vulkan": "1.0"
+    },
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Terraria?oldid=1834139"
+   },
+   "windows_executables": {
+    "value": [
+     "32-bit"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Terraria?oldid=1834139"
+   },
+   "engine": {
+    "value": [
+     "XNA",
+     "FNA"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Terraria?oldid=1834139"
+   },
+   "controller": {
+    "value": "true",
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Terraria?oldid=1834139"
+   },
+   "launcher_or_drm": {
+    "value": null,
+    "status": "unverified",
+    "note": "the page's Steam row names none"
+   },
+   "anti_cheat_on_wiki": {
+    "value": null,
+    "status": "unverified"
+   },
+   "anti_cheat": {
+    "value": null,
+    "status": "unverified",
+    "note": "not on areweanticheatyet.com; that isn't proof of none"
+   }
+  },
+  {
+   "steam_app_id": 504230,
+   "why": "XNA or FNA, .NET",
+   "name": {
+    "value": "Celeste",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/504230/"
+   },
+   "listed_on_steam": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/504230/"
+   },
+   "released_on_steam": {
+    "value": "Jan 25, 2018",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/504230/"
+   },
+   "size": {
+    "value": "1200 MB",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/504230/"
+   },
+   "controller_on_steam": {
+    "value": "full",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/504230/"
+   },
+   "native_mac_version": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/504230/"
+   },
+   "free": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/504230/"
+   },
+   "valve_anti_cheat": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/504230/"
+   },
+   "drm_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "account_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "graphics_api": {
+    "value": {
+     "Direct3D": "9.0c, 11",
+     "OpenGL": "2.1, 3.0"
+    },
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Celeste?oldid=1830175"
+   },
+   "windows_executables": {
+    "value": [
+     "32-bit"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Celeste?oldid=1830175"
+   },
+   "engine": {
+    "value": [
+     "Monocle Engine",
+     "FNA",
+     "XNA"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Celeste?oldid=1830175"
+   },
+   "controller": {
+    "value": "true",
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Celeste?oldid=1830175"
+   },
+   "launcher_or_drm": {
+    "value": null,
+    "status": "unverified",
+    "note": "the page's Steam row names none"
+   },
+   "anti_cheat_on_wiki": {
+    "value": null,
+    "status": "unverified"
+   },
+   "anti_cheat": {
+    "value": null,
+    "status": "unverified",
+    "note": "not on areweanticheatyet.com; that isn't proof of none"
+   }
+  },
+  {
+   "steam_app_id": 413150,
+   "why": "MonoGame, modern .NET",
+   "name": {
+    "value": "Stardew Valley",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/413150/"
+   },
+   "listed_on_steam": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/413150/"
+   },
+   "released_on_steam": {
+    "value": "Feb 26, 2016",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/413150/"
+   },
+   "size": {
+    "value": "500 MB",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/413150/"
+   },
+   "controller_on_steam": {
+    "value": "full",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/413150/"
+   },
+   "native_mac_version": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/413150/"
+   },
+   "free": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/413150/"
+   },
+   "valve_anti_cheat": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/413150/"
+   },
+   "drm_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "account_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "graphics_api": {
+    "value": {
+     "Direct3D": "9.0c",
+     "OpenGL": "2.0"
+    },
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Stardew_Valley?oldid=1839121"
+   },
+   "windows_executables": {
+    "value": [
+     "32-bit",
+     "64-bit"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Stardew_Valley?oldid=1839121"
+   },
+   "engine": {
+    "value": [
+     "MonoGame"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Stardew_Valley?oldid=1839121"
+   },
+   "controller": {
+    "value": "true",
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Stardew_Valley?oldid=1839121"
+   },
+   "launcher_or_drm": {
+    "value": null,
+    "status": "unverified",
+    "note": "the page's Steam row names none"
+   },
+   "anti_cheat_on_wiki": {
+    "value": null,
+    "status": "unverified"
+   },
+   "anti_cheat": {
+    "value": null,
+    "status": "unverified",
+    "note": "not on areweanticheatyet.com; that isn't proof of none"
+   }
+  },
+  {
+   "steam_app_id": 57300,
+   "why": "OpenGL",
+   "name": {
+    "value": "Amnesia: The Dark Descent",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/57300/"
+   },
+   "listed_on_steam": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/57300/"
+   },
+   "released_on_steam": {
+    "value": "Sep 8, 2010",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/57300/"
+   },
+   "size": {
+    "value": "3 GB",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/57300/"
+   },
+   "controller_on_steam": {
+    "value": "full",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/57300/"
+   },
+   "native_mac_version": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/57300/"
+   },
+   "free": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/57300/"
+   },
+   "valve_anti_cheat": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/57300/"
+   },
+   "drm_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "account_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "graphics_api": {
+    "value": {
+     "OpenGL": "2.1"
+    },
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Amnesia%3A_The_Dark_Descent?oldid=1841433"
+   },
+   "windows_executables": {
+    "value": [
+     "32-bit"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Amnesia%3A_The_Dark_Descent?oldid=1841433"
+   },
+   "engine": {
+    "value": [
+     "HPL Engine"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Amnesia%3A_The_Dark_Descent?oldid=1841433"
+   },
+   "controller": {
+    "value": "true",
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Amnesia%3A_The_Dark_Descent?oldid=1841433"
+   },
+   "launcher_or_drm": {
+    "value": null,
+    "status": "unverified",
+    "note": "the page's Steam row names none"
+   },
+   "anti_cheat_on_wiki": {
+    "value": null,
+    "status": "unverified"
+   },
+   "anti_cheat": {
+    "value": null,
+    "status": "unverified",
+    "note": "not on areweanticheatyet.com; that isn't proof of none"
+   }
+  },
+  {
+   "steam_app_id": 282140,
+   "why": "OpenGL",
+   "name": {
+    "value": "SOMA",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/282140/"
+   },
+   "listed_on_steam": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/282140/"
+   },
+   "released_on_steam": {
+    "value": "Sep 21, 2015",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/282140/"
+   },
+   "size": {
+    "value": "25 GB",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/282140/"
+   },
+   "controller_on_steam": {
+    "value": "full",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/282140/"
+   },
+   "native_mac_version": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/282140/"
+   },
+   "free": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/282140/"
+   },
+   "valve_anti_cheat": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/282140/"
+   },
+   "drm_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "account_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "graphics_api": {
+    "value": {
+     "OpenGL": "3.3"
+    },
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/SOMA?oldid=1818302"
+   },
+   "windows_executables": {
+    "value": [
+     "64-bit"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/SOMA?oldid=1818302"
+   },
+   "engine": {
+    "value": [
+     "HPL Engine"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/SOMA?oldid=1818302"
+   },
+   "controller": {
+    "value": "true",
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/SOMA?oldid=1818302"
+   },
+   "launcher_or_drm": {
+    "value": null,
+    "status": "unverified",
+    "note": "the page's Steam row names none"
+   },
+   "anti_cheat_on_wiki": {
+    "value": null,
+    "status": "unverified"
+   },
+   "anti_cheat": {
+    "value": null,
+    "status": "unverified",
+    "note": "not on areweanticheatyet.com; that isn't proof of none"
+   }
+  },
+  {
+   "steam_app_id": 201810,
+   "why": "id Tech 5, OpenGL",
+   "name": {
+    "value": "Wolfenstein: The New Order",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/201810/"
+   },
+   "listed_on_steam": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/201810/"
+   },
+   "released_on_steam": {
+    "value": "May 19, 2014",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/201810/"
+   },
+   "size": {
+    "value": "50 GB",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/201810/"
+   },
+   "controller_on_steam": {
+    "value": "partial",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/201810/"
+   },
+   "native_mac_version": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/201810/"
+   },
+   "free": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/201810/"
+   },
+   "valve_anti_cheat": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/201810/"
+   },
+   "drm_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "account_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "graphics_api": {
+    "value": {
+     "OpenGL": "3.2"
+    },
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Wolfenstein%3A_The_New_Order?oldid=1835464"
+   },
+   "windows_executables": {
+    "value": [
+     "64-bit"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Wolfenstein%3A_The_New_Order?oldid=1835464"
+   },
+   "engine": {
+    "value": [
+     "id Tech 5"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Wolfenstein%3A_The_New_Order?oldid=1835464"
+   },
+   "controller": {
+    "value": "true",
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Wolfenstein%3A_The_New_Order?oldid=1835464"
+   },
+   "launcher_or_drm": {
+    "value": null,
+    "status": "unverified",
+    "note": "the page's Steam row names none"
+   },
+   "anti_cheat_on_wiki": {
+    "value": null,
+    "status": "unverified"
+   },
+   "anti_cheat": {
+    "value": null,
+    "status": "unverified",
+    "note": "not on areweanticheatyet.com; that isn't proof of none"
+   }
+  },
+  {
+   "steam_app_id": 379720,
+   "why": "id Tech 6, OpenGL and Vulkan",
+   "name": {
+    "value": "DOOM",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/379720/"
+   },
+   "listed_on_steam": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/379720/"
+   },
+   "released_on_steam": {
+    "value": "May 12, 2016",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/379720/"
+   },
+   "size": {
+    "value": "55 GB",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/379720/"
+   },
+   "controller_on_steam": {
+    "value": "partial",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/379720/"
+   },
+   "native_mac_version": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/379720/"
+   },
+   "free": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/379720/"
+   },
+   "valve_anti_cheat": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/379720/"
+   },
+   "drm_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "account_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "graphics_api": {
+    "value": {
+     "OpenGL": "4.2, 4.3, 4.4, 4.5, 4.6",
+     "Vulkan": "1.0"
+    },
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Doom_%282016%29?oldid=1830519"
+   },
+   "windows_executables": {
+    "value": [
+     "64-bit"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Doom_%282016%29?oldid=1830519"
+   },
+   "engine": {
+    "value": [
+     "id Tech 6"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Doom_%282016%29?oldid=1830519"
+   },
+   "controller": {
+    "value": "true",
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Doom_%282016%29?oldid=1830519"
+   },
+   "launcher_or_drm": {
+    "value": null,
+    "status": "unverified",
+    "note": "the page's Steam row names none"
+   },
+   "anti_cheat_on_wiki": {
+    "value": null,
+    "status": "unverified"
+   },
+   "anti_cheat": {
+    "value": null,
+    "status": "unverified",
+    "note": "not on areweanticheatyet.com; that isn't proof of none"
+   }
+  },
+  {
+   "steam_app_id": 275850,
+   "why": "Vulkan",
+   "name": {
+    "value": "No Man's Sky",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/275850/"
+   },
+   "listed_on_steam": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/275850/"
+   },
+   "released_on_steam": {
+    "value": "Aug 12, 2016",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/275850/"
+   },
+   "size": {
+    "value": "15 GB",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/275850/"
+   },
+   "controller_on_steam": {
+    "value": "full",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/275850/"
+   },
+   "native_mac_version": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/275850/"
+   },
+   "free": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/275850/"
+   },
+   "valve_anti_cheat": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/275850/"
+   },
+   "drm_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "account_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "graphics_api": {
+    "value": {
+     "Vulkan": "1"
+    },
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/No_Man%27s_Sky?oldid=1837108"
+   },
+   "windows_executables": {
+    "value": [
+     "64-bit"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/No_Man%27s_Sky?oldid=1837108"
+   },
+   "engine": {
+    "value": [
+     "The Forge"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/No_Man%27s_Sky?oldid=1837108"
+   },
+   "controller": {
+    "value": "limited",
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/No_Man%27s_Sky?oldid=1837108"
+   },
+   "launcher_or_drm": {
+    "value": null,
+    "status": "unverified",
+    "note": "the page's Steam row names none"
+   },
+   "anti_cheat_on_wiki": {
+    "value": null,
+    "status": "unverified"
+   },
+   "anti_cheat": {
+    "value": null,
+    "status": "unverified",
+    "note": "not on areweanticheatyet.com; that isn't proof of none"
+   }
+  },
+  {
+   "steam_app_id": 646570,
+   "why": "Java, OpenGL",
+   "name": {
+    "value": "Slay the Spire",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/646570/"
+   },
+   "listed_on_steam": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/646570/"
+   },
+   "released_on_steam": {
+    "value": "Jan 23, 2019",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/646570/"
+   },
+   "size": {
+    "value": "1 GB",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/646570/"
+   },
+   "controller_on_steam": {
+    "value": "full",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/646570/"
+   },
+   "native_mac_version": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/646570/"
+   },
+   "free": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/646570/"
+   },
+   "valve_anti_cheat": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/646570/"
+   },
+   "drm_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "account_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "graphics_api": {
+    "value": {
+     "OpenGL": "true"
+    },
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Slay_the_Spire?oldid=1832238"
+   },
+   "windows_executables": {
+    "value": [
+     "32-bit",
+     "64-bit"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Slay_the_Spire?oldid=1832238"
+   },
+   "engine": {
+    "value": [
+     "libGDX"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Slay_the_Spire?oldid=1832238"
+   },
+   "controller": {
+    "value": "true",
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Slay_the_Spire?oldid=1832238"
+   },
+   "launcher_or_drm": {
+    "value": null,
+    "status": "unverified",
+    "note": "the page's Steam row names none"
+   },
+   "anti_cheat_on_wiki": {
+    "value": null,
+    "status": "unverified"
+   },
+   "anti_cheat": {
+    "value": null,
+    "status": "unverified",
+    "note": "not on areweanticheatyet.com; that isn't proof of none"
+   }
+  },
+  {
+   "steam_app_id": 2379780,
+   "why": "LÖVE, LuaJIT, OpenGL",
+   "name": {
+    "value": "Balatro",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/2379780/"
+   },
+   "listed_on_steam": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/2379780/"
+   },
+   "released_on_steam": {
+    "value": "Feb 20, 2024",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/2379780/"
+   },
+   "size": {
+    "value": "150 MB",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/2379780/"
+   },
+   "controller_on_steam": {
+    "value": "full",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/2379780/"
+   },
+   "native_mac_version": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/2379780/"
+   },
+   "free": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/2379780/"
+   },
+   "valve_anti_cheat": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/2379780/"
+   },
+   "drm_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "account_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "graphics_api": {
+    "value": {
+     "OpenGL": "2.1"
+    },
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Balatro?oldid=1805324"
+   },
+   "windows_executables": {
+    "value": [
+     "64-bit"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Balatro?oldid=1805324"
+   },
+   "engine": {
+    "value": [
+     "LÖVE"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Balatro?oldid=1805324"
+   },
+   "controller": {
+    "value": "true",
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Balatro?oldid=1805324"
+   },
+   "launcher_or_drm": {
+    "value": null,
+    "status": "unverified",
+    "note": "the page's Steam row names none"
+   },
+   "anti_cheat_on_wiki": {
+    "value": null,
+    "status": "unverified"
+   },
+   "anti_cheat": {
+    "value": null,
+    "status": "unverified",
+    "note": "not on areweanticheatyet.com; that isn't proof of none"
+   }
+  },
+  {
+   "steam_app_id": 1150690,
+   "why": "RPG Maker game ported with Chowdren",
+   "name": {
+    "value": "OMORI",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1150690/"
+   },
+   "listed_on_steam": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1150690/"
+   },
+   "released_on_steam": {
+    "value": "Dec 25, 2020",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1150690/"
+   },
+   "size": {
+    "value": "2 GB",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1150690/"
+   },
+   "controller_on_steam": {
+    "value": "full",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1150690/"
+   },
+   "native_mac_version": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1150690/"
+   },
+   "free": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1150690/"
+   },
+   "valve_anti_cheat": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1150690/"
+   },
+   "drm_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "account_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "graphics_api": {
+    "value": {
+     "Direct3D": "11"
+    },
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/OMORI?oldid=1821204"
+   },
+   "windows_executables": {
+    "value": [
+     "32-bit"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/OMORI?oldid=1821204"
+   },
+   "engine": {
+    "value": [
+     "RPG Maker",
+     "Chowdren"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/OMORI?oldid=1821204"
+   },
+   "controller": {
+    "value": "true",
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/OMORI?oldid=1821204"
+   },
+   "launcher_or_drm": {
+    "value": null,
+    "status": "unverified",
+    "note": "the page's Steam row names none"
+   },
+   "anti_cheat_on_wiki": {
+    "value": null,
+    "status": "unverified"
+   },
+   "anti_cheat": {
+    "value": null,
+    "status": "unverified",
+    "note": "not on areweanticheatyet.com; that isn't proof of none"
+   }
+  },
+  {
+   "steam_app_id": 1942280,
+   "why": "Godot 3",
+   "name": {
+    "value": "Brotato",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1942280/"
+   },
+   "listed_on_steam": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1942280/"
+   },
+   "released_on_steam": {
+    "value": "Jun 23, 2023",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1942280/"
+   },
+   "size": {
+    "value": "200 MB",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1942280/"
+   },
+   "controller_on_steam": {
+    "value": "full",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1942280/"
+   },
+   "native_mac_version": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1942280/"
+   },
+   "free": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1942280/"
+   },
+   "valve_anti_cheat": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1942280/"
+   },
+   "drm_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "account_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "graphics_api": {
+    "value": {
+     "OpenGL": "3.3"
+    },
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Brotato?oldid=1841075"
+   },
+   "windows_executables": {
+    "value": [
+     "64-bit"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Brotato?oldid=1841075"
+   },
+   "engine": {
+    "value": [
+     "Godot"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Brotato?oldid=1841075"
+   },
+   "controller": {
+    "value": "true",
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Brotato?oldid=1841075"
+   },
+   "launcher_or_drm": {
+    "value": null,
+    "status": "unverified",
+    "note": "the page's Steam row names none"
+   },
+   "anti_cheat_on_wiki": {
+    "value": null,
+    "status": "unverified"
+   },
+   "anti_cheat": {
+    "value": null,
+    "status": "unverified",
+    "note": "not on areweanticheatyet.com; that isn't proof of none"
+   }
+  },
+  {
+   "steam_app_id": 2835570,
+   "why": "Godot 4",
+   "name": {
+    "value": "Buckshot Roulette",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/2835570/"
+   },
+   "listed_on_steam": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/2835570/"
+   },
+   "released_on_steam": {
+    "value": "Apr 4, 2024",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/2835570/"
+   },
+   "size": {
+    "value": "500 MB",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/2835570/"
+   },
+   "controller_on_steam": {
+    "value": "partial",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/2835570/"
+   },
+   "native_mac_version": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/2835570/"
+   },
+   "free": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/2835570/"
+   },
+   "valve_anti_cheat": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/2835570/"
+   },
+   "drm_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "account_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "graphics_api": {
+    "value": {
+     "OpenGL": "true",
+     "Vulkan": "true"
+    },
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Buckshot_Roulette?oldid=1825802"
+   },
+   "windows_executables": {
+    "value": [
+     "64-bit"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Buckshot_Roulette?oldid=1825802"
+   },
+   "engine": {
+    "value": [
+     "Godot",
+     "Unity"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Buckshot_Roulette?oldid=1825802"
+   },
+   "controller": {
+    "value": "true",
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Buckshot_Roulette?oldid=1825802"
+   },
+   "launcher_or_drm": {
+    "value": null,
+    "status": "unverified",
+    "note": "the page's Steam row names none"
+   },
+   "anti_cheat_on_wiki": {
+    "value": null,
+    "status": "unverified"
+   },
+   "anti_cheat": {
+    "value": null,
+    "status": "unverified",
+    "note": "not on areweanticheatyet.com; that isn't proof of none"
+   }
+  },
+  {
+   "steam_app_id": 203160,
+   "why": "Direct3D 9 and 11",
+   "name": {
+    "value": "Tomb Raider Game of the Year",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/203160/"
+   },
+   "listed_on_steam": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/203160/"
+   },
+   "released_on_steam": {
+    "value": "Mar 4, 2013",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/203160/"
+   },
+   "size": {
+    "value": "12 GB",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/203160/"
+   },
+   "controller_on_steam": {
+    "value": "full",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/203160/"
+   },
+   "native_mac_version": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/203160/"
+   },
+   "free": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/203160/"
+   },
+   "valve_anti_cheat": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/203160/"
+   },
+   "drm_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "account_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "graphics_api": {
+    "value": {
+     "Direct3D": "9.0c, 11",
+     "OpenGL": "true"
+    },
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Tomb_Raider_%282013%29?oldid=1839379"
+   },
+   "windows_executables": {
+    "value": [
+     "32-bit"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Tomb_Raider_%282013%29?oldid=1839379"
+   },
+   "engine": {
+    "value": [
+     "Crystal Engine"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Tomb_Raider_%282013%29?oldid=1839379"
+   },
+   "controller": {
+    "value": "true",
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Tomb_Raider_%282013%29?oldid=1839379"
+   },
+   "launcher_or_drm": {
+    "value": null,
+    "status": "unverified",
+    "note": "the page's Steam row names none"
+   },
+   "anti_cheat_on_wiki": {
+    "value": null,
+    "status": "unverified"
+   },
+   "anti_cheat": {
+    "value": null,
+    "status": "unverified",
+    "note": "not on areweanticheatyet.com; that isn't proof of none"
+   }
+  },
+  {
+   "steam_app_id": 8870,
+   "why": "Unreal Engine 3, Direct3D 11",
+   "name": {
+    "value": "BioShock Infinite: Legacy Edition",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/8870/"
+   },
+   "listed_on_steam": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/8870/"
+   },
+   "released_on_steam": {
+    "value": "Mar 26, 2013",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/8870/"
+   },
+   "size": {
+    "value": "20 GB",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/8870/"
+   },
+   "controller_on_steam": {
+    "value": "full",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/8870/"
+   },
+   "native_mac_version": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/8870/"
+   },
+   "free": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/8870/"
+   },
+   "valve_anti_cheat": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/8870/"
+   },
+   "drm_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "account_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "graphics_api": {
+    "value": {
+     "Direct3D": "11",
+     "OpenGL": "3.3, 4.1, 4.2"
+    },
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/BioShock_Infinite?oldid=1839905"
+   },
+   "windows_executables": {
+    "value": [
+     "32-bit"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/BioShock_Infinite?oldid=1839905"
+   },
+   "engine": {
+    "value": [
+     "Unreal Engine 3"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/BioShock_Infinite?oldid=1839905"
+   },
+   "controller": {
+    "value": "true",
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/BioShock_Infinite?oldid=1839905"
+   },
+   "launcher_or_drm": {
+    "value": null,
+    "status": "unverified",
+    "note": "the page's Steam row names none"
+   },
+   "anti_cheat_on_wiki": {
+    "value": null,
+    "status": "unverified"
+   },
+   "anti_cheat": {
+    "value": null,
+    "status": "unverified",
+    "note": "not on areweanticheatyet.com; that isn't proof of none"
+   }
+  },
+  {
+   "steam_app_id": 286690,
+   "why": "4A Engine, Direct3D 11",
+   "name": {
+    "value": "METRO 2033 Redux",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/286690/"
+   },
+   "listed_on_steam": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/286690/"
+   },
+   "released_on_steam": {
+    "value": "Aug 25, 2014",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/286690/"
+   },
+   "size": {
+    "value": "20 GB",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/286690/"
+   },
+   "controller_on_steam": {
+    "value": "full",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/286690/"
+   },
+   "native_mac_version": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/286690/"
+   },
+   "free": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/286690/"
+   },
+   "valve_anti_cheat": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/286690/"
+   },
+   "drm_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "account_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "graphics_api": {
+    "value": {
+     "Direct3D": "11",
+     "OpenGL": "4"
+    },
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Metro_2033_Redux?oldid=1839909"
+   },
+   "windows_executables": {
+    "value": [
+     "64-bit"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Metro_2033_Redux?oldid=1839909"
+   },
+   "engine": {
+    "value": [
+     "4A Engine"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Metro_2033_Redux?oldid=1839909"
+   },
+   "controller": {
+    "value": "true",
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Metro_2033_Redux?oldid=1839909"
+   },
+   "launcher_or_drm": {
+    "value": null,
+    "status": "unverified",
+    "note": "the page's Steam row names none"
+   },
+   "anti_cheat_on_wiki": {
+    "value": null,
+    "status": "unverified"
+   },
+   "anti_cheat": {
+    "value": null,
+    "status": "unverified",
+    "note": "not on areweanticheatyet.com; that isn't proof of none"
+   }
+  },
+  {
+   "steam_app_id": 210970,
+   "why": "custom engine, Direct3D 11",
+   "name": {
+    "value": "The Witness",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/210970/"
+   },
+   "listed_on_steam": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/210970/"
+   },
+   "released_on_steam": {
+    "value": "Jan 26, 2016",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/210970/"
+   },
+   "size": {
+    "value": "5 GB",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/210970/"
+   },
+   "controller_on_steam": {
+    "value": "partial",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/210970/"
+   },
+   "native_mac_version": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/210970/"
+   },
+   "free": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/210970/"
+   },
+   "valve_anti_cheat": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/210970/"
+   },
+   "drm_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "account_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "graphics_api": {
+    "value": {
+     "Direct3D": "11"
+    },
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/The_Witness?oldid=1760954"
+   },
+   "windows_executables": {
+    "value": [
+     "32-bit",
+     "64-bit"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/The_Witness?oldid=1760954"
+   },
+   "engine": {
+    "value": null,
+    "status": "unverified"
+   },
+   "controller": {
+    "value": "true",
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/The_Witness?oldid=1760954"
+   },
+   "launcher_or_drm": {
+    "value": null,
+    "status": "unverified",
+    "note": "the page's Steam row names none"
+   },
+   "anti_cheat_on_wiki": {
+    "value": null,
+    "status": "unverified"
+   },
+   "anti_cheat": {
+    "value": null,
+    "status": "unverified",
+    "note": "not on areweanticheatyet.com; that isn't proof of none"
+   }
+  },
+  {
+   "steam_app_id": 489830,
+   "why": "Creation Engine, Direct3D 11",
+   "name": {
+    "value": "The Elder Scrolls V: Skyrim Special Edition",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/489830/"
+   },
+   "listed_on_steam": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/489830/"
+   },
+   "released_on_steam": {
+    "value": "Oct 27, 2016",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/489830/"
+   },
+   "size": {
+    "value": "12 GB",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/489830/"
+   },
+   "controller_on_steam": {
+    "value": "partial",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/489830/"
+   },
+   "native_mac_version": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/489830/"
+   },
+   "free": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/489830/"
+   },
+   "valve_anti_cheat": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/489830/"
+   },
+   "drm_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "account_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "graphics_api": {
+    "value": {
+     "Direct3D": "11"
+    },
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/The_Elder_Scrolls_V%3A_Skyrim_Special_Edition?oldid=1828785"
+   },
+   "windows_executables": {
+    "value": [
+     "64-bit"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/The_Elder_Scrolls_V%3A_Skyrim_Special_Edition?oldid=1828785"
+   },
+   "engine": {
+    "value": [
+     "Creation Engine"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/The_Elder_Scrolls_V%3A_Skyrim_Special_Edition?oldid=1828785"
+   },
+   "controller": {
+    "value": "true",
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/The_Elder_Scrolls_V%3A_Skyrim_Special_Edition?oldid=1828785"
+   },
+   "launcher_or_drm": {
+    "value": null,
+    "status": "unverified",
+    "note": "the page's Steam row names none"
+   },
+   "anti_cheat_on_wiki": {
+    "value": null,
+    "status": "unverified"
+   },
+   "anti_cheat": {
+    "value": null,
+    "status": "unverified",
+    "note": "not on areweanticheatyet.com; that isn't proof of none"
+   }
+  },
+  {
+   "steam_app_id": 367520,
+   "why": "Unity 2D",
+   "name": {
+    "value": "Hollow Knight",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/367520/"
+   },
+   "listed_on_steam": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/367520/"
+   },
+   "released_on_steam": {
+    "value": "Feb 24, 2017",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/367520/"
+   },
+   "size": {
+    "value": "9 GB",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/367520/"
+   },
+   "controller_on_steam": {
+    "value": "full",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/367520/"
+   },
+   "native_mac_version": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/367520/"
+   },
+   "free": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/367520/"
+   },
+   "valve_anti_cheat": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/367520/"
+   },
+   "drm_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "account_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "graphics_api": {
+    "value": {
+     "Direct3D": "11",
+     "OpenGL": "3.0",
+     "Vulkan": "true"
+    },
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Hollow_Knight?oldid=1840521"
+   },
+   "windows_executables": {
+    "value": [
+     "64-bit"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Hollow_Knight?oldid=1840521"
+   },
+   "engine": {
+    "value": [
+     "Unity"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Hollow_Knight?oldid=1840521"
+   },
+   "controller": {
+    "value": "true",
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Hollow_Knight?oldid=1840521"
+   },
+   "launcher_or_drm": {
+    "value": null,
+    "status": "unverified",
+    "note": "the page's Steam row names none"
+   },
+   "anti_cheat_on_wiki": {
+    "value": null,
+    "status": "unverified"
+   },
+   "anti_cheat": {
+    "value": null,
+    "status": "unverified",
+    "note": "not on areweanticheatyet.com; that isn't proof of none"
+   }
+  },
+  {
+   "steam_app_id": 1055540,
+   "why": "Unity, very small",
+   "name": {
+    "value": "A Short Hike",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1055540/"
+   },
+   "listed_on_steam": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1055540/"
+   },
+   "released_on_steam": {
+    "value": "Jul 30, 2019",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1055540/"
+   },
+   "size": {
+    "value": "400 MB",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1055540/"
+   },
+   "controller_on_steam": {
+    "value": "full",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1055540/"
+   },
+   "native_mac_version": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1055540/"
+   },
+   "free": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1055540/"
+   },
+   "valve_anti_cheat": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1055540/"
+   },
+   "drm_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "account_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "graphics_api": {
+    "value": {
+     "Direct3D": "11",
+     "OpenGL": "true"
+    },
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/A_Short_Hike?oldid=1779530"
+   },
+   "windows_executables": {
+    "value": [
+     "32-bit"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/A_Short_Hike?oldid=1779530"
+   },
+   "engine": {
+    "value": [
+     "Unity"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/A_Short_Hike?oldid=1779530"
+   },
+   "controller": {
+    "value": "true",
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/A_Short_Hike?oldid=1779530"
+   },
+   "launcher_or_drm": {
+    "value": null,
+    "status": "unverified",
+    "note": "the page's Steam row names none"
+   },
+   "anti_cheat_on_wiki": {
+    "value": null,
+    "status": "unverified"
+   },
+   "anti_cheat": {
+    "value": null,
+    "status": "unverified",
+    "note": "not on areweanticheatyet.com; that isn't proof of none"
+   }
+  },
+  {
+   "steam_app_id": 1562430,
+   "why": "Unity, recent",
+   "name": {
+    "value": "DREDGE",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1562430/"
+   },
+   "listed_on_steam": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1562430/"
+   },
+   "released_on_steam": {
+    "value": "Mar 30, 2023",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1562430/"
+   },
+   "size": {
+    "value": "2 GB",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1562430/"
+   },
+   "controller_on_steam": {
+    "value": "full",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1562430/"
+   },
+   "native_mac_version": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1562430/"
+   },
+   "free": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1562430/"
+   },
+   "valve_anti_cheat": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1562430/"
+   },
+   "drm_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "account_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "graphics_api": {
+    "value": {
+     "Direct3D": "11"
+    },
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Dredge?oldid=1834432"
+   },
+   "windows_executables": {
+    "value": [
+     "32-bit"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Dredge?oldid=1834432"
+   },
+   "engine": {
+    "value": [
+     "Unity"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Dredge?oldid=1834432"
+   },
+   "controller": {
+    "value": "true",
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Dredge?oldid=1834432"
+   },
+   "launcher_or_drm": {
+    "value": null,
+    "status": "unverified",
+    "note": "the page's Steam row names none"
+   },
+   "anti_cheat_on_wiki": {
+    "value": null,
+    "status": "unverified"
+   },
+   "anti_cheat": {
+    "value": null,
+    "status": "unverified",
+    "note": "not on areweanticheatyet.com; that isn't proof of none"
+   }
+  },
+  {
+   "steam_app_id": 1145360,
+   "why": "Supergiant's engine",
+   "name": {
+    "value": "Hades",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1145360/"
+   },
+   "listed_on_steam": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1145360/"
+   },
+   "released_on_steam": {
+    "value": "Sep 17, 2020",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1145360/"
+   },
+   "size": {
+    "value": "15 GB",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1145360/"
+   },
+   "controller_on_steam": {
+    "value": "full",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1145360/"
+   },
+   "native_mac_version": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1145360/"
+   },
+   "free": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1145360/"
+   },
+   "valve_anti_cheat": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1145360/"
+   },
+   "drm_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "account_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "graphics_api": {
+    "value": {
+     "Direct3D": "11",
+     "Vulkan": "1.1"
+    },
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Hades?oldid=1823981"
+   },
+   "windows_executables": {
+    "value": [
+     "32-bit",
+     "64-bit"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Hades?oldid=1823981"
+   },
+   "engine": {
+    "value": [
+     "MonoGame",
+     "The Forge"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Hades?oldid=1823981"
+   },
+   "controller": {
+    "value": "true",
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Hades?oldid=1823981"
+   },
+   "launcher_or_drm": {
+    "value": null,
+    "status": "unverified",
+    "note": "the page's Steam row names none"
+   },
+   "anti_cheat_on_wiki": {
+    "value": null,
+    "status": "unverified"
+   },
+   "anti_cheat": {
+    "value": null,
+    "status": "unverified",
+    "note": "not on areweanticheatyet.com; that isn't proof of none"
+   }
+  },
+  {
+   "steam_app_id": 391220,
+   "why": "Direct3D 11 and 12",
+   "name": {
+    "value": "Rise of the Tomb Raider™",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/391220/"
+   },
+   "listed_on_steam": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/391220/"
+   },
+   "released_on_steam": {
+    "value": "Feb 9, 2016",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/391220/"
+   },
+   "size": {
+    "value": "25 GB",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/391220/"
+   },
+   "controller_on_steam": {
+    "value": "full",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/391220/"
+   },
+   "native_mac_version": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/391220/"
+   },
+   "free": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/391220/"
+   },
+   "valve_anti_cheat": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/391220/"
+   },
+   "drm_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "account_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "graphics_api": {
+    "value": {
+     "Direct3D": "11, 12",
+     "Vulkan": "1.1"
+    },
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Rise_of_the_Tomb_Raider?oldid=1831989"
+   },
+   "windows_executables": {
+    "value": [
+     "64-bit"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Rise_of_the_Tomb_Raider?oldid=1831989"
+   },
+   "engine": {
+    "value": [
+     "Crystal Engine"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Rise_of_the_Tomb_Raider?oldid=1831989"
+   },
+   "controller": {
+    "value": "true",
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Rise_of_the_Tomb_Raider?oldid=1831989"
+   },
+   "launcher_or_drm": {
+    "value": null,
+    "status": "unverified",
+    "note": "the page's Steam row names none"
+   },
+   "anti_cheat_on_wiki": {
+    "value": null,
+    "status": "unverified"
+   },
+   "anti_cheat": {
+    "value": null,
+    "status": "unverified",
+    "note": "not on areweanticheatyet.com; that isn't proof of none"
+   }
+  },
+  {
+   "steam_app_id": 870780,
+   "why": "Northlight, Direct3D 11 and 12",
+   "name": {
+    "value": "CONTROL Ultimate Edition",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/870780/"
+   },
+   "listed_on_steam": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/870780/"
+   },
+   "released_on_steam": {
+    "value": "Aug 27, 2020",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/870780/"
+   },
+   "size": {
+    "value": "42 GB",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/870780/"
+   },
+   "controller_on_steam": {
+    "value": "full",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/870780/"
+   },
+   "native_mac_version": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/870780/"
+   },
+   "free": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/870780/"
+   },
+   "valve_anti_cheat": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/870780/"
+   },
+   "drm_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "account_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "graphics_api": {
+    "value": {
+     "Direct3D": "11, 12"
+    },
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Control?oldid=1840232"
+   },
+   "windows_executables": {
+    "value": [
+     "64-bit"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Control?oldid=1840232"
+   },
+   "engine": {
+    "value": [
+     "Northlight"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Control?oldid=1840232"
+   },
+   "controller": {
+    "value": "true",
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Control?oldid=1840232"
+   },
+   "launcher_or_drm": {
+    "value": null,
+    "status": "unverified",
+    "note": "the page's Steam row names none"
+   },
+   "anti_cheat_on_wiki": {
+    "value": null,
+    "status": "unverified"
+   },
+   "anti_cheat": {
+    "value": null,
+    "status": "unverified",
+    "note": "not on areweanticheatyet.com; that isn't proof of none"
+   }
+  },
+  {
+   "steam_app_id": 883710,
+   "why": "RE Engine, Direct3D 11 and 12",
+   "name": {
+    "value": "Resident Evil 2",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/883710/"
+   },
+   "listed_on_steam": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/883710/"
+   },
+   "released_on_steam": {
+    "value": "Jan 24, 2019",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/883710/"
+   },
+   "size": {
+    "value": "26 GB",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/883710/"
+   },
+   "controller_on_steam": {
+    "value": "full",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/883710/"
+   },
+   "native_mac_version": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/883710/"
+   },
+   "free": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/883710/"
+   },
+   "valve_anti_cheat": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/883710/"
+   },
+   "drm_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "account_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "graphics_api": {
+    "value": {
+     "Direct3D": "11, 12"
+    },
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Resident_Evil_2_%282019%29?oldid=1838274"
+   },
+   "windows_executables": {
+    "value": [
+     "64-bit"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Resident_Evil_2_%282019%29?oldid=1838274"
+   },
+   "engine": {
+    "value": [
+     "RE Engine"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Resident_Evil_2_%282019%29?oldid=1838274"
+   },
+   "controller": {
+    "value": "true",
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Resident_Evil_2_%282019%29?oldid=1838274"
+   },
+   "launcher_or_drm": {
+    "value": null,
+    "status": "unverified",
+    "note": "the page's Steam row names none"
+   },
+   "anti_cheat_on_wiki": {
+    "value": null,
+    "status": "unverified"
+   },
+   "anti_cheat": {
+    "value": null,
+    "status": "unverified",
+    "note": "not on areweanticheatyet.com; that isn't proof of none"
+   }
+  },
+  {
+   "steam_app_id": 1332010,
+   "why": "Unreal Engine 4",
+   "name": {
+    "value": "Stray",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1332010/"
+   },
+   "listed_on_steam": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1332010/"
+   },
+   "released_on_steam": {
+    "value": "Jul 19, 2022",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1332010/"
+   },
+   "size": {
+    "value": "10 GB",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1332010/"
+   },
+   "controller_on_steam": {
+    "value": "full",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1332010/"
+   },
+   "native_mac_version": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1332010/"
+   },
+   "free": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1332010/"
+   },
+   "valve_anti_cheat": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1332010/"
+   },
+   "drm_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "account_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "graphics_api": {
+    "value": {
+     "Direct3D": "11"
+    },
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Stray?oldid=1839065"
+   },
+   "windows_executables": {
+    "value": [
+     "64-bit"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Stray?oldid=1839065"
+   },
+   "engine": {
+    "value": [
+     "Unreal Engine 4"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Stray?oldid=1839065"
+   },
+   "controller": {
+    "value": "true",
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Stray?oldid=1839065"
+   },
+   "launcher_or_drm": {
+    "value": null,
+    "status": "unverified",
+    "note": "the page's Steam row names none"
+   },
+   "anti_cheat_on_wiki": {
+    "value": null,
+    "status": "unverified"
+   },
+   "anti_cheat": {
+    "value": null,
+    "status": "unverified",
+    "note": "not on areweanticheatyet.com; that isn't proof of none"
+   }
+  },
+  {
+   "steam_app_id": 3132990,
+   "why": "Unreal Engine 5, a free benchmark",
+   "name": {
+    "value": "Black Myth: Wukong Benchmark Tool",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/3132990/"
+   },
+   "listed_on_steam": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/3132990/"
+   },
+   "released_on_steam": {
+    "value": "Aug 12, 2024",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/3132990/"
+   },
+   "size": {
+    "value": "9 GB",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/3132990/"
+   },
+   "controller_on_steam": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam lists no controller support"
+   },
+   "native_mac_version": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/3132990/"
+   },
+   "free": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/3132990/"
+   },
+   "valve_anti_cheat": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/3132990/"
+   },
+   "drm_notice": {
+    "value": "Denuvo",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/3132990/"
+   },
+   "account_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "graphics_api": {
+    "value": {
+     "Direct3D": "12"
+    },
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Black_Myth%3A_Wukong?oldid=1823191"
+   },
+   "windows_executables": {
+    "value": [
+     "64-bit"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Black_Myth%3A_Wukong?oldid=1823191"
+   },
+   "engine": {
+    "value": [
+     "Unreal Engine 5"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Black_Myth%3A_Wukong?oldid=1823191"
+   },
+   "controller": {
+    "value": "true",
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Black_Myth%3A_Wukong?oldid=1823191"
+   },
+   "launcher_or_drm": {
+    "value": null,
+    "status": "unverified",
+    "note": "the page's Steam row names none"
+   },
+   "anti_cheat_on_wiki": {
+    "value": null,
+    "status": "unverified"
+   },
+   "anti_cheat": {
+    "value": null,
+    "status": "unverified",
+    "note": "not on areweanticheatyet.com; that isn't proof of none"
+   }
+  },
+  {
+   "steam_app_id": 1903340,
+   "why": "Unreal Engine 5, Direct3D 12",
+   "name": {
+    "value": "Clair Obscur: Expedition 33",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1903340/"
+   },
+   "listed_on_steam": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1903340/"
+   },
+   "released_on_steam": {
+    "value": "Apr 24, 2025",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1903340/"
+   },
+   "size": {
+    "value": "55 GB",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1903340/"
+   },
+   "controller_on_steam": {
+    "value": "full",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1903340/"
+   },
+   "native_mac_version": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1903340/"
+   },
+   "free": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1903340/"
+   },
+   "valve_anti_cheat": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/1903340/"
+   },
+   "drm_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "account_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "graphics_api": {
+    "value": {
+     "Direct3D": "12"
+    },
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Clair_Obscur%3A_Expedition_33?oldid=1837741"
+   },
+   "windows_executables": {
+    "value": [
+     "64-bit"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Clair_Obscur%3A_Expedition_33?oldid=1837741"
+   },
+   "engine": {
+    "value": [
+     "Unreal Engine 5"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Clair_Obscur%3A_Expedition_33?oldid=1837741"
+   },
+   "controller": {
+    "value": "true",
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Clair_Obscur%3A_Expedition_33?oldid=1837741"
+   },
+   "launcher_or_drm": {
+    "value": null,
+    "status": "unverified",
+    "note": "the page's Steam row names none"
+   },
+   "anti_cheat_on_wiki": {
+    "value": null,
+    "status": "unverified"
+   },
+   "anti_cheat": {
+    "value": null,
+    "status": "unverified",
+    "note": "not on areweanticheatyet.com; that isn't proof of none"
+   }
+  },
+  {
+   "steam_app_id": 242550,
+   "why": "needs the publisher's launcher",
+   "name": {
+    "value": "Rayman® Legends",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/242550/"
+   },
+   "listed_on_steam": {
+    "value": true,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/242550/"
+   },
+   "released_on_steam": {
+    "value": "Sep 3, 2013",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/242550/"
+   },
+   "size": {
+    "value": "6 GB",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/242550/"
+   },
+   "controller_on_steam": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam lists no controller support"
+   },
+   "native_mac_version": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/242550/"
+   },
+   "free": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/242550/"
+   },
+   "valve_anti_cheat": {
+    "value": false,
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/242550/"
+   },
+   "drm_notice": {
+    "value": null,
+    "status": "unverified",
+    "note": "Steam's page has no notice"
+   },
+   "account_notice": {
+    "value": "Uplay (Supports Linking to Steam Account)",
+    "status": "verified",
+    "source": "https://store.steampowered.com/app/242550/"
+   },
+   "graphics_api": {
+    "value": {
+     "Direct3D": "9.0c"
+    },
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Rayman_Legends?oldid=1831905"
+   },
+   "windows_executables": {
+    "value": [
+     "32-bit"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Rayman_Legends?oldid=1831905"
+   },
+   "engine": {
+    "value": [
+     "UbiArt Framework"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Rayman_Legends?oldid=1831905"
+   },
+   "controller": {
+    "value": "true",
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Rayman_Legends?oldid=1831905"
+   },
+   "launcher_or_drm": {
+    "value": [
+     "Ubisoft Connect"
+    ],
+    "status": "verified",
+    "source": "https://www.pcgamingwiki.com/wiki/Rayman_Legends?oldid=1831905"
+   },
+   "anti_cheat_on_wiki": {
+    "value": null,
+    "status": "unverified"
+   },
+   "anti_cheat": {
+    "value": null,
+    "status": "unverified",
+    "note": "not on areweanticheatyet.com; that isn't proof of none"
+   }
+  }
+ ]
+}

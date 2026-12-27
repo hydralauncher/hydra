@@ -1,0 +1,30 @@
+Find pending clears of one plane
+
+The clear of a view of one plane has the color aspect, and the image of a video format has
+plane aspects. flushDeferredClear compared the two and never found the clear, so that a copy
+of the image came before it.
+
+--- a/src/dxvk/dxvk_context.cpp
++++ b/src/dxvk/dxvk_context.cpp
+@@ -7668,6 +7668,12 @@
+     if (!(image.info().usage & (VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT)))
+       return false;
+ 
++    // Views of a single plane are cleared as color
++    VkImageAspectFlags aspects = subresources.aspectMask;
++
++    if (aspects & (VK_IMAGE_ASPECT_PLANE_0_BIT | VK_IMAGE_ASPECT_PLANE_1_BIT | VK_IMAGE_ASPECT_PLANE_2_BIT))
++      aspects |= VK_IMAGE_ASPECT_COLOR_BIT;
++
+     DxvkClearBatch clearBatch;
+ 
+     size_t srcIndex = 0u;
+@@ -7677,7 +7683,7 @@
+       auto& entry = m_deferredClears[srcIndex];
+ 
+       if ((entry.imageView->image() == &image)
+-       && ((entry.clearAspects | entry.discardAspects) & subresources.aspectMask)
++       && ((entry.clearAspects | entry.discardAspects) & aspects)
+        && (vk::checkSubresourceRangeOverlap(entry.imageView->imageSubresources(), subresources))) {
+         clearBatch.add(batchClear(entry.imageView, -1, entry.discardAspects, entry.clearAspects, entry.clearValue));
+         srcIndex += 1u;

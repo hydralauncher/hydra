@@ -216,6 +216,14 @@ fn main() {
         services::steam_page_helper::run_if_requested();
         services::hoster_browser::run_if_requested();
     }
+    // before the data folder, the lock and the window: a package's check that
+    // the program and its libraries load
+    if std::env::args().nth(1).as_deref() == Some("--version") {
+        #[cfg(windows)]
+        attach_console();
+        println!("Hydra {}", hydra_core::config::shown_version());
+        return;
+    }
     services::mem_stats::tune_allocator();
     services::mem_stats::enable_counting();
     let started = Instant::now();
@@ -453,6 +461,8 @@ fn main() {
             cx.bind_keys(pages::settings::replacement::key_bindings());
             // Tab / Shift+Tab walk the tab stops
             cx.bind_keys(components::focus::key_bindings());
+            #[cfg(target_os = "macos")]
+            services::app_menu::init(cx);
             // the pointer stays visible while typing (GPUI hides it by
             // default)
             cx.set_cursor_hide_mode(gpui::CursorHideMode::Never);
@@ -582,6 +592,23 @@ fn main() {
                 services::social::save_session(cx);
                 hydra_analytics::on_quit();
                 async {}
+            })
+            .detach();
+            // macOS ends the process inside the event loop (Cmd+Q, the Dock,
+            // logging out), so `run` never returns: leave from here, after the
+            // other quit handlers and with the windows gone
+            #[cfg(target_os = "macos")]
+            cx.on_app_quit(|_| async {
+                let mut waited = false;
+                futures::future::poll_fn(|poll| {
+                    if std::mem::replace(&mut waited, true) {
+                        return std::task::Poll::Ready(());
+                    }
+                    poll.waker().wake_by_ref();
+                    std::task::Poll::Pending
+                })
+                .await;
+                leave()
             })
             .detach();
             // The services that start with the app, once the main window has
@@ -769,6 +796,11 @@ fn main() {
                 services::auth_window::dev_sign_in_again(cx);
             }
         });
+    leave()
+}
+
+/// The end of the process, once the event loop is over.
+fn leave() -> ! {
     // drop the HTTP clients while their threads still run, then leave
     // without thread-local destructors under parked workers.
     // before quitting: pause the active download, close the playtime sessions

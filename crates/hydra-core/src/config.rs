@@ -113,6 +113,33 @@ pub fn app_version() -> &'static str {
     env!("HYDRA_APP_VERSION")
 }
 
+pub use hydra_db::paths::mac_test_version;
+
+/// What people call Hydra's way of running Windows games on macOS, which is
+/// built on Wine and FEX. The only place with the name.
+pub const MAC_ENGINE_NAME: &str = "Rebel";
+
+/// The name where someone meets it first.
+pub fn mac_engine_full_name() -> String {
+    format!("Hydra {MAC_ENGINE_NAME}")
+}
+
+/// The full name, with the version that a test build tests.
+pub fn mac_engine_label() -> String {
+    match mac_test_version() {
+        Some(version) => format!("{} {version} (test)", mac_engine_full_name()),
+        None => mac_engine_full_name(),
+    }
+}
+
+/// Hydra's version as people see it.
+pub fn shown_version() -> String {
+    match mac_test_version() {
+        Some(_) => format!("{} with {}", app_version(), mac_engine_label()),
+        None => app_version().to_string(),
+    }
+}
+
 /// Staging when the API URL says so.
 pub fn is_staging() -> bool {
     api_url().contains("staging")

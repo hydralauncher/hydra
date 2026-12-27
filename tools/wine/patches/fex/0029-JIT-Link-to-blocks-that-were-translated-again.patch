@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sat, 26 Dec 2026 04:15:35 +0000
+Subject: [PATCH] JIT: Link to blocks that were translated again
+
+---
+ FEXCore/Source/Interface/Core/JIT/JIT.cpp | 7 +++++--
+ 1 file changed, 5 insertions(+), 2 deletions(-)
+
+diff --git a/FEXCore/Source/Interface/Core/JIT/JIT.cpp b/FEXCore/Source/Interface/Core/JIT/JIT.cpp
+index 349e8f271..3e73830f2 100644
+--- a/FEXCore/Source/Interface/Core/JIT/JIT.cpp
++++ b/FEXCore/Source/Interface/Core/JIT/JIT.cpp
+@@ -571,7 +571,6 @@ uint64_t Arm64JITCore::ExitFunctionLink(FEXCore::Core::CpuStateFrame* Frame, FEX
+   // See ExitFunction in BranchOps.cpp for an assembly level view of the handled cases.
+   uintptr_t JumpThunkStartAddress = reinterpret_cast<uintptr_t>(Record) - 0x10;
+   uintptr_t CallerAddress = JumpThunkStartAddress + Record->CallerOffset;
+-  auto BranchOffset = HostCode / 4 - CallerAddress / 4;
+ 
+   uint32_t ExpectedKnownCallMarkerInst = 0;
+   ARMEmitter::Emitter ExpectedKnownCallMarkerEmit(reinterpret_cast<uint8_t*>(&ExpectedKnownCallMarkerInst), 4);
+@@ -584,9 +583,13 @@ uint64_t Arm64JITCore::ExitFunctionLink(FEXCore::Core::CpuStateFrame* Frame, FEX
+   auto lk = Thread->LookupCache->AcquireWriteLock();
+ 
+   // The block may have been dropped before the locks were taken, and only a link to a known block is undone with it
+-  if (const auto Block = Thread->LookupCache->Shared->FindBlock(GuestRip, lk); !Block || Block->HostCode != HostCode) {
++  const auto Block = Thread->LookupCache->Shared->FindBlock(GuestRip, lk);
++  if (!Block) {
+     return HostCode;
+   }
++  // The thread's own cache may still have an older translation of the same code. With that the exit would never be linked.
++  HostCode = Block->HostCode;
++  const auto BranchOffset = HostCode / 4 - CallerAddress / 4;
+ 
+   // The callsite and link record are in the CodeBuffer
+   FEXCore::Allocator::ScopedJITWrite JITWrite;

@@ -1,0 +1,2181 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Alexander=20Thei=C3=9Fen?= <alex@theissen.io>
+Date: Thu, 15 Oct 2026 21:24:13 +0800
+Subject: [PATCH] ntdll: Run x86 code through FEX on arm64 macOS.
+
+ntdll: Flip exec+write pages between RW and RX on arm64 macOS:
+
+arm64 macOS refuses mappings that are both writable and executable. Map
+pages that are exec+write in Windows terms as writable by default, flip a
+host page to executable on an execute fault and back to writable on a
+write fault. Under an x86 emulator guest code pages are never executed
+natively, so they stay writable; only the emulator's JIT code flips.
+
+The page keeps its mode in VPROT_EXECMODE, which mprotect_range()
+applies each time it maps the page again, as for write watches and
+guard pages. Outside JIT views NtProtectVirtualMemory clears it, so a
+page made exec+write again starts writable and flips on its next
+execute fault. Wine's own W^X workarounds flip a page only for the
+fault at hand, and the next change of its host protection undoes that,
+so they are left to pages that are executable only because no-execute
+is off.
+
+ntdll: Handle concurrent W^X page flips on arm64 macOS:
+
+Two threads can fault on the same page at once; by the time the second
+takes the virtual mutex, the first may already have flipped the page the
+way it needs. Treat that as handled instead of an access violation.
+
+ntdll: Keep allocations out of the top 16MB of the address space on macOS:
+
+XNU's copyinstr() validates the full maximum string length, so execve()
+fails with EFAULT when argument or environment strings are close to the
+top of the address space. Wine's top-down area put thread stacks there,
+and exec_wineloader() passes environment strings from the stack, so
+creating child processes failed.
+
+[adapted: only the lower limit in get_host_addr_space_limit() is left.
+Hadron's version also ended the top-down area that mmap_init() reserved
+at that limit. wine-11.20 removed mmap_init(); Wine's top-down area
+grows down from 0x7ff600000000, well below this limit, so the limit
+applies to top-down allocations that do not fit there. Hadron's
+"ntdll: Allow building with KUSER_SHARED_DATA above 4GB." is not
+carried here.]
+
+ntdll: Back x86 emulator JIT code buffers with MAP_JIT memory on arm64 macOS:
+
+W^X page flipping costs two faults and two mprotect() calls (with TLB
+shootdowns) every time a thread alternates between writing and running
+code on a 16K host page. That is exactly what an x86 emulator's JIT does
+when it compiles, loads from its disk cache or links blocks: in Portal
+under FEX, every reload of steamclient.dll caused ~40k flips and a
+~250 ms stall of the main thread.
+
+Add a Wine-specific allocation attribute,
+MEM_EXTENDED_PARAMETER_WINE_UNIX_JIT, for NtAllocateVirtualMemoryEx.
+On W^X hosts a MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE
+allocation with it is backed by MAP_JIT memory (mapped with an address
+hint into the hole left by the view's own mapping, as MAP_JIT can't be
+combined with MAP_FIXED). The caller switches per-thread write access
+itself with pthread_jit_write_protect_np() around code writes, so these
+pages never fault. mprotect() fails on MAP_JIT memory, so pages whose
+protection stops being exec+write are replaced with ordinary mappings
+(keeping their contents) and remapped if they become exec+write again.
+The ordinary copy is built elsewhere and swapped in with mach_vm_remap(),
+so the range is never empty; XNU refuses to remap MAP_JIT memory, so the
+way back goes through munmap() and the address hint. If another thread
+maps into that hole, the range is never restored over that mapping: the
+process aborts instead.
+Write exceptions (ProcessEnableWriteExceptions) leave such memory alone:
+write-protecting it would replace the MAP_JIT backing, and the caller's
+own writes would then fault. Faults in such memory can't be fixed up
+from the signal handler (the per-thread state is restored on sigreturn),
+so report them loudly and raise an access violation. Other exec+write
+memory keeps using page flipping.
+
+ntdll: Report the ARM64 ID registers on macOS:
+
+The ID registers reach the registry through the SMBIOS processor
+information, and x86 emulators read them there to find out what the host
+supports. On macOS that list was empty, so FEX assumed a baseline ARMv8.0
+CPU: it hid SSE4.2, PCLMULQDQ, AES and SHA from x86 code, which Unreal
+Engine 5 games refuse to start without, and did not use LSE atomics, RCPC,
+FlagM and the other extensions it has faster code for.
+
+macOS traps reads of the ID registers from user space, so build them from
+the hw.optional.arm features the kernel reports. Fields the kernel has no
+feature for are left as zero, and MIDR_EL1 is the value Wine already
+reports for the CPU.
+
+ntdll: Skip host mappings when searching for free address space on macOS:
+
+The view tree holds only Wine's own mappings, so map_free_area() takes
+the space under a host mapping (a thread stack and its guard region, an
+x86 emulator's code buffer) for free and steps through it one allocation
+granule at a time, with one failed mach_vm_map() per step. A search
+across a large host mapping could try millions of addresses while
+holding virtual_mutex and stall every other thread that needed it; in
+Hadron this happened when thread data and the emulator's stacks were
+allocated under FEX. After a failed attempt, ask the kernel for the
+region in the way and continue at its far side, aligned and in the
+direction of the search.
+
+[rewritten from Hadron's "ntdll: Skip occupied host mappings in macOS
+address searches.": that version descends into submaps with
+mach_vm_region_recurse(); this one asks mach_vm_region() for the
+top-level entry, which is what a fixed mapping collides with, submap or
+not.]
+
+ntdll: Return an alert that a wait inside FEX took to the x86 code:
+
+A thread has a single alert flag, and FEX's own locks wait for it while
+FEX runs in its JIT or in its hooks for system calls. Such a wait could
+take an alert meant for a wait of the x86 code, which then never woke
+up; the wined3d command stream thread of i686 programs on OpenGL
+stalled this way. Record where each alert comes from: apart from the
+memory system calls that the emulator's hooks wrap, the x86 code makes
+its system calls outside the emulator, on a thread that has a CPU area
+with InSimulation and InSyscallCallback clear. When a wait inside the
+emulator takes an alert sent from there, the next wait outside the
+emulator returns STATUS_ALERTED at once. FEX is in one of these states
+wherever it takes its locks on a thread of the x86 code, including the
+start of each system call, where it processes the work that other
+processes queue for this one.
+
+ntdll: Crash instead of hanging on a signal on a thread without a TEB:
+
+On macOS the original main thread runs the Cocoa run loop and has no
+TEB, like the threads that Wine did not create. A fault there went to
+setup_raise_exception(), which dereferences the missing TEB, faults
+again inside the handler, and the process hung. Restore the default
+action instead, log the signal, and send the signal again, so the
+process crashes with a crash report as soon as the handler returns.
+Write-watch and W^X faults on such threads are still handled.
+
+The signal is sent again even for a faulting instruction instead of
+waiting for it to fault again: another thread may make the address
+accessible in between, and the default action would then stay
+installed for the whole process, so that the next access violation
+that Windows code expects to handle killed it. The crash report still
+shows the original fault and its address.
+
+SIGABRT is handled the same way, so that an abort() on such a thread
+crashes as SIGABRT instead of faulting in setup_raise_exception(). So
+is SIGQUIT on a thread without any Wine thread data; the server
+terminates the threads that Wine created without a TEB with SIGQUIT,
+and those still exit as before.
+
+ntdll, wow64: Write the out-params of memory syscalls after the emulator's hooks:
+
+FEX makes a writable page it compiled code from read-only and takes the
+write fault there for self-modifying code. A syscall that wrote an
+out-param on such a page faulted in unix code instead, where nobody
+handles it: NtFreeVirtualMemory left the virtual memory mutex held, and
+NtProtectVirtualMemory and NtAllocateVirtualMemory(Ex) returned
+STATUS_ACCESS_VIOLATION after the change was made, so the emulator's
+hook skipped it. The ARM64EC wrappers pass locals and write the address,
+size and old protection after the hook, as the wow64 thunks already did
+for address and size; wow64 now does it for the old protection too.
+
+ntdll, wow64: Let the emulator report the protection of a page it trapped:
+
+Wine stores FEX's trap as the protection of the page, so VirtualQuery
+reported PAGE_EXECUTE_READ for a page the guest made
+PAGE_EXECUTE_READWRITE. wow64 and the ARM64EC NtQueryVirtualMemory,
+now a wrapped syscall, pass each successful MemoryBasicInformation
+result of the current process to the emulator's __wine_fix_memory_info
+when it exports one, and call it once with NULL before the emulator's
+process init, which tells it that every query this process makes of
+its own memory comes through it. The ARM64EC wrapper queries into a
+local buffer, since the syscall writes it with the virtual memory mutex
+held.
+
+Such a page is then reported writable, so kernelbase's WriteProcessMemory
+into the current process calls NtWriteVirtualMemory without making it
+writable first, and the wineserver's write failed on the trap. wow64 and
+the ARM64EC NtWriteVirtualMemory, now a wrapped syscall, call the
+emulator's __wine_notify_memory_write before and after a write into the
+current process when it exports one, so that it lets the write through.
+
+ntdll, wow64: Try a read or query again after its buffer faulted on a trap:
+
+NtReadVirtualMemory and NtQuerySystemInformation write the caller's
+buffer on the unix side, which fails with STATUS_ACCESS_VIOLATION on a
+page FEX write-protected, where Windows succeeds. When a call fails that
+way, the ARM64EC wrappers, NtReadVirtualMemory now a wrapped syscall, and
+the wow64 thunks for the classes that pass the guest's buffer on run it
+once more between the two calls of __wine_notify_memory_write, which
+let the write through. Both calls only read state, so the second try
+repeats nothing, and a call that succeeds costs nothing more.
+
+ntdll, server: Reach the emulator's work list with the call's rights:
+
+RtlOpenCrossProcessEmulatorWorkConnection read the section handle of
+the target's cross-process work list out of its memory and duplicated
+it, which needs PROCESS_VM_READ and PROCESS_DUP_HANDLE. A
+WriteProcessMemory or VirtualProtectEx with the rights Windows asks for
+queued nothing, so FEX in the target never learned of the write or the
+protects around it and kept running the code it had compiled. The
+target now gives the section to the wineserver when it creates the
+list, and the function asks the server for it with the Wine class
+ProcessWineCrossProcessWorkSection, which needs PROCESS_VM_OPERATION or
+PROCESS_VM_WRITE, the right of each memory call that queues work.
+Reading and duplicating the handle stays as the fallback.
+
+A notification that found the list full was dropped without a trace,
+so the target's emulator missed one half of a protect pair for good.
+The senders in kernelbase, ntdll and wow64 now ask for the heavy flush
+then, as the list's interface provides: the target drops the queued
+work and flushes all code.
+
+ntdll: Carry the x64 flags without an ARM64 counterpart in ARM64EC contexts:
+
+An ARM64EC context carried only NZCV and SS of the x64 flags, so x64
+exception handlers saw DF clear in the context, and a handler that
+continued it could not give the faulting code its DF, PF and AF back.
+Carry those three in Cpsr bits that are RES0 in AArch64 state, so no
+native context has them. The unix side keeps them in the contexts it
+stores for the thread itself and for the server, and leaves them out of
+the hardware PSTATE. FEX stores and reads them in the same bits. Bit 26
+is not used: MRS NZCV reads it as set on this Mac in native code called
+from emulated code.
+
+The unwinder keeps the unwinding context's bits when it loads a context
+from the stack (MSFT_OP_CONTEXT, MSFT_OP_EC_CONTEXT), as x64 unwinding
+restores no flags: the code RtlUnwind resumes runs with the flags of the
+unwind, not those of the fault the handler unwinds from.
+
+ntdll/tests: Skip test_notifications on FEX:
+
+The test writes its hooks over the emulator's code, which fails on macOS
+when FEX code on the same page runs between the protect and the write, and
+its direct ProcessPendingCrossProcessEmulatorWork call deadlocks in FEX.
+
+All of these changes except the last eight originally come from Hadron.
+
+[wine-macos-arm64: rebased onto 12.0-rc3: the test looks xtajit64 up through get_xtajit64_module()]
+---
+ dlls/kernelbase/memory.c       |   2 +
+ dlls/ntdll/process.c           |  11 ++
+ dlls/ntdll/signal_arm64ec.c    | 194 +++++++++++++++---
+ dlls/ntdll/tests/exception.c   |   4 +-
+ dlls/ntdll/tests/wow64.c       |   8 +
+ dlls/ntdll/unix/process.c      |  26 +++
+ dlls/ntdll/unix/signal_arm64.c |  75 ++++++-
+ dlls/ntdll/unix/sync.c         |  61 +++++-
+ dlls/ntdll/unix/system.c       |  84 ++++++++
+ dlls/ntdll/unix/thread.c       |   2 +-
+ dlls/ntdll/unix/unix_private.h |   4 +
+ dlls/ntdll/unix/virtual.c      | 347 ++++++++++++++++++++++++++++++++-
+ dlls/ntdll/unwind.c            |   7 +
+ dlls/ntdll/unwind.h            |  15 ++
+ dlls/wow64/syscall.c           |   8 +
+ dlls/wow64/system.c            |  20 +-
+ dlls/wow64/virtual.c           |  20 +-
+ dlls/wow64/wow64_private.h     |  14 ++
+ include/wine/server_protocol.h |  34 +++-
+ include/winternl.h             |   9 +
+ server/mapping.c               |  26 +++
+ server/process.c               |   4 +
+ server/process.h               |   1 +
+ server/protocol.def            |  14 ++
+ server/request_handlers.h      |  10 +
+ server/request_trace.h         |  21 ++
+ 26 files changed, 974 insertions(+), 47 deletions(-)
+
+diff --git a/dlls/kernelbase/memory.c b/dlls/kernelbase/memory.c
+index 2ce2dca..bcadd03 100644
+--- a/dlls/kernelbase/memory.c
++++ b/dlls/kernelbase/memory.c
+@@ -93,6 +93,8 @@ static void send_cross_process_notification( CROSS_PROCESS_WORK_LIST *list, UINT
+         }
+         RtlWow64PushCrossProcessWorkOntoWorkList( &list->work_list, entry, &unused );
+     }
++    /* the list is full: the target drops the work and flushes all code instead */
++    else RtlWow64RequestCrossProcessHeavyFlush( &list->work_list );
+ #endif
+ }
+ 
+diff --git a/dlls/ntdll/process.c b/dlls/ntdll/process.c
+index 75a5061..713db1e 100644
+--- a/dlls/ntdll/process.c
++++ b/dlls/ntdll/process.c
+@@ -326,6 +326,16 @@ void WINAPI RtlOpenCrossProcessEmulatorWorkConnection( HANDLE process, HANDLE *s
+     *section = 0;
+ 
+     if (RtlIsCurrentProcess( process )) return;
++
++    /* the server hands out the section for the rights of the memory call that
++     * sends the work, where reading and duplicating its handle need others */
++    if (!NtQueryInformationProcess( process, ProcessWineCrossProcessWorkSection, section, sizeof(*section), NULL ))
++    {
++        if (!*section) return;
++        goto map;
++    }
++    *section = 0;
++
+     if (RtlWow64GetSharedInfoProcess( process, &is_wow64, &wow64info )) return;
+ 
+     if (is_wow64) handle = (HANDLE)(ULONG_PTR)wow64info.SectionHandle;
+@@ -347,6 +357,7 @@ void WINAPI RtlOpenCrossProcessEmulatorWorkConnection( HANDLE process, HANDLE *s
+     if (NtDuplicateObject( process, handle, GetCurrentProcess(), section, 0, 0, DUPLICATE_SAME_ACCESS ))
+         return;
+ 
++map:
+     if (!NtMapViewOfSection( *section, GetCurrentProcess(), addr, 0, 0, NULL,
+                              &size, ViewShare, 0, PAGE_READWRITE )) return;
+ 
+diff --git a/dlls/ntdll/signal_arm64ec.c b/dlls/ntdll/signal_arm64ec.c
+index bde0a44..c6c4cde 100644
+--- a/dlls/ntdll/signal_arm64ec.c
++++ b/dlls/ntdll/signal_arm64ec.c
+@@ -65,6 +65,8 @@ static void     (WINAPI *pResetToConsistentState)(EXCEPTION_RECORD*,CONTEXT*,ARM
+ static NTSTATUS (WINAPI *pThreadInit)(void);
+ static void     (WINAPI *pThreadTerm)(HANDLE,LONG);
+ static void     (WINAPI *pUpdateProcessorInformation)(SYSTEM_CPU_INFORMATION*);
++static void     (WINAPI *p__wine_fix_memory_info)(MEMORY_BASIC_INFORMATION*);
++static void     (WINAPI *p__wine_notify_memory_write)(void*,SIZE_T,BOOL);
+ 
+ /* store full xstate before the config is fully initialized */
+ static BOOLEAN emulated_processor_features[PROCESSOR_FEATURE_MAX] = { [PF_AVX_INSTRUCTIONS_AVAILABLE] = TRUE };
+@@ -134,6 +136,8 @@ static NTSTATUS create_cross_process_work_list( CHPEV2_PROCESS_INFO *info )
+     for (i = 0; list->entries + i + 1 <= end; i++)
+         RtlWow64PushCrossProcessWorkOntoFreeList( &list->free_list, &list->entries[i] );
+ 
++    /* for RtlOpenCrossProcessEmulatorWorkConnection */
++    NtSetInformationProcess( GetCurrentProcess(), ProcessWineCrossProcessWorkSection, &section, sizeof(section) );
+     info->SectionHandle = section;
+     info->CrossProcessWorkList = list;
+     return STATUS_SUCCESS;
+@@ -168,6 +172,8 @@ static BOOL send_cross_process_notification( HANDLE process, UINT id, const void
+         }
+         RtlWow64PushCrossProcessWorkOntoWorkList( &list->work_list, entry, &unused );
+     }
++    /* the list is full: the target drops the work and flushes all code instead */
++    else RtlWow64RequestCrossProcessHeavyFlush( &list->work_list );
+     NtUnmapViewOfSection( GetCurrentProcess(), list );
+     NtClose( section );
+     return TRUE;
+@@ -225,6 +231,8 @@ NTSTATUS arm64ec_process_init( HMODULE module )
+     GET_PTR( ThreadInit );
+     GET_PTR( ThreadTerm );
+     GET_PTR( UpdateProcessorInformation );
++    GET_PTR( __wine_fix_memory_info );
++    GET_PTR( __wine_notify_memory_write );
+ #undef GET_PTR
+ 
+     RtlGetCurrentPeb()->ChpeV2ProcessInfo = info;
+@@ -233,6 +241,8 @@ NTSTATUS arm64ec_process_init( HMODULE module )
+     memcpy( KiUserExceptionDispatcher_orig, KiUserExceptionDispatcher_thunk, sizeof(KiUserExceptionDispatcher_orig) );
+ 
+     enter_syscall_callback();
++    /* tells the emulator that it gets every query this process makes of its own memory */
++    if (p__wine_fix_memory_info) p__wine_fix_memory_info( NULL );
+     if (pProcessInit) status = pProcessInit();
+     if (!status)
+     {
+@@ -536,7 +546,7 @@ DEFINE_SYSCALL(NtQuerySystemTime, (LARGE_INTEGER *time))
+ DEFINE_SYSCALL(NtQueryTimer, (HANDLE handle, TIMER_INFORMATION_CLASS class, void *info, ULONG len, ULONG *ret_len))
+ DEFINE_SYSCALL(NtQueryTimerResolution, (ULONG *min_res, ULONG *max_res, ULONG *current_res))
+ DEFINE_SYSCALL(NtQueryValueKey, (HANDLE handle, const UNICODE_STRING *name, KEY_VALUE_INFORMATION_CLASS info_class, void *info, DWORD length, DWORD *result_len))
+-DEFINE_SYSCALL(NtQueryVirtualMemory, (HANDLE process, LPCVOID addr, MEMORY_INFORMATION_CLASS info_class, PVOID buffer, SIZE_T len, SIZE_T *res_len))
++DEFINE_WRAPPED_SYSCALL(NtQueryVirtualMemory, (HANDLE process, LPCVOID addr, MEMORY_INFORMATION_CLASS info_class, PVOID buffer, SIZE_T len, SIZE_T *res_len))
+ DEFINE_SYSCALL(NtQueryVolumeInformationFile, (HANDLE handle, IO_STATUS_BLOCK *io, void *buffer, ULONG length, FS_INFORMATION_CLASS info_class))
+ DEFINE_SYSCALL(NtQueueApcThread, (HANDLE handle, PNTAPCFUNC func, ULONG_PTR arg1, ULONG_PTR arg2, ULONG_PTR arg3))
+ DEFINE_SYSCALL(NtQueueApcThreadEx, (HANDLE handle, HANDLE reserve_handle, PNTAPCFUNC func, ULONG_PTR arg1, ULONG_PTR arg2, ULONG_PTR arg3))
+@@ -546,7 +556,7 @@ DEFINE_SYSCALL(NtRaiseHardError, (NTSTATUS status, ULONG count, ULONG params_mas
+ DEFINE_WRAPPED_SYSCALL(NtReadFile, (HANDLE handle, HANDLE event, PIO_APC_ROUTINE apc, void *apc_user, IO_STATUS_BLOCK *io, void *buffer, ULONG length, LARGE_INTEGER *offset, ULONG *key))
+ DEFINE_SYSCALL(NtReadFileScatter, (HANDLE file, HANDLE event, PIO_APC_ROUTINE apc, void *apc_user, IO_STATUS_BLOCK *io, FILE_SEGMENT_ELEMENT *segments, ULONG length, LARGE_INTEGER *offset, ULONG *key))
+ DEFINE_SYSCALL(NtReadRequestData, (HANDLE handle, LPC_MESSAGE *request, ULONG id, void *buffer, ULONG len, ULONG *retlen))
+-DEFINE_SYSCALL(NtReadVirtualMemory, (HANDLE process, const void *addr, void *buffer, SIZE_T size, SIZE_T *bytes_read))
++DEFINE_WRAPPED_SYSCALL(NtReadVirtualMemory, (HANDLE process, const void *addr, void *buffer, SIZE_T size, SIZE_T *bytes_read))
+ DEFINE_SYSCALL(NtRegisterThreadTerminatePort, (HANDLE handle))
+ DEFINE_SYSCALL(NtReleaseKeyedEvent, (HANDLE handle, const void *key, BOOLEAN alertable, const LARGE_INTEGER *timeout))
+ DEFINE_SYSCALL(NtReleaseMutant, (HANDLE handle, LONG *prev_count))
+@@ -623,31 +633,58 @@ DEFINE_SYSCALL(NtWorkerFactoryWorkerReady, (HANDLE handle))
+ DEFINE_SYSCALL(NtWriteFile, (HANDLE handle, HANDLE event, PIO_APC_ROUTINE apc, void *apc_user, IO_STATUS_BLOCK *io, const void *buffer, ULONG length, LARGE_INTEGER *offset, ULONG *key))
+ DEFINE_SYSCALL(NtWriteFileGather, (HANDLE file, HANDLE event, PIO_APC_ROUTINE apc, void *apc_user, IO_STATUS_BLOCK *io, FILE_SEGMENT_ELEMENT *segments, ULONG length, LARGE_INTEGER *offset, ULONG *key))
+ DEFINE_SYSCALL(NtWriteRequestData, (HANDLE handle, LPC_MESSAGE *request, ULONG id, void *buffer, ULONG len, ULONG *retlen))
+-DEFINE_SYSCALL(NtWriteVirtualMemory, (HANDLE process, void *addr, const void *buffer, SIZE_T size, SIZE_T *bytes_written))
++DEFINE_WRAPPED_SYSCALL(NtWriteVirtualMemory, (HANDLE process, void *addr, const void *buffer, SIZE_T size, SIZE_T *bytes_written))
+ DEFINE_SYSCALL(NtYieldExecution, (void))
+ 
++/* An emulator that compiled code from a writable page traps writes to it by
++ * making it read-only. The syscall would fail on such a page, so the memory
++ * syscalls take locals, and their results are written here, after the
++ * emulator's hooks, where the emulator handles the fault. A NULL pointer is
++ * skipped. */
++static NTSTATUS put_out_params( void **addr_ptr, void *addr, SIZE_T *size_ptr, SIZE_T size,
++                                ULONG *prot_ptr, ULONG prot )
++{
++    __TRY
++    {
++        if (addr_ptr) *addr_ptr = addr;
++        if (size_ptr) *size_ptr = size;
++        if (prot_ptr) *prot_ptr = prot;
++    }
++    __EXCEPT_PAGE_FAULT
++    {
++        return STATUS_ACCESS_VIOLATION;
++    }
++    __ENDTRY
++    return STATUS_SUCCESS;
++}
++
+ NTSTATUS SYSCALL_API NtAllocateVirtualMemory( HANDLE process, PVOID *ret, ULONG_PTR zero_bits,
+                                               SIZE_T *size_ptr, ULONG type, ULONG protect )
+ {
+     BOOL is_current = RtlIsCurrentProcess( process );
+     NTSTATUS status;
++    void *addr;
++    SIZE_T size;
+ 
+     if (!enter_syscall_callback())
+         return syscall_NtAllocateVirtualMemory( process, ret, zero_bits, size_ptr, type, protect );
+ 
+-    if (!*ret && (type & MEM_COMMIT)) type |= MEM_RESERVE;
++    addr = *ret;
++    size = *size_ptr;
++    if (!addr && (type & MEM_COMMIT)) type |= MEM_RESERVE;
+ 
+     if (!is_current) send_cross_process_notification( process, CrossProcessPreVirtualAlloc,
+-                                                      *ret, *size_ptr, 3, type, protect, 0 );
+-    else if (pNotifyMemoryAlloc) pNotifyMemoryAlloc( *ret, *size_ptr, type, protect, FALSE, 0 );
++                                                      addr, size, 3, type, protect, 0 );
++    else if (pNotifyMemoryAlloc) pNotifyMemoryAlloc( addr, size, type, protect, FALSE, 0 );
+ 
+-    status = syscall_NtAllocateVirtualMemory( process, ret, zero_bits, size_ptr, type, protect );
++    status = syscall_NtAllocateVirtualMemory( process, &addr, zero_bits, &size, type, protect );
+ 
+     if (!is_current) send_cross_process_notification( process, CrossProcessPostVirtualAlloc,
+-                                                      *ret, *size_ptr, 3, type, protect, status );
+-    else if (pNotifyMemoryAlloc) pNotifyMemoryAlloc( *ret, *size_ptr, type, protect, TRUE, status );
++                                                      addr, size, 3, type, protect, status );
++    else if (pNotifyMemoryAlloc) pNotifyMemoryAlloc( addr, size, type, protect, TRUE, status );
+ 
+     leave_syscall_callback();
++    if (!status) status = put_out_params( ret, addr, size_ptr, size, NULL, 0 );
+     return status;
+ }
+ 
+@@ -656,23 +693,28 @@ NTSTATUS SYSCALL_API NtAllocateVirtualMemoryEx( HANDLE process, PVOID *ret, SIZE
+ {
+     BOOL is_current = RtlIsCurrentProcess( process );
+     NTSTATUS status;
++    void *addr;
++    SIZE_T size;
+ 
+     if (!enter_syscall_callback())
+         return syscall_NtAllocateVirtualMemoryEx( process, ret, size_ptr, type, protect, parameters, count );
+ 
+-    if (!*ret && (type & MEM_COMMIT)) type |= MEM_RESERVE;
++    addr = *ret;
++    size = *size_ptr;
++    if (!addr && (type & MEM_COMMIT)) type |= MEM_RESERVE;
+ 
+     if (!is_current) send_cross_process_notification( process, CrossProcessPreVirtualAlloc,
+-                                                      *ret, *size_ptr, 3, type, protect, 0 );
+-    else if (pNotifyMemoryAlloc) pNotifyMemoryAlloc( *ret, *size_ptr, type, protect, FALSE, 0 );
++                                                      addr, size, 3, type, protect, 0 );
++    else if (pNotifyMemoryAlloc) pNotifyMemoryAlloc( addr, size, type, protect, FALSE, 0 );
+ 
+-    status = syscall_NtAllocateVirtualMemoryEx( process, ret, size_ptr, type, protect, parameters, count );
++    status = syscall_NtAllocateVirtualMemoryEx( process, &addr, &size, type, protect, parameters, count );
+ 
+     if (!is_current) send_cross_process_notification( process, CrossProcessPostVirtualAlloc,
+-                                                      *ret, *size_ptr, 3, type, protect, status );
+-    else if (pNotifyMemoryAlloc) pNotifyMemoryAlloc( *ret, *size_ptr, type, protect, TRUE, status );
++                                                      addr, size, 3, type, protect, status );
++    else if (pNotifyMemoryAlloc) pNotifyMemoryAlloc( addr, size, type, protect, TRUE, status );
+ 
+     leave_syscall_callback();
++    if (!status) status = put_out_params( ret, addr, size_ptr, size, NULL, 0 );
+     return status;
+ }
+ 
+@@ -713,21 +755,27 @@ NTSTATUS SYSCALL_API NtFreeVirtualMemory( HANDLE process, PVOID *addr_ptr, SIZE_
+ {
+     BOOL is_current = RtlIsCurrentProcess( process );
+     NTSTATUS status;
++    void *addr;
++    SIZE_T size;
+ 
+     if (!enter_syscall_callback())
+         return syscall_NtFreeVirtualMemory( process, addr_ptr, size_ptr, type );
+ 
++    addr = *addr_ptr;
++    size = *size_ptr;
++
+     if (!is_current) send_cross_process_notification( process, CrossProcessPreVirtualFree,
+-                                                      *addr_ptr, *size_ptr, 2, type, 0 );
+-    else if (pNotifyMemoryFree) pNotifyMemoryFree( *addr_ptr, *size_ptr, type, FALSE, 0 );
++                                                      addr, size, 2, type, 0 );
++    else if (pNotifyMemoryFree) pNotifyMemoryFree( addr, size, type, FALSE, 0 );
+ 
+-    status = syscall_NtFreeVirtualMemory( process, addr_ptr, size_ptr, type );
++    status = syscall_NtFreeVirtualMemory( process, &addr, &size, type );
+ 
+     if (!is_current) send_cross_process_notification( process, CrossProcessPostVirtualFree,
+-                                                      *addr_ptr, *size_ptr, 2, type, status );
+-    else if (pNotifyMemoryFree) pNotifyMemoryFree( *addr_ptr, *size_ptr, type, TRUE, status );
++                                                      addr, size, 2, type, status );
++    else if (pNotifyMemoryFree) pNotifyMemoryFree( addr, size, type, TRUE, status );
+ 
+     leave_syscall_callback();
++    if (!status) status = put_out_params( addr_ptr, addr, size_ptr, size, NULL, 0 );
+     return status;
+ }
+ 
+@@ -806,33 +854,93 @@ NTSTATUS SYSCALL_API NtProtectVirtualMemory( HANDLE process, PVOID *addr_ptr, SI
+                                              ULONG new_prot, ULONG *old_prot )
+ {
+     BOOL is_current = RtlIsCurrentProcess( process );
+-    NTSTATUS status;
++    ULONG old = PAGE_NOACCESS;
++    NTSTATUS status, put;
++    void *addr;
++    SIZE_T size;
+ 
+     if (!enter_syscall_callback())
+         return syscall_NtProtectVirtualMemory( process, addr_ptr, size_ptr, new_prot, old_prot );
+ 
++    addr = *addr_ptr;
++    size = *size_ptr;
++
+     if (!is_current) send_cross_process_notification( process, CrossProcessPreVirtualProtect,
+-                                                      *addr_ptr, *size_ptr, 2, new_prot, 0 );
+-    else if (pNotifyMemoryProtect) pNotifyMemoryProtect( *addr_ptr, *size_ptr, new_prot, FALSE, 0 );
++                                                      addr, size, 2, new_prot, 0 );
++    else if (pNotifyMemoryProtect) pNotifyMemoryProtect( addr, size, new_prot, FALSE, 0 );
+ 
+-    status = syscall_NtProtectVirtualMemory( process, addr_ptr, size_ptr, new_prot, old_prot );
++    status = syscall_NtProtectVirtualMemory( process, &addr, &size, new_prot, old_prot ? &old : NULL );
+ 
+     if (!is_current) send_cross_process_notification( process, CrossProcessPostVirtualProtect,
+-                                                      *addr_ptr, *size_ptr, 2, new_prot, status );
+-    else if (pNotifyMemoryProtect) pNotifyMemoryProtect( *addr_ptr, *size_ptr, new_prot, TRUE, status );
++                                                      addr, size, 2, new_prot, status );
++    else if (pNotifyMemoryProtect) pNotifyMemoryProtect( addr, size, new_prot, TRUE, status );
+ 
+     leave_syscall_callback();
+-    return status;
++    /* the old protection is set on failure too */
++    put = put_out_params( status ? NULL : addr_ptr, addr, status ? NULL : size_ptr, size, old_prot, old );
++    return status ? status : put;
++}
++
++/* The unix side of a call that only reads state failed to write the caller's
++ * buffer, maybe on a page the emulator write-protected: it lets the write of
++ * the call through, which runs again. A call that succeeds pays nothing. */
++static BOOL retry_with_buffer( NTSTATUS status, void *buffer, SIZE_T size )
++{
++    if (status != STATUS_ACCESS_VIOLATION || !p__wine_notify_memory_write || !buffer || !size) return FALSE;
++    if (!enter_syscall_callback()) return FALSE;
++    p__wine_notify_memory_write( buffer, size, FALSE );
++    return TRUE;
++}
++
++static void retry_done( void *buffer, SIZE_T size )
++{
++    p__wine_notify_memory_write( buffer, size, TRUE );
++    leave_syscall_callback();
+ }
+ 
+ NTSTATUS SYSCALL_API NtQuerySystemInformation( SYSTEM_INFORMATION_CLASS class, void *info, ULONG size, ULONG *ret_size )
+ {
+     NTSTATUS status = syscall_NtQuerySystemInformation( class, info, size, ret_size );
+ 
++    if (retry_with_buffer( status, info, size ))
++    {
++        status = syscall_NtQuerySystemInformation( class, info, size, ret_size );
++        retry_done( info, size );
++    }
+     if (!status && class == SystemCpuInformation && pUpdateProcessorInformation) pUpdateProcessorInformation( info );
+     return status;
+ }
+ 
++NTSTATUS SYSCALL_API NtQueryVirtualMemory( HANDLE process, LPCVOID addr, MEMORY_INFORMATION_CLASS info_class,
++                                           PVOID buffer, SIZE_T len, SIZE_T *res_len )
++{
++    MEMORY_BASIC_INFORMATION info;
++    SIZE_T size = 0;
++    NTSTATUS status;
++
++    if (!p__wine_fix_memory_info || info_class != MemoryBasicInformation || len < sizeof(info) ||
++        !RtlIsCurrentProcess( process ) || !enter_syscall_callback())
++        return syscall_NtQueryVirtualMemory( process, addr, info_class, buffer, len, res_len );
++
++    /* the emulator reports the protection of a page it write-protected, and the
++     * result is written outside the syscall, as for the calls above */
++    status = syscall_NtQueryVirtualMemory( process, addr, info_class, &info, sizeof(info), &size );
++    if (!status) p__wine_fix_memory_info( &info );
++    leave_syscall_callback();
++    if (status) return status;
++    __TRY
++    {
++        memcpy( buffer, &info, sizeof(info) );
++        if (res_len) *res_len = size;
++    }
++    __EXCEPT_PAGE_FAULT
++    {
++        return STATUS_ACCESS_VIOLATION;
++    }
++    __ENDTRY
++    return STATUS_SUCCESS;
++}
++
+ NTSTATUS SYSCALL_API NtRaiseException( EXCEPTION_RECORD *rec, CONTEXT *context, BOOL first_chance )
+ {
+     ARM64_NT_CONTEXT arm_ctx;
+@@ -862,6 +970,19 @@ NTSTATUS SYSCALL_API NtReadFile( HANDLE handle, HANDLE event, PIO_APC_ROUTINE ap
+     return status;
+ }
+ 
++NTSTATUS SYSCALL_API NtReadVirtualMemory( HANDLE process, const void *addr, void *buffer, SIZE_T size,
++                                          SIZE_T *bytes_read )
++{
++    NTSTATUS status = syscall_NtReadVirtualMemory( process, addr, buffer, size, bytes_read );
++
++    if (retry_with_buffer( status, buffer, size ))
++    {
++        status = syscall_NtReadVirtualMemory( process, addr, buffer, size, bytes_read );
++        retry_done( buffer, size );
++    }
++    return status;
++}
++
+ NTSTATUS SYSCALL_API NtSetContextThread( HANDLE handle, const CONTEXT *context )
+ {
+     ARM64_NT_CONTEXT arm_ctx;
+@@ -932,6 +1053,25 @@ NTSTATUS SYSCALL_API NtUnmapViewOfSectionEx( HANDLE process, void *addr, ULONG f
+     return syscall_NtUnmapViewOfSectionEx( process, addr, flags );
+ }
+ 
++NTSTATUS SYSCALL_API NtWriteVirtualMemory( HANDLE process, void *addr, const void *buffer, SIZE_T size,
++                                           SIZE_T *bytes_written )
++{
++    SIZE_T written = 0;
++    NTSTATUS status, put;
++
++    if (!p__wine_notify_memory_write || !RtlIsCurrentProcess( process ) || !enter_syscall_callback())
++        return syscall_NtWriteVirtualMemory( process, addr, buffer, size, bytes_written );
++
++    /* the server writes the memory, so the emulator lets it through pages it
++     * write-protected */
++    p__wine_notify_memory_write( addr, size, FALSE );
++    status = syscall_NtWriteVirtualMemory( process, addr, buffer, size, &written );
++    p__wine_notify_memory_write( addr, size, TRUE );
++    leave_syscall_callback();
++    put = put_out_params( NULL, NULL, bytes_written, written, NULL, 0 );
++    return status ? status : put;
++}
++
+ 
+ asm( ".section .rdata, \"dr\"\n\t"
+      ".balign 8\n\t"
+diff --git a/dlls/ntdll/tests/exception.c b/dlls/ntdll/tests/exception.c
+index 85da10a..768090a 100644
+--- a/dlls/ntdll/tests/exception.c
++++ b/dlls/ntdll/tests/exception.c
+@@ -7920,7 +7920,9 @@ static void test_thread_context(void)
+     context.ContextFlags = CONTEXT_CONTROL;
+     status = pNtGetContextThread( thread, &context );
+     ok( !status, "NtGetContextThread failed %08lx\n", status );
+-    ok( (orig_context.Cpsr ^ context.Cpsr) == 0xf0200000 || broken((orig_context.Cpsr ^ context.Cpsr) == 0xf620fc30),
++    /* Wine also keeps the bits that carry the x64 flags of ARM64EC contexts */
++    ok( (orig_context.Cpsr ^ context.Cpsr) == 0xf0200000 || broken((orig_context.Cpsr ^ context.Cpsr) == 0xf620fc30) ||
++        (winetest_platform_is_wine && (orig_context.Cpsr ^ context.Cpsr) == 0xf020c020),
+         "unexpected cpsr modification = %lx\n", orig_context.Cpsr ^ context.Cpsr );
+ 
+     status = pNtSetContextThread( thread, &orig_context );
+diff --git a/dlls/ntdll/tests/wow64.c b/dlls/ntdll/tests/wow64.c
+index e62511e..1f91b3a 100644
+--- a/dlls/ntdll/tests/wow64.c
++++ b/dlls/ntdll/tests/wow64.c
+@@ -2342,6 +2342,14 @@ static void test_memory_notifications(void)
+ 
+     if (current_machine == IMAGE_FILE_MACHINE_ARM64) return;
+     if (!(module = get_xtajit64_module())) return;
++    /* FEX exports __wine_notify_memory_write for ntdll. A direct call of
++     * ProcessPendingCrossProcessEmulatorWork deadlocks in FEX, which processes
++     * that work only in its own syscall callback state. */
++    if (pRtlFindExportedRoutineByName( module, "__wine_notify_memory_write" ))
++    {
++        skip( "A direct ProcessPendingCrossProcessEmulatorWork deadlocks in FEX.\n" );
++        return;
++    }
+     info = NtCurrentTeb()->Peb->ChpeV2ProcessInfo;
+     if (info->NativeMachineType == native_machine &&
+         info->EmulatedMachineType == IMAGE_FILE_MACHINE_AMD64)
+diff --git a/dlls/ntdll/unix/process.c b/dlls/ntdll/unix/process.c
+index 1d10948..2262cdc 100644
+--- a/dlls/ntdll/unix/process.c
++++ b/dlls/ntdll/unix/process.c
+@@ -1587,6 +1587,21 @@ NTSTATUS WINAPI NtQueryInformationProcess( HANDLE handle, PROCESSINFOCLASS class
+             break;
+         }
+ 
++    case ProcessWineCrossProcessWorkSection:
++        len = sizeof(HANDLE);
++        if (size != len) ret = STATUS_INFO_LENGTH_MISMATCH;
++        else
++        {
++            SERVER_START_REQ( get_cross_process_work_section )
++            {
++                req->process = wine_server_obj_handle( handle );
++                if (!(ret = wine_server_call( req )))
++                    *(HANDLE *)info = wine_server_ptr_handle( reply->section );
++            }
++            SERVER_END_REQ;
++        }
++        break;
++
+     default:
+         FIXME("(%p,info_class=%d,%p,0x%08x,%p) Unknown information class\n",
+               handle, class, info, size, ret_len );
+@@ -1861,6 +1876,17 @@ NTSTATUS WINAPI NtSetInformationProcess( HANDLE handle, PROCESSINFOCLASS class,
+         SERVER_END_REQ;
+         break;
+ 
++    case ProcessWineCrossProcessWorkSection:
++        if (size != sizeof(HANDLE)) return STATUS_INFO_LENGTH_MISMATCH;
++        if (handle != GetCurrentProcess()) return STATUS_INVALID_PARAMETER;
++        SERVER_START_REQ( set_cross_process_work_section )
++        {
++            req->section = wine_server_obj_handle( *(HANDLE *)info );
++            ret = wine_server_call( req );
++        }
++        SERVER_END_REQ;
++        break;
++
+     case ProcessPowerThrottlingState:
+         FIXME( "ProcessPowerThrottlingState - stub\n" );
+         return STATUS_SUCCESS;
+diff --git a/dlls/ntdll/unix/signal_arm64.c b/dlls/ntdll/unix/signal_arm64.c
+index ae8b13f..421a0e9 100644
+--- a/dlls/ntdll/unix/signal_arm64.c
++++ b/dlls/ntdll/unix/signal_arm64.c
+@@ -492,7 +492,7 @@ NTSTATUS WINAPI NtSetContextThread( HANDLE handle, const CONTEXT *context )
+         frame->fp    = context->Fp;
+         frame->lr    = context->Lr;
+         frame->sp    = context->Sp;
+-        frame->cpsr  = context->Cpsr & cpsr_user_mask;
++        frame->cpsr  = context->Cpsr & (cpsr_user_mask | cpsr_x64_only_mask);
+         set_frame_pc( frame, context->Pc );
+     }
+     if (flags & (CONTEXT_FLOATING_POINT | CONTEXT_ARM64_FLOATING_POINT_LOW))
+@@ -1227,6 +1227,38 @@ static BOOL handle_syscall_fault( struct thread_data *data, ucontext_t *context,
+ }
+ 
+ 
++/**********************************************************************
++ *		crash_without_teb
++ *
++ * Handle a signal on a thread without a TEB, which never runs Windows code:
++ * a thread that Wine did not create, or on macOS the original main thread,
++ * which runs the Cocoa run loop. The signal can't be raised as a Windows
++ * exception there: setup_raise_exception() dereferences the missing TEB,
++ * faults again inside the handler, and the process hangs. Restore the
++ * default action instead, so the process crashes and leaves a crash report.
++ */
++static void crash_without_teb( int signal, siginfo_t *siginfo, ucontext_t *sigcontext )
++{
++    struct sigaction sig_act;
++
++    sig_act.sa_handler = SIG_DFL;
++    sig_act.sa_flags = 0;
++    sigemptyset( &sig_act.sa_mask );
++    sigaction( signal, &sig_act, NULL );
++
++    ERR( "signal %d on a thread without a TEB, pc %p, address %p\n",
++         signal, (void *)PC_sig(sigcontext), siginfo->si_addr );
++
++    /* Send the signal again instead of waiting for the instruction to fault
++     * again: another thread may make the address accessible before it runs
++     * again, and the default action would then stay installed for the whole
++     * process. The signal is blocked while its handler runs, so it is
++     * delivered as soon as the handler returns, before the interrupted code
++     * runs again. */
++    pthread_kill( pthread_self(), signal );
++}
++
++
+ /**********************************************************************
+  *		segv_handler
+  *
+@@ -1251,6 +1283,11 @@ static void segv_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
+     case ESR_ELx_EC_DABT_CUR:
+         if (ESR_ELx_ISS_DFSC(esr) == ESR_ELx_ISS_DFSC_ALIGN_FAULT)
+         {
++            if (!data || !data->teb)
++            {
++                crash_without_teb( signal, siginfo, sigcontext );
++                return;
++            }
+             rec.ExceptionCode = EXCEPTION_DATATYPE_MISALIGNMENT;
+             save_context( &context, sigcontext );
+             setup_raise_exception( data, sigcontext, &rec, &context );
+@@ -1274,7 +1311,12 @@ static void segv_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
+         leave_handler( data, sigcontext );
+         return;
+     }
+-    if (handle_syscall_fault( data, sigcontext, &rec )) return;
++    if (data && handle_syscall_fault( data, sigcontext, &rec )) return;
++    if (!data || !data->teb)
++    {
++        crash_without_teb( signal, siginfo, sigcontext );
++        return;
++    }
+ 
+     save_context( &context, sigcontext );
+     setup_raise_exception( data, sigcontext, &rec, &context );
+@@ -1309,6 +1351,11 @@ static void ill_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
+         }
+     }
+ 
++    if (!data || !data->teb)
++    {
++        crash_without_teb( signal, siginfo, sigcontext );
++        return;
++    }
+     save_context( &context, sigcontext );
+     setup_raise_exception( data, sigcontext, &rec, &context );
+ }
+@@ -1328,6 +1375,11 @@ static void trap_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
+                              .ExceptionAddress = (void *)PC_sig(sigcontext) };
+     DWORD64 esr = 0;
+ 
++    if (!data || !data->teb)
++    {
++        crash_without_teb( signal, siginfo, sigcontext );
++        return;
++    }
+     save_context( &context, sigcontext );
+ 
+ #ifdef linux
+@@ -1437,6 +1489,11 @@ static void fpe_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
+         rec.ExceptionCode = EXCEPTION_FLT_INVALID_OPERATION;
+         break;
+     }
++    if (!data || !data->teb)
++    {
++        crash_without_teb( signal, siginfo, sigcontext );
++        return;
++    }
+     save_context( &context, sigcontext );
+     setup_raise_exception( data, sigcontext, &rec, &context );
+ }
+@@ -1477,6 +1534,11 @@ static void abrt_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
+                              .ExceptionFlags = EXCEPTION_NONCONTINUABLE,
+                              .ExceptionAddress = (void *)PC_sig(sigcontext) };
+ 
++    if (!data || !data->teb)
++    {
++        crash_without_teb( signal, siginfo, sigcontext );
++        return;
++    }
+     save_context( &context, sigcontext );
+     setup_raise_exception( data, sigcontext, &rec, &context );
+ }
+@@ -1492,6 +1554,13 @@ static void quit_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
+     ucontext_t *sigcontext = _sigcontext;
+     struct thread_data *data = init_handler( sigcontext );
+ 
++    /* the server terminates the threads Wine created without a TEB with
++     * SIGQUIT too; they have thread data and exit below */
++    if (!data)
++    {
++        crash_without_teb( signal, siginfo, sigcontext );
++        return;
++    }
+     if (is_inside_syscall( data, SP_sig(sigcontext) )) abort_thread(0);
+     user_mode_abort_thread( 0, get_syscall_frame( data ));
+ }
+@@ -1635,7 +1704,7 @@ static void usr2_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
+     }
+     FP_sig(sigcontext)     = frame->fp;
+     LR_sig(sigcontext)     = frame->lr;
+-    PSTATE_sig(sigcontext) = (PSTATE_sig(sigcontext) & ~cpsr_user_mask) | frame->cpsr;
++    PSTATE_sig(sigcontext) = (PSTATE_sig(sigcontext) & ~cpsr_user_mask) | (frame->cpsr & cpsr_user_mask);
+     for (i = 0; i <= 28; i++) REGn_sig( i, sigcontext ) = frame->x[i];
+ 
+ #ifdef linux
+diff --git a/dlls/ntdll/unix/sync.c b/dlls/ntdll/unix/sync.c
+index 269990c..fb53869 100644
+--- a/dlls/ntdll/unix/sync.c
++++ b/dlls/ntdll/unix/sync.c
+@@ -3525,6 +3525,31 @@ NTSTATUS WINAPI NtAlertMultipleThreadByThreadId( HANDLE *tids, ULONG count, void
+ }
+ 
+ 
++#ifdef USE_FUTEX
++/* The futex of a thread keeps the sources of its pending alerts as bits. Only
++ * arm64 tells them apart: an x86 emulator (FEX) runs inside the threads of
++ * the x86 code there, and its own locks wait for the alert of the thread too.
++ * Apart from the memory system calls that the emulator's hooks wrap, the
++ * system calls of the x86 code are made on a thread that has a CPU area,
++ * while it is outside the emulator: InSimulation is clear, and so is
++ * InSyscallCallback, which marks the emulator's hooks for system calls. */
++#define TID_ALERT_FROM_EMULATOR  1  /* sent inside the emulator, or by a thread without x86 code */
++#define TID_ALERT_FROM_PROGRAM   2  /* sent by a thread of the x86 code, outside the emulator */
++
++static LONG get_alert_source(void)
++{
++#ifdef __aarch64__
++    struct thread_data *data = get_thread_data();
++    CHPE_V2_CPU_AREA_INFO *cpu_area = data && data->teb ? data->teb->ChpeV2CpuAreaInfo : NULL;
++
++    if (cpu_area && !cpu_area->InSimulation && !cpu_area->InSyscallCallback)
++        return TID_ALERT_FROM_PROGRAM;
++#endif
++    return TID_ALERT_FROM_EMULATOR;
++}
++#endif
++
++
+ /***********************************************************************
+  *             NtAlertThreadByThreadId (NTDLL.@)
+  */
+@@ -3539,7 +3564,7 @@ NTSTATUS WINAPI NtAlertThreadByThreadId( HANDLE tid )
+ #ifdef USE_FUTEX
+     {
+         LONG *futex = &entry->futex;
+-        if (!InterlockedExchange( futex, 1 ))
++        if (!InterlockedOr( futex, get_alert_source() ))
+             futex_wake_one( futex );
+         return STATUS_SUCCESS;
+     }
+@@ -3592,7 +3617,8 @@ static LONGLONG update_timeout( ULONGLONG end )
+  */
+ NTSTATUS WINAPI NtWaitForAlertByThreadId( const void *address, const LARGE_INTEGER *timeout )
+ {
+-    union tid_alert_entry *entry = get_tid_alert_entry( ULongToHandle(get_thread_data()->tid) );
++    struct thread_data *data = get_thread_data();
++    union tid_alert_entry *entry = get_tid_alert_entry( ULongToHandle(data->tid) );
+ 
+     TRACE( "%p %s\n", address, debugstr_timeout( timeout ) );
+ 
+@@ -3601,9 +3627,33 @@ NTSTATUS WINAPI NtWaitForAlertByThreadId( const void *address, const LARGE_INTEG
+ #ifdef USE_FUTEX
+     {
+         LONG *futex = &entry->futex;
++#ifdef __aarch64__
++        CHPE_V2_CPU_AREA_INFO *cpu_area = data->teb ? data->teb->ChpeV2CpuAreaInfo : NULL;
++        BOOL in_emulator = cpu_area && (cpu_area->InSimulation || cpu_area->InSyscallCallback);
++        LONG alerts;
++#endif
+         ULONGLONG end;
+         int ret;
+ 
++#ifdef __aarch64__
++        /* A thread has a single alert flag. The x86 emulator's own locks wait
++         * for it too while the emulator runs, in its JIT (InSimulation is set)
++         * or in a hook for a system call (InSyscallCallback is set), so such a
++         * wait can take an alert that the x86 code sent (see
++         * get_alert_source()) for one of its own waits, which would then never
++         * wake up. That alert is handed to the next wait outside the emulator,
++         * which returns STATUS_ALERTED at once. The emulator's wait returns as
++         * well, and its caller waits again as after any spurious wakeup. FEX
++         * is in one of these states wherever it takes its locks on a thread of
++         * the x86 code, including the start of each system call, where it
++         * processes the work that other processes queue for this one. */
++        if (!in_emulator && data->deferred_alert)
++        {
++            data->deferred_alert = FALSE;
++            return STATUS_ALERTED;
++        }
++#endif
++
+         if (timeout)
+         {
+             if (timeout->QuadPart == TIMEOUT_INFINITE)
+@@ -3612,7 +3662,11 @@ NTSTATUS WINAPI NtWaitForAlertByThreadId( const void *address, const LARGE_INTEG
+                 end = get_absolute_timeout( timeout );
+         }
+ 
++#ifdef __aarch64__
++        while (!(alerts = InterlockedExchange( futex, 0 )))
++#else
+         while (!InterlockedExchange( futex, 0 ))
++#endif
+         {
+             if (timeout)
+             {
+@@ -3628,6 +3682,9 @@ NTSTATUS WINAPI NtWaitForAlertByThreadId( const void *address, const LARGE_INTEG
+ 
+             if (ret == -1 && errno == ETIMEDOUT) return STATUS_TIMEOUT;
+         }
++#ifdef __aarch64__
++        if (in_emulator && (alerts & TID_ALERT_FROM_PROGRAM)) data->deferred_alert = TRUE;
++#endif
+         return STATUS_ALERTED;
+     }
+ #elif defined(HAVE_KQUEUE)
+diff --git a/dlls/ntdll/unix/system.c b/dlls/ntdll/unix/system.c
+index a6854ec..bdafa7a 100644
+--- a/dlls/ntdll/unix/system.c
++++ b/dlls/ntdll/unix/system.c
+@@ -2121,6 +2121,90 @@ static DWORD get_core_id_regs_arm64( struct smbios_wine_id_reg_value_arm64 *regs
+     return regidx;
+ }
+ 
++#elif defined(__APPLE__)
++
++static DWORD get_core_id_regs_arm64( struct smbios_wine_id_reg_value_arm64 *regs,
++                                     WORD logical_thread_id )
++{
++    /* The ID registers can't be read from user space and the kernel only reports features that
++     * are common to all cores, so build the fields from those. Fields are listed in ascending
++     * order of their value, the remaining ones are left as zero. */
++    static const struct
++    {
++        WORD        reg;
++        BYTE        shift;
++        BYTE        value;
++        const char *feature;
++    }
++    fields[] =
++    {
++        { 0x4020, 16, 1, "FEAT_FP16" },       /* ID_AA64PFR0_EL1.FP */
++        { 0x4020, 20, 1, "FEAT_FP16" },       /* ID_AA64PFR0_EL1.AdvSIMD */
++        { 0x4020, 48, 1, "FEAT_DIT" },        /* ID_AA64PFR0_EL1.DIT */
++        { 0x4020, 56, 1, "FEAT_CSV2" },       /* ID_AA64PFR0_EL1.CSV2 */
++        { 0x4020, 60, 1, "FEAT_CSV3" },       /* ID_AA64PFR0_EL1.CSV3 */
++        { 0x4021,  0, 1, "FEAT_BTI" },        /* ID_AA64PFR1_EL1.BT */
++        { 0x4021,  4, 1, "FEAT_SSBS" },       /* ID_AA64PFR1_EL1.SSBS */
++        { 0x4021,  8, 1, "FEAT_MTE" },        /* ID_AA64PFR1_EL1.MTE */
++        { 0x4021,  8, 2, "FEAT_MTE2" },
++        { 0x4021,  8, 3, "FEAT_MTE3" },
++        { 0x4021, 24, 1, "FEAT_SME" },        /* ID_AA64PFR1_EL1.SME */
++        { 0x4021, 24, 2, "FEAT_SME2" },
++        { 0x4030,  4, 1, "FEAT_AES" },        /* ID_AA64ISAR0_EL1.AES */
++        { 0x4030,  4, 2, "FEAT_PMULL" },
++        { 0x4030,  8, 1, "FEAT_SHA1" },       /* ID_AA64ISAR0_EL1.SHA1 */
++        { 0x4030, 12, 1, "FEAT_SHA256" },     /* ID_AA64ISAR0_EL1.SHA2 */
++        { 0x4030, 12, 2, "FEAT_SHA512" },
++        { 0x4030, 16, 1, "FEAT_CRC32" },      /* ID_AA64ISAR0_EL1.CRC32 */
++        { 0x4030, 20, 2, "FEAT_LSE" },        /* ID_AA64ISAR0_EL1.Atomic */
++        { 0x4030, 28, 1, "FEAT_RDM" },        /* ID_AA64ISAR0_EL1.RDM */
++        { 0x4030, 32, 1, "FEAT_SHA3" },       /* ID_AA64ISAR0_EL1.SHA3 */
++        { 0x4030, 44, 1, "FEAT_DotProd" },    /* ID_AA64ISAR0_EL1.DP */
++        { 0x4030, 48, 1, "FEAT_FHM" },        /* ID_AA64ISAR0_EL1.FHM */
++        { 0x4030, 52, 1, "FEAT_FlagM" },      /* ID_AA64ISAR0_EL1.TS */
++        { 0x4030, 52, 2, "FEAT_FlagM2" },
++        { 0x4031,  0, 1, "FEAT_DPB" },        /* ID_AA64ISAR1_EL1.DPB */
++        { 0x4031,  0, 2, "FEAT_DPB2" },
++        { 0x4031, 12, 1, "FEAT_JSCVT" },      /* ID_AA64ISAR1_EL1.JSCVT */
++        { 0x4031, 16, 1, "FEAT_FCMA" },       /* ID_AA64ISAR1_EL1.FCMA */
++        { 0x4031, 20, 1, "FEAT_LRCPC" },      /* ID_AA64ISAR1_EL1.LRCPC */
++        { 0x4031, 20, 2, "FEAT_LRCPC2" },
++        { 0x4031, 32, 1, "FEAT_FRINTTS" },    /* ID_AA64ISAR1_EL1.FRINTTS */
++        { 0x4031, 36, 1, "FEAT_SB" },         /* ID_AA64ISAR1_EL1.SB */
++        { 0x4031, 40, 1, "FEAT_SPECRES" },    /* ID_AA64ISAR1_EL1.SPECRES */
++        { 0x4031, 40, 2, "FEAT_SPECRES2" },
++        { 0x4031, 44, 1, "FEAT_BF16" },       /* ID_AA64ISAR1_EL1.BF16 */
++        { 0x4031, 44, 2, "FEAT_EBF16" },
++        { 0x4031, 52, 1, "FEAT_I8MM" },       /* ID_AA64ISAR1_EL1.I8MM */
++        { 0x4032,  0, 2, "FEAT_WFxT" },       /* ID_AA64ISAR2_EL1.WFxT */
++        { 0x4032,  4, 1, "FEAT_RPRES" },      /* ID_AA64ISAR2_EL1.RPRES */
++        { 0x4032, 20, 1, "FEAT_HBC" },        /* ID_AA64ISAR2_EL1.BC */
++        { 0x4032, 52, 1, "FEAT_CSSC" },       /* ID_AA64ISAR2_EL1.CSSC */
++        { 0x4032, 56, 1, "FEAT_LUT" },        /* ID_AA64ISAR2_EL1.LUT */
++        { 0x4038, 60, 1, "FEAT_ECV" },        /* ID_AA64MMFR0_EL1.ECV */
++        { 0x4039, 44, 1, "FEAT_AFP" },        /* ID_AA64MMFR1_EL1.AFP */
++        { 0x403a, 32, 1, "FEAT_LSE2" },       /* ID_AA64MMFR2_EL1.AT */
++    };
++    DWORD regidx = 0;
++    unsigned int i;
++
++    regs[regidx++] = (struct smbios_wine_id_reg_value_arm64){ 0x4000, cpu_id }; /* MIDR_EL1 */
++
++    for (i = 0; i < ARRAY_SIZE(fields); i++)
++    {
++        if (!i || fields[i].reg != fields[i - 1].reg)
++        {
++            /* AArch64 only at EL0 and EL1 */
++            UINT64 value = fields[i].reg == 0x4020 ? 0x11 : 0;
++            regs[regidx++] = (struct smbios_wine_id_reg_value_arm64){ fields[i].reg, value };
++        }
++        if (!has_feature( fields[i].feature )) continue;
++        regs[regidx - 1].value &= ~((UINT64)0xf << fields[i].shift);
++        regs[regidx - 1].value |= (UINT64)fields[i].value << fields[i].shift;
++    }
++    return regidx;
++}
++
+ #else
+ 
+ static DWORD get_core_id_regs_arm64( struct smbios_wine_id_reg_value_arm64 *regs,
+diff --git a/dlls/ntdll/unix/thread.c b/dlls/ntdll/unix/thread.c
+index 7a53e9b..0e6c589 100644
+--- a/dlls/ntdll/unix/thread.c
++++ b/dlls/ntdll/unix/thread.c
+@@ -591,7 +591,7 @@ static NTSTATUS context_to_server( struct context_data *to, USHORT to_machine, c
+             to->integer.arm64_regs.x19[11] = from->Lr;
+             to->ctl.arm64_regs.sp     = from->Sp;
+             to->ctl.arm64_regs.pc     = from->Pc;
+-            to->ctl.arm64_regs.pstate = from->Cpsr & cpsr_user_mask;
++            to->ctl.arm64_regs.pstate = from->Cpsr & (cpsr_user_mask | cpsr_x64_only_mask);
+         }
+         if (flags & CONTEXT_ARM64_INTEGER)
+         {
+diff --git a/dlls/ntdll/unix/unix_private.h b/dlls/ntdll/unix/unix_private.h
+index 81b5471..319dc6a 100644
+--- a/dlls/ntdll/unix/unix_private.h
++++ b/dlls/ntdll/unix/unix_private.h
+@@ -119,6 +119,7 @@ struct thread_data
+     int          alert_fd;          /* inproc sync fd for user apc alerts */
+     DWORD        tid;               /* thread id */
+     BOOL         allow_writes;      /* ThreadAllowWrites flags */
++    BOOL         deferred_alert;    /* a wait inside the x86 emulator took an alert of the x86 code */
+     BOOL         suspend;           /* suspend on startup */
+     BOOL         filesys_redir;     /* WOW64_TLS_FILESYSREDIR before the TEB is created */
+     pthread_t    pthread_id;        /* pthread thread id */
+@@ -642,6 +643,9 @@ static inline NTSTATUS map_section( HANDLE mapping, void **ptr, SIZE_T *size, UL
+ }
+ 
+ static const ULONG cpsr_user_mask = 0xf0200000;
++/* PF, AF and DF of an ARM64EC context, in bits that are RES0 in AArch64 state
++ * (eflags_to_cpsr() in dlls/ntdll/unwind.h); never in the hardware PSTATE */
++static const ULONG cpsr_x64_only_mask = 0x0000c020;
+ 
+ /* LDT definitions */
+ 
+diff --git a/dlls/ntdll/unix/virtual.c b/dlls/ntdll/unix/virtual.c
+index 2be5ed2..3646805 100644
+--- a/dlls/ntdll/unix/virtual.c
++++ b/dlls/ntdll/unix/virtual.c
+@@ -70,6 +70,7 @@
+ # include <mach/task.h>
+ # include <mach/thread_state.h>
+ # include <mach/vm_map.h>
++# include <mach/vm_region.h>
+ #undef host_page_size
+ #endif
+ 
+@@ -129,11 +130,13 @@ struct file_view
+ #define VPROT_GUARD      0x10
+ #define VPROT_COMMITTED  0x20
+ #define VPROT_WRITEWATCH 0x40
++#define VPROT_EXECMODE   0x80  /* W^X hosts: exec+write page currently mapped executable */
+ /* per-mapping protection flags */
+ #define VPROT_ARM64EC          0x0100  /* view may contain ARM64EC code */
+ #define VPROT_SYSTEM           0x0200  /* system view (underlying mmap not under our control) */
+ #define VPROT_PLACEHOLDER      0x0400
+ #define VPROT_FREE_PLACEHOLDER 0x0800
++#define VPROT_JIT              0x1000  /* W^X hosts: view backed by MAP_JIT memory */
+ 
+ /* Conversion from VPROT_* to Win32 flags */
+ static const BYTE VIRTUAL_Win32Flags[16] =
+@@ -279,6 +282,21 @@ static inline BOOL is_vprot_exec_write( BYTE vprot )
+     return (vprot & VPROT_EXEC) && (vprot & (VPROT_WRITE | VPROT_WRITECOPY));
+ }
+ 
++static inline BOOL is_jit_view( const struct file_view *view )
++{
++    return (view->protect & VPROT_JIT) != 0;
++}
++
++/* arm64 macOS refuses mappings that are both writable and executable. Pages that are
++ * both in Windows terms are mapped either writable or executable, and flipped on fault. */
++#if defined(__APPLE__) && defined(__aarch64__)
++#define WX_EXCLUSIVE_HOST
++#include <pthread.h>
++#include <libkern/OSCacheControl.h>
++
++static unsigned int jit_view_count;  /* number of views backed by MAP_JIT memory */
++#endif
++
+ static inline BOOL needs_force_exec( const void *addr )
+ {
+     return force_exec_prot && (UINT_PTR)addr <= limit_4g - 1;
+@@ -289,7 +307,11 @@ static inline BOOL is_write_exec_fault( const void *addr, BYTE vprot )
+ {
+     if (!write_exec_disallowed) return FALSE;
+     if (!(vprot & (VPROT_WRITE | VPROT_WRITECOPY))) return FALSE;  /* not writable */
++#ifdef WX_EXCLUSIVE_HOST
++    if (vprot & VPROT_EXEC) return FALSE;  /* explicit exec, flipped by its VPROT_EXECMODE */
++#else
+     if (vprot & VPROT_EXEC) return TRUE;  /* explicit exec */
++#endif
+     return needs_force_exec( addr ) && (vprot & VPROT_READ); /* forced exec */
+ }
+ 
+@@ -1182,6 +1204,10 @@ static int get_unix_prot( BYTE vprot )
+         if (vprot & VPROT_WRITECOPY) prot |= PROT_WRITE | PROT_READ;
+         if (vprot & VPROT_EXEC) prot |= PROT_EXEC | PROT_READ;
+         if (vprot & VPROT_WRITEWATCH) prot &= ~PROT_WRITE;
++#ifdef WX_EXCLUSIVE_HOST
++        if ((prot & PROT_WRITE) && (prot & PROT_EXEC))
++            prot &= (vprot & VPROT_EXECMODE) ? ~PROT_WRITE : ~PROT_EXEC;
++#endif
+     }
+     if (!prot) prot = PROT_NONE;
+     return prot;
+@@ -1350,6 +1376,44 @@ static struct wine_rb_entry *find_view_inside_range( void **base_ptr, void **end
+ }
+ 
+ 
++#ifdef __APPLE__
++/***********************************************************************
++ *           skip_host_mapping
++ *
++ * Return the next address to try to map size bytes at, after a mapping
++ * at start failed because the range is partly in use.
++ *
++ * The view tree holds only Wine's own mappings. The host maps memory that
++ * Wine never sees, such as thread stacks with their guard regions and the
++ * code buffers of an x86 emulator, and stepping across one of those by the
++ * allocation granularity can take millions of failed mappings, all with
++ * virtual_mutex held. Ask the kernel for the lowest region in the
++ * way and continue past it. The answer may be stale by the time it is
++ * used, which is harmless since the caller never maps over anything.
++ */
++static void *skip_host_mapping( void *start, size_t size, ptrdiff_t step )
++{
++    mach_vm_address_t addr = (mach_vm_address_t)start;
++    mach_vm_size_t region_size;
++    vm_region_basic_info_data_64_t info;
++    mach_msg_type_number_t count = VM_REGION_BASIC_INFO_COUNT_64;
++    mach_port_t object;
++    UINT_PTR align_mask = (step > 0 ? step : -step) - 1;
++
++    /* the region may have gone away since the failed attempt */
++    if (mach_vm_region( mach_task_self(), &addr, &region_size, VM_REGION_BASIC_INFO_64,
++                        (vm_region_info_t)&info, &count, &object ) ||
++        addr >= (UINT_PTR)start + size)
++        return (char *)start + step;
++
++    TRACE( "skipping host region %p-%p\n", (void *)(UINT_PTR)addr, (void *)(UINT_PTR)(addr + region_size) );
++    if (step > 0) return ROUND_ADDR( addr + region_size + align_mask, align_mask );
++    if (addr < size) return NULL;
++    return ROUND_ADDR( addr - size, align_mask );
++}
++#endif
++
++
+ /***********************************************************************
+  *           try_map_free_area
+  *
+@@ -1373,7 +1437,11 @@ static void* try_map_free_area( void *base, void *end, ptrdiff_t step,
+             (step < 0 && (char *)start - (char *)base < -step) ||
+             step == 0)
+             break;
++#ifdef __APPLE__
++        start = skip_host_mapping( start, size, step );
++#else
+         start = (char *)start + step;
++#endif
+     }
+ 
+     return NULL;
+@@ -1591,6 +1659,9 @@ static void unregister_view( struct file_view *view )
+  */
+ static void delete_view( struct file_view *view ) /* [in] View */
+ {
++#ifdef WX_EXCLUSIVE_HOST
++    if (is_jit_view( view )) jit_view_count--;
++#endif
+     if (!(view->protect & VPROT_SYSTEM)) unmap_area( view->base, view->size );
+     reset_page_vprot( view->base, view->size );
+     if (view->protect & VPROT_ARM64EC) clear_arm64ec_range( view->base, view->size );
+@@ -1747,6 +1818,163 @@ static inline int mprotect_exec( void *base, size_t size, int unix_prot )
+ }
+ 
+ 
++#ifdef WX_EXCLUSIVE_HOST
++/* Views allocated with MEM_EXTENDED_PARAMETER_WINE_UNIX_JIT are backed by MAP_JIT memory: mapped
++ * RWX, but writable or executable per thread (pthread_jit_write_protect_np). The owner, an x86
++ * emulator's JIT, toggles write access itself around code writes, so its code never takes W^X
++ * flip faults. In such views VPROT_EXECMODE marks the host pages that are MAP_JIT-backed.
++ * mprotect() fails on MAP_JIT memory, so pages whose protection stops being exec+write are
++ * replaced with ordinary mappings, and pages that become exec+write again are remapped.
++ * Write exceptions don't apply to these views: write-protecting their pages would replace the
++ * MAP_JIT backing that the owner's write windows rely on. */
++static inline BOOL jit_page_wanted( BYTE vprot )
++{
++    return (vprot & VPROT_COMMITTED) && is_vprot_exec_write( vprot ) &&
++           !(vprot & (VPROT_GUARD | VPROT_WRITEWATCH));
++}
++
++static BOOL is_host_page_readable( const void *addr )
++{
++    mach_vm_address_t region = (mach_vm_address_t)addr;
++    mach_vm_size_t size;
++    vm_region_basic_info_data_64_t info;
++    mach_msg_type_number_t count = VM_REGION_BASIC_INFO_COUNT_64;
++    mach_port_t object;
++
++    if (mach_vm_region( mach_task_self(), &region, &size, VM_REGION_BASIC_INFO_64,
++                        (vm_region_info_t)&info, &count, &object )) return FALSE;
++    return region <= (mach_vm_address_t)addr && (info.protection & VM_PROT_READ);
++}
++
++/* save the contents of a host page range that is about to be replaced, zero-filling unmapped
++ * pages; mapped pages that aren't readable (guard pages) are made readable first */
++static void *save_host_pages( char *base, size_t size )
++{
++    char *save = anon_mmap_alloc( size, PROT_READ | PROT_WRITE );
++    size_t i;
++
++    if (save == MAP_FAILED) return NULL;
++    for (i = 0; i < size; i += host_page_size)
++        if (is_host_page_readable( base + i ) || !mprotect( base + i, host_page_size, PROT_READ ))
++            memcpy( save + i, base + i, host_page_size );
++    return save;
++}
++
++/* replace a host page range with MAP_JIT memory; virtual_mutex must be held by caller */
++static BOOL map_jit_pages( char *base, size_t size, BOOL preserve )
++{
++    mach_vm_address_t addr = (mach_vm_address_t)base;
++    char *save = NULL;
++    void *ptr;
++
++    if (preserve && !(save = save_host_pages( base, size ))) return FALSE;
++    /* until the range is mapped again, a thread touching it takes a spurious access violation;
++     * that needs a protection change on code that is running */
++    munmap( base, size );
++    /* MAP_JIT can't be combined with MAP_FIXED, and XNU refuses to remap MAP_JIT memory over
++     * another range, but a hint into the hole we just made is honored */
++    ptr = mmap( base, size, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANON | MAP_JIT, -1, 0 );
++    if (ptr != base)
++    {
++        if (ptr != MAP_FAILED) munmap( ptr, size );
++        WARN( "failed to map %p-%p as MAP_JIT\n", base, base + size );
++        /* another thread may have mapped into the hole; never overwrite its mapping */
++        if (mach_vm_allocate( mach_task_self(), &addr, size, VM_FLAGS_FIXED ))
++        {
++            ERR( "%p-%p was taken by another mapping, can't restore it\n", base, base + size );
++            abort();
++        }
++        if (save) memcpy( base, save, size );
++    }
++    else if (save)
++    {
++        pthread_jit_write_protect_np( 0 );
++        memcpy( base, save, size );
++        pthread_jit_write_protect_np( 1 );
++        sys_icache_invalidate( base, size );
++    }
++    if (save) munmap( save, size );
++    return ptr == base;
++}
++
++/* replace a MAP_JIT host page range with an ordinary mapping; virtual_mutex must be held by caller */
++static BOOL unmap_jit_pages( char *base, size_t size, int unix_prot, BOOL preserve )
++{
++    mach_vm_address_t addr = (mach_vm_address_t)base;
++    vm_prot_t cur_prot, max_prot;
++    kern_return_t kr;
++    char *copy;
++
++    if (!preserve) return anon_mmap_fixed( base, size, unix_prot, 0 ) != MAP_FAILED;
++
++    /* build the replacement elsewhere and swap it in, so the range never goes empty or zeroed */
++    if ((copy = anon_mmap_alloc( size, PROT_READ | PROT_WRITE )) == MAP_FAILED) return FALSE;
++    memcpy( copy, base, size );
++    if (unix_prot & PROT_EXEC) sys_icache_invalidate( copy, size );
++    if (mprotect( copy, size, unix_prot ))
++    {
++        munmap( copy, size );
++        return FALSE;
++    }
++    kr = mach_vm_remap( mach_task_self(), &addr, size, 0, VM_FLAGS_FIXED | VM_FLAGS_OVERWRITE,
++                        mach_task_self(), (mach_vm_address_t)copy, FALSE, &cur_prot, &max_prot,
++                        VM_INHERIT_COPY );
++    munmap( copy, size );
++    return !kr;
++}
++
++/* mprotect_range() for JIT views */
++static int mprotect_jit_range( char *addr, size_t size, BYTE set, BYTE clear )
++{
++    char *start, *end = addr + size;
++    BYTE cur, vprot, run_vprot;
++    BOOL want, is_jit;
++    int prot, ret = 0;
++
++    while (addr < end)
++    {
++        cur = get_host_page_vprot( addr );
++        run_vprot = (cur & ~clear) | set;
++        want = jit_page_wanted( run_vprot );
++        is_jit = (cur & VPROT_EXECMODE) != 0;
++        prot = get_unix_prot( run_vprot & ~VPROT_EXECMODE );
++
++        for (start = addr, addr += host_page_size; addr < end; addr += host_page_size)
++        {
++            cur = get_host_page_vprot( addr );
++            vprot = (cur & ~clear) | set;
++            if (jit_page_wanted( vprot ) != want || ((cur & VPROT_EXECMODE) != 0) != is_jit) break;
++            if (!want && get_unix_prot( vprot & ~VPROT_EXECMODE ) != prot) break;
++        }
++
++        if (want && !is_jit)
++        {
++            if (map_jit_pages( start, addr - start, TRUE ))
++                set_page_vprot_bits( start, addr - start, VPROT_EXECMODE, 0 );
++            else
++            {
++                ERR( "%p-%p lost its MAP_JIT backing\n", start, addr );
++                ret |= mprotect_exec( start, addr - start, prot );
++            }
++        }
++        else if (!want && is_jit)
++        {
++            if (unmap_jit_pages( start, addr - start, prot, (run_vprot & VPROT_COMMITTED) != 0 ))
++                set_page_vprot_bits( start, addr - start, 0, VPROT_EXECMODE );
++            else
++            {
++                /* the pages stay MAP_JIT-backed, which VPROT_EXECMODE keeps recording */
++                ERR( "failed to replace the MAP_JIT memory at %p-%p\n", start, addr );
++                ret = -1;
++            }
++        }
++        else if (!want) ret |= mprotect_exec( start, addr - start, prot );
++    }
++    return ret;
++}
++#endif
++
++
+ /***********************************************************************
+  *           mprotect_range
+  *
+@@ -1761,6 +1989,14 @@ static int mprotect_range( void *base, size_t size, BYTE set, BYTE clear )
+ 
+     size = ROUND_SIZE( base, size, host_page_mask );
+ 
++#ifdef WX_EXCLUSIVE_HOST
++    if (jit_view_count)
++    {
++        struct file_view *view = find_view( addr, 0 );
++        if (view && is_jit_view( view )) return mprotect_jit_range( addr, size, set, clear );
++    }
++#endif
++
+     vprot = get_host_page_vprot( addr );
+     prot = get_unix_prot( (vprot & ~clear) | set );
+     for (count = i = 1; i < size / host_page_size; i++, count++)
+@@ -1792,8 +2028,23 @@ static BOOL set_vprot( struct file_view *view, void *base, size_t size, BYTE vpr
+     }
+     else
+     {
+-        if (enable_write_exceptions && is_vprot_exec_write( vprot )) vprot |= VPROT_WRITEWATCH;
++        /* the emulator that owns a JIT view writes it through its own MAP_JIT write windows */
++        if (enable_write_exceptions && is_vprot_exec_write( vprot ) && !is_jit_view( view ))
++            vprot |= VPROT_WRITEWATCH;
+         else if (use_kernel_writewatch && view->protect & VPROT_WRITEWATCH) vprot &= ~VPROT_WRITEWATCH;
++#ifdef WX_EXCLUSIVE_HOST
++        /* in JIT views VPROT_EXECMODE tracks the MAP_JIT backing, which mprotect_range() updates;
++         * a decommitted page has no protection byte left, and its backing is not MAP_JIT */
++        if (is_jit_view( view ))
++        {
++            char *addr;
++
++            for (addr = base; addr < (char *)base + size; addr += page_size)
++                set_page_vprot( addr, page_size, (vprot & ~VPROT_EXECMODE) |
++                                (get_page_vprot( addr ) & VPROT_EXECMODE) );
++        }
++        else
++#endif
+         set_page_vprot( base, size, vprot );
+     }
+     return !mprotect_range( base, size, 0, 0 );
+@@ -2588,8 +2839,10 @@ static NTSTATUS map_pe_header( void *ptr, size_t size, size_t map_size, int fd,
+ static void *get_host_addr_space_limit(void)
+ {
+ #ifdef __APPLE__
+-    /* See MACH_VM_MAX_ADDRESS_RAW in xnu osfmk/mach/arm/vm_param.h */
+-    return (void *)0x7ffffe000000;
++    /* See MACH_VM_MAX_ADDRESS_RAW in xnu osfmk/mach/arm/vm_param.h. Stay 16MB below it:
++     * copyinstr() validates the full maximum length, so exec fails with EFAULT when
++     * argument or environment strings (e.g. on a thread stack) are near the top. */
++    return (void *)(0x7ffffe000000 - 0x1000000);
+ #elif defined _WIN64
+     UINT_PTR addr = (UINT_PTR)1 << 63;
+ 
+@@ -4493,7 +4746,7 @@ static BOOL is_inside_thread_stack( struct thread_data *data, void *ptr, struct
+     WOW_TEB *wow_teb;
+     size_t min_guaranteed = max( page_size * (is_win64 ? 2 : 1), host_page_size );
+ 
+-    if (!(teb = data->teb)) return FALSE;
++    if (!data || !(teb = data->teb)) return FALSE;
+     stack->start = teb->DeallocationStack;
+     stack->limit = teb->Tib.StackLimit;
+     stack->end   = teb->Tib.StackBase;
+@@ -4566,7 +4819,62 @@ NTSTATUS virtual_handle_fault( struct thread_data *data, EXCEPTION_RECORD *rec,
+     }
+ #endif
+ 
+-    if (!is_inside_signal_stack( data, stack ) && (vprot & VPROT_GUARD))
++#ifdef WX_EXCLUSIVE_HOST
++    if (jit_view_count && is_vprot_exec_write( vprot ) && !(vprot & VPROT_GUARD) &&
++        (err == EXCEPTION_WRITE_FAULT || err == EXCEPTION_EXECUTE_FAULT))
++    {
++        struct file_view *view = find_view( page, 0 );
++        if (view && is_jit_view( view ))
++        {
++            /* the owner must toggle write access itself; flipping can't help, it would be undone on sigreturn */
++            if (!(vprot & VPROT_EXECMODE))
++                MESSAGE( "wine: %s fault at %p in JIT memory that lost its MAP_JIT backing\n",
++                         err == EXCEPTION_WRITE_FAULT ? "write" : "execute", addr );
++            else
++                MESSAGE( "wine: %s fault at %p in MAP_JIT memory, %s\n",
++                         err == EXCEPTION_WRITE_FAULT ? "write" : "execute", addr,
++                         err == EXCEPTION_WRITE_FAULT ? "written outside a JIT write window"
++                                                      : "executed inside a JIT write window" );
++            goto done;
++        }
++    }
++    if (is_vprot_exec_write( vprot ) && !(vprot & VPROT_GUARD))
++    {
++        /* another thread may already have flipped the page the way we need it */
++        if (err == EXCEPTION_EXECUTE_FAULT)
++        {
++            if (!(vprot & VPROT_EXECMODE))
++            {
++                TRACE( "flipping %p to executable\n", page );
++                set_page_vprot_bits( page, host_page_size, VPROT_EXECMODE, 0 );
++                mprotect_range( page, host_page_size, 0, 0 );
++            }
++            if (get_unix_prot( get_host_page_vprot( page )) & PROT_EXEC)
++            {
++                ret = STATUS_SUCCESS;
++                goto done;
++            }
++        }
++        else if (err == EXCEPTION_WRITE_FAULT)
++        {
++            if (vprot & VPROT_EXECMODE)
++            {
++                TRACE( "flipping %p to writable\n", page );
++                set_page_vprot_bits( page, host_page_size, 0, VPROT_EXECMODE );
++                mprotect_range( page, host_page_size, 0, 0 );
++                vprot = get_host_page_vprot( page );
++            }
++            if (get_unix_prot( vprot ) & PROT_WRITE)
++            {
++                ret = STATUS_SUCCESS;
++                goto done;
++            }
++            /* still write-watched, handled below */
++        }
++    }
++#endif
++
++    if ((!data || !is_inside_signal_stack( data, stack )) && (vprot & VPROT_GUARD))
+     {
+         struct thread_stack_info stack_info;
+         if (!is_inside_thread_stack( data, page, &stack_info ))
+@@ -4581,7 +4889,7 @@ NTSTATUS virtual_handle_fault( struct thread_data *data, EXCEPTION_RECORD *rec,
+     {
+         if (vprot & VPROT_WRITEWATCH)
+         {
+-            if (enable_write_exceptions && is_vprot_exec_write( vprot ) && !data->allow_writes)
++            if (enable_write_exceptions && is_vprot_exec_write( vprot ) && (!data || !data->allow_writes))
+             {
+                 rec->NumberParameters = 3;
+                 rec->ExceptionInformation[2] = STATUS_EXECUTABLE_MEMORY_WRITE;
+@@ -4613,6 +4921,9 @@ NTSTATUS virtual_handle_fault( struct thread_data *data, EXCEPTION_RECORD *rec,
+             ret = STATUS_SUCCESS;
+         }
+     }
++#ifdef WX_EXCLUSIVE_HOST
++done:
++#endif
+     mutex_unlock( &virtual_mutex );
+     rec->ExceptionCode = ret;
+     return ret;
+@@ -4986,7 +5297,7 @@ void virtual_enable_write_exceptions( BOOL enable )
+     if (!enable_write_exceptions && enable)  /* change all existing views */
+     {
+         WINE_RB_FOR_EACH_ENTRY( view, &views_tree, struct file_view, entry )
+-            if (set_page_vprot_exec_write_protect( view->base, view->size ))
++            if (!is_jit_view( view ) && set_page_vprot_exec_write_protect( view->base, view->size ))
+                 mprotect_range( view->base, view->size, 0, 0 );
+     }
+     enable_write_exceptions = enable;
+@@ -5062,6 +5373,16 @@ static NTSTATUS allocate_virtual_memory( void **ret, SIZE_T *size_ptr, ULONG typ
+     }
+     if (type & MEM_RESERVE_PLACEHOLDER && (protect != PAGE_NOACCESS)) return STATUS_INVALID_PARAMETER;
+     if (!arm64ec_view && (attributes & MEM_EXTENDED_PARAMETER_EC_CODE)) return STATUS_INVALID_PARAMETER;
++    if (attributes & MEM_EXTENDED_PARAMETER_WINE_UNIX_JIT)
++    {
++        if ((type & (MEM_RESERVE | MEM_COMMIT)) != (MEM_RESERVE | MEM_COMMIT) ||
++            (type & (MEM_WRITE_WATCH | MEM_RESERVE_PLACEHOLDER | MEM_REPLACE_PLACEHOLDER)) ||
++            protect != PAGE_EXECUTE_READWRITE || is_dos_memory)
++            return STATUS_INVALID_PARAMETER;
++#ifndef WX_EXCLUSIVE_HOST
++        attributes &= ~MEM_EXTENDED_PARAMETER_WINE_UNIX_JIT;  /* RWX mappings work as they are */
++#endif
++    }
+ 
+     /* Reserve the memory */
+ 
+@@ -5084,6 +5405,15 @@ static NTSTATUS allocate_virtual_memory( void **ret, SIZE_T *size_ptr, ULONG typ
+             if (status == STATUS_SUCCESS)
+             {
+                 base = view->base;
++#ifdef WX_EXCLUSIVE_HOST
++                if ((attributes & MEM_EXTENDED_PARAMETER_WINE_UNIX_JIT) &&
++                    map_jit_pages( base, ROUND_SIZE( 0, view->size, host_page_mask ), FALSE ))
++                {
++                    view->protect |= VPROT_JIT;
++                    jit_view_count++;
++                    set_page_vprot_bits( base, view->size, VPROT_EXECMODE, 0 );
++                }
++#endif
+                 if (vprot & VPROT_EXEC || needs_force_exec( base )) mprotect_range( base, size, 0, 0 );
+             }
+         }
+@@ -5678,7 +6008,7 @@ static unsigned int fill_basic_memory_info( const void *addr, MEMORY_BASIC_INFOR
+         BYTE vprot;
+ 
+         info->AllocationBase = alloc_base;
+-        info->RegionSize = get_committed_size( view, base, ~(size_t)0, &vprot, ~VPROT_WRITEWATCH );
++        info->RegionSize = get_committed_size( view, base, ~(size_t)0, &vprot, (BYTE)~(VPROT_WRITEWATCH | VPROT_EXECMODE) );
+         info->State = (vprot & VPROT_COMMITTED) ? MEM_COMMIT : MEM_RESERVE;
+         info->Protect = (vprot & VPROT_COMMITTED) ? get_win32_prot( vprot, view->protect ) : 0;
+         info->AllocationProtect = get_win32_prot( view->protect, view->protect );
+@@ -6898,6 +7228,7 @@ static NTSTATUS set_dirty_state_information( ULONG_PTR count, MEMORY_RANGE_ENTRY
+             ret = STATUS_MEMORY_NOT_ALLOCATED;
+             break;
+         }
++        if (is_jit_view( view )) continue;
+         if (use_kernel_writewatch) reset_write_watches( base, size );
+         else if (set_page_vprot_exec_write_protect( base, size ))
+             mprotect_range( base, size, 0, 0 );
+diff --git a/dlls/ntdll/unwind.c b/dlls/ntdll/unwind.c
+index d6a301c..ba2d55d 100644
+--- a/dlls/ntdll/unwind.c
++++ b/dlls/ntdll/unwind.c
+@@ -479,8 +479,13 @@ static void process_unwind_codes( BYTE *ptr, BYTE *end, ARM64_NT_CONTEXT *contex
+         else if (*ptr == 0xea)  /* MSFT_OP_CONTEXT */
+         {
+             DWORD flags = context->ContextFlags & ~CONTEXT_UNWOUND_TO_CALL;
++            /* x64 unwinding restores no flags: the code an unwind resumes
++             * keeps those the unwind started with, not those of the fault;
++             * the same for MSFT_OP_EC_CONTEXT below */
++            DWORD x64_flags = context->Cpsr & cpsr_x64_only_flags;
+             ARM64_NT_CONTEXT *src_ctx = (ARM64_NT_CONTEXT *)context->Sp;
+             *context = *src_ctx;
++            context->Cpsr = (context->Cpsr & ~cpsr_x64_only_flags) | x64_flags;
+             context->ContextFlags = flags | (src_ctx->ContextFlags & CONTEXT_UNWOUND_TO_CALL);
+             if (ptrs)
+             {
+@@ -492,8 +497,10 @@ static void process_unwind_codes( BYTE *ptr, BYTE *end, ARM64_NT_CONTEXT *contex
+         else if (*ptr == 0xeb)  /* MSFT_OP_EC_CONTEXT */
+         {
+             DWORD flags = context->ContextFlags & ~CONTEXT_UNWOUND_TO_CALL;
++            DWORD x64_flags = context->Cpsr & cpsr_x64_only_flags;
+             ARM64EC_NT_CONTEXT *src_ctx = (ARM64EC_NT_CONTEXT *)context->Sp;
+             context_x64_to_arm( context, src_ctx );
++            context->Cpsr = (context->Cpsr & ~cpsr_x64_only_flags) | x64_flags;
+             context->ContextFlags = flags | (src_ctx->ContextFlags & CONTEXT_UNWOUND_TO_CALL);
+             if (ptrs) for (i = 8; i < 16; i++) (&ptrs->D8)[i - 8] = &src_ctx->V[i].Low;
+             *final_pc_from_lr = FALSE;
+diff --git a/dlls/ntdll/unwind.h b/dlls/ntdll/unwind.h
+index 1341f4b..156119b 100644
+--- a/dlls/ntdll/unwind.h
++++ b/dlls/ntdll/unwind.h
+@@ -54,14 +54,26 @@ static inline ULONG ctx_flags_arm_to_x64( ULONG flags )
+     return ret;
+ }
+ 
++/* The x64 flags without an ARM64 counterpart that matter to x64 code go to
++ * Cpsr bits that are RES0 in AArch64 state, which the unix side keeps in the
++ * contexts it stores (cpsr_x64_only_mask). Not bit 26, which can read as set from NZCV in
++ * native code called from emulated code. The emulator stores the flags
++ * there too, for the handlers to see them and for a continued context to get
++ * them back. */
++static const UINT cpsr_x64_only_flags = 0x00008000 /* auxiliary carry */ | 0x00004000 /* parity */ |
++                                        0x00000020 /* direction */;
++
+ static inline UINT eflags_to_cpsr( UINT eflags )
+ {
+     UINT ret = 0;
+ 
+     if (eflags & 0x0001) ret |= 0x20000000;  /* carry */
++    if (eflags & 0x0004) ret |= 0x00004000;  /* parity */
++    if (eflags & 0x0010) ret |= 0x00008000;  /* auxiliary carry */
+     if (eflags & 0x0040) ret |= 0x40000000;  /* zero */
+     if (eflags & 0x0080) ret |= 0x80000000;  /* negative */
+     if (eflags & 0x0100) ret |= 0x00200000;  /* trap */
++    if (eflags & 0x0400) ret |= 0x00000020;  /* direction */
+     if (eflags & 0x0800) ret |= 0x10000000;  /* overflow */
+     return ret;
+ }
+@@ -70,6 +82,9 @@ static inline UINT cpsr_to_eflags( UINT cpsr )
+ {
+     UINT ret = 0x202;
+ 
++    if (cpsr & 0x00000020) ret |= 0x0400;  /* direction */
++    if (cpsr & 0x00004000) ret |= 0x0004;  /* parity */
++    if (cpsr & 0x00008000) ret |= 0x0010;  /* auxiliary carry */
+     if (cpsr & 0x00200000) ret |= 0x0100;  /* trap */
+     if (cpsr & 0x10000000) ret |= 0x0800;  /* overflow */
+     if (cpsr & 0x20000000) ret |= 0x0001;  /* carry */
+diff --git a/dlls/wow64/syscall.c b/dlls/wow64/syscall.c
+index a989f99..257f133 100644
+--- a/dlls/wow64/syscall.c
++++ b/dlls/wow64/syscall.c
+@@ -104,6 +104,8 @@ static NTSTATUS (WINAPI *pBTCpuSetContext)(HANDLE,HANDLE,void *,void *);
+ static void     (WINAPI *pBTCpuThreadInit)(void);
+ static void *   (WINAPI *p__wine_get_unix_opcode)(void);
+ static void *   (WINAPI *pKiRaiseUserExceptionDispatcher)(void);
++void     (WINAPI *p__wine_fix_memory_info)( MEMORY_BASIC_INFORMATION * ) = NULL;
++void     (WINAPI *p__wine_notify_memory_write)( void *, SIZE_T, BOOL ) = NULL;
+ void     (WINAPI *pBTCpuFlushInstructionCache2)( const void *, SIZE_T ) = NULL;
+ void     (WINAPI *pBTCpuFlushInstructionCacheHeavy)( const void *, SIZE_T ) = NULL;
+ NTSTATUS (WINAPI *pBTCpuNotifyMapViewOfSection)( void *, void *, void *, SIZE_T, ULONG, ULONG ) = NULL;
+@@ -985,6 +987,8 @@ static NTSTATUS create_cross_process_work_list( WOW64INFO *wow64info )
+     for (i = 0; list->entries + i + 1 <= end; i++)
+         RtlWow64PushCrossProcessWorkOntoFreeList( &list->free_list, &list->entries[i] );
+ 
++    /* for RtlOpenCrossProcessEmulatorWorkConnection */
++    NtSetInformationProcess( GetCurrentProcess(), ProcessWineCrossProcessWorkSection, &section, sizeof(section) );
+     wow64info->SectionHandle = (ULONG_PTR)section;
+     wow64info->CrossProcessWorkList = (ULONG_PTR)list;
+     return STATUS_SUCCESS;
+@@ -1044,11 +1048,15 @@ static DWORD WINAPI process_init( RTL_RUN_ONCE *once, void *param, void **contex
+     GET_PTR( BTCpuProcessTerm );
+     GET_PTR( BTCpuThreadTerm );
+     GET_PTR( __wine_get_unix_opcode );
++    GET_PTR( __wine_fix_memory_info );
++    GET_PTR( __wine_notify_memory_write );
+ 
+     module = load_64bit_module( L"wow64win.dll" );
+     GET_PTR( sdwhwin32 );
+     syscall_tables[1] = *psdwhwin32;
+ 
++    /* tells the emulator that it gets every query this process makes of its own memory */
++    if (p__wine_fix_memory_info) p__wine_fix_memory_info( NULL );
+     pBTCpuProcessInit();
+ 
+     module = (HMODULE)(ULONG_PTR)pLdrSystemDllInitBlock->ntdll_handle;
+diff --git a/dlls/wow64/system.c b/dlls/wow64/system.c
+index eb57d35..6f59a09 100644
+--- a/dlls/wow64/system.c
++++ b/dlls/wow64/system.c
+@@ -303,6 +303,20 @@ NTSTATUS WINAPI wow64_NtQuerySystemEnvironmentValueEx( UINT *args )
+ }
+ 
+ 
++/* NtQuerySystemInformation into the guest's buffer */
++static NTSTATUS query_into_guest( SYSTEM_INFORMATION_CLASS class, void *ptr, ULONG len, ULONG *retlen )
++{
++    NTSTATUS status = NtQuerySystemInformation( class, ptr, len, retlen );
++
++    if (retry_with_guest_buffer( status, ptr, len ))
++    {
++        status = NtQuerySystemInformation( class, ptr, len, retlen );
++        p__wine_notify_memory_write( ptr, len, TRUE );
++    }
++    return status;
++}
++
++
+ /**********************************************************************
+  *           wow64_NtQuerySystemInformation
+  */
+@@ -335,11 +349,11 @@ NTSTATUS WINAPI wow64_NtQuerySystemInformation( UINT *args )
+     case SystemProcessorBrandString:  /* char[] */
+     case SystemProcessorFeaturesInformation:  /* SYSTEM_PROCESSOR_FEATURES_INFORMATION */
+     case SystemWineVersionInformation:  /* char[] */
+-        return NtQuerySystemInformation( class, ptr, len, retlen );
++        return query_into_guest( class, ptr, len, retlen );
+ 
+     case SystemCpuInformation:  /* SYSTEM_CPU_INFORMATION */
+     case SystemEmulationProcessorInformation:  /* SYSTEM_CPU_INFORMATION */
+-        status = NtQuerySystemInformation( SystemEmulationProcessorInformation, ptr, len, retlen );
++        status = query_into_guest( SystemEmulationProcessorInformation, ptr, len, retlen );
+         if (!status && pBTCpuUpdateProcessorInformation) pBTCpuUpdateProcessorInformation( ptr );
+         return status;
+ 
+@@ -507,7 +521,7 @@ NTSTATUS WINAPI wow64_NtQuerySystemInformation( UINT *args )
+         if (len < sizeof(ULONG)) return STATUS_INFO_LENGTH_MISMATCH;
+         if (len < sizeof(*info32))
+         {
+-            if ((status = NtQuerySystemInformation( class, info32, sizeof(ULONG), retlen ))) return status;
++            if ((status = query_into_guest( class, info32, sizeof(ULONG), retlen ))) return status;
+             info32->HighestNodeNumber = min( info32->HighestNodeNumber, max_node_number );
+             return STATUS_SUCCESS;
+         }
+diff --git a/dlls/wow64/virtual.c b/dlls/wow64/virtual.c
+index 605abe1..245f0a8 100644
+--- a/dlls/wow64/virtual.c
++++ b/dlls/wow64/virtual.c
+@@ -56,6 +56,8 @@ static BOOL WINAPIV send_cross_process_notification( HANDLE process, UINT id, co
+         }
+         RtlWow64PushCrossProcessWorkOntoWorkList( &list->work_list, entry, &unused );
+     }
++    /* the list is full: the target drops the work and flushes all code instead */
++    else RtlWow64RequestCrossProcessHeavyFlush( &list->work_list );
+     NtUnmapViewOfSection( GetCurrentProcess(), list );
+     NtClose( section );
+     return TRUE;
+@@ -556,18 +558,22 @@ NTSTATUS WINAPI wow64_NtProtectVirtualMemory( UINT *args )
+     void *addr = ULongToPtr( *addr32 );
+     SIZE_T size = *size32;
+     BOOL is_current = RtlIsCurrentProcess( process );
++    ULONG old = PAGE_NOACCESS;
+     NTSTATUS status;
+ 
+     if (!is_current) send_cross_process_notification( process, CrossProcessPreVirtualProtect,
+                                                       addr, size, 2, new_prot, 0 );
+     else if (pBTCpuNotifyMemoryProtect) pBTCpuNotifyMemoryProtect( addr, size, new_prot, FALSE, 0 );
+ 
+-    status = NtProtectVirtualMemory( process, &addr, &size, new_prot, old_prot );
++    /* old_prot can be on a page the emulator write-protected, which only a
++     * write from here, after its hook, gets through */
++    status = NtProtectVirtualMemory( process, &addr, &size, new_prot, old_prot ? &old : NULL );
+ 
+     if (!is_current) send_cross_process_notification( process, CrossProcessPostVirtualProtect,
+                                                       addr, size, 2, new_prot, status );
+     else if (pBTCpuNotifyMemoryProtect) pBTCpuNotifyMemoryProtect( addr, size, new_prot, TRUE, status );
+ 
++    if (old_prot) *old_prot = old;
+     if (!status)
+     {
+         put_addr( addr32, addr );
+@@ -606,6 +612,8 @@ NTSTATUS WINAPI wow64_NtQueryVirtualMemory( UINT *args )
+ 
+             if (!(status = NtQueryVirtualMemory( handle, addr, class, &info, sizeof(info), &res_len )))
+             {
++                /* the emulator reports the protection of a page it write-protected */
++                if (p__wine_fix_memory_info && RtlIsCurrentProcess( handle )) p__wine_fix_memory_info( &info );
+                 info32->BaseAddress = PtrToUlong( info.BaseAddress );
+                 info32->AllocationBase = PtrToUlong( info.AllocationBase );
+                 info32->AllocationProtect = info.AllocationProtect;
+@@ -750,6 +758,11 @@ NTSTATUS WINAPI wow64_NtReadVirtualMemory( UINT *args )
+     NTSTATUS status;
+ 
+     status = NtReadVirtualMemory( process, addr, buffer, size, &ret_size );
++    if (retry_with_guest_buffer( status, buffer, size ))
++    {
++        status = NtReadVirtualMemory( process, addr, buffer, size, &ret_size );
++        p__wine_notify_memory_write( buffer, size, TRUE );
++    }
+     put_size( retlen, ret_size );
+     return status;
+ }
+@@ -934,10 +947,15 @@ NTSTATUS WINAPI wow64_NtWriteVirtualMemory( UINT *args )
+     SIZE_T size = get_ulong( &args );
+     ULONG *retlen = get_ptr( &args );
+ 
++    BOOL notify = p__wine_notify_memory_write && RtlIsCurrentProcess( process );
+     SIZE_T ret_size;
+     NTSTATUS status;
+ 
++    /* the server writes the memory, so the emulator lets it through pages it
++     * write-protected */
++    if (notify) p__wine_notify_memory_write( addr, size, FALSE );
+     status = NtWriteVirtualMemory( process, addr, buffer, size, &ret_size );
++    if (notify) p__wine_notify_memory_write( addr, size, TRUE );
+     put_size( retlen, ret_size );
+     return status;
+ }
+diff --git a/dlls/wow64/wow64_private.h b/dlls/wow64/wow64_private.h
+index e7c17fc..2c47258 100644
+--- a/dlls/wow64/wow64_private.h
++++ b/dlls/wow64/wow64_private.h
+@@ -46,6 +46,8 @@ extern void     (WINAPI *pBTCpuNotifyMemoryAlloc)( void *, SIZE_T, ULONG, ULONG,
+ extern void     (WINAPI *pBTCpuNotifyMemoryDirty)( void *, SIZE_T );
+ extern void     (WINAPI *pBTCpuNotifyMemoryFree)( void *, SIZE_T, ULONG, BOOL, NTSTATUS );
+ extern void     (WINAPI *pBTCpuNotifyMemoryProtect)( void *, SIZE_T, ULONG, BOOL, NTSTATUS );
++extern void     (WINAPI *p__wine_fix_memory_info)( MEMORY_BASIC_INFORMATION * );
++extern void     (WINAPI *p__wine_notify_memory_write)( void *, SIZE_T, BOOL );
+ extern void     (WINAPI *pBTCpuNotifyProcessExecuteFlagsChange)(ULONG);
+ extern void     (WINAPI *pBTCpuNotifyReadFile)( HANDLE, void *, SIZE_T, BOOL, NTSTATUS );
+ extern void     (WINAPI *pBTCpuNotifyUnmapViewOfSection)( void *, BOOL, NTSTATUS );
+@@ -60,6 +62,18 @@ struct object_attr64
+     SECURITY_DESCRIPTOR sd;
+ };
+ 
++/* The unix side of a call that only reads state failed to write the guest's
++ * buffer, maybe on a page the emulator write-protected: it lets the write of
++ * the call through, which runs again and then calls
++ * p__wine_notify_memory_write( buffer, size, TRUE ). A call that succeeds pays
++ * nothing. */
++static inline BOOL retry_with_guest_buffer( NTSTATUS status, void *buffer, SIZE_T size )
++{
++    if (status != STATUS_ACCESS_VIOLATION || !p__wine_notify_memory_write || !buffer || !size) return FALSE;
++    p__wine_notify_memory_write( buffer, size, FALSE );
++    return TRUE;
++}
++
+ /* cf. GetSystemWow64Directory2 */
+ static inline const WCHAR *get_machine_wow64_dir( USHORT machine )
+ {
+diff --git a/include/wine/server_protocol.h b/include/wine/server_protocol.h
+index 68a4049..c4ac842 100644
+--- a/include/wine/server_protocol.h
++++ b/include/wine/server_protocol.h
+@@ -5485,6 +5485,32 @@ struct grant_process_admin_token_reply
+ 
+ 
+ 
++struct set_cross_process_work_section_request
++{
++    struct request_header __header;
++    obj_handle_t section;
++};
++struct set_cross_process_work_section_reply
++{
++    struct reply_header __header;
++};
++
++
++
++struct get_cross_process_work_section_request
++{
++    struct request_header __header;
++    obj_handle_t process;
++};
++struct get_cross_process_work_section_reply
++{
++    struct reply_header __header;
++    obj_handle_t section;
++    char __pad_12[4];
++};
++
++
++
+ struct get_token_info_request
+ {
+     struct request_header __header;
+@@ -6532,6 +6558,8 @@ enum request
+     REQ_get_kernel_object_handle,
+     REQ_make_process_system,
+     REQ_grant_process_admin_token,
++    REQ_set_cross_process_work_section,
++    REQ_get_cross_process_work_section,
+     REQ_get_token_info,
+     REQ_create_linked_token,
+     REQ_create_completion,
+@@ -6846,6 +6874,8 @@ union generic_request
+     struct get_kernel_object_handle_request get_kernel_object_handle_request;
+     struct make_process_system_request make_process_system_request;
+     struct grant_process_admin_token_request grant_process_admin_token_request;
++    struct set_cross_process_work_section_request set_cross_process_work_section_request;
++    struct get_cross_process_work_section_request get_cross_process_work_section_request;
+     struct get_token_info_request get_token_info_request;
+     struct create_linked_token_request create_linked_token_request;
+     struct create_completion_request create_completion_request;
+@@ -7158,6 +7188,8 @@ union generic_reply
+     struct get_kernel_object_handle_reply get_kernel_object_handle_reply;
+     struct make_process_system_reply make_process_system_reply;
+     struct grant_process_admin_token_reply grant_process_admin_token_reply;
++    struct set_cross_process_work_section_reply set_cross_process_work_section_reply;
++    struct get_cross_process_work_section_reply get_cross_process_work_section_reply;
+     struct get_token_info_reply get_token_info_reply;
+     struct create_linked_token_reply create_linked_token_reply;
+     struct create_completion_reply create_completion_reply;
+@@ -7206,6 +7238,6 @@ union generic_reply
+     struct alpc_create_port_reply alpc_create_port_reply;
+ };
+ 
+-#define SERVER_PROTOCOL_VERSION 993
++#define SERVER_PROTOCOL_VERSION 994
+ 
+ #endif /* __WINE_WINE_SERVER_PROTOCOL_H */
+diff --git a/include/winternl.h b/include/winternl.h
+index 94d044d..bb8ab7a 100644
+--- a/include/winternl.h
++++ b/include/winternl.h
+@@ -2013,6 +2013,7 @@ typedef enum _PROCESSINFOCLASS {
+ #ifdef __WINESRC__
+     ProcessWineMakeProcessSystem = 1000,
+     ProcessWineGrantAdminToken = 1002,
++    ProcessWineCrossProcessWorkSection = 1003,
+ #endif
+ } PROCESSINFOCLASS;
+ 
+@@ -2442,6 +2443,14 @@ typedef enum _MEMORY_INFORMATION_CLASS {
+ #endif
+ } MEMORY_INFORMATION_CLASS;
+ 
++#ifdef __WINESRC__
++/* Wine extension to the MemExtendedParameterAttributeFlags of NtAllocateVirtualMemoryEx: on hosts
++ * that refuse RWX mappings, back a new MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE allocation
++ * with JIT memory (MAP_JIT on macOS) whose write access the caller toggles per thread
++ * (pthread_jit_write_protect_np) around code writes, instead of W^X page flipping on faults. */
++#define MEM_EXTENDED_PARAMETER_WINE_UNIX_JIT 0x80000000
++#endif
++
+ typedef struct _MEMORY_SECTION_NAME
+ {
+     UNICODE_STRING SectionFileName;
+diff --git a/server/mapping.c b/server/mapping.c
+index 8d717ba..d4032d2 100644
+--- a/server/mapping.c
++++ b/server/mapping.c
+@@ -1610,6 +1610,32 @@ DECL_HANDLER(create_mapping)
+     if (params.root) release_object( params.root );
+ }
+ 
++/* set the section of the emulator's cross-process work list of the current process */
++DECL_HANDLER(set_cross_process_work_section)
++{
++    struct mapping *mapping;
++
++    if (!(mapping = get_mapping_obj( current->process, req->section, SECTION_MAP_READ | SECTION_MAP_WRITE ))) return;
++    if (current->process->work_section) release_object( current->process->work_section );
++    current->process->work_section = &mapping->obj;
++}
++
++/* get the section of the emulator's cross-process work list of a process */
++DECL_HANDLER(get_cross_process_work_section)
++{
++    struct process *process;
++
++    if (!(process = get_process_from_handle( req->process, 0 ))) return;
++    /* the right of any memory call that sends the process work, where reading the
++     * section handle out of it and duplicating it need others */
++    if (!(get_handle_access( current->process, req->process ) & (PROCESS_VM_OPERATION | PROCESS_VM_WRITE)))
++        set_error( STATUS_ACCESS_DENIED );
++    else if (process->work_section)
++        reply->section = alloc_handle( current->process, process->work_section,
++                                       SECTION_MAP_READ | SECTION_MAP_WRITE, 0 );
++    release_object( process );
++}
++
+ /* open a handle to a mapping */
+ DECL_HANDLER(open_mapping)
+ {
+diff --git a/server/process.c b/server/process.c
+index 130cb66..e37ef45 100644
+--- a/server/process.c
++++ b/server/process.c
+@@ -630,6 +630,7 @@ struct process *create_process( int fd, struct process *parent, unsigned int fla
+     process->startup_state   = STARTUP_IN_PROGRESS;
+     process->startup_info    = NULL;
+     process->idle_event      = NULL;
++    process->work_section    = NULL;
+     process->peb             = 0;
+     process->dir_cache       = NULL;
+     process->winstation      = 0;
+@@ -738,6 +739,7 @@ static void process_destroy( struct object *obj )
+     if (process->console) release_object( process->console );
+     if (process->msg_fd) release_object( process->msg_fd );
+     if (process->idle_event) release_object( process->idle_event );
++    if (process->work_section) release_object( process->work_section );
+     if (process->id) free_ptid( process->id );
+     if (process->token) release_object( process->token );
+     if (process->sync) release_object( process->sync );
+@@ -934,6 +936,8 @@ static void process_killed( struct process *process )
+     close_process_handles( process );
+     if (process->idle_event) release_object( process->idle_event );
+     process->idle_event = NULL;
++    if (process->work_section) release_object( process->work_section );
++    process->work_section = NULL;
+     assert( !process->console );
+ 
+     destroy_process_classes( process );
+diff --git a/server/process.h b/server/process.h
+index df52f15..c2e394a 100644
+--- a/server/process.h
++++ b/server/process.h
+@@ -77,6 +77,7 @@ struct process
+     enum startup_state   startup_state;   /* startup state */
+     struct startup_info *startup_info;    /* startup info while init is in progress */
+     struct event        *idle_event;      /* event for input idle */
++    struct object       *work_section;    /* section of the emulator's cross-process work list */
+     obj_handle_t         winstation;      /* main handle to process window station */
+     obj_handle_t         desktop;         /* handle to desktop to use for new threads */
+     struct token        *token;           /* security token associated with this process */
+diff --git a/server/protocol.def b/server/protocol.def
+index 69e348b..682edd4 100644
+--- a/server/protocol.def
++++ b/server/protocol.def
+@@ -3888,6 +3888,20 @@ struct handle_info
+ @END
+ 
+ 
++/* Set the section of the emulator's cross-process work list of the current process */
++@REQ(set_cross_process_work_section)
++    obj_handle_t section;         /* handle to the section */
++@END
++
++
++/* Get the section of the emulator's cross-process work list of a process */
++@REQ(get_cross_process_work_section)
++    obj_handle_t process;         /* handle to the process */
++@REPLY
++    obj_handle_t section;         /* handle to the section, 0 if it has none */
++@END
++
++
+ /* Get detailed fixed-size information about a token */
+ @REQ(get_token_info)
+     obj_handle_t   handle;        /* handle to the object */
+diff --git a/server/request_handlers.h b/server/request_handlers.h
+index 5b83f7d..827ef80 100644
+--- a/server/request_handlers.h
++++ b/server/request_handlers.h
+@@ -268,6 +268,8 @@ DECL_HANDLER(release_kernel_object);
+ DECL_HANDLER(get_kernel_object_handle);
+ DECL_HANDLER(make_process_system);
+ DECL_HANDLER(grant_process_admin_token);
++DECL_HANDLER(set_cross_process_work_section);
++DECL_HANDLER(get_cross_process_work_section);
+ DECL_HANDLER(get_token_info);
+ DECL_HANDLER(create_linked_token);
+ DECL_HANDLER(create_completion);
+@@ -579,6 +581,8 @@ static const req_handler req_handlers[REQ_NB_REQUESTS] =
+     (req_handler)req_get_kernel_object_handle,
+     (req_handler)req_make_process_system,
+     (req_handler)req_grant_process_admin_token,
++    (req_handler)req_set_cross_process_work_section,
++    (req_handler)req_get_cross_process_work_section,
+     (req_handler)req_get_token_info,
+     (req_handler)req_create_linked_token,
+     (req_handler)req_create_completion,
+@@ -2136,6 +2140,12 @@ C_ASSERT( offsetof(struct make_process_system_reply, event) == 8 );
+ C_ASSERT( sizeof(struct make_process_system_reply) == 16 );
+ C_ASSERT( offsetof(struct grant_process_admin_token_request, handle) == 12 );
+ C_ASSERT( sizeof(struct grant_process_admin_token_request) == 16 );
++C_ASSERT( offsetof(struct set_cross_process_work_section_request, section) == 12 );
++C_ASSERT( sizeof(struct set_cross_process_work_section_request) == 16 );
++C_ASSERT( offsetof(struct get_cross_process_work_section_request, process) == 12 );
++C_ASSERT( sizeof(struct get_cross_process_work_section_request) == 16 );
++C_ASSERT( offsetof(struct get_cross_process_work_section_reply, section) == 8 );
++C_ASSERT( sizeof(struct get_cross_process_work_section_reply) == 16 );
+ C_ASSERT( offsetof(struct get_token_info_request, handle) == 12 );
+ C_ASSERT( sizeof(struct get_token_info_request) == 16 );
+ C_ASSERT( offsetof(struct get_token_info_reply, token_id) == 8 );
+diff --git a/server/request_trace.h b/server/request_trace.h
+index dfe8f3e..36dc4c3 100644
+--- a/server/request_trace.h
++++ b/server/request_trace.h
+@@ -3040,6 +3040,21 @@ static void dump_grant_process_admin_token_request( const struct grant_process_a
+     fprintf( stderr, " handle=%04x", req->handle );
+ }
+ 
++static void dump_set_cross_process_work_section_request( const struct set_cross_process_work_section_request *req )
++{
++    fprintf( stderr, " section=%04x", req->section );
++}
++
++static void dump_get_cross_process_work_section_request( const struct get_cross_process_work_section_request *req )
++{
++    fprintf( stderr, " process=%04x", req->process );
++}
++
++static void dump_get_cross_process_work_section_reply( const struct get_cross_process_work_section_reply *req )
++{
++    fprintf( stderr, " section=%04x", req->section );
++}
++
+ static void dump_get_token_info_request( const struct get_token_info_request *req )
+ {
+     fprintf( stderr, " handle=%04x", req->handle );
+@@ -3795,6 +3810,8 @@ static const dump_func req_dumpers[REQ_NB_REQUESTS] =
+     (dump_func)dump_get_kernel_object_handle_request,
+     (dump_func)dump_make_process_system_request,
+     (dump_func)dump_grant_process_admin_token_request,
++    (dump_func)dump_set_cross_process_work_section_request,
++    (dump_func)dump_get_cross_process_work_section_request,
+     (dump_func)dump_get_token_info_request,
+     (dump_func)dump_create_linked_token_request,
+     (dump_func)dump_create_completion_request,
+@@ -4106,6 +4123,8 @@ static const dump_func reply_dumpers[REQ_NB_REQUESTS] =
+     (dump_func)dump_get_kernel_object_handle_reply,
+     (dump_func)dump_make_process_system_reply,
+     NULL,
++    NULL,
++    (dump_func)dump_get_cross_process_work_section_reply,
+     (dump_func)dump_get_token_info_reply,
+     (dump_func)dump_create_linked_token_reply,
+     (dump_func)dump_create_completion_reply,
+@@ -4417,6 +4436,8 @@ static const char * const req_names[REQ_NB_REQUESTS] =
+     "get_kernel_object_handle",
+     "make_process_system",
+     "grant_process_admin_token",
++    "set_cross_process_work_section",
++    "get_cross_process_work_section",
+     "get_token_info",
+     "create_linked_token",
+     "create_completion",

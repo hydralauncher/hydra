@@ -1,0 +1,84 @@
+{
+  "schema": 1,
+  "sources": {
+    "hydra": {
+      "name": "Hydra",
+      "url": "https://github.com/hydralauncher/hydra",
+      "commit": "",
+      "license": "Hydra's license",
+      "credit": "Hydra contributors"
+    }
+  },
+  "fixes": [
+    {
+      "id": "mac-782330-vendor",
+      "games": ["steam:782330"],
+      "title": "DOOM Eternal",
+      "source": "hydra",
+      "file": "",
+      "reason": "Its launcher refuses a graphics card made by Apple. Mesa then says that AMD made it (0x1002).",
+      "state": "tested",
+      "tested": {
+        "runtime": "a development build of Hydra's Wine",
+        "date": "2026-12-27",
+        "result": "The launcher accepted the graphics card, which it refused without this."
+      },
+      "settings": { "environment": { "force_vk_vendor": "0x1002" } }
+    },
+    {
+      "id": "mac-12120-display-sizes",
+      "games": ["steam:12120"],
+      "title": "Grand Theft Auto: San Andreas",
+      "source": "hydra",
+      "file": "",
+      "reason": "The game asks for 800x600, which a MacBook's display doesn't have, and doesn't start without it. Wine then offers the usual small sizes and leaves the Mac's display alone.",
+      "state": "tested",
+      "tested": {
+        "runtime": "a development build of Hydra's Wine",
+        "date": "2026-12-26",
+        "result": "Drew for 105 s, about 145 to 161 frames in a second after the first 20 s."
+      },
+      "settings": { "display_sizes": true }
+    },
+    {
+      "id": "mac-1966720-metal",
+      "games": ["steam:1966720"],
+      "title": "Lethal Company",
+      "source": "hydra",
+      "file": "",
+      "reason": "Played on DXMT, alone and online with Steam. It needs nothing else; this keeps it there when the default renderers change.",
+      "state": "tested",
+      "tested": {
+        "runtime": "a development build of Hydra's Wine",
+        "date": "2026-12-25",
+        "result": "Hydra started it with this preset at 23:53."
+      },
+      "settings": { "renderer": "metal" }
+    },
+    {
+      "id": "mac-3527290-d3d11",
+      "games": ["steam:3527290"],
+      "title": "PEAK",
+      "source": "hydra",
+      "file": "",
+      "reason": "The game can draw with Direct3D 11 or 12. It was played with 11, on DXMT.",
+      "state": "tested",
+      "tested": {
+        "runtime": "a development build of Hydra's Wine",
+        "date": "2026-12-26",
+        "result": "Played online with Steam at 02:32 and 02:37; the player saw no wrong pictures."
+      },
+      "settings": { "renderer": "metal", "arguments": ["-force-d3d11"] }
+    },
+    {
+      "id": "mac-220240-fast-math",
+      "games": ["steam:220240"],
+      "title": "Far Cry 3",
+      "source": "hydra",
+      "file": "",
+      "reason": "A last resort if the game stays too slow: its own programs compute x87 instructions in 64 instead of 80 bits. Results differ in the last digits, which can change how the game behaves.",
+      "state": "untested",
+      "settings": { "fast_math": ["farcry3.exe", "farcry3_d3d11.exe"] }
+    }
+  ]
+}

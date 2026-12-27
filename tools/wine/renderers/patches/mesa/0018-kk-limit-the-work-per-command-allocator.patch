@@ -1,0 +1,497 @@
+kk: limit the work per command allocator
+
+An allocator keeps the size of the largest work that was ever recorded with it.
+Shared between all pools, each of them met the largest recordings sooner or
+later: Black Myth: Wukong came to 20 GB in 205 allocators without a budget, and
+with one of 2 GB it released 3 to 5 GB every second to stay there.
+
+A recording now moves on to another allocator after about 16 MB, and to another
+Metal command buffer after about 4 MB, estimated from the commands, passes and
+command buffers. It does so where an encoder starts, or in the middle of a
+compute encoder at the start of a dispatch or copy; the next encoder then waits
+for all work before it. A render encoder is never split, so a single long render
+pass can still go beyond. The budget stays as a net.
+
+MESA_KK_DEBUG=memory also logs the largest allocator returned since the last
+report.
+
+diff -ruN -x __pycache__ -x *.orig a/src/kosmickrisp/vulkan/kk_cmd_buffer.c b/src/kosmickrisp/vulkan/kk_cmd_buffer.c
+--- a/src/kosmickrisp/vulkan/kk_cmd_buffer.c	2026-12-27 06:06:35
++++ b/src/kosmickrisp/vulkan/kk_cmd_buffer.c	2026-12-27 06:37:27
+@@ -87,20 +87,52 @@
+ 
+    /* A command buffer that was submitted is only reset or freed once its work
+     * is complete. */
+-   for (unsigned i = 0u; i < ARRAY_SIZE(cmd->metal.used_allocators); i++) {
+-      struct kk_cmd_allocator *used = cmd->metal.used_allocators[i];
+-      if (used == NULL || used == cmd->metal.allocator ||
+-          used == cmd->metal.pre_render_allocator)
++   uint32_t still_used = 0u;
++   util_dynarray_foreach(&cmd->metal.used_allocators,
++                         struct kk_cmd_allocator *, used) {
++      if (*used == cmd->metal.allocator ||
++          *used == cmd->metal.pre_render_allocator) {
++         *util_dynarray_element(&cmd->metal.used_allocators,
++                                struct kk_cmd_allocator *, still_used++) = *used;
+          continue;
+-      kk_cmd_allocator_unuse(used);
+-      cmd->metal.used_allocators[i] = NULL;
++      }
++      kk_cmd_allocator_unuse(*used);
+    }
++   cmd->metal.used_allocators.size =
++      still_used * sizeof(struct kk_cmd_allocator *);
+    cmd->metal.cmd_buf_used = false;
+    cmd->metal.cmd_buf_passes = 0u;
++   cmd->metal.cmd_buf_work_B = 0u;
+    cmd->metal.cmd_buf_debug_depth = 0u;
+    cmd->metal.pre_render_active = false;
+ }
+ 
++/* Begins a Metal command buffer with *allocator, or with another one if there
++ * is none yet or it has taken enough. Fails only without any allocator. */
++static bool
++begin_metal_cmd_buf(struct kk_cmd_buffer *cmd, mtl_command_buffer *cmd_buf,
++                    struct kk_cmd_allocator **allocator)
++{
++   struct kk_cmd_pool *pool = kk_cmd_buffer_pool(cmd);
++
++   if (*allocator == NULL ||
++       (*allocator)->used_B >= KK_CMD_ALLOCATOR_LIMIT_B) {
++      struct kk_cmd_allocator *next = kk_cmd_pool_get_allocator(pool);
++      if (next != NULL) {
++         util_dynarray_append(&cmd->metal.used_allocators, next);
++         if (*allocator != NULL)
++            kk_cmd_pool_return_allocator(pool, *allocator);
++         *allocator = next;
++      } else if (*allocator == NULL) {
++         return false;
++      }
++   }
++
++   (*allocator)->used_B += KK_CMD_BUF_COST_B;
++   mtl_begin_command_buffer(cmd_buf, (*allocator)->handle);
++   return true;
++}
++
+ /* Ends Metal command buffer recording and returns allocator to pool for reuse */
+ static void
+ end_recording(struct kk_cmd_buffer *cmd, bool flush_ts_resolves)
+@@ -150,6 +182,8 @@
+    if (flush_ts_resolves)
+       kk_cmd_flush_ts_resolves(cmd);
+    mtl_end_command_buffer(cmd->metal.cmd_buf);
++   cmd->metal.allocator->used_B += cmd->metal.cmd_buf_work_B;
++   cmd->metal.cmd_buf_work_B = 0u;
+    kk_cmd_pool_return_allocator(kk_cmd_buffer_pool(cmd), cmd->metal.allocator);
+    cmd->metal.allocator = NULL;
+    if (cmd->metal.pre_render_allocator) {
+@@ -184,6 +218,7 @@
+ 
+    kk_cmd_release_resources(dev, cmd);
+    util_dynarray_fini(&cmd->metal.done_bufs);
++   util_dynarray_fini(&cmd->metal.used_allocators);
+    util_dynarray_fini(&cmd->large_bos);
+    util_dynarray_fini(&cmd->textures);
+    util_dynarray_fini(&cmd->post_render_writes);
+@@ -225,6 +260,7 @@
+       goto alloc_fail;
+ 
+    cmd->metal.done_bufs = UTIL_DYNARRAY_INIT;
++   cmd->metal.used_allocators = UTIL_DYNARRAY_INIT;
+    cmd->ts_resolves = UTIL_DYNARRAY_INIT;
+    cmd->ts_fills = UTIL_DYNARRAY_INIT;
+    cmd->ts_stage_map = UTIL_DYNARRAY_INIT;
+@@ -332,16 +368,11 @@
+ 
+    /* vk_command_buffer_begin will reset the command buffer meaning the
+     * allocator may be returned to the pool. Request a new one. */
+-   if (cmd->metal.allocator == NULL) {
+-      cmd->metal.allocator = kk_cmd_pool_get_allocator(pool);
+-
+-      if (cmd->metal.allocator == NULL)
+-         goto fail_allocator;
+-      cmd->metal.used_allocators[0] = cmd->metal.allocator;
+-   }
+-   mtl_begin_command_buffer(cmd->metal.cmd_buf, cmd->metal.allocator->handle);
++   if (!begin_metal_cmd_buf(cmd, cmd->metal.cmd_buf, &cmd->metal.allocator))
++      goto fail_allocator;
+    cmd->metal.cmd_buf_used = false;
+    cmd->metal.cmd_buf_passes = 0u;
++   cmd->metal.cmd_buf_work_B = 0u;
+    cmd->metal.cmd_buf_debug_depth = 0u;
+    cmd->metal.pre_render_active = false;
+ 
+@@ -587,6 +618,46 @@
+  * of the commit, which can have more in several command buffers. */
+ #define KK_MAX_CMD_BUF_PASSES 4096u
+ 
++/* Goes on in another Metal command buffer. No encoder may be open. Stays with
++ * the one there is when Metal gives no other. */
++static void
++next_metal_cmd_buf(struct kk_cmd_buffer *cmd)
++{
++   assert(cmd->metal.render == NULL && cmd->metal.compute == NULL);
++
++   struct kk_cmd_pool *pool = kk_cmd_buffer_pool(cmd);
++   mtl_command_buffer *next_cb = kk_cmd_pool_get_cmd_buf(pool);
++   if (unlikely(!next_cb))
++      return;
++
++   for (uint32_t i = 0; i < cmd->metal.cmd_buf_debug_depth; i++)
++      mtl_command_buffer_pop_debug_group(cmd->metal.cmd_buf);
++   mtl_end_command_buffer(cmd->metal.cmd_buf);
++   cmd->metal.allocator->used_B += cmd->metal.cmd_buf_work_B;
++   util_dynarray_append(&cmd->metal.done_bufs, cmd->metal.cmd_buf);
++   cmd->metal.cmd_buf = next_cb;
++   /* Cannot fail, as there is an allocator already */
++   begin_metal_cmd_buf(cmd, cmd->metal.cmd_buf, &cmd->metal.allocator);
++   if (cmd->vk.base.object_name)
++      mtl_command_buffer_set_label(cmd->metal.cmd_buf,
++                                   cmd->vk.base.object_name);
++   if (cmd->drawable)
++      mtl_command_buffer_use_drawable_residency(cmd->metal.cmd_buf,
++                                                cmd->drawable);
++   if (cmd->metal.cmd_buf_debug_depth > 0u) {
++      cmd->metal.cmd_buf_debug_depth = 0u;
++      util_dynarray_foreach(&cmd->vk.labels, VkDebugUtilsLabelEXT,
++                            label) {
++         mtl_command_buffer_push_debug_group(cmd->metal.cmd_buf,
++                                             label->pLabelName);
++         cmd->metal.cmd_buf_debug_depth++;
++      }
++   }
++   cmd->metal.cmd_buf_used = false;
++   cmd->metal.cmd_buf_passes = 0u;
++   cmd->metal.cmd_buf_work_B = 0u;
++}
++
+ void
+ cs_start_render(struct kk_cmd_buffer *cmd)
+ {
+@@ -603,37 +674,11 @@
+     * end and a begin and grows the commit. */
+    if (cmd->metal.cmd_buf_used &&
+        (cmd->wants_pre_render ||
+-        cmd->metal.cmd_buf_passes >= KK_MAX_CMD_BUF_PASSES)) {
+-      struct kk_cmd_pool *pool = kk_cmd_buffer_pool(cmd);
+-      mtl_command_buffer *next_cb = kk_cmd_pool_get_cmd_buf(pool);
+-      if (likely(next_cb)) {
+-         for (uint32_t i = 0; i < cmd->metal.cmd_buf_debug_depth; i++)
+-            mtl_command_buffer_pop_debug_group(cmd->metal.cmd_buf);
+-         mtl_end_command_buffer(cmd->metal.cmd_buf);
+-         util_dynarray_append(&cmd->metal.done_bufs, cmd->metal.cmd_buf);
+-         cmd->metal.cmd_buf = next_cb;
+-         mtl_begin_command_buffer(cmd->metal.cmd_buf,
+-                                  cmd->metal.allocator->handle);
+-         if (cmd->vk.base.object_name)
+-            mtl_command_buffer_set_label(cmd->metal.cmd_buf,
+-                                         cmd->vk.base.object_name);
+-         if (cmd->drawable)
+-            mtl_command_buffer_use_drawable_residency(cmd->metal.cmd_buf,
+-                                                      cmd->drawable);
+-         if (cmd->metal.cmd_buf_debug_depth > 0u) {
+-            cmd->metal.cmd_buf_debug_depth = 0u;
+-            util_dynarray_foreach(&cmd->vk.labels, VkDebugUtilsLabelEXT,
+-                                  label) {
+-               mtl_command_buffer_push_debug_group(cmd->metal.cmd_buf,
+-                                                   label->pLabelName);
+-               cmd->metal.cmd_buf_debug_depth++;
+-            }
+-         }
+-         cmd->metal.cmd_buf_used = false;
+-         cmd->metal.cmd_buf_passes = 0u;
+-      }
+-   }
++        cmd->metal.cmd_buf_passes >= KK_MAX_CMD_BUF_PASSES ||
++        cmd->metal.cmd_buf_work_B >= KK_CMD_BUF_LIMIT_B))
++      next_metal_cmd_buf(cmd);
+    cmd->metal.cmd_buf_passes++;
++   cmd->metal.cmd_buf_work_B += KK_PASS_COST_B;
+ 
+    cmd->metal.render = mtl_new_render_command_encoder_with_descriptor(
+       cmd->metal.cmd_buf, state->render_pass_descriptor);
+@@ -687,6 +732,7 @@
+    assert(cmd->barrier.pending.after == 0u);
+    assert(cmd->barrier.pending.before == 0u);
+ 
++   cmd->metal.cmd_buf_work_B += KK_COMMAND_COST_B;
+    return cmd->metal.render;
+ }
+ 
+@@ -767,13 +813,6 @@
+       struct kk_device *dev = kk_cmd_buffer_device(cmd);
+       struct kk_cmd_pool *pool = kk_cmd_buffer_pool(cmd);
+ 
+-      if (cmd->metal.pre_render_allocator == NULL) {
+-         cmd->metal.pre_render_allocator = kk_cmd_pool_get_allocator(pool);
+-         if (unlikely(!cmd->metal.pre_render_allocator))
+-            return false;
+-         cmd->metal.used_allocators[1] = cmd->metal.pre_render_allocator;
+-      }
+-
+       if (cmd->metal.pre_render_arg_table == NULL) {
+          mtl_argument_table_descriptor *desc =
+             mtl_new_argument_table_descriptor();
+@@ -791,7 +830,11 @@
+       if (unlikely(!cb))
+          return false;
+ 
+-      mtl_begin_command_buffer(cb, cmd->metal.pre_render_allocator->handle);
++      if (unlikely(!begin_metal_cmd_buf(cmd, cb,
++                                        &cmd->metal.pre_render_allocator))) {
++         kk_cmd_pool_return_cmd_buf(pool, cb);
++         return false;
++      }
+       mtl_compute_encoder *enc = mtl_new_compute_command_encoder(cb);
+       if (unlikely(!enc)) {
+          mtl_end_command_buffer(cb);
+@@ -849,6 +892,8 @@
+    }
+ 
+    if (cmd->metal.compute == NULL) {
++      if (cmd->metal.cmd_buf_work_B >= KK_CMD_BUF_LIMIT_B)
++         next_metal_cmd_buf(cmd);
+       cmd->metal.compute = mtl_new_compute_command_encoder(cmd->metal.cmd_buf);
+       cmd->metal.cmd_buf_used = true;
+       kk_ts_run_end(cmd);
+@@ -866,7 +911,25 @@
+    assert(cmd->barrier.pending.after == 0u);
+    assert(cmd->barrier.pending.before == 0u);
+ 
++   cmd->metal.cmd_buf_work_B += KK_COMMAND_COST_B;
+    return cmd->metal.compute;
++}
++
++/* Ends a compute encoder that has filled its Metal command buffer, so that the
++ * next command starts in another one. Only for the start of a Vulkan command,
++ * when nothing holds the encoder. What is recorded later may wait for the work
++ * so far with a barrier inside of its encoder, so all of it waits for that. */
++void
++kk_cmd_split_compute(struct kk_cmd_buffer *cmd)
++{
++   if (likely(cmd->metal.cmd_buf_work_B < KK_CMD_BUF_LIMIT_B) ||
++       cmd->metal.compute == NULL || cmd->metal.render != NULL)
++      return;
++
++   const enum mtl_stages all = kk_enabled_stages(kk_cmd_buffer_device(cmd));
++   cs_end(cmd);
++   cmd->barrier.pending.after |= all;
++   cmd->barrier.pending.before |= all;
+ }
+ 
+ mtl_compute_encoder *
+diff -ruN -x __pycache__ -x *.orig a/src/kosmickrisp/vulkan/kk_cmd_buffer.h b/src/kosmickrisp/vulkan/kk_cmd_buffer.h
+--- a/src/kosmickrisp/vulkan/kk_cmd_buffer.h	2026-12-27 06:06:35
++++ b/src/kosmickrisp/vulkan/kk_cmd_buffer.h	2026-12-27 06:37:27
+@@ -360,7 +360,7 @@
+       struct kk_cmd_allocator *allocator;
+       /* The allocators of the last recording, until its work cannot be pending
+        * any more */
+-      struct kk_cmd_allocator *used_allocators[2];
++      struct util_dynarray used_allocators;
+       mtl_command_buffer *cmd_buf;
+       mtl_render_encoder *render;
+       mtl_compute_encoder *compute;
+@@ -372,6 +372,8 @@
+       bool cmd_buf_used;
+       /* The render encoders of cmd_buf (KK_MAX_CMD_BUF_PASSES) */
+       uint32_t cmd_buf_passes;
++      /* About how many bytes of the allocator the commands in cmd_buf take */
++      uint64_t cmd_buf_work_B;
+       /* Debug groups pushed on cmd_buf itself, outside an encoder */
+       uint32_t cmd_buf_debug_depth;
+       /* The render encoder is the first work of cmd_buf, so a pre-render
+@@ -549,6 +551,8 @@
+ void kk_cmd_flush_ts_resolves(struct kk_cmd_buffer *cmd);
+ bool kk_cmd_has_pending_ts_resolves(const struct kk_cmd_buffer *cmd);
+ void cs_end(struct kk_cmd_buffer *cmd);
++
++void kk_cmd_split_compute(struct kk_cmd_buffer *cmd);
+ 
+ /**
+  * With kk_sync_render_passes, makes the render pass that begins wait for the
+diff -ruN -x __pycache__ -x *.orig a/src/kosmickrisp/vulkan/kk_cmd_copy.c b/src/kosmickrisp/vulkan/kk_cmd_copy.c
+--- a/src/kosmickrisp/vulkan/kk_cmd_copy.c	2026-12-27 06:06:34
++++ b/src/kosmickrisp/vulkan/kk_cmd_copy.c	2026-12-27 06:37:47
+@@ -29,6 +29,8 @@
+    VK_FROM_HANDLE(kk_buffer, src, pCopyBufferInfo->srcBuffer);
+    VK_FROM_HANDLE(kk_buffer, dst, pCopyBufferInfo->dstBuffer);
+ 
++   kk_cmd_split_compute(cmd);
++   cmd->metal.cmd_buf_work_B += pCopyBufferInfo->regionCount * KK_COMMAND_COST_B;
+    kk_cmd_barrier_chain_clear_stage(cmd, MTL_STAGE_BLIT);
+ 
+    mtl_compute_encoder *encoder = cs_get_compute(cmd);
+@@ -52,6 +54,7 @@
+    VK_FROM_HANDLE(kk_cmd_buffer, cmd, commandBuffer);
+    VK_FROM_HANDLE(kk_buffer, dst, dstBuffer);
+ 
++   kk_cmd_split_compute(cmd);
+    struct kk_ptr src = kk_pool_upload(cmd, pData, dataSize, 4u);
+    if (unlikely(!src.gpu))
+       return;
+@@ -118,6 +121,8 @@
+    VK_FROM_HANDLE(kk_buffer, buffer, pCopyBufferToImageInfo->srcBuffer);
+    VK_FROM_HANDLE(kk_image, image, pCopyBufferToImageInfo->dstImage);
+ 
++   kk_cmd_split_compute(cmd);
++   cmd->metal.cmd_buf_work_B += pCopyBufferToImageInfo->regionCount * KK_COMMAND_COST_B;
+    kk_cmd_barrier_chain_clear_stage(cmd, MTL_STAGE_BLIT);
+ 
+    mtl_compute_encoder *encoder = cs_get_compute(cmd);
+@@ -185,6 +190,8 @@
+    VK_FROM_HANDLE(kk_image, image, pCopyImageToBufferInfo->srcImage);
+    VK_FROM_HANDLE(kk_buffer, buffer, pCopyImageToBufferInfo->dstBuffer);
+ 
++   kk_cmd_split_compute(cmd);
++   cmd->metal.cmd_buf_work_B += pCopyImageToBufferInfo->regionCount * KK_COMMAND_COST_B;
+    kk_cmd_barrier_chain_clear_stage(cmd, MTL_STAGE_BLIT);
+ 
+    mtl_compute_encoder *encoder = cs_get_compute(cmd);
+@@ -638,6 +645,8 @@
+    VK_FROM_HANDLE(kk_image, src, pCopyImageInfo->srcImage);
+    VK_FROM_HANDLE(kk_image, dst, pCopyImageInfo->dstImage);
+ 
++   kk_cmd_split_compute(cmd);
++   cmd->metal.cmd_buf_work_B += pCopyImageInfo->regionCount * KK_COMMAND_COST_B;
+    kk_cmd_barrier_chain_clear_stage(cmd, MTL_STAGE_BLIT);
+ 
+    size_t buffer_size = 0u;
+diff -ruN -x __pycache__ -x *.orig a/src/kosmickrisp/vulkan/kk_cmd_dispatch.c b/src/kosmickrisp/vulkan/kk_cmd_dispatch.c
+--- a/src/kosmickrisp/vulkan/kk_cmd_dispatch.c	2026-12-27 06:06:34
++++ b/src/kosmickrisp/vulkan/kk_cmd_dispatch.c	2026-12-27 06:37:27
+@@ -155,6 +155,8 @@
+ 
+    VK_FROM_HANDLE(kk_cmd_buffer, cmd, commandBuffer);
+ 
++   kk_cmd_split_compute(cmd);
++
+    struct kk_descriptor_state *desc = &cmd->state.cs.descriptors;
+    desc->root_dirty |= desc->root.cs.base_group[0] != baseGroupX;
+    desc->root_dirty |= desc->root.cs.base_group[1] != baseGroupY;
+@@ -210,6 +212,8 @@
+                            const VkDispatchIndirect2InfoKHR *pInfo)
+ {
+    VK_FROM_HANDLE(kk_cmd_buffer, cmd, commandBuffer);
++
++   kk_cmd_split_compute(cmd);
+ 
+    struct kk_descriptor_state *desc = &cmd->state.cs.descriptors;
+    desc->root_dirty |= desc->root.cs.base_group[0] != 0;
+diff -ruN -x __pycache__ -x *.orig a/src/kosmickrisp/vulkan/kk_cmd_pool.c b/src/kosmickrisp/vulkan/kk_cmd_pool.c
+--- a/src/kosmickrisp/vulkan/kk_cmd_pool.c	2026-12-27 06:06:35
++++ b/src/kosmickrisp/vulkan/kk_cmd_pool.c	2026-12-27 06:37:47
+@@ -93,10 +93,10 @@
+                        struct kk_cmd_allocator *allocator)
+ {
+    assert(allocator->users == 0u);
+-   if (allocator->recordings == 0u)
++   if (allocator->used_B == 0u)
+       return;
+    mtl_command_allocator_reset(allocator->handle);
+-   allocator->recordings = 0u;
++   allocator->used_B = 0u;
+    p_atomic_inc(&dev->allocators.resets);
+ }
+ 
+@@ -113,7 +113,7 @@
+          found = it;
+          break;
+       }
+-      if (!found && (*it)->recordings < KK_CMD_ALLOCATOR_MAX_RECORDINGS)
++      if (!found && (*it)->used_B < KK_CMD_ALLOCATOR_LIMIT_B)
+          found = it;
+    }
+ 
+@@ -146,7 +146,6 @@
+       p_atomic_add(&dev->allocators.bytes, allocator->size);
+    }
+ 
+-   allocator->recordings++;
+    allocator->users++;
+    return allocator;
+ }
+@@ -159,6 +158,8 @@
+    const uint64_t size = mtl_command_allocator_get_size(allocator->handle);
+    p_atomic_add(&dev->allocators.bytes, size - allocator->size);
+    allocator->size = size;
++   if (size > p_atomic_read(&dev->allocators.largest))
++      p_atomic_set(&dev->allocators.largest, size);
+    util_dynarray_append(&pool->metal.free_allocators, allocator);
+ }
+ 
+diff -ruN -x __pycache__ -x *.orig a/src/kosmickrisp/vulkan/kk_cmd_pool.h b/src/kosmickrisp/vulkan/kk_cmd_pool.h
+--- a/src/kosmickrisp/vulkan/kk_cmd_pool.h	2026-12-27 06:06:35
++++ b/src/kosmickrisp/vulkan/kk_cmd_pool.h	2026-12-27 06:37:27
+@@ -31,14 +31,28 @@
+    mtl_command_allocator *handle;
+    /** Its size when it was last returned to the pool */
+    uint64_t size;
+-   /** Command buffers recorded since the last reset */
+-   uint32_t recordings;
+-   /** Those that have not been reset or freed since, so may be pending */
++   /** About how many bytes were recorded since the last reset */
++   uint64_t used_B;
++   /** Vulkan command buffers recorded with it that have not been reset or freed
++    * since, so may be pending */
+    uint32_t users;
+ };
+ 
+-/* Recordings after which an allocator is left alone until it can be reset */
+-#define KK_CMD_ALLOCATOR_MAX_RECORDINGS 4u
++/* What recording takes of an allocator, measured on an M4 Pro with macOS 27.3:
++ * 0.5 MB for a Metal command buffer with a copy and 2.3 MB for one with a render
++ * pass, 25 KB for each further pass, and 0.3 to 0.6 KB for a draw, dispatch or
++ * copy. Metal only tells the size, which a reset keeps. */
++#define KK_CMD_BUF_COST_B  (2ull << 20)
++#define KK_PASS_COST_B     (25ull << 10)
++#define KK_COMMAND_COST_B  512ull
++
++/* After this much a Metal command buffer is ended and another one begun. */
++#define KK_CMD_BUF_LIMIT_B (4ull << 20)
++
++/* After this much an allocator is left alone until it can be reset, also in the
++ * middle of a recording. Any pool can get any allocator, so without a limit each
++ * of them grows in time to what the largest recording needs. */
++#define KK_CMD_ALLOCATOR_LIMIT_B (16ull << 20)
+ 
+ struct kk_cmd_pool {
+    struct vk_command_pool vk;
+diff -ruN -x __pycache__ -x *.orig a/src/kosmickrisp/vulkan/kk_device.h b/src/kosmickrisp/vulkan/kk_device.h
+--- a/src/kosmickrisp/vulkan/kk_device.h	2026-12-27 06:06:35
++++ b/src/kosmickrisp/vulkan/kk_device.h	2026-12-27 06:37:47
+@@ -145,6 +145,9 @@
+       struct util_dynarray free_cmd_bufs;
+       uint64_t bytes;
+       uint64_t released_bytes;
++      /* Of those returned since the last report. Only for the log, so a lost
++       * update does no harm. */
++      uint64_t largest;
+       uint32_t count;
+       uint32_t cmd_bufs;
+       uint32_t resets;
+diff -ruN -x __pycache__ -x *.orig a/src/kosmickrisp/vulkan/kk_queue.c b/src/kosmickrisp/vulkan/kk_queue.c
+--- a/src/kosmickrisp/vulkan/kk_queue.c	2026-12-27 06:06:35
++++ b/src/kosmickrisp/vulkan/kk_queue.c	2026-12-27 06:38:01
+@@ -398,17 +398,19 @@
+    task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&vm, &vm_count);
+    mesa_logi("memory: footprint %" PRIu64 " MB, Metal counts %" PRIu64
+              " MB, %u command allocators %" PRIu64
+-             " MB (%u resets, released %u, %" PRIu64 " MB), %u Metal command buffers, %.0f commits/s, GPU busy %.0f%%",
++             " MB, largest %" PRIu64 " MB (%u resets, released %u, %" PRIu64 " MB), %u Metal command buffers, %.0f commits/s, GPU busy %.0f%%",
+              (uint64_t)vm.phys_footprint >> 20,
+              mtl_device_current_allocated_size(dev->mtl_handle) >> 20,
+              p_atomic_read(&dev->allocators.count),
+              p_atomic_read(&dev->allocators.bytes) >> 20,
++             p_atomic_read(&dev->allocators.largest) >> 20,
+              p_atomic_read(&dev->allocators.resets),
+              p_atomic_read(&dev->allocators.released),
+              p_atomic_read(&dev->allocators.released_bytes) >> 20,
+              p_atomic_read(&dev->allocators.cmd_bufs),
+              queue->report.commits / (elapsed_ns / 1e9),
+              queue->report.gpu_s / (elapsed_ns / 1e9) * 100.0);
++   p_atomic_set(&dev->allocators.largest, 0u);
+    queue->report.gpu_s = 0.0;
+    queue->report.commits = 0u;
+    queue->report.start_ns = now_ns;

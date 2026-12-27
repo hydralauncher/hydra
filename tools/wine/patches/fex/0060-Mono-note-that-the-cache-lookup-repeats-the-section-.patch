@@ -1,0 +1,24 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sat, 26 Dec 2026 15:58:21 +0000
+Subject: [PATCH] Mono: note that the cache lookup repeats the section test
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ7hp3wBgr6WfPdBbDj
+---
+ FEXCore/Source/Interface/Core/Frontend.cpp | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/FEXCore/Source/Interface/Core/Frontend.cpp b/FEXCore/Source/Interface/Core/Frontend.cpp
+index 31d2693..eac84a8 100644
+--- a/FEXCore/Source/Interface/Core/Frontend.cpp
++++ b/FEXCore/Source/Interface/Core/Frontend.cpp
+@@ -1851,6 +1851,8 @@ void Decoder::SetupDecodeInstructionsAtEntry(FEXCore::Core::InternalThreadState*
+   BlockResume = -1;
+   DecodedSize = 0;
+   // Code without a file behind it (a JIT's output) stays out of the disk cache when anonymous caching is off
++  // DiskCache::Lookup asks for the section again, with the same test. If an image were mapped or unmapped between the
++  // two, they could differ; the code range is not expected to change while its entry point is being compiled.
+   OutsideDiskCache = false;
+   if ((CTX->DiskCache.IsReadingDiskCache() || CTX->DiskCache.IsWritingDiskCache()) && !CTX->DiskCache.CachesAnonymousCode()) {
+     const auto Section = CTX->SyscallHandler->LookupExecutableFileSection(Thread, PC);

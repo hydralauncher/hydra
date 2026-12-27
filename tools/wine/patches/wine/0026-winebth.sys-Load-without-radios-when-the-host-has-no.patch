@@ -1,0 +1,89 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Fri, 25 Dec 2026 18:13:16 +0000
+Subject: [PATCH] winebth.sys: Load without radios when the host has no
+ Bluetooth service.
+
+The driver needs BlueZ over D-Bus. Without it DriverEntry() failed, so
+wineboot logged errors for each new prefix on macOS. Treat such a host as
+a computer without a Bluetooth adapter.
+---
+ dlls/winebth.sys/unixlib.c |  2 +-
+ dlls/winebth.sys/winebth.c | 22 ++++++++++++++++------
+ 2 files changed, 17 insertions(+), 7 deletions(-)
+
+diff --git a/dlls/winebth.sys/unixlib.c b/dlls/winebth.sys/unixlib.c
+index cda3369..bb0de2a 100644
+--- a/dlls/winebth.sys/unixlib.c
++++ b/dlls/winebth.sys/unixlib.c
+@@ -108,7 +108,7 @@ static NTSTATUS bluetooth_init ( void *params )
+ 
+     dbus_connection = bluez_dbus_init();
+     if (!dbus_connection)
+-        return STATUS_INTERNAL_ERROR;
++        return STATUS_NOT_SUPPORTED;
+ 
+     status = bluez_auth_agent_start( dbus_connection, &bluetooth_auth_agent );
+     if (status)
+diff --git a/dlls/winebth.sys/winebth.c b/dlls/winebth.sys/winebth.c
+index 21bcdaa..581c75c 100644
+--- a/dlls/winebth.sys/winebth.c
++++ b/dlls/winebth.sys/winebth.c
+@@ -783,6 +783,7 @@ void WINAPIV append_id( struct string_buffer *buffer, const WCHAR *format, ... )
+ 
+ 
+ static HANDLE event_loop_thread;
++static BOOL have_bluetooth;
+ static NTSTATUS radio_get_hw_name_w( winebluetooth_radio_t radio, WCHAR **name )
+ {
+     char *name_a;
+@@ -1777,8 +1778,9 @@ static NTSTATUS WINAPI fdo_pnp( DEVICE_OBJECT *device_obj, IRP *irp )
+             break;
+         }
+         case IRP_MN_START_DEVICE:
+-            event_loop_thread =
+-                CreateThread( NULL, 0, bluetooth_event_loop_thread_proc, NULL, 0, NULL );
++            if (have_bluetooth)
++                event_loop_thread =
++                    CreateThread( NULL, 0, bluetooth_event_loop_thread_proc, NULL, 0, NULL );
+             irp->IoStatus.Status = STATUS_SUCCESS;
+             break;
+ 
+@@ -1790,9 +1792,12 @@ static NTSTATUS WINAPI fdo_pnp( DEVICE_OBJECT *device_obj, IRP *irp )
+             struct bluetooth_radio *device, *cur;
+             NTSTATUS ret;
+ 
+-            winebluetooth_shutdown();
+-            WaitForSingleObject( event_loop_thread, INFINITE );
+-            CloseHandle( event_loop_thread );
++            if (have_bluetooth)
++            {
++                winebluetooth_shutdown();
++                WaitForSingleObject( event_loop_thread, INFINITE );
++                CloseHandle( event_loop_thread );
++            }
+             EnterCriticalSection( &device_list_cs );
+             LIST_FOR_EACH_ENTRY_SAFE( device, cur, &device_list, struct bluetooth_radio, entry )
+             {
+@@ -2385,8 +2390,12 @@ NTSTATUS WINAPI DriverEntry( DRIVER_OBJECT *driver, UNICODE_STRING *path )
+     TRACE( "(%p, %s)\n", driver, debugstr_w( path->Buffer ) );
+ 
+     status = winebluetooth_init();
+-    if (status)
++    if (status == STATUS_NOT_SUPPORTED)
++        TRACE( "the host has no Bluetooth service, there won't be any radios\n" );
++    else if (status)
+         return status;
++    else
++        have_bluetooth = TRUE;
+ 
+     driver_obj = driver;
+ 
+@@ -2395,6 +2404,7 @@ NTSTATUS WINAPI DriverEntry( DRIVER_OBJECT *driver, UNICODE_STRING *path )
+     driver->MajorFunction[IRP_MJ_CREATE] = bluetooth_create;
+     driver->MajorFunction[IRP_MJ_PNP] = bluetooth_pnp;
+     driver->MajorFunction[IRP_MJ_DEVICE_CONTROL] = dispatch_bluetooth;
++    if (!have_bluetooth) return STATUS_SUCCESS;
+ 
+     status = IoCreateDevice( driver, 0, &device_winebth_auth, 0, 0, FALSE, &device_auth );
+     if (!status)

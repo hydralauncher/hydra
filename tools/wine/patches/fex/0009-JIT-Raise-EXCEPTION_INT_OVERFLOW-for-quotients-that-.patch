@@ -1,0 +1,284 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Fri, 25 Dec 2026 19:06:49 +0000
+Subject: [PATCH] JIT: Raise EXCEPTION_INT_OVERFLOW for quotients that do not
+ fit on Windows
+
+DIV and IDIV raise #DE for these too, but the JIT cut the quotient off and went
+on. Check it before it reaches a guest register, so the exception finds the
+state from before the instruction. 8-bit divides now reach the JIT with their
+own size, as it can't tell the range of the quotient otherwise.
+---
+ FEXCore/Source/Interface/Core/JIT/ALUOps.cpp  | 108 +++++++++++++++++-
+ .../Interface/Core/OpcodeDispatcher.cpp       |   6 +-
+ FEXCore/include/FEXCore/Core/CoreState.h      |   5 +
+ Source/Windows/Common/Exception.h             |   6 +
+ 4 files changed, 117 insertions(+), 8 deletions(-)
+
+diff --git a/FEXCore/Source/Interface/Core/JIT/ALUOps.cpp b/FEXCore/Source/Interface/Core/JIT/ALUOps.cpp
+index 2f3a1f54b..42544ad7f 100644
+--- a/FEXCore/Source/Interface/Core/JIT/ALUOps.cpp
++++ b/FEXCore/Source/Interface/Core/JIT/ALUOps.cpp
+@@ -1030,8 +1030,31 @@ static constexpr uint16_t DivideByZeroTrap {0xF004};
+     brk(DivideByZeroTrap);                   \
+     (void)Bind(&NotZero);                    \
+   } while (0)
++
++// Raises #DE for a quotient that does not fit if Value isn't zero. The word after the trap tells the frontend that it
++// is an overflow, see HandleGuestException.
++#define TRAP_DIVIDE_OVERFLOW_NONZERO(Size, Value) \
++  do {                                            \
++    ARMEmitter::ForwardLabel Fits;                \
++    (void)cbz(Size, Value, &Fits);                \
++    brk(DivideByZeroTrap);                        \
++    dc32(FEXCore::DivideOverflowMarker);          \
++    (void)Bind(&Fits);                            \
++  } while (0)
++
++// The most negative number divided by -1 is the only overflow when the dividend is as wide as the divisor: the
++// quotient of two negative numbers is negative. Clobbers TMP4.
++#define TRAP_SIGNED_DIVIDE_OVERFLOW(Size, Quotient, Dividend, Divisor) \
++  do {                                                                 \
++    and_(Size, TMP4, Quotient, Dividend);                              \
++    and_(Size, TMP4, TMP4, Divisor);                                   \
++    lsr(Size, TMP4, TMP4, ARMEmitter::RegSizeInBits(Size) - 1);        \
++    TRAP_DIVIDE_OVERFLOW_NONZERO(Size, TMP4);                          \
++  } while (0)
+ #else
+ #define TRAP_DIVIDE_BY_ZERO(Size, Divisor) (void)0
++#define TRAP_DIVIDE_OVERFLOW_NONZERO(Size, Value) (void)0
++#define TRAP_SIGNED_DIVIDE_OVERFLOW(Size, Quotient, Dividend, Divisor) (void)0
+ #endif
+ 
+ DEF_OP(Div) {
+@@ -1062,6 +1085,18 @@ DEF_OP(Div) {
+ 
+     TRAP_DIVIDE_BY_ZERO(EmitSize, Divisor);
+     sdiv(EmitSize, Quotient, Lower, Divisor);
++    if (OpSize >= IR::OpSize::i32Bit) {
++      TRAP_SIGNED_DIVIDE_OVERFLOW(EmitSize, Quotient, Lower, Divisor);
++    } else {
++      // The operands were sign extended
++      if (OpSize == IR::OpSize::i16Bit) {
++        sxth(EmitSize, TMP4, Quotient);
++      } else {
++        sxtb(EmitSize, TMP4, Quotient);
++      }
++      sub(EmitSize, TMP4, TMP4, Quotient);
++      TRAP_DIVIDE_OVERFLOW_NONZERO(EmitSize, TMP4);
++    }
+     msub(EmitSize, Remainder, Quotient, Divisor, Lower);
+     return;
+   }
+@@ -1072,12 +1107,27 @@ DEF_OP(Div) {
+   // Each source is OpSize in size
+   // So you can have up to a 128bit divide from x86-64
+   switch (OpSize) {
++  case IR::OpSize::i8Bit: {
++    // AX by an 8-bit divisor, both sources are AX
++    sxth(EmitSize, TMP1, Lower);
++    sxtb(EmitSize, TMP2, Divisor);
++    TRAP_DIVIDE_BY_ZERO(EmitSize, TMP2);
++    sdiv(EmitSize, Quotient, TMP1, TMP2);
++    sxtb(EmitSize, TMP3, Quotient);
++    sub(EmitSize, TMP3, TMP3, Quotient);
++    TRAP_DIVIDE_OVERFLOW_NONZERO(EmitSize, TMP3);
++    msub(EmitSize, Remainder, Quotient, TMP2, TMP1);
++    break;
++  }
+   case IR::OpSize::i16Bit: {
+     uxth(EmitSize, TMP1, Lower);
+     bfi(EmitSize, TMP1, Upper, 16, 16);
+     sxth(EmitSize, TMP2, Divisor);
+     TRAP_DIVIDE_BY_ZERO(EmitSize, TMP2);
+     sdiv(EmitSize, Quotient, TMP1, TMP2);
++    sxth(EmitSize, TMP3, Quotient);
++    sub(EmitSize, TMP3, TMP3, Quotient);
++    TRAP_DIVIDE_OVERFLOW_NONZERO(EmitSize, TMP3);
+     msub(EmitSize, Remainder, Quotient, TMP2, TMP1);
+     break;
+   }
+@@ -1088,6 +1138,9 @@ DEF_OP(Div) {
+     sxtw(TMP2, Divisor.W());
+     TRAP_DIVIDE_BY_ZERO(EmitSize, TMP2);
+     sdiv(EmitSize, Quotient, TMP1, TMP2);
++    sxtw(TMP3, Quotient.W());
++    sub(EmitSize, TMP3, TMP3, Quotient);
++    TRAP_DIVIDE_OVERFLOW_NONZERO(EmitSize, TMP3);
+     msub(EmitSize, Remainder, Quotient, TMP2, TMP1);
+     break;
+   }
+@@ -1104,8 +1157,7 @@ DEF_OP(Div) {
+ 
+     // If the sign bit matches then the result is zero
+     (void)cbz(EmitSize, TMP1, &Only64Bit);
+-    // The x86 instruction raises #DE when the divisor is zero, which only the Windows build does.
+-    // TODO: #DE for a quotient that does not fit
++    // The x86 instruction raises #DE when the divisor is zero or the quotient does not fit, which only the Windows build does.
+     (void)cbz(EmitSize, Divisor, &Only64Bit);
+ 
+     // Long divide
+@@ -1133,6 +1185,18 @@ DEF_OP(Div) {
+       cmp(EmitSize, Divisor, 0);
+       cneg(EmitSize, AbsDivisor, Divisor, ARMEmitter::Condition::CC_LT);
+ 
++#ifdef _WIN32
++      // The absolute quotient needs more than 64 bits
++      ARMEmitter::ForwardLabel Fits;
++      cmp(EmitSize, AbsUpper, AbsDivisor);
++      (void)b(ARMEmitter::Condition::CC_CC, &Fits);
++      ldr(TMP1.W(), STATE.R(), offsetof(FEXCore::Core::CpuStateFrame, State.flags[X86State::RFLAG_NZCV_LOC]));
++      msr(ARMEmitter::SystemRegister::NZCV, TMP1);
++      brk(DivideByZeroTrap);
++      dc32(FEXCore::DivideOverflowMarker);
++      (void)Bind(&Fits);
++#endif
++
+       // Now do the unsigned divide.
+       EmitDivllu(Quotient, Remainder, AbsUpper, AbsLower, AbsDivisor);
+ 
+@@ -1144,6 +1208,16 @@ DEF_OP(Div) {
+       ldr(TMP1.W(), STATE.R(), offsetof(FEXCore::Core::CpuStateFrame, State.flags[X86State::RFLAG_NZCV_LOC]));
+       msr(ARMEmitter::SystemRegister::NZCV, TMP1);
+ 
++#ifdef _WIN32
++      // The absolute quotient fits but the signed one doesn't: it isn't zero and has the wrong sign
++      ARMEmitter::ForwardLabel SignedFits;
++      eor(EmitSize, TMP1, Upper, Divisor);
++      eor(EmitSize, TMP1, TMP1, Quotient);
++      (void)tbz(TMP1, 63, &SignedFits);
++      TRAP_DIVIDE_OVERFLOW_NONZERO(EmitSize, Quotient);
++      (void)Bind(&SignedFits);
++#endif
++
+       // Compute the remainder.
+       msub(EmitSize, Remainder, Quotient, Divisor, Lower);
+ 
+@@ -1155,6 +1229,7 @@ DEF_OP(Div) {
+     // 64-Bit only
+     {
+       sdiv(EmitSize, Quotient, Lower, Divisor);
++      TRAP_SIGNED_DIVIDE_OVERFLOW(EmitSize, Quotient, Lower, Divisor);
+       msub(EmitSize, Remainder, Quotient, Divisor, Lower);
+     }
+ 
+@@ -1188,11 +1263,24 @@ DEF_OP(UDiv) {
+   const auto Upper = GetReg(Op->Upper);
+ 
+   switch (OpSize) {
++  case IR::OpSize::i8Bit: {
++    // AX by an 8-bit divisor, both sources are AX
++    uxth(EmitSize, TMP1, Lower);
++    uxtb(EmitSize, TMP2, Divisor);
++    TRAP_DIVIDE_BY_ZERO(EmitSize, TMP2);
++    udiv(EmitSize, Quotient, TMP1, TMP2);
++    lsr(EmitSize, TMP3, Quotient, 8);
++    TRAP_DIVIDE_OVERFLOW_NONZERO(EmitSize, TMP3);
++    msub(EmitSize, Remainder, Quotient, TMP2, TMP1);
++    break;
++  }
+   case IR::OpSize::i16Bit: {
+     uxth(EmitSize, TMP1, Lower);
+     bfi(EmitSize, TMP1, Upper, 16, 16);
+     TRAP_DIVIDE_BY_ZERO(EmitSize, Divisor);
+     udiv(EmitSize, Quotient, TMP1, Divisor);
++    lsr(EmitSize, TMP3, Quotient, 16);
++    TRAP_DIVIDE_OVERFLOW_NONZERO(EmitSize, TMP3);
+     msub(EmitSize, Remainder, Quotient, Divisor, TMP1);
+     break;
+   }
+@@ -1206,6 +1294,8 @@ DEF_OP(UDiv) {
+     bfi(EmitSize, TMP1, Upper, 32, 32);
+     TRAP_DIVIDE_BY_ZERO(EmitSize, TMP2);
+     udiv(EmitSize, Quotient, TMP1, TMP2);
++    lsr(EmitSize, TMP3, Quotient, 32);
++    TRAP_DIVIDE_OVERFLOW_NONZERO(EmitSize, TMP3);
+     msub(EmitSize, Remainder, Quotient, TMP2, TMP1);
+     break;
+   }
+@@ -1218,8 +1308,7 @@ DEF_OP(UDiv) {
+     // Check the upper bits for zero
+     // If the upper bits are zero then we can do a 64-bit divide
+     (void)cbz(EmitSize, Upper, &Only64Bit);
+-    // The x86 instruction raises #DE when the divisor is zero, which only the Windows build does.
+-    // TODO: #DE for a quotient that does not fit
++    // The x86 instruction raises #DE when the divisor is zero or the quotient does not fit, which only the Windows build does.
+     (void)cbz(EmitSize, Divisor, &Only64Bit);
+ 
+     // Long divide
+@@ -1227,6 +1316,17 @@ DEF_OP(UDiv) {
+       mrs(TMP1, ARMEmitter::SystemRegister::NZCV);
+       str(TMP1.W(), STATE.R(), offsetof(FEXCore::Core::CpuStateFrame, State.flags[X86State::RFLAG_NZCV_LOC]));
+ 
++#ifdef _WIN32
++      ARMEmitter::ForwardLabel Fits;
++      cmp(EmitSize, Upper, Divisor);
++      (void)b(ARMEmitter::Condition::CC_CC, &Fits);
++      ldr(TMP1.W(), STATE.R(), offsetof(FEXCore::Core::CpuStateFrame, State.flags[X86State::RFLAG_NZCV_LOC]));
++      msr(ARMEmitter::SystemRegister::NZCV, TMP1);
++      brk(DivideByZeroTrap);
++      dc32(FEXCore::DivideOverflowMarker);
++      (void)Bind(&Fits);
++#endif
++
+       EmitDivllu(Quotient, Remainder, Upper, Lower, Divisor);
+ 
+       ldr(TMP1.W(), STATE.R(), offsetof(FEXCore::Core::CpuStateFrame, State.flags[X86State::RFLAG_NZCV_LOC]));
+diff --git a/FEXCore/Source/Interface/Core/OpcodeDispatcher.cpp b/FEXCore/Source/Interface/Core/OpcodeDispatcher.cpp
+index 356fc3bb1..4a92cad5c 100644
+--- a/FEXCore/Source/Interface/Core/OpcodeDispatcher.cpp
++++ b/FEXCore/Source/Interface/Core/OpcodeDispatcher.cpp
+@@ -3820,7 +3820,7 @@ void OpDispatchBuilder::DIVOp(OpcodeArgs) {
+   if (Size == OpSize::i8Bit) {
+     Ref Src1 = LoadGPRRegister(X86State::REG_RAX, OpSize::i16Bit);
+ 
+-    _UDiv(OpSize::i16Bit, Src1, Invalid(), Divisor, Quotient, Remainder);
++    _UDiv(OpSize::i8Bit, Src1, Src1, Divisor, Quotient, Remainder);
+ 
+     // AX[15:0] = concat<URem[7:0]:UDiv[7:0]>
+     auto ResultAX = _Bfi(GPRSize, 8, 8, Quotient, Remainder);
+@@ -3864,10 +3864,8 @@ void OpDispatchBuilder::IDIVOp(OpcodeArgs) {
+ 
+   if (Size == OpSize::i8Bit) {
+     Ref Src1 = LoadGPRRegister(X86State::REG_RAX);
+-    Src1 = _Sbfe(OpSize::i64Bit, 16, 0, Src1);
+-    Divisor = _Sbfe(OpSize::i64Bit, 8, 0, Divisor);
+ 
+-    _Div(OpSize::i64Bit, Src1, Invalid(), Divisor, Quotient, Remainder);
++    _Div(OpSize::i8Bit, Src1, Src1, Divisor, Quotient, Remainder);
+ 
+     // AX[15:0] = concat<URem[7:0]:UDiv[7:0]>
+     auto ResultAX = _Bfi(GPRSize, 8, 8, Quotient, Remainder);
+diff --git a/FEXCore/include/FEXCore/Core/CoreState.h b/FEXCore/include/FEXCore/Core/CoreState.h
+index 60f431fbb..88e14bd23 100644
+--- a/FEXCore/include/FEXCore/Core/CoreState.h
++++ b/FEXCore/include/FEXCore/Core/CoreState.h
+@@ -13,6 +13,11 @@
+ #include <string_view>
+ #include <type_traits>
+ 
++namespace FEXCore {
++// Follows the divide by zero trap of a guest divide if its quotient doesn't fit. A64 calls it permanently undefined.
++constexpr uint32_t DivideOverflowMarker {0x0000'0DE0};
++} // namespace FEXCore
++
+ namespace FEXCore::Core {
+ // Wrapper around std::atomic using std::memory_order_relaxed.
+ // This allows compilers to emit more performant code at the expense of visibly tearing.
+diff --git a/Source/Windows/Common/Exception.h b/Source/Windows/Common/Exception.h
+index 9e54a6952..8ea95ebd5 100644
+--- a/Source/Windows/Common/Exception.h
++++ b/Source/Windows/Common/Exception.h
+@@ -37,6 +37,12 @@ static inline EXCEPTION_RECORD HandleGuestException(FEXCore::Core::CpuStateFrame
+   EXCEPTION_RECORD Dst = Src;
+   Dst.ExceptionAddress = reinterpret_cast<void*>(Rip);
+ 
++  // x86 has one trap for both, but Windows tells them apart
++  if (Src.ExceptionCode == EXCEPTION_INT_DIVIDE_BY_ZERO &&
++      reinterpret_cast<const uint32_t*>(Src.ExceptionAddress)[1] == FEXCore::DivideOverflowMarker) {
++    Dst.ExceptionCode = EXCEPTION_INT_OVERFLOW;
++  }
++
+   if (!Fault.FaultToTopAndGeneratedException) {
+     return Dst;
+   }

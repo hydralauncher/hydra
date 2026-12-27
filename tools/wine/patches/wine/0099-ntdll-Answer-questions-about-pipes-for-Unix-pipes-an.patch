@@ -1,0 +1,91 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sun, 27 Dec 2026 02:16:29 +0000
+Subject: [PATCH] ntdll: Answer questions about pipes for Unix pipes and
+ sockets.
+
+GetFileType() calls them pipes, but the state of the pipe could be neither read nor set. Node.js and Electron
+ended at the start with "open EISDIR" when their output went to a pipe of another macOS program.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ6rXe6qTpv4SbQBzxD
+---
+ dlls/ntdll/unix/file.c | 51 ++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 51 insertions(+)
+
+diff --git a/dlls/ntdll/unix/file.c b/dlls/ntdll/unix/file.c
+index 5cd675c..ce82990 100644
+--- a/dlls/ntdll/unix/file.c
++++ b/dlls/ntdll/unix/file.c
+@@ -4612,6 +4612,15 @@ NTSTATUS WINAPI NtQueryAttributesFile( const OBJECT_ATTRIBUTES *attr, FILE_BASIC
+ }
+ 
+ 
++/* the standard handles may be pipes or sockets of Unix, which GetFileType() calls pipes */
++static BOOL is_unix_pipe( int fd )
++{
++    struct stat st;
++
++    return !fstat( fd, &st ) && (S_ISFIFO( st.st_mode ) || S_ISSOCK( st.st_mode ));
++}
++
++
+ /******************************************************************************
+  *              NtQueryInformationFile   (NTDLL.@)
+  */
+@@ -4756,6 +4765,35 @@ NTSTATUS WINAPI NtQueryInformationFile( HANDLE handle, IO_STATUS_BLOCK *io,
+             else info->CurrentByteOffset.QuadPart = res;
+         }
+         break;
++    case FilePipeInformation:
++        if (is_unix_pipe( fd ))
++        {
++            FILE_PIPE_INFORMATION *info = ptr;
++
++            info->ReadMode = FILE_PIPE_BYTE_STREAM_MODE;
++            info->CompletionMode = FILE_PIPE_QUEUE_OPERATION;
++        }
++        else status = server_get_file_info( handle, io, ptr, len, class );
++        break;
++    case FilePipeLocalInformation:
++        if (is_unix_pipe( fd ))
++        {
++            FILE_PIPE_LOCAL_INFORMATION *info = ptr;
++            int available = 0, mode = fcntl( fd, F_GETFL ) & O_ACCMODE;
++
++            if (mode != O_WRONLY) ioctl( fd, FIONREAD, &available );
++            memset( info, 0, sizeof(*info) );
++            info->NamedPipeType = FILE_PIPE_TYPE_BYTE;
++            info->NamedPipeConfiguration = mode == O_RDONLY ? FILE_PIPE_OUTBOUND :
++                                           mode == O_WRONLY ? FILE_PIPE_INBOUND : FILE_PIPE_FULL_DUPLEX;
++            info->MaximumInstances = info->CurrentInstances = 1;
++            info->InboundQuota = info->OutboundQuota = info->WriteQuotaAvailable = 65536;
++            info->ReadDataAvailable = available;
++            info->NamedPipeState = FILE_PIPE_CONNECTED_STATE;
++            info->NamedPipeEnd = FILE_PIPE_CLIENT_END;
++        }
++        else status = server_get_file_info( handle, io, ptr, len, class );
++        break;
+     case FileInternalInformation:
+         if (fd_get_file_info( handle, fd, options, &st, &attr, NULL ) == -1)
+             status = errno_to_status( errno );
+@@ -5116,6 +5154,19 @@ NTSTATUS WINAPI NtSetInformationFile( HANDLE handle, IO_STATUS_BLOCK *io,
+         else status = STATUS_INVALID_PARAMETER_3;
+         break;
+ 
++    case FilePipeInformation:
++        if (!is_unix_pipe( fd )) status = server_set_file_info( handle, io, ptr, len, class );
++        else if (len < sizeof(FILE_PIPE_INFORMATION)) status = STATUS_INFO_LENGTH_MISMATCH;
++        else
++        {
++            const FILE_PIPE_INFORMATION *info = ptr;
++
++            /* it has no messages, and others share its flags */
++            if (info->ReadMode != FILE_PIPE_BYTE_STREAM_MODE || info->CompletionMode != FILE_PIPE_QUEUE_OPERATION)
++                status = STATUS_INVALID_PARAMETER;
++        }
++        break;
++
+     default:
+         if (needs_close) close( fd );
+         return server_set_file_info( handle, io, ptr, len, class );

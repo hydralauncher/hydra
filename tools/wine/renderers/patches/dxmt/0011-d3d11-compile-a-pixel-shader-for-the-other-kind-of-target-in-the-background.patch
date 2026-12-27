@@ -1,0 +1,905 @@
+d3d11: Compile a pixel shader for the other kind of target in the background
+
+DXMT changes a pixel shader for 8-bit targets, and Metal compiles one again for another
+format, sample count or blend state. A game that draws an object into its G-buffer now
+and into an 8-bit target later stands still twice for it: in PEAK, 22 of the 24 slow
+pipelines late in a first run were such second ones, 8 to 33 seconds after the first.
+
+Once a game has used both kinds of target with and without depth, the pipelines for the
+other kind are made ahead, on one or two threads (d3d11.compileSiblings, on by default).
+Metal's part of it runs at the utility quality of service, on threads that Wine did not
+make, as macOS refuses that for others. When a draw needs a shader that is being
+compiled, the thread is raised until it is done: without that, a draw waited up to 1.2 s
+on a busy Mac, and with it 15 ms with twice as many busy threads as cores.
+
+In the profile, "early" marks what was compiled ahead, and "early_used" lines tell which
+of it a draw needed.
+
+--- a/src/d3d11/d3d11_pipeline.cpp
++++ b/src/d3d11/d3d11_pipeline.cpp
+@@ -8,6 +8,17 @@
+ #include <atomic>
+ 
+ namespace dxmt {
++
++ShaderVariantPixel
++GetPixelShaderVariant(const MTL_GRAPHICS_PIPELINE_DESC &Desc) {
++  uint32_t unorm_output_reg_mask = 0;
++  for (unsigned i = 0; i < Desc.NumColorAttachments; i++)
++    unorm_output_reg_mask |= (uint32_t(IsUnorm8RenderTargetFormat(Desc.ColorAttachmentFormats[i])) << i);
++  return {
++      Desc.SampleMask, Desc.BlendState->IsDualSourceBlending(), Desc.DepthStencilFormat == WMTPixelFormatInvalid,
++      unorm_output_reg_mask
++  };
++}
+ 
+ class MTLCompiledGraphicsPipelineImpl
+     : public MTLCompiledGraphicsPipeline {
+@@ -20,10 +31,8 @@
+         pBlendState(pDesc->BlendState),
+         RasterizationEnabled(pDesc->RasterizationEnabled),
+         SampleCount(pDesc->SampleCount) {
+-    uint32_t unorm_output_reg_mask = 0;
+     for (unsigned i = 0; i < num_rtvs; i++) {
+       rtv_formats[i] = pDesc->ColorAttachmentFormats[i];
+-      unorm_output_reg_mask |= (uint32_t(IsUnorm8RenderTargetFormat(pDesc->ColorAttachmentFormats[i])) << i);
+     }
+ 
+     if (pDesc->SOLayout) {
+@@ -36,10 +45,7 @@
+     }
+ 
+     if (pDesc->PixelShader) {
+-      PixelShader = pDesc->PixelShader->get_shader(ShaderVariantPixel{
+-          pDesc->SampleMask, pDesc->BlendState->IsDualSourceBlending(),
+-          depth_stencil_format == WMTPixelFormatInvalid,
+-          unorm_output_reg_mask});
++      PixelShader = pDesc->PixelShader->get_shader(GetPixelShaderVariant(*pDesc));
+       ps_valid_render_targets = pDesc->PixelShader->reflection().PSValidRenderTargets;
+     } else {
+       PixelShader = nullptr;
+@@ -100,8 +106,18 @@
+ 
+     auto start = profile::now();
+     state_ = device_->GetMTLDevice().newRenderPipelineState(info, err);
+-    if (profile::enabled)
+-      profile::pipeline("render", VertexShader->GetName() + (PixelShader ? "+" + PixelShader->GetName() : ""), start);
++    if (profile::enabled) {
++      std::string state = std::to_string(SampleCount) + "x";
++      for (unsigned i = 0; i < num_rtvs; i++)
++        state += (i ? "," : "") + std::to_string(rtv_formats[i]);
++      auto blend = *(WMTRenderPipelineBlendInfo *)&info;
++      for (auto &color : blend.colors)
++        color.pixel_format = WMTPixelFormatInvalid;
++      state += " blend " + Sha1HashState::compute(&blend, sizeof blend).string().substr(0, 8);
++      profile::pipeline(
++          "render", VertexShader->GetName() + (PixelShader ? "+" + PixelShader->GetName() : ""), start, state
++      );
++    }
+ 
+     if (state_ == nullptr) {
+       ERR("Failed to create PSO: ", err.description().getUTF8String());
+--- a/src/d3d11/d3d11_pipeline.hpp
++++ b/src/d3d11/d3d11_pipeline.hpp
+@@ -146,6 +146,9 @@
+   NOTE: the current thread is blocked if it's not ready
+    */
+   virtual void GetPipeline(MTL_COMPILED_GRAPHICS_PIPELINE *pGraphicsPipeline) = 0;
++
++  /** Made before the game asked for it, and not asked for since. */
++  bool early = false;
+ };
+ 
+ class MTLCompiledComputePipeline : public ThreadpoolWork {
+@@ -163,6 +166,9 @@
+   virtual void GetPipeline(MTL_COMPILED_TESSELLATION_MESH_PIPELINE *pTessellationPipeline) = 0;
+ };
+ 
++/** The variant of the pixel shader that a pipeline needs. */
++ShaderVariantPixel GetPixelShaderVariant(const MTL_GRAPHICS_PIPELINE_DESC &Desc);
++
+ std::unique_ptr<MTLCompiledGraphicsPipeline>
+ CreateGraphicsPipeline(MTLD3D11Device *pDevice, MTL_GRAPHICS_PIPELINE_DESC *pDesc);
+ 
+--- a/src/d3d11/d3d11_pipeline_cache.cpp
++++ b/src/d3d11/d3d11_pipeline_cache.cpp
+@@ -1,8 +1,10 @@
+ #include "d3d11_pipeline_cache.hpp"
+ #include "airconv_public.h"
++#include "config/config.hpp"
+ #include "d3d11_device.hpp"
+ #include "d3d11_shader.hpp"
+ #include "d3d11_pipeline.hpp"
++#include "d3d11_pipeline_siblings.hpp"
+ #include "dxmt_profile.hpp"
+ #include "dxmt_shader_cache.hpp"
+ #include "dxmt_tasks.hpp"
+@@ -11,6 +13,7 @@
+ #include "../d3d10/d3d10_shader.hpp"
+ #include "../d3d10/d3d10_input_layout.hpp"
+ #include <cstring>
++#include <deque>
+ #include <shared_mutex>
+ 
+ namespace dxmt {
+@@ -75,6 +78,7 @@
+     MTL_SHADER_REFLECTION reflection_;
+     MTL_SM50_SHADER_ARGUMENT *arguments_info_buffer;
+     std::unordered_map<ShaderVariant, std::unique_ptr<CompiledShader>> variants;
++    dxmt::mutex mutex_variants;
+ 
+   public:
+     CachedSM50Shader(PipelineCache *cache, sm50_shader_t shader_transferred,
+@@ -113,7 +117,8 @@
+     virtual MTL_SM50_SHADER_ARGUMENT *arguments_info() {
+       return arguments_info_buffer + reflection_.NumConstantBuffers;
+     };
+-    virtual CompiledShader *get_shader(ShaderVariant variant) {
++    virtual CompiledShader *get_shader(ShaderVariant variant, bool *created) {
++      std::lock_guard<dxmt::mutex> lock(mutex_variants);
+       auto c = variants.insert({variant, nullptr});
+       if (c.second) {
+         c.first->second = std::visit(
+@@ -121,8 +126,11 @@
+               return CreateVariantShader(cache->device, this, var);
+             },
+             variant);
+-        cache->scheduler_.submit(c.first->second.get());
+-      }
++        if (!created)
++          cache->scheduler_.submit(c.first->second.get());
++      }
++      if (created)
++        *created = c.second;
+       return c.first->second.get();
+     }
+     virtual const Sha1Digest &sha1() { return sha1_; };
+@@ -208,6 +216,15 @@
+ 
+   std::unordered_map<MTL_GRAPHICS_PIPELINE_DESC, std::unique_ptr<MTLCompiledGraphicsPipeline>> pipelines_;
+   dxmt::mutex mutex_;
++
++  // All of these with mutex_.
++  SiblingPipelines siblings_;
++  std::deque<MTL_GRAPHICS_PIPELINE_DESC> siblings_queue_;
++  dxmt::condition_variable siblings_cond_;
++  std::vector<dxmt::thread> sibling_threads_;
++  bool siblings_stop_ = false;
++  SiblingWork siblings_work_[2];
++  const bool compile_siblings_ = Config::getInstance().getOption<bool>("d3d11.compileSiblings", true);
+ 
+   std::unordered_map<MTL_GRAPHICS_PIPELINE_DESC, std::unique_ptr<MTLCompiledGeometryPipeline>> pipelines_gs_;
+   dxmt::mutex mutex_gs_;
+@@ -379,12 +396,85 @@
+     return blend_states.CreateStateObject(pBlendDesc, ppBlendState);
+   }
+ 
++  // With mutex_ held. A new pipeline is going to wait for what is in work of its shader.
++  void hurry_siblings(ManagedShader shader) {
++    for (auto &work : siblings_work_) {
++      if (shader && work.shader == shader && work.background && !work.hurried) {
++        WMTHurryBackground(work.background, true);
++        work.hurried = true;
++      }
++    }
++  }
++
++  // With mutex_ held.
++  void request_siblings(const MTL_GRAPHICS_PIPELINE_DESC &desc) {
++    if (!compile_siblings_)
++      return;
++    siblings_.request(desc, siblings_queue_);
++    hurry_siblings(desc.PixelShader);
++    if (siblings_queue_.empty())
++      return;
++    if (sibling_threads_.empty()) {
++      for (unsigned i = dxmt::thread::hardware_concurrency() < 8 ? 1 : 2; i; i--)
++        sibling_threads_.emplace_back([this, &work = siblings_work_[i - 1]]() { compile_siblings(work); });
++    }
++    siblings_cond_.notify_all();
++  }
++
++  /**
++  A thread that makes pipelines that no draw has asked for. The heavy work gives way to
++  the game's threads. What is done under a lock does not, as the game may wait for it.
++  A draw that needs a shader in work here waits for it as for any other, but hurries it.
++  */
++  void compile_siblings(SiblingWork &work) {
++    profile::early_thread();
++    auto background = WMTCompileInBackground();
++    if (!background)
++      WARN("No background thread for compiling");
++    std::unique_lock<dxmt::mutex> lock(mutex_);
++    work.background = background;
++    while (true) {
++      siblings_cond_.wait(lock, [this]() { return siblings_stop_ || !siblings_queue_.empty(); });
++      if (siblings_stop_)
++        return;
++      auto desc = siblings_queue_.front();
++      siblings_queue_.pop_front();
++      if (!siblings_.start(desc))
++        continue; // a draw was first
++      work.shader = desc.PixelShader;
++      lock.unlock();
++      bool created = false;
++      auto shader = desc.PixelShader->get_shader(GetPixelShaderVariant(desc), &created);
++      if (created)
++        scheduler_.run(shader);
++      auto made = CreateGraphicsPipeline(device, &desc);
++      made->early = true;
++      lock.lock();
++      auto [iter, inserted] = pipelines_.insert({desc, std::move(made)});
++      if (inserted) {
++        auto pipeline = iter->second.get();
++        lock.unlock();
++        scheduler_.run(pipeline);
++        lock.lock();
++      }
++      siblings_.finish(desc);
++      work.shader = nullptr;
++      if (work.hurried)
++        WMTHurryBackground(work.background, false);
++      work.hurried = false;
++    }
++  }
++
+   void GetGraphicsPipeline(MTL_GRAPHICS_PIPELINE_DESC *pDesc,
+                            MTLCompiledGraphicsPipeline **ppPipeline) override {
+     std::lock_guard<dxmt::mutex> lock(mutex_);
+ 
+     if (auto iter = pipelines_.find(*pDesc); iter != pipelines_.end()) {
+       *ppPipeline = iter->second.get();
++      if (iter->second->early) {
++        iter->second->early = false;
++        request_siblings(*pDesc);
++      }
+       return;
+     }
+     auto [iter, inserted] = pipelines_.insert({*pDesc, CreateGraphicsPipeline(device, pDesc)});
+@@ -392,6 +482,7 @@
+       D3D11_ASSERT(0 && "duplicated graphics pipeline");
+     } else {
+       scheduler_.submit(iter->second.get());
++      request_siblings(*pDesc);
+     }
+     *ppPipeline = iter->second.get();
+   }
+@@ -410,6 +501,8 @@
+       D3D11_ASSERT(0 && "duplicated geometry pipeline");
+     } else {
+       scheduler_.submit(iter->second.get());
++      std::lock_guard<dxmt::mutex> siblings_lock(mutex_);
++      hurry_siblings(pDesc->PixelShader);
+     }
+     *ppPipeline = iter->second.get();
+   }
+@@ -428,6 +521,8 @@
+       D3D11_ASSERT(0 && "duplicated tessellation pipeline");
+     } else {
+       scheduler_.submit(iter->second.get());
++      std::lock_guard<dxmt::mutex> siblings_lock(mutex_);
++      hurry_siblings(pDesc->PixelShader);
+     }
+     *ppPipeline = iter->second.get();
+   }
+@@ -455,6 +550,16 @@
+       device(pDevice),
+       blend_states(pDevice),
+       so_layouts(pDevice) {};
++
++  ~PipelineCache() {
++    {
++      std::lock_guard<dxmt::mutex> lock(mutex_);
++      siblings_stop_ = true;
++    }
++    siblings_cond_.notify_all();
++    for (auto &thread : sibling_threads_)
++      thread.join();
++  }
+ };
+ 
+ std::unique_ptr<MTLD3D11PipelineCacheBase>
+--- /dev/null
++++ b/src/d3d11/d3d11_pipeline_siblings.hpp
+@@ -0,0 +1,150 @@
++#pragma once
++
++#include "d3d11_pipeline.hpp"
++#include "dxmt_profile.hpp"
++#include <deque>
++#include <map>
++#include <utility>
++#include <vector>
++
++namespace dxmt {
++
++/**
++Which pipelines a game will probably ask for later.
++
++A pixel shader is translated once for 8-bit colour targets and once for all others, as
++DXMT rounds the colour itself for the first, and Metal compiles each of them from the
++start. A game that draws its materials to both kinds finds that out in the middle of
++playing. So once a pixel shader is used with one kind, and the game has drawn to a target
++of the other kind, the same pipeline is made for that one.
++
++It is one for each pixel shader and blend state, however many pipelines use them. Metal
++keeps what it compiled of a pixel shader for pipelines with another vertex shader, depth
++format, topology or order of red and blue. It compiles again for another colour format,
++blend state, write mask, sample count or number of targets.
++
++Not thread-safe.
++*/
++class SiblingPipelines {
++  struct Targets {
++    UINT count = 0; // 0 if there was none
++    WMTPixelFormat formats[8];
++    WMTPixelFormat depth;
++    uint8_t samples;
++  };
++
++  // With depth and without are two more variants of a shader: 4 kinds in all, of
++  // which `kind ^ 1` is the sibling.
++  struct Seen {
++    uint8_t used = 0, guessed = 0, started = 0, finished = 0; // a bit for each kind
++  };
++
++  Targets targets_[4];
++  std::vector<MTL_GRAPHICS_PIPELINE_DESC> waiting_[4]; // for targets of this kind to appear
++  std::map<std::pair<ManagedShader, IMTLD3D11BlendState *>, Seen> seen_;
++
++  Seen &
++  seen(const MTL_GRAPHICS_PIPELINE_DESC &desc) {
++    return seen_[{desc.PixelShader, desc.BlendState}];
++  }
++
++  static int
++  kind_of(const MTL_GRAPHICS_PIPELINE_DESC &desc) {
++    // Only what is the same for both: a colour for one target of four channels.
++    if (!desc.PixelShader || !desc.RasterizationEnabled || desc.SOLayout || !desc.NumColorAttachments ||
++        desc.PixelShader->reflection().PSValidRenderTargets != 1)
++      return -1;
++    int depth = desc.DepthStencilFormat == WMTPixelFormatInvalid ? 0 : 2;
++    switch (desc.ColorAttachmentFormats[0]) {
++    case WMTPixelFormatRGBA8Unorm:
++    case WMTPixelFormatBGRA8Unorm:
++    case WMTPixelFormatBGRX8Unorm:
++      return depth | 1;
++    case WMTPixelFormatRGBA8Unorm_sRGB:
++    case WMTPixelFormatBGRA8Unorm_sRGB:
++    case WMTPixelFormatBGRX8Unorm_sRGB:
++    case WMTPixelFormatRGB10A2Unorm:
++    case WMTPixelFormatRG11B10Float:
++    case WMTPixelFormatRGBA16Float:
++      return depth;
++    default:
++      return -1;
++    }
++  }
++
++  void
++  guess(MTL_GRAPHICS_PIPELINE_DESC desc, int kind, std::deque<MTL_GRAPHICS_PIPELINE_DESC> &out) {
++    auto &seen = this->seen(desc);
++    if ((seen.used | seen.guessed) & 1 << kind)
++      return;
++    seen.guessed |= 1 << kind;
++    auto &targets = targets_[kind];
++    desc.NumColorAttachments = targets.count;
++    for (unsigned i = 0; i < 8; i++)
++      desc.ColorAttachmentFormats[i] = targets.formats[i];
++    desc.DepthStencilFormat = targets.depth;
++    desc.SampleCount = targets.samples;
++    out.push_back(desc);
++  }
++
++public:
++  /** A draw asked for this pipeline for the first time. Adds what to make before the next one does. */
++  void
++  request(const MTL_GRAPHICS_PIPELINE_DESC &desc, std::deque<MTL_GRAPHICS_PIPELINE_DESC> &out) {
++    int kind = kind_of(desc);
++    if (kind < 0)
++      return;
++    int other = kind ^ 1;
++    auto &targets = targets_[kind];
++    bool first = !targets.count;
++    targets = {desc.NumColorAttachments, {}, desc.DepthStencilFormat, desc.SampleCount};
++    for (unsigned i = 0; i < 8; i++)
++      targets.formats[i] = desc.ColorAttachmentFormats[i];
++
++    auto &seen = this->seen(desc);
++    uint8_t bit = 1 << kind;
++    if (!(seen.used & bit)) {
++      seen.used |= bit;
++      if (seen.guessed & bit)
++        profile::early_used(
++            desc.PixelShader->sha1().string().substr(0, 8), seen.finished & bit  ? "ready"
++                                                            : seen.started & bit ? "running"
++                                                                                 : "queued"
++        );
++      if (targets_[other].count)
++        guess(desc, other, out);
++      else
++        waiting_[other].push_back(desc);
++    }
++    if (first) {
++      for (auto &waiting : waiting_[kind])
++        guess(waiting, kind, out);
++      waiting_[kind].clear();
++    }
++  }
++
++  /** False if a draw has asked for the shader in the meantime, so that it is no use any more. */
++  bool
++  start(const MTL_GRAPHICS_PIPELINE_DESC &desc) {
++    auto &seen = this->seen(desc);
++    uint8_t bit = 1 << kind_of(desc);
++    if (seen.used & bit)
++      return false;
++    seen.started |= bit;
++    return true;
++  }
++
++  void
++  finish(const MTL_GRAPHICS_PIPELINE_DESC &desc) {
++    seen(desc).finished |= 1 << kind_of(desc);
++  }
++};
++
++/** What a thread that makes siblings is at. */
++struct SiblingWork {
++  uint64_t background = 0; // see WMTCompileInBackground
++  ManagedShader shader = nullptr;
++  bool hurried = false;
++};
++
++} // namespace dxmt
+--- a/src/d3d11/d3d11_shader.hpp
++++ b/src/d3d11/d3d11_shader.hpp
+@@ -212,7 +212,11 @@
+   virtual MTL_SHADER_REFLECTION &reflection() = 0;
+   virtual MTL_SM50_SHADER_ARGUMENT *constant_buffers_info() = 0;
+   virtual MTL_SM50_SHADER_ARGUMENT *arguments_info() = 0;
+-  virtual CompiledShader *get_shader(ShaderVariant variant) = 0;
++  /**
++  With `created`, a new variant is not queued: if it is set to true, the caller has to
++  run it.
++  */
++  virtual CompiledShader *get_shader(ShaderVariant variant, bool *created = nullptr) = 0;
+   virtual const Sha1Digest& sha1() = 0;
+   virtual void dump() = 0;
+ 
+--- a/src/dxmt/dxmt_profile.cpp
++++ b/src/dxmt/dxmt_profile.cpp
+@@ -34,7 +34,8 @@
+ std::atomic_uint64_t create_shader_ns = 0;
+ std::atomic_uint64_t encode_cpu_ns = 0, finish_cpu_ns = 0;
+ 
+-static std::atomic_uint32_t shaders = 0, pipelines = 0;
++static std::atomic_uint32_t shaders = 0, pipelines = 0, early = 0;
++static thread_local bool is_early = false;
+ static std::atomic_uint32_t encode_thread = 0, finish_thread = 0;
+ static dxmt::mutex mutex;
+ 
+@@ -64,20 +65,33 @@
+ shader(const std::string &name, bool translated, clock::time_point start, clock::time_point library_start) {
+   if (!enabled)
+     return;
+-  shaders++;
++  if (!is_early)
++    shaders++;
+   auto end = clock::now();
+   line(
+-      "\"e\":\"shader\",\"name\":\"%s\",\"translated\":%d,\"translate_ms\":%.2f,\"library_ms\":%.2f", name.c_str(),
+-      translated, ms(library_start - start), ms(end - library_start)
++      "\"e\":\"shader\",\"name\":\"%s\",\"translated\":%d,\"translate_ms\":%.2f,\"library_ms\":%.2f,\"early\":%d", name.c_str(),
++      translated, ms(library_start - start), ms(end - library_start), is_early
+   );
+ }
+ 
+ void
+-pipeline(const char *kind, const std::string &names, clock::time_point start) {
+-  if (!enabled)
+-    return;
+-  pipelines++;
+-  line("\"e\":\"pipeline\",\"kind\":\"%s\",\"shaders\":\"%s\",\"ms\":%.2f", kind, names.c_str(), ms(clock::now() - start));
++pipeline(const char *kind, const std::string &names, clock::time_point start, const std::string &state) {
++  if (!enabled)
++    return;
++  (is_early ? early : pipelines)++;
++  line("\"e\":\"pipeline\",\"kind\":\"%s\",\"shaders\":\"%s\",\"state\":\"%s\",\"ms\":%.2f,\"early\":%d", kind, names.c_str(),
++       state.c_str(), ms(clock::now() - start), is_early);
++}
++
++void
++early_thread() {
++  is_early = true;
++}
++
++void
++early_used(const std::string &shader, const char *state) {
++  if (enabled)
++    line("\"e\":\"early_used\",\"shader\":\"%s\",\"state\":\"%s\"", shader.c_str(), state);
+ }
+ 
+ void
+@@ -163,7 +177,7 @@
+     line(
+         "\"e\":\"frame\",\"n\":%llu,\"ms\":%.2f,\"thread\":%u,\"thread_cpu_ms\":%.2f,\"gpu_wait_ms\":%.2f,\"commit_wait_ms\":%.2f,"
+         "\"map_wait_ms\":%.2f,\"pipeline_wait_ms\":%.2f,\"drawable_wait_ms\":%.2f,\"create_shader_ms\":%.2f,"
+-        "\"shaders\":%u,\"pipelines\":%u,\"process_cpu_ms\":%.2f,\"disk_kb\":%llu,\"pageins\":%llu,"
++        "\"shaders\":%u,\"pipelines\":%u,\"early\":%u,\"process_cpu_ms\":%.2f,\"disk_kb\":%llu,\"pageins\":%llu,"
+         "\"fex_ms\":%.2f,\"fex_worst_ms\":%.2f,\"fex_blocks\":%llu,\"fex_threads\":%llu,"
+         "\"encode_cpu_ms\":%.2f,\"finish_cpu_ms\":%.2f,\"profile_ms\":%.3f,"
+         "\"render_passes\":%u,\"render_merged\":%u,\"clear_passes\":%u,\"clear_merged\":%u,\"resolve_merged\":%u,"
+@@ -172,7 +186,7 @@
+         (unsigned long long)number, ms(end - last), (unsigned)usage.thread,
+         usage.thread == before.thread ? (usage.thread_cpu_ns - before.thread_cpu_ns) / 1e6 : -1.0, ms(gpu_wait), ms(commit_wait),
+         ms(map_wait), (pipeline_now - pipeline_before) / 1e6, (drawable_now - drawable_before) / 1e6,
+-        (create_now - create_before) / 1e6, new_shaders, new_pipelines,
++        (create_now - create_before) / 1e6, new_shaders, new_pipelines, early.exchange(0),
+         (usage.process_cpu_ns - before.process_cpu_ns) / 1e6,
+         (unsigned long long)(usage.disk_read_bytes - before.disk_read_bytes) >> 10,
+         (unsigned long long)(usage.pageins - before.pageins), usage.fex_ns / 1e6, usage.fex_worst_ns / 1e6,
+--- a/src/dxmt/dxmt_profile.hpp
++++ b/src/dxmt/dxmt_profile.hpp
+@@ -50,8 +50,22 @@
+ /** A DXBC shader made an MTLFunction. `translated` is false if the cache had it. */
+ void shader(const std::string &name, bool translated, clock::time_point start, clock::time_point library_start);
+ 
+-/** newRenderPipelineState or newComputePipelineState, by the names of its shaders. */
+-void pipeline(const char *kind, const std::string &shaders, clock::time_point start);
++/**
++newRenderPipelineState or newComputePipelineState, by the names of its shaders. `state`
++is what else Metal compiles a pixel shader for, see d3d11_pipeline_siblings.hpp.
++*/
++void pipeline(
++    const char *kind, const std::string &shaders, clock::time_point start, const std::string &state = std::string()
++);
++
++/** What this thread compiles from now on is for pipelines that no draw has asked for. */
++void early_thread();
++
++/**
++A draw needs a pixel shader that was compiled early, or would have been: `state` is
++"ready", "running" or "queued". Those that never get here were not needed.
++*/
++void early_used(const std::string &shader, const char *state);
+ 
+ /**
+ The end of Present. The waits are those of the thread that called it. `encoded` is
+--- a/src/dxmt/dxmt_tasks.hpp
++++ b/src/dxmt/dxmt_tasks.hpp
+@@ -17,6 +17,12 @@
+ template <typename Task> class task_scheduler {
+ public:
+   void submit(Task task);
++
++  /**
++  Runs a task that was never submitted on the calling thread. If it depends on another
++  that is not done, a worker finishes it later, as with any other task.
++  */
++  void run(Task task);
+ 
+   task_scheduler();
+   ~task_scheduler();
+@@ -70,8 +76,6 @@
+ template <typename Task>
+ void
+ task_scheduler<Task>::worker_func() {
+-  struct task_trait<Task> task_trait;
+-  std::vector<Task> continuation_buffer;
+   SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
+   while (!destroyed.load()) {
+     Task task;
+@@ -95,39 +99,47 @@
+       }
+     }
+     running.fetch_add(1, std::memory_order_relaxed);
+-    while (true) {
+-      Task continuation = task_trait.run_task(task);
+-      if (continuation == task) {
+-        {
+-          std::unique_lock<dxmt::mutex> lock(deps_mutex_);
+-          auto range = task_continuation_.equal_range(continuation);
+-          for (auto itr = range.first; itr != range.second; ++itr) {
+-            continuation_buffer.push_back(itr->second);
+-          }
+-          task_continuation_.erase(range.first, range.second);
+-          task_trait.set_done(continuation);
+-        }
+-        {
+-          std::unique_lock<dxmt::mutex> lock(worker_mutex_);
+-          for (auto &task : continuation_buffer) {
+-            task_continuation_queue_.push(task);
+-          }
+-        }
+-        worker_cond_.notify_all();
+-        continuation_buffer.clear();
+-      } else {
+-        std::unique_lock<dxmt::mutex> lock(deps_mutex_);
+-        // spurious dependency
+-        if (task_trait.get_done(continuation)) {
+-          continue;
+-        }
+-        task_continuation_.insert({continuation, task});
+-      }
+-      break;
+-    }
++    run(task);
+     running.fetch_sub(1, std::memory_order_relaxed);
+   }
+ };
++
++template <typename Task>
++void
++task_scheduler<Task>::run(Task task) {
++  struct task_trait<Task> task_trait;
++  std::vector<Task> continuation_buffer;
++  while (true) {
++    Task continuation = task_trait.run_task(task);
++    if (continuation == task) {
++      {
++        std::unique_lock<dxmt::mutex> lock(deps_mutex_);
++        auto range = task_continuation_.equal_range(continuation);
++        for (auto itr = range.first; itr != range.second; ++itr) {
++          continuation_buffer.push_back(itr->second);
++        }
++        task_continuation_.erase(range.first, range.second);
++        task_trait.set_done(continuation);
++      }
++      {
++        std::unique_lock<dxmt::mutex> lock(worker_mutex_);
++        for (auto &task : continuation_buffer) {
++          task_continuation_queue_.push(task);
++        }
++      }
++      worker_cond_.notify_all();
++      continuation_buffer.clear();
++    } else {
++      std::unique_lock<dxmt::mutex> lock(deps_mutex_);
++      // spurious dependency
++      if (task_trait.get_done(continuation)) {
++        continue;
++      }
++      task_continuation_.insert({continuation, task});
++    }
++    break;
++  }
++}
+ 
+ template <typename Task>
+ void
+--- a/src/winemetal/unix/winemetal_unix.c
++++ b/src/winemetal/unix/winemetal_unix.c
+@@ -5,6 +5,7 @@
+ #include <sys/stat.h>
+ #include <libproc.h>
+ #include <pthread.h>
++#include <pthread/qos.h>
+ #include <time.h>
+ #import <Cocoa/Cocoa.h>
+ #import <ColorSync/ColorSync.h>
+@@ -31,6 +32,43 @@
+   } else {
+     dispatch_sync(dispatch_get_main_queue(), block);
+   }
++}
++
++/**
++A thread for the heavy work of a Wine thread that called WMTCompileInBackground. macOS
++refuses the Wine thread itself a quality of service, as Wine has set its priority. It
++stays for good, as those that ask for one do.
++*/
++struct background {
++  dispatch_semaphore_t begin, end;
++  dispatch_block_t work;
++  pthread_t thread;
++  pthread_override_t hurry;
++};
++static _Thread_local struct background *background;
++
++static void *
++background_thread(void *arg) {
++  struct background *own = arg;
++  while (true) {
++    dispatch_semaphore_wait(own->begin, DISPATCH_TIME_FOREVER);
++    @autoreleasepool {
++      own->work();
++    }
++    dispatch_semaphore_signal(own->end);
++  }
++  return NULL;
++}
++
++static void
++compile(dispatch_block_t work) {
++  if (!background) {
++    work();
++    return;
++  }
++  background->work = work;
++  dispatch_semaphore_signal(background->begin);
++  dispatch_semaphore_wait(background->end, DISPATCH_TIME_FOREVER);
+ }
+ 
+ static NTSTATUS
+@@ -574,14 +612,17 @@
+   if (info->num_binary_archives_for_lookup && info->binary_archives_for_lookup.ptr)
+     descriptor.binaryArchives = [NSArray arrayWithObjects:(id<MTLBinaryArchive> *)info->binary_archives_for_lookup.ptr
+                                                     count:info->num_binary_archives_for_lookup];
+-  NSError *err = NULL;
++  __block NSError *err = NULL;
+   MTLPipelineOption options =
+       info->fail_on_binary_archive_miss ? MTLPipelineOptionFailOnBinaryArchiveMiss : MTLPipelineOptionNone;
+-  params->ret_pso = (obj_handle_t)[(id<MTLDevice>)params->device newRenderPipelineStateWithDescriptor:descriptor
+-                                                                                              options:options
+-                                                                                           reflection:nil
+-                                                                                                error:&err];
+-  params->ret_error = (obj_handle_t)[err retain];
++  compile(^{
++    params->ret_pso = (obj_handle_t)[(id<MTLDevice>)params->device newRenderPipelineStateWithDescriptor:descriptor
++                                                                                                options:options
++                                                                                             reflection:nil
++                                                                                                  error:&err];
++    [err retain]; // the pool of another thread may have it
++  });
++  params->ret_error = (obj_handle_t)err;
+   if (!err && info->binary_archive_for_serialization) {
+     [(id<MTLBinaryArchive>)info->binary_archive_for_serialization addRenderPipelineFunctionsWithDescriptor:descriptor
+                                                                                                      error:&err];
+@@ -1767,7 +1808,9 @@
+ thunk_SM50Compile(void *args) {
+   struct sm50_compile_params *params = args;
+ 
+-  params->ret = SM50Compile(params->shader, params->args, params->func_name, params->bitcode, params->error);
++  compile(^{
++    params->ret = SM50Compile(params->shader, params->args, params->func_name, params->bitcode, params->error);
++  });
+ 
+   return STATUS_SUCCESS;
+ }
+@@ -2096,10 +2139,13 @@
+   struct SM50_SHADER_COMPILATION_ARGUMENT_DATA32 *args32 = UInt32ToPtr(params->args);
+   sm50_compilation_argument32_convert(&first_arg, args32);
+ 
+-  params->ret = SM50Compile(
+-      params->shader, &first_arg, UInt32ToPtr(params->func_name), UInt32ToPtr(params->bitcode),
+-      UInt32ToPtr(params->error)
+-  );
++  struct SM50_SHADER_COMPILATION_ARGUMENT_DATA *args64 = &first_arg;
++  compile(^{
++    params->ret = SM50Compile(
++        params->shader, args64, UInt32ToPtr(params->func_name), UInt32ToPtr(params->bitcode),
++        UInt32ToPtr(params->error)
++    );
++  });
+ 
+   sm50_compilation_argument32_free(&first_arg);
+ 
+@@ -3284,6 +3330,48 @@
+     params->usage.pageins = info.ri_pageins;
+   }
+   read_fex_stats(&params->usage);
++  return STATUS_SUCCESS;
++}
++
++static NTSTATUS
++_WMTCompileInBackground(void *obj) {
++  struct unixcall_compileinbackground *params = obj;
++  pthread_attr_t attr;
++  params->ret_background = (uintptr_t)background;
++  if (background)
++    return STATUS_SUCCESS;
++  struct background *new = calloc(1, sizeof *new);
++  new->begin = dispatch_semaphore_create(0);
++  new->end = dispatch_semaphore_create(0);
++  pthread_attr_init(&attr);
++  // The translator is LLVM, which needs more than the 512 KB that a thread gets.
++  pthread_attr_setstacksize(&attr, 8 << 20);
++  pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
++  pthread_attr_set_qos_class_np(&attr, QOS_CLASS_UTILITY, 0);
++  int error = pthread_create(&new->thread, &attr, background_thread, new);
++  pthread_attr_destroy(&attr);
++  if (error) {
++    dispatch_release(new->begin);
++    dispatch_release(new->end);
++    free(new);
++  } else {
++    background = new;
++    params->ret_background = (uintptr_t)new;
++  }
++  return STATUS_SUCCESS;
++}
++
++// The caller sees to it that only one thread at a time does this.
++static NTSTATUS
++_WMTHurryBackground(void *obj) {
++  struct unixcall_hurrybackground *params = obj;
++  struct background *it = (struct background *)(uintptr_t)params->background;
++  if (params->hurry && !it->hurry) {
++    it->hurry = pthread_override_qos_class_start_np(it->thread, QOS_CLASS_USER_INTERACTIVE, 0);
++  } else if (!params->hurry && it->hurry) {
++    pthread_override_qos_class_end_np(it->hurry);
++    it->hurry = NULL;
++  }
+   return STATUS_SUCCESS;
+ }
+ 
+@@ -3435,6 +3523,8 @@
+     &_MTLDevice_newLibraryWithSource,
+     &_MTLTexture_getBytes,
+     &_WMTGetUsage,
++    &_WMTCompileInBackground,
++    &_WMTHurryBackground,
+ };
+ 
+ #ifndef DXMT_NATIVE
+@@ -3586,5 +3676,7 @@
+     &_MTLDevice_newLibraryWithSource,
+     &_MTLTexture_getBytes,
+     &_WMTGetUsage,
++    &_WMTCompileInBackground,
++    &_WMTHurryBackground,
+ };
+ #endif
+--- a/src/winemetal/winemetal.h
++++ b/src/winemetal/winemetal.h
+@@ -2165,6 +2165,19 @@
+ 
+ WINEMETAL_API void WMTGetUsage(struct WMTUsage *usage);
+ 
++/**
++From now on, what the calling thread compiles is done with the quality of service
++"utility", also in Metal's compiler service: it gives way to the threads of the game.
++Returns what WMTHurryBackground takes, or 0 if it failed.
++*/
++WINEMETAL_API uint64_t WMTCompileInBackground(void);
++
++/**
++Gives a thread's background work the highest quality of service, and takes that back. For
++when something waits for that work, which gets next to no time while the CPU is busy.
++*/
++WINEMETAL_API void WMTHurryBackground(uint64_t background, bool hurry);
++
+ enum { WMT_UNIX_CALLS = 160, WMT_UNIX_CALL_THREADS = 64 };
+ 
+ struct WMTUnixCalls {
+--- a/src/winemetal/winemetal_thunks.c
++++ b/src/winemetal/winemetal_thunks.c
+@@ -1371,6 +1371,19 @@
+   *usage = params.usage;
+ }
+ 
++WINEMETAL_API uint64_t
++WMTCompileInBackground(void) {
++  struct unixcall_compileinbackground params = {0};
++  UNIX_CALL(147, &params);
++  return params.ret_background;
++}
++
++WINEMETAL_API void
++WMTHurryBackground(uint64_t background, bool hurry) {
++  struct unixcall_hurrybackground params = {.background = background, .hurry = hurry};
++  UNIX_CALL(148, &params);
++}
++
+ WINEMETAL_API const struct WMTUnixCalls *
+ WMTCountUnixCalls(const char *const **names) {
+   counting = 1;
+--- a/src/winemetal/winemetal_thunks.h
++++ b/src/winemetal/winemetal_thunks.h
+@@ -343,6 +343,15 @@
+   struct WMTUsage usage;
+ };
+ 
++struct unixcall_compileinbackground {
++  uint64_t ret_background;
++};
++
++struct unixcall_hurrybackground {
++  uint64_t background;
++  uint64_t hurry;
++};
++
+ struct unixcall_setmetalcachepath {
+   struct WMTConstMemoryPointer path;
+   uint64_t ret_success;

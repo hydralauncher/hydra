@@ -1,0 +1,199 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sun, 27 Dec 2026 18:31:14 +0000
+Subject: [PATCH] winemac.drv: Report a display mode that waits until the
+ program is active.
+
+While another program is in front, a new mode is only stored and is set when
+ours gets there. The current settings still showed the old one. A program that
+compares before it sets that one again, as DXVK does, then left the call out,
+and the stored mode was set later and stayed. The display kept the small mode
+with a picture made for the large one.
+
+A window as large as the waiting mode counts as a full-screen one, so that
+macOS doesn't move it below its menu bar.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ6rXe6qTpv4SbQBzxD
+---
+ dlls/winemac.drv/cocoa_app.h    |  1 +
+ dlls/winemac.drv/cocoa_app.m    | 60 +++++++++++++++++++++++++++++++++
+ dlls/winemac.drv/cocoa_window.m |  1 +
+ dlls/winemac.drv/display.c      |  4 ++-
+ dlls/winemac.drv/macdrv_cocoa.h |  1 +
+ 5 files changed, 66 insertions(+), 1 deletion(-)
+
+diff --git a/dlls/winemac.drv/cocoa_app.h b/dlls/winemac.drv/cocoa_app.h
+index 624a1ee..9f7c23c 100644
+--- a/dlls/winemac.drv/cocoa_app.h
++++ b/dlls/winemac.drv/cocoa_app.h
+@@ -124,6 +124,7 @@ - (void) noteKey:(uint16_t)keyCode pressed:(BOOL)pressed;
+     - (void) window:(WineWindow*)window isBeingDragged:(BOOL)dragged;
+     - (void) windowWillOrderOut:(WineWindow*)window;
+ 
++    - (BOOL) latentModeIsCoveredByRect:(NSRect)rect;
+     - (void) flipRect:(NSRect*)rect;
+     - (NSPoint) flippedMouseLocation:(NSPoint)point;
+ 
+diff --git a/dlls/winemac.drv/cocoa_app.m b/dlls/winemac.drv/cocoa_app.m
+index c26c394..72ef9f2 100644
+--- a/dlls/winemac.drv/cocoa_app.m
++++ b/dlls/winemac.drv/cocoa_app.m
+@@ -30,6 +30,9 @@
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(macdrv);
+ 
++// Only the main thread changes latentDisplayModes. It holds this lock for that, so that other threads can read them.
++static pthread_mutex_t latentDisplayModesLock = PTHREAD_MUTEX_INITIALIZER;
++
+ static NSString* const WineAppWaitQueryResponseMode = @"WineAppWaitQueryResponseMode";
+ 
+ // Private notifications that are reliably dispatched when a window is moved by dragging its titlebar.
+@@ -804,6 +807,7 @@ - (BOOL) setMode:(CGDisplayModeRef)mode forDisplay:(CGDirectDisplayID)displayID
+                 if (!displaysCapturedForFullscreen)
+                     CGReleaseAllDisplays();
+                 [originalDisplayModes removeAllObjects];
++                TRACE("first mode again\n");
+                 ret = TRUE;
+             }
+             else // ... otherwise, try to restore just the one display
+@@ -868,6 +872,7 @@ - (BOOL) setMode:(CGDisplayModeRef)mode forDisplay:(CGDirectDisplayID)displayID
+                             mode = (CGDisplayModeRef)modeObject;
+                             if (CGDisplaySetDisplayMode(displayID, mode, NULL) == CGDisplayNoErr)
+                             {
++                                TRACE("%zux%zu set\n", CGDisplayModeGetWidth(mode), CGDisplayModeGetHeight(mode));
+                                 ret = TRUE;
+                                 break;
+                             }
+@@ -887,7 +892,10 @@ - (BOOL) setMode:(CGDisplayModeRef)mode forDisplay:(CGDirectDisplayID)displayID
+                 }
+                 else
+                 {
++                    pthread_mutex_lock(&latentDisplayModesLock);
+                     [latentDisplayModes setObject:(id)mode forKey:displayIDKey];
++                    pthread_mutex_unlock(&latentDisplayModesLock);
++                    TRACE("%zux%zu waits until we are active\n", CGDisplayModeGetWidth(mode), CGDisplayModeGetHeight(mode));
+                     ret = TRUE;
+                 }
+             }
+@@ -899,6 +907,36 @@ - (BOOL) setMode:(CGDisplayModeRef)mode forDisplay:(CGDirectDisplayID)displayID
+         return ret;
+     }
+ 
++    // The mode that a display gets once we are active, or NULL.
++    - (CGDisplayModeRef) copyLatentModeForDisplay:(CGDirectDisplayID)displayID
++    {
++        CGDisplayModeRef mode;
++
++        pthread_mutex_lock(&latentDisplayModesLock);
++        mode = CGDisplayModeRetain((CGDisplayModeRef)latentDisplayModes[@(displayID)]);
++        pthread_mutex_unlock(&latentDisplayModesLock);
++        return mode;
++    }
++
++    // Whether a window fills a display that gets a smaller mode once we are active.
++    - (BOOL) latentModeIsCoveredByRect:(NSRect)rect
++    {
++        for (NSScreen* screen in [NSScreen screens])
++        {
++            NSRect frame = [screen frame];
++            CGDisplayModeRef mode = [self copyLatentModeForDisplay:[[screen deviceDescription][@"NSScreenNumber"] unsignedIntValue]];
++            BOOL covered;
++
++            if (!mode) continue;
++            frame.origin.y = NSMaxY(frame) - CGDisplayModeGetHeight(mode);
++            frame.size = NSMakeSize(CGDisplayModeGetWidth(mode), CGDisplayModeGetHeight(mode));
++            covered = NSContainsRect(rect, frame);
++            CGDisplayModeRelease(mode);
++            if (covered) return TRUE;
++        }
++        return FALSE;
++    }
++
+     - (BOOL) areDisplaysCaptured
+     {
+         return ([originalDisplayModes count] > 0 || displaysCapturedForFullscreen);
+@@ -1086,7 +1124,9 @@ - (void) handleCommandTab
+                 for (displayID in originalDisplayModes)
+                 {
+                     CGDisplayModeRef mode = CGDisplayCopyDisplayMode([displayID unsignedIntValue]);
++                    pthread_mutex_lock(&latentDisplayModesLock);
+                     [latentDisplayModes setObject:(id)mode forKey:displayID];
++                    pthread_mutex_unlock(&latentDisplayModesLock);
+                     CGDisplayModeRelease(mode);
+                 }
+ 
+@@ -2207,7 +2247,9 @@ - (void)applicationDidBecomeActive:(NSNotification *)notification
+ 
+         TRACE("\n");
+ 
++        pthread_mutex_lock(&latentDisplayModesLock);
+         latentDisplayModes = [[NSMutableDictionary alloc] init];
++        pthread_mutex_unlock(&latentDisplayModesLock);
+         for (displayID in modesToRealize)
+         {
+             CGDisplayModeRef mode = (CGDisplayModeRef)modesToRealize[displayID];
+@@ -2444,6 +2486,24 @@ int macdrv_set_display_mode(CGDirectDisplayID displayID, CGDisplayModeRef displa
+     return ret;
+ }
+ 
++/***********************************************************************
++ *              macdrv_copy_display_mode
++ *
++ * Returns the mode that the program has set. While another program is
++ * active, that mode waits and the display has a different one.
++ */
++CGDisplayModeRef macdrv_copy_display_mode(CGDirectDisplayID displayID)
++{
++@autoreleasepool
++{
++    CGDisplayModeRef mode = NULL;
++
++    if (NSApp)
++        mode = [[WineApplicationController sharedController] copyLatentModeForDisplay:displayID];
++    return mode ? mode : CGDisplayCopyDisplayMode(displayID);
++}
++}
++
+ /***********************************************************************
+  *              macdrv_set_cursor
+  *
+diff --git a/dlls/winemac.drv/cocoa_window.m b/dlls/winemac.drv/cocoa_window.m
+index 48b7622..b5fc7c2 100644
+--- a/dlls/winemac.drv/cocoa_window.m
++++ b/dlls/winemac.drv/cocoa_window.m
+@@ -2283,6 +2283,7 @@ - (NSRect) constrainFrameRect:(NSRect)frameRect toScreen:(NSScreen *)screen
+         NSArray* screens = [NSScreen screens];
+         NSRect contentRect = [self contentRectForFrameRect:frameRect];
+         if (!screen_covered_by_rect(contentRect, screens) &&
++            ![[WineApplicationController sharedController] latentModeIsCoveredByRect:contentRect] &&
+             frame_intersects_screens(frameRect, screens))
+             frameRect = [super constrainFrameRect:frameRect toScreen:screen];
+         return frameRect;
+diff --git a/dlls/winemac.drv/display.c b/dlls/winemac.drv/display.c
+index 00855b7..0a702a3 100644
+--- a/dlls/winemac.drv/display.c
++++ b/dlls/winemac.drv/display.c
+@@ -879,7 +879,9 @@ static void display_get_current_mode(struct macdrv_monitor *monitor, DEVMODEW *d
+     CGDirectDisplayID display_id;
+ 
+     display_id = monitor->id;
+-    display_mode = CGDisplayCopyDisplayMode(display_id);
++    /* A mode that waits until this process is active counts. Otherwise a program that
++       compares before it sets the old mode again leaves that out, and gets the waiting one. */
++    display_mode = macdrv_copy_display_mode(display_id);
+ 
+     devmode->dmPosition.x = CGRectGetMinX(monitor->rc_monitor);
+     devmode->dmPosition.y = CGRectGetMinY(monitor->rc_monitor);
+diff --git a/dlls/winemac.drv/macdrv_cocoa.h b/dlls/winemac.drv/macdrv_cocoa.h
+index 5fbd5cf..957ef2d 100644
+--- a/dlls/winemac.drv/macdrv_cocoa.h
++++ b/dlls/winemac.drv/macdrv_cocoa.h
+@@ -244,6 +244,7 @@ static inline CGPoint cgpoint_win_from_mac(CGPoint point)
+ };
+ 
+ extern int macdrv_set_display_mode(CGDirectDisplayID id, CGDisplayModeRef display_mode);
++extern CGDisplayModeRef macdrv_copy_display_mode(CGDirectDisplayID id);
+ extern int macdrv_get_gpus(struct macdrv_gpu** gpus, int* count);
+ extern void macdrv_free_gpus(struct macdrv_gpu* gpus);
+ extern int macdrv_get_adapters(uint64_t gpu_id, struct macdrv_adapter** adapters, int* count);

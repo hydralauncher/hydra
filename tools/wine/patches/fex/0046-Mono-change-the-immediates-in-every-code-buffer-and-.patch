@@ -1,0 +1,223 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chubby Granny Chaser <hydralauncher@proton.me>
+Date: Sat, 26 Dec 2026 12:04:53 +0000
+Subject: [PATCH] Mono: change the immediates in every code buffer, and not
+ with the disk cache
+
+Threads go on in the code buffer they are in after another thread took a new
+one, so a change of an immediate has to reach the literals of all live
+buffers: ask each one first, write the guest bytes once, then update all.
+
+Code that the disk cache writes or reads takes immediates from relocations,
+which a literal lacks: no literals then.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014J6EZ7hp3wBgr6WfPdBbDj
+---
+ FEXCore/Source/Interface/Context/Context.h  |  3 +
+ FEXCore/Source/Interface/Core/Core.cpp      | 35 +++++++++-
+ FEXCore/Source/Interface/Core/Frontend.cpp  |  3 +-
+ FEXCore/Source/Interface/Core/LookupCache.h | 72 +++++++++++++--------
+ 4 files changed, 84 insertions(+), 29 deletions(-)
+
+diff --git a/FEXCore/Source/Interface/Context/Context.h b/FEXCore/Source/Interface/Context/Context.h
+index c72eb8091..e1d9c6a8a 100644
+--- a/FEXCore/Source/Interface/Context/Context.h
++++ b/FEXCore/Source/Interface/Context/Context.h
+@@ -233,6 +233,9 @@ public:
+   void OnCodeBufferAllocated(const std::shared_ptr<CPU::CodeBuffer>&) override;
+   void ClearCodeCache(FEXCore::Core::InternalThreadState* Thread, bool NewCodeBuffer = true) override;
+   void InvalidateCodeBuffersCodeRange(uint64_t Start, uint64_t Length) override;
++  // Gives the 64-bit immediate at Address in the guest code a new value without dropping the translations made from
++  // it, if all of them can follow. If not, nothing is written and false is returned.
++  bool RepatchImmediate(uint64_t Address, uint64_t Value);
+   void RevalidateCodeRange(std::span<FEXCore::Core::InternalThreadState* const> Threads, uint64_t Start, uint64_t Length) override;
+   void InvalidateThreadCachedCodeRange(FEXCore::Core::InternalThreadState* Thread, uint64_t Start, uint64_t Length) override;
+   FEXCore::Utils::WritePriorityMutex::Mutex& GetCodeInvalidationMutex() override {
+diff --git a/FEXCore/Source/Interface/Core/Core.cpp b/FEXCore/Source/Interface/Core/Core.cpp
+index 37dc2e7a2..62bf5c679 100644
+--- a/FEXCore/Source/Interface/Core/Core.cpp
++++ b/FEXCore/Source/Interface/Core/Core.cpp
+@@ -1266,6 +1266,39 @@ void ContextImpl::InvalidateCodeBuffersCodeRange(uint64_t Start, uint64_t Length
+   }
+ }
+ 
++bool ContextImpl::RepatchImmediate(uint64_t Address, uint64_t Value) {
++  LOGMAN_THROW_A_FMT(CodeInvalidationMutex.try_lock() == false, "CodeInvalidationMutex needs to be unique_locked here");
++
++  // Threads go on in the code buffer they are in after a new one was taken, so all of them have to follow. Nothing is
++  // translated meanwhile, so what the buffers answer stays true until the end.
++  std::scoped_lock lk {CodeBufferListLock};
++  fextl::vector<std::shared_ptr<CPU::CodeBuffer>> Buffers;
++  bool Any = false;
++  for (const auto& Weak : CodeBufferList) {
++    auto Buffer = Weak.lock();
++    if (!Buffer) {
++      continue;
++    }
++    switch (Buffer->LookupCache->CanRepatch(Address)) {
++    case GuestToHostMap::RepatchAnswer::Unable: return false;
++    case GuestToHostMap::RepatchAnswer::Able:
++      Any = true;
++      Buffers.emplace_back(std::move(Buffer));
++      break;
++    case GuestToHostMap::RepatchAnswer::NoCode: break;
++    }
++  }
++  if (!Any) {
++    return false;
++  }
++
++  std::atomic_ref<uint64_t>(*reinterpret_cast<uint64_t*>(Address)).store(Value, std::memory_order::relaxed);
++  for (const auto& Buffer : Buffers) {
++    Buffer->LookupCache->Repatched(Address, Value);
++  }
++  return true;
++}
++
+ void ContextImpl::InvalidateThreadCachedCodeRange(FEXCore::Core::InternalThreadState* Thread, uint64_t Start, uint64_t Length) {
+   LOGMAN_THROW_A_FMT(CodeInvalidationMutex.try_lock() == false, "CodeInvalidationMutex needs to be unique_locked here");
+ 
+@@ -1408,7 +1441,7 @@ void ContextImpl::MonoBackpatcherWrite(FEXCore::Core::CpuStateFrame* Frame, uint
+   {
+     auto lk = GuardSignalDeferringSection(CTX->CodeInvalidationMutex, Thread);
+ 
+-    if (Size == 8 && (Address & 7) == 0 && CTX->Config.MonoCallRepatch && Thread->LookupCache->Shared->Repatch(Address, Value)) {
++    if (Size == 8 && (Address & 7) == 0 && CTX->Config.MonoCallRepatch && CTX->RepatchImmediate(Address, Value)) {
+       return;
+     }
+ 
+diff --git a/FEXCore/Source/Interface/Core/Frontend.cpp b/FEXCore/Source/Interface/Core/Frontend.cpp
+index a8a481995..cd8c61779 100644
+--- a/FEXCore/Source/Interface/Core/Frontend.cpp
++++ b/FEXCore/Source/Interface/Core/Frontend.cpp
+@@ -1579,7 +1579,8 @@ void Decoder::PruneInlinedBranchDataMasks() {
+ void Decoder::DecodeLoop(const uint8_t* _InstStream, uint64_t GuestSizePause) {
+   // counter-intuitively, the masks are also needed for lookup on anon prefix decodes, not just stores
+   bool WantsDataMasks = CTX->DiskCache.IsReadingDiskCache() || CTX->DiskCache.IsWritingDiskCache();
+-  const bool MonoRepatch = CTX->AreMonoHacksActive() && CTX->Config.MonoCallRepatch && BlockInfo.Is64BitMode;
++  // Code from the disk cache takes its immediates from relocations, which a literal doesn't have
++  const bool MonoRepatch = CTX->AreMonoHacksActive() && CTX->Config.MonoCallRepatch && BlockInfo.Is64BitMode && !WantsDataMasks;
+ 
+   while (!FinalInstruction && (Paused || !BlocksToDecode.empty())) {
+     bool Pausing = false;
+diff --git a/FEXCore/Source/Interface/Core/LookupCache.h b/FEXCore/Source/Interface/Core/LookupCache.h
+index 0effdc417..45141b9ce 100644
+--- a/FEXCore/Source/Interface/Core/LookupCache.h
++++ b/FEXCore/Source/Interface/Core/LookupCache.h
+@@ -23,7 +23,6 @@
+ #include <stddef.h>
+ #include <utility>
+ #include <mutex>
+-#include <ranges>
+ 
+ namespace FEXCore {
+ struct LookupCacheBaseLockToken {
+@@ -195,22 +194,23 @@ struct GuestToHostMap {
+   // Mono's compiler gives every call it emitted its final target when the call first runs, by a write to the aligned
+   // immediate of a "mov r11, imm64". Dropping the translations around the call each time costs a new translation per
+   // call. Instead, where every translation of the eight bytes at Address loads them from a literal (see
+-  // GuestCode::PatchSites), this writes Value there and to the literals, and returns true: the translations then are
+-  // what they would be if made from the new bytes. Otherwise nothing is written and false is returned. The caller
+-  // keeps other threads from translating code meanwhile.
+-  bool Repatch(uint64_t Address, uint64_t Value) {
++  // GuestCode::PatchSites), the literals are given the new value: the translations then are what they would be if
++  // made from the new bytes. See ContextImpl::RepatchImmediate, which asks every code buffer before it changes any.
++  enum class RepatchAnswer {
++    NoCode, // Nothing here was translated from the immediate
++    Able,
++    Unable,
++  };
++
++  RepatchAnswer CanRepatch(uint64_t Address) {
+     auto lk = AcquireWriteLock();
+     const auto Page = CodePages.find(Address >> 12);
+     if (Page == CodePages.end()) {
+-      return false;
++      return RepatchAnswer::NoCode;
+     }
+ 
+-    const auto IsSite = [Address](const GuestCode::PatchSite& Site) {
+-      return Site.Address == Address;
+-    };
+-
+-    // Checked: all code of the page. Sites: the code with the immediate.
+-    fextl::vector<GuestCode*> Checked, Sites;
++    auto Answer = RepatchAnswer::NoCode;
++    fextl::vector<GuestCode*> Checked;
+     for (const auto BlockAddress : Page->second) {
+       const auto Entry = BlockList.find(BlockAddress);
+       if (Entry == BlockList.end()) {
+@@ -219,7 +219,7 @@ struct GuestToHostMap {
+       for (const auto& Translation : Entry->second.Translations) {
+         const auto Code = Translation.Code.get();
+         if (!Code) {
+-          return false;
++          return RepatchAnswer::Unable;
+         }
+         if (std::ranges::find(Checked, Code) != Checked.end()) {
+           continue;
+@@ -228,31 +228,49 @@ struct GuestToHostMap {
+         // Dropping the translations of the page also drops those of code that changed without the translator being
+         // told, which a program may have come to rely on. Only the immediate may change here.
+         if (!Code->MatchesMemory()) {
+-          return false;
++          return RepatchAnswer::Unable;
+         }
+-        if (!Code->Touches(Address, sizeof(Value))) {
++        if (!Code->Touches(Address, sizeof(uint64_t))) {
+           continue;
+         }
+-        if (std::ranges::none_of(Code->PatchSites, IsSite)) {
+-          return false;
++        if (std::ranges::none_of(Code->PatchSites, [Address](const auto& Site) { return Site.Address == Address; })) {
++          return RepatchAnswer::Unable;
+         }
+-        Sites.push_back(Code);
++        Answer = RepatchAnswer::Able;
+       }
+     }
+-    if (Sites.empty()) {
+-      return false;
+-    }
++    return Answer;
++  }
+ 
+-    std::atomic_ref<uint64_t>(*reinterpret_cast<uint64_t*>(Address)).store(Value, std::memory_order::relaxed);
++  // After CanRepatch didn't answer Unable, and Value was written to Address.
++  void Repatched(uint64_t Address, uint64_t Value) {
++    auto lk = AcquireWriteLock();
++    const auto Page = CodePages.find(Address >> 12);
++    if (Page == CodePages.end()) {
++      return;
++    }
+ 
+     FEXCore::Allocator::ScopedJITWrite JITWrite;
+-    for (const auto Code : Sites) {
+-      for (const auto& Site : Code->PatchSites | std::views::filter(IsSite)) {
+-        std::atomic_ref<uint64_t>(*Site.Literal).store(Value, std::memory_order::relaxed);
++    fextl::vector<GuestCode*> Done;
++    for (const auto BlockAddress : Page->second) {
++      const auto Entry = BlockList.find(BlockAddress);
++      if (Entry == BlockList.end()) {
++        continue;
++      }
++      for (const auto& Translation : Entry->second.Translations) {
++        const auto Code = Translation.Code.get();
++        if (!Code->Touches(Address, sizeof(Value)) || std::ranges::find(Done, Code) != Done.end()) {
++          continue;
++        }
++        Done.push_back(Code);
++        for (const auto& Site : Code->PatchSites) {
++          if (Site.Address == Address) {
++            std::atomic_ref<uint64_t>(*Site.Literal).store(Value, std::memory_order::relaxed);
++          }
++        }
++        Code->Hash = Code->HashOfMemory();
+       }
+-      Code->Hash = Code->HashOfMemory();
+     }
+-    return true;
+   }
+ 
+   // Drops the blocks in the pages of the range whose guest code is no longer what they were translated from, and
