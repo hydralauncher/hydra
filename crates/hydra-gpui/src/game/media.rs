@@ -776,7 +776,7 @@ impl Player {
                 return;
             };
             match super::video_thread::VideoThread::start(
-                session.feed(),
+                session.feed(|picture| matches!(picture, video::Picture::Gpu(_))),
                 self.slot.clone(),
                 presenter,
             ) {

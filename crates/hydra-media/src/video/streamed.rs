@@ -665,16 +665,52 @@ impl Demux<'_> {
         is_slowed
     }
 
+    fn forget_barely_loaded(&self) {
+        for (segment, slot) in self.plan.iter().enumerate().skip(self.lanes[0].at() + 1) {
+            let level = slot.load(Ordering::Relaxed);
+            if level != UNPLANNED && self.stream().loaded((level, segment + 1)) < BARELY_LOADED {
+                slot.store(UNPLANNED, Ordering::Relaxed);
+            }
+        }
+    }
+
+    fn plan_segment(&self, segment: usize, info: &Segment, now: f64) -> Option<usize> {
+        let first = self.lanes[0].at();
+        let slot = &self.plan[segment];
+        let planned = slot.load(Ordering::Relaxed);
+        let is_started = planned != UNPLANNED && self.stream().is_started((planned, segment + 1));
+        if planned != UNPLANNED && (segment <= first || is_started) {
+            return None;
+        }
+        let mut level = self.choose(segment, info.start - now);
+        if segment > first {
+            level = self.in_time(level, info.duration, info.start - now);
+        }
+        if level != self.lanes[0].index && !self.usable(level) {
+            level = self.level;
+        }
+        slot.store(level, Ordering::Relaxed);
+        Some(level)
+    }
+
+    fn want_audio(&self, wants: &mut Vec<Want>, now: f64) {
+        let Some(audio) = self.lanes.get(1) else {
+            return;
+        };
+        let first = audio.at();
+        for (segment, info) in audio.track.segments.iter().enumerate().skip(first) {
+            if info.start >= now + AHEAD_SECONDS && segment > first + 1 {
+                break;
+            }
+            let priority = soon((segment - first).saturating_sub(1));
+            self.want(wants, audio.index, segment, priority);
+        }
+    }
+
     fn schedule(&mut self) {
         let now = self.now();
         if self.is_slowed(now) {
-            for (segment, slot) in self.plan.iter().enumerate().skip(self.lanes[0].at() + 1) {
-                let level = slot.load(Ordering::Relaxed);
-                if level != UNPLANNED && self.stream().loaded((level, segment + 1)) < BARELY_LOADED
-                {
-                    slot.store(UNPLANNED, Ordering::Relaxed);
-                }
-            }
+            self.forget_barely_loaded();
         }
         let first = self.lanes[0].at();
         let segments = &self.lanes[0].track.segments;
@@ -689,20 +725,8 @@ impl Demux<'_> {
             if info.start >= now + AHEAD_SECONDS && segment > first + 1 {
                 break;
             }
-            let slot = &self.plan[segment];
-            let mut level = slot.load(Ordering::Relaxed);
-            let started = level != UNPLANNED && self.stream().is_started((level, segment + 1));
-            if level == UNPLANNED || segment > first && !started {
-                level = self.choose(segment, info.start - now);
-                if segment > first {
-                    level = self.in_time(level, info.duration, info.start - now);
-                }
-                if level != self.lanes[0].index && !self.usable(level) {
-                    level = self.level;
-                }
-                slot.store(level, Ordering::Relaxed);
-                chosen = Some(level);
-            }
+            chosen = self.plan_segment(segment, info, now).or(chosen);
+            let level = self.plan[segment].load(Ordering::Relaxed);
             let priority = soon(segment - first);
             self.want(&mut wants, level, segment, priority);
             if info.start - now < backup_ahead
@@ -715,16 +739,7 @@ impl Demux<'_> {
             self.level = level;
         }
         self.shared.level.store(self.level, Ordering::Relaxed);
-        if let Some(audio) = self.lanes.get(1) {
-            let first = audio.at();
-            for (segment, info) in audio.track.segments.iter().enumerate().skip(first) {
-                if info.start >= now + AHEAD_SECONDS && segment > first + 1 {
-                    break;
-                }
-                let priority = soon((segment - first).saturating_sub(1));
-                self.want(&mut wants, audio.index, segment, priority);
-            }
-        }
+        self.want_audio(&mut wants, now);
         if let Some(level) = self.switching
             && self.usable(level)
         {

@@ -1,5 +1,5 @@
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use super::{Frame, Picture, Shared, Signal};
@@ -9,12 +9,16 @@ const HELD: u64 = u64::MAX;
 const NO_SIZE: u64 = 0;
 const LEFT_SECONDS: f64 = 0.15;
 const RECHECK: Duration = Duration::from_secs(60);
+const LONGEST_SLEEP_SECONDS: f64 = 1.0;
+
+pub type CanShow = fn(&Picture) -> bool;
 
 pub(super) struct State {
     steady: AtomicU64,
     size: AtomicU64,
     shown_to: AtomicU64,
     shown: AtomicU64,
+    can_show: OnceLock<CanShow>,
     pub changed: Signal,
 }
 
@@ -25,6 +29,7 @@ impl Default for State {
             size: AtomicU64::new(NO_SIZE),
             shown_to: AtomicU64::new(0f64.to_bits()),
             shown: AtomicU64::new(0),
+            can_show: OnceLock::new(),
             changed: Signal::default(),
         }
     }
@@ -74,6 +79,7 @@ impl State {
         self.steady.load(Ordering::SeqCst) == generation
             && frame.generation == generation
             && self.size.load(Ordering::SeqCst) == packed(frame.picture.size())
+            && self.can_show.get().is_some_and(|can| can(&frame.picture))
     }
 
     pub fn takes(&self, frame: &Frame, generation: u64, now: f64) -> bool {
@@ -91,7 +97,8 @@ pub struct Feed {
 }
 
 impl Feed {
-    pub(super) fn new(shared: Arc<Shared>) -> Self {
+    pub(super) fn new(shared: Arc<Shared>, can_show: CanShow) -> Self {
+        shared.feed.can_show.get_or_init(|| can_show);
         Self { shared }
     }
 
@@ -155,7 +162,8 @@ impl Feed {
             return None;
         }
         let now = self.shared.clock.lock().unwrap().playing_at()?;
-        Some(Duration::from_secs_f64((next.pts - now).clamp(0.0, 1.0)))
+        let left = (next.pts - now).clamp(0.0, LONGEST_SLEEP_SECONDS);
+        Some(Duration::from_secs_f64(left))
     }
 }
 
@@ -187,7 +195,7 @@ mod tests {
     #[test]
     fn it_shows_the_newest_due_picture_and_leaves_the_next() {
         let shared = playing(&[0.8, 0.9, 60.0], SIZE);
-        let feed = Feed::new(shared.clone());
+        let feed = Feed::new(shared.clone(), |_| true);
         let mut pictures = 0;
         let shown = feed.show_due(|_| pictures += 1).expect("one is due");
         assert_eq!((pictures, shown.skipped, left(&shared)), (1, 1, 1));
@@ -199,16 +207,26 @@ mod tests {
     #[test]
     fn a_picture_of_another_size_is_left_to_the_session() {
         let shared = playing(&[0.9], (4, 2));
-        let feed = Feed::new(shared.clone());
+        let feed = Feed::new(shared.clone(), |_| true);
         assert!(feed.show_due(|_| {}).is_none());
         assert!(feed.next_due().is_none());
         assert_eq!(left(&shared), 1);
     }
 
     #[test]
+    fn a_picture_it_cannot_show_is_left_to_the_session() {
+        let shared = playing(&[0.9], SIZE);
+        let feed = Feed::new(shared.clone(), |_| false);
+        assert!(feed.show_due(|_| {}).is_none());
+        assert!(feed.next_due().is_none());
+        let frames = shared.frames.lock().unwrap();
+        assert!(!shared.feed.takes(&frames[0], 0, 1.0));
+    }
+
+    #[test]
     fn it_shows_nothing_while_held_or_after_a_seek() {
         let shared = playing(&[0.9], SIZE);
-        let feed = Feed::new(shared.clone());
+        let feed = Feed::new(shared.clone(), |_| true);
         shared.feed.hold();
         assert!(feed.show_due(|_| {}).is_none());
         shared.feed.steady(Some(0));
@@ -219,6 +237,7 @@ mod tests {
     #[test]
     fn the_session_shows_what_the_feed_left_too_long() {
         let shared = playing(&[0.9], SIZE);
+        let _feed = Feed::new(shared.clone(), |_| true);
         let frames = shared.frames.lock().unwrap();
         assert!(shared.feed.takes(&frames[0], 0, 1.0));
         assert!(!shared.feed.takes(&frames[0], 0, 2.0));
@@ -227,7 +246,7 @@ mod tests {
     #[test]
     fn it_ends_with_the_session() {
         let shared = playing(&[], SIZE);
-        let feed = Feed::new(shared.clone());
+        let feed = Feed::new(shared.clone(), |_| true);
         let thread = std::thread::spawn(move || feed.run(|_| {}, |_| {}));
         shared.stop();
         thread.join().expect("the thread ended");

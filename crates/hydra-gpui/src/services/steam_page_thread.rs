@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::{Arc, Mutex, PoisonError, mpsc};
 
 use serde_json::Value;
 use windows_sys::Win32::Foundation::HWND;
@@ -74,7 +74,7 @@ impl Session {
     }
 
     fn wake(&self) {
-        let thread = self.thread.lock().unwrap_or_else(|e| e.into_inner());
+        let thread = self.thread.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(id) = *thread {
             unsafe { PostThreadMessageW(id, WM_NULL, 0, 0) };
         }
@@ -82,7 +82,7 @@ impl Session {
 }
 
 fn set(thread: &Mutex<Option<u32>>, id: Option<u32>) {
-    *thread.lock().unwrap_or_else(|e| e.into_inner()) = id;
+    *thread.lock().unwrap_or_else(PoisonError::into_inner) = id;
 }
 
 struct HiddenWindow(HWND);
@@ -183,14 +183,14 @@ fn serve(
             is_started = true;
             let slot = result.clone();
             let queued = webview.evaluate_script_with_callback(&request.script, move |json| {
-                *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(json);
+                *slot.lock().unwrap_or_else(PoisonError::into_inner) = Some(json);
             });
             if queued.is_err() {
                 let _ = reply.send(page_of(webview, request, false, Value::Null));
                 return;
             }
         }
-        let json = result.lock().unwrap_or_else(|e| e.into_inner()).take();
+        let json = result.lock().unwrap_or_else(PoisonError::into_inner).take();
         if let Some(json) = json.filter(|_| !is_answered) {
             is_answered = true;
             let value = serde_json::from_str(&json).unwrap_or(Value::Null);

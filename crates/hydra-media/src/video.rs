@@ -28,7 +28,7 @@ use crate::priority::Raised;
 mod feed;
 mod streamed;
 
-pub use feed::{Feed, Shown};
+pub use feed::{CanShow, Feed, Shown};
 
 /// Decoded frames queued ahead of the one on screen: Chromium's video
 /// renderer keeps `media::limits::kMaxVideoFrames` (4). The video decoder
@@ -699,8 +699,8 @@ impl Session {
         self.shared.levels.lock().unwrap().clone()
     }
 
-    pub fn feed(&self) -> Feed {
-        Feed::new(self.shared.clone())
+    pub fn feed(&self, can_show: CanShow) -> Feed {
+        Feed::new(self.shared.clone(), can_show)
     }
 
     pub fn set_fed_size(&self, size: Option<(u32, u32)>) {

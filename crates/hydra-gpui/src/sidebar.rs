@@ -296,7 +296,11 @@ impl Sidebar {
             Some(list) => {
                 self.ordered = list.ordered;
                 self.keys = list.keys;
-                if self.filter_text.trim().is_empty() && list.filters.shows_like(&self.filters) {
+                let badges = data::SidebarBadges::of(&crate::services::prefs::get());
+                if self.filter_text.trim().is_empty()
+                    && list.filters.shows_like(&self.filters)
+                    && list.badges == badges
+                {
                     self.rows = list.rows;
                     self.has_filter = list.has_filter;
                 } else {
@@ -337,10 +341,10 @@ impl Sidebar {
         let visible =
             data::sidebar_visible(&self.ordered, &self.keys, &self.filter_text, &self.filters);
         self.has_filter = data::sidebar_has_filter(&self.ordered, &self.filter_text, &self.filters);
-        let prefs = serde_json::Value::Object(crate::services::prefs::get());
+        let badges = data::SidebarBadges::of(&crate::services::prefs::get());
         self.rows = visible
             .into_iter()
-            .map(|i| data::sidebar_row(&self.ordered[i], &prefs))
+            .map(|i| data::sidebar_row(&self.ordered[i], badges))
             .collect();
     }
 
