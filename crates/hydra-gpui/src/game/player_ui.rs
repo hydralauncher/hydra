@@ -185,6 +185,10 @@ pub trait Host: 'static + Sized {
     fn toggle_video_fullscreen(&mut self, variant: Variant, now: Instant);
     /// The pointer entered or left the controls bar.
     fn controls_hovered(&mut self, _hovered: bool, _now: Instant) {}
+    fn note_press(&mut self) {}
+    fn take_activating_press(&mut self) -> bool {
+        false
+    }
 }
 
 impl Host for GamePage {
@@ -203,6 +207,14 @@ impl Host for GamePage {
         if let Some(lb) = self.lightbox.as_mut() {
             lb.set_over_chrome(2, hovered, now);
         }
+    }
+
+    fn note_press(&mut self) {
+        self.activating_press = self.press_activates_trailer();
+    }
+
+    fn take_activating_press(&mut self) -> bool {
+        std::mem::take(&mut self.activating_press)
     }
 }
 
@@ -676,6 +688,9 @@ pub fn render_parts<H: Host>(
     } else {
         page.chrome.hover_ratio
     };
+    if let Some(player) = page.player.as_mut() {
+        player.point(preview_ratio.map(f64::from));
+    }
     let preview =
         preview_ratio.and_then(|r| page.player.as_mut().and_then(|p| p.preview(f64::from(r))));
     let preview_pending = preview_ratio.is_some_and(|r| {
@@ -1282,10 +1297,15 @@ pub fn render_parts<H: Host>(
                     m.icon,
                     0.0,
                 )
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|host: &mut H, _, _, _| host.note_press()),
+                )
                 .on_click(cx.listener(|host: &mut H, _, _, cx| {
+                    let is_activating = host.take_activating_press();
                     let mut page = host.parts();
                     if let Some(p) = page.player.as_mut() {
-                        if p.playing && !p.ended {
+                        if p.playing && !p.ended && !is_activating {
                             p.pause();
                         } else {
                             p.play();

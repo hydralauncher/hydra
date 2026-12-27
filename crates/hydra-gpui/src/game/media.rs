@@ -16,7 +16,7 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use futures::channel::mpsc::UnboundedSender;
 use gpui::{RenderImage, Window};
@@ -52,22 +52,7 @@ impl VideoFrame {
             }
             #[cfg(windows)]
             video::Picture::Gpu(gpu) => {
-                use hydra_media::gpu_frames::ColorSpace;
-                let color_space = match gpu.color {
-                    ColorSpace::Bt709Limited => gpui::VideoColorSpace::Bt709Limited,
-                    ColorSpace::Bt601Limited => gpui::VideoColorSpace::Bt601Limited,
-                    ColorSpace::Bt601Full => gpui::VideoColorSpace::Bt601Full,
-                };
-                slot.set(gpui::WindowsVideoFrame::new(
-                    gpu.handle(),
-                    gpu.id(),
-                    gpui::size(
-                        gpui::DevicePixels(gpu.width as i32),
-                        gpui::DevicePixels(gpu.height as i32),
-                    ),
-                    color_space,
-                    gpu.keepalive(),
-                ));
+                show_in(slot, video::Picture::Gpu(gpu));
                 VideoFrame::Surface(slot.clone())
             }
         }
@@ -102,12 +87,36 @@ impl VideoFrame {
     }
 }
 
+#[cfg(windows)]
+pub(super) fn show_in(slot: &gpui::WindowsVideoSlot, picture: video::Picture) {
+    use hydra_media::gpu_frames::ColorSpace;
+    let video::Picture::Gpu(gpu) = picture else {
+        return;
+    };
+    let color_space = match gpu.color {
+        ColorSpace::Bt709Limited => gpui::VideoColorSpace::Bt709Limited,
+        ColorSpace::Bt601Limited => gpui::VideoColorSpace::Bt601Limited,
+        ColorSpace::Bt601Full => gpui::VideoColorSpace::Bt601Full,
+    };
+    slot.set(gpui::WindowsVideoFrame::new(
+        gpu.handle(),
+        gpu.id(),
+        gpui::size(
+            gpui::DevicePixels(gpu.width as i32),
+            gpui::DevicePixels(gpu.height as i32),
+        ),
+        color_space,
+        gpu.keepalive(),
+    ));
+}
+
 /// What a [`Player::poll_change`] changed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Change {
     None,
     /// Only the frame in the player's slot: present the last scene again.
     SlotFrame,
+    Presented,
     /// The page shows something else: render it.
     Page,
 }
@@ -378,9 +387,11 @@ fn store_volume(volume: f32, muted: bool) {
 
 /// One trailer: hydra-media's FFmpeg session plus the frame on screen.
 pub struct Player {
-    /// None until the first play when trailers don't autoplay (nothing
-    /// loads before the big play button).
+    /// None until the first play when trailers don't autoplay (only the
+    /// start is preloaded before the big play button).
     session: Option<video::Session>,
+    preload: Option<video::Preload>,
+    _next: Option<video::Preload>,
     url: String,
     /// The progressive files' "HD" / "480p" (the quality menu's entries
     /// without HLS renditions); empty for a stream.
@@ -428,6 +439,11 @@ pub struct Player {
     /// Where GPU frames go (`VideoFrame::Surface`).
     #[cfg(windows)]
     slot: gpui::WindowsVideoSlot,
+    #[cfg(windows)]
+    thread: Option<super::video_thread::VideoThread>,
+    #[cfg(windows)]
+    missed_at: Option<Instant>,
+    fed: u64,
     /// The last `advance` only put a new frame in `slot` (same size): the
     /// scene already shows the slot, so presenting it again shows the frame.
     slot_only: bool,
@@ -437,9 +453,18 @@ pub struct Player {
     pub convert_ms: f64,
 }
 
+const CHECK_EVERY: Duration = Duration::from_millis(50);
+const ENDING_SECONDS: f64 = 0.5;
+#[cfg(windows)]
+const RETRY_APART_AFTER: Duration = Duration::from_secs(1);
+
 /// Auto's highest rendition on software rendering (about the game page's slot
 /// in a 1280px window), since every decoded pixel costs CPU there.
 const SOFTWARE_AUTO_HEIGHT: u32 = 480;
+
+pub fn preload(url: String, height: u32) -> video::Preload {
+    video::Preload::open(url, 0, auto_height(height))
+}
 
 fn auto_height(height: u32) -> u32 {
     if crate::theme::software_rendering() {
@@ -459,9 +484,12 @@ impl Player {
         sources: Vec<(gpui::SharedString, String)>,
         height: u32,
         autoplay: bool,
+        next: Option<String>,
     ) -> Self {
         let mut player = Player {
             session: None,
+            preload: None,
+            _next: None,
             url,
             sources,
             source_index: 0,
@@ -491,14 +519,32 @@ impl Player {
             seen: Default::default(),
             #[cfg(windows)]
             slot: gpui::WindowsVideoSlot::new(),
+            #[cfg(windows)]
+            thread: None,
+            #[cfg(windows)]
+            missed_at: None,
+            fed: 0,
             slot_only: false,
             shown: Vec::new(),
             convert_ms: 0.0,
         };
         if autoplay {
             player.start(0.0);
+        } else {
+            let height = player.auto_height;
+            player.preload = Some(video::Preload::open(player.source_url(), 0, height));
         }
+        player._next = next.map(|next| {
+            let height = player.auto_height;
+            video::Preload::open_after(player.source_url(), next, 0, height)
+        });
         player
+    }
+
+    fn source_url(&self) -> String {
+        self.sources
+            .get(self.source_index)
+            .map_or_else(|| self.url.clone(), |(_, url)| url.clone())
     }
 
     /// Opens the session (at `at` seconds) and plays it.
@@ -508,10 +554,8 @@ impl Player {
         } else {
             self.quality
         };
-        let url = self
-            .sources
-            .get(self.source_index)
-            .map_or_else(|| self.url.clone(), |(_, url)| url.clone());
+        self.preload.take_if(|preload| !preload.is_ready());
+        let url = self.source_url();
         let mut session =
             video::Session::open(self.index as i32, url, self.quality, height, self.level());
         if at > 0.0 {
@@ -520,6 +564,11 @@ impl Player {
         session.play();
         crate::services::mem_stats::settle_soon();
         self.session = Some(session);
+        self.fed = 0;
+        #[cfg(windows)]
+        {
+            self.thread = None;
+        }
         self.sent_fit = (0, 0);
         self.failed = false;
         self.playing = true;
@@ -696,6 +745,52 @@ impl Player {
         self.seen.get()
     }
 
+    pub fn is_shown_by_page(&self) -> bool {
+        self.playing
+            && self.on_screen()
+            && self
+                .session
+                .as_ref()
+                .is_some_and(|session| !session.is_fed())
+    }
+
+    pub fn rests_for(&self, on_screen: bool, still: bool) -> Option<Duration> {
+        let session = self.session.as_ref()?;
+        let is_alone = !on_screen || (still && session.is_fed());
+        let is_ending = self.duration - self.time < ENDING_SECONDS;
+        (is_alone && !self.waiting && !is_ending).then_some(CHECK_EVERY)
+    }
+
+    #[cfg(windows)]
+    pub fn present_apart(&mut self, window: &Window, on_screen: bool) {
+        let Some(session) = self.session.as_ref() else {
+            return;
+        };
+        let is_shown = on_screen
+            && self.frame.as_ref().is_some_and(VideoFrame::is_surface)
+            && self
+                .missed_at
+                .is_none_or(|at| at.elapsed() > RETRY_APART_AFTER);
+        if is_shown && self.thread.is_none() {
+            let Some(presenter) = window.video_presenter() else {
+                return;
+            };
+            match super::video_thread::VideoThread::start(
+                session.feed(|picture| matches!(picture, video::Picture::Gpu(_))),
+                self.slot.clone(),
+                presenter,
+            ) {
+                Ok(thread) => self.thread = Some(thread),
+                Err(error) => {
+                    log::warn!("video: no thread to show the pictures: {error}");
+                    self.missed_at = Some(Instant::now());
+                    return;
+                }
+            }
+        }
+        session.set_fed_size(is_shown.then_some(self.frame_size));
+    }
+
     /// The presenter between draws (`GamePage::video_vsync`): picks up the
     /// frame due at the playback clock and tells what that changed: nothing,
     /// only the frame in the player's slot, or something the page has to
@@ -703,8 +798,25 @@ impl Player {
     pub fn poll_change(&mut self) -> Change {
         let before = (self.waiting, self.playing, self.ended, self.failed);
         let frame = self.advance();
+        let fed = self.session.as_ref().map_or(0, video::Session::fed);
+        let is_fed = std::mem::replace(&mut self.fed, fed) != fed;
+        #[cfg(windows)]
+        let is_missed = self.thread.as_ref().is_some_and(|t| t.take_missed());
+        #[cfg(windows)]
+        if is_missed {
+            self.missed_at = Some(Instant::now());
+            if let Some(session) = &self.session {
+                session.set_fed_size(None);
+            }
+        }
+        #[cfg(not(windows))]
+        let is_missed = false;
         if before != (self.waiting, self.playing, self.ended, self.failed) {
             Change::Page
+        } else if !frame && is_missed {
+            Change::SlotFrame
+        } else if !frame && is_fed {
+            Change::Presented
         } else if !frame {
             Change::None
         } else if self.slot_only {
@@ -749,6 +861,7 @@ impl Player {
         let Some(picture) = status.frame else {
             return false;
         };
+        self.preload = None;
         let started = Instant::now();
         // Already BGRA (or a shared texture) from the decode thread: only wrapped here.
         let (w, h) = picture.size();
@@ -813,6 +926,12 @@ impl Player {
         if self.started && !self.url.is_empty() {
             self.storyboard
                 .get_or_insert_with(|| video::Storyboard::open(self.url.clone()));
+        }
+    }
+
+    pub fn point(&mut self, ratio: Option<f64>) {
+        if let Some(session) = self.session.as_mut() {
+            session.point(ratio.map(|ratio| ratio * self.duration));
         }
     }
 

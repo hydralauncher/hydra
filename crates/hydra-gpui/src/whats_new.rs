@@ -766,6 +766,7 @@ impl WhatsNew {
             Vec::new(),
             720,
             true,
+            None,
         ));
         self.chrome = Chrome::default();
         self.chrome.wake();

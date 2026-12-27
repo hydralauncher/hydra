@@ -603,6 +603,7 @@ impl Shell {
         // the favorites still being written show their new state over what
         // was read (services/favorites.rs)
         let pending = crate::services::favorites::pending();
+        let sidebar_list = loaded.sidebar.filter(|_| pending.is_empty());
         let (groups, all_groups) = if pending.is_empty() {
             (loaded.groups, loaded.all_groups)
         } else {
@@ -618,7 +619,8 @@ impl Shell {
         crate::app::set_library(self.groups.clone());
         // Big Picture's library reloads with it
         crate::big_picture::library_changed(cx);
-        self.sidebar.update(cx, |s, cx| s.set_library(&groups, cx));
+        self.sidebar
+            .update(cx, |s, cx| s.set_library(&groups, sidebar_list, cx));
         // the Epic library artwork queue (signed in)
         crate::services::epic_artwork_queue::schedule(&groups);
         let library_shown = self.location().route() == RouteName::Library;
@@ -660,6 +662,7 @@ impl Shell {
                 groups,
                 all_groups,
                 library_len,
+                sidebar: None,
                 millis: 0,
             },
             cx,

@@ -7,12 +7,23 @@ use std::time::{Duration, Instant};
 
 use reqwest::blocking::Client;
 
-const WORKERS: usize = 4;
+const WORKERS: usize = 10;
+const PLAYING_AT_ONCE: usize = 8;
+const QUICK_AT_ONCE: usize = 4;
+const POINTED_AT_ONCE: usize = 4;
+const SLOW_ANSWER: Duration = Duration::from_millis(300);
+const ROOM_CHECK: Duration = Duration::from_millis(100);
+const ROOMY_RATE: f64 = 3.0;
+const FASTEST_RATE_DECAY: f64 = 0.9;
 const TAIL: usize = 256 * 1024;
+const TAIL_SHARE: usize = 4;
+const TAIL_SECONDS: f64 = 0.3;
 const WORKER_IDLE: Duration = Duration::from_secs(20);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
 const RATE_SAMPLE: Duration = Duration::from_millis(400);
+const QUICK_RATE_SAMPLE: Duration = Duration::from_millis(150);
+const PACE_WINDOW: Duration = Duration::from_millis(500);
 const GIVE_UP_CHECK: Duration = Duration::from_millis(100);
 const HEADER_CHUNK_BYTES: usize = 8 * 1024;
 const CHUNK_BYTES: usize = 64 * 1024;
@@ -41,6 +52,7 @@ fn http() -> &'static Client {
 }
 
 static RATE: AtomicU64 = AtomicU64::new(0);
+static FASTEST_RATE: AtomicU64 = AtomicU64::new(0);
 static RECEIVED: AtomicU64 = AtomicU64::new(0);
 
 pub(crate) fn bits_per_second() -> Option<f64> {
@@ -51,10 +63,25 @@ pub(crate) fn set_bits_per_second(rate: f64) {
     RATE.store(rate.to_bits(), Ordering::Relaxed);
 }
 
-fn measured(sample: f64) {
-    set_bits_per_second(bits_per_second().map_or(sample, |rate| {
-        rate * (1.0 - NEWEST_RATE_WEIGHT) + sample * NEWEST_RATE_WEIGHT
-    }));
+fn measured(sample: f64, is_slow: bool) {
+    let rate = bits_per_second();
+    if !is_slow || rate.is_some_and(|rate| sample > rate) {
+        set_bits_per_second(rate.map_or(sample, |rate| {
+            rate * (1.0 - NEWEST_RATE_WEIGHT) + sample * NEWEST_RATE_WEIGHT
+        }));
+    }
+    let fastest = f64::from_bits(FASTEST_RATE.load(Ordering::Relaxed)) * FASTEST_RATE_DECAY;
+    FASTEST_RATE.store(fastest.max(sample).to_bits(), Ordering::Relaxed);
+}
+
+pub(crate) fn slowed(rate: f64) {
+    set_bits_per_second(rate);
+    let fastest = f64::from_bits(FASTEST_RATE.load(Ordering::Relaxed));
+    FASTEST_RATE.store(fastest.min(rate).to_bits(), Ordering::Relaxed);
+}
+
+fn is_roomy(fastest: f64, bandwidth: f64) -> bool {
+    bandwidth > 0.0 && fastest >= bandwidth * ROOMY_RATE
 }
 
 pub(crate) struct Variant {
@@ -77,6 +104,24 @@ pub(crate) struct Track {
 }
 
 impl Track {
+    #[cfg(test)]
+    pub(crate) fn of_lengths(seconds: &[f64]) -> Track {
+        let mut start = 0.0;
+        let segments = seconds.iter().map(|duration| {
+            let segment = Segment {
+                start,
+                duration: *duration,
+                url: String::new(),
+            };
+            start += duration;
+            segment
+        });
+        Track {
+            init: None,
+            segments: segments.collect(),
+        }
+    }
+
     pub(crate) fn duration(&self) -> f64 {
         self.segments.last().map_or(0.0, |s| s.start + s.duration)
     }
@@ -298,11 +343,40 @@ impl Spool {
     }
 }
 
+#[derive(Clone, Copy)]
+struct Pace {
+    from: (Instant, usize),
+    mark: (Instant, usize),
+}
+
+impl Pace {
+    fn new(at: Instant) -> Self {
+        Pace {
+            from: (at, 0),
+            mark: (at, 0),
+        }
+    }
+
+    fn update(&mut self, at: Instant, bytes: usize) {
+        if at.duration_since(self.mark.0) >= PACE_WINDOW {
+            self.from = self.mark;
+            self.mark = (at, bytes);
+        }
+    }
+
+    fn bytes_per_second(&self, at: Instant, bytes: usize) -> f64 {
+        let seconds = at.duration_since(self.from.0).as_secs_f64();
+        (bytes.saturating_sub(self.from.1) as f64 / seconds).max(1.0)
+    }
+}
+
 enum Piece {
     Loading {
         bytes: Vec<u8>,
         total: Option<usize>,
         since: Instant,
+        pace: Pace,
+        is_slow: bool,
     },
     Held(Arc<Vec<u8>>),
     Spooled {
@@ -360,6 +434,7 @@ struct State {
     pieces: HashMap<Key, Piece>,
     wants: Vec<(u64, Vec<Want>)>,
     active: Vec<Want>,
+    bandwidth: f64,
     workers: usize,
     idle: usize,
     closed: bool,
@@ -380,35 +455,65 @@ impl State {
             .into_iter()
             .filter(|priority| self.has_room(*priority))
             .find_map(|priority| {
-                self.wants
-                    .iter()
-                    .flat_map(|(_, wants)| wants)
-                    .find(|w| w.priority == priority && !self.pieces.contains_key(&w.key))
+                let mut missing = self.missing().filter(|want| want.priority == priority);
+                if priority.plays() {
+                    missing.min_by_key(|want| want.key.1)
+                } else {
+                    missing.next()
+                }
             })
             .map(|want| Task::Piece(*want))
     }
 
+    fn missing(&self) -> impl Iterator<Item = &Want> {
+        self.wants
+            .iter()
+            .flat_map(|(_, wants)| wants)
+            .filter(|want| !self.pieces.contains_key(&want.key))
+    }
+
+    fn is_roomy(&self) -> bool {
+        let fastest = f64::from_bits(FASTEST_RATE.load(Ordering::Relaxed));
+        is_roomy(fastest, self.bandwidth)
+    }
+
     fn has_room(&self, priority: Priority) -> bool {
         let busy = |want: &&Want| match self.pieces.get(&want.key) {
-            Some(Piece::Loading { bytes, total, .. }) => {
-                total.is_none_or(|total| total.saturating_sub(bytes.len()) > TAIL)
-            }
+            Some(Piece::Loading {
+                bytes,
+                total,
+                since,
+                is_slow,
+                pace,
+            }) => match total {
+                Some(total) => {
+                    let rate = pace.bytes_per_second(Instant::now(), bytes.len());
+                    let soon = (rate * TAIL_SECONDS) as usize;
+                    let tail = TAIL.min(total / TAIL_SHARE).min(soon);
+                    !is_slow && total.saturating_sub(bytes.len()) > tail
+                }
+                None => !bytes.is_empty() || since.elapsed() < SLOW_ANSWER,
+            },
             _ => false,
         };
-        let playing = self
-            .active
-            .iter()
-            .filter(|want| want.priority.plays())
-            .filter(busy)
-            .count();
+        let plays = |want: &&Want| want.priority.plays();
+        let started = self.active.iter().filter(plays).count();
+        let playing = self.active.iter().filter(plays).filter(busy).count();
         let previews = self
             .active
             .iter()
             .filter(|want| !want.priority.plays())
             .count();
         match priority {
-            Priority::Now | Priority::Pointed => true,
-            Priority::Next | Priority::Later => playing == 0,
+            Priority::Now => true,
+            Priority::Pointed => {
+                let pointed = |want: &&Want| want.priority == Priority::Pointed;
+                self.active.iter().filter(pointed).count() < POINTED_AT_ONCE
+            }
+            Priority::Next | Priority::Later => {
+                started < PLAYING_AT_ONCE
+                    && (playing == 0 || playing < QUICK_AT_ONCE && self.is_roomy())
+            }
             Priority::Preview => previews < if playing == 0 { 2 } else { 1 },
         }
     }
@@ -456,21 +561,22 @@ impl Inner {
 
     fn work(self: Arc<Self>) {
         let mut state = self.lock();
+        let mut idle_since = Instant::now();
         loop {
             if state.closed {
                 break;
             }
             let Some(task) = state.next_task() else {
+                let is_crowded = state.missing().next().is_some();
+                let timeout = if is_crowded { ROOM_CHECK } else { WORKER_IDLE };
                 state.idle += 1;
-                let (next, waited) = self
+                let (next, _) = self
                     .changed
-                    .wait_timeout_while(state, WORKER_IDLE, |state| {
-                        !state.closed && state.next_task().is_none()
-                    })
+                    .wait_timeout(state, timeout)
                     .unwrap_or_else(std::sync::PoisonError::into_inner);
                 state = next;
                 state.idle -= 1;
-                if waited.timed_out() {
+                if idle_since.elapsed() >= WORKER_IDLE && state.next_task().is_none() {
                     break;
                 }
                 continue;
@@ -493,6 +599,8 @@ impl Inner {
                             bytes: Vec::new(),
                             total: None,
                             since: Instant::now(),
+                            pace: Pace::new(Instant::now()),
+                            is_slow: false,
                         },
                     );
                     state.active.push(want);
@@ -507,6 +615,7 @@ impl Inner {
                 }
             }
             state = self.lock();
+            idle_since = Instant::now();
         }
         state.workers -= 1;
         drop(state);
@@ -545,12 +654,16 @@ impl Inner {
             bytes,
             total,
             since,
+            pace,
+            is_slow,
         }) = self.lock().pieces.get_mut(&key)
         {
             bytes.clear();
             bytes.reserve_exact(expected.unwrap_or(0).min(MAX_RESERVED_BYTES));
             *total = expected;
+            *is_slow = since.elapsed() >= SLOW_ANSWER;
             *since = started;
+            *pace = Pace::new(started);
         }
         let mut chunk = vec![0; CHUNK_BYTES];
         loop {
@@ -558,10 +671,18 @@ impl Inner {
             RECEIVED.fetch_add(n as u64, Ordering::Relaxed);
             let mut state = self.lock();
             let unwanted = state.closed || !state.wanted(key);
-            let Some(Piece::Loading { bytes, .. }) = state.pieces.get_mut(&key) else {
+            let Some(Piece::Loading {
+                bytes,
+                pace,
+                is_slow,
+                ..
+            }) = state.pieces.get_mut(&key)
+            else {
                 return Ok(None);
             };
+            let is_slow = *is_slow;
             bytes.extend_from_slice(&chunk[..n]);
+            pace.update(Instant::now(), bytes.len());
             let left = expected.map_or(usize::MAX, |total| total.saturating_sub(bytes.len()));
             if unwanted && left > FINISH_ANYWAY {
                 return Ok(None);
@@ -580,7 +701,7 @@ impl Inner {
             let seconds = started.elapsed().as_secs_f64();
             if bytes.len() >= METERED_BYTES && seconds > 0.0 {
                 let received = RECEIVED.load(Ordering::Relaxed) - before;
-                measured(received as f64 * BITS_PER_BYTE / seconds);
+                measured(received as f64 * BITS_PER_BYTE / seconds, is_slow);
             }
             return Ok(Some(bytes));
         }
@@ -646,6 +767,7 @@ impl Stream {
         if variants.is_empty() {
             return Ok(None);
         }
+        state.bandwidth = variants.iter().map(|v| v.bandwidth).fold(0.0, f64::max);
         let stream = Arc::new(Stream {
             inner: Arc::new(Inner {
                 variants,
@@ -672,7 +794,7 @@ impl Stream {
         Ok(Some(stream))
     }
 
-    fn opened(url: &str) -> Option<Arc<Stream>> {
+    pub(crate) fn opened(url: &str) -> Option<Arc<Stream>> {
         let open = OPEN
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -793,6 +915,27 @@ impl Stream {
         self.inner.lock().pieces.contains_key(&key)
     }
 
+    pub(crate) fn is_slow(&self, key: Key) -> bool {
+        match self.inner.lock().pieces.get(&key) {
+            Some(Piece::Loading {
+                total: None, since, ..
+            }) => since.elapsed() >= SLOW_ANSWER,
+            Some(Piece::Loading { is_slow, .. }) => *is_slow,
+            _ => false,
+        }
+    }
+
+    pub(crate) fn is_measured(&self, key: Key, sample: Duration) -> bool {
+        match self.inner.lock().pieces.get(&key) {
+            Some(Piece::Loading {
+                total: Some(_),
+                since,
+                ..
+            }) => since.elapsed() >= sample,
+            _ => false,
+        }
+    }
+
     pub(crate) fn failure(&self, key: Key) -> Option<String> {
         match self.inner.lock().pieces.get(&key) {
             Some(Piece::Failed(error)) => Some(error.clone()),
@@ -813,13 +956,19 @@ impl Stream {
     }
 
     pub(crate) fn time_left(&self, key: Key) -> Option<(f64, f64)> {
+        self.time_left_after(key, RATE_SAMPLE)
+    }
+
+    fn time_left_after(&self, key: Key, sample: Duration) -> Option<(f64, f64)> {
         match self.inner.lock().pieces.get(&key) {
             Some(Piece::Loading {
                 bytes,
                 total: Some(total),
                 since,
-            }) if since.elapsed() >= RATE_SAMPLE && !bytes.is_empty() => {
-                let rate = bytes.len() as f64 / since.elapsed().as_secs_f64();
+                pace,
+                ..
+            }) if since.elapsed() >= sample && !bytes.is_empty() => {
+                let rate = pace.bytes_per_second(Instant::now(), bytes.len());
                 Some((
                     (total.saturating_sub(bytes.len())) as f64 / rate,
                     rate * BITS_PER_BYTE,
@@ -827,6 +976,41 @@ impl Stream {
             }
             _ => None,
         }
+    }
+
+    pub(crate) fn is_roomy(&self) -> bool {
+        self.inner.lock().is_roomy()
+    }
+
+    pub(crate) fn current_rate(&self, key: Key) -> Option<f64> {
+        let (_, rate) = self.time_left_after(key, QUICK_RATE_SAMPLE)?;
+        Some(rate)
+    }
+
+    pub(crate) fn is_settled(&self) -> bool {
+        let state = self.inner.lock();
+        let mut wants = state.wants.iter().flat_map(|(_, wants)| wants).peekable();
+        wants.peek().is_some()
+            && wants.all(|want| match state.pieces.get(&want.key) {
+                Some(Piece::Failed(_)) => true,
+                Some(piece) => piece.is_whole(),
+                None => false,
+            })
+    }
+
+    pub(crate) fn line_rate(&self) -> f64 {
+        let state = self.inner.lock();
+        let now = Instant::now();
+        let rates = state.pieces.values().filter_map(|piece| match piece {
+            Piece::Loading {
+                bytes,
+                total: Some(_),
+                pace,
+                ..
+            } => Some(pace.bytes_per_second(now, bytes.len())),
+            _ => None,
+        });
+        rates.sum::<f64>() * BITS_PER_BYTE
     }
 
     pub(crate) fn poke(&self) {
@@ -1222,6 +1406,83 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_slow_answer_does_not_hold_back_the_next_segments() {
+        let piece = |track, n, priority| Want {
+            key: (track, n),
+            priority,
+        };
+        let mut state = State {
+            wants: vec![(
+                1,
+                vec![
+                    piece(0, 1, Priority::Now),
+                    piece(0, 3, Priority::Later),
+                    piece(1, 2, Priority::Later),
+                ],
+            )],
+            active: vec![piece(0, 1, Priority::Now)],
+            ..State::default()
+        };
+        let next = |state: &State| match state.next_task() {
+            Some(Task::Piece(want)) => Some(want.key),
+            _ => None,
+        };
+        let asked = |since| Piece::Loading {
+            bytes: Vec::new(),
+            total: None,
+            since,
+            pace: Pace::new(since),
+            is_slow: false,
+        };
+        state.pieces.insert((0, 1), asked(Instant::now()));
+        assert_eq!(next(&state), None);
+        let long_ago = Instant::now() - SLOW_ANSWER * 2;
+        state.pieces.insert((0, 1), asked(long_ago));
+        assert_eq!(next(&state), Some((1, 2)));
+        for (is_slow, following) in [(true, Some((1, 2))), (false, None)] {
+            let answered = Piece::Loading {
+                bytes: vec![0; TAIL],
+                total: Some(TAIL * 8),
+                since: long_ago,
+                pace: Pace::new(long_ago),
+                is_slow,
+            };
+            state.pieces.insert((0, 1), answered);
+            assert_eq!(next(&state), following);
+        }
+        state.pieces.insert((0, 1), asked(long_ago));
+        for n in 4..3 + PLAYING_AT_ONCE {
+            state.active.push(piece(0, n, Priority::Later));
+            state.pieces.insert((0, n), asked(long_ago));
+        }
+        assert_eq!(next(&state), None);
+    }
+
+    #[test]
+    fn a_line_that_slows_down_is_noticed_soon() {
+        let start = Instant::now();
+        let at = |ms| start + Duration::from_millis(ms);
+        let mut pace = Pace::new(start);
+        for ms in (100..=1000).step_by(100) {
+            pace.update(at(ms), ms as usize * 1000);
+        }
+        assert_eq!(pace.bytes_per_second(at(1000), 1_000_000), 1e6);
+        for ms in (1100..=2200).step_by(100) {
+            pace.update(at(ms), 1_000_000 + (ms as usize - 1000) * 100);
+        }
+        let rate = pace.bytes_per_second(at(2200), 1_120_000);
+        assert!((rate - 1e5).abs() < 1.0, "{rate}");
+        assert!(pace.bytes_per_second(at(60_000), 1_120_000) < 5e3);
+    }
+
+    #[test]
+    fn only_a_fast_line_is_shared() {
+        assert!(is_roomy(60e6, 5.8e6));
+        assert!(!is_roomy(8e6, 5.8e6));
+        assert!(!is_roomy(60e6, 0.0));
+    }
+
+    #[test]
     fn urgent_pieces_go_first() {
         let mut state = State::default();
         let piece = |n, priority| Want {
@@ -1232,6 +1493,8 @@ pub(crate) mod tests {
             bytes: Vec::new(),
             total,
             since: Instant::now(),
+            pace: Pace::new(Instant::now()),
+            is_slow: false,
         };
         let next = |state: &State| match state.next_task() {
             Some(Task::Piece(want)) => Some(want.key.1),
@@ -1248,7 +1511,11 @@ pub(crate) mod tests {
         state.active.push(piece(5, Priority::Preview));
         state.pieces.insert((0, 5), loading(None));
         assert_eq!(next(&state), None);
-        state.pieces.insert((0, 1), loading(Some(TAIL)));
+        let mut nearly_done = loading(Some(TAIL * 4));
+        if let Piece::Loading { bytes, .. } = &mut nearly_done {
+            bytes.resize(TAIL * 3, 0);
+        }
+        state.pieces.insert((0, 1), nearly_done);
         assert_eq!(next(&state), Some(2));
     }
 }

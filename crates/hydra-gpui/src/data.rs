@@ -22,6 +22,7 @@ pub struct Loaded {
     /// game up in).
     pub all_groups: Vec<Presentation>,
     pub library_len: usize,
+    pub sidebar: Option<SidebarList>,
     pub millis: u128,
 }
 
@@ -47,6 +48,7 @@ pub fn load(db: &Db) -> Loaded {
     };
     Loaded {
         library_len: visible.len(),
+        sidebar: Some(SidebarList::new(&groups, SidebarFilters::stored(db), db)),
         groups,
         all_groups,
         millis: started.elapsed().as_millis(),
@@ -763,6 +765,17 @@ pub struct SidebarFilters {
 }
 
 impl SidebarFilters {
+    pub fn orders_like(&self, other: &Self) -> bool {
+        self.sort_by == other.sort_by && self.favorites_first == other.favorites_first
+    }
+
+    pub fn shows_like(&self, other: &Self) -> bool {
+        self.playable_only == other.playable_only
+            && self.category == other.category
+            && self.sources == other.sources
+            && self.platforms == other.platforms
+    }
+
     /// The sidebar's filters saved in `localStorage`.
     pub fn stored(db: &Db) -> Self {
         let sort_by = SortBy::parse(&local_storage(db, "sidebar-sort-by").unwrap_or_default());
@@ -787,6 +800,61 @@ impl SidebarFilters {
                 .clamp(200.0, 450.0),
         }
     }
+}
+
+pub struct SidebarList {
+    pub filters: SidebarFilters,
+    pub ordered: Vec<Presentation>,
+    pub keys: Vec<String>,
+    pub rows: Vec<SidebarRow>,
+    pub badges: SidebarBadges,
+    pub has_filter: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct SidebarBadges {
+    new_options: bool,
+    steam: bool,
+    epic: bool,
+}
+
+impl SidebarBadges {
+    pub fn of(prefs: &serde_json::Map<String, Value>) -> Self {
+        let flag = |key: &str| prefs.get(key).and_then(Value::as_bool);
+        Self {
+            new_options: flag("enableNewDownloadOptionsBadges") != Some(false),
+            steam: flag("hideSteamLibraryBadges") != Some(true),
+            epic: flag("hideEpicLibraryBadges") != Some(true),
+        }
+    }
+}
+
+impl SidebarList {
+    pub fn new(groups: &[Presentation], filters: SidebarFilters, db: &Db) -> Self {
+        let ordered = sidebar_order(groups, &filters);
+        let keys = sidebar_keys(&ordered);
+        let badges = SidebarBadges::of(&db.get(keys::USER_PREFERENCES).unwrap_or_default());
+        let rows = sidebar_visible(&ordered, &keys, "", &filters)
+            .into_iter()
+            .map(|i| sidebar_row(&ordered[i], badges))
+            .collect();
+        let has_filter = sidebar_has_filter(&ordered, "", &filters);
+        Self {
+            filters,
+            ordered,
+            keys,
+            rows,
+            badges,
+            has_filter,
+        }
+    }
+}
+
+pub fn sidebar_keys(ordered: &[Presentation]) -> Vec<String> {
+    ordered
+        .iter()
+        .map(|group| library::search_key(group.game.title()))
+        .collect()
 }
 
 /// One row of the sidebar's game list.
@@ -839,13 +907,9 @@ pub fn sidebar_icon_url(group: &Presentation) -> Option<String> {
         .map(|u| u.trim().to_string())
 }
 
-pub fn sidebar_row(group: &Presentation, prefs: &Value) -> SidebarRow {
+pub fn sidebar_row(group: &Presentation, badges: SidebarBadges) -> SidebarRow {
     let game = &group.game;
     let new_options = game.number("newDownloadOptionsCount").unwrap_or(0.0);
-    let new_option_badges = prefs
-        .get("enableNewDownloadOptionsBadges")
-        .and_then(Value::as_bool)
-        != Some(false);
     // the title: queued (unless removed, complete or seeding), else paused
     let queued = game
         .download()
@@ -876,14 +940,14 @@ pub fn sidebar_row(group: &Presentation, prefs: &Value) -> SidebarRow {
         },
         favorite: game.flag("favorite"),
         muted: game.download_status() == Some("removed"),
-        badge: if new_options > 0.0 && new_option_badges {
+        badge: if new_options > 0.0 && badges.new_options {
             format!("+{new_options}").into()
         } else {
             SharedString::default()
         },
         library_badge: match library::badge_source(group) {
-            Some("steam") if !pref(prefs, "hideSteamLibraryBadges") => 1,
-            Some("epic") if !pref(prefs, "hideEpicLibraryBadges") => 2,
+            Some("steam") if badges.steam => 1,
+            Some("epic") if badges.epic => 2,
             _ => 0,
         },
         badge_both: group
