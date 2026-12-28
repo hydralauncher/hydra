@@ -432,6 +432,9 @@ fn next(now: Instant, cx: &mut App) -> Option<Duration> {
     }
     let Some(entry) = with(cx, |host, _| host.queue.take(env.quiet))? else {
         with(cx, |host, _| host.rest_until = Some(now + QUIET_REST));
+        if !held && let Some(surface) = with(cx, |host, _| host.surface.take())? {
+            close(surface, cx);
+        }
         return Some(QUIET_REST);
     };
     let id = with(cx, |host, _| {

@@ -59,17 +59,28 @@ fn logical((x, y, width, height): (i32, i32, i32, i32), scale: f32) -> Bounds<Pi
 
 #[cfg(any(windows, target_os = "linux"))]
 fn fixed(request: Request, monitor: platform::Monitor, cx: &App) -> Spec {
-    let (x, y, width, height) = if request.layer {
+    let (x, y, width, height) = if request.layer || request.full {
         monitor.bounds
     } else {
         monitor.work
     };
     let scale = monitor.scale;
-    let geometry = super::view::geometry(
+    let mut geometry = super::view::geometry(
         request.position,
         (width as f32 / scale, height as f32 / scale),
         request.full,
     );
+    if request.full && !request.layer {
+        let (work_x, work_y, work_width, work_height) = monitor.work;
+        let (left, top) = super::view::box_origin(
+            request.position,
+            (work_width as f32 / scale, work_height as f32 / scale),
+        );
+        geometry.card_box = (
+            left + (work_x - x) as f32 / scale,
+            top + (work_y - y) as f32 / scale,
+        );
+    }
     let window = geometry.window;
     let mut physical = (
         x + (window.x * scale).round() as i32,
