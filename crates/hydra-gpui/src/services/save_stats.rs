@@ -234,16 +234,17 @@ fn send_if_changed(ctx: &Ctx, api: &HydraApi, parsers: &Parsers, game: &GameId) 
     };
     let fingerprint = files_fingerprint(contract_version, &parsers.build, &files);
     let last_version = last_text("neoVersion");
-    let last_refused = last
-        .as_ref()
-        .and_then(|last| last.get("refused"))
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
+    let last_flag = |key: &str| {
+        last.as_ref()
+            .and_then(|last| last.get(key))
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+    };
     // Newer parsers read a refused document again.
     // Runs from before `neoVersion` don't say whether they were refused, so
     // those without a document on the API count as refused.
     let retry = last_version.as_deref() != Some(version.as_str())
-        && (last_refused || (last_version.is_none() && last_text("document").is_none()));
+        && (last_flag("refused") || last_flag("unread") || last_text("document").is_none());
     if last_text("files").as_deref() == Some(fingerprint.as_str()) && !retry {
         log::debug!(
             "The save files of {}:{} have not changed",
@@ -253,7 +254,7 @@ fn send_if_changed(ctx: &Ctx, api: &HydraApi, parsers: &Parsers, game: &GameId) 
         return false;
     }
     let last_document = last_text("document");
-    let save = |document: Option<String>, refused: bool| {
+    let save = |document: Option<String>, refused: bool, unread: bool| {
         if !api.is_generation_current(generation) {
             return;
         }
@@ -262,6 +263,7 @@ fn send_if_changed(ctx: &Ctx, api: &HydraApi, parsers: &Parsers, game: &GameId) 
             "document": document,
             "neoVersion": version,
             "refused": refused,
+            "unread": unread,
         });
         if let Err(error) = ctx.db.put_in(keys::SAVE_STATS_SENT, &record_key, &run) {
             log::warn!("Could not store the save stats run: {error}");
@@ -281,13 +283,13 @@ fn send_if_changed(ctx: &Ctx, api: &HydraApi, parsers: &Parsers, game: &GameId) 
             files.len()
         );
         if !unreadable {
-            save(last_document, false);
+            save(last_document, false, true);
         }
         return true;
     };
     let document = sha256_hex(&body.to_string());
     if last_document.as_deref() == Some(document.as_str()) {
-        save(last_document, false);
+        save(last_document, false, false);
         return true;
     }
 
@@ -308,7 +310,7 @@ fn send_if_changed(ctx: &Ctx, api: &HydraApi, parsers: &Parsers, game: &GameId) 
                 game.object_id,
                 body["game"].as_str().unwrap_or_default()
             );
-            save(Some(document), false);
+            save(Some(document), false, false);
         }
         // Refused: tried again when the files, Hydra or the parsers change.
         Err(ApiError::Status {
@@ -320,7 +322,7 @@ fn send_if_changed(ctx: &Ctx, api: &HydraApi, parsers: &Parsers, game: &GameId) 
                 game.shop,
                 game.object_id
             );
-            save(last_document, true);
+            save(last_document, true, false);
         }
         // Offline, rate limited, signed out, a server error: tried again on
         // the next close or startup.
