@@ -49,7 +49,7 @@ use hydra_db::{Db, keys};
 use serde_json::{Map, Value};
 
 pub use capture::TriggerSource;
-pub use feedback::{ToastContent, ToastPresenter, set_toast_presenter};
+pub use feedback::{ToastPresenter, set_toast_presenter};
 pub(crate) use foreground::running_port_target;
 pub use input::InputStatus;
 pub use souvenir::{

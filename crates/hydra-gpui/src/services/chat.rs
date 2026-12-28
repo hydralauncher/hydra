@@ -1,10 +1,6 @@
-//! Chat's app side: the unread store, the catch-up on connect, the official
-//! messages, the sender profiles, the chat notifications and sound, and the
-//! realtime chat events.
-
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
-use std::sync::{Arc, OnceLock};
+use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{App, Task};
@@ -18,14 +14,10 @@ use hydra_core::chat_unread::{
     ChatUnreadState, ChatUnreadStore,
 };
 use hydra_db::keys;
-use hydra_media::wav;
 use serde_json::{Value, json};
 
+use crate::notices::{Kind, Notice};
 use crate::{app, ui_thread};
-
-static CHAT_SOUND: &[u8] =
-    include_bytes!("../../../../assets/big-picture/audio/Favorite Sound.wav");
-const CHAT_SOUND_VOLUME: f32 = 0.35;
 
 thread_local! {
     static STORE: RefCell<ChatUnreadStore> = RefCell::new(ChatUnreadStore::new());
@@ -366,7 +358,7 @@ fn announce_missed(token: u64, cx: &mut App) {
     }
     if missed.conversations.len() == 1 {
         let conversation = missed.conversations[0].clone();
-        sender_profile(&conversation.friend_id, cx, move |sender, _| {
+        sender_profile(&conversation.friend_id, cx, move |sender, cx| {
             if CATCH_UP.with(Cell::get) != token {
                 return;
             }
@@ -381,7 +373,7 @@ fn announce_missed(token: u64, cx: &mut App) {
                 &[("count", conversation.unread_count.to_string().into())],
             );
             let picture = sender.profile_image_url.clone();
-            show_notification(title, body, picture, Click::Chat(sender));
+            show_notification(title, body, picture, Click::Chat(sender), cx);
         });
         return;
     }
@@ -395,7 +387,7 @@ fn announce_missed(token: u64, cx: &mut App) {
         missed.conversations.len() as f64,
         &[("count", missed.conversations.len().to_string().into())],
     );
-    show_notification(title, body, None, Click::Friends);
+    show_notification(title, body, None, Click::Friends, cx);
 }
 
 fn notifications_enabled() -> bool {
@@ -442,43 +434,41 @@ enum Click {
     Friends,
 }
 
-/// A silent notification (chat plays its own sound) with the sender's
-/// picture (else the tray icon); a click opens the chat or the friends list.
-fn show_notification(title: String, body: String, picture: Option<String>, click: Click) {
+fn show_notification(
+    title: String,
+    body: String,
+    picture: Option<String>,
+    click: Click,
+    cx: &mut App,
+) {
     let session = NOTIFY_SESSION.with(Cell::get);
     let body = chat_unread::truncate_chat_notification_body(&body);
-    let friend = match click {
-        Click::Chat(friend) => Some(friend),
-        Click::Friends => None,
+    let (kind, friend) = match click {
+        Click::Chat(friend) if friend.id == chat::SUPPORT_CHAT_FRIEND_ID => {
+            (Kind::Support, Some(friend))
+        }
+        Click::Chat(friend) => (Kind::Chat, Some(friend)),
+        Click::Friends => (Kind::Missed, None),
     };
-    super::notify::show_clickable_async(title, body, picture, move || {
-        let friend = friend.clone();
-        ui_thread::invoke(move |cx| {
-            if NOTIFY_SESSION.with(Cell::get) != session {
-                return;
-            }
-            match friend {
-                Some(friend) => crate::chat_window::open(friend, cx),
-                None => crate::friends_window::open(false, cx),
-            }
-        });
-    });
-    if !crate::chat_window::is_focused() {
-        play_message_sound();
-    }
+    let mut notice = Notice::new(kind, title, body);
+    notice.picture = picture.as_deref().and_then(super::announce::picture);
+    notice.group = friend.as_ref().map(|f| format!("chat:{}", f.id).into());
+    notice.silent = crate::chat_window::is_focused();
+    notice.on_click = Some(Rc::new(move |cx: &mut App| {
+        if NOTIFY_SESSION.with(Cell::get) != session {
+            return;
+        }
+        match friend.clone() {
+            Some(friend) => crate::chat_window::open(friend, cx),
+            None => crate::friends_window::open(false, cx),
+        }
+    }));
+    crate::notices::push(notice, cx);
 }
 
 /// Sign-out: later clicks on chat notifications do nothing.
 fn close_notifications() {
     NOTIFY_SESSION.with(|s| s.set(s.get() + 1));
-}
-
-/// The chat message sound at 0.35 volume.
-pub fn play_message_sound() {
-    static CLIP: OnceLock<Option<Arc<wav::Clip>>> = OnceLock::new();
-    if let Some(clip) = CLIP.get_or_init(|| wav::decode_wav(CHAT_SOUND).map(Arc::new)) {
-        wav::play(clip.clone(), CHAT_SOUND_VOLUME);
-    }
 }
 
 // ---- realtime chat events -------------------------------------------------
@@ -541,7 +531,7 @@ pub fn on_message(payload: &Value, cx: &mut App) {
             &[("displayName", sender.display_name.clone().into())],
         );
         let picture = sender.profile_image_url.clone();
-        show_notification(title, body, picture, Click::Chat(sender));
+        show_notification(title, body, picture, Click::Chat(sender), cx);
     });
 }
 
@@ -555,23 +545,15 @@ pub fn set_support_unread(count: i64, cx: &mut App) {
 
 /// A support reply, announced like a friend's message: the same setting,
 /// sound and click (the chat window on the support conversation).
-pub fn notify_support_reply(sender: &str, body: String, cx: &mut App) {
+pub fn notify_support_reply(body: String, cx: &mut App) {
     let friend = super::support::friend();
     let open = crate::chat_window::is_conversation_open_in_focused_window(&friend.id);
     if !notifications_enabled() || open {
         return;
     }
     crate::chat_window::show_incoming_message(friend.clone(), cx);
-    let name = if sender.is_empty() {
-        friend.display_name.clone()
-    } else {
-        format!("{sender} · {}", friend.display_name)
-    };
-    let title = app::tr_with_string(
-        "notifications.chat_message_title",
-        &[("displayName", name.into())],
-    );
-    show_notification(title, body, None, Click::Chat(friend));
+    let title = app::tr_string("notices.support_replied");
+    show_notification(title, body, None, Click::Chat(friend), cx);
 }
 
 /// A friend is typing.

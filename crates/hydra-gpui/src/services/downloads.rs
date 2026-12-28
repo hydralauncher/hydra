@@ -316,7 +316,7 @@ fn on_event(event: Event, cx: &mut App) {
             });
             shell::reload_library(cx);
             if notify {
-                crate::services::notify::extraction_complete(&game_id);
+                crate::services::announce::extraction_complete(&game_id);
                 prompts::tell_extraction_complete(&game_id, cx);
             }
         }
@@ -377,7 +377,6 @@ fn on_event(event: Event, cx: &mut App) {
                 DownloadStage::Failed,
                 Some(hydra_analytics::ErrorCode::named("disk_full")),
             );
-            // the library reloads, then a toast and the OS notification
             shell::reload_library(cx);
             prompts::tell(
                 prompts::Message {
@@ -392,12 +391,12 @@ fn on_event(event: Event, cx: &mut App) {
                 },
                 cx,
             );
-            crate::services::notify::download_halted(&game_id);
+            crate::services::announce::download_halted(&game_id);
         }
         Event::Completed { title, game_id } => {
             track(&game_id, DownloadStage::Completed, None);
             log::info!("[Downloads] {game_id} complete: {title}");
-            crate::services::notify::download_complete(&game_id);
+            crate::services::announce::download_complete(&game_id);
             prompts::tell_download_complete(&game_id, cx);
         }
         Event::ArchiveDeletionPrompt { game_id, paths } => {

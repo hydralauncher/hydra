@@ -130,11 +130,14 @@ fn handle(envelope: Envelope, cx: &mut App) {
             {
                 return;
             }
-            super::notify::friend_started_playing(
-                &display_name,
-                text(&payload, "profileImageUrl"),
-                text(&payload, "gameTitle"),
-            );
+            super::announce::friend_started_playing(super::announce::Playing {
+                friend_id: text(&payload, "friendId"),
+                display_name,
+                profile_picture: text(&payload, "profileImageUrl"),
+                shop: text(&payload, "shop"),
+                object_id: text(&payload, "objectId"),
+                game_title: text(&payload, "gameTitle"),
+            });
         }
         // the online count and the friends window refetch, throttled: a
         // friend coming online or going offline is one event per friend
@@ -188,7 +191,7 @@ fn friend_request(payload: &Value) {
                 return;
             }
             let name = text(&user, "displayName").unwrap_or_default();
-            super::notify::new_friend_request(&name, text(&user, "profileImageUrl"));
+            super::announce::friend_request(&name, text(&user, "profileImageUrl"), cx);
         },
     );
 }

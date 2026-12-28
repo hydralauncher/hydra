@@ -14,7 +14,6 @@ import type {
   Notification,
   NotificationsResponse,
   User,
-  UserPreferences,
 } from "@types";
 import { HydraApi } from "./hydra-api";
 import { logger } from "./logger";
@@ -92,17 +91,12 @@ const showSystemNotification = async (
 export const publishLeaderboardNotifications = async (signal: AbortSignal) => {
   if (!(await isGlobalLeaderboardsEnabled(signal)) || signal.aborted) return;
 
-  const [response, preferences, shown] = await Promise.all([
+  const [response, shown] = await Promise.all([
     HydraApi.get<NotificationsResponse>(
       "/profile/notifications",
       { filter: "unread", take: FETCH_TAKE },
       { signal }
     ),
-    db
-      .get<string, UserPreferences | null>(levelKeys.userPreferences, {
-        valueEncoding: "json",
-      })
-      .catch(() => null),
     readShownKeys(),
   ]);
   if (signal.aborted) return;
@@ -129,10 +123,7 @@ export const publishLeaderboardNotifications = async (signal: AbortSignal) => {
 
   for (const { notification, info } of fresh) {
     if (signal.aborted) return;
-    if (
-      info.direction === "down" &&
-      preferences?.leaderboardDropNotificationsEnabled === false
-    ) {
+    if (info.direction === "down") {
       await markShown(notification);
       continue;
     }

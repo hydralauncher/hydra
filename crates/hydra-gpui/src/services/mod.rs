@@ -5,6 +5,7 @@ pub mod achievement_export;
 pub mod achievement_setup;
 pub mod achievements;
 pub mod analytics;
+pub mod announce;
 pub mod app_update;
 pub mod auth;
 #[cfg(target_os = "linux")]

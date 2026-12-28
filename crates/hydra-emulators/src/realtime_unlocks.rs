@@ -12,7 +12,9 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use hydra_core::achievement_store;
-use hydra_core::achievement_watcher::{UnlockNotice, notification_info};
+use hydra_core::achievement_watcher::{
+    UnlockNotice, notification_info, other_icons, unlock_percentages,
+};
 use hydra_core::achievements::Achievement;
 use hydra_core::api::HydraApi;
 use hydra_db::Db;
@@ -202,13 +204,24 @@ impl Shared {
         })
     }
 
-    fn publish(&self, definitions: &[&Value], completes: bool, unlocked: usize, total: usize) {
+    fn publish(
+        &self,
+        definitions: &[&Value],
+        completes: bool,
+        unlocked: usize,
+        total: usize,
+        other_icons: Vec<String>,
+    ) {
         session::emit(Event::AchievementsUnlocked(UnlockNotice {
             game_title: self.game.title.clone(),
             game_icon: self.game.icon_url.clone(),
             achievements: notification_info(definitions, completes),
             unlocked_count: unlocked,
             total_count: total,
+            shop: self.game.shop.clone(),
+            object_id: self.game.object_id.clone(),
+            unlock_percentages: unlock_percentages(definitions),
+            other_icons,
         }));
     }
 
@@ -254,7 +267,13 @@ impl Shared {
             selected.iter().map(|d| definition_name(d)).collect::<Vec<_>>()
         );
         let total = cached.definitions.len();
-        self.publish(&selected, unlocked >= total, unlocked, total);
+        let completes = unlocked >= total;
+        let others = if completes {
+            other_icons(&cached.definitions, selected.last().copied())
+        } else {
+            Vec::new()
+        };
+        self.publish(&selected, completes, unlocked, total, others);
     }
 
     /// On confirmation: the game's list refreshed; the unlocks the cache
@@ -288,12 +307,14 @@ impl Shared {
         let definitions: Vec<Value> = unnotified.iter().map(|a| as_definition(a)).collect();
         let refs: Vec<&Value> = definitions.iter().collect();
         let unlocked = achievements.iter().filter(|a| a.unlocked).count();
-        self.publish(
-            &refs,
-            achievements.iter().all(|a| a.unlocked),
-            unlocked,
-            achievements.len(),
-        );
+        let completes = achievements.iter().all(|a| a.unlocked);
+        let others = if completes {
+            let all: Vec<Value> = achievements.iter().map(as_definition).collect();
+            other_icons(&all, refs.last().copied())
+        } else {
+            Vec::new()
+        };
+        self.publish(&refs, completes, unlocked, achievements.len(), others);
     }
 }
 
@@ -306,6 +327,7 @@ fn as_definition(achievement: &Achievement) -> Value {
         "icon": achievement.icon,
         "hidden": achievement.hidden,
         "points": achievement.points,
+        "globalUnlockPercentage": achievement.global_unlock_percentage,
     })
 }
 
