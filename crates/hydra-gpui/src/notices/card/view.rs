@@ -613,12 +613,13 @@ impl Card<'_> {
                 .overflow_hidden()
                 .child(rows)
         };
+        let raise = if self.spec.tail.is_some() { -2.5 } else { 0.0 };
         let mut out = div()
             .flex()
             .flex_none()
             .items_start()
             .gap(px(2.0))
-            .child(shaded(self.spec.classic, counter));
+            .child(shaded(self.spec.classic, counter).top(px(raise)));
         if let Some(tail) = self.spec.tail {
             out = out.child(
                 shaded(self.spec.classic, || {
