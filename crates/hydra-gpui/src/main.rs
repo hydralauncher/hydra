@@ -48,6 +48,7 @@ mod images;
 mod library;
 mod library_modals;
 mod nav;
+mod notices;
 mod overlay;
 mod pace;
 mod pages;

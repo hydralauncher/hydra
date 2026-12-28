@@ -582,3 +582,16 @@ pub fn extraction_complete(game_id: &str) {
         Some(&url),
     );
 }
+
+pub fn system(
+    title: String,
+    body: String,
+    picture: Option<String>,
+    on_click: Option<std::sync::Arc<dyn Fn() + Send + Sync>>,
+) {
+    show_clickable_async(title, body, picture, move || {
+        if let Some(click) = &on_click {
+            click();
+        }
+    });
+}
