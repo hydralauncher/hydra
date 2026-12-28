@@ -12,6 +12,7 @@ import { CheckIcon, CopyIcon } from "@primer/octicons-react";
 import Skeleton from "react-loading-skeleton";
 import { userProfileContext } from "@renderer/context";
 import { Avatar, FullscreenMediaModal, Link } from "@renderer/components";
+import { FrameArt } from "@renderer/components/gamification";
 import { GameVisibilityBadge } from "@renderer/components/game-visibility-badge/game-visibility-badge";
 import { buildGameDetailsPath } from "@renderer/helpers";
 import {
@@ -59,6 +60,7 @@ function ProfileShowcaseHeroContent({
   const [isCopied, setIsCopied] = useState(false);
   const { isMe, userProfile, heroBackground, backgroundImage } =
     useContext(userProfileContext);
+  const equippedFrame = userProfile?.equippedFrame ?? null;
   const { gameRunning } = useAppSelector((state) => state.gameRunning);
   const { refreshProgress } = useGamificationProgress();
   const { showSuccessToast } = useToast();
@@ -125,7 +127,9 @@ function ProfileShowcaseHeroContent({
       <div className="profile-showcase-hero__head">
         <button
           type="button"
-          className="profile-showcase-hero__avatar"
+          className={cn("profile-showcase-hero__avatar", {
+            "profile-showcase-hero__avatar--framed": equippedFrame,
+          })}
           onClick={() => setShowFullscreenAvatar(true)}
           disabled={!userProfile?.profileImageUrl}
         >
@@ -134,6 +138,11 @@ function ProfileShowcaseHeroContent({
             alt={userProfile?.displayName}
             src={userProfile?.profileImageUrl}
           />
+          {equippedFrame && (
+            <span className="profile-showcase-hero__frame">
+              <FrameArt key={equippedFrame.key} frame={equippedFrame} />
+            </span>
+          )}
         </button>
 
         <div className="profile-showcase-hero__text">

@@ -1,0 +1,184 @@
+@use "../../../scss/globals.scss";
+
+$hero-height: 452px;
+$phone-hero-height: 360px;
+
+@keyframes shop-hero-fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+.shop-hero {
+  position: relative;
+  flex: none;
+  height: $hero-height;
+  overflow: hidden;
+  isolation: isolate;
+  background-color: #0d0d0e;
+  container: shop-hero / inline-size;
+
+  @include globals.phone {
+    height: $phone-hero-height;
+  }
+
+  &__slide {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity 0.45s ease,
+      visibility 0s linear 0.45s;
+
+    &--active {
+      opacity: 1;
+      visibility: visible;
+      transition: opacity 0.45s ease;
+    }
+
+    &--glow {
+      background: radial-gradient(
+        620px 420px at 74% 50%,
+        rgba(226, 229, 240, 0.15),
+        rgba(226, 229, 240, 0.04) 60%,
+        transparent
+      );
+    }
+  }
+
+  &__art {
+    position: absolute;
+    inset: 0;
+    user-select: none;
+    pointer-events: none;
+
+    @container shop-hero (max-width: 859px) {
+      opacity: 0.35;
+    }
+
+    @container shop-hero (max-width: 639px) {
+      display: none;
+    }
+  }
+
+  &__content,
+  &__dots {
+    box-sizing: border-box;
+    max-width: globals.$profile-page-max-width;
+    margin-inline: auto;
+    padding-inline: 32px;
+
+    @include globals.phone {
+      padding-inline: 16px;
+    }
+  }
+
+  &__content {
+    position: relative;
+    height: 100%;
+    padding-top: 48px;
+
+    > .button {
+      position: absolute;
+      bottom: 76px;
+    }
+  }
+
+  &__text {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    max-width: 370px;
+
+    h2 {
+      margin: 0;
+      color: globals.$muted-color;
+      font-size: 36px;
+      line-height: 44px;
+      text-wrap: balance;
+    }
+
+    p {
+      margin: 0;
+      font-size: 15px;
+      line-height: 22px;
+    }
+
+    @container shop-hero (max-width: 639px) {
+      max-width: none;
+    }
+
+    @include globals.phone {
+      h2 {
+        font-size: 30px;
+        line-height: 38px;
+      }
+    }
+  }
+
+  &__kicker {
+    color: globals.$soft-color;
+    font-size: 15px;
+    font-weight: 500;
+    line-height: 20px;
+  }
+
+  &__dots {
+    position: absolute;
+    right: 0;
+    bottom: 30px;
+    left: 0;
+    display: flex;
+    pointer-events: none;
+
+    button {
+      display: grid;
+      place-items: center;
+      width: 36px;
+      height: 24px;
+      padding: 0 3px;
+      border: none;
+      background: none;
+      pointer-events: auto;
+      cursor: pointer;
+
+      &:first-child {
+        margin-left: -3px;
+      }
+
+      &:hover span {
+        background-color: rgba(255, 255, 255, 0.32);
+      }
+    }
+
+    span {
+      display: block;
+      width: 100%;
+      height: 4px;
+      border-radius: 4px;
+      overflow: hidden;
+      background-color: rgba(255, 255, 255, 0.16);
+      transition: background-color ease 0.2s;
+    }
+
+    i {
+      display: block;
+      height: 100%;
+      background-color: globals.$muted-color;
+      transform-origin: left;
+      animation: shop-hero-fill 8s linear;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &__slide,
+    &__slide--active {
+      transition: none;
+    }
+
+    &__dots i {
+      animation: none;
+    }
+  }
+}

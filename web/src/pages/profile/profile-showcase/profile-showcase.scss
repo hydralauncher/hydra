@@ -152,6 +152,27 @@ $dots-fade-height: 180px;
         height: 70%;
       }
     }
+
+    &--framed {
+      position: relative;
+      margin: 8px;
+      border-color: transparent;
+      overflow: visible;
+
+      .profile-avatar {
+        border-radius: 4px;
+      }
+    }
+  }
+
+  &__frame {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 139%;
+    height: 139%;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
   }
 
   &__text {

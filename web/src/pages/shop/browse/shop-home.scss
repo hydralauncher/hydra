@@ -1,0 +1,108 @@
+@use "../../../scss/globals.scss";
+
+.shop-home {
+  display: flex;
+  flex-direction: column;
+  gap: 40px;
+  min-width: 0;
+
+  &__group {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    min-width: 0;
+  }
+
+  &__header {
+    h2 {
+      margin: 0;
+      color: globals.$muted-color;
+      font-size: 20px;
+      line-height: 28px;
+    }
+
+    p {
+      margin: 2px 0 0;
+      line-height: 20px;
+    }
+  }
+
+  &__dot {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background-color: globals.$success-color;
+
+    &--off {
+      background-color: #55565c;
+    }
+  }
+
+  &__notice {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 12px 14px;
+    border: 1px dashed rgba(255, 255, 255, 0.2);
+    border-radius: 8px;
+    font-size: globals.$hint-font-size;
+    line-height: 18px;
+
+    b {
+      color: globals.$muted-color;
+    }
+  }
+
+  &__tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 12px;
+  }
+
+  &__tile {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    padding: 12px;
+    border: 1px solid globals.$border-color;
+    border-radius: 8px;
+    background-color: #141414;
+    color: globals.$subtle-color;
+    font-family: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color ease 0.2s;
+
+    &:hover {
+      border-color: rgba(255, 255, 255, 0.32);
+    }
+
+    > span:nth-child(2) {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    b,
+    small {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    b {
+      color: globals.$muted-color;
+      font-size: globals.$body-font-size;
+      font-weight: 500;
+      line-height: 20px;
+    }
+
+    small {
+      font-size: globals.$small-font-size;
+      line-height: 16px;
+    }
+  }
+}

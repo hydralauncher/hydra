@@ -1,0 +1,13 @@
+@use "../../profile/profile-content/showcase/showcase-theme" as theme;
+
+.shop-tabs {
+  &__tab {
+    border: none;
+    background: none;
+    font-family: inherit;
+  }
+
+  &__count {
+    @include theme.count-badge;
+  }
+}

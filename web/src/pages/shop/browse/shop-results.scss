@@ -1,0 +1,25 @@
+@use "../../../scss/globals.scss";
+
+.shop-results {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+
+  h3 {
+    margin: 0 0 12px;
+    color: globals.$muted-color;
+    font-size: 16px;
+    line-height: 24px;
+  }
+
+  &__grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 24px 16px;
+
+    @include globals.phone {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px 12px;
+    }
+  }
+}

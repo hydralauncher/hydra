@@ -1,0 +1,199 @@
+@use "../../../scss/globals.scss";
+
+.shop-item-modal {
+  width: 600px;
+
+  @include globals.phone {
+    min-width: 0;
+    width: 100%;
+  }
+
+  &__subtitle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  &__content {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  &__sources {
+    display: flex;
+    align-self: flex-start;
+    gap: 2px;
+    padding: 3px;
+    border: 1px solid globals.$border-color;
+    border-radius: 8px;
+    background-color: #0d0d0d;
+
+    button {
+      height: 32px;
+      padding: 0 12px;
+      border: none;
+      border-radius: 6px;
+      background: none;
+      color: globals.$subtle-color;
+      font-family: inherit;
+      font-size: globals.$hint-font-size;
+      font-weight: 500;
+      cursor: pointer;
+
+      &[aria-checked="true"] {
+        background-color: #1f1f1f;
+        color: globals.$muted-color;
+      }
+
+      &:disabled {
+        opacity: globals.$disabled-opacity;
+        cursor: not-allowed;
+      }
+    }
+  }
+
+  &__preview {
+    position: relative;
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    min-height: 240px;
+    padding: 24px;
+    border: 1px solid globals.$border-color;
+    border-radius: 4px;
+    overflow: hidden;
+    background:
+      radial-gradient(
+          circle,
+          rgba(255, 255, 255, 0.05) 0.7px,
+          transparent 1.1px
+        )
+        0 0/8px 8px,
+      #0b0b0b;
+
+    @include globals.phone {
+      padding: 16px;
+    }
+  }
+
+  &__example {
+    position: relative;
+    width: min(100%, 400px);
+
+    .mini {
+      filter: saturate(0.6) brightness(0.85);
+    }
+
+    > span:last-child {
+      position: absolute;
+      top: 50%;
+      left: 0;
+      right: 0;
+      color: rgba(255, 255, 255, 0.28);
+      font-size: 40px;
+      font-weight: 700;
+      line-height: 1;
+      letter-spacing: 0.2em;
+      text-align: center;
+      text-shadow: 0 2px 12px rgba(0, 0, 0, 0.7);
+      transform: translateY(-50%) rotate(-8deg);
+      pointer-events: none;
+    }
+  }
+
+  &__profile {
+    display: flex;
+    align-items: center;
+    gap: 36px;
+    box-sizing: border-box;
+    max-width: 100%;
+    padding: 36px;
+    border: 1px solid globals.$border-color;
+    border-radius: 8px;
+    background-color: #141414;
+
+    @include globals.phone {
+      flex-direction: column;
+      gap: 28px;
+      padding: 32px 40px 20px;
+      text-align: center;
+    }
+
+    > span:last-child {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    b {
+      overflow: hidden;
+      color: globals.$muted-color;
+      font-size: 18px;
+      line-height: 24px;
+      text-overflow: ellipsis;
+    }
+
+    small {
+      font-size: globals.$small-font-size;
+    }
+  }
+
+  &__text {
+    margin: 0;
+    line-height: 22px;
+  }
+
+  &__notice {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 12px 14px;
+    border: 1px dashed rgba(255, 255, 255, 0.2);
+    border-radius: 8px;
+    font-size: globals.$hint-font-size;
+    line-height: 18px;
+
+    b {
+      color: globals.$muted-color;
+    }
+  }
+
+  &__facts {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0;
+    font-size: globals.$hint-font-size;
+    line-height: 18px;
+
+    > div {
+      display: grid;
+      grid-template-columns: 96px 1fr;
+      gap: 12px;
+    }
+
+    dt {
+      color: globals.$subtle-color;
+    }
+
+    dd {
+      margin: 0;
+      color: globals.$soft-color;
+    }
+  }
+
+  &__actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+
+    @include globals.phone {
+      > .button {
+        flex: 1 1 auto;
+      }
+    }
+  }
+}

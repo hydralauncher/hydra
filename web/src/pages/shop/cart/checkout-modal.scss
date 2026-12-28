@@ -1,0 +1,122 @@
+@use "../../../scss/globals.scss";
+
+.shop-checkout {
+  width: 600px;
+
+  @include globals.phone {
+    min-width: 0;
+    width: 100%;
+  }
+
+  &__content {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  &__lines {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+
+    li {
+      display: grid;
+      grid-template-columns: 72px minmax(0, 1fr) auto 32px;
+      align-items: center;
+      gap: 12px;
+      padding: 8px;
+      border: 1px solid globals.$border-color;
+      border-radius: 8px;
+
+      @include globals.phone {
+        grid-template-columns: 56px minmax(0, 1fr) auto 32px;
+        gap: 8px;
+      }
+    }
+  }
+
+  &__thumb {
+    display: grid;
+    place-items: center;
+    height: 46px;
+    border-radius: 4px;
+    overflow: hidden;
+    background-color: #0d0d0d;
+  }
+
+  &__name {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+
+    b,
+    small {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    b {
+      color: globals.$muted-color;
+      font-size: globals.$hint-font-size;
+    }
+
+    small {
+      font-size: globals.$small-font-size;
+    }
+  }
+
+  &__price {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: globals.$muted-color;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__remove {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: none;
+    border-radius: 6px;
+    background: none;
+    color: globals.$body-color;
+    cursor: pointer;
+
+    &:hover {
+      background-color: rgba(255, 255, 255, 0.08);
+      color: globals.$muted-color;
+    }
+
+    &:disabled {
+      opacity: globals.$disabled-opacity;
+      cursor: default;
+    }
+  }
+
+  &__hint {
+    margin: 0;
+    font-size: globals.$hint-font-size;
+    line-height: 20px;
+  }
+
+  &__actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+
+    @include globals.phone {
+      > .button {
+        flex: 1 1 auto;
+      }
+    }
+  }
+}

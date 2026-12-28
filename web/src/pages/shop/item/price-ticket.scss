@@ -1,0 +1,102 @@
+@use "../../../scss/globals.scss";
+
+$notch: 8px;
+
+@keyframes shop-coin-spin {
+  to {
+    transform: rotateY(360deg);
+  }
+}
+
+.shop-ticket {
+  position: relative;
+  margin: 0;
+  border: 1px solid globals.$border-color;
+  border-radius: 8px;
+  background-color: #0d0d0d;
+  color: globals.$body-color;
+  font-size: globals.$hint-font-size;
+
+  &__top {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 14px 20px;
+  }
+
+  &__row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+
+    dt,
+    dd {
+      margin: 0;
+    }
+
+    dd {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: globals.$muted-color;
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+    }
+  }
+
+  &__bottom {
+    position: relative;
+    padding: 14px 20px;
+    border-top: 1px dashed rgba(255, 255, 255, 0.2);
+
+    &::before,
+    &::after {
+      content: "";
+      position: absolute;
+      top: -$notch;
+      width: $notch;
+      height: $notch * 2;
+      box-sizing: border-box;
+      border: 1px solid globals.$border-color;
+      background-color: globals.$background-color;
+    }
+
+    &::before {
+      left: -1px;
+      border-left: none;
+      border-radius: 0 $notch $notch 0;
+    }
+
+    &::after {
+      right: -1px;
+      border-right: none;
+      border-radius: $notch 0 0 $notch;
+    }
+
+    dd {
+      gap: 8px;
+      font-size: 20px;
+      font-weight: 700;
+      line-height: 28px;
+    }
+
+    &:hover .shop-ticket__coin {
+      animation: shop-coin-spin 1.2s cubic-bezier(0.3, 0, 0.2, 1);
+    }
+  }
+
+  &__coin {
+    display: inline-flex;
+  }
+
+  dd.shop-ticket__short {
+    color: globals.$error-color;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &__bottom:hover .shop-ticket__coin {
+      animation: none;
+    }
+  }
+}

@@ -1,0 +1,149 @@
+@use "../../../scss/globals.scss";
+
+$fade: 96px;
+$phone-fade: 24px;
+$art-center: 82px;
+
+.shop-shelf {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+
+  &__header {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+  }
+
+  &__heading {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+
+    h3 {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 0;
+      color: globals.$muted-color;
+      font-size: 16px;
+      line-height: 24px;
+    }
+
+    p {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      margin: 0;
+      color: globals.$subtle-color;
+      font-size: globals.$hint-font-size;
+      line-height: 18px;
+    }
+  }
+
+  &__all {
+    flex: none;
+    padding: 4px 0;
+    border: none;
+    background: none;
+    color: globals.$soft-color;
+    font-family: inherit;
+    font-size: globals.$hint-font-size;
+    cursor: pointer;
+
+    &:hover {
+      color: globals.$muted-color;
+      text-decoration: underline;
+    }
+  }
+
+  &__frame {
+    --fade-start: #{$fade};
+    --fade-end: #{$fade};
+    position: relative;
+
+    &[data-start="true"] {
+      --fade-start: 0px;
+    }
+
+    &[data-end="true"] {
+      --fade-end: 0px;
+    }
+
+    @include globals.phone {
+      &[data-start="false"] {
+        --fade-start: #{$phone-fade};
+      }
+
+      &[data-end="false"] {
+        --fade-end: #{$phone-fade};
+      }
+    }
+  }
+
+  &__rail {
+    display: flex;
+    gap: 16px;
+    margin: -4px;
+    padding: 4px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 var(--fade-start),
+      #000 calc(100% - var(--fade-end)),
+      transparent
+    );
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+
+    .shop-card {
+      width: 236px;
+
+      @include globals.phone {
+        width: 200px;
+      }
+    }
+  }
+
+  &__arrow {
+    position: absolute;
+    top: $art-center;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 1px solid globals.$border-color;
+    border-radius: 50%;
+    background-color: #1c1c1c;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+    color: globals.$muted-color;
+    transform: translateY(-50%);
+    cursor: pointer;
+
+    &:hover {
+      background-color: #2a2a2a;
+    }
+
+    &--start {
+      left: 0;
+    }
+
+    &--end {
+      right: 0;
+    }
+
+    @media (hover: none) {
+      display: none;
+    }
+  }
+}

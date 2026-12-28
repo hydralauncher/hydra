@@ -1,0 +1,28 @@
+@use "../../../scss/globals.scss";
+
+.shop-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+
+  &__game {
+    max-width: 180px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 16px;
+    min-height: 32px;
+  }
+
+  &__count {
+    margin-left: auto;
+    color: globals.$subtle-color;
+    font-size: globals.$hint-font-size;
+  }
+}

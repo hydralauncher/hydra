@@ -1,285 +1,514 @@
-import { useMemo, useState } from "react";
+import {
+  useCallback,
+  useContext,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { Navigate } from "react-router";
 import cn from "classnames";
-import { LockIcon } from "@primer/octicons-react";
-import { Button } from "@renderer/components";
-import { CoinIcon, FramedAvatar } from "@renderer/components/gamification";
+import { ArrowLeftIcon } from "@primer/octicons-react";
+import { userProfileContext } from "@renderer/context";
+import { requestUserProfile } from "@renderer/context/user-profile/profile-prefetch";
 import {
+  Feature,
   useAppSelector,
-  useFormat,
+  useFeature,
   useGamificationProgress,
+  useToast,
   useUserDetails,
 } from "@renderer/hooks";
-import {
-  FEATURED_ITEM,
-  SHOP_ITEMS,
-  getShopItemState,
-  type ShopCategory,
-  type ShopItem,
-} from "./shop-catalog";
-import { ShopItemModal } from "./shop-item-modal";
-import { GamificationPills } from "../profile/profile-hero/profile-gamification-pills";
 import { useDocumentTitle } from "@renderer/hooks/use-document-title";
+import { logger } from "@renderer/logger";
+import { TabFailure } from "@renderer/pages/profile/profile-content/showcase/tab-failure";
+import { TabSkeleton } from "@renderer/pages/profile/profile-content/showcase/tab-skeleton";
+import { addWidget } from "@renderer/pages/profile/profile-widgets/add/add-widget";
+import { getWidgetPreviewUrl } from "@renderer/pages/profile/profile-widgets/registry/widget-previews";
+import type { UserDetails, UserProfile } from "@types";
+import { ShopFilters, type GameOption } from "./browse/shop-filters";
+import { ShopHome } from "./browse/shop-home";
+import { ShopResults } from "./browse/shop-results";
+import { ShopTabs } from "./browse/shop-tabs";
+import { CartButton } from "./cart/cart-button";
+import { flyToCart, type Point } from "./cart/cart-flight";
+import { CheckoutModal } from "./cart/checkout-modal";
+import { useShopCart } from "./cart/use-shop-cart";
+import {
+  filterItems,
+  SHOP_TABS,
+  totalPrice,
+  type ShopFilters as Filters,
+  type ShopItem,
+  type ShopTab,
+} from "./catalogue/shop-model";
+import { useShopFrames } from "./catalogue/use-shop-frames";
+import { useShopItems } from "./catalogue/use-shop-items";
+import { useShopWidgets } from "./catalogue/use-shop-widgets";
+import { ShopHero } from "./hero/shop-hero";
+import { ItemModal } from "./item/item-modal";
+import { ShopContext, type ShopContextValue } from "./shop-context";
 import "./shop.scss";
 
-const CATEGORIES: ShopCategory[] = ["all", "animated", "simple"];
+const SKELETON_CARDS = 8;
+const CART_BUMP_CLASS = "shop-cart-button--bump";
 
-const isInCategory = (item: ShopItem, category: ShopCategory) =>
-  category === "all" || (category === "animated") === item.isAnimated;
+const DEFAULT_FILTERS: Filters = {
+  tab: "all",
+  game: null,
+  search: "",
+  showOwned: false,
+  sort: "featured",
+};
 
-// Interface only: there is no shop API yet (LBX-1255), so buying and equipping do nothing.
 export default function Shop() {
   const { t } = useTranslation("shop");
   useDocumentTitle(t("user_profile:shop"));
-  const { formatNumber } = useFormat();
   const { userDetails } = useUserDetails();
-  const { progress } = useGamificationProgress();
   const isEnabled = useAppSelector(
     (state) => state.gamification.isEnabled && state.gamification.isShopEnabled
   );
   const areFeaturesLoaded = useAppSelector(
     (state) => state.gamification.areFeaturesLoaded
   );
-  const [category, setCategory] = useState<ShopCategory>("all");
-  const [hideOwned, setHideOwned] = useState(false);
-  const [openItem, setOpenItem] = useState<ShopItem | null>(null);
-
-  const level = progress?.level ?? 1;
-  const coins = progress?.coins ?? 0;
-
-  const visibleItems = useMemo(
-    () =>
-      SHOP_ITEMS.filter(
-        (item) => isInCategory(item, category) && (!hideOwned || !item.isOwned)
-      ),
-    [category, hideOwned]
-  );
 
   if (!isEnabled) return areFeaturesLoaded ? <Navigate to="/" replace /> : null;
-  if (!progress || !userDetails) return null;
+  if (!userDetails) return null;
 
-  const countIn = (target: ShopCategory) =>
-    SHOP_ITEMS.filter(
-      (item) => isInCategory(item, target) && (!hideOwned || !item.isOwned)
-    ).length;
-  const ownedCount = SHOP_ITEMS.filter((item) => item.isOwned).length;
+  return <ShopWithProfile key={userDetails.id} userDetails={userDetails} />;
+}
 
-  const renderPrice = (item: ShopItem) => {
-    switch (getShopItemState(item, level, coins)) {
-      case "owned":
-        return item.isEquipped ? (
-          <span className="shop__price shop__price--muted">
-            {t("equipped_on_profile")}
-          </span>
-        ) : (
-          <span className="shop__price shop__price--equip">{t("equip")}</span>
-        );
-      case "locked":
-        return (
-          <span className="shop__price shop__price--muted">
-            <LockIcon size={14} />
-            {t("level_required", { level: item.levelRequired })}
-          </span>
-        );
-      case "short":
-        return (
-          <span className="shop__price shop__price--muted">
-            <CoinIcon />
-            {t("price_short", {
-              price: formatNumber(item.price),
-              missing: formatNumber(item.price - coins),
-            })}
-          </span>
-        );
-      default:
-        return (
-          <span className="shop__price">
-            <CoinIcon />
-            {formatNumber(item.price)}
-          </span>
-        );
-    }
-  };
+function ShopWithProfile({
+  userDetails,
+}: Readonly<{ userDetails: UserDetails }>) {
+  const userId = userDetails.id;
+  const outerContext = useContext(userProfileContext);
+  const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
 
-  const renderTag = (item: ShopItem) => {
-    if (item.isEquipped) {
-      return (
-        <span className="shop__tag shop__tag--equipped">
-          {t("tag_equipped")}
-        </span>
-      );
-    }
-    if (item.isOwned) {
-      return (
-        <span
-          className="shop__owned-check"
-          role="img"
-          aria-label={t("in_collection")}
-          title={t("in_collection")}
-        >
-          <svg viewBox="0 0 16 16" aria-hidden="true">
-            <path d="M4 8.4 6.8 11 12 5.2" />
-          </svg>
-        </span>
-      );
-    }
-    if (item.isNew) {
-      return <span className="shop__tag shop__tag--new">{t("tag_new")}</span>;
-    }
-    return null;
-  };
+  useEffect(() => {
+    let isCancelled = false;
+    requestUserProfile(userId)
+      .then((profile) => {
+        if (!isCancelled) setUserProfile(profile);
+      })
+      .catch((error) => logger.error("Failed to load the own profile", error));
+    return () => {
+      isCancelled = true;
+    };
+  }, [userId]);
 
-  const featuredState = getShopItemState(FEATURED_ITEM, level, coins);
-
-  const renderFeaturedAction = () => {
-    if (featuredState === "owned") {
-      return FEATURED_ITEM.isEquipped ? (
-        <Button theme="outline">{t("remove")}</Button>
-      ) : (
-        <Button>{t("equip")}</Button>
-      );
-    }
-    if (featuredState === "locked") {
-      return (
-        <span className="shop__price shop__price--muted">
-          <LockIcon size={14} />
-          {t("level_required", { level: FEATURED_ITEM.levelRequired })}
-        </span>
-      );
-    }
-    return (
-      <>
-        <Button
-          data-track="shop_buy"
-          onClick={() => setOpenItem(FEATURED_ITEM)}
-        >
-          {t("buy_for")}
-          <CoinIcon />
-          {formatNumber(FEATURED_ITEM.price)}
-        </Button>
-        {featuredState === "short" && (
-          <span className="shop__featured-short">
-            {t("missing_coins", {
-              count: FEATURED_ITEM.price - coins,
-              amount: formatNumber(FEATURED_ITEM.price - coins),
-            })}
-          </span>
-        )}
-      </>
-    );
-  };
+  const context = useMemo(
+    () => ({ ...outerContext, userProfile, isMe: true }),
+    [outerContext, userProfile]
+  );
 
   return (
-    <div className="shop">
-      <section
-        className={cn("shop__featured", {
-          "shop__featured--has-banner": userDetails.backgroundImageUrl,
-        })}
-      >
-        {userDetails.backgroundImageUrl && (
-          <img
-            src={userDetails.backgroundImageUrl}
-            alt=""
-            className="shop__featured-banner"
+    <userProfileContext.Provider value={context}>
+      <ShopContent userDetails={userDetails} />
+    </userProfileContext.Provider>
+  );
+}
+
+function ShopContent({ userDetails }: Readonly<{ userDetails: UserDetails }>) {
+  const { t } = useTranslation("shop");
+  const userId = userDetails.id;
+  const { showSuccessToast, showErrorToast, showWarningToast } = useToast();
+  const { isFeatureEnabled, isFeaturesSettled } = useFeature();
+  const { progress } = useGamificationProgress();
+  const coins = progress?.coins ?? null;
+  const frames = useShopFrames();
+  const widgets = useShopWidgets(
+    userId,
+    isFeatureEnabled(Feature.ProfileLayout)
+  );
+  const { items, games, areSavesKnown } = useShopItems(
+    frames.collections,
+    widgets.overview
+  );
+  const { lines, inCart, add, remove } = useShopCart(userId, items);
+
+  const [filters, setFilters] = useState(DEFAULT_FILTERS);
+  const [slideFrom, setSlideFrom] = useState<"left" | "right" | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
+  const [isBusy, setIsBusy] = useState(false);
+  const isBusyRef = useRef(false);
+  const cartRef = useRef<HTMLButtonElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const openItem = items.find(({ id }) => id === openId) ?? null;
+
+  const updateFilters = useCallback(
+    (update: Partial<Filters>) =>
+      setFilters((current) => ({ ...current, ...update })),
+    []
+  );
+
+  const scrollToContent = useCallback((isFromAbove: boolean) => {
+    const content = contentRef.current;
+    const tabs = content?.previousElementSibling;
+    if (!content || !tabs) return;
+    const stuckBottom =
+      Number.parseFloat(getComputedStyle(tabs).top) + tabs.clientHeight;
+    const top = content.getBoundingClientRect().top - stuckBottom;
+    if (top < 0 || isFromAbove) window.scrollBy({ top, behavior: "instant" });
+  }, []);
+
+  const changeTab = useCallback(
+    (tab: ShopTab) => {
+      setFilters((current) => {
+        const from = SHOP_TABS.indexOf(current.tab);
+        const to = SHOP_TABS.indexOf(tab);
+        if (from !== to) setSlideFrom(to > from ? "right" : "left");
+        return {
+          ...current,
+          tab,
+          game: tab === "hydra-widget" ? null : current.game,
+        };
+      });
+      scrollToContent(false);
+    },
+    [scrollToContent]
+  );
+
+  const openTab = useCallback(
+    (tab: ShopTab) => {
+      changeTab(tab);
+      scrollToContent(true);
+    },
+    [changeTab, scrollToContent]
+  );
+
+  const showGame = useCallback(
+    (slug: string) => {
+      setFilters({ ...DEFAULT_FILTERS, game: slug });
+      scrollToContent(true);
+    },
+    [scrollToContent]
+  );
+
+  const runOnce = useCallback(async (task: () => Promise<void>) => {
+    if (isBusyRef.current) return;
+    isBusyRef.current = true;
+    setIsBusy(true);
+    try {
+      await task();
+    } finally {
+      isBusyRef.current = false;
+      setIsBusy(false);
+    }
+  }, []);
+
+  const addToCart = useCallback(
+    (item: ShopItem, from: Point) => {
+      const cart = cartRef.current;
+      const land = () => {
+        add(item.id);
+        if (!cart) return;
+        cart.classList.remove(CART_BUMP_CLASS);
+        void cart.offsetWidth;
+        cart.classList.add(CART_BUMP_CLASS);
+      };
+      if (!cart) {
+        land();
+        return;
+      }
+      const previewUrl =
+        item.kind === "frame"
+          ? null
+          : getWidgetPreviewUrl(item.widget, item.game);
+      flyToCart(item, previewUrl, from, cart, land);
+    },
+    [add]
+  );
+
+  const { purchase, equip: equipFrame } = frames;
+
+  const buy = useCallback(
+    (wanted: readonly ShopItem[]) =>
+      runOnce(async () => {
+        const bought: ShopItem[] = [];
+        let problem: string | null = null;
+        for (const item of wanted) {
+          if (item.kind !== "frame") continue;
+          const outcome = await purchase(item.frame.key);
+          if (outcome === "bought") {
+            bought.push(item);
+            remove(item.id);
+            continue;
+          }
+          if (outcome === "unavailable") remove(item.id);
+          problem = t(`problem_${outcome}`, { name: item.name });
+          if (outcome !== "unavailable") break;
+        }
+        if (problem) {
+          showErrorToast(
+            bought.length > 0
+              ? t("bought_some", { count: bought.length, total: wanted.length })
+              : t("not_bought"),
+            problem
+          );
+          return;
+        }
+        setIsCheckoutOpen(false);
+        showSuccessToast(
+          bought.length === 1
+            ? t("bought_one", { name: bought[0].name })
+            : t("bought_many", { count: bought.length }),
+          t("bought_text")
+        );
+      }),
+    [purchase, remove, runOnce, showErrorToast, showSuccessToast, t]
+  );
+
+  const equip = useCallback(
+    (key: string | null) =>
+      runOnce(async () => {
+        const outcome = await equipFrame(key);
+        if (outcome === "equipped") {
+          showSuccessToast(t("frame_equipped"), t("frame_shows_on"));
+        } else if (outcome === "removed") {
+          showSuccessToast(t("frame_removed"));
+        } else {
+          showErrorToast(t("equip_failed"));
+        }
+      }),
+    [equipFrame, runOnce, showErrorToast, showSuccessToast, t]
+  );
+
+  const { refresh: refreshWidgets } = widgets;
+  const placeWidget = useCallback(
+    (item: ShopItem) =>
+      runOnce(async () => {
+        if (item.kind === "frame") return;
+        const { status } = await addWidget(
+          item.widget,
+          {},
+          () => void refreshWidgets()
+        );
+        if (status === "added") setOpenId(null);
+        await refreshWidgets();
+      }),
+    [refreshWidgets, runOnce]
+  );
+
+  const deferredSearch = useDeferredValue(filters.search);
+  const { tab, game, showOwned, sort } = filters;
+  const shown = useMemo(
+    () =>
+      filterItems(items, {
+        tab,
+        game,
+        showOwned,
+        sort,
+        search: deferredSearch,
+      }),
+    [deferredSearch, game, items, showOwned, sort, tab]
+  );
+  const counts = useMemo(() => {
+    const count = (target: ShopTab) =>
+      filterItems(items, { ...DEFAULT_FILTERS, showOwned, tab: target }).length;
+    return {
+      all: count("all"),
+      "game-widget": count("game-widget"),
+      frame: count("frame"),
+      "hydra-widget": count("hydra-widget"),
+    };
+  }, [items, showOwned]);
+  const gameOptions = useMemo<GameOption[]>(
+    () =>
+      [...games.values()]
+        .map((option) => ({
+          game: option,
+          count: filterItems(items, {
+            ...DEFAULT_FILTERS,
+            showOwned,
+            tab,
+            game: option.slug,
+          }).length,
+        }))
+        .filter((option) => option.count > 0 || option.game.slug === game),
+    [game, games, items, showOwned, tab]
+  );
+
+  const isHome =
+    tab === "all" && !game && !deferredSearch.trim() && sort === "featured";
+  const isEverythingOwned =
+    !showOwned &&
+    shown.length === 0 &&
+    filterItems(items, {
+      tab,
+      game,
+      sort,
+      search: deferredSearch,
+      showOwned: true,
+    }).length > 0;
+  const isLoading =
+    !isFeaturesSettled ||
+    frames.status === "loading" ||
+    widgets.status === "loading";
+  const hasFailed = frames.status === "failed" && items.length === 0;
+  const selectedGame = game ? games.get(game) : null;
+
+  const clearFilters = () =>
+    updateFilters({ game: null, search: "", sort: DEFAULT_FILTERS.sort });
+
+  const context = useMemo<ShopContextValue>(
+    () => ({
+      items,
+      games,
+      overview: widgets.overview,
+      profile: userDetails,
+      areSavesKnown,
+      coins,
+      inCart,
+      isBusy,
+      openItem: ({ id }) => setOpenId(id),
+      addToCart,
+      removeFromCart: remove,
+      buy,
+      equip,
+      addWidget: placeWidget,
+      showGame,
+    }),
+    [
+      addToCart,
+      areSavesKnown,
+      buy,
+      coins,
+      equip,
+      games,
+      inCart,
+      isBusy,
+      items,
+      placeWidget,
+      remove,
+      showGame,
+      userDetails,
+      widgets.overview,
+    ]
+  );
+
+  const openCart = () => {
+    if (lines.length > 0) setIsCheckoutOpen(true);
+    else showWarningToast(t("cart_empty"), t("cart_empty_text"));
+  };
+
+  let content = (
+    <TabSkeleton
+      count={SKELETON_CARDS}
+      className="shop__skeleton"
+      shapeClassName="shop__skeleton-card"
+    />
+  );
+  if (!isLoading && hasFailed) {
+    content = (
+      <TabFailure
+        title={t("load_failed")}
+        onRetry={() => {
+          frames.retry();
+          widgets.retry();
+        }}
+      />
+    );
+  } else if (!isLoading) {
+    content = isHome ? (
+      <ShopHome items={shown} onTabChange={openTab} />
+    ) : (
+      <ShopResults
+        items={shown}
+        isEverythingOwned={isEverythingOwned}
+        onClear={clearFilters}
+        onShowOwned={() => updateFilters({ showOwned: true })}
+      />
+    );
+  }
+
+  return (
+    <ShopContext.Provider value={context}>
+      <div className="shop">
+        {isLoading ? (
+          <div className="shop__hero-skeleton" />
+        ) : (
+          <ShopHero
+            isPaused={openItem !== null || isCheckoutOpen}
+            onTabChange={openTab}
           />
         )}
-
-        <div className="shop__featured-avatar">
-          <FramedAvatar
-            size={132}
-            src={userDetails.profileImageUrl}
-            alt={userDetails.displayName}
-          />
-          <div className="shop__featured-who">
-            <strong>{userDetails.displayName}</strong>
-            <GamificationPills
-              level={{
-                level: progress.level,
-                xp: progress.xp,
-                xpToNextLevel: progress.xpToNextLevel,
-              }}
-              coins={coins}
+        <ShopTabs
+          activeTab={tab}
+          counts={counts}
+          actions={
+            <CartButton
+              ref={cartRef}
+              count={lines.length}
+              total={totalPrice(lines)}
+              onClick={openCart}
             />
+          }
+          onTabChange={changeTab}
+        />
+        <div ref={contentRef} className="showcase-tab shop__body">
+          {!isLoading && !hasFailed && (
+            <>
+              <ShopFilters
+                filters={filters}
+                gameOptions={gameOptions}
+                resultCount={isHome ? null : shown.length}
+                onFiltersChange={updateFilters}
+                onClear={clearFilters}
+              />
+              {frames.status === "failed" && (
+                <TabFailure
+                  isLine
+                  title={t("frames_failed")}
+                  onRetry={frames.retry}
+                />
+              )}
+              {widgets.status === "failed" && (
+                <TabFailure
+                  isLine
+                  title={t("widgets_failed")}
+                  onRetry={widgets.retry}
+                />
+              )}
+              {selectedGame && (
+                <header className="shop__game">
+                  <button
+                    type="button"
+                    className="shop__back"
+                    onClick={clearFilters}
+                  >
+                    <ArrowLeftIcon size={16} />
+                    {t("back")}
+                  </button>
+                  <h2>{selectedGame.name}</h2>
+                </header>
+              )}
+            </>
+          )}
+          <div
+            key={tab}
+            className={cn("shop__content", {
+              [`shop__content--from-${slideFrom}`]: slideFrom,
+            })}
+          >
+            {content}
           </div>
         </div>
-
-        <div className="shop__featured-text">
-          <span className="shop__chip">{t("featured_chip")}</span>
-          <h2>{FEATURED_ITEM.name}</h2>
-          <p>{FEATURED_ITEM.description}</p>
-          <div className="shop__featured-actions">{renderFeaturedAction()}</div>
-        </div>
-      </section>
-
-      <div className="shop__bar">
-        <div className="shop__tabs" role="tablist">
-          {CATEGORIES.map((id) => (
-            <button
-              data-track="shop_tab"
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={category === id}
-              className={cn("shop__tab", {
-                "shop__tab--active": category === id,
-              })}
-              onClick={() => setCategory(id)}
-            >
-              {t(`tab_${id}`)}
-              <span className="shop__count">{countIn(id)}</span>
-            </button>
-          ))}
-        </div>
-
-        <div className="shop__bar-right">
-          <label className="shop__toggle">
-            <input
-              type="checkbox"
-              checked={hideOwned}
-              onChange={(event) => setHideOwned(event.target.checked)}
-            />
-            <span />
-            {t("hide_owned")}
-            <small className="shop__count">{ownedCount}</small>
-          </label>
-        </div>
       </div>
-
-      {visibleItems.length === 0 ? (
-        <div className="shop__empty">{t("empty_category")}</div>
-      ) : (
-        <div className="shop__grid">
-          {visibleItems.map((item) => (
-            <button
-              data-track="shop_item"
-              key={item.id}
-              type="button"
-              className="shop__item"
-              onClick={() => setOpenItem(item)}
-            >
-              <span className="shop__item-art">
-                <FramedAvatar size={64} isFrameOnly />
-                {renderTag(item)}
-              </span>
-              <span className="shop__item-meta">
-                <small>
-                  {t(item.isAnimated ? "kind_animated" : "kind_simple")}
-                </small>
-                <strong>{item.name}</strong>
-                {renderPrice(item)}
-              </span>
-            </button>
-          ))}
-        </div>
-      )}
-
-      <ShopItemModal
+      <ItemModal
         item={openItem}
-        level={level}
-        coins={coins}
-        onClose={() => setOpenItem(null)}
+        userId={userId}
+        onClose={() => setOpenId(null)}
       />
-    </div>
+      <CheckoutModal
+        visible={isCheckoutOpen}
+        lines={lines}
+        userId={userId}
+        onClose={() => setIsCheckoutOpen(false)}
+      />
+    </ShopContext.Provider>
   );
 }

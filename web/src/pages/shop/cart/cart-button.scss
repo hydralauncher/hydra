@@ -1,0 +1,52 @@
+@use "../../../scss/globals.scss";
+
+@keyframes shop-cart-bump {
+  40% {
+    transform: scale(1.06);
+  }
+}
+
+.shop-cart-button {
+  position: relative;
+  flex: none;
+  min-width: 40px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0 10px;
+
+  &__total {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__count {
+    position: absolute;
+    top: -7px;
+    right: -7px;
+    box-sizing: border-box;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background-color: globals.$error-color;
+    box-shadow: 0 0 0 2px globals.$dark-background-color;
+    color: #fff;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 18px;
+    text-align: center;
+  }
+
+  &--bump {
+    animation: shop-cart-bump 0.45s cubic-bezier(0.33, 0, 0.3, 1);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &--bump {
+      animation: none;
+    }
+  }
+}
