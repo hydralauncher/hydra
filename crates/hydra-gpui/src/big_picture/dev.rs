@@ -1080,7 +1080,7 @@ pub fn run_main_script(cx: &mut App) {
                     let every: u64 = parts.next().and_then(|v| v.parse().ok()).unwrap_or(250);
                     for index in 0..count {
                         let window =
-                            cx.update(|cx| crate::achievement_notification::host_window(cx));
+                            cx.update(|cx| crate::notices::host::window_handle(cx));
                         if let Some(window) = window {
                             shot(window, &format!("{prefix}-{index:03}.png"), cx);
                         }

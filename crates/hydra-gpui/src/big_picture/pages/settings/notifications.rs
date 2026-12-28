@@ -182,7 +182,7 @@ fn achievements_section(
                     .with(FocusDirection::Right, FocusOverrideTarget::Block),
             )
             .on_click(Handler::new(|_, cx| {
-                crate::achievement_notification::show_test(cx);
+                crate::notices::show_test(cx);
                 toast::show_success("Achievement unlocked", ToastOptions::default(), cx);
             }))
             .render(window);

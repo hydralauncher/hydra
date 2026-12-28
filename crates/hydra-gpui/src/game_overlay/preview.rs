@@ -6,7 +6,7 @@ use hydra_core::{
 };
 use serde_json::Value;
 
-use crate::{achievement_notification, app};
+use crate::{app, notices::host};
 
 const SAMPLE_GROUP_SIZE: usize = 3;
 
@@ -17,7 +17,7 @@ pub(super) fn show(preview: OverlayPreview, key: String, cx: &mut App) {
                 .get_in::<Value>(hydra_db::keys::GAMES, &key)
                 .and_then(|game| game.get("title")?.as_str().map(str::to_owned))
                 .unwrap_or(key);
-            achievement_notification::preview_screenshot(
+            host::preview_screenshot(
                 game,
                 preview == OverlayPreview::ScreenshotError,
                 cx,
@@ -34,10 +34,10 @@ pub(super) fn show(preview: OverlayPreview, key: String, cx: &mut App) {
                     }
                     match preview {
                         OverlayPreview::Achievement => {
-                            achievement_notification::preview_achievement(sample, cx)
+                            host::preview_achievement(sample, cx)
                         }
                         OverlayPreview::Combined => {
-                            achievement_notification::preview_combined(count, cx)
+                            host::preview_combined(count, cx)
                         }
                         _ => {}
                     }

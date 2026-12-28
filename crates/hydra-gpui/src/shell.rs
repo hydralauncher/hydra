@@ -1715,12 +1715,8 @@ impl Render for Shell {
                     )
                 }),
             )
-            .children(crate::achievement_notification::entity(cx).map(|overlay| {
-                crate::overlay::window_layer(
-                    window,
-                    crate::overlay::priority::NOTIFICATION,
-                    overlay,
-                )
+            .children(crate::notices::host::entity(cx).map(|host| {
+                crate::overlay::window_layer(window, crate::overlay::priority::NOTIFICATION, host)
             }))
             .children(self.autoscroll.as_mut().map(|a| {
                 a.tick(window);

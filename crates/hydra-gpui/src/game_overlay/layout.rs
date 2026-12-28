@@ -1,10 +1,12 @@
 use gpui::App;
 use hydra_launch::overlay::Placement;
 
-use crate::achievement_notification::card;
+use crate::notices::{card, host};
 
 use super::panel;
 
+const MAX_FRAME_WIDTH: u32 = 3840;
+const MAX_FRAME_HEIGHT: u32 = 2160;
 const MIN_SCALE: f32 = 0.5;
 const MAX_SCALE: f32 = 4.0;
 const DEFAULT_DISPLAY_HEIGHT: f32 = 1080.0;
@@ -34,6 +36,8 @@ impl Rect {
 pub struct Layout {
     pub bounds: Rect,
     pub card: Option<Rect>,
+    pub card_box: (f32, f32),
+    pub stage: bool,
     pub panel: Option<Rect>,
     pub scale: f32,
     pub placement: Placement,
@@ -41,35 +45,41 @@ pub struct Layout {
 
 impl Layout {
     pub fn new(
-        (width, height): (u32, u32),
-        card: Option<&str>,
+        canvas: (u32, u32),
+        card: Option<(&str, bool)>,
         panel: bool,
+        stage_scale: f32,
         cx: &App,
     ) -> Option<Self> {
+        let stage = card.is_some_and(|(_, stage)| stage);
+        let fit = if stage {
+            (MAX_FRAME_WIDTH as f32 / canvas.0.max(1) as f32)
+                .min(MAX_FRAME_HEIGHT as f32 / canvas.1.max(1) as f32)
+                .min(1.0)
+                * stage_scale
+        } else {
+            1.0
+        };
+        let width = ((canvas.0 as f32 * fit) as u32).max(1);
+        let height = ((canvas.1 as f32 * fit) as u32).max(1);
         let primary = display_height(cx);
-        let scale =
-            (crate::app::scale() * height as f32 / primary.max(1.0)).clamp(MIN_SCALE, MAX_SCALE);
+        let scale = (crate::app::scale() * height as f32 / primary.max(1.0))
+            .clamp(MIN_SCALE * fit.min(1.0), MAX_SCALE);
         let size = |w: f32, h: f32| ((w * scale).ceil() as u32, (h * scale).ceil() as u32);
-        let card = card.map(|position| {
-            let (w, h) = size(card::WIDTH, card::HEIGHT);
-            let (w, h) = (w.min(width), h.min(height));
-            let x = if position.ends_with("center") {
-                (width - w) / 2
-            } else if position.ends_with("right") {
-                width - w
-            } else {
-                0
-            };
-            let y = if position.starts_with("bottom") {
-                height - h
-            } else {
-                0
-            };
+        let mut card_box = (0.0, 0.0);
+        let card = card.map(|(position, _)| {
+            card_box = host::box_origin(position, (width as f32 / scale, height as f32 / scale));
+            let left = (card_box.0 * scale).floor();
+            let top = (card_box.1 * scale).floor();
+            let right = ((card_box.0 + card::BOX_WIDTH) * scale).ceil();
+            let bottom = ((card_box.1 + card::BOX_HEIGHT) * scale).ceil();
+            let x = (left.max(0.0) as u32).min(width.saturating_sub(1));
+            let y = (top.max(0.0) as u32).min(height.saturating_sub(1));
             Rect {
                 x,
                 y,
-                width: w,
-                height: h,
+                width: (right.max(0.0) as u32).min(width).saturating_sub(x).max(1),
+                height: (bottom.max(0.0) as u32).min(height).saturating_sub(y).max(1),
             }
         });
         let panel = panel.then(|| {
@@ -82,7 +92,13 @@ impl Layout {
                 height: h,
             }
         });
-        let bounds = match (card, panel) {
+        let full = stage.then_some(Rect {
+            x: 0,
+            y: 0,
+            width,
+            height,
+        });
+        let bounds = match (full.or(card), panel) {
             (Some(card), Some(panel)) => card.union(panel),
             (Some(rect), None) | (None, Some(rect)) => rect,
             (None, None) => return None,
@@ -90,6 +106,8 @@ impl Layout {
         Some(Self {
             bounds,
             card,
+            card_box,
+            stage,
             panel,
             scale,
             placement: Placement {

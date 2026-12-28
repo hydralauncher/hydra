@@ -11,7 +11,7 @@ use gpui::{
 };
 use hydra_launch::overlay::SessionHandle;
 
-use crate::achievement_notification;
+use crate::notices::{card, host};
 
 use super::{
     FRAME_INTERVAL, READBACK_RETRY,
@@ -21,39 +21,80 @@ use super::{
     transport,
 };
 
+const SLOW_PUBLISH: Duration = Duration::from_millis(12);
+
 #[derive(Clone)]
 struct Content {
     layout: Layout,
     panel: Option<panel::Info>,
 }
 
-struct Canvas(Rc<RefCell<Option<Content>>>);
+struct Canvas {
+    content: Rc<RefCell<Option<Content>>>,
+    painted: bool,
+}
 
 impl Render for Canvas {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let mut root = div().relative().size_full().overflow_hidden();
-        let Some(content) = self.0.borrow().clone() else {
+        let Some(content) = self.content.borrow().clone() else {
             return root;
         };
         let layout = content.layout;
         let wrap = |rect: Rect| {
             div()
                 .absolute()
-                .left(px((rect.x - layout.bounds.x) as f32 / layout.scale))
-                .top(px((rect.y - layout.bounds.y) as f32 / layout.scale))
+                .left(px((rect.x as f32 - layout.bounds.x as f32) / layout.scale))
+                .top(px((rect.y as f32 - layout.bounds.y as f32) / layout.scale))
                 .w(px(rect.width as f32 / layout.scale))
                 .h(px(rect.height as f32 / layout.scale))
         };
+        let geometry = host::Geometry {
+            area: (
+                layout.placement.canvas_width as f32 / layout.scale,
+                layout.placement.canvas_height as f32 / layout.scale,
+            ),
+            card_box: layout.card_box,
+            window: Default::default(),
+        };
+        if layout.stage
+            && let Some((stage, opacity)) = host::in_game_stage(&geometry, window, cx)
+        {
+            root = root.child(
+                div()
+                    .absolute()
+                    .left(px(-(layout.bounds.x as f32) / layout.scale))
+                    .top(px(-(layout.bounds.y as f32) / layout.scale))
+                    .w(px(geometry.area.0))
+                    .h(px(geometry.area.1))
+                    .opacity(opacity)
+                    .child(stage),
+            );
+        }
         if let Some(rect) = layout.panel
             && let Some(info) = content.panel.as_ref()
         {
             root = root.child(wrap(rect).child(info.render()));
         }
-        if let Some(rect) = layout.card
-            && let Some(entity) = achievement_notification::entity(cx)
-            && let Some(card) = entity.update(cx, |overlay, cx| overlay.in_game_card(window, cx))
-        {
-            root = root.child(wrap(rect).child(card));
+        let drawn = layout
+            .card
+            .and_then(|rect| Some((rect, host::in_game_card(&geometry, window, cx)?)));
+        if let Some((rect, (element, opacity))) = drawn {
+            self.painted = true;
+            root = root.child(
+                wrap(rect).overflow_hidden().opacity(opacity).child(
+                    div()
+                        .absolute()
+                        .left(px(layout.card_box.0 - rect.x as f32 / layout.scale))
+                        .top(px(layout.card_box.1 - rect.y as f32 / layout.scale))
+                        .w(px(card::BOX_WIDTH))
+                        .h(px(card::BOX_HEIGHT))
+                        .child(element),
+                ),
+            );
+        } else if self.painted {
+            self.painted = false;
+            card::release(window);
         }
         root
     }
@@ -66,6 +107,7 @@ pub struct Surface {
     queued: Option<Layout>,
     next_frame: Option<Instant>,
     layout: Option<Layout>,
+    published: Duration,
 }
 
 fn size(layout: Layout) -> Size<DevicePixels> {
@@ -88,10 +130,13 @@ impl Surface {
             renderer.boxed(),
             move |_, cx| {
                 cx.new(|cx: &mut Context<Canvas>| {
-                    if let Some(overlay) = achievement_notification::entity(cx) {
-                        cx.observe(&overlay, |_, _, cx| cx.notify()).detach();
+                    if let Some(notices) = host::entity(cx) {
+                        cx.observe(&notices, |_, _, cx| cx.notify()).detach();
                     }
-                    Canvas(root)
+                    Canvas {
+                        content: root,
+                        painted: false,
+                    }
                 })
             },
         )?;
@@ -102,6 +147,7 @@ impl Surface {
             queued: None,
             next_frame: None,
             layout: None,
+            published: Duration::ZERO,
         })
     }
 
@@ -112,9 +158,11 @@ impl Surface {
         let mut result = Ok(None);
         let ready = self.renderer.read_pending(|frame| {
             if self.layout == Some(queued) && layout == Some(queued) {
+                let started = Instant::now();
                 result = transport::publish(session, &frame, queued.placement)
                     .map(|()| Some(session.view().frame_seq()))
                     .map_err(anyhow::Error::msg);
+                self.published = started.elapsed();
             }
         })?;
         if ready {
@@ -151,7 +199,7 @@ impl Surface {
             }
             self.layout = Some(layout);
         }
-        let animating = layout.card.is_some() && achievement_notification::in_game_animating(cx);
+        let animating = layout.card.is_some() && host::in_game_animating(cx);
         if if changed || refresh || animating {
             self.window.force_frame(cx)?
         } else {
@@ -161,6 +209,10 @@ impl Surface {
             self.queued = Some(layout);
         }
         Ok(())
+    }
+
+    pub fn slow(&mut self) -> bool {
+        std::mem::take(&mut self.published) > SLOW_PUBLISH
     }
 
     pub fn invalidate(&mut self) {

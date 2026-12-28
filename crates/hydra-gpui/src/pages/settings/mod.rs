@@ -550,7 +550,7 @@ impl SettingsPage {
         if key == "achievementNotificationsEnabled"
             || key == "achievementCustomNotificationsEnabled"
         {
-            crate::achievement_notification::dispose(cx);
+            crate::notices::dispose(cx);
         }
     }
 
@@ -1654,7 +1654,7 @@ impl SettingsPage {
                         cx,
                     );
                     // the achievement notification window follows the preference
-                    crate::achievement_notification::dispose(cx)
+                    crate::notices::dispose(cx)
                 },
             )
         });
@@ -1839,7 +1839,7 @@ impl SettingsPage {
                                 button("settings-test-notification", ButtonTheme::Primary)
                                     .label(tr("settings.test_notification"))
                                     .on_click(|_, _, cx| {
-                                        crate::achievement_notification::show_test(cx)
+                                        crate::notices::show_test(cx)
                                     }),
                             ),
                         )

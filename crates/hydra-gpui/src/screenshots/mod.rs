@@ -224,6 +224,19 @@ pub(crate) fn is_hydra_focused() -> bool {
     ask_ui(|cx| cx.active_window().is_some()).unwrap_or(false)
 }
 
+pub(crate) fn game_in_foreground() -> bool {
+    let Some(service) = service().filter(|_| crate::services::games::any_running()) else {
+        return false;
+    };
+    matches!(
+        foreground::resolve(&service, TriggerSource::Deeplink),
+        foreground::Lookup::Resolved {
+            foreground: Some(_),
+            ..
+        }
+    )
+}
+
 /// The main window is watched: visible, not minimized and focused.
 pub(crate) fn is_main_window_watched() -> bool {
     ask_ui(|cx| main_window_visible(cx) && crate::shell::main_window_active(cx)).unwrap_or(false)

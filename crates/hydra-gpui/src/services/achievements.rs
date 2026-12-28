@@ -73,24 +73,21 @@ impl Events for AppEvents {
             if !notifications_enabled() {
                 return;
             }
-            let os = move |_: &mut App| {
-                super::notify::achievements_combined(achievements, games);
-                play_sound();
-            };
-            // the custom window on Windows, else the OS notification
-            if !crate::achievement_notification::publish_combined(
-                games,
-                achievements,
-                Box::new(move |_, _, sound| {
-                    super::notify::achievements_combined(achievements, games);
-                    if sound {
-                        play_sound();
-                    }
-                }),
-                cx,
-            ) {
-                os(cx);
-            }
+            let mut notice = crate::notices::Notice::new(
+                crate::notices::Kind::Across,
+                app::tr_count(
+                    "notices.new_achievements",
+                    achievements as f64,
+                    &[("count", (achievements as i64).into())],
+                ),
+                app::tr_count(
+                    "notices.across_games",
+                    games as f64,
+                    &[("count", (games as i64).into())],
+                ),
+            );
+            notice.silent = false;
+            crate::notices::push(notice, cx);
         });
     }
 
@@ -139,50 +136,32 @@ fn notifications_enabled() -> bool {
         != Some(false)
 }
 
-/// The unlock's custom card (achievement_notification: Linux's focused main
-/// window, Windows' own window), else the OS notification.
 fn publish_unlock(notice: UnlockNotice, cx: &mut App) {
     if notice.achievements.is_empty() || !notifications_enabled() {
         return;
     }
-    let fallback_notice = notice.clone();
-    if crate::achievement_notification::publish(
-        &notice.achievements,
-        Box::new(move |_, completed, sound| os_remaining(&fallback_notice, completed, sound)),
-        cx,
-    ) {
-        return;
+    for achievement in &notice.achievements {
+        let mut card = crate::notices::Notice::new(
+            crate::notices::Kind::Achievement,
+            achievement.title.clone(),
+            achievement.description.clone().unwrap_or_default(),
+        );
+        card.game = Some(notice.game_title.clone().into());
+        card.picture = Some(crate::notices::Picture::Url(achievement.icon_url.clone()));
+        card.hidden = achievement.hidden;
+        if achievement.platinum {
+            card.tier = crate::notices::Tier::Platinum;
+        } else if achievement.rare {
+            card.tier = crate::notices::Tier::Rare;
+        }
+        crate::notices::push(card, cx);
     }
-    os_unlocked(&notice);
 }
 
 /// Publishes an unlock from another thread (the emulator sessions'
 /// realtime unlocks).
 pub fn publish_unlock_notice(notice: UnlockNotice) {
     ui_thread::invoke(move |cx| publish_unlock(notice, cx));
-}
-
-/// The OS notification, with the sound.
-fn os_unlocked(notice: &UnlockNotice) {
-    os_remaining(notice, 0, true);
-}
-
-fn os_remaining(notice: &UnlockNotice, completed: usize, sound: bool) {
-    super::notify::achievement_unlocked(
-        notice
-            .achievements
-            .iter()
-            .skip(completed)
-            .map(|a| (a.title.clone(), a.icon_url.clone()))
-            .collect(),
-        notice.unlocked_count,
-        notice.total_count,
-        notice.game_title.clone(),
-        notice.game_icon.clone(),
-    );
-    if sound {
-        play_sound();
-    }
 }
 
 /// The achievement sound at the user's volume (HYDRA_MUTE=1: silent, for

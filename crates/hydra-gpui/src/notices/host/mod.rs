@@ -1,13 +1,1043 @@
-use gpui::App;
+mod pictures;
+mod queue;
+mod samples;
+mod view;
+mod window;
 
-use super::model::Notice;
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(windows)]
+mod windows;
 
-pub fn install(_cx: &mut App) {}
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::rc::Rc;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
-pub fn push(notice: Notice, _cx: &mut App) {
-    log::info!(target: "notices", "{:?}: {}", notice.kind, notice.lines.title);
+use futures::StreamExt;
+use futures::channel::mpsc::{UnboundedSender, unbounded};
+use gpui::{
+    AnyElement, AnyWindowHandle, App, AppContext, Context, Entity, Global, IntoElement,
+    MouseButton, ParentElement, Render, SharedString, Styled, Window, div, px,
+};
+use serde_json::Value;
+
+use super::model::{Notice, Picture, Pictures};
+use super::{Click, card, sound};
+use pictures::Loading;
+use queue::{Entry, Queue};
+use window::{Request, Surface};
+
+pub use samples::{preview_achievement, preview_combined, preview_screenshot};
+pub use view::{Geometry, Snapshot, box_origin};
+
+const PICTURE_TIMEOUT: Duration = Duration::from_millis(2_000);
+const PRESENT_TIMEOUT: Duration = Duration::from_secs(3);
+const IN_GAME_TIMEOUT: Duration = Duration::from_secs(8);
+const AWAY_REST: Duration = Duration::from_secs(2);
+const QUIET_REST: Duration = Duration::from_secs(5);
+const POINTER_POLL: Duration = Duration::from_millis(30);
+const ANIMATION_POLL: Duration = Duration::from_millis(50);
+const PLACE_POLL: Duration = Duration::from_millis(500);
+const SLEPT: Duration = Duration::from_secs(5);
+const REDUCED_FADE: f32 = 200.0;
+const REDUCED_SETTLED: f32 = 300.0;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Route {
+    Loading,
+    InGame,
+    Window,
+    App,
 }
 
-pub fn show_test(_cx: &mut App) {}
+#[derive(Clone, Copy, Default)]
+struct Env {
+    away: bool,
+    quiet: bool,
+    game: bool,
+    reduced: bool,
+}
 
-pub fn dispose(_cx: &mut App) {}
+struct Run {
+    id: u64,
+    entry: Entry,
+    loading: Loading,
+    pictures: Pictures,
+    route: Route,
+    position: String,
+    env: Env,
+    layer: bool,
+    created: Instant,
+    routed: Instant,
+    checked: Instant,
+    started: Option<Instant>,
+    due: f32,
+    hover: bool,
+    exited: bool,
+}
+
+pub struct Host {
+    queue: Queue,
+    run: Option<Run>,
+    env: Option<Env>,
+    probing: bool,
+    rest_until: Option<Instant>,
+    surface: Option<Surface>,
+    held: bool,
+    next_id: u64,
+    pinned: Option<f32>,
+    stepped: Instant,
+    wake: UnboundedSender<()>,
+}
+
+struct HostGlobal(Entity<Host>);
+
+impl Global for HostGlobal {}
+
+thread_local! {
+    static CLICKS: RefCell<HashMap<u64, Click>> = RefCell::new(HashMap::new());
+    static NEXT_CLICK: Cell<u64> = const { Cell::new(0) };
+}
+
+struct ScreenshotPresenter;
+
+impl crate::screenshots::ToastPresenter for ScreenshotPresenter {
+    fn present(
+        &self,
+        _position: &str,
+        toast: &crate::screenshots::ToastContent,
+        cx: &mut App,
+    ) -> bool {
+        push(samples::screenshot(toast), cx);
+        true
+    }
+
+    fn hold(&self, _position: &str, cx: &mut App) {
+        hold(cx);
+    }
+
+    fn release_warm(&self) {
+        crate::ui_thread::invoke(release);
+    }
+}
+
+pub fn install(cx: &mut App) {
+    let (wake, mut woken) = unbounded();
+    let pinned = std::env::var("HYDRA_DEV_NOTICE_PIN")
+        .ok()
+        .and_then(|value| value.parse().ok());
+    let host = cx.new(|_| Host {
+        queue: Queue::default(),
+        run: None,
+        env: None,
+        probing: false,
+        rest_until: None,
+        surface: None,
+        held: false,
+        next_id: 0,
+        pinned,
+        stepped: Instant::now(),
+        wake,
+    });
+    cx.set_global(HostGlobal(host));
+    crate::screenshots::set_toast_presenter(Rc::new(ScreenshotPresenter));
+    cx.spawn(async move |cx| {
+        loop {
+            let wait = cx.update(|cx| {
+                catch_unwind(AssertUnwindSafe(|| step(cx))).unwrap_or_else(|_| {
+                    log::error!(target: "notices", "the notification host panicked");
+                    discard(cx);
+                    None
+                })
+            });
+            match wait {
+                Some(wait) => {
+                    let timer = cx.background_executor().timer(wait);
+                    futures::future::select(timer, woken.next()).await;
+                }
+                None => {
+                    if woken.next().await.is_none() {
+                        break;
+                    }
+                }
+            }
+            while woken.try_recv().is_ok() {}
+        }
+    })
+    .detach();
+    samples::dev_hooks(cx);
+}
+
+pub fn entity(cx: &App) -> Option<Entity<Host>> {
+    cx.try_global::<HostGlobal>().map(|global| global.0.clone())
+}
+
+fn with<T>(cx: &mut App, action: impl FnOnce(&mut Host, &mut Context<Host>) -> T) -> Option<T> {
+    entity(cx).map(|host| host.update(cx, action))
+}
+
+fn read<T>(cx: &App, action: impl FnOnce(&Host) -> T) -> Option<T> {
+    entity(cx).map(|host| action(host.read(cx)))
+}
+
+fn kick(cx: &mut App) {
+    with(cx, |host, _| {
+        let _ = host.wake.unbounded_send(());
+    });
+}
+
+pub fn push(notice: Notice, cx: &mut App) {
+    enqueue(notice, false, cx);
+}
+
+fn enqueue(notice: Notice, preview: bool, cx: &mut App) {
+    if entity(cx).is_none() {
+        fallback(notice);
+        return;
+    }
+    with(cx, |host, _| {
+        host.rest_until = None;
+        host.queue.push(notice, preview);
+    });
+    kick(cx);
+}
+
+fn append(notices: Vec<Notice>, cx: &mut App) {
+    with(cx, |host, _| {
+        for notice in notices {
+            host.queue.append(notice);
+        }
+    });
+    kick(cx);
+}
+
+pub fn show_test(cx: &mut App) {
+    for notice in samples::test() {
+        push(notice, cx);
+    }
+}
+
+pub fn dispose(cx: &mut App) {
+    with(cx, |host, _| {
+        host.queue.clear();
+        host.held = false;
+        host.rest_until = None;
+        host.env = None;
+    });
+    discard(cx);
+    kick(cx);
+}
+
+fn discard(cx: &mut App) {
+    let taken = with(cx, |host, cx| {
+        cx.notify();
+        (host.run.take(), host.surface.take())
+    });
+    let Some((run, surface)) = taken else { return };
+    if let Some(surface) = surface {
+        close(surface, cx);
+    }
+    if let Some(run) = run {
+        pictures::drop_all(run.pictures, cx);
+    }
+}
+
+fn close(surface: Surface, cx: &mut App) {
+    let _ = surface
+        .handle
+        .update(cx, |_, window, _| card::release(window));
+    surface.close(cx);
+}
+
+pub fn hold(cx: &mut App) {
+    with(cx, |host, _| host.held = true);
+    let idle = read(cx, |host| host.surface.is_none()).unwrap_or(false);
+    if cfg!(windows) && idle {
+        let position = position();
+        let request = Request {
+            position: &position,
+            layer: false,
+            full: false,
+        };
+        let surface = entity(cx).zip(window::spec(request, cx)).and_then(|(host, spec)| {
+            window::open(spec, host, cx)
+                .map_err(|error| log::error!(target: "notices", "held window: {error:#}"))
+                .ok()
+        });
+        if let Some(surface) = surface {
+            surface.set_visible(false, cx);
+            with(cx, |host, _| host.surface = Some(surface));
+        }
+    }
+    kick(cx);
+}
+
+pub fn release(cx: &mut App) {
+    with(cx, |host, _| host.held = false);
+    kick(cx);
+}
+
+fn position() -> String {
+    std::env::var("HYDRA_DEV_NOTICE_POSITION")
+        .ok()
+        .filter(|p| !p.is_empty())
+        .or_else(|| {
+            crate::services::prefs::get()
+                .get("achievementCustomNotificationPosition")
+                .and_then(Value::as_str)
+                .filter(|p| !p.is_empty())
+                .map(str::to_string)
+        })
+        .unwrap_or_else(|| "top-left".into())
+}
+
+fn forced_route() -> Option<String> {
+    std::env::var("HYDRA_DEV_NOTICE_HOST").ok()
+}
+
+fn fallback(notice: Notice) {
+    let (title, body) = match &notice.headline {
+        Some(headline) => (headline.title.clone(), notice.lines.title.clone()),
+        None => (notice.lines.title.clone(), notice.lines.body.clone()),
+    };
+    let picture = notice
+        .picture
+        .as_ref()
+        .or_else(|| notice.fan.first())
+        .map(|picture| match picture {
+            Picture::Url(url) => url.clone(),
+            Picture::File(path) => format!("local:{}", path.display()),
+        });
+    let on_click = notice.on_click.clone().map(|click| {
+        let id = NEXT_CLICK.with(|next| {
+            next.set(next.get() + 1);
+            next.get()
+        });
+        CLICKS.with_borrow_mut(|clicks| {
+            clicks.retain(|old, _| *old + 32 > id);
+            clicks.insert(id, click);
+        });
+        Arc::new(move || {
+            crate::ui_thread::invoke(move |cx| {
+                if let Some(click) = CLICKS.with_borrow_mut(|clicks| clicks.remove(&id)) {
+                    click(cx);
+                }
+            });
+        }) as Arc<dyn Fn() + Send + Sync>
+    });
+    if !notice.silent {
+        sound::play(&notice);
+    }
+    crate::services::notify::system(title.to_string(), body.to_string(), picture, on_click);
+}
+
+fn probe(cx: &mut App) {
+    let reduced = crate::theme::reduced_motion();
+    with(cx, |host, _| host.probing = true);
+    let spawned = std::thread::Builder::new()
+        .name("notice-probe".into())
+        .spawn(move || {
+            let env = catch_unwind(move || environment(reduced)).unwrap_or_default();
+            crate::ui_thread::invoke(move |cx| probed(env, cx));
+        });
+    if spawned.is_err() {
+        probed(Env::default(), cx);
+    }
+}
+
+fn probed(env: Env, cx: &mut App) {
+    with(cx, |host, _| {
+        host.probing = false;
+        host.env = Some(env);
+    });
+    kick(cx);
+}
+
+#[cfg(any(windows, target_os = "linux"))]
+fn environment(reduced: bool) -> Env {
+    #[cfg(target_os = "linux")]
+    use linux as platform;
+    #[cfg(windows)]
+    use windows as platform;
+    #[cfg(target_os = "linux")]
+    let reduced = reduced || linux::reduced_motion();
+    Env {
+        away: platform::away(),
+        quiet: platform::quiet(),
+        game: platform::fullscreen_app() || crate::screenshots::game_in_foreground(),
+        reduced,
+    }
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
+fn environment(reduced: bool) -> Env {
+    Env {
+        reduced,
+        ..Default::default()
+    }
+}
+
+fn step(cx: &mut App) -> Option<Duration> {
+    let now = Instant::now();
+    let slept = with(cx, |host, _| {
+        let gap = now.duration_since(host.stepped);
+        host.stepped = now;
+        gap > SLEPT
+    })?;
+    let route = read(cx, |host| host.run.as_ref().map(|run| run.route))?;
+    match route {
+        None => next(now, cx),
+        Some(Route::Loading) => {
+            let (ready, deadline) = read(cx, |host| {
+                let run = host.run.as_ref()?;
+                let deadline = run.created + PICTURE_TIMEOUT;
+                Some((run.loading.pending == 0 || now >= deadline, deadline))
+            })??;
+            if !ready {
+                return Some(deadline - now);
+            }
+            start(cx);
+            Some(Duration::ZERO)
+        }
+        Some(_) => tick(now, slept, cx),
+    }
+}
+
+fn next(now: Instant, cx: &mut App) -> Option<Duration> {
+    let (empty, held, probing, rest) = read(cx, |host| {
+        (
+            host.queue.is_empty(),
+            host.held,
+            host.probing,
+            host.rest_until,
+        )
+    })?;
+    if empty {
+        if !held && let Some(surface) = with(cx, |host, _| host.surface.take())? {
+            close(surface, cx);
+        }
+        with(cx, |host, _| host.env = None);
+        return None;
+    }
+    if let Some(until) = rest
+        && now < until
+    {
+        return Some(until - now);
+    }
+    let Some(env) = with(cx, |host, _| host.env.take())? else {
+        if !probing {
+            probe(cx);
+        }
+        return None;
+    };
+    if env.away {
+        with(cx, |host, _| host.rest_until = Some(now + AWAY_REST));
+        return Some(AWAY_REST);
+    }
+    let Some(entry) = with(cx, |host, _| host.queue.take(env.quiet))? else {
+        with(cx, |host, _| host.rest_until = Some(now + QUIET_REST));
+        return Some(QUIET_REST);
+    };
+    let id = with(cx, |host, _| {
+        host.next_id += 1;
+        host.next_id
+    })?;
+    let loading = pictures::load(&entry.notice, move |slot, image, cx| {
+        let taken = with(cx, |host, _| {
+            match host.run.as_mut() {
+                Some(run) if run.id == id && run.route == Route::Loading => {
+                    run.loading.set(slot, image);
+                    true
+                }
+                _ => false,
+            }
+        });
+        if taken == Some(true) {
+            kick(cx);
+        }
+    });
+    with(cx, |host, _| {
+        host.run = Some(Run {
+            id,
+            entry,
+            loading,
+            pictures: Pictures::default(),
+            route: Route::Loading,
+            position: position(),
+            env,
+            layer: env.game,
+            created: now,
+            routed: now,
+            checked: now,
+            started: None,
+            due: 0.0,
+            hover: false,
+            exited: false,
+        });
+    });
+    Some(Duration::ZERO)
+}
+
+fn start(cx: &mut App) {
+    let Some(Some(preview)) = with(cx, |host, _| {
+        let run = host.run.as_mut()?;
+        run.pictures = run.loading.finish();
+        run.routed = Instant::now();
+        run.route = Route::InGame;
+        Some(run.entry.preview)
+    }) else {
+        return;
+    };
+    let forced = forced_route();
+    let desktop = matches!(forced.as_deref(), Some("layer" | "desktop"));
+    if !desktop && crate::game_overlay::start_card(cx) {
+        with(cx, |_, cx| cx.notify());
+        return;
+    }
+    if preview {
+        finish(cx);
+        return;
+    }
+    with(cx, |host, _| {
+        if let Some(run) = host.run.as_mut() {
+            run.layer = match forced.as_deref() {
+                Some("layer") => true,
+                Some("desktop") => false,
+                _ => run.env.game,
+            };
+        }
+    });
+    open_or_fall_back(cx);
+}
+
+fn open_or_fall_back(cx: &mut App) {
+    if open(cx) {
+        return;
+    }
+    if !cfg!(target_os = "macos") && crate::shell::main_window_active(cx) {
+        with(cx, |host, cx| {
+            if let Some(run) = host.run.as_mut() {
+                run.route = Route::App;
+                run.routed = Instant::now();
+            }
+            cx.notify();
+        });
+        return;
+    }
+    let taken = with(cx, |host, cx| {
+        cx.notify();
+        host.run.take()
+    });
+    if let Some(run) = taken.flatten() {
+        pictures::drop_all(run.pictures, cx);
+        if run.started.is_none() {
+            fallback(run.entry.notice);
+        }
+    }
+    if let Some(Some(surface)) = with(cx, |host, _| host.surface.take()) {
+        close(surface, cx);
+    }
+    kick(cx);
+}
+
+fn wanted(cx: &mut App) -> Option<window::Spec> {
+    let (position, layer, full) = read(cx, |host| {
+        let run = host.run.as_ref()?;
+        let full = card::stage_span(&run.entry.notice).is_some();
+        Some((run.position.clone(), run.layer, full))
+    })??;
+    window::spec(
+        Request {
+            position: &position,
+            layer,
+            full,
+        },
+        cx,
+    )
+}
+
+fn open(cx: &mut App) -> bool {
+    let Some(host) = entity(cx) else {
+        return false;
+    };
+    let Some(spec) = wanted(cx) else {
+        return false;
+    };
+    let previous = host.update(cx, |host, _| host.surface.take());
+    let reused = previous.and_then(|mut surface| {
+        if surface.alive(cx) && surface.place(spec, cx) {
+            surface.set_visible(true, cx);
+            Some(surface)
+        } else {
+            close(surface, cx);
+            None
+        }
+    });
+    let surface = match reused {
+        Some(surface) => surface,
+        None => match window::open(spec, host.clone(), cx) {
+            Ok(surface) => surface,
+            Err(error) => {
+                log::error!(target: "notices", "the notification window failed: {error:#}");
+                return false;
+            }
+        },
+    };
+    host.update(cx, |host, cx| {
+        host.surface = Some(surface);
+        if let Some(run) = host.run.as_mut() {
+            run.route = Route::Window;
+            run.routed = Instant::now();
+            run.checked = run.routed;
+        }
+        cx.notify();
+    });
+    true
+}
+
+fn finish(cx: &mut App) {
+    let taken = with(cx, |host, cx| {
+        cx.notify();
+        let run = host.run.take();
+        let spare = (host.queue.is_empty() && !host.held)
+            .then(|| host.surface.take())
+            .flatten();
+        (run, spare, host.surface)
+    });
+    let Some((run, spare, kept)) = taken else {
+        return;
+    };
+    if let Some(surface) = spare {
+        close(surface, cx);
+    }
+    if let Some(surface) = kept {
+        surface.set_visible(false, cx);
+    }
+    if let Some(run) = run {
+        pictures::drop_all(run.pictures, cx);
+    }
+    kick(cx);
+}
+
+pub fn fail(id: u64, cx: &mut App) {
+    cx.defer(move |cx| {
+        if read(cx, |host| host.run.as_ref().is_some_and(|run| run.id == id)) == Some(true) {
+            finish(cx);
+        }
+    });
+}
+
+pub fn presented(id: Option<u64>, cx: &mut App) {
+    let notice = with(cx, |host, cx| {
+        let run = host.run.as_mut()?;
+        let meant = match id {
+            Some(id) => run.id == id,
+            None => run.route == Route::InGame,
+        };
+        if !meant || run.started.is_some() {
+            return None;
+        }
+        run.started = Some(Instant::now());
+        cx.notify();
+        log::info!(target: "notices", "{:?} shown ({:?})", run.entry.notice.kind, run.route);
+        Some(run.entry.notice.clone())
+    });
+    let Some(Some(notice)) = notice else { return };
+    if !notice.silent {
+        sound::play(&notice);
+    }
+    kick(cx);
+}
+
+fn leave(cx: &mut App) {
+    let notice = with(cx, |host, cx| {
+        let run = host.run.as_mut()?;
+        let hold = Duration::from_secs_f32(card::timing(&run.entry.notice).hold / 1000.0);
+        let now = Instant::now();
+        if let Some(started) = run.started
+            && now.duration_since(started) < hold
+        {
+            run.started = now.checked_sub(hold);
+        }
+        run.hover = false;
+        run.exited = true;
+        cx.notify();
+        Some(run.entry.notice.clone())
+    });
+    if let Some(Some(notice)) = notice
+        && !notice.silent
+    {
+        sound::play_exit(&notice);
+    }
+    kick(cx);
+}
+
+pub fn pointer_released(button: MouseButton, cx: &mut App) {
+    let clicked = read(cx, |host| {
+        let run = host.run.as_ref()?;
+        (run.route == Route::Window && !run.layer && run.started.is_some() && !run.exited)
+            .then(|| run.entry.notice.on_click.clone())
+    });
+    let Some(Some(on_click)) = clicked else { return };
+    match button {
+        MouseButton::Left => {
+            if let Some(on_click) = on_click {
+                cx.defer(move |cx| on_click(cx));
+            }
+        }
+        MouseButton::Right | MouseButton::Middle => {}
+        _ => return,
+    }
+    leave(cx);
+}
+
+fn elapsed(host: &Host, run: &Run) -> f32 {
+    if let Some(pinned) = host.pinned {
+        return pinned;
+    }
+    let elapsed = run
+        .started
+        .map_or(0.0, |started| started.elapsed().as_secs_f32() * 1000.0);
+    if run.hover {
+        elapsed.min(card::timing(&run.entry.notice).hold)
+    } else {
+        elapsed
+    }
+}
+
+fn tick(now: Instant, slept: bool, cx: &mut App) -> Option<Duration> {
+    let (route, started, routed, checked, layer, alive) = read(cx, |host| {
+        let run = host.run.as_ref()?;
+        Some((
+            run.route,
+            run.started,
+            run.routed,
+            run.checked,
+            run.layer,
+            host.surface,
+        ))
+    })??;
+    if slept && started.is_some() {
+        with(cx, |host, _| {
+            if let Some(run) = host.run.as_mut() {
+                run.started = Some(now);
+                run.exited = false;
+            }
+        });
+    }
+    if started.is_none() {
+        let waited = now.duration_since(routed);
+        match route {
+            Route::InGame if waited >= IN_GAME_TIMEOUT => {
+                reroute(cx);
+                return Some(Duration::ZERO);
+            }
+            Route::InGame => return Some(IN_GAME_TIMEOUT - waited),
+            _ if waited >= PRESENT_TIMEOUT => {
+                let id = run_id(cx);
+                presented(id, cx);
+            }
+            _ => return Some(PRESENT_TIMEOUT - waited),
+        }
+    }
+    let mut interactive = false;
+    if route == Route::Window {
+        let Some(surface) = alive.filter(|surface| surface.alive(cx)) else {
+            with(cx, |host, _| host.surface = None);
+            open_or_fall_back(cx);
+            return Some(Duration::ZERO);
+        };
+        if now.duration_since(checked) >= PLACE_POLL {
+            with(cx, |host, _| {
+                if let Some(run) = host.run.as_mut() {
+                    run.checked = now;
+                }
+            });
+            #[cfg(windows)]
+            if windows::away() {
+                put_back(cx);
+                return Some(AWAY_REST);
+            }
+            if wanted(cx).is_some_and(|spec| spec != surface.spec) {
+                open(cx);
+            }
+        }
+        interactive = !layer;
+    }
+    let hovered = interactive && hovered(cx);
+    let (notice, t, exited, reduced, pinned) = with(cx, |host, cx| {
+        let pinned = host.pinned.is_some();
+        let run = host.run.as_mut()?;
+        let timing = card::timing(&run.entry.notice);
+        if run.hover != hovered {
+            run.hover = hovered;
+            cx.notify();
+        }
+        if let Some(started) = run.started
+            && run.hover
+            && now.duration_since(started).as_secs_f32() * 1000.0 > timing.hold
+        {
+            run.started = now.checked_sub(Duration::from_secs_f32(timing.hold / 1000.0));
+        }
+        let notice = run.entry.notice.clone();
+        let exited = run.exited;
+        let reduced = run.env.reduced;
+        let t = elapsed(host, host.run.as_ref()?);
+        Some((notice, t, exited, reduced, pinned))
+    })??;
+    let timing = card::timing(&notice);
+    if !exited && !hovered && !pinned && t >= timing.hold {
+        with(cx, |host, _| {
+            if let Some(run) = host.run.as_mut() {
+                run.exited = true;
+            }
+        });
+        if !notice.silent {
+            sound::play_exit(&notice);
+        }
+    }
+    let total = if reduced {
+        timing.hold + REDUCED_FADE
+    } else {
+        timing.total()
+    };
+    if !pinned && !hovered && t >= total {
+        finish(cx);
+        return Some(Duration::ZERO);
+    }
+    let change = if reduced {
+        if t < REDUCED_FADE {
+            t
+        } else if t < timing.hold {
+            timing.hold
+        } else {
+            t
+        }
+    } else {
+        card::next_change(&notice, t)
+    };
+    let animating = change <= t + 1.0;
+    with(cx, |host, cx| {
+        if let Some(run) = host.run.as_mut() {
+            let due = t >= run.due;
+            run.due = if animating { t } else { change };
+            if due && !(run.hover && t >= timing.hold) {
+                cx.notify();
+            }
+        }
+    });
+    let mut until = if pinned || (hovered && t >= timing.hold) {
+        PLACE_POLL.as_secs_f32() * 1000.0
+    } else {
+        let mut until = if animating {
+            ANIMATION_POLL.as_secs_f32() * 1000.0
+        } else {
+            change - t
+        };
+        let stage = card::stage_span(&notice);
+        for edge in [Some(timing.hold), Some(total), stage.map(|s| s.0), stage.map(|s| s.1)] {
+            if let Some(edge) = edge
+                && edge > t
+            {
+                until = until.min(edge - t);
+            }
+        }
+        until.max(1.0)
+    };
+    until = until.min(PLACE_POLL.as_secs_f32() * 1000.0);
+    if interactive {
+        until = until.min(POINTER_POLL.as_secs_f32() * 1000.0);
+    }
+    Some(Duration::from_secs_f32(until / 1000.0))
+}
+
+fn run_id(cx: &App) -> Option<u64> {
+    read(cx, |host| host.run.as_ref().map(|run| run.id)).flatten()
+}
+
+fn hovered(cx: &mut App) -> bool {
+    let card = read(cx, |host| {
+        let run = host.run.as_ref()?;
+        let surface = host.surface?;
+        let geometry = match surface.spec.frame {
+            view::Frame::Fixed(geometry) => geometry,
+            view::Frame::Anchored { full, screen } => {
+                view::geometry(&run.position, screen, full)
+            }
+        };
+        let rect = view::card_rect(&run.entry.notice, &run.position, &geometry);
+        Some((surface, (!run.exited).then_some(rect)))
+    });
+    let Some(Some((surface, rect))) = card else {
+        return false;
+    };
+    surface.hovered(rect, cx)
+}
+
+#[cfg(windows)]
+fn put_back(cx: &mut App) {
+    let taken = with(cx, |host, cx| {
+        cx.notify();
+        host.rest_until = Some(Instant::now() + AWAY_REST);
+        let run = host.run.take()?;
+        host.queue.put_back(run.entry);
+        Some((run.pictures, host.surface))
+    });
+    if let Some(Some((pictures, surface))) = taken {
+        if let Some(surface) = surface {
+            surface.set_visible(false, cx);
+        }
+        pictures::drop_all(pictures, cx);
+    }
+}
+
+pub fn reroute(cx: &mut App) {
+    let Some(Some(preview)) = with(cx, |host, _| {
+        host.queue.discard_previews();
+        let run = host.run.as_mut()?;
+        (run.route == Route::InGame).then_some(run.entry.preview)
+    }) else {
+        return;
+    };
+    if preview {
+        finish(cx);
+        return;
+    }
+    #[cfg(windows)]
+    let fullscreen = windows::fullscreen_app();
+    #[cfg(target_os = "linux")]
+    let fullscreen = linux::fullscreen_app();
+    #[cfg(not(any(windows, target_os = "linux")))]
+    let fullscreen = false;
+    with(cx, |host, _| {
+        if let Some(run) = host.run.as_mut() {
+            run.layer = fullscreen;
+        }
+    });
+    open_or_fall_back(cx);
+    kick(cx);
+}
+
+impl Host {
+    pub fn snapshot(&self, route: Route) -> Option<Snapshot> {
+        let run = self.run.as_ref().filter(|run| run.route == route)?;
+        let timing = card::timing(&run.entry.notice);
+        let elapsed = elapsed(self, run);
+        let pinned = self.pinned.is_some();
+        let resting = run.hover && elapsed >= timing.hold;
+        let (t, opacity, animating) = if run.env.reduced {
+            let fade_in = (elapsed / REDUCED_FADE).clamp(0.0, 1.0);
+            let fade_out = 1.0 - ((elapsed - timing.hold) / REDUCED_FADE).clamp(0.0, 1.0);
+            (
+                (timing.hold - REDUCED_SETTLED).max(0.0),
+                if pinned { 1.0 } else { fade_in * fade_out },
+                elapsed < REDUCED_FADE || elapsed > timing.hold,
+            )
+        } else {
+            (
+                elapsed,
+                1.0,
+                card::next_change(&run.entry.notice, elapsed) <= elapsed + 1.0,
+            )
+        };
+        Some(Snapshot {
+            id: run.id,
+            notice: run.entry.notice.clone(),
+            pictures: run.pictures.clone(),
+            position: run.position.clone(),
+            t,
+            opacity,
+            animating: animating && !pinned && !resting && run.started.is_some(),
+            waiting: run.started.is_none() && !pinned,
+            interactive: !run.layer && !run.exited,
+        })
+    }
+
+    fn frame(&self) -> Option<view::Frame> {
+        self.surface.map(|surface| surface.spec.frame)
+    }
+}
+
+impl Render for Host {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let Some(snapshot) = self.snapshot(Route::App) else {
+            return div().into_any_element();
+        };
+        if snapshot.waiting {
+            let id = snapshot.id;
+            window.on_next_frame(move |_, cx| presented(Some(id), cx));
+        }
+        if snapshot.animating {
+            window.request_animation_frame();
+        }
+        let size = window.viewport_size();
+        let geometry = view::geometry(
+            &snapshot.position,
+            (f32::from(size.width), f32::from(size.height)),
+            true,
+        );
+        div()
+            .absolute()
+            .top(px(0.0))
+            .left(px(0.0))
+            .size_full()
+            .child(view::layers(&snapshot, &geometry, window, cx))
+            .into_any_element()
+    }
+}
+
+pub fn window_handle(cx: &App) -> Option<AnyWindowHandle> {
+    read(cx, |host| host.surface.map(|surface| surface.handle)).flatten()
+}
+
+pub fn in_game_content(cx: &App) -> (bool, Option<(String, bool)>) {
+    let snapshot = read(cx, |host| host.snapshot(Route::InGame)).flatten();
+    (
+        snapshot.is_some(),
+        snapshot.map(|s| {
+            let stage = view::stage_active(&s.notice, s.t);
+            (s.position, stage)
+        }),
+    )
+}
+
+pub fn in_game_animating(cx: &App) -> bool {
+    read(cx, |host| host.snapshot(Route::InGame))
+        .flatten()
+        .is_some_and(|s| s.animating || s.waiting)
+}
+
+pub fn in_game_stage(
+    geometry: &Geometry,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<(AnyElement, f32)> {
+    let snapshot = read(cx, |host| host.snapshot(Route::InGame)).flatten()?;
+    let stage = view::stage(&snapshot, geometry, window, cx)?;
+    Some((stage, snapshot.opacity))
+}
+
+pub fn in_game_card(
+    geometry: &Geometry,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<(AnyElement, f32)> {
+    let snapshot = read(cx, |host| host.snapshot(Route::InGame)).flatten()?;
+    let card = view::card_box(&snapshot, geometry, window, cx)?;
+    Some((card, snapshot.opacity))
+}
+
+pub fn in_game_status(cx: &App) -> (Option<(SharedString, bool)>, usize) {
+    read(cx, |host| {
+        let active = host
+            .run
+            .as_ref()
+            .filter(|run| run.route == Route::InGame)
+            .map(|run| (run.entry.notice.lines.title.clone(), run.entry.preview));
+        (active, host.queue.len())
+    })
+    .unwrap_or((None, 0))
+}
