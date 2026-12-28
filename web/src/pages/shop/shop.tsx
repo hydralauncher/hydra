@@ -1,8 +1,6 @@
 import {
   useCallback,
-  useContext,
   useDeferredValue,
-  useEffect,
   useMemo,
   useRef,
   useState,
@@ -12,7 +10,6 @@ import { Navigate } from "react-router";
 import cn from "classnames";
 import { ArrowLeftIcon } from "@primer/octicons-react";
 import { userProfileContext } from "@renderer/context";
-import { requestUserProfile } from "@renderer/context/user-profile/profile-prefetch";
 import {
   Feature,
   useAppSelector,
@@ -22,12 +19,11 @@ import {
   useUserDetails,
 } from "@renderer/hooks";
 import { useDocumentTitle } from "@renderer/hooks/use-document-title";
-import { logger } from "@renderer/logger";
 import { TabFailure } from "@renderer/pages/profile/profile-content/showcase/tab-failure";
 import { TabSkeleton } from "@renderer/pages/profile/profile-content/showcase/tab-skeleton";
 import { addWidget } from "@renderer/pages/profile/profile-widgets/add/add-widget";
 import { getWidgetPreviewUrl } from "@renderer/pages/profile/profile-widgets/registry/widget-previews";
-import type { UserDetails, UserProfile } from "@types";
+import type { UserDetails } from "@types";
 import { ShopFilters, type GameOption } from "./browse/shop-filters";
 import { ShopHome } from "./browse/shop-home";
 import { ShopResults } from "./browse/shop-results";
@@ -47,6 +43,7 @@ import {
 import { useShopFrames } from "./catalogue/use-shop-frames";
 import { useShopItems } from "./catalogue/use-shop-items";
 import { useShopWidgets } from "./catalogue/use-shop-widgets";
+import { useShopProfile } from "./catalogue/use-shop-profile";
 import { ShopHero } from "./hero/shop-hero";
 import { ItemModal } from "./item/item-modal";
 import { ShopContext, type ShopContextValue } from "./shop-context";
@@ -84,25 +81,7 @@ function ShopWithProfile({
   userDetails,
 }: Readonly<{ userDetails: UserDetails }>) {
   const userId = userDetails.id;
-  const outerContext = useContext(userProfileContext);
-  const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
-
-  useEffect(() => {
-    let isCancelled = false;
-    requestUserProfile(userId)
-      .then((profile) => {
-        if (!isCancelled) setUserProfile(profile);
-      })
-      .catch((error) => logger.error("Failed to load the own profile", error));
-    return () => {
-      isCancelled = true;
-    };
-  }, [userId]);
-
-  const context = useMemo(
-    () => ({ ...outerContext, userProfile, isMe: true }),
-    [outerContext, userProfile]
-  );
+  const context = useShopProfile(userId);
 
   return (
     <userProfileContext.Provider value={context}>
@@ -203,22 +182,21 @@ function ShopContent({ userDetails }: Readonly<{ userDetails: UserDetails }>) {
   const addToCart = useCallback(
     (item: ShopItem, from: Point) => {
       const cart = cartRef.current;
-      const land = () => {
+      if (!cart) {
         add(item.id);
-        if (!cart) return;
+        return;
+      }
+      const bump = () => {
         cart.classList.remove(CART_BUMP_CLASS);
         cart.getBoundingClientRect();
         cart.classList.add(CART_BUMP_CLASS);
       };
-      if (!cart) {
-        land();
-        return;
-      }
       const previewUrl =
         item.kind === "frame"
           ? null
           : getWidgetPreviewUrl(item.widget, item.game);
-      flyToCart(item, previewUrl, from, cart, land);
+      flyToCart(item, previewUrl, from, cart, bump);
+      add(item.id);
     },
     [add]
   );

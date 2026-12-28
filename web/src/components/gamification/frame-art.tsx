@@ -38,6 +38,7 @@ function FrameVideo({
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return undefined;
+    if (isMotionReduced) video.pause();
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (!entry.isIntersecting) {

@@ -8,7 +8,11 @@ export interface SceneProps {
 
 export const SCENE_HEIGHT = 452;
 
-export const contentLeft = (width: number) => Math.max(32, width / 2 - 608);
+const MIN_SIDE_GAP = 32;
+const HALF_CONTENT_WIDTH = 608;
+
+export const contentLeft = (width: number) =>
+  Math.max(MIN_SIDE_GAP, width / 2 - HALF_CONTENT_WIDTH);
 
 export const easeStep = (value: number) => {
   const k = Math.min(1, Math.max(0, value));

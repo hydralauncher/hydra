@@ -5,6 +5,10 @@ const PERIOD_S = 3.9;
 const HOLD_S = 1.9;
 const MOVE_S = 1.35;
 const STAGGER_S = 0.07;
+const STAGGER_STEPS = 6;
+const ART_LEFT = 420;
+const ART_WIDTH = 848;
+const MAX_SCALE = 1.5;
 
 const TILES: readonly (readonly [w: number, h: number])[] = [
   [332, 200],
@@ -72,8 +76,8 @@ export function GridScene({
   urls,
 }: Readonly<SceneProps & { urls: readonly string[] }>) {
   const tilesRef = useRef<HTMLDivElement>(null);
-  const left = contentLeft(width) + 420;
-  const scale = Math.min(1.5, Math.max(1, (width - left) / 848));
+  const left = contentLeft(width) + ART_LEFT;
+  const scale = Math.min(MAX_SCALE, Math.max(1, (width - left) / ART_WIDTH));
 
   const draw = useCallback((seconds: number) => {
     const turn = Math.floor(seconds / PERIOD_S);
@@ -81,7 +85,7 @@ export function GridScene({
     const from = LAYOUTS[turn % LAYOUTS.length];
     const to = LAYOUTS[(turn + 1) % LAYOUTS.length];
     Array.from(tilesRef.current?.children ?? []).forEach((tile, index) => {
-      const k = easeStep((rest - (index % 6) * STAGGER_S) / MOVE_S);
+      const k = easeStep((rest - (index % STAGGER_STEPS) * STAGGER_S) / MOVE_S);
       const x = from[index][0] + (to[index][0] - from[index][0]) * k;
       const y = from[index][1] + (to[index][1] - from[index][1]) * k;
       (tile as HTMLElement).style.transform = `translate(${x}px, ${y}px)`;

@@ -5,6 +5,18 @@ const STEPS = 16;
 const FADE_START = 0.85;
 const POINTER_OFFSET = { x: 40, y: 36 };
 const REDUCED_MS = 150;
+const MIN_FLIGHT_MS = 560;
+const MAX_FLIGHT_MS = 700;
+const BASE_FLIGHT_MS = 520;
+const FLIGHT_MS_PER_PX = 0.12;
+const FLIGHT_EASING = "cubic-bezier(0.45, 0.05, 0.35, 1)";
+const MIN_LIFT = 60;
+const MAX_LIFT = 120;
+const LIFT_PER_PX = 0.08;
+const BEND = 0.35;
+const SHRINK = 0.78;
+const TILT_DEG = -7;
+const FADE_AMOUNT = 0.7;
 
 export interface Point {
   x: number;
@@ -28,18 +40,20 @@ const createThumb = (item: ShopItem, previewUrl: string | null) => {
 };
 
 const flightPath = (dx: number, dy: number): Keyframe[] => {
-  const lift = Math.min(120, 60 + Math.abs(dx) * 0.08);
+  const lift = Math.min(MAX_LIFT, MIN_LIFT + Math.abs(dx) * LIFT_PER_PX);
   return Array.from({ length: STEPS + 1 }, (_, step) => {
     const t = step / STEPS;
     const bend = 2 * (1 - t) * t;
-    const x = bend * dx * 0.35 + t * t * dx;
-    const y = bend * (dy * 0.35 - lift) + t * t * dy;
-    const scale = 1 - 0.78 * t * t;
-    const turn = -7 * Math.sin(Math.PI * t);
+    const x = bend * dx * BEND + t * t * dx;
+    const y = bend * (dy * BEND - lift) + t * t * dy;
+    const scale = 1 - SHRINK * t * t;
+    const turn = TILT_DEG * Math.sin(Math.PI * t);
     return {
       transform: `translate(${x}px, ${y}px) scale(${scale}) rotate(${turn}deg)`,
       opacity:
-        t < FADE_START ? 1 : 1 - ((t - FADE_START) / (1 - FADE_START)) * 0.7,
+        t < FADE_START
+          ? 1
+          : 1 - ((t - FADE_START) / (1 - FADE_START)) * FADE_AMOUNT,
     };
   });
 };
@@ -66,8 +80,14 @@ export function flyToCart(
   const flight = isReduced
     ? thumb.animate([{ opacity: 1 }, { opacity: 0 }], REDUCED_MS)
     : thumb.animate(flightPath(dx, dy), {
-        duration: Math.max(560, Math.min(700, 520 + Math.hypot(dx, dy) * 0.12)),
-        easing: "cubic-bezier(0.45, 0.05, 0.35, 1)",
+        duration: Math.max(
+          MIN_FLIGHT_MS,
+          Math.min(
+            MAX_FLIGHT_MS,
+            BASE_FLIGHT_MS + Math.hypot(dx, dy) * FLIGHT_MS_PER_PX
+          )
+        ),
+        easing: FLIGHT_EASING,
       });
 
   const land = () => {

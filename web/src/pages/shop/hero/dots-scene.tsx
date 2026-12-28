@@ -22,7 +22,25 @@ const REVEAL_DELAY_S = 0.2;
 const REVEAL_S = 1.3;
 const HIDE_S = 1.1;
 const POINTER_RADIUS = 110;
+const POINTER_BOOST = 0.34;
 const DOT_COLOR = "#e9ebf2";
+const FIRST_CARD_LEFT = 398;
+const FADE_LEFT = 368;
+const FADE_WIDTH = 260;
+const WIDE_SCREEN = 1700;
+const DENSITY = 2;
+const WIDE_SCREEN_DENSITY = 1.5;
+const WAVE = { base: 0.82, swing: 0.18, x: 0.011, y: 0.016, speed: 0.9 };
+const LIGHT = { gamma: 0.78, gain: 0.92, floor: 0.09 };
+const DOT_GAIN = 0.86;
+const DOT_FILL = 0.49;
+const MIN_DOT_RADIUS = 0.2;
+const REVEAL_REACH = 0.62;
+const REVEAL_SPREAD = 1.6;
+const REVEAL_EDGE = 0.6;
+const REVEAL_FILL = 0.74;
+const MIN_REVEAL_SHARE = 0.02;
+const LUMA = { red: 0.2126, green: 0.7152, blue: 0.0722 };
 const AWAY = { x: -999, y: -999 };
 
 interface Card {
@@ -42,9 +60,9 @@ const readBrightness = (image: HTMLImageElement) => {
   for (let index = 0; index < brightness.length; index += 1) {
     const pixel = index * 4;
     brightness[index] =
-      data[pixel] * 0.2126 +
-      data[pixel + 1] * 0.7152 +
-      data[pixel + 2] * 0.0722;
+      data[pixel] * LUMA.red +
+      data[pixel + 1] * LUMA.green +
+      data[pixel + 2] * LUMA.blue;
   }
   return brightness;
 };
@@ -65,7 +83,7 @@ export function DotsScene({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const pointerRef = useRef(AWAY);
   const [cards, setCards] = useState<readonly Card[]>([]);
-  const density = width > 1700 ? 1.5 : 2;
+  const density = width > WIDE_SCREEN ? WIDE_SCREEN_DENSITY : DENSITY;
 
   useEffect(() => {
     let isCancelled = false;
@@ -110,7 +128,11 @@ export function DotsScene({
     if (cards.length === 0) return { slots: placed, order: placed };
     let next = 0;
     let column = 0;
-    for (let x = contentLeft(width) + 398; x < width; x += COLUMN_GAP) {
+    for (
+      let x = contentLeft(width) + FIRST_CARD_LEFT;
+      x < width;
+      x += COLUMN_GAP
+    ) {
       for (const y of COLUMN_TOPS[column % COLUMN_TOPS.length]) {
         placed.push({ x, y, card: cards[next % cards.length] });
         next += 1;
@@ -137,7 +159,7 @@ export function DotsScene({
       context.clearRect(0, 0, width, SCENE_HEIGHT);
       if (order.length === 0) return;
 
-      const left = contentLeft(width) + 368;
+      const left = contentLeft(width) + FADE_LEFT;
       const pointer = pointerRef.current;
       context.fillStyle = DOT_COLOR;
       context.beginPath();
@@ -151,17 +173,19 @@ export function DotsScene({
             const light =
               card.brightness[row * COLUMNS_PER_CARD + column] / 255;
             const wave =
-              0.82 + 0.18 * Math.sin(x * 0.011 + y * 0.016 - seconds * 0.9);
+              WAVE.base +
+              WAVE.swing *
+                Math.sin(x * WAVE.x + y * WAVE.y - seconds * WAVE.speed);
             let value =
-              (light ** 0.78 * 0.92 + 0.09) *
-              Math.min(1, (x - left) / 260) *
+              (light ** LIGHT.gamma * LIGHT.gain + LIGHT.floor) *
+              Math.min(1, (x - left) / FADE_WIDTH) *
               wave;
             const distance = Math.hypot(x - pointer.x, y - pointer.y);
             if (distance < POINTER_RADIUS) {
-              value += (1 - distance / POINTER_RADIUS) * 0.34;
+              value += (1 - distance / POINTER_RADIUS) * POINTER_BOOST;
             }
-            const radius = Math.min(1, value * 0.86) * CELL * 0.49;
-            if (radius < 0.2) continue;
+            const radius = Math.min(1, value * DOT_GAIN) * CELL * DOT_FILL;
+            if (radius < MIN_DOT_RADIUS) continue;
             context.moveTo(x + radius, y);
             context.arc(x, y, radius, 0, Math.PI * 2);
           }
@@ -176,17 +200,17 @@ export function DotsScene({
         if (amount >= 1) {
           context.rect(slot.x, slot.y, CARD_WIDTH, CARD_HEIGHT);
         } else {
-          const reach = Math.hypot(CARD_WIDTH, CARD_HEIGHT) * 0.62;
+          const reach = Math.hypot(CARD_WIDTH, CARD_HEIGHT) * REVEAL_REACH;
           for (let y = CELL / 2; y < CARD_HEIGHT + CELL; y += CELL) {
             for (let x = CELL / 2; x < CARD_WIDTH + CELL; x += CELL) {
               const away =
                 Math.hypot(x - CARD_WIDTH / 2, y - CARD_HEIGHT / 2) / reach;
               const share = Math.min(
                 1,
-                Math.max(0, (amount * 1.6 - away) / 0.6)
+                Math.max(0, (amount * REVEAL_SPREAD - away) / REVEAL_EDGE)
               );
-              if (share < 0.02) continue;
-              const radius = share * CELL * 0.74;
+              if (share < MIN_REVEAL_SHARE) continue;
+              const radius = share * CELL * REVEAL_FILL;
               context.moveTo(slot.x + x + radius, slot.y + y);
               context.arc(slot.x + x, slot.y + y, radius, 0, Math.PI * 2);
             }

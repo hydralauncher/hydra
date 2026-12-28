@@ -4,6 +4,14 @@ import { contentLeft, easeStep, useScene, type SceneProps } from "./use-scene";
 const PERIOD_S = 2.7;
 const HOLD_S = 1.4;
 const MOVE_S = 1.3;
+const ART_LEFT = 418;
+const FRONT_TOP = 150;
+const STEP = { x: 62, y: 42 };
+const LEAVING_STEP = { x: 40, y: 340 };
+const FRONT_LAYER = 100;
+const LAYERS_PER_CARD = 4;
+const SHADE_PER_CARD = 0.17;
+const MAX_SHADE = 0.86;
 
 export function StackScene({
   isActive,
@@ -16,22 +24,22 @@ export function StackScene({
     (seconds: number) => {
       const cards = boxRef.current?.children;
       if (!cards?.length) return;
-      const left = contentLeft(width) + 418;
+      const left = contentLeft(width) + ART_LEFT;
       const turn = Math.floor(seconds / PERIOD_S);
       const moved = easeStep((seconds - turn * PERIOD_S - HOLD_S) / MOVE_S);
       const count = cards.length;
       Array.from(cards).forEach((card, index) => {
         const depth = ((((index - turn) % count) + count) % count) - moved;
-        const isLeaving = depth < 0;
-        const x = left + depth * (isLeaving ? 40 : 62);
-        const y = 150 - depth * (isLeaving ? 340 : 42);
+        const step = depth < 0 ? LEAVING_STEP : STEP;
+        const x = left + depth * step.x;
+        const y = FRONT_TOP - depth * step.y;
         const { style } = card as HTMLElement;
         style.transform = `translate(${x}px, ${y}px)`;
         style.opacity = depth > count - 2 ? "0" : "1";
-        style.zIndex = `${Math.round(100 - depth * 4)}`;
+        style.zIndex = `${Math.round(FRONT_LAYER - depth * LAYERS_PER_CARD)}`;
         style.setProperty(
           "--shade",
-          `${Math.min(0.86, Math.max(0, depth) * 0.17)}`
+          `${Math.min(MAX_SHADE, Math.max(0, depth) * SHADE_PER_CARD)}`
         );
       });
     },
