@@ -101,7 +101,7 @@ struct HostGlobal(Entity<Host>);
 impl Global for HostGlobal {}
 
 thread_local! {
-    static CLICKS: RefCell<HashMap<u64, Click>> = RefCell::new(HashMap::new());
+    static CLICKS: RefCell<HashMap<u64, (Kind, Click)>> = RefCell::new(HashMap::new());
     static NEXT_CLICK: Cell<u64> = const { Cell::new(0) };
 }
 
@@ -192,7 +192,7 @@ pub fn account_session() -> u64 {
 
 pub fn signed_out(cx: &mut App) {
     ACCOUNT_SESSION.fetch_add(1, Ordering::AcqRel);
-    CLICKS.with_borrow_mut(HashMap::clear);
+    CLICKS.with_borrow_mut(|clicks| clicks.retain(|_, (kind, _)| *kind == Kind::Update));
     let shown = with(cx, |host, _| {
         host.queue.keep_only(Kind::Update);
         host.run
@@ -357,6 +357,7 @@ fn fallback(notice: Notice) {
                 Picture::Url(url) => url.clone(),
                 Picture::File(path) => format!("local:{}", path.display()),
             });
+    let kind = notice.kind;
     let on_click = notice.on_click.clone().map(|click| {
         let id = NEXT_CLICK.with(|next| {
             next.set(next.get() + 1);
@@ -364,11 +365,11 @@ fn fallback(notice: Notice) {
         });
         CLICKS.with_borrow_mut(|clicks| {
             clicks.retain(|old, _| *old + 32 > id);
-            clicks.insert(id, click);
+            clicks.insert(id, (kind, click));
         });
         Arc::new(move || {
             crate::ui_thread::invoke(move |cx| {
-                if let Some(click) = CLICKS.with_borrow_mut(|clicks| clicks.remove(&id)) {
+                if let Some((_, click)) = CLICKS.with_borrow_mut(|clicks| clicks.remove(&id)) {
                     click(cx);
                 }
             });
