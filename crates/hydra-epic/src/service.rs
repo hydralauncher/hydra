@@ -974,38 +974,13 @@ impl InstallationService {
             return err("invalid-path");
         }
         let result = (|| {
-            let location = install_path.to_string_lossy().into_owned();
-            // Legendary also writes the game's metadata that `read_installed`
-            // validates.
-            assert_succeeded(&self.runtime.run_raw(
+            self.import_artifact(
                 &target,
-                &[
-                    "-y",
-                    "import",
-                    &target.artifact_id,
-                    &location,
-                    "--platform",
-                    "Windows",
-                ],
+                &target.artifact_id,
+                &install_path,
+                IMPORT_VERIFY_TIMEOUT,
                 cancel,
-                Some(OPTIONS_TIMEOUT),
-            )?)?;
-            self.runtime.assert_current(&target, cancel)?;
-            if self.needs_verification(&target) {
-                let verified = self.runtime.run_raw(
-                    &target,
-                    &["verify", &target.artifact_id],
-                    cancel,
-                    Some(IMPORT_VERIFY_TIMEOUT),
-                )?;
-                assert_succeeded(&verified)?;
-                if !format!("{}\n{}", verified.stdout, verified.stderr)
-                    .contains("Verification finished successfully.")
-                {
-                    return err("installation-incomplete");
-                }
-                self.mark_verified(&target, &install_path, cancel)?;
-            }
+            )?;
             let installed = self
                 .read_installed(&target, Some(object_id), Some(&install_path))?
                 .ok_or_else(|| EpicError::new("installation-incomplete"))?;
@@ -1022,19 +997,97 @@ impl InstallationService {
         }
     }
 
-    fn needs_verification(&self, target: &Target) -> bool {
+    /// The DLCs of an adopted game that the Epic Games Store installed with
+    /// it; the ones it didn't are skipped.
+    pub fn import_dlcs(
+        &self,
+        owned: &Owned,
+        target: &Target,
+        install_path: &Path,
+        cancel: &Cancel,
+    ) {
+        for dlc in &owned.dlcs {
+            let imported = self.import_artifact(
+                target,
+                &dlc.artifact_id,
+                install_path,
+                OPTIONS_TIMEOUT,
+                cancel,
+            );
+            if let Err(error) = imported {
+                let _ = self.forget_unverified_dlc(target, &dlc.artifact_id);
+                if error.is("operation-cancelled") {
+                    return;
+                }
+            }
+        }
+    }
+
+    /// Legendary's `import` of one artifact, verified when Legendary asks for
+    /// it. It also writes the metadata that `read_installed` validates.
+    fn import_artifact(
+        &self,
+        target: &Target,
+        artifact_id: &str,
+        install_path: &Path,
+        verify_timeout: Duration,
+        cancel: &Cancel,
+    ) -> Result<()> {
+        let location = install_path.to_string_lossy();
+        assert_succeeded(&self.runtime.run_raw(
+            target,
+            &[
+                "-y",
+                "import",
+                artifact_id,
+                &location,
+                "--platform",
+                "Windows",
+                // an owned DLC that isn't installed logs an error, which
+                // `assert_succeeded` takes for a failed import
+                "--skip-dlcs",
+            ],
+            cancel,
+            Some(OPTIONS_TIMEOUT),
+        )?)?;
+        self.runtime.assert_current(target, cancel)?;
+        if !self.needs_verification(target, artifact_id) {
+            return Ok(());
+        }
+        let verified = self.runtime.run_raw(
+            target,
+            &["verify", artifact_id],
+            cancel,
+            Some(verify_timeout),
+        )?;
+        assert_succeeded(&verified)?;
+        if !format!("{}\n{}", verified.stdout, verified.stderr)
+            .contains("Verification finished successfully.")
+        {
+            return err("installation-incomplete");
+        }
+        self.mark_verified(target, artifact_id, install_path, cancel)
+    }
+
+    fn needs_verification(&self, target: &Target, artifact_id: &str) -> bool {
         installation::read_managed_json(&self.runtime.workspace(target).join("installed.json"))
             .ok()
             .flatten()
-            .and_then(|v| v.get(&target.artifact_id).cloned())
+            .and_then(|v| v.get(artifact_id).cloned())
             .is_some_and(|e| e.get("needs_verification") == Some(&json!(true)))
     }
 
     /// A clean verification clears the flag, like Legendary's repair.
-    fn mark_verified(&self, target: &Target, install_path: &Path, cancel: &Cancel) -> Result<()> {
+    fn mark_verified(
+        &self,
+        target: &Target,
+        artifact_id: &str,
+        install_path: &Path,
+        cancel: &Cancel,
+    ) -> Result<()> {
         self.runtime
             .serialize_workspace(target, cancel, |directory| {
-                installation::patch_installed_entry(directory, &target.artifact_id, |entry| {
+                installation::patch_installed_entry(directory, artifact_id, |entry| {
                     let same = entry
                         .get("install_path")
                         .and_then(Value::as_str)
@@ -1046,6 +1099,27 @@ impl InstallationService {
                     entry.insert("needs_verification".into(), json!(false));
                     Ok(())
                 })
+            })
+    }
+
+    fn forget_unverified_dlc(&self, target: &Target, artifact_id: &str) -> Result<()> {
+        self.runtime
+            .serialize_local_workspace(target, &Cancel::new(), |directory| {
+                let file = directory.join("installed.json");
+                let Some(mut value) = installation::read_managed_json(&file)? else {
+                    return Ok(());
+                };
+                let map = value
+                    .as_object_mut()
+                    .ok_or_else(|| EpicError::new("invalid-response"))?;
+                let unverified = map
+                    .get(artifact_id)
+                    .is_some_and(|e| e.get("needs_verification") == Some(&json!(true)));
+                if !unverified {
+                    return Ok(());
+                }
+                map.remove(artifact_id);
+                installation::write_managed_json(&file, &value)
             })
     }
 

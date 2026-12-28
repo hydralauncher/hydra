@@ -846,18 +846,12 @@ impl Runtime {
 
 /// Legendary can exit 0 after logging an error.
 pub fn assert_succeeded(result: &managed::Executed) -> Result<()> {
-    let text = format!("{}\n{}", result.stdout, result.stderr).to_ascii_uppercase();
-    let failed = ["ERROR:", "FATAL:", "CRITICAL:"].iter().any(|needle| {
-        text.match_indices(needle).any(|(index, _)| {
-            index == 0
-                || !text[..index]
-                    .chars()
-                    .next_back()
-                    .is_some_and(|c| c.is_alphanumeric() || c == '_')
-        })
-    });
-    if failed {
-        return err("process-failed");
+    let text = format!("{}\n{}", result.stdout, result.stderr);
+    if managed::error_lines(&text).next().is_some() {
+        return Err(EpicError::with_detail(
+            "process-failed",
+            managed::failure_detail(&text),
+        ));
     }
     Ok(())
 }

@@ -275,8 +275,9 @@ pub fn import_all(
         match import(&object_id, store) {
             Ok(()) => imported += 1,
             Err(error) => log::warn!(
-                "[epic] Epic Games Store installation was not imported ({object_id}): {}",
-                error.code()
+                "[epic] Epic Games Store installation was not imported ({object_id}): {}: {}",
+                error.code(),
+                error.detail().unwrap_or("no details")
             ),
         }
     }
