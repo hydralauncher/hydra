@@ -2539,8 +2539,16 @@ pub fn removal_context(
         || key.strip_prefix("epic:").is_some_and(|object_id| {
             super::epic_managed::managed().is_some_and(|m| m.saves.has_session(object_id))
         });
+    let keeps_files = keep_update_files && hydra_epic::removal::is_update(&record);
     let key = key.to_string();
     Some(Box::new(move |db: &Db| {
+        if !running
+            && !keeps_files
+            && let Some(object_id) = key.strip_prefix("epic:")
+            && let Some(managed) = super::epic_managed::managed()
+        {
+            managed.downloads.stop_dlc_import(object_id);
+        }
         hydra_epic::removal::remove_epic_installation(
             db,
             &user_data,

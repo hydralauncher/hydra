@@ -1259,19 +1259,23 @@ pub fn install_choice(
     }
 }
 
-#[cfg(all(test, unix))]
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
 mod tests {
     use std::os::unix::fs::PermissionsExt;
     use std::path::PathBuf;
     use std::sync::Once;
 
     use super::*;
+    use crate::download::{Download, DownloadHost, DownloadService};
     use crate::protocol::Connection;
     use crate::runtime::Host;
     use crate::session::{AuthContext, SessionProvider};
     use crate::store::{Store, scope_key};
 
     const OBJECT_ID: &str = "ns:item";
+    const SLOW_DLC_TIMEOUT: Duration = Duration::from_secs(2);
+    const SLOW_DLC_START_TIMEOUT: Duration = Duration::from_secs(20);
+    const SLOW_DLC_POLL_INTERVAL: Duration = Duration::from_millis(20);
 
     /// Legendary's `import` and `verify`: what they log and write to
     /// installed.json, chosen by the artifact's name.
@@ -1361,15 +1365,59 @@ echo "{\"app_name\":\"$id\",\"metadata\":{\"namespace\":\"ns\",\"id\":\"item\",\
         }
     }
 
-    struct Imported {
-        root: PathBuf,
-        service: InstallationService,
-        owned: Owned,
-        target: Target,
-        install_path: PathBuf,
+    struct TestDownloads(Mutex<Option<Download>>);
+
+    impl DownloadHost for TestDownloads {
+        fn get_download(&self, _: &str) -> Option<Download> {
+            self.0.lock().unwrap().clone()
+        }
+        fn put_download(&self, _: &str, download: &Download) {
+            *self.0.lock().unwrap() = Some(download.clone());
+        }
+        fn start_prepared(&self, _: Download) -> Result<()> {
+            unreachable!()
+        }
+        fn enqueue_prepared(&self, _: Download) -> Result<()> {
+            unreachable!()
+        }
+        fn is_game_running(&self, _: &str) -> bool {
+            false
+        }
+        fn free_space(&self, _: &Path) -> Option<u64> {
+            None
+        }
+        fn after_game_updated(&self) {}
     }
 
-    impl Imported {
+    struct Fixture {
+        root: PathBuf,
+        service: Arc<InstallationService>,
+        target: Target,
+        game: PathBuf,
+    }
+
+    impl Fixture {
+        fn import_game(&self) -> Owned {
+            self.service
+                .import_existing(
+                    OBJECT_ID,
+                    "base",
+                    &self.game.to_string_lossy(),
+                    &Cancel::new(),
+                )
+                .unwrap()
+                .0
+        }
+
+        fn wait_for_slow_dlc(&self) {
+            let verifying = self.workspace().join("verifying");
+            let deadline = Instant::now() + SLOW_DLC_START_TIMEOUT;
+            while !verifying.exists() && Instant::now() < deadline {
+                std::thread::sleep(SLOW_DLC_POLL_INTERVAL);
+            }
+            assert!(verifying.exists());
+        }
+
         fn workspace(&self) -> PathBuf {
             self.service.runtime.workspace(&self.target)
         }
@@ -1383,7 +1431,7 @@ echo "{\"app_name\":\"$id\",\"metadata\":{\"namespace\":\"ns\",\"id\":\"item\",\
         }
     }
 
-    impl Drop for Imported {
+    impl Drop for Fixture {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.root);
         }
@@ -1401,8 +1449,8 @@ echo "{\"app_name\":\"$id\",\"metadata\":{\"namespace\":\"ns\",\"id\":\"item\",\
         });
     }
 
-    /// The base game imported for an account that owns `dlcs`.
-    fn import_game(name: &str, dlcs: &[&str]) -> Imported {
+    /// An installed game of an account that owns `dlcs`.
+    fn fixture(name: &str, dlcs: &[&str]) -> Fixture {
         use_test_legendary();
         let root = std::env::temp_dir().join(format!("hydra-epic-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
@@ -1448,6 +1496,7 @@ echo "{\"app_name\":\"$id\",\"metadata\":{\"namespace\":\"ns\",\"id\":\"item\",\
         });
         let key = scope_key(&context.auth.scope()).unwrap();
         store.open().unwrap().put(&key, &session).unwrap();
+        let target = Target::new(&context, "base", "Windows");
         let record = json!({
             "shop": "epic",
             "objectId": OBJECT_ID,
@@ -1476,62 +1525,57 @@ echo "{\"app_name\":\"$id\",\"metadata\":{\"namespace\":\"ns\",\"id\":\"item\",\
             user_data,
             provider,
         }));
-        let service = InstallationService::new(Arc::new(runtime), Arc::new(library));
-        let (owned, target, installed) = service
-            .import_existing(OBJECT_ID, "base", &game.to_string_lossy(), &Cancel::new())
-            .unwrap();
-        Imported {
+        Fixture {
             root,
-            service,
-            owned,
+            service: Arc::new(InstallationService::new(
+                Arc::new(runtime),
+                Arc::new(library),
+            )),
             target,
-            install_path: installed.install_path,
+            game,
         }
     }
 
     #[test]
     fn only_installed_dlcs_are_kept_with_an_imported_game() {
-        let game = import_game(
+        let game = fixture(
             "dlcs",
             &["dlc-missing", "dlc-broken", "dlc-slow", "dlc-good"],
         );
+        let owned = game.import_game();
         game.service.import_dlcs(
-            &game.owned,
+            &owned,
             &game.target,
-            &game.install_path,
-            Duration::from_secs(2),
+            &game.game,
+            SLOW_DLC_TIMEOUT,
             &Cancel::new(),
         );
         assert_eq!(game.entries(), ["base", "dlc-good"]);
         assert_eq!(
-            game.service
-                .read_installed_dlcs(&game.target, &game.install_path),
+            game.service.read_installed_dlcs(&game.target, &game.game),
             [("dlc-good".to_string(), "1".to_string())]
         );
     }
 
     #[test]
-    fn a_cancelled_dlc_import_leaves_only_the_game() {
-        let game = import_game("cancelled", &["dlc-slow", "dlc-good"]);
-        let cancel = Cancel::new();
-        let verifying = game.workspace().join("verifying");
+    fn a_removal_waits_for_the_dlc_import_it_cancels() {
+        let game = fixture("removal", &["dlc-slow", "dlc-good"]);
+        let host = Arc::new(TestDownloads(Mutex::new(None)));
+        let downloads = DownloadService::new(game.service.clone(), host);
         std::thread::scope(|scope| {
-            scope.spawn(|| {
-                let deadline = Instant::now() + Duration::from_secs(20);
-                while !verifying.exists() && Instant::now() < deadline {
-                    std::thread::sleep(Duration::from_millis(20));
-                }
-                cancel.cancel();
+            let import = scope.spawn(|| {
+                downloads.import_store_installation(
+                    OBJECT_ID,
+                    "base",
+                    &game.game.to_string_lossy(),
+                    &Cancel::new(),
+                )
             });
-            game.service.import_dlcs(
-                &game.owned,
-                &game.target,
-                &game.install_path,
-                Duration::from_secs(30),
-                &cancel,
-            );
+            game.wait_for_slow_dlc();
+            downloads.stop_dlc_import(OBJECT_ID);
+            assert_eq!(game.entries(), ["base"]);
+            assert_eq!(import.join().unwrap(), Ok(()));
         });
-        assert!(verifying.exists());
         assert_eq!(game.entries(), ["base"]);
     }
 }
