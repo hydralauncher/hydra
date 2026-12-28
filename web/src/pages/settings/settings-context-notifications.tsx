@@ -26,8 +26,6 @@ const buildForm = (preferences: UserPreferences | null) => ({
   chatMessageNotificationsEnabled:
     preferences?.chatMessageNotificationsEnabled ?? true,
   leaderboardSlamEnabled: preferences?.leaderboardSlamEnabled ?? true,
-  leaderboardDropNotificationsEnabled:
-    preferences?.leaderboardDropNotificationsEnabled ?? true,
 });
 
 export function SettingsContextNotifications() {
@@ -166,24 +164,6 @@ export function SettingsContextNotifications() {
             onChange={() =>
               handleChange({
                 leaderboardSlamEnabled: !form.leaderboardSlamEnabled,
-              })
-            }
-          />
-
-          <CheckboxField
-            label={hintedLabel(
-              t("enable_leaderboard_drop_notifications"),
-              t("enable_leaderboard_drop_notifications_hint")
-            )}
-            checked={
-              leaderboardNotifications &&
-              form.leaderboardDropNotificationsEnabled
-            }
-            disabled={!leaderboardNotifications}
-            onChange={() =>
-              handleChange({
-                leaderboardDropNotificationsEnabled:
-                  !form.leaderboardDropNotificationsEnabled,
               })
             }
           />

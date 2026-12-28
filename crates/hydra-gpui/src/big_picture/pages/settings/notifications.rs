@@ -4,31 +4,33 @@
 //! notification's position and Test Notification). Local preferences only.
 
 use gpui::{AnyElement, IntoElement, ParentElement, Styled, Window, div, px};
-use hydra_bp_data::toast::ToastOptions;
 use hydra_bp_nav::{FocusDirection, FocusOverrideTarget, FocusOverrides};
 use serde_json::Value;
 
 use super::section::{
-    CheckItem, checkbox_list, checkbox_list_with, header_return, settings_section, text,
-    update_preference,
+    CheckItem, checkbox_list, header_return, settings_section, text, update_preference,
 };
 use crate::big_picture::components::button::{Button, Size, Variant};
 use crate::big_picture::components::dropdown_select::{DropdownOption, DropdownSelect};
-use crate::big_picture::components::{exact, toast};
+use crate::big_picture::components::exact;
 use crate::big_picture::nav::{self, Handler, elements::Group};
 use crate::big_picture::theme;
 
-pub const DOWNLOAD_NOTIFICATIONS: &str = "download-notifications-enabled";
+const DOWNLOAD_NOTIFICATIONS: &str = "download-notifications-enabled";
 const REPACK_NOTIFICATIONS: &str = "repack-updates-notifications-enabled";
 const FRIEND_REQUEST_NOTIFICATIONS: &str = "friend-request-notifications-enabled";
 const FRIEND_START_GAME_NOTIFICATIONS: &str = "friend-start-game-notifications-enabled";
 const ACHIEVEMENT_NOTIFICATIONS: &str = "achievement-notifications-enabled";
-const CUSTOM_ACHIEVEMENT_NOTIFICATIONS: &str = "achievement-custom-notifications-enabled";
 const LIBRARY_REGION_ID: &str = "notifications-library-section-region";
 const ACHIEVEMENTS_REGION_ID: &str = "notifications-achievements-section-region";
-const ACTIONS_REGION_ID: &str = "notifications-achievements-actions-region";
-const POSITION_SELECT_ID: &str = "notifications-achievements-position-select";
-const TEST_BUTTON_ID: &str = "notifications-achievements-test-button";
+const APPEARANCE_REGION_ID: &str = "notifications-appearance-section-region";
+const SOUND_ROW_REGION_ID: &str = "notifications-appearance-sound-region";
+const VOLUME_ROW_REGION_ID: &str = "notifications-appearance-volume-region";
+pub const POSITION_SELECT_ID: &str = "notifications-appearance-position-select";
+const SOUND_SELECT_ID: &str = "notifications-appearance-sound-select";
+const PREVIEW_BUTTON_ID: &str = "notifications-appearance-sound-preview";
+const VOLUME_SELECT_ID: &str = "notifications-appearance-volume";
+const TEST_BUTTON_ID: &str = "notifications-appearance-test-button";
 const SETTINGS_SIDEBAR_ITEM_ID: &str = "big-picture-sidebar-settings";
 
 const POSITIONS: [&str; 6] = [
@@ -43,11 +45,6 @@ const POSITIONS: [&str; 6] = [
 fn item(id: &str) -> FocusOverrideTarget {
     FocusOverrideTarget::item(id)
 }
-
-/// The custom achievement notification's settings changed: the overlay
-/// reads the preferences when it next shows, so there is nothing to
-/// rebuild here.
-fn update_custom_window(_: &mut gpui::App) {}
 
 /// The Library section.
 fn library_section(flag: &dyn Fn(&str, bool) -> bool) -> AnyElement {
@@ -91,135 +88,229 @@ fn library_section(flag: &dyn Fn(&str, bool) -> bool) -> AnyElement {
         Some(checkbox_list(
             LIBRARY_REGION_ID,
             items,
-            header_return(),
+            item(VOLUME_SELECT_ID),
             item(ACHIEVEMENT_NOTIFICATIONS),
         )),
     )
 }
 
-/// The Achievements section.
-fn achievements_section(
-    flag: &dyn Fn(&str, bool) -> bool,
-    position: &str,
-    width: f32,
-    window: &mut Window,
-) -> AnyElement {
-    let enabled = flag("achievementNotificationsEnabled", true);
-    let custom = flag("achievementCustomNotificationsEnabled", true);
-    let show_actions = enabled && custom;
-    let last_focusable = if enabled {
-        CUSTOM_ACHIEVEMENT_NOTIFICATIONS
-    } else {
-        ACHIEVEMENT_NOTIFICATIONS
+fn overrides(
+    up: FocusOverrideTarget,
+    down: FocusOverrideTarget,
+    left: FocusOverrideTarget,
+    right: FocusOverrideTarget,
+) -> FocusOverrides {
+    FocusOverrides::new()
+        .with(FocusDirection::Up, up)
+        .with(FocusDirection::Down, down)
+        .with(FocusDirection::Left, left)
+        .with(FocusDirection::Right, right)
+}
+
+fn row(region: &'static str, children: impl FnOnce() -> Vec<AnyElement>) -> AnyElement {
+    Group::horizontal(region).scope(|| {
+        div()
+            .relative()
+            .flex()
+            .items_end()
+            .gap(px(theme::spacing(4.)))
+            .w_full()
+            .child(nav::elements::region_probe(region))
+            .children(children())
+            .into_any_element()
+    })
+}
+
+fn cell(child: AnyElement) -> AnyElement {
+    div()
+        .flex_1()
+        .min_w_0()
+        .flex()
+        .items_end()
+        .child(child)
+        .into_any_element()
+}
+
+fn appearance_section(prefs: &Value, width: f32, window: &mut Window) -> AnyElement {
+    let position = prefs
+        .get("achievementCustomNotificationPosition")
+        .and_then(Value::as_str)
+        .unwrap_or("top-left")
+        .to_string();
+    let sound = match prefs.get("notificationSoundSet").and_then(Value::as_str) {
+        Some(set @ ("bronze" | "harp")) => set.to_string(),
+        _ => "glass".to_string(),
     };
-    let items = vec![
-        CheckItem {
-            id: ACHIEVEMENT_NOTIFICATIONS,
-            label: exact("Enable achievement notifications"),
-            checked: enabled,
-            disabled: false,
-            key: "achievementNotificationsEnabled",
-            after: Some(update_custom_window),
-        },
-        CheckItem {
-            id: CUSTOM_ACHIEVEMENT_NOTIFICATIONS,
-            label: exact("Enable custom achievement notifications"),
-            checked: custom,
-            disabled: !enabled,
-            key: "achievementCustomNotificationsEnabled",
-            after: Some(update_custom_window),
-        },
-    ];
-    let actions = |_| {
-        if !show_actions {
-            return None;
-        }
-        let overrides = || {
-            FocusOverrides::new()
-                .with(FocusDirection::Up, item(last_focusable))
-                .with(FocusDirection::Down, FocusOverrideTarget::Block)
-        };
-        // two `flex: 1 1 0` items 16px apart
-        let half = ((width - theme::spacing(4.)) / 2.).max(0.);
-        let options: Vec<DropdownOption> = POSITIONS
-            .iter()
-            .map(|p| {
-                DropdownOption::new(
-                    *p,
-                    crate::app::tr(&format!(
-                        "big_picture.settings_diagnostics_position_{}",
-                        p.replace('-', "_")
-                    )),
-                )
-            })
-            .collect();
-        let select = DropdownSelect::new(POSITION_SELECT_ID, position, options, |value, _, cx| {
-            update_preference(
-                "achievementCustomNotificationPosition",
-                Value::String(value.to_string()),
-                cx,
-            );
-            update_custom_window(cx);
-        })
-        .label(exact("Achievement notification position"))
-        .width(half)
-        .navigation_overrides(
-            overrides()
-                .with(
-                    FocusDirection::Left,
-                    FocusOverrideTarget::item(SETTINGS_SIDEBAR_ITEM_ID),
-                )
-                .with(FocusDirection::Right, item(TEST_BUTTON_ID)),
-        )
-        .render(window);
-        let test = Button::new(TEST_BUTTON_ID, "Test Notification")
-            .variant(Variant::Secondary)
-            .size(Size::Medium)
-            .full_width()
-            .navigation_overrides(
-                overrides()
-                    .with(FocusDirection::Left, item(POSITION_SELECT_ID))
-                    .with(FocusDirection::Right, FocusOverrideTarget::Block),
+    let volume = (prefs
+        .get("achievementSoundVolume")
+        .and_then(Value::as_f64)
+        .unwrap_or(0.15)
+        * 100.0)
+        .round()
+        .clamp(0.0, 100.0) as u32;
+    let half = ((width - theme::spacing(4.)) / 2.).max(0.);
+    let content = Group::vertical(APPEARANCE_REGION_ID).scope(|| {
+        let top = row(SOUND_ROW_REGION_ID, || {
+            let positions: Vec<DropdownOption> = POSITIONS
+                .iter()
+                .map(|p| {
+                    DropdownOption::new(
+                        *p,
+                        crate::app::tr(&format!(
+                            "big_picture.settings_diagnostics_position_{}",
+                            p.replace('-', "_")
+                        )),
+                    )
+                })
+                .collect();
+            let position_select = DropdownSelect::new(
+                POSITION_SELECT_ID,
+                position.as_str(),
+                positions,
+                |value, _, cx| {
+                    update_preference(
+                        "achievementCustomNotificationPosition",
+                        Value::String(value.to_string()),
+                        cx,
+                    );
+                    crate::notices::dispose(cx);
+                },
             )
-            .on_click(Handler::new(|_, cx| {
-                crate::notices::show_test(cx);
-                toast::show_success("Achievement unlocked", ToastOptions::default(), cx);
-            }))
+            .label(exact("Notification position"))
+            .width(half)
+            .navigation_overrides(overrides(
+                header_return(),
+                item(VOLUME_SELECT_ID),
+                item(SETTINGS_SIDEBAR_ITEM_ID),
+                item(SOUND_SELECT_ID),
+            ))
             .render(window);
-        Some(
-            Group::horizontal(ACTIONS_REGION_ID)
-                .navigation_overrides(overrides())
-                .scope(|| {
-                    // __actions: align-items flex-end, 16px; each item flex 1 1 0
-                    div()
-                        .relative()
-                        .flex()
-                        .items_end()
-                        .gap(px(theme::spacing(4.)))
-                        .w_full()
-                        .child(nav::elements::region_probe(ACTIONS_REGION_ID))
-                        .child(div().flex_1().min_w_0().flex().items_end().child(select))
-                        .child(div().flex_1().min_w_0().flex().items_end().child(test))
-                        .into_any_element()
-                }),
-        )
-    };
-    // the region holds the checkboxes and the actions row (8px apart)
-    let content = checkbox_list_with(
-        ACHIEVEMENTS_REGION_ID,
-        items,
-        item(FRIEND_START_GAME_NOTIFICATIONS),
-        if show_actions {
-            item(POSITION_SELECT_ID)
-        } else {
-            FocusOverrideTarget::Block
-        },
-        actions,
-    );
+            let sounds: Vec<DropdownOption> =
+                [("glass", "Glass"), ("bronze", "Bronze"), ("harp", "Harp")]
+                    .iter()
+                    .map(|(value, label)| DropdownOption::new(*value, exact(label)))
+                    .collect();
+            let sound_select =
+                DropdownSelect::new(SOUND_SELECT_ID, sound.as_str(), sounds, |value, _, cx| {
+                    update_preference("notificationSoundSet", Value::String(value.into()), cx);
+                    crate::notices::dispose(cx);
+                    crate::notices::sound::preview(value);
+                })
+                .label(exact("Notification sound"))
+                .navigation_overrides(overrides(
+                    header_return(),
+                    item(TEST_BUTTON_ID),
+                    item(POSITION_SELECT_ID),
+                    item(PREVIEW_BUTTON_ID),
+                ))
+                .render(window);
+            let set = sound.clone();
+            let preview = Button::new(PREVIEW_BUTTON_ID, exact("Play sound"))
+                .variant(Variant::Secondary)
+                .size(Size::Medium)
+                .navigation_overrides(overrides(
+                    header_return(),
+                    item(TEST_BUTTON_ID),
+                    item(SOUND_SELECT_ID),
+                    FocusOverrideTarget::Block,
+                ))
+                .on_click(Handler::new(move |_, _| {
+                    crate::notices::sound::preview(&set)
+                }))
+                .render(window);
+            vec![
+                position_select,
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .child(sound_select)
+                    .into_any_element(),
+                div().flex_none().child(preview).into_any_element(),
+            ]
+        });
+        let bottom = row(VOLUME_ROW_REGION_ID, || {
+            let mut levels: Vec<u32> = (0..=100).step_by(5).collect();
+            if let Err(at) = levels.binary_search(&volume) {
+                levels.insert(at, volume);
+            }
+            let options: Vec<DropdownOption> = levels
+                .iter()
+                .map(|level| DropdownOption::new(level.to_string(), format!("{level}%")))
+                .collect();
+            let volume_select = DropdownSelect::new(
+                VOLUME_SELECT_ID,
+                volume.to_string(),
+                options,
+                |value, _, cx| {
+                    if let Ok(level) = value.parse::<u32>() {
+                        update_preference(
+                            "achievementSoundVolume",
+                            Value::from(f64::from(level) / 100.0),
+                            cx,
+                        );
+                    }
+                },
+            )
+            .label(exact("Notification volume"))
+            .width(half)
+            .navigation_overrides(overrides(
+                item(POSITION_SELECT_ID),
+                item(DOWNLOAD_NOTIFICATIONS),
+                item(SETTINGS_SIDEBAR_ITEM_ID),
+                item(TEST_BUTTON_ID),
+            ))
+            .render(window);
+            let test = Button::new(TEST_BUTTON_ID, exact("Test Notification"))
+                .variant(Variant::Secondary)
+                .size(Size::Medium)
+                .full_width()
+                .navigation_overrides(overrides(
+                    item(SOUND_SELECT_ID),
+                    item(DOWNLOAD_NOTIFICATIONS),
+                    item(VOLUME_SELECT_ID),
+                    FocusOverrideTarget::Block,
+                ))
+                .on_click(Handler::new(|_, cx| crate::notices::show_test(cx)))
+                .render(window);
+            vec![volume_select, cell(test)]
+        });
+        div()
+            .relative()
+            .flex()
+            .flex_col()
+            .gap(px(theme::spacing(4.)))
+            .w_full()
+            .child(nav::elements::region_probe(APPEARANCE_REGION_ID))
+            .child(top)
+            .child(bottom)
+            .into_any_element()
+    });
+    settings_section(
+        "Appearance and sound",
+        text("Choose where notifications appear and how they sound."),
+        Some(content),
+    )
+}
+
+/// The Achievements section.
+fn achievements_section(flag: &dyn Fn(&str, bool) -> bool) -> AnyElement {
+    let items = vec![CheckItem {
+        id: ACHIEVEMENT_NOTIFICATIONS,
+        label: exact("Enable achievement notifications"),
+        checked: flag("achievementNotificationsEnabled", true),
+        disabled: false,
+        key: "achievementNotificationsEnabled",
+        after: Some(crate::notices::dispose),
+    }];
     settings_section(
         "Achievements",
-        text("Control achievement popups and custom notification behavior."),
-        Some(content),
+        text("Choose whether Hydra notifies you about achievements."),
+        Some(checkbox_list(
+            ACHIEVEMENTS_REGION_ID,
+            items,
+            item(FRIEND_START_GAME_NOTIFICATIONS),
+            FocusOverrideTarget::Block,
+        )),
     )
 }
 
@@ -228,17 +319,13 @@ pub fn render(width: f32, window: &mut Window) -> AnyElement {
     let prefs = crate::app::preferences();
     let flag =
         |key: &str, default: bool| prefs.get(key).and_then(Value::as_bool).unwrap_or(default);
-    let position = prefs
-        .get("achievementCustomNotificationPosition")
-        .and_then(Value::as_str)
-        .unwrap_or("top-left")
-        .to_string();
     div()
         .flex()
         .flex_col()
         .gap(px(theme::spacing(8.)))
         .w_full()
+        .child(appearance_section(&prefs, width, window))
         .child(library_section(&flag))
-        .child(achievements_section(&flag, &position, width, window))
+        .child(achievements_section(&flag))
         .into_any_element()
 }
