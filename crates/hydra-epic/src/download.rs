@@ -224,8 +224,13 @@ impl DownloadService {
         self.host
             .put_download(&id, record.as_object().expect("download record"));
         self.host.after_game_updated();
-        self.installation
-            .import_dlcs(&owned, &target, &installed.install_path, cancel);
+        self.installation.import_dlcs(
+            &owned,
+            &target,
+            &installed.install_path,
+            crate::service::OPTIONS_TIMEOUT,
+            cancel,
+        );
         Ok(())
     }
 

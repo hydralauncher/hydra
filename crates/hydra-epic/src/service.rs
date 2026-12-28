@@ -1004,6 +1004,7 @@ impl InstallationService {
         owned: &Owned,
         target: &Target,
         install_path: &Path,
+        verify_timeout: Duration,
         cancel: &Cancel,
     ) {
         for dlc in &owned.dlcs {
@@ -1011,7 +1012,7 @@ impl InstallationService {
                 target,
                 &dlc.artifact_id,
                 install_path,
-                OPTIONS_TIMEOUT,
+                verify_timeout,
                 cancel,
             );
             if let Err(error) = imported {
@@ -1255,5 +1256,282 @@ pub fn install_choice(
         download_size: download
             .map(|d| d + dlcs.iter().map(|d| d.download_size_in_bytes).sum::<u64>()),
         disk_size: disk.map(|d| d + dlcs.iter().map(|d| d.disk_size_in_bytes).sum::<u64>()),
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use std::os::unix::fs::PermissionsExt;
+    use std::path::PathBuf;
+    use std::sync::Once;
+
+    use super::*;
+    use crate::protocol::Connection;
+    use crate::runtime::Host;
+    use crate::session::{AuthContext, SessionProvider};
+    use crate::store::{Store, scope_key};
+
+    const OBJECT_ID: &str = "ns:item";
+
+    /// Legendary's `import` and `verify`: what they log and write to
+    /// installed.json, chosen by the artifact's name.
+    const LEGENDARY: &str = r#"#!/bin/sh
+cfg=$LEGENDARY_CONFIG_PATH
+for last; do :; done
+case " $* " in
+*" verify "*)
+    case $last in
+    dlc-broken) echo '[cli] ERROR: File does not match hash: "x"' >&2 ;;
+    dlc-slow) : >"$cfg/verifying"; exec sleep 60 ;;
+    *) echo '[cli] INFO: Verification finished successfully.' >&2 ;;
+    esac
+    exit ;;
+esac
+while [ "$1" != import ]; do shift; done
+id=$2 dir=$3 dlc=false
+case " $* " in *" --skip-dlcs "*) ;; *) id=dlc-missing ;; esac
+case $id in
+dlc-missing) echo '[cli] ERROR: No files belonging to DLC' >&2; exit ;;
+dlc-*) dlc=true ;;
+esac
+entry="\"$id\":{\"app_name\":\"$id\",\"install_path\":\"$dir\",\"version\":\"1\",\"executable\":\"game.exe\",\"install_size\":1,\"platform\":\"Windows\",\"is_dlc\":$dlc,\"needs_verification\":true}"
+if [ -f "$cfg/installed.json" ]; then
+    rest=$(cat "$cfg/installed.json")
+    entry="$entry,${rest#?}"
+else
+    entry="$entry}"
+fi
+echo "{$entry" >"$cfg/installed.json"
+mkdir -p "$cfg/metadata"
+echo "{\"app_name\":\"$id\",\"metadata\":{\"namespace\":\"ns\",\"id\":\"item\",\"categories\":[{\"path\":\"games\"}]},\"asset_infos\":{\"Windows\":{\"app_name\":\"$id\",\"namespace\":\"ns\",\"catalog_item_id\":\"item\"}}}" >"$cfg/metadata/$id.json"
+"#;
+
+    struct TestHost {
+        user_data: PathBuf,
+        provider: SessionProvider,
+    }
+
+    impl Host for TestHost {
+        fn user_data(&self) -> &Path {
+            &self.user_data
+        }
+        fn provider(&self) -> &SessionProvider {
+            &self.provider
+        }
+        fn target_current(&self, _: &Target) -> bool {
+            true
+        }
+    }
+
+    struct TestLibrary {
+        context: Context,
+        dlcs: Vec<Dlc>,
+        game: Mutex<Map<String, Value>>,
+    }
+
+    impl Library for TestLibrary {
+        fn capture(&self, _: &Cancel) -> Result<Context> {
+            Ok(self.context.clone())
+        }
+        fn capture_local(&self) -> Option<Context> {
+            Some(self.context.clone())
+        }
+        fn current(&self, _: &Context) -> bool {
+            true
+        }
+        fn own_game(&self, _: &Context, _: &str, _: &Cancel) -> Result<Option<OwnedImport>> {
+            Ok(Some(OwnedImport {
+                connection_id: self.context.connection.connection_id.clone(),
+                artifact_ids: vec!["base".into()],
+                dlcs: self.dlcs.clone(),
+            }))
+        }
+        fn get_game(&self, _: &str) -> Option<Map<String, Value>> {
+            Some(self.game.lock().unwrap().clone())
+        }
+        fn update_game(
+            &self,
+            _: &str,
+            patch: &mut dyn FnMut(&Map<String, Value>) -> Result<Map<String, Value>>,
+        ) -> Result<Option<Map<String, Value>>> {
+            let mut game = self.game.lock().unwrap();
+            let patch = patch(&game)?;
+            game.extend(patch);
+            Ok(Some(game.clone()))
+        }
+    }
+
+    struct Imported {
+        root: PathBuf,
+        service: InstallationService,
+        owned: Owned,
+        target: Target,
+        install_path: PathBuf,
+    }
+
+    impl Imported {
+        fn workspace(&self) -> PathBuf {
+            self.service.runtime.workspace(&self.target)
+        }
+
+        fn entries(&self) -> Vec<String> {
+            let file = self.workspace().join("installed.json");
+            let value = installation::read_managed_json(&file).unwrap().unwrap();
+            let mut entries: Vec<String> = value.as_object().unwrap().keys().cloned().collect();
+            entries.sort();
+            entries
+        }
+    }
+
+    impl Drop for Imported {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.root);
+        }
+    }
+
+    fn use_test_legendary() {
+        static WRITTEN: Once = Once::new();
+        WRITTEN.call_once(|| {
+            let dir = std::env::temp_dir().join(format!("hydra-legendary-{}", std::process::id()));
+            std::fs::create_dir_all(&dir).unwrap();
+            let file = dir.join("legendary");
+            std::fs::write(&file, LEGENDARY).unwrap();
+            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+            unsafe { std::env::set_var("HYDRA_LEGENDARY_DIR", dir) };
+        });
+    }
+
+    /// The base game imported for an account that owns `dlcs`.
+    fn import_game(name: &str, dlcs: &[&str]) -> Imported {
+        use_test_legendary();
+        let root = std::env::temp_dir().join(format!("hydra-epic-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (user_data, game) = (root.join("data"), root.join("Game"));
+        std::fs::create_dir_all(&user_data).unwrap();
+        std::fs::create_dir_all(game.join(".egstore")).unwrap();
+        std::fs::write(game.join("game.exe"), "").unwrap();
+
+        let account = "a".repeat(32);
+        let context = Context {
+            auth: AuthContext {
+                environment: "https://hydra.test".into(),
+                user_id: "user".into(),
+                generation: 1,
+            },
+            connection: Connection {
+                connection_id: "connection1".into(),
+                epic_account_id: account.clone(),
+                display_name: "name".into(),
+                connected_at: "2026-01-01T00:00:00Z".into(),
+                achievements_snapshot_version: false,
+                dlc_snapshot_version: true,
+                last_synced_at: None,
+                latest_sync_run: None,
+            },
+        };
+        let expires = "2999-01-01T00:00:00Z";
+        let store = Store::new(&user_data);
+        let session = json!({
+            "schemaVersion": 1,
+            "connection": context.connection.to_json(),
+            "bundle": {
+                "user": {
+                    "account_id": account,
+                    "displayName": "name",
+                    "access_token": "access",
+                    "refresh_token": "refresh",
+                    "expires_at": expires,
+                    "refresh_expires_at": expires,
+                },
+                "version": { "data": {} },
+            },
+        });
+        let key = scope_key(&context.auth.scope()).unwrap();
+        store.open().unwrap().put(&key, &session).unwrap();
+        let record = json!({
+            "shop": "epic",
+            "objectId": OBJECT_ID,
+            "hasActiveEpicImport": true,
+            "epicImportScope": {
+                "environment": context.auth.environment,
+                "userId": context.auth.user_id,
+                "connectionId": context.connection.connection_id,
+            },
+        });
+        let library = TestLibrary {
+            context,
+            dlcs: dlcs
+                .iter()
+                .map(|id| Dlc {
+                    artifact_id: id.to_string(),
+                    namespace: "ns".into(),
+                    catalog_item_id: id.to_string(),
+                    name: id.to_string(),
+                })
+                .collect(),
+            game: Mutex::new(record.as_object().unwrap().clone()),
+        };
+        let provider = SessionProvider::new(store, user_data.clone());
+        let runtime = Runtime::new(Arc::new(TestHost {
+            user_data,
+            provider,
+        }));
+        let service = InstallationService::new(Arc::new(runtime), Arc::new(library));
+        let (owned, target, installed) = service
+            .import_existing(OBJECT_ID, "base", &game.to_string_lossy(), &Cancel::new())
+            .unwrap();
+        Imported {
+            root,
+            service,
+            owned,
+            target,
+            install_path: installed.install_path,
+        }
+    }
+
+    #[test]
+    fn only_installed_dlcs_are_kept_with_an_imported_game() {
+        let game = import_game(
+            "dlcs",
+            &["dlc-missing", "dlc-broken", "dlc-slow", "dlc-good"],
+        );
+        game.service.import_dlcs(
+            &game.owned,
+            &game.target,
+            &game.install_path,
+            Duration::from_secs(2),
+            &Cancel::new(),
+        );
+        assert_eq!(game.entries(), ["base", "dlc-good"]);
+        assert_eq!(
+            game.service
+                .read_installed_dlcs(&game.target, &game.install_path),
+            [("dlc-good".to_string(), "1".to_string())]
+        );
+    }
+
+    #[test]
+    fn a_cancelled_dlc_import_leaves_only_the_game() {
+        let game = import_game("cancelled", &["dlc-slow", "dlc-good"]);
+        let cancel = Cancel::new();
+        let verifying = game.workspace().join("verifying");
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                let deadline = Instant::now() + Duration::from_secs(20);
+                while !verifying.exists() && Instant::now() < deadline {
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+                cancel.cancel();
+            });
+            game.service.import_dlcs(
+                &game.owned,
+                &game.target,
+                &game.install_path,
+                Duration::from_secs(30),
+                &cancel,
+            );
+        });
+        assert!(verifying.exists());
+        assert_eq!(game.entries(), ["base"]);
     }
 }
