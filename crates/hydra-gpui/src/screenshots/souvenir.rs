@@ -65,7 +65,7 @@ fn resize_to_fit(image: RgbImage) -> RgbImage {
     if (width, height) == (image.width(), image.height()) {
         return image;
     }
-    image::imageops::resize(&image, width, height, FilterType::Lanczos3)
+    hydra_anim::resize::resize_rgb(&image, width, height, FilterType::Lanczos3)
 }
 
 fn write_jpeg(path: &Path, image: &RgbImage) -> Result<(), String> {
@@ -181,7 +181,7 @@ pub fn capture_game_screenshot(
 
 /// A 32x32 sample that is uniform or mostly black.
 fn is_blank_image(image: &DynamicImage) -> bool {
-    let sample = image.resize_exact(32, 32, FilterType::Triangle).to_rgba8();
+    let sample = hydra_anim::resize::resize_exact(image, 32, 32, FilterType::Triangle).to_rgba8();
     let bgra: Vec<u8> = sample
         .pixels()
         .flat_map(|p| [p[2], p[1], p[0], p[3]])

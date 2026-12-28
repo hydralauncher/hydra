@@ -77,6 +77,9 @@ pub struct NavInputStream {
     /// Every service event of the last pump, accepted or not (the
     /// diagnostics overlay shows them all).
     pub last_events: Vec<GamepadEvent>,
+    /// For each [`NavInput::Direction`] of the last pump, in order: whether
+    /// it repeats a held one.
+    pub last_direction_repeats: Vec<bool>,
 }
 
 impl Default for NavInputStream {
@@ -97,6 +100,7 @@ impl NavInputStream {
             last_active: None,
             last_pressed: BTreeSet::new(),
             last_events: Vec::new(),
+            last_direction_repeats: Vec::new(),
         }
     }
 
@@ -125,6 +129,7 @@ impl NavInputStream {
 
         let events = self.service.poll(gamepads, now);
         self.last_events.clone_from(&events);
+        self.last_direction_repeats.clear();
         for event in events {
             match event {
                 GamepadEvent::ButtonPress(press) => {
@@ -136,6 +141,7 @@ impl NavInputStream {
                     }
                     if let Some(direction) = dpad_direction(press.button) {
                         out.push(NavInput::Direction(direction));
+                        self.last_direction_repeats.push(press.repeat);
                     }
                     if press.repeat {
                         out.push(NavInput::ButtonRepeat(press.button));
@@ -144,6 +150,7 @@ impl NavInputStream {
                 GamepadEvent::StickMove(movement) if movement.is_active_gamepad_event() => {
                     if movement.side == StickSide::Left {
                         out.push(NavInput::Direction(movement.direction));
+                        self.last_direction_repeats.push(movement.repeat);
                     }
                     out.push(NavInput::StickMove {
                         stick: movement.side,
@@ -326,4 +333,50 @@ macro_rules! nav_input_adapter {
             }
         }
     };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::raw::{chromium_id, RawGamepad};
+    use crate::repeat::GAMEPAD_REPEAT_INITIAL_DELAY;
+    use crate::RawButton;
+
+    /// The D-pad's buttons in the standard mapping.
+    const DPAD_DOWN: usize = 13;
+    const DPAD_RIGHT: usize = 15;
+
+    fn holding(buttons: &[usize]) -> Gamepads {
+        let pad = RawGamepad {
+            id: chromium_id("Xbox 360 Controller", true, 0x045e, 0x028e),
+            mapping: "standard",
+            buttons: (0..17)
+                .map(|button| RawButton::digital(buttons.contains(&button)))
+                .collect(),
+            axes: vec![0.; 4],
+            can_vibrate: false,
+        };
+        Gamepads::from([(0, pad)])
+    }
+
+    #[test]
+    fn a_fresh_direction_next_to_a_repeat_is_not_one() {
+        let mut stream = NavInputStream::with_platform(Platform::Windows);
+        stream.set_input_enabled(true);
+        let mut directions = |buttons: &[usize], now| {
+            let inputs = stream.pump_with(&holding(buttons), now);
+            let directions = inputs.into_iter().filter_map(|input| match input {
+                NavInput::Direction(direction) => Some(direction),
+                _ => None,
+            });
+            directions
+                .zip(stream.last_direction_repeats.clone())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(directions(&[], 0), []);
+        assert_eq!(directions(&[DPAD_DOWN], 1), [(Direction::Down, false)]);
+        let mut both = directions(&[DPAD_DOWN, DPAD_RIGHT], 1 + GAMEPAD_REPEAT_INITIAL_DELAY);
+        both.sort_by_key(|(_, repeats)| *repeats);
+        assert_eq!(both, [(Direction::Right, false), (Direction::Down, true)]);
+    }
 }

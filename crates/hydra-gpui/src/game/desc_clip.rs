@@ -2,8 +2,7 @@
 //! class="bb_img" autoplay muted loop playsinline poster=...>` (WebM, then
 //! MP4), played inline at most as wide as the description. Each one shows
 //! its poster, then plays through hydra-media's `Clip` (a decode thread,
-//! frames at the drawn width) while it is on screen; frames that were
-//! replaced leave the GPU atlas on the next render.
+//! frames at the drawn width) while it is on screen.
 //!
 //! An `<img>` can hold an AVIF sequence too, while the image crate decodes
 //! its first frame only: a description image whose URL is an AVIF shows
@@ -12,24 +11,23 @@
 //! `Clip`, looping.
 
 use std::collections::HashMap;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, Bounds, IntoElement, ParentElement, Pixels, RenderImage, Styled, WeakEntity,
-    Window, canvas, div, img, px,
+    AnyElement, AnyWindowHandle, App, Bounds, IntoElement, ParentElement, Pixels, RenderImage,
+    Styled, WeakEntity, Window, canvas, div, img, px,
 };
-use hydra_media::clip::{Clip, is_avif_sequence};
+use hydra_media::clip::is_avif_sequence;
 use hydra_media::images::Source;
 
 use super::GamePage;
 use super::media::Img;
+use crate::shared_frame::{ClipPlayback, ClipView};
 
 enum Slot {
     Loading,
-    Playing {
-        clip: Arc<Clip>,
-        current: Option<(Arc<RenderImage>, u32, u32)>,
-    },
+    Playing(ClipView),
     /// it failed, or it isn't an AVIF sequence: the poster stays
     Failed,
 }
@@ -43,7 +41,6 @@ pub fn is_avif_url(src: &str) -> bool {
 #[derive(Default)]
 pub struct DescClips {
     slots: HashMap<String, Slot>,
-    retired: Vec<Arc<RenderImage>>,
 }
 
 impl DescClips {
@@ -85,28 +82,17 @@ impl DescClips {
     }
 
     fn render(&mut self, key: &str, poster: Option<&Img>, width: f32) -> AnyElement {
-        let clip = match self.slots.get_mut(key) {
-            Some(Slot::Playing { clip, current }) => {
-                if let Some(frame) = clip.take_frame() {
-                    let (w, h) = (frame.width(), frame.height());
-                    let image = Arc::new(RenderImage::new(vec![image::Frame::new(frame)]));
-                    if let Some((old, _, _)) = current.replace((image, w, h)) {
-                        self.retired.push(old);
-                    }
-                }
-                Some(clip.clone())
-            }
-            _ => None,
-        };
-        let frame = match self.slots.get(key) {
-            Some(Slot::Playing { current, .. }) => current.clone(),
-            _ => None,
+        let (frame, playback) = match self.slots.get(key) {
+            Some(Slot::Playing(clip)) => (clip.image(), Some(clip.playback())),
+            _ => (None, None),
         };
         // the poster's size (or the frame's) at most the column's width
         let (image, natural_w, aspect) = match (&frame, poster) {
-            (Some((image, w, h)), poster) => {
-                let natural = poster.map_or(*w as f32 / crate::app::scale(), |p| p.width as f32);
-                (Some(image.clone()), natural, *w as f32 / (*h).max(1) as f32)
+            (Some(image), poster) => {
+                let size = image.size(0);
+                let (w, h) = (size.width.0 as f32, size.height.0.max(1) as f32);
+                let natural = poster.map_or(w / crate::app::scale(), |p| p.width as f32);
+                (Some(image.clone()), natural, w / h)
             }
             (None, Some(p)) => (Some(p.image.still()), p.width as f32, p.aspect()),
             (None, None) => (None, 0.0, 1.0),
@@ -115,7 +101,7 @@ impl DescClips {
             return div().into_any_element();
         };
         // software rendering: it plays until its first frame, then holds it
-        let clip = clip.filter(|_| frame.is_none() || !crate::theme::software_rendering());
+        let playback = playback.filter(|_| frame.is_none() || !crate::theme::software_rendering());
         let w = natural_w.min(width);
         let h = w / aspect.max(0.01);
         div()
@@ -129,14 +115,14 @@ impl DescClips {
                     .child(img(image).w(px(w)).h(px(h)).rounded(px(5.)))
                     // on screen (inside every clip of its ancestors: the
                     // collapsed description, the page's viewport): it plays
-                    .children(clip.map(|clip| {
+                    .children(playback.map(|playback| {
                         canvas(
                             move |bounds: Bounds<Pixels>, window: &mut Window, cx| {
-                                if !crate::anim_image::paused(window, cx)
-                                    && window.content_mask().bounds.intersects(&bounds)
-                                {
-                                    clip.seen();
-                                }
+                                playback.set_on_screen(
+                                    !crate::anim_image::paused(window, cx)
+                                        && window.content_mask().bounds.intersects(&bounds),
+                                    window,
+                                );
                             },
                             |_, _, _, _| {},
                         )
@@ -161,45 +147,48 @@ impl DescClips {
         page: WeakEntity<GamePage>,
         sequence_only: bool,
     ) {
-        self.start_in(key, src, width, page, |p| &mut p.desc_clips, sequence_only);
+        self.start_in(
+            key,
+            src,
+            width,
+            crate::shell::main_window,
+            page,
+            |p| &mut p.desc_clips,
+            sequence_only,
+        );
     }
 
     /// The clip under `key` for another window's page (Big Picture's
     /// description): started the first time (`host` holds these clips at
     /// `access`), then its newest frame (`None` until the first one, the
-    /// caller draws the poster meanwhile) and the clip, which plays while
-    /// the caller marks it `seen()`. `None` while loading or after a
+    /// caller draws the poster meanwhile) and the playback, which goes on
+    /// while the caller says it's on screen. `None` while loading or after a
     /// failure.
     pub fn frame<T: 'static>(
         &mut self,
         key: &str,
         src: &str,
         width: f32,
+        window: fn(&App) -> Option<AnyWindowHandle>,
         host: WeakEntity<T>,
         access: fn(&mut T) -> &mut DescClips,
-    ) -> Option<(Option<Arc<RenderImage>>, Arc<Clip>)> {
+    ) -> Option<(Option<Arc<RenderImage>>, Rc<ClipPlayback>)> {
         if !self.slots.contains_key(key) {
-            self.start_in(key, src, width, host, access, false);
+            self.start_in(key, src, width, window, host, access, false);
         }
-        let Some(Slot::Playing { clip, current }) = self.slots.get_mut(key) else {
-            return None;
-        };
-        if let Some(frame) = clip.take_frame() {
-            let (w, h) = (frame.width(), frame.height());
-            let image = Arc::new(RenderImage::new(vec![image::Frame::new(frame)]));
-            if let Some((old, _, _)) = current.replace((image, w, h)) {
-                self.retired.push(old);
-            }
+        match self.slots.get(key) {
+            Some(Slot::Playing(clip)) => Some((clip.image(), clip.playback())),
+            _ => None,
         }
-        let frame = current.as_ref().map(|(image, _, _)| image.clone());
-        Some((frame, clip.clone()))
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn start_in<T: 'static>(
         &mut self,
         key: &str,
         src: &str,
         width: f32,
+        window: fn(&App) -> Option<AnyWindowHandle>,
         page: WeakEntity<T>,
         access: fn(&mut T) -> &mut DescClips,
         sequence_only: bool,
@@ -220,17 +209,18 @@ impl DescClips {
                     let slot = match bytes {
                         Some(_) if still => Slot::Failed,
                         Some(bytes) => {
-                            let weak = cx.entity().downgrade();
-                            let clip = Clip::start(bytes, max_width, move || {
-                                let weak = weak.clone();
-                                crate::ui_thread::invoke(move |cx| {
-                                    let _ = weak.update(cx, |_, cx| cx.notify());
-                                });
-                            });
-                            Slot::Playing {
-                                clip: Arc::new(clip),
-                                current: None,
-                            }
+                            let view = cx.entity().downgrade();
+                            let key = key.clone();
+                            Slot::Playing(ClipView::start(
+                                bytes,
+                                max_width,
+                                window,
+                                view,
+                                move |page, window| match access(page).slots.get_mut(&key) {
+                                    Some(Slot::Playing(clip)) => clip.wake(window),
+                                    _ => false,
+                                },
+                            ))
                         }
                         None => {
                             log::warn!("description clip: failed to load {src}");
@@ -244,25 +234,9 @@ impl DescClips {
         });
     }
 
-    /// Frames no longer shown leave the GPU atlas.
-    pub fn drop_retired(&mut self, window: &mut Window) {
-        for image in self.retired.drain(..) {
-            let _ = window.drop_image(image);
-        }
-    }
-
     /// The page closed: the clips stop and their frames leave the atlas.
-    pub fn release(&mut self, window: &mut Window) {
-        for (_, slot) in self.slots.drain() {
-            if let Slot::Playing {
-                current: Some((image, _, _)),
-                ..
-            } = slot
-            {
-                let _ = window.drop_image(image);
-            }
-        }
-        self.drop_retired(window);
+    pub fn release(&mut self) {
+        self.slots.clear();
     }
 }
 

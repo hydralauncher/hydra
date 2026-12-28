@@ -13,16 +13,17 @@ use gpui::{
 };
 use hydra_core::api::{ApiError, HydraApi, Options};
 use hydra_db::Db;
-use hydra_media::clip::Clip;
 use serde_json::Value;
 
 use crate::app::{self, tr};
 use crate::components::game_card::{CatalogueCard, game_card};
 use crate::components::skeleton::skeleton;
 use crate::components::{ButtonTheme, ScrollArea, button};
-use crate::geom::{POSITION_CENTER, cover_fit_at, image_aspect, scaled};
+use crate::game::media::{VideoFrame, paint_frame};
+use crate::geom::{POSITION_CENTER, aspect, cover_fit_at, scaled};
 use crate::nav::{GameRoute, NavEvent, encode};
 use crate::pages::home_data;
+use crate::shared_frame::ClipView;
 use crate::theme::{self, Tween, black, ease, hex};
 use crate::{gifs, shell, ui_thread};
 
@@ -130,14 +131,17 @@ pub struct HomePage {
     cards: Vec<CatalogueCard>,
     /// The banner's poster, then its newest video frame over it.
     poster: Option<Arc<RenderImage>>,
-    clip: Option<Arc<Clip>>,
-    frame: Option<Arc<RenderImage>>,
+    clip: Option<ClipView>,
     hero_hover: Tween,
     hot_hovered: bool,
     random_ready: bool,
     started: Instant,
     /// Images to drop from the GPU atlas (replaced, or the page closed).
     retired: Vec<Arc<RenderImage>>,
+}
+
+fn hero_media_opacity() -> f32 {
+    crate::custom_theme::apply::shown(crate::custom_theme::slot::HERO_MEDIA)
 }
 
 impl EventEmitter<NavEvent> for HomePage {}
@@ -152,7 +156,6 @@ impl HomePage {
             cards: Vec::new(),
             poster: RECAP_STILL.with(|s| s.borrow().clone()),
             clip: None,
-            frame: None,
             hero_hover: Tween::new(0.0, 200.0, ease),
             hot_hovered: false,
             random_ready: RANDOM.with(|r| !r.borrow().0.is_empty()),
@@ -169,11 +172,11 @@ impl HomePage {
 
     /// Leaving the page: its images leave the GPU atlas.
     pub fn release(&mut self, window: &mut Window) {
+        self.clip = None;
         let images = self
             .retired
             .drain(..)
             .chain(self.poster.take())
-            .chain(self.frame.take())
             .chain(self.cards.iter_mut().filter_map(|c| c.cover.take()));
         for image in images {
             let _ = window.drop_image(image);
@@ -190,13 +193,13 @@ impl HomePage {
             ui_thread::spawn(
                 "recap-poster",
                 || {
-                    image::load_from_memory(RECAP_POSTER)
+                    crate::images::render_embedded(RECAP_POSTER)
                         .map_err(|error| log::warn!(target: "renderer", "recap poster: {error}"))
                         .ok()
-                        .map(|image| crate::images::render_image(image.to_rgba8()))
                 },
                 move |poster, cx| {
                     let Some(poster) = poster else { return };
+                    crate::images::upload_ahead(&poster, shell::main_window, cx);
                     RECAP_STILL.with(|s| *s.borrow_mut() = Some(poster.clone()));
                     let _ = weak.update(cx, |page, cx| {
                         page.poster = Some(poster);
@@ -213,14 +216,14 @@ impl HomePage {
     fn start_clip(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // frames at the drawn width at most (the window's: the hero spans it)
         let width = (f32::from(window.viewport_size().width) * app::scale()).ceil() as u32;
-        let weak = cx.entity().downgrade();
-        let clip = Clip::start(RECAP_VIDEO.to_vec(), width, move || {
-            let weak = weak.clone();
-            ui_thread::invoke(move |cx| {
-                let _ = weak.update(cx, |_, cx| cx.notify());
-            });
-        });
-        self.clip = Some(Arc::new(clip));
+        self.clip = Some(ClipView::start_on(
+            hero_media_opacity() >= 1.0,
+            RECAP_VIDEO.to_vec(),
+            width & !1,
+            shell::main_window,
+            cx.entity().downgrade(),
+            |page, window| page.clip.as_mut().is_some_and(|clip| clip.wake(window)),
+        ));
     }
 
     /// `/catalogue/{category}?take=12&skip=0`
@@ -352,22 +355,19 @@ impl HomePage {
         reduced: bool,
         cx: &mut Context<Self>,
     ) -> gpui::AnyElement {
-        if let Some(clip) = &self.clip
-            && let Some(frame) = clip.take_frame()
-            && let Some(old) = self
-                .frame
-                .replace(Arc::new(RenderImage::new(vec![image::Frame::new(frame)])))
-        {
-            self.retired.push(old);
-        }
         // reduced motion: no zoom on hover
         let t = if reduced {
             0.0
         } else {
             self.hero_hover.value(now)
         };
-        let media = self.frame.clone().or_else(|| self.poster.clone());
-        let clip = self.clip.clone();
+        let media = self
+            .clip
+            .as_ref()
+            .and_then(ClipView::video)
+            .filter(|video| !video.is_surface() || hero_media_opacity() >= 1.0)
+            .or_else(|| self.poster.clone().map(VideoFrame::Image));
+        let playback = self.clip.as_ref().map(ClipView::playback);
         div()
             .id("home-hero")
             .relative()
@@ -442,19 +442,18 @@ impl HomePage {
                 div()
                     .absolute()
                     .inset_0()
-                    .opacity(crate::custom_theme::apply::shown(
-                        crate::custom_theme::slot::HERO_MEDIA,
-                    ))
+                    .opacity(hero_media_opacity())
                     .child(
                         canvas(
                             |_, _, _| (),
                             move |bounds, _, window, _| {
                                 // on screen (inside the page's viewport): it
                                 // plays; scrolled away, it waits
-                                if let Some(clip) = &clip
-                                    && window.content_mask().bounds.intersects(&bounds)
-                                {
-                                    clip.seen();
+                                if let Some(playback) = &playback {
+                                    playback.set_on_screen(
+                                        window.content_mask().bounds.intersects(&bounds),
+                                        window,
+                                    );
                                 }
                                 let Some(media) = media else { return };
                                 // `transform: scale(1.02)` on hover scales the
@@ -462,18 +461,17 @@ impl HomePage {
                                 // covers that box
                                 let fit = cover_fit_at(
                                     scaled(bounds, 1.0 + HERO_HOVER_ZOOM * t),
-                                    image_aspect(&media),
+                                    aspect(media.size()),
                                     POSITION_CENTER,
                                     RECAP_FOCUS_Y,
                                 );
-                                let _ = window.paint_image(
+                                paint_frame(
+                                    window,
                                     bounds,
                                     fit,
                                     Default::default(),
-                                    0.0,
                                     media,
-                                    0,
-                                    false,
+                                    &Default::default(),
                                 );
                             },
                         )
@@ -823,11 +821,7 @@ impl Render for HomePage {
         // video stops and the poster stays; turned off: it plays again
         let reduced = theme::reduced_motion();
         if reduced {
-            if self.clip.take().is_some()
-                && let Some(frame) = self.frame.take()
-            {
-                let _ = window.drop_image(frame);
-            }
+            self.clip = None;
         } else if self.clip.is_none() {
             self.start_clip(window, cx);
         }

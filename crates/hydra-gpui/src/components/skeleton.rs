@@ -112,7 +112,7 @@ pub fn skeleton(
                     // the shimmer keeps running whoever draws it (a still
                     // box under reduced motion needs no frames)
                     if !crate::components::gamification::reduced_motion() {
-                        window.request_animation_frame();
+                        crate::pace::request_frame(window, crate::pace::DECORATIVE);
                     }
                 },
             )

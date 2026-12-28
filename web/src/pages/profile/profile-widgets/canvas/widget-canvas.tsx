@@ -37,6 +37,7 @@ import {
   createOverviewSeed,
 } from "../widgets/overview-seed";
 import type { EditBarPopover } from "../edit/edit-bar";
+import { slideBarOut } from "../edit/slide-bar-out";
 import {
   NARROW_ROW_GAP,
   NARROW_ROW_HEIGHT,
@@ -45,7 +46,9 @@ import {
 } from "./canvas-constants";
 import { CanvasCells } from "./canvas-cells";
 import { CanvasEditor } from "./canvas-editor";
+import type { DotField } from "./dot-field";
 import { DotGrid } from "./dot-grid";
+import { endSwell, playSettle, playSwell } from "./edit-wave";
 import { EditLayer } from "./edit-layer";
 import { LayoutLoadError } from "./layout-load-error";
 import { CanvasToast } from "./canvas-toast";
@@ -61,6 +64,7 @@ import { useCanvasDrag, type DragInfo } from "./use-canvas-drag";
 import { useCanvasKeys } from "./use-canvas-keys";
 import { useCanvasToast } from "./use-canvas-toast";
 import { scrollToWidget } from "./page-scroll";
+import { useLeavingWidgets } from "./use-leaving-widgets";
 import { useMarquee } from "./use-marquee";
 import { hoverLight } from "./hover-light";
 import { useNarrow } from "./use-narrow";
@@ -171,6 +175,7 @@ export function WidgetCanvas({
   const [popover, setPopover] = useState<EditBarPopover>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   const layerRef = useRef<HTMLDivElement>(null);
+  const fieldRef = useRef<DotField | null>(null);
   const clickBlocked = useRef(false);
 
   const { select, toggle, setIds } = selection;
@@ -252,6 +257,7 @@ export function WidgetCanvas({
     if (resolved.moved)
       say(t("widgets_saved_moved", { count: resolved.moved }), true);
     else hideToast();
+    slideBarOut(layerRef.current);
     onEditingChange(false);
     return true;
   };
@@ -277,6 +283,7 @@ export function WidgetCanvas({
         arrivals.makeWay(info.id);
         setNewId(null);
         if (info.kind === "new" || !info.id) return;
+        if (gridRef.current) endSwell(gridRef.current, info.id);
         if (!selection.ids.includes(info.id)) selection.setIds([info.id]);
       },
     });
@@ -331,6 +338,14 @@ export function WidgetCanvas({
     keepOff: tray.keepOff,
     onArrived: handleArrived,
   });
+  const { list, leavingIds } = useLeavingWidgets({
+    gridRef,
+    fieldRef,
+    enabled: canArrange,
+    widgets,
+    onLeave: arrivals.makeWay,
+  });
+
   const addFromList = (type: WidgetType, source: HTMLElement | null) => {
     const thumb = takeThumb(source, actions.nameOf(type));
     const id = actions.add(type, target);
@@ -347,6 +362,13 @@ export function WidgetCanvas({
     widgets,
     highlightColor,
   });
+
+  useLayoutEffect(() => {
+    const grid = gridRef.current;
+    if (!canEdit || !grid) return;
+    playSwell(grid);
+    return () => playSettle(grid);
+  }, [canEdit]);
 
   const pendingResize = useRef<PendingFlip | null>(null);
   const { resizeTo } = actions;
@@ -506,7 +528,8 @@ export function WidgetCanvas({
   const tourWidgetId =
     tour && tourStep !== "color" && tourStep !== "add" ? tour.widgetId : null;
 
-  const isBare = canEdit && widgets.length === 0;
+  const frames = canArrange ? list : shown;
+  const isBare = canEdit && frames.length === 0;
 
   let footprintLabel = "";
   if (ghost && !(dragWidget && drag?.kind === "resize")) {
@@ -557,7 +580,7 @@ export function WidgetCanvas({
       })}
       data-loaded={layout.isLoaded}
     >
-      {canArrange && <DotGrid />}
+      {canArrange && <DotGrid fieldRef={fieldRef} />}
       <TipEnabledContext.Provider value={!editing}>
         <HighlightContext.Provider value={layout.highlightColor}>
           <OverviewSeedContext.Provider value={seed}>
@@ -569,7 +592,7 @@ export function WidgetCanvas({
             >
               {canArrange && (
                 <CanvasCells
-                  placed={placed}
+                  placed={leavingIds.size ? list.map(toPlaced) : placed}
                   rows={rows}
                   target={selection.panel === "library" ? target : null}
                   onPick={(cell) => {
@@ -597,7 +620,7 @@ export function WidgetCanvas({
                 </div>
               )}
 
-              {shown.map((widget) => (
+              {frames.map((widget) => (
                 <WidgetFrame
                   key={widget.id}
                   widget={widget}
@@ -608,6 +631,7 @@ export function WidgetCanvas({
                   isResizing={drag?.kind === "resize" && drag.id === widget.id}
                   isBad={Boolean(badShown[widget.id])}
                   isNew={widget.id === newId}
+                  isLeaving={leavingIds.has(widget.id)}
                   isTour={widget.id === tourWidgetId}
                   ghost={drag?.id === widget.id ? ghost : null}
                   onPointerDown={startMove}

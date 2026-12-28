@@ -14,10 +14,8 @@ use std::rc::Rc;
 use gpui::App;
 use serde_json::Value;
 
-use super::file_explorer::{Access, FileExplorerOptions};
+use super::file_explorer::{Access, FileExplorerModal, FileExplorerOptions};
 use crate::app::{tr, tr_with};
-use crate::big_picture::components::toast;
-use hydra_bp_data::toast::ToastOptions;
 
 /// The file filters for this platform's game executables (plus All files
 /// on Linux).
@@ -52,15 +50,12 @@ pub fn executable_filters() -> Vec<hydra_core::file_explorer::FileFilter> {
     }
 }
 
+/// Runs after a saved pick.
+type OnSaved = Rc<dyn Fn(&mut App)>;
+
 /// Opens the picker for a game: resolves the initial path on a worker,
 /// then opens the explorer. `on_saved` runs after a saved pick.
-pub fn open(
-    access: Access,
-    shop: &str,
-    object_id: &str,
-    on_saved: Option<Rc<dyn Fn(&mut App)>>,
-    cx: &mut App,
-) {
+pub fn open(access: Access, shop: &str, object_id: &str, on_saved: Option<OnSaved>, cx: &mut App) {
     let (shop, object_id) = (shop.to_string(), object_id.to_string());
     let (worker_shop, worker_id) = (shop.clone(), object_id.clone());
     crate::ui_thread::spawn_local(
@@ -74,14 +69,15 @@ pub fn open(
                 title: tr("downloads.select_executable"),
                 initial_path: Some(path),
                 filters: executable_filters(),
-                select_directory: false,
-                select_file_and_directory: false,
+                show_filtered: "Show programs only",
+                no_files: "No programs in this folder",
                 on_select: Rc::new(move |path, cx| {
                     select(access, &shop, &object_id, path, on_saved.clone(), cx)
                 }),
+                ..Default::default()
             };
             root.update(cx, |root, cx| {
-                access(root).open(options, cx);
+                access(root).open(options);
                 cx.notify();
             });
         },
@@ -104,48 +100,51 @@ fn initial_path(shop: &str, object_id: &str) -> String {
         .unwrap_or_else(crate::services::prefs::default_downloads_path)
 }
 
-/// Closes the explorer, refuses a path in use, else saves it.
-fn select(
-    access: Access,
-    shop: &str,
-    object_id: &str,
-    path: String,
-    on_saved: Option<Rc<dyn Fn(&mut App)>>,
-    cx: &mut App,
-) {
-    if let Some(root) = crate::big_picture::root() {
-        root.update(cx, |root, cx| {
-            access(root).close();
-            cx.notify();
-        });
-    }
+/// Why `path` can't be this game's executable: another game uses it.
+pub fn path_in_use(shop: &str, object_id: &str, path: &str) -> Option<gpui::SharedString> {
     let key = hydra_db::keys::game(shop, object_id);
-    // a path another game already uses
-    let in_use = crate::app::db()
+    let (_, other) = crate::app::db()
         .entries::<Value>(hydra_db::keys::GAMES)
         .unwrap_or_default()
         .into_iter()
         .find(|(other, game)| {
             *other != key
                 && game.get("isDeleted").and_then(Value::as_bool) != Some(true)
-                && game.get("executablePath").and_then(Value::as_str) == Some(path.as_str())
+                && game.get("executablePath").and_then(Value::as_str) == Some(path)
+        })?;
+    let title = other
+        .get("title")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    Some(tr_with(
+        "game_details.executable_path_in_use",
+        &[("game", title.into())],
+    ))
+}
+
+fn with_explorer(access: Access, cx: &mut App, f: impl FnOnce(&mut FileExplorerModal)) {
+    if let Some(root) = crate::big_picture::root() {
+        root.update(cx, |root, cx| {
+            f(access(root));
+            cx.notify();
         });
-    if let Some((_, other)) = in_use {
-        let title = other
-            .get("title")
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_string();
-        toast::show_error(
-            tr_with(
-                "game_details.executable_path_in_use",
-                &[("game", title.as_str().into())],
-            ),
-            ToastOptions::default(),
-            cx,
-        );
+    }
+}
+
+/// Refuses a path in use, else closes the explorer and saves it.
+fn select(
+    access: Access,
+    shop: &str,
+    object_id: &str,
+    path: String,
+    on_saved: Option<OnSaved>,
+    cx: &mut App,
+) {
+    if let Some(why) = path_in_use(shop, object_id, &path) {
+        with_explorer(access, cx, |explorer| explorer.refuse(&path, why));
         return;
     }
+    with_explorer(access, cx, FileExplorerModal::close);
     crate::services::installer::update_executable_path(
         shop,
         object_id,

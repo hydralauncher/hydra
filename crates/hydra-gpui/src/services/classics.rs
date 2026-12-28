@@ -157,7 +157,7 @@ pub fn launch_from(origin: Origin, object_id: &str, disc: Option<String>, force:
                         "/game/launchbox/{object_id}?title={}&{param}",
                         crate::nav::encode(&title)
                     );
-                    if !crate::big_picture::navigate(&path, cx) {
+                    if !crate::big_picture::open_page(&path, cx) {
                         shell::navigate(path, cx);
                     }
                 }

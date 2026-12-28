@@ -71,7 +71,7 @@ export function useMarquee(
       const top = Math.min(y0, e.clientY);
       const bottom = Math.max(y0, e.clientY);
       const ids = Array.from(
-        grid.querySelectorAll<HTMLElement>("article[data-wid]")
+        grid.querySelectorAll<HTMLElement>("article[data-wid]:not([inert])")
       )
         .filter((el) => {
           const b = el.getBoundingClientRect();

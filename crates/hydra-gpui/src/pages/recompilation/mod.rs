@@ -195,10 +195,13 @@ fn on_event(event: Event, cx: &mut App) {
             cx,
         ),
         // the main window on `recompilation/...?openCloudSaveConflict=1`
-        Event::CloudSaveConflict { object_id, slug } => crate::shell::navigate(
-            format!("/recompilation/{object_id}/{slug}?openCloudSaveConflict=1"),
-            cx,
-        ),
+        Event::CloudSaveConflict { object_id, slug } => {
+            crate::big_picture::port_save_conflict(cx);
+            crate::shell::navigate(
+                format!("/recompilation/{object_id}/{slug}?openCloudSaveConflict=1"),
+                cx,
+            );
+        }
         _ => {}
     }
     let page = PAGE.with(|p| p.borrow().clone()).and_then(|p| p.upgrade());
@@ -662,6 +665,8 @@ impl RecompilationPage {
         self.generation += 1;
         self.settings = None;
         self.cloud.unmount();
+        self.mods.images.clear();
+        self.mods.requested.clear();
     }
 
     /// The README again in `language` (the UI language changed): it empties
@@ -823,7 +828,8 @@ impl RecompilationPage {
             crate::images::load_processed(
                 hero,
                 move |img| {
-                    let small = img.resize(
+                    let small = hydra_anim::resize::resize(
+                        &img,
                         img.width() / 2,
                         img.height() / 2,
                         image::imageops::FilterType::Triangle,

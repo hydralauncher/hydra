@@ -11,12 +11,13 @@ use std::cell::Cell;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, Bounds, Context, Corners, FontWeight, InteractiveElement, IntoElement,
-    MotionDurationExt, PaintQuad, ParentElement, RenderImage, SharedString,
-    StatefulInteractiveElement, Styled, canvas, div, img, millis, point, prelude::*, px, size, svg,
+    AnyElement, App, Bounds, Context, Corners, FontWeight, InteractiveElement, IntoElement,
+    MotionDurationExt, PaintQuad, ParentElement, Pixels, RenderImage, SharedString,
+    StatefulInteractiveElement, Styled, Window, canvas, div, img, millis, point, prelude::*, px,
+    size, svg,
 };
 use hydra_core::leaderboards::{self as lb, Board, CardState, Nudge};
 
@@ -34,6 +35,8 @@ use crate::theme::{self, Tween, ease, hex, white};
 const PERIOD_STORAGE_KEY: &str = "leaderboard-period";
 const SCOPE_STORAGE_KEY: &str = "leaderboard-scope";
 const EXTENDED: &str = "GAME_LEADERBOARDS_EXTENDED";
+const SHINE_CYCLE: f32 = 7.0;
+const SHINE_SWEEP: f32 = 3.85;
 
 /// The selectors' sliding indicator: 0.46s with an overshoot.
 fn indicator_tween(at: f32) -> Tween {
@@ -71,6 +74,37 @@ pub struct Leaderboard {
     pub open_pending: bool,
     pub textures: HashMap<(&'static str, u32), Arc<RenderImage>>,
     pub started: Instant,
+    shine_waits: Rc<Cell<bool>>,
+}
+
+fn request_shine_frame(
+    bounds: Bounds<Pixels>,
+    cycle: f32,
+    waits: &Rc<Cell<bool>>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    if crate::anim_image::paused(window, cx) || !window.content_mask().bounds.intersects(&bounds) {
+        return;
+    }
+    if cycle < SHINE_SWEEP {
+        crate::pace::request_frame(window, crate::pace::DECORATIVE);
+        return;
+    }
+    if waits.replace(true) {
+        return;
+    }
+    let waits = waits.clone();
+    let view = window.current_view();
+    let delay = Duration::from_secs_f32(SHINE_CYCLE - cycle);
+    cx.spawn(async move |cx| {
+        cx.background_executor().timer(delay).await;
+        cx.update(|cx| {
+            waits.set(false);
+            cx.notify(view);
+        });
+    })
+    .detach();
 }
 
 fn stored(key: &str, allowed: &[&str], fallback: &str) -> String {
@@ -125,6 +159,7 @@ impl Leaderboard {
             open_pending: false,
             textures: HashMap::new(),
             started: Instant::now(),
+            shine_waits: Rc::new(Cell::new(false)),
         }
     }
 
@@ -954,13 +989,11 @@ impl GamePage {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let tier = lb::rank_tier(entry.rank);
-        let cycle = self.leaderboard.started.elapsed().as_secs_f32() % 7.0;
         // the sweep runs for 3.85s of every 7s, and only the metal strips
         // show it; slow enough for 60 fps (pace.rs)
-        if cycle < 3.85 && matches!(tier, "gold" | "silver" | "bronze") {
-            self.decorative_frame = true;
-        }
-        let sweep = theme::ease_in_out((cycle / 3.85).min(1.0));
+        let cycle = self.leaderboard.started.elapsed().as_secs_f32() % SHINE_CYCLE;
+        let sweep = theme::ease_in_out((cycle / SHINE_SWEEP).min(1.0));
+        let shine_waits = self.leaderboard.shine_waits.clone();
         let metal = matches!(tier, "gold" | "silver" | "bronze").then(|| {
             (
                 self.leaderboard.metal(tier, scale),
@@ -1027,7 +1060,8 @@ impl GamePage {
                 .child(
                     canvas(
                         |_, _, _| (),
-                        move |bounds, _, window, _| {
+                        move |bounds, _, window, cx| {
+                            request_shine_frame(bounds, cycle, &shine_waits, window, cx);
                             let _ = window.paint_image(
                                 bounds,
                                 bounds,

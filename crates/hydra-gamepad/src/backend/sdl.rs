@@ -9,7 +9,7 @@ use sdl3_sys::gamepad::*;
 use sdl3_sys::hints::{
     SDL_SetHint, SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, SDL_HINT_JOYSTICK_ENHANCED_REPORTS,
     SDL_HINT_JOYSTICK_HIDAPI_PS5_PLAYER_LED, SDL_HINT_JOYSTICK_HIDAPI_SWITCH_PLAYER_LED,
-    SDL_HINT_JOYSTICK_WGI,
+    SDL_HINT_JOYSTICK_WGI, SDL_HINT_TIMER_RESOLUTION,
 };
 use sdl3_sys::init::{SDL_InitSubSystem, SDL_QuitSubSystem, SDL_INIT_GAMEPAD};
 use sdl3_sys::joystick::*;
@@ -131,6 +131,16 @@ impl Backend for SdlBackend {
             }
         })
     }
+
+    fn set_background(&mut self, background: bool) {
+        set_fine_timer(!background);
+    }
+}
+
+/// SDL asks Windows for a 1 ms system timer while it runs.
+fn set_fine_timer(fine: bool) {
+    let hint = if fine { HINT_ENABLED } else { HINT_DISABLED };
+    unsafe { SDL_SetHint(SDL_HINT_TIMER_RESOLUTION, hint.as_ptr()) };
 }
 
 impl Drop for SdlBackend {

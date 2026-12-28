@@ -43,7 +43,7 @@ pub(super) struct Lightbox {
     slides: Vec<Slide>,
     navigating_until: Option<Instant>,
     /// url -> picture at display size, natural size
-    images: HashMap<String, Option<(Arc<RenderImage>, (f32, f32))>>,
+    pub(super) images: HashMap<String, Option<(Arc<RenderImage>, (f32, f32))>>,
     failed: HashSet<String>,
     visibility: HashSet<String>,
     deleting: HashSet<String>,
@@ -266,7 +266,12 @@ impl ProfilePage {
                 move |img| {
                     let _ = tx.send((img.width() as f32, img.height() as f32));
                     let img = if img.width() > box_w || img.height() > box_h {
-                        img.resize(box_w, box_h, image::imageops::FilterType::CatmullRom)
+                        hydra_anim::resize::resize(
+                            &img,
+                            box_w,
+                            box_h,
+                            image::imageops::FilterType::CatmullRom,
+                        )
                     } else {
                         img
                     };

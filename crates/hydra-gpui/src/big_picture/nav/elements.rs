@@ -6,6 +6,9 @@
 //! that builds its children; a view of its own opens the scope it lives in
 //! with [`in_scope`] at the top of its render.
 
+use std::collections::HashMap;
+use std::rc::Rc;
+
 use gpui::{
     AnyElement, Div, InteractiveElement, IntoElement, ParentElement, ScrollHandle, Stateful,
     StatefulInteractiveElement, Styled, canvas, px,
@@ -15,7 +18,10 @@ use hydra_bp_nav::{
     ROOT_NAVIGATION_LAYER_ID,
 };
 
-use super::{Decl, Handler, ItemActions, LayerDecl, NodeDecl, RegionDecl, Scope, with};
+use super::{
+    Block, BlockDecl, BlockRects, Decl, Handler, ItemActions, LayerDecl, NodeDecl, RegionDecl,
+    Scope, with,
+};
 
 fn current_scope() -> Scope {
     with(|nav| nav.scopes.last().cloned().unwrap_or_default())
@@ -58,6 +64,16 @@ pub fn in_scroll<R>(id: &str, f: impl FnOnce() -> R) -> R {
     scoped(scope, f)
 }
 
+/// [`in_scroll`] for a dialog's own scroll: it never moves the page under it.
+pub fn in_dialog_scroll<R>(id: &str, f: impl FnOnce() -> R) -> R {
+    let mut scope = current_scope();
+    scope.scroll = Some(id.to_string());
+    with(|nav| {
+        nav.scroll_parents.insert(id.to_string(), None);
+    });
+    scoped(scope, f)
+}
+
 /// Records where the scroll container `id` is and the handle that moves it.
 /// Put it in the scrolling element's parent (it covers the viewport).
 pub fn scroll_probe(id: &str, handle: &ScrollHandle) -> AnyElement {
@@ -83,6 +99,33 @@ pub fn scroll_probe(id: &str, handle: &ScrollHandle) -> AnyElement {
     .top_0()
     .left_0()
     .size_full()
+    .into_any_element()
+}
+
+/// [`scroll_probe`] next to the scrolling element, which tracks `handle`:
+/// put it after that element in their parent.
+pub fn tracked_scroll_probe(id: &str, handle: &ScrollHandle) -> AnyElement {
+    let id = id.to_string();
+    let handle = handle.clone();
+    canvas(
+        move |_, _, _| {
+            with(|nav| {
+                let parent = nav.scroll_parents.get(&id).cloned().flatten();
+                let bounds = handle.bounds();
+                nav.scrolls.insert(
+                    id,
+                    super::ScrollEntry {
+                        bounds,
+                        handle,
+                        parent,
+                    },
+                );
+            })
+        },
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .size(px(0.))
     .into_any_element()
 }
 
@@ -243,6 +286,38 @@ impl Group {
     }
 }
 
+pub fn block(id: impl Into<String>, f: impl FnOnce()) -> Rc<Block> {
+    let outer = with(|nav| std::mem::take(&mut nav.frame));
+    f();
+    let taken = with(|nav| std::mem::replace(&mut nav.frame, outer));
+    let mut nodes: Vec<NodeDecl> = Vec::with_capacity(taken.enter.len());
+    let mut index = HashMap::with_capacity(taken.enter.len());
+    for decl in taken.enter {
+        if let Decl::Node(node) = decl
+            && !index.contains_key(&node.id)
+        {
+            index.insert(node.id.clone(), nodes.len());
+            nodes.push(node);
+        }
+    }
+    Rc::new(Block {
+        id: id.into(),
+        nodes,
+        index,
+    })
+}
+
+pub fn declare_block(block: &Rc<Block>, rects: BlockRects) {
+    with(|nav| {
+        nav.frame.enter.push(Decl::Block(BlockDecl {
+            block: block.clone(),
+            rects,
+        }));
+        let index = nav.frame.enter.len() - 1;
+        nav.frame.exit.push(index);
+    });
+}
+
 /// Records a region's rectangle: a child of the group's element.
 pub fn region_probe(id: &str) -> AnyElement {
     let id = id.to_string();
@@ -395,6 +470,10 @@ impl FocusItem {
                 }
             });
         }
+    }
+
+    pub fn mount(self) {
+        self.push_decl();
     }
 
     /// The declaration; None outside a focus group.

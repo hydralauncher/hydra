@@ -10,6 +10,8 @@ import {
 } from "../profile-image-metadata";
 import { ProfileImageCropModal } from "../profile-image-crop-modal/profile-image-crop-modal";
 import { CloudTag } from "../profile-widgets/settings/setting-controls";
+import type { ProfileBackgroundSettings } from "../profile-background/profile-background";
+import { EditProfileBackgroundSettings } from "./edit-profile-background-settings";
 import { EditProfileBannerLock } from "./edit-profile-banner-lock";
 import { EditProfileGameTile } from "./edit-profile-game-tile";
 import {
@@ -29,8 +31,10 @@ interface EditProfileMediaProps {
   banner: MediaValue;
   currentPhoto: string | null;
   currentBanner: string | null;
+  background: ProfileBackgroundSettings;
   onPhotoChange: (value: string | null) => void;
   onBannerChange: (value: string | null) => void;
+  onBackgroundChange: (value: ProfileBackgroundSettings) => void;
 }
 
 const IMAGE_FILTERS = [
@@ -45,8 +49,10 @@ export function EditProfileMedia({
   banner,
   currentPhoto,
   currentBanner,
+  background,
   onPhotoChange,
   onBannerChange,
+  onBackgroundChange,
 }: Readonly<EditProfileMediaProps>) {
   const { t } = useTranslation("user_profile");
   const { hasActiveSubscription, userDetails } = useUserDetails();
@@ -57,6 +63,8 @@ export function EditProfileMedia({
     path: string;
     isAnimated: boolean;
   } | null>(null);
+  // The picked image before its crop: the two modes crop to different shapes.
+  const [bannerSource, setBannerSource] = useState<typeof crop>(null);
 
   const isAvatar = tab === "avatar";
   const isLocked = !isAvatar && !hasActiveSubscription;
@@ -97,6 +105,13 @@ export function EditProfileMedia({
     await prepare(filePaths[0]);
   };
 
+  const handleBackgroundChange = (next: ProfileBackgroundSettings) => {
+    onBackgroundChange(next);
+    if (next.mode !== background.mode && banner && bannerSource) {
+      setCrop(bannerSource);
+    }
+  };
+
   const pixelUrl = userDetails?.id ? buildPixelAvatarUrl(userDetails.id) : null;
 
   const pickPixel = async () => {
@@ -131,7 +146,11 @@ export function EditProfileMedia({
             aria-selected={tab === kind}
             onClick={() => setTab(kind)}
           >
-            {t(`edit_profile_tab_${kind}`)}
+            {t(
+              kind === "avatar"
+                ? "edit_profile_tab_avatar"
+                : "edit_profile_tab_background"
+            )}
             {kind === "banner" && !hasActiveSubscription && (
               <CloudTag label={t("widget_cloud_tag")} />
             )}
@@ -142,8 +161,19 @@ export function EditProfileMedia({
         <EditProfileBannerLock />
       ) : (
         <>
+          {!isAvatar && (
+            <EditProfileBackgroundSettings
+              value={background}
+              image={shown}
+              onChange={handleBackgroundChange}
+            />
+          )}
           <p className="edit-profile-media__hint">
-            {t(`edit_profile_${tab}_hint`)}
+            {t(
+              !isAvatar && background.mode === "PAGE"
+                ? "edit_profile_page_hint"
+                : `edit_profile_${tab}_hint`
+            )}
           </p>
           <div className="edit-profile-media__grid">
             <EditProfileTile
@@ -203,11 +233,12 @@ export function EditProfileMedia({
       <ProfileImageCropModal
         visible={Boolean(crop)}
         imagePath={crop?.path ?? null}
-        variant={tab}
+        variant={!isAvatar && background.mode === "PAGE" ? "page" : tab}
         isAnimated={crop?.isAnimated ?? false}
         onClose={() => setCrop(null)}
         onApply={(path) => {
           apply(path);
+          if (!isAvatar) setBannerSource(crop);
           setCrop(null);
         }}
       />

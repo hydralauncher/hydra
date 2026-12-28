@@ -2590,7 +2590,7 @@ pub fn removal_with(
     key: &str,
     delete_archive: bool,
     keep_epic_update_files: bool,
-) -> impl FnOnce(&Db) -> Result<(), String> + Send + 'static {
+) -> impl FnOnce(&Db) -> Result<(), String> + Send + use<> {
     let epic = removal_context(key, keep_epic_update_files);
     let key = key.to_string();
     move |db: &Db| match epic {

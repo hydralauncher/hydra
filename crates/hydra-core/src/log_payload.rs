@@ -21,10 +21,18 @@ pub fn sanitized(value: &Value) -> String {
 /// For bodies the log doesn't print: only the shape of arrays and objects.
 pub fn summarized(value: &Value) -> String {
     match value {
-        Value::Array(items) => format!("[Array: {} items]", items.len()),
-        Value::Object(map) => format!("[Object: {} keys]", map.len()),
+        Value::Array(items) => array_summary(items.len()),
+        Value::Object(map) => object_summary(map.len()),
         other => sanitized(other),
     }
+}
+
+pub fn array_summary(items: usize) -> String {
+    format!("[Array: {items} items]")
+}
+
+pub fn object_summary(keys: usize) -> String {
+    format!("[Object: {keys} keys]")
 }
 
 fn write_value(value: &Value, depth: usize, out: &mut String) {

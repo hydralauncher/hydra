@@ -1,3 +1,5 @@
+#[cfg(windows)]
+use std::collections::BTreeMap;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
@@ -444,7 +446,7 @@ fn owns(game: &Map<String, Value>, app_id: &str, folder: &str) -> bool {
 #[cfg(windows)]
 fn running_target<'a>(
     executable: &Path,
-    games: &'a [(String, Map<String, Value>)],
+    games: &'a BTreeMap<String, Map<String, Value>>,
 ) -> Option<(&'a str, &'a Map<String, Value>)> {
     let name = executable
         .file_name()?
@@ -461,8 +463,9 @@ fn running_target<'a>(
 #[cfg(windows)]
 pub fn attach_running(
     processes: &[crate::processes::ProcessInfo],
-    games: &[(String, Map<String, Value>)],
-) {
+    games: &BTreeMap<String, Map<String, Value>>,
+) -> bool {
+    let mut has_target = false;
     for process in processes {
         let Some(executable) = process.exe.as_deref().map(Path::new) else {
             continue;
@@ -470,6 +473,7 @@ pub fn attach_running(
         let Some((key, game)) = running_target(executable, games) else {
             continue;
         };
+        has_target = true;
         if injector::watching(key)
             || skip_reason(executable, Some(game), false, None, &[]).is_some()
         {
@@ -484,6 +488,7 @@ pub fn attach_running(
         );
         injector::start(key, folder.to_path_buf());
     }
+    has_target
 }
 
 #[cfg(windows)]

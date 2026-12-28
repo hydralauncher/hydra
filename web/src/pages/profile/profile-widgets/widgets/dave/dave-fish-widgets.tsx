@@ -1,14 +1,13 @@
 import { count, readIds, readTallies } from "./dave-data";
 import { fitGrid } from "./dave-layout";
 import type { DaveNames } from "./dave-names";
+import { delay, Picture } from "../slot-game/stats-parts";
 import {
   Backdrop,
-  delay,
   Frames,
   Label,
   Line,
   Meter,
-  Picture,
   PixelIcon,
   SheetCell,
   Tally,

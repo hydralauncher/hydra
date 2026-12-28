@@ -21,6 +21,7 @@ pub mod helpers;
 pub mod library;
 pub mod library_page;
 pub mod running_games;
+pub mod saves;
 pub mod search;
 pub mod toast;
 

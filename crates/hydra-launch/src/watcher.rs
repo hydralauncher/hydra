@@ -3,7 +3,7 @@
 //! locally every tick and send it to the API every 3 minutes and when the
 //! game closes.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
@@ -11,7 +11,7 @@ use hydra_core::api::{HydraApi, Options};
 use hydra_core::executables;
 use hydra_core::game_requests::{self, AuthScope};
 use hydra_core::library_actions;
-use hydra_db::{Db, keys};
+use hydra_db::{Db, SublevelCache, keys};
 use serde_json::{Map, Value, json};
 
 use crate::linux_match::{self, LinuxProcess};
@@ -203,8 +203,48 @@ pub fn forget_launched_pid(key: &str) {
     }
 }
 
+const MATCHED_FIELDS: [&str; 10] = [
+    "shop",
+    "objectId",
+    "title",
+    "isDeleted",
+    "executablePath",
+    "trackingExecutablePaths",
+    "winePrefixPath",
+    "hasActiveSteamImport",
+    "hasActiveEpicImport",
+    crate::achievement_hook::ENABLED_FIELD,
+];
+
+fn matched_fields(mut game: Map<String, Value>) -> Map<String, Value> {
+    MATCHED_FIELDS
+        .into_iter()
+        .filter_map(|field| {
+            let value = game.remove(field).filter(|value| !value.is_null())?;
+            Some((field.to_string(), value))
+        })
+        .collect()
+}
+
+#[derive(PartialEq)]
+struct PathSearch {
+    games: Option<u64>,
+    executables: u64,
+    processes: HashMap<String, HashSet<String>>,
+    wine_prefixes: HashMap<String, String>,
+}
+
+struct LastSearch {
+    search: PathSearch,
+    list: Arc<[processes::ProcessInfo]>,
+    found_nothing: bool,
+}
+
 pub struct Watcher {
     db: Arc<Db>,
+    games: Mutex<SublevelCache<Map<String, Value>>>,
+    last_search: Mutex<Option<LastSearch>>,
+    named_games: Mutex<Option<u64>>,
     api: Option<Arc<HydraApi>>,
     sessions: Arc<Mutex<HashMap<String, Session>>>,
     tick: Mutex<u64>,
@@ -231,6 +271,9 @@ impl Watcher {
     ) -> Arc<Watcher> {
         Arc::new(Watcher {
             db,
+            games: Mutex::new(SublevelCache::new(keys::GAMES)),
+            last_search: Mutex::new(None),
+            named_games: Mutex::new(None),
             api,
             sessions: Arc::new(Mutex::new(HashMap::new())),
             tick: Mutex::new(1),
@@ -334,28 +377,36 @@ impl Watcher {
 
     /// One tick: matches the games against the running processes.
     pub fn watch(&self) {
-        let games: Vec<(String, Map<String, Value>)> = self
-            .db
-            .entries::<Value>(keys::GAMES)
-            .unwrap_or_default()
-            .into_iter()
-            .filter_map(|(key, value)| match value {
-                Value::Object(map) => Some((key, map)),
-                _ => None,
-            })
+        let mut library = self
+            .games
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let refreshed = library.refresh(&self.db, |_, game| Some(matched_fields(game)));
+        if refreshed.is_err() {
+            return;
+        }
+        let mut games: Vec<(&String, &Map<String, Value>)> = library
+            .entries()
+            .iter()
             .filter(|(key, game)| {
                 game.get("isDeleted").and_then(Value::as_bool) == Some(false)
                     || self
                         .sessions
                         .lock()
                         .unwrap_or_else(|e| e.into_inner())
-                        .contains_key(key)
+                        .contains_key(*key)
             })
             .collect();
         if games.is_empty() {
             return;
         }
+        let generation = library.generation();
+        let mut named_games = self
+            .named_games
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Some(api) = &self.api
+            && (generation.is_none() || *named_games != generation)
             && !executables::is_waiting_for_library(api)
         {
             // Only the games to look for: the others keep their path.
@@ -365,13 +416,45 @@ impl Watcher {
                     .then(|| str_field(game, "objectId"))
                     .flatten()
             });
-            executables::ensure_games(api, unlocated, false);
+            let is_answered = executables::ensure_games(api, unlocated, false);
+            *named_games = generation.filter(|_| is_answered);
         }
-        let list = processes::list();
-        #[cfg(windows)]
-        crate::achievement_hook::attach_running(&list, &games);
-        let map = processes::process_map(&list);
-        let wine_map = processes::wine_prefix_map(&list);
+        drop(named_games);
+        let list = processes::shared_list();
+        let revision = executables::revision();
+        let mut last_search = self
+            .last_search
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut found_nothing = true;
+        let (search, searched) = match last_search.take() {
+            Some(last)
+                if last.found_nothing
+                    && last.search.games == generation
+                    && last.search.executables == revision
+                    && Arc::ptr_eq(&last.list, &list) =>
+            {
+                games.retain(|(_, game)| str_field(game, "shop") == Some("epic"));
+                (last.search, true)
+            }
+            last => {
+                #[cfg(windows)]
+                {
+                    found_nothing =
+                        !crate::achievement_hook::attach_running(&list, library.entries());
+                }
+                let search = PathSearch {
+                    games: generation,
+                    executables: revision,
+                    processes: processes::process_map(&list),
+                    wine_prefixes: processes::wine_prefix_map(&list),
+                };
+                let searched = last.is_some_and(|last| last.search == search);
+                (search, searched)
+            }
+        };
+        let mut saved = true;
+        let map = &search.processes;
         let linux = cfg!(target_os = "linux");
         let linux_processes = processes::linux_processes(&list);
         let by_pid: HashMap<u32, &LinuxProcess> =
@@ -383,8 +466,10 @@ impl Watcher {
             None
         };
         for (key, game) in games {
-            let Some(executable) = str_field(&game, "executablePath") else {
-                self.find_game_path_by_process(&map, &wine_map, &key, &game);
+            let Some(executable) = str_field(game, "executablePath") else {
+                if !searched {
+                    saved &= self.find_game_path_by_process(map, &search.wine_prefixes, key, game);
+                }
                 continue;
             };
             let tracking: Vec<String> = game
@@ -399,7 +484,7 @@ impl Watcher {
             let lower = executable.to_lowercase();
             let is_batch = lower.ends_with(".bat") || lower.ends_with(".cmd");
             let candidates: Vec<String> = if let Some(targets) =
-                crate::windows_launcher_targets(&key, executable, &tracking)
+                crate::windows_launcher_targets(key, executable, &tracking)
             {
                 targets
             } else if is_batch {
@@ -421,8 +506,8 @@ impl Watcher {
                     wine::effective_prefix(
                         roots,
                         prefs.as_ref().and_then(Value::as_object),
-                        str_field(&game, "winePrefixPath"),
-                        str_field(&game, "objectId"),
+                        str_field(game, "winePrefixPath"),
+                        str_field(game, "objectId"),
                     )
                 })
                 .map(|p| p.to_string_lossy().to_string());
@@ -467,16 +552,16 @@ impl Watcher {
                 .cloned();
             if matched.is_none()
                 && linux
-                && linux_match::has_launched_pid_match(launched_pid(&key), executable, &by_pid)
+                && linux_match::has_launched_pid_match(launched_pid(key), executable, &by_pid)
             {
                 matched = Some(executable.to_string());
             }
             // Managed launches own their process proof: a filename match may be
             // another game or another invocation.
-            if str_field(&game, "shop") == Some("epic")
+            if str_field(game, "shop") == Some("epic")
                 && let Some((complete, path)) = MANAGED
                     .get()
-                    .and_then(|hooks| hooks.process_match(&key, &list))
+                    .and_then(|hooks| hooks.process_match(key, &list))
             {
                 matched = path;
                 // Missing ancestry or a failed inspection can't prove a close.
@@ -489,14 +574,27 @@ impl Watcher {
                 .sessions
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
-                .contains_key(&key);
+                .contains_key(key);
+            if matched.is_none() && !tracked {
+                continue;
+            }
+            found_nothing = false;
+            let Some(game) = self.db.get_in::<Map<String, Value>>(keys::GAMES, key) else {
+                continue;
+            };
             match (matched, tracked) {
-                (Some(_), true) => self.on_tick(&key, &game),
-                (Some(path), false) => self.on_open(&key, &game, path),
-                (None, true) => self.on_close(&key, &game),
-                (None, false) => {}
+                (Some(_), true) => self.on_tick(key, &game),
+                (Some(path), false) => self.on_open(key, &game, path),
+                (None, _) => self.on_close(key, &game),
             }
         }
+        *last_search = saved.then_some(LastSearch {
+            search,
+            list,
+            found_nothing,
+        });
+        drop(last_search);
+        drop(library);
         *self.tick.lock().unwrap_or_else(|e| e.into_inner()) += 1;
         self.notify();
     }
@@ -506,16 +604,17 @@ impl Watcher {
     /// this game's folder.
     fn find_game_path_by_process(
         &self,
-        map: &HashMap<String, std::collections::HashSet<String>>,
+        map: &HashMap<String, HashSet<String>>,
         wine_map: &HashMap<String, String>,
         key: &str,
         game: &Map<String, Value>,
-    ) {
+    ) -> bool {
         let (Some(shop), Some(object_id)) = (str_field(game, "shop"), str_field(game, "objectId"))
         else {
-            return;
+            return true;
         };
         let title = str_field(game, "title").unwrap_or_default();
+        let mut saved = true;
         for executable in executables::for_game(shop, object_id).unwrap_or_default() {
             let lower = executable.exe.to_lowercase();
             let without_extension = lower.strip_suffix(".exe").unwrap_or(&lower).to_string();
@@ -544,11 +643,14 @@ impl Watcher {
                         game.insert("winePrefixPath".into(), json!(prefix));
                     }
                 });
-                if matches!(updated, Ok(Some(_))) {
-                    log::info!("Set game path {key} {path}");
+                match updated {
+                    Ok(Some(_)) => log::info!("Set game path {key} {path}"),
+                    Ok(None) => {}
+                    Err(_) => saved = false,
                 }
             }
         }
+        saved
     }
 
     fn on_open(&self, key: &str, game: &Map<String, Value>, matched: &str) {
@@ -1010,5 +1112,70 @@ pub fn track_playtime_in(
         library_actions::with_hydra_claim(&key, task)
     } else {
         task()
+    }
+}
+
+#[cfg(all(test, windows))]
+mod idle_tests {
+    use super::*;
+
+    fn put(db: &Db, executable: &std::path::Path) {
+        let game = json!({
+            "shop": "custom", "objectId": "ping", "title": "Ping",
+            "executablePath": executable, "isDeleted": false,
+        });
+        db.put_in(keys::GAMES, "custom:ping", &game).unwrap();
+    }
+
+    #[test]
+    fn games_are_found_after_idle_looks() {
+        let root = std::env::temp_dir().join(format!("hydra-idle-watch-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let ping = root.join("hydra-idle-ping.exe");
+        let system = std::env::var_os("SystemRoot").unwrap();
+        std::fs::copy(
+            std::path::Path::new(&system)
+                .join("System32")
+                .join("PING.EXE"),
+            &ping,
+        )
+        .unwrap();
+        let db = Arc::new(Db::open(root.join("db")).unwrap());
+        put(&db, &ping);
+        let watcher = Watcher::new(db.clone(), None, Box::new(|_| {}));
+        let is_running_after = |looks: usize| {
+            (0..looks).for_each(|_| watcher.watch());
+            watcher.is_running("custom:ping")
+        };
+        let start = || {
+            let child = std::process::Command::new(&ping)
+                .args(["-n", "60", "127.0.0.1"])
+                .stdout(std::process::Stdio::null())
+                .spawn()
+                .unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            child
+        };
+        assert!(!is_running_after(3));
+        let mut child = start();
+        assert!(is_running_after(1));
+        assert!(is_running_after(2));
+        child.kill().unwrap();
+        child.wait().unwrap();
+        drop(child);
+        assert!(!is_running_after(1));
+        put(&db, &root.join("other.exe"));
+        let mut child = start();
+        assert!(!is_running_after(3));
+        put(&db, &ping);
+        assert!(is_running_after(1));
+        child.kill().unwrap();
+        child.wait().unwrap();
+        drop(child);
+        assert!(!is_running_after(1));
+        drop(watcher);
+        drop(db);
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

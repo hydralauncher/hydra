@@ -2,14 +2,18 @@
 //! download is skipped; a malformed source is an error.
 
 use std::fmt;
+use std::io::BufReader;
+use std::path::Path;
 
 use chrono::{DateTime, NaiveDate, NaiveDateTime, NaiveTime};
 use serde::de::{Deserialize, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde_json::{Map, Value};
 
 use super::catalogue::GameId;
+use super::fetch;
 use super::titles::trim;
 
+const CHUNK_BYTES: usize = 64 << 10;
 const TEXT_MAX_LENGTH: usize = 255;
 const TAGS_MAX_COUNT: usize = 10;
 const TAG_MAX_LENGTH: usize = 64;
@@ -42,6 +46,16 @@ pub struct Feed {
 }
 
 impl Feed {
+    pub fn read(path: &Path) -> Result<Self, String> {
+        let streamed = fetch::open(path)
+            .map(|file| serde_json::from_reader(BufReader::with_capacity(CHUNK_BYTES, file)));
+        if let Ok(Ok(feed)) = streamed {
+            return Ok(feed);
+        }
+        let text = fetch::read_text(path).map_err(|error| error.to_string())?;
+        Self::parse(&text)
+    }
+
     pub fn parse(text: &str) -> Result<Self, String> {
         let text = text.strip_prefix('\u{feff}').unwrap_or(text);
         serde_json::from_str(text).map_err(|error| error.to_string())
@@ -73,6 +87,7 @@ impl<'de> Deserialize<'de> for Downloads {
                     empty: true,
                 };
                 while let Some(item) = items.next_element::<Value>()? {
+                    crate::work_pace::rest();
                     downloads.empty = false;
                     downloads.valid.extend(download(item));
                 }
@@ -299,4 +314,43 @@ fn iso_date(text: &str) -> String {
             || UNKNOWN_DATE.to_string(),
             |date| date.to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
         )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_file_reads_as_its_text() {
+        let path = std::env::temp_dir().join(format!("hydra-feed-{}", std::process::id()));
+        let feed = |name: &str| {
+            format!(
+                r#"{{"name":"{name}","downloads":[{{"title":"A \u00e9","uris":["u"],"uploadDate":"2024-01-02","fileSize":"1 GB"}},{{"title":1}}]}}"#
+            )
+            .into_bytes()
+        };
+        let mut lossy = feed("X");
+        lossy[9] = 0xff;
+        let mut marked = "\u{feff}".as_bytes().to_vec();
+        marked.extend(feed("M"));
+        let mut trailing = feed("T");
+        trailing.extend(b" x");
+        for bytes in [
+            feed("N"),
+            lossy,
+            marked,
+            trailing,
+            b"{}".to_vec(),
+            Vec::new(),
+        ] {
+            std::fs::write(&path, &bytes).unwrap();
+            let expected = Feed::parse(&String::from_utf8_lossy(&bytes));
+            let read = Feed::read(&path);
+            assert_eq!(
+                read.map(|feed| (feed.name, feed.downloads)),
+                expected.map(|feed| (feed.name, feed.downloads))
+            );
+        }
+        let _ = std::fs::remove_file(&path);
+    }
 }

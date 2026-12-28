@@ -13,9 +13,13 @@
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-use hydra_db::{Db, keys};
+use hydra_db::{Db, RawEntries, keys};
+use serde::de::{Deserialize, DeserializeOwned, Deserializer, IgnoredAny, MapAccess, Visitor};
 use serde_json::{Map, Value};
+
+use crate::library_row::{Cell, Row, Sharing};
 
 pub type Obj = Map<String, Value>;
 
@@ -26,7 +30,7 @@ pub type Obj = Map<String, Value>;
 /// shell and the grouping each kept their own copy of every game (~80 MB for
 /// a 943-game library). A clone is a reference count; a change copies.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct LibraryGame(pub std::sync::Arc<Obj>);
+pub struct LibraryGame(pub Row);
 
 /// A grouped row: the projected game plus its members.
 #[derive(Clone, Debug, PartialEq)]
@@ -140,20 +144,12 @@ impl LibraryGame {
             .unwrap_or_default()
     }
 
-    /// Sets one field (the shared JSON is copied first if another row holds it).
+    /// Sets one field (the row is copied, its other values stay shared).
     pub fn set(&mut self, key: &str, value: Value) {
-        std::sync::Arc::make_mut(&mut self.0).insert(key.to_string(), value);
+        self.0.set(key, value);
     }
-    /// Sets the field, or removes it for `None`.
-    fn set_opt(&mut self, key: &str, value: Option<Value>) {
-        match value {
-            Some(value) => {
-                std::sync::Arc::make_mut(&mut self.0).insert(key.to_string(), value);
-            }
-            None => {
-                std::sync::Arc::make_mut(&mut self.0).remove(key);
-            }
-        }
+    fn shared(&self, key: &str) -> Option<&Arc<Cell>> {
+        self.0.shared(key).filter(|value| !value.is_null())
     }
 }
 
@@ -249,43 +245,148 @@ pub fn compose_assets_with_artwork(assets: Option<Obj>, selection: Option<&Obj>)
     Some(assets)
 }
 
+const FEW_GAMES: usize = 64;
+
+struct Records {
+    sublevel: &'static str,
+    entries: RawEntries,
+}
+
+impl Records {
+    fn read(
+        db: &Db,
+        sublevel: &'static str,
+        keys: &HashSet<&str>,
+    ) -> Result<Self, hydra_db::Error> {
+        let entries = if keys.len() <= FEW_GAMES {
+            let mut keys: Vec<&str> = keys.iter().copied().collect();
+            keys.sort_unstable();
+            db.raw_entries_of(sublevel, &keys)
+        } else {
+            // One scan per sublevel: point lookups in LevelDB cost far more than a
+            // sequential read.
+            db.raw_entries(sublevel, |key| {
+                std::str::from_utf8(key).is_ok_and(|key| keys.contains(key))
+            })?
+        };
+        Ok(Self { sublevel, entries })
+    }
+
+    fn get(&self, key: &str) -> Option<Obj> {
+        parse_record(self.sublevel, key, self.entries.get(key)?)
+    }
+}
+
+fn parse_record<T: DeserializeOwned>(sublevel: &str, key: &str, record: &[u8]) -> Option<T> {
+    serde_json::from_slice(record)
+        .inspect_err(|error| log::info!("library: skipping {sublevel}/{key}: {error}"))
+        .ok()
+}
+
+const IDENTITY_FIELDS: [&str; 7] = [
+    "isDeleted",
+    "isConcealed",
+    "hasActiveEpicImport",
+    "epicPlayTimeInMilliseconds",
+    "epicImportScope",
+    "source",
+    "catalogueGame",
+];
+
+struct Identity(Obj);
+
+impl<'de> Deserialize<'de> for Identity {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Fields;
+
+        impl<'de> Visitor<'de> for Fields {
+            type Value = Identity;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+                formatter.write_str("a game")
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Identity, A::Error> {
+                let mut fields = Obj::new();
+                while let Some(key) = map.next_key::<String>()? {
+                    if IDENTITY_FIELDS.contains(&key.as_str()) {
+                        fields.insert(key, map.next_value()?);
+                    } else {
+                        map.next_value::<IgnoredAny>()?;
+                    }
+                }
+                Ok(Identity(fields))
+            }
+        }
+
+        deserializer.deserialize_map(Fields)
+    }
+}
+
+fn catalogue_key(key: &str, game: &Obj) -> String {
+    match game.get("catalogueGame").and_then(Value::as_object) {
+        Some(c) => keys::game(
+            c.get("shop").and_then(Value::as_str).unwrap_or_default(),
+            c.get("objectId")
+                .and_then(Value::as_str)
+                .unwrap_or_default(),
+        ),
+        None => key.to_string(),
+    }
+}
+
+fn put(row: &mut Obj, key: &str, value: Option<Value>) {
+    match value {
+        Some(value) => {
+            row.insert(key.to_string(), value);
+        }
+        None => {
+            row.remove(key);
+        }
+    }
+}
+
 /// The library of a collection: what the UI builds everything from.
 pub fn load_library(
     db: &Db,
     collection: Collection,
     auth: Option<&AuthContext>,
 ) -> Result<Vec<LibraryGame>, hydra_db::Error> {
-    let stored: Vec<(String, Obj)> = db.entries(keys::GAMES)?;
-    let entries: Vec<(String, Obj)> = stored
-        .into_iter()
-        .filter(|(_, game)| belongs_to(game, collection))
-        .map(|(key, game)| (key, contextual_epic_game(game, auth)))
-        .filter(|(_, game)| !truthy(game.get("isDeleted")))
+    let stored = db.raw_entries(keys::GAMES, |_| true)?;
+    let entries: Vec<(&str, String, &[u8])> = stored
+        .iter()
+        .filter_map(|(key, record)| {
+            let key = std::str::from_utf8(key).ok()?;
+            let Identity(game) = parse_record(keys::GAMES, key, record)?;
+            if !belongs_to(&game, collection) {
+                return None;
+            }
+            let game = contextual_epic_game(game, auth);
+            (!truthy(game.get("isDeleted"))).then(|| (key, catalogue_key(key, &game), record))
+        })
         .collect();
+    if entries.is_empty() {
+        return Ok(Vec::new());
+    }
 
-    // One scan per sublevel: point lookups in LevelDB cost far more than a
-    // sequential read.
-    let downloads: HashMap<String, Obj> = db.entries(keys::DOWNLOADS)?.into_iter().collect();
-    let assets: HashMap<String, Obj> = db.entries(keys::GAME_SHOP_ASSETS)?.into_iter().collect();
-    let selections: HashMap<String, Obj> =
-        db.entries(keys::ARTWORK_SELECTION)?.into_iter().collect();
+    let game_keys: HashSet<&str> = entries.iter().map(|(key, ..)| *key).collect();
+    let asset_keys: HashSet<&str> = entries.iter().map(|(_, key, _)| key.as_str()).collect();
+    let downloads = Records::read(db, keys::DOWNLOADS, &game_keys)?;
+    let selections = Records::read(db, keys::ARTWORK_SELECTION, &game_keys)?;
+    let assets = Records::read(db, keys::GAME_SHOP_ASSETS, &asset_keys)?;
 
+    let mut sharing = Sharing::default();
     let mut shop_cache_platforms: Option<HashMap<String, String>> = None;
     let mut steam_libraries: Option<Vec<PathBuf>> = None;
     let mut library = Vec::with_capacity(entries.len());
-    for (key, game) in entries {
-        let catalogue_key = match game.get("catalogueGame").and_then(Value::as_object) {
-            Some(c) => keys::game(
-                c.get("shop").and_then(Value::as_str).unwrap_or_default(),
-                c.get("objectId")
-                    .and_then(Value::as_str)
-                    .unwrap_or_default(),
-            ),
-            None => key.clone(),
+    for (key, catalogue_key, record) in &entries {
+        let Some(game) = parse_record(keys::GAMES, key, record) else {
+            continue;
         };
-        let download: Option<Obj> = downloads.get(&key).cloned();
-        let shop_assets: Option<Obj> = assets.get(&catalogue_key).cloned();
-        let selection: Option<Obj> = selections.get(&key).cloned();
+        let game = contextual_epic_game(game, auth);
+        let download = downloads.get(key);
+        let shop_assets = assets.get(catalogue_key);
+        let selection = selections.get(key);
 
         let shop = game
             .get("shop")
@@ -345,72 +446,62 @@ pub fn load_library(
         let mut platform = game.get("platform").filter(|v| !v.is_null()).cloned();
         if shop == "launchbox" && platform.is_none() {
             let cache = shop_cache_platforms.get_or_insert_with(|| platforms_from_shop_cache(db));
-            if let Some(found) = cache.get(&key) {
+            if let Some(found) = cache.get(*key) {
                 platform = Some(Value::String(found.clone()));
             }
         }
 
-        let mut row = LibraryGame::default();
-        row.set("id", Value::String(key.clone()));
-        for (k, v) in &game {
-            row.set(k, v.clone());
-        }
-        if executable_gone {
-            row.set("executablePath", Value::Null);
-        }
-        row.set_opt("installerSizeInBytes", installer_size);
-        row.set_opt("installedSizeInBytes", installed_size.or(Some(Value::Null)));
-        row.set(
-            "download",
-            download.map(Value::Object).unwrap_or(Value::Null),
-        );
-        if let Some(assets) = &composed {
-            for (k, v) in assets {
-                row.set(k, v.clone());
-            }
-        }
-        row.set("shop", game.get("shop").cloned().unwrap_or(Value::Null));
-        row.set(
-            "objectId",
-            game.get("objectId").cloned().unwrap_or(Value::Null),
-        );
-        row.set_opt(
+        let own = |field: &str| game.get(field).cloned();
+        let game_shop = own("shop").unwrap_or(Value::Null);
+        let game_object_id = own("objectId").unwrap_or(Value::Null);
+        let game_title = own("title").unwrap_or(Value::Null);
+        let own_fields = [
             "unlockedAchievementCount",
-            game.get("unlockedAchievementCount").cloned(),
-        );
-        row.set_opt("achievementCount", game.get("achievementCount").cloned());
-        if shop == "epic" && !catalogue_is_steam {
-            row.set(
-                "iconUrl",
-                composed
-                    .as_ref()
-                    .and_then(|a| a.get("iconUrl"))
-                    .cloned()
-                    .unwrap_or(Value::Null),
-            );
-        }
-        let composed_title = composed
-            .as_ref()
-            .and_then(|a| a.get("title"))
-            .and_then(Value::as_str)
-            .filter(|t| !t.is_empty());
-        row.set(
-            "title",
-            composed_title
-                .map(|t| Value::String(t.to_string()))
-                .or_else(|| game.get("title").cloned())
-                .unwrap_or(Value::Null),
-        );
-        row.set("platform", platform.unwrap_or(Value::Null));
-        for field in [
+            "achievementCount",
             "customIconUrl",
             "customLogoImageUrl",
             "customHeroImageUrl",
             "customCoverImageUrl",
-        ] {
-            row.set_opt(field, game.get(field).cloned());
+        ]
+        .map(|field| (field, own(field)));
+        let assets_have_icon = composed
+            .as_ref()
+            .is_some_and(|assets| assets.contains_key("iconUrl"));
+        let assets_have_title = composed
+            .as_ref()
+            .and_then(|assets| assets.get("title"))
+            .and_then(Value::as_str)
+            .is_some_and(|title| !title.is_empty());
+
+        let mut row = Obj::new();
+        row.insert("id".into(), Value::String(key.to_string()));
+        row.extend(game);
+        if executable_gone {
+            row.insert("executablePath".into(), Value::Null);
         }
-        library.push(row);
+        put(&mut row, "installerSizeInBytes", installer_size);
+        row.insert(
+            "installedSizeInBytes".into(),
+            installed_size.unwrap_or(Value::Null),
+        );
+        row.insert(
+            "download".into(),
+            download.map(Value::Object).unwrap_or(Value::Null),
+        );
+        row.extend(composed.unwrap_or_default());
+        row.insert("shop".into(), game_shop);
+        row.insert("objectId".into(), game_object_id);
+        if shop == "epic" && !catalogue_is_steam && !assets_have_icon {
+            row.insert("iconUrl".into(), Value::Null);
+        }
+        if !assets_have_title {
+            row.insert("title".into(), game_title);
+        }
+        row.insert("platform".into(), platform.unwrap_or(Value::Null));
+        for (field, value) in own_fields {
+            put(&mut row, field, value);
+        }
+        library.push(LibraryGame(Row::from_object(row, &mut sharing)));
     }
     Ok(library)
 }
@@ -461,18 +552,14 @@ pub fn game_by_object_id(
     );
     let download: Option<Obj> = db.get_in(keys::DOWNLOADS, &key);
 
-    let mut row = LibraryGame::default();
-    for (k, v) in &game {
-        row.set(k, v.clone());
-    }
-    row.set("id", Value::String(key));
-    row.set(
-        "download",
+    game.insert("id".into(), Value::String(key));
+    game.insert(
+        "download".into(),
         download.map(Value::Object).unwrap_or(Value::Null),
     );
-    row.set("unlockedAchievementCount", json_count(unlocked));
-    row.set("achievementCount", json_count(total));
-    Some(row)
+    game.insert("unlockedAchievementCount".into(), json_count(unlocked));
+    game.insert("achievementCount".into(), json_count(total));
+    Some(LibraryGame(game.into()))
 }
 
 /// A count as a JSON integer when it is one (readers use `as_u64`).
@@ -606,19 +693,49 @@ fn resolve_installer_size(game: &Obj, download: Option<&Obj>) -> Option<Value> {
 /// The first cached shop details with a platform, per game key.
 fn platforms_from_shop_cache(db: &Db) -> HashMap<String, String> {
     let mut out = HashMap::new();
-    if let Ok(entries) = db.entries::<Obj>(keys::GAME_SHOP_CACHE) {
-        for (key, value) in entries {
-            let Some(platform) = value.get("platform").and_then(Value::as_str) else {
-                continue;
-            };
-            // `shop:objectId:language`
-            if let Some((game_key, _language)) = key.rsplit_once(':') {
-                out.entry(game_key.to_string())
-                    .or_insert_with(|| platform.to_string());
+    let _ = db.for_each::<Platform>(keys::GAME_SHOP_CACHE, |key, Platform(platform)| {
+        let Some(platform) = platform else {
+            return;
+        };
+        // `shop:objectId:language`
+        if let Some((game_key, _language)) = key.rsplit_once(':') {
+            out.entry(game_key.to_string()).or_insert(platform);
+        }
+    });
+    out
+}
+
+struct Platform(Option<String>);
+
+impl<'de> Deserialize<'de> for Platform {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Fields;
+
+        impl<'de> Visitor<'de> for Fields {
+            type Value = Platform;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+                formatter.write_str("shop details")
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Platform, A::Error> {
+                let mut platform = None;
+                while let Some(key) = map.next_key::<String>()? {
+                    if key == "platform" {
+                        platform = match map.next_value::<Value>()? {
+                            Value::String(name) => Some(name),
+                            _ => None,
+                        };
+                    } else {
+                        map.next_value::<IgnoredAny>()?;
+                    }
+                }
+                Ok(Platform(platform))
             }
         }
+
+        deserializer.deserialize_map(Fields)
     }
-    out
 }
 
 fn store_priority(shop: &str) -> u8 {
@@ -684,8 +801,8 @@ fn select_download(games: &[LibraryGame], operational: &LibraryGame) -> LibraryG
 }
 
 /// Latest/earliest of ISO date strings, ignoring invalid ones.
-fn pick_date<'a>(values: impl Iterator<Item = Option<&'a Value>>, latest: bool) -> Value {
-    let mut best: Option<(i64, &Value)> = None;
+fn pick_date<'a>(values: impl Iterator<Item = Option<&'a Arc<Cell>>>, latest: bool) -> Arc<Cell> {
+    let mut best: Option<(i64, &Arc<Cell>)> = None;
     for value in values.flatten() {
         let Some(ms) = value.as_str().and_then(parse_iso_millis) else {
             continue;
@@ -704,7 +821,7 @@ fn pick_date<'a>(values: impl Iterator<Item = Option<&'a Value>>, latest: bool) 
             best = Some((ms, value));
         }
     }
-    best.map(|(_, v)| v.clone()).unwrap_or(Value::Null)
+    best.map(|(_, v)| v.clone()).unwrap_or_default()
 }
 
 /// Milliseconds since the epoch for the ISO-8601 strings stored dates use.
@@ -740,7 +857,26 @@ pub fn parse_iso_millis(text: &str) -> Option<i64> {
     Some(((days * 24 + hour) * 60 + minute) * 60_000 + second * 1000 + millis)
 }
 
-fn project_group(members: Vec<LibraryGame>, running: &HashSet<String>) -> Presentation {
+fn catalogue_game(operational: &LibraryGame, (shop, object_id): &(String, String)) -> Arc<Cell> {
+    let mut game = Obj::new();
+    game.insert("shop".into(), Value::String(shop.clone()));
+    game.insert("objectId".into(), Value::String(object_id.clone()));
+    let known = operational.shared("catalogueGame").filter(|known| {
+        known
+            .as_object()
+            .is_some_and(|known| known.iter().eq(&game))
+    });
+    match known {
+        Some(known) => known.clone(),
+        None => Arc::new(Value::Object(game).into()),
+    }
+}
+
+fn project_group(
+    members: Vec<LibraryGame>,
+    running: &HashSet<String>,
+    sharing: &mut Sharing,
+) -> Presentation {
     let operational_index = select_operational(&members, running);
     let operational = members[operational_index].clone();
     let candidates: Vec<(String, String)> = members
@@ -782,11 +918,11 @@ fn project_group(members: Vec<LibraryGame>, running: &HashSet<String>) -> Presen
     }
     shops.sort_by_key(|s| store_priority(s));
 
-    let mut game = operational.clone();
+    let mut game = operational.0.edit();
     let canonical = presentation
-        .get("canonicalId")
-        .cloned()
-        .or_else(|| members.iter().find_map(|m| m.get("canonicalId").cloned()));
+        .shared("canonicalId")
+        .or_else(|| members.iter().find_map(|m| m.shared("canonicalId")))
+        .cloned();
     game.set_opt("canonicalId", canonical);
     for field in [
         "title",
@@ -800,16 +936,8 @@ fn project_group(members: Vec<LibraryGame>, running: &HashSet<String>) -> Presen
         "selectedArtworkTypes",
         "images",
     ] {
-        game.set_opt(field, presentation.0.get(field).cloned());
+        game.set_opt(field, presentation.0.shared(field).cloned());
     }
-    game.set_opt(
-        "achievementCount",
-        operational.0.get("achievementCount").cloned(),
-    );
-    game.set_opt(
-        "unlockedAchievementCount",
-        operational.0.get("unlockedAchievementCount").cloned(),
-    );
     let custom_candidates: Vec<&LibraryGame> = std::iter::once(&operational)
         .chain(std::iter::once(&presentation))
         .chain(members.iter())
@@ -823,22 +951,20 @@ fn project_group(members: Vec<LibraryGame>, running: &HashSet<String>) -> Presen
         let value = custom_candidates
             .iter()
             .find(|m| m.flag(field))
-            .and_then(|m| m.get(field).cloned())
-            .unwrap_or(Value::Null);
+            .and_then(|m| m.shared(field).cloned())
+            .unwrap_or_else(|| sharing.shared(Value::Null));
         game.set(field, value);
     }
     let download_game = select_download(&members, &operational);
-    game.set(
-        "downloadGameId",
-        Value::String(download_game.id().to_string()),
-    );
-    let mut catalogue_obj = Obj::new();
-    catalogue_obj.insert("shop".into(), Value::String(catalogue.0.clone()));
-    catalogue_obj.insert("objectId".into(), Value::String(catalogue.1.clone()));
-    game.set("catalogueGame", Value::Object(catalogue_obj));
+    let download_game_id = match download_game.0.shared("id") {
+        Some(id) if id.is_string() => id.clone(),
+        _ => sharing.shared(Value::String(String::new())),
+    };
+    game.set("downloadGameId", download_game_id);
+    game.set("catalogueGame", catalogue_game(&operational, &catalogue));
     game.set(
         "availableShops",
-        Value::Array(shops.into_iter().map(Value::String).collect()),
+        sharing.shared(Value::Array(shops.into_iter().map(Value::String).collect())),
     );
     for field in [
         "playTimeInMilliseconds",
@@ -849,9 +975,9 @@ fn project_group(members: Vec<LibraryGame>, running: &HashSet<String>) -> Presen
             .iter()
             .map(|m| m.number(field).unwrap_or(0.0).max(0.0))
             .sum();
-        game.set(field, Value::from(total));
+        game.set(field, sharing.shared(Value::from(total)));
     }
-    let any = |field: &str| Value::Bool(members.iter().any(|m| m.flag(field)));
+    let any = |field: &str| members.iter().any(|m| m.flag(field));
     for field in [
         "hasActiveSteamImport",
         "hasActiveEpicImport",
@@ -859,15 +985,15 @@ fn project_group(members: Vec<LibraryGame>, running: &HashSet<String>) -> Presen
         "isPinned",
         "isHiddenFromOthers",
     ] {
-        game.set(field, any(field));
+        game.set(field, sharing.shared(Value::Bool(any(field))));
     }
     game.set(
         "isConcealed",
-        Value::Bool(members.iter().all(|m| m.flag("isConcealed"))),
+        sharing.shared(Value::Bool(members.iter().all(|m| m.flag("isConcealed")))),
     );
     game.set(
         "pinnedDate",
-        pick_date(members.iter().map(|m| m.0.get("pinnedDate")), true),
+        pick_date(members.iter().map(|m| m.0.shared("pinnedDate")), true),
     );
     let mut collection_ids: Vec<String> = Vec::new();
     for member in &members {
@@ -879,17 +1005,23 @@ fn project_group(members: Vec<LibraryGame>, running: &HashSet<String>) -> Presen
     }
     game.set(
         "collectionIds",
-        Value::Array(collection_ids.into_iter().map(Value::String).collect()),
+        sharing.shared(Value::Array(
+            collection_ids.into_iter().map(Value::String).collect(),
+        )),
     );
     game.set(
         "lastTimePlayed",
-        pick_date(members.iter().map(|m| m.0.get("lastTimePlayed")), true),
+        pick_date(members.iter().map(|m| m.0.shared("lastTimePlayed")), true),
     );
     game.set(
         "addedToLibraryAt",
-        pick_date(members.iter().map(|m| m.0.get("addedToLibraryAt")), false),
+        pick_date(
+            members.iter().map(|m| m.0.shared("addedToLibraryAt")),
+            false,
+        ),
     );
 
+    let game = LibraryGame(game.finish());
     Presentation {
         game,
         members,
@@ -903,6 +1035,43 @@ fn project_group(members: Vec<LibraryGame>, running: &HashSet<String>) -> Presen
 /// catalogue links merge rows.
 pub fn group_library_games(games: &[LibraryGame], running_ids: &[String]) -> Vec<Presentation> {
     let running: HashSet<String> = running_ids.iter().cloned().collect();
+    let mut sharing = Sharing::default();
+    group_members(games)
+        .into_iter()
+        .map(|members| project_group(members, &running, &mut sharing))
+        .collect()
+}
+
+pub fn group_library_games_sharing(
+    games: &[LibraryGame],
+    known: &[Presentation],
+) -> Vec<Presentation> {
+    let address = |game: &LibraryGame| game.0.address();
+    let known: HashMap<usize, &Presentation> = known
+        .iter()
+        .filter_map(|group| Some((address(group.members.first()?), group)))
+        .collect();
+    let running = HashSet::new();
+    let mut sharing = Sharing::default();
+    group_members(games)
+        .into_iter()
+        .map(|members| {
+            let same = known.get(&address(&members[0])).filter(|group| {
+                group
+                    .members
+                    .iter()
+                    .map(address)
+                    .eq(members.iter().map(address))
+            });
+            match same {
+                Some(group) => (*group).clone(),
+                None => project_group(members, &running, &mut sharing),
+            }
+        })
+        .collect()
+}
+
+fn group_members(games: &[LibraryGame]) -> Vec<Vec<LibraryGame>> {
     let mut confirmed: HashMap<String, HashSet<String>> = HashMap::new();
     for game in games {
         let Some(canonical) = game.str("canonicalId").filter(|c| !c.is_empty()) else {
@@ -947,7 +1116,6 @@ pub fn group_library_games(games: &[LibraryGame], running_ids: &[String]) -> Vec
     order
         .into_iter()
         .filter_map(|key| groups.remove(&key))
-        .map(|members| project_group(members, &running))
         .collect()
 }
 
@@ -1289,4 +1457,68 @@ fn fold_diacritic(ch: char) -> char {
         }
     }
     ch
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn hidden_and_shared_rows_match_the_whole_library() {
+        let dir = std::env::temp_dir().join(format!("hydra-library-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let db = Db::open(&dir).unwrap();
+        for index in 0..FEW_GAMES + 10 {
+            let id = index.to_string();
+            let mut game = json!({ "shop": "steam", "objectId": id, "title": "Stored" });
+            game["isConcealed"] = json!(index % 10 == 0);
+            game["isDeleted"] = json!(index == 20);
+            db.put_in(keys::GAMES, &keys::game("steam", &id), &game)
+                .unwrap();
+            let assets = json!({ "title": format!("Title {id}"), "iconUrl": "icon" });
+            db.put_in(keys::GAME_SHOP_ASSETS, &keys::game("steam", &id), &assets)
+                .unwrap();
+        }
+        let copy = json!({
+            "shop": "epic",
+            "objectId": "copy",
+            "title": "Copy",
+            "canonicalId": "one",
+            "catalogueGame": { "shop": "steam", "objectId": "1" },
+        });
+        db.put_in(keys::GAMES, "epic:copy", &copy).unwrap();
+
+        let all = load_library(&db, Collection::All, None).unwrap();
+        let concealed = |concealed: bool| -> Vec<LibraryGame> {
+            all.iter()
+                .filter(|game| game.flag("isConcealed") == concealed)
+                .cloned()
+                .collect()
+        };
+        let title = |id: &str| {
+            all.iter()
+                .find(|game| game.object_id() == id)
+                .unwrap()
+                .title()
+        };
+        assert_eq!(all.len(), FEW_GAMES + 10);
+        assert_eq!((title("1"), title("copy")), ("Title 1", "Title 1"));
+        let hidden = load_library(&db, Collection::Hidden, None).unwrap();
+        assert_eq!(hidden.len(), 7);
+        assert_eq!(hidden, concealed(true));
+        let visible = concealed(false);
+        assert_eq!(
+            load_library(&db, Collection::Visible, None).unwrap(),
+            visible
+        );
+
+        let groups = group_library_games(&visible, &[]);
+        assert_eq!(
+            group_library_games_sharing(&all, &groups),
+            group_library_games(&all, &[])
+        );
+        drop(db);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

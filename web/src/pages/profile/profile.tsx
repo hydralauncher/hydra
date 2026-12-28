@@ -1,5 +1,5 @@
 import { ProfileContent } from "./profile-content/profile-content";
-import type { DragEvent } from "react";
+import { useMemo, type DragEvent } from "react";
 import { SkeletonTheme } from "react-loading-skeleton";
 import { UserProfileContextProvider } from "@renderer/context";
 import { Navigate, useLocation, useParams } from "react-router";
@@ -8,6 +8,10 @@ import { buildProfilePath } from "@shared";
 import { useFeature } from "@renderer/hooks";
 import { getCurrentUser } from "@renderer/platform";
 import { ProfileScrollbar } from "./profile-scrollbar/profile-scrollbar";
+import {
+  ProfileVisitContext,
+  startProfileVisit,
+} from "./profile-widgets/widgets/profile-visit";
 import "./profile.scss";
 
 /** `/profile/me/...` points at the signed-in viewer's own profile. */
@@ -35,6 +39,8 @@ const preventNativeDrag = (event: DragEvent) => {
 export default function Profile() {
   const { userId } = useParams();
   const { isFeatureEnabled, Feature } = useFeature();
+  // A new profile is a new visit.
+  const visit = useMemo(startProfileVisit, [userId]);
   const isShowcase = isFeatureEnabled(Feature.ProfileLayout);
 
   if (userId === "me") return <OwnProfileRedirect />;
@@ -48,7 +54,9 @@ export default function Profile() {
           })}
           onDragStart={isShowcase ? preventNativeDrag : undefined}
         >
-          <ProfileContent />
+          <ProfileVisitContext.Provider value={visit}>
+            <ProfileContent />
+          </ProfileVisitContext.Provider>
           {isShowcase && <ProfileScrollbar />}
         </div>
       </SkeletonTheme>

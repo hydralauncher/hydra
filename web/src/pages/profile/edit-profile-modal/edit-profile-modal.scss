@@ -108,6 +108,39 @@
     mask: linear-gradient(90deg, rgba(0, 0, 0, 0.4), #000 70%);
   }
 
+  &--full-page {
+    isolation: isolate;
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: globals.$dark-background-color;
+      opacity: var(--background-dim);
+    }
+
+    .edit-profile-preview__banner {
+      z-index: -1;
+      opacity: 1;
+      mask: none;
+      filter: blur(var(--background-blur));
+    }
+  }
+
+  &__widgets {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    height: 56px;
+    padding: 0 calc(globals.$spacing-unit * 2.5);
+
+    i {
+      border-radius: 8px 8px 0 0;
+      background: #141414;
+    }
+  }
+
   &__body {
     position: relative;
     display: flex;

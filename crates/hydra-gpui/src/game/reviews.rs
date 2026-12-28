@@ -288,11 +288,18 @@ fn now_ms() -> i64 {
 const REVIEW_PROMPT_DISMISSED_STORAGE_KEY: &str = "reviewPromptDismissedAt";
 const REVIEW_PROMPT_DISMISS_MS: i64 = 7 * 24 * 60 * 60 * 1000;
 
+static REVIEW_PROMPT_DISMISSED_AT: std::sync::LazyLock<std::sync::atomic::AtomicI64> =
+    std::sync::LazyLock::new(|| {
+        app::storage_get(REVIEW_PROMPT_DISMISSED_STORAGE_KEY)
+            .and_then(|v| v.trim_matches('"').parse::<i64>().ok())
+            .unwrap_or_default()
+            .into()
+    });
+
 /// The prompt's "Maybe later" holds for 7 days.
 fn review_prompt_dismissed() -> bool {
-    app::storage_get(REVIEW_PROMPT_DISMISSED_STORAGE_KEY)
-        .and_then(|v| v.trim_matches('"').parse::<i64>().ok())
-        .is_some_and(|at| now_ms() - at < REVIEW_PROMPT_DISMISS_MS)
+    let at = REVIEW_PROMPT_DISMISSED_AT.load(std::sync::atomic::Ordering::Relaxed);
+    now_ms() - at < REVIEW_PROMPT_DISMISS_MS
 }
 
 /// A number in compact notation, one fraction digit.
@@ -3068,7 +3075,9 @@ impl GamePage {
 
     /// The prompt's Later: hidden for 7 days.
     fn review_prompt_later(&mut self, cx: &mut Context<Self>) {
-        app::storage_set(REVIEW_PROMPT_DISMISSED_STORAGE_KEY, &now_ms().to_string());
+        let now = now_ms();
+        app::storage_set(REVIEW_PROMPT_DISMISSED_STORAGE_KEY, &now.to_string());
+        REVIEW_PROMPT_DISMISSED_AT.store(now, std::sync::atomic::Ordering::Relaxed);
         self.reviews.prompt_dismissed = true;
         cx.notify();
     }

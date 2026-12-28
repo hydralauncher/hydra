@@ -2,16 +2,66 @@ import type { CSSProperties, SyntheticEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { MuteIcon, UnmuteIcon } from "@primer/octicons-react";
 import type { MusicTrack } from "./itunes-api";
+import type { MusicLook } from "./music-settings-model";
 import { PlayGlyph } from "./play-glyph";
 import { togglePreview, usePreview } from "./preview-player";
 import { setVolume, toggleMute, usePreviewVolume } from "./preview-volume";
 
-const clock = (seconds: number) =>
+export const clock = (seconds: number) =>
   `0:${String(Math.floor(seconds)).padStart(2, "0")}`;
 
 const PERCENT = 100;
 
-const keepFromFrame = (event: SyntheticEvent) => event.stopPropagation();
+export const keepFromFrame = (event: SyntheticEvent) => event.stopPropagation();
+
+interface PlayButtonProps {
+  track: MusicTrack;
+  look: MusicLook;
+}
+
+export function PlayButton({ track, look }: Readonly<PlayButtonProps>) {
+  const { t } = useTranslation("user_profile");
+  const { isPlaying } = usePreview(track.id);
+
+  return (
+    <button
+      type="button"
+      className="music__play"
+      aria-label={t(isPlaying ? "widget_music_pause" : "widget_music_play", {
+        title: track.title,
+      })}
+      onPointerDown={keepFromFrame}
+      onClick={(event) => {
+        event.stopPropagation();
+        togglePreview(track, { isRecord: look === "record" });
+      }}
+    >
+      <PlayGlyph isPlaying={isPlaying} />
+    </button>
+  );
+}
+
+export function MuteButton() {
+  const { t } = useTranslation("user_profile");
+  const { isMuted } = usePreviewVolume();
+  const label = t(isMuted ? "widget_music_unmute" : "widget_music_mute");
+
+  return (
+    <button
+      type="button"
+      className="music__icon"
+      aria-label={label}
+      title={label}
+      onPointerDown={keepFromFrame}
+      onClick={(event) => {
+        event.stopPropagation();
+        toggleMute();
+      }}
+    >
+      {isMuted ? <MuteIcon size={16} /> : <UnmuteIcon size={16} />}
+    </button>
+  );
+}
 
 export function MusicControls({ track }: Readonly<{ track: MusicTrack }>) {
   const { t } = useTranslation("user_profile");
@@ -22,21 +72,7 @@ export function MusicControls({ track }: Readonly<{ track: MusicTrack }>) {
 
   return (
     <>
-      <button
-        type="button"
-        className="music__play"
-        aria-label={t(
-          player.isPlaying ? "widget_music_pause" : "widget_music_play",
-          { title: track.title }
-        )}
-        onPointerDown={keepFromFrame}
-        onClick={(event) => {
-          event.stopPropagation();
-          togglePreview(track, { isRecord: true });
-        }}
-      >
-        <PlayGlyph isPlaying={player.isPlaying} />
-      </button>
+      <PlayButton track={track} look="record" />
       <div className="music__player">
         {player.hasFailed ? (
           <span className="music__failed" role="status">
@@ -52,20 +88,7 @@ export function MusicControls({ track }: Readonly<{ track: MusicTrack }>) {
           </>
         )}
         <div className="music__volume" onPointerDown={keepFromFrame}>
-          <button
-            type="button"
-            className="music__icon"
-            aria-label={t(
-              isMuted ? "widget_music_unmute" : "widget_music_mute"
-            )}
-            title={t(isMuted ? "widget_music_unmute" : "widget_music_mute")}
-            onClick={(event) => {
-              event.stopPropagation();
-              toggleMute();
-            }}
-          >
-            {isMuted ? <MuteIcon size={16} /> : <UnmuteIcon size={16} />}
-          </button>
+          <MuteButton />
           <input
             type="range"
             min={0}

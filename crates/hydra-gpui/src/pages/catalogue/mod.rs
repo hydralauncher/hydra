@@ -7,6 +7,7 @@
 //! page alive between visits.
 
 pub(crate) mod data;
+mod flat_row;
 mod items;
 mod onboarding;
 mod rail;
@@ -24,6 +25,7 @@ use gpui_elements::editable_text::{EditableTextState, TextChanged};
 use serde_json::Value;
 
 use crate::app::{self, tr, tr_with};
+use crate::components::block_window::{self, BlockWindow};
 use crate::components::select::{Select, SelectOption};
 use crate::components::{ButtonTheme, ScrollArea, button};
 use crate::nav::NavEvent;
@@ -56,6 +58,7 @@ pub struct Item {
     /// classics: `blur(14px) saturate(1.1)` of the art, opacity baked in.
     pub backdrop: Option<Arc<RenderImage>>,
     pub hover: Tween,
+    pub places: flat_row::Places,
 }
 
 /// A filter section's own state.
@@ -66,8 +69,9 @@ pub struct Section {
     pub search: Entity<EditableTextState>,
     pub search_text: String,
     pub group: Option<String>,
-    pub list_offset: f32,
+    pub list_scroll: crate::scroll::SmoothScroll,
     pub inner_height: std::rc::Rc<std::cell::Cell<f32>>,
+    pub list_inset: std::rc::Rc<std::cell::Cell<Option<f32>>>,
 }
 
 pub struct CataloguePage {
@@ -93,8 +97,8 @@ pub struct CataloguePage {
     genres: Genres,
     tags: Tags,
     metadata_loading: HashSet<String>,
-    developers: Option<std::sync::Arc<Vec<String>>>,
-    publishers: Option<std::sync::Arc<Vec<String>>>,
+    developers: Option<std::sync::Arc<hydra_core::name_list::NameList>>,
+    publishers: Option<std::sync::Arc<hydra_core::name_list::NameList>>,
     sources: Vec<Value>,
     launchbox: Option<LaunchboxFilters>,
     /// Bumped whenever a filter list above changes (the rail's row cache).
@@ -115,6 +119,8 @@ pub struct CataloguePage {
     /// The results' box width (last frame): a theme's grid counts its
     /// columns in it, beside the filter rail.
     pub(super) results_w: std::rc::Rc<std::cell::Cell<f32>>,
+    result_rows: BlockWindow,
+    rail_blocks: BlockWindow,
     sort: Select,
     /// The Recomps switch's knob (0 off, 1 on).
     recomp_switch: Tween,
@@ -177,7 +183,7 @@ impl CataloguePage {
                     let text = state.read(cx).as_str().to_string();
                     if let Some(s) = page.sections.get_mut(k) {
                         s.search_text = text;
-                        s.list_offset = 0.0;
+                        s.list_scroll.set(0.0);
                     }
                     cx.notify();
                 },
@@ -211,6 +217,8 @@ impl CataloguePage {
             rail_rows: Default::default(),
             rail_visible: Default::default(),
             results_w: Default::default(),
+            result_rows: Default::default(),
+            rail_blocks: Default::default(),
             developers: None,
             publishers: None,
             sources: Vec::new(),
@@ -254,8 +262,9 @@ impl CataloguePage {
             search,
             search_text: String::new(),
             group: None,
-            list_offset: 0.0,
+            list_scroll: Default::default(),
             inner_height: Default::default(),
+            list_inset: Default::default(),
         }
     }
 
@@ -558,9 +567,11 @@ impl CataloguePage {
                     cover: None,
                     backdrop: None,
                     hover: Tween::new(0.0, 200.0, theme::ease),
+                    places: Default::default(),
                 }
             })
             .collect();
+        self.result_rows = Default::default();
         self.count = count;
         self.results_page = requested_page;
         self.results_title = requested_title;
@@ -1000,7 +1011,7 @@ impl CataloguePage {
 
 impl Render for CataloguePage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let now = Instant::now();
+        let now = crate::frame_clock::frame();
         for image in self.retired.drain(..) {
             let _ = window.drop_image(image);
         }
@@ -1016,9 +1027,22 @@ impl Render for CataloguePage {
         } else {
             container
         };
+        let offset = self.scroll.settle(now);
+        crate::frames::FRAMES.with(|f| f.borrow_mut().offset = offset);
+        let keyboard = window.last_input_was_keyboard() && !self.scroll.animating(now);
+        let view = (!keyboard).then(|| block_window::View {
+            origin: self.scroll.viewport_top(),
+            offset,
+            height: self.scroll.viewport_height(),
+            around: if self.scroll.animating(now) {
+                block_window::MOVING
+            } else {
+                block_window::AT_REST
+            },
+        });
         let header = self.header(window, cx);
-        let results = items::results(self, now, container, cx);
-        let rail = rail::rail(self, now, window, cx);
+        let results = items::results(self, now, container, view, window, cx);
+        let rail = rail::rail(self, now, view, window, cx);
         let narrow = container > 9.0 && container <= 768.0;
         let rail_w = (grid_w * 0.28).clamp(280.0, 380.0);
         // div.catalogue__content
@@ -1133,6 +1157,18 @@ impl Render for CataloguePage {
 }
 
 impl CataloguePage {
+    fn blocks_key(&self, extra: impl std::hash::Hash) -> u64 {
+        block_window::key_of((
+            self.mode == Mode::Classics,
+            self.lists_version,
+            language(),
+            crate::custom_theme::styles_revision(),
+            app::scale().to_bits(),
+            self.scroll.viewport_width().to_bits(),
+            extra,
+        ))
+    }
+
     fn animating(&self, now: Instant) -> bool {
         // loading: the skeletons' shimmer (still under reduced motion)
         (self.loading && !crate::components::gamification::reduced_motion())
@@ -1141,7 +1177,11 @@ impl CataloguePage {
                 .sections
                 .values()
                 .chain(std::iter::once(&self.release))
-                .any(|s| s.open_tween.running(now) || s.chevron.running(now))
+                .any(|s| {
+                    s.open_tween.running(now)
+                        || s.chevron.running(now)
+                        || s.list_scroll.animating(now)
+                })
             || self.recomp_switch.running(now)
             || self.proton_dots.iter().any(|t| t.running(now))
     }

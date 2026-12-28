@@ -179,6 +179,27 @@ export const readHkAchievements = (data: Raw): HkAchievements => ({
   }),
 });
 
+export const addLauncherAchievements = (
+  data: Raw | null,
+  launcher: readonly { name: string; unlockTime: number | null }[]
+): Raw => {
+  const times = new Map(
+    readHkAchievements(data ?? {}).unlocked.map((item) => [
+      item.id,
+      item.unlockedAt,
+    ])
+  );
+  for (const { name, unlockTime } of launcher) {
+    const key = name.toUpperCase();
+    // The save's times are in seconds, the launcher's in milliseconds.
+    times.set(key, times.get(key) || Math.floor((unlockTime ?? 0) / 1000));
+  }
+  return {
+    ...data,
+    unlocked: Array.from(times, ([id, unlockedAt]) => ({ id, unlockedAt })),
+  };
+};
+
 const ids = (source: Raw, key: string): string[] => {
   const value = source[key];
   return Array.isArray(value)

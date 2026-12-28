@@ -15,7 +15,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::{Arc, Weak};
 
-use gpui::{App, AppContext, Bounds, EntityId, ImageId, Pixels, RenderImage, Window};
+use gpui::{App, AppContext, Bounds, EntityId, FrameBytes, ImageId, Pixels, RenderImage, Window};
 use image::{Frame, RgbaImage, imageops};
 
 use crate::geom::{cover_fit, image_aspect};
@@ -183,10 +183,11 @@ pub fn blurred(
         return found;
     }
     let source = picture.clone();
+    let pixels = picture.bytes_in_memory(0);
     let sigma = SIGMA_STEP.powi(step);
     crate::ui_thread::spawn_local(
         cx,
-        move || make(&source, sigma),
+        move || make(&source, pixels, sigma),
         move |made, cx| {
             let waiting = BLURS.with(|blurs| {
                 let mut blurs = blurs.borrow_mut();
@@ -212,18 +213,19 @@ pub fn blurred(
 /// The blur, made small: past a few pixels of sigma the detail is gone, so
 /// the picture is shrunk first (a 460x215 cover blurred by 7 px becomes
 /// about 115x54) and the GPU scales it back up.
-fn make(picture: &RenderImage, sigma: f32) -> Option<Arc<RenderImage>> {
+fn make(picture: &RenderImage, pixels: Option<FrameBytes>, sigma: f32) -> Option<Arc<RenderImage>> {
     let size = picture.size(0);
     let (w, h) = (size.width.0.max(0) as u32, size.height.0.max(0) as u32);
     // BGRA, as the atlas takes it: the blur treats the channels alike
-    let pixels = RgbaImage::from_raw(w, h, picture.as_bytes(0)?.to_vec())?;
+    let pixels = pixels.or_else(|| picture.as_bytes(0))?.to_vec();
+    let pixels = RgbaImage::from_raw(w, h, pixels)?;
     let shrink = (sigma / SIGMA_PER_SHRINK).floor().clamp(1.0, MAX_SHRINK);
     let (sw, sh) = (
         ((w as f32 / shrink).round() as u32).max(1),
         ((h as f32 / shrink).round() as u32).max(1),
     );
     let small = if shrink > 1.0 {
-        imageops::resize(&pixels, sw, sh, imageops::FilterType::Triangle)
+        hydra_anim::resize::resize_rgba(&pixels, sw, sh, imageops::FilterType::Triangle)
     } else {
         pixels
     };

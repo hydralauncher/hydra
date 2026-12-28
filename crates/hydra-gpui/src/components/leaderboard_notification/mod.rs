@@ -368,8 +368,13 @@ impl Toasts {
                         move |img| {
                             let d = device.max(1);
                             if img.width() > d || img.height() > d {
-                                img.resize(d, d, image::imageops::FilterType::CatmullRom)
-                                    .to_rgba8()
+                                hydra_anim::resize::resize(
+                                    &img,
+                                    d,
+                                    d,
+                                    image::imageops::FilterType::CatmullRom,
+                                )
+                                .into_rgba8()
                             } else {
                                 img.to_rgba8()
                             }

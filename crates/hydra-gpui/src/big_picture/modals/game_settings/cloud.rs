@@ -37,6 +37,7 @@ use crate::big_picture::nav::{self, Handler, elements::Group};
 use crate::big_picture::theme;
 
 const GENERAL_REGION_ID: &str = "big-picture-cloud-save-general";
+const DESTINATIONS_REGION_ID: &str = "big-picture-cloud-save-destinations";
 /// The toggle, the tab's primary control.
 pub(super) const TOGGLE_BUTTON_ID: &str = "big-picture-cloud-save-toggle";
 const PRIMARY_ACTION_ID: &str = "big-picture-cloud-save-primary-action";
@@ -60,6 +61,18 @@ pub(in crate::big_picture) struct CloudState {
 pub(in crate::big_picture) enum Host {
     Settings(Access),
     Hero,
+}
+
+/// The automatic sync switch waits for its answer while this lives. The answer
+/// is dropped once the cloud save state goes to another game: the switch works
+/// again then too.
+struct Updating(Host);
+
+impl Drop for Updating {
+    fn drop(&mut self) {
+        let host = self.0;
+        crate::ui_thread::invoke(move |cx| host.update(cx, |c| c.updating = false));
+    }
 }
 
 impl Host {
@@ -154,14 +167,7 @@ impl HeroModal {
         }
         // not opened from a launch conflict
         crate::cloud_save::ui::set_launch_conflict_warning(false);
-        self.motion.set_visible(true, std::time::Instant::now());
-    }
-
-    /// `?openCloudSaveConflict=1` (a launch blocked by a conflict sends the
-    /// game page there): opens the modal with the launch conflict warning,
-    /// with no subscription check.
-    pub(in crate::big_picture) fn open_from_launch_conflict(&mut self) {
-        crate::cloud_save::ui::set_launch_conflict_warning(true);
+        crate::cloud_save::destinations::bp_panel_opened();
         self.motion.set_visible(true, std::time::Instant::now());
     }
 
@@ -176,7 +182,7 @@ impl HeroModal {
     pub(in crate::big_picture) fn render(&mut self, window: &mut Window) {
         use crate::big_picture::components::modal::{Modal, ModalStyle};
         let p = crate::cloud_save::ui::panel_state();
-        let (_, binding) = crate::cloud_save::destinations::bp_destinations();
+        let binding = crate::cloud_save::destinations::bp_binding();
         // the backdrop and B close it, not while syncing or binding
         let busy = p.syncing || binding;
         let viewport_w = f32::from(window.viewport_size().width);
@@ -287,7 +293,7 @@ fn t(key: &str) -> SharedString {
 }
 
 /// An ISO date as a local date and time.
-fn date_time(iso: &str) -> String {
+pub(in crate::big_picture) fn date_time(iso: &str) -> String {
     let language = crate::app::i18n().language().to_string();
     hydra_bp_data::helpers::date::parse_iso(iso)
         .map(|ms| hydra_bp_data::format::format_date_time(&language, ms as i64))
@@ -511,20 +517,8 @@ impl CloudState {
                         c.toggle = Some(next);
                         c.updating = true;
                     });
-                    crate::cloud_save::page::set_automatic(
-                        next,
-                        Box::new(move |result| {
-                            let failed = result.is_err();
-                            crate::ui_thread::invoke(move |cx| {
-                                host.update(cx, move |c| {
-                                    c.updating = false;
-                                    if failed {
-                                        c.toggle = Some(!next);
-                                    }
-                                });
-                            });
-                        }),
-                    );
+                    let updating = Updating(host);
+                    crate::cloud_save::page::set_automatic(next, Box::new(move |_| drop(updating)));
                 }));
             toggle.label = None;
             let toggle_card = card()
@@ -995,17 +989,16 @@ impl CloudState {
             // the emulator destinations (the file details'
             // `emulatorDestinations`): "Saves: <hint>", unavailable, Select
             // (the folder picker, then a sync) or Remove
-            let (destinations, binding) = crate::cloud_save::destinations::bp_destinations();
+            let destinations = crate::cloud_save::destinations::bp_destinations();
+            let binding = crate::cloud_save::destinations::bp_binding();
             let destinations_card = (!setup_blocked && !destinations.is_empty()).then(|| {
-                let rows = Group::vertical("big-picture-cloud-save-destinations").scope(|| {
+                let rows = Group::vertical(DESTINATIONS_REGION_ID).scope(|| {
                     let mut rows = div()
                         .relative()
                         .flex()
                         .flex_col()
                         .gap(px(theme::spacing(2.)))
-                        .child(nav::elements::region_probe(
-                            "big-picture-cloud-save-destinations",
-                        ));
+                        .child(nav::elements::region_probe(DESTINATIONS_REGION_ID));
                     for (index, destination) in destinations.iter().enumerate() {
                         let unavailable = destination.status == "unavailable";
                         let selected = destination.selected_path.is_some();
@@ -1029,7 +1022,10 @@ impl CloudState {
                                     picked.kind.clone(),
                                 );
                             } else {
-                                crate::cloud_save::destinations::bp_select(picked.clone());
+                                crate::cloud_save::destinations::bp_select(
+                                    picked.clone(),
+                                    DESTINATIONS_REGION_ID,
+                                );
                             }
                         });
                         let button = Button::new(

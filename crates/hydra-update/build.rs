@@ -13,6 +13,7 @@ const KEYS: &[&str] = &[
     "HYDRA_UPDATE_PUBLIC_KEY",
     // the page the "manual only" card opens (else derived from a GitHub feed)
     "HYDRA_UPDATE_RELEASES_URL",
+    "HYDRA_UPDATE_RELEASES_FEED",
 ];
 
 fn main() {

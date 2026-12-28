@@ -8,6 +8,7 @@ use serde_json::Value;
 use crate::achievement_files::{AchievementFile, AchievementSource, Folders};
 use crate::achievement_formats::read_stable;
 use crate::achievement_store::StoredUnlock;
+use crate::file_notes;
 
 pub const ALAN_WAKE_2_NAMESPACE: &str = "c4763f236d08423eb47b4c3008779c84";
 const ALAN_WAKE_2_CONTAINER_NAME: &str = "achievements";
@@ -28,11 +29,11 @@ pub fn namespace(object_id: &str) -> Option<String> {
 }
 
 fn is_real_dir(path: &Path) -> bool {
-    std::fs::symlink_metadata(path).is_ok_and(|m| m.is_dir())
+    file_notes::symlink_metadata(path).is_ok_and(|m| m.is_dir())
 }
 
 fn file_candidate(path: &Path, max_bytes: u64) -> Option<(PathBuf, SystemTime)> {
-    let meta = std::fs::symlink_metadata(path).ok()?;
+    let meta = file_notes::symlink_metadata(path).ok()?;
     (meta.is_file() && meta.len() <= max_bytes).then(|| {
         (
             path.to_path_buf(),
@@ -45,7 +46,7 @@ fn profiles(root: &Path) -> Vec<PathBuf> {
     if !is_real_dir(root) {
         return Vec::new();
     }
-    std::fs::read_dir(root)
+    file_notes::read_dir(root)
         .map(|entries| {
             entries
                 .flatten()
@@ -148,6 +149,8 @@ fn resolve_savepath(game_dir: &Path, savepath: &str) -> Option<PathBuf> {
         return None;
     }
     let save_root = normalize(&game_dir.join(normalized));
+    file_notes::path(game_dir);
+    file_notes::path(&save_root);
     if let (Ok(game), Ok(save)) = (
         std::fs::canonicalize(game_dir),
         std::fs::canonicalize(&save_root),
@@ -171,7 +174,7 @@ fn nemirtingas_save_root(executable: Option<&Path>) -> SaveRoot {
             .join("nepice_settings")
             .join("NemirtingasEpicEmu.json"),
     ] {
-        let Ok(meta) = std::fs::symlink_metadata(&location) else {
+        let Ok(meta) = file_notes::symlink_metadata(&location) else {
             continue;
         };
         if !meta.is_file() || meta.len() > MAX_CONFIG_BYTES {
@@ -203,7 +206,7 @@ fn rune_app_name(executable: Option<&Path>) -> Option<String> {
         .flatten()
         .map(|dir| dir.join(RUNE_CONFIG_NAME))
         .find_map(|path| {
-            let meta = std::fs::symlink_metadata(&path).ok()?;
+            let meta = file_notes::symlink_metadata(&path).ok()?;
             if !meta.is_file() || meta.len() > MAX_CONFIG_BYTES {
                 return None;
             }
@@ -231,7 +234,7 @@ fn rune_files(executable: Option<&Path>, folders: &Folders) -> Vec<AchievementFi
         .join("RUNE")
         .join(app_name)
         .join("achievements.ini");
-    if std::fs::symlink_metadata(&path).is_ok_and(|m| m.is_file()) {
+    if file_notes::symlink_metadata(&path).is_ok_and(|m| m.is_file()) {
         vec![AchievementFile {
             source: AchievementSource::EpicIniSections,
             path,
@@ -403,6 +406,17 @@ pub fn should_retry_unresolved(game_key: &str) -> bool {
                     .is_none_or(|at| at.elapsed() >= UNRESOLVED_RETRY_INTERVAL)
         })
     })
+}
+
+#[cfg(any(windows, target_os = "linux"))]
+pub fn due_retries() -> Vec<String> {
+    let keys: Vec<String> = store()
+        .lock()
+        .map(|s| s.keys().cloned().collect())
+        .unwrap_or_default();
+    keys.into_iter()
+        .filter(|key| should_retry_unresolved(key))
+        .collect()
 }
 
 pub fn forget(game_key: &str) {

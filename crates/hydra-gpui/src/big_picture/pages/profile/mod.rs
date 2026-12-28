@@ -141,6 +141,7 @@ pub(in crate::big_picture) fn souvenir_removed(id: &str, cx: &mut gpui::App) {
 }
 
 use std::rc::Rc;
+use std::sync::Arc;
 
 use gpui::{
     AnyElement, Context, FontWeight, ImageSource, IntoElement, ObjectFit, ParentElement,
@@ -149,6 +150,7 @@ use gpui::{
 use hydra_bp_nav::{FocusDirection, FocusOverrideTarget, FocusOverrides};
 use hydra_core::api::Options;
 use hydra_core::library::{LibraryGame, Presentation};
+use hydra_core::library_row::Cell;
 use hydra_core::screenshots::feed::{GameFilterItem, Page, Screenshot};
 use serde_json::Value;
 
@@ -362,6 +364,7 @@ struct Data {
     /// Another user's library (after the stats) and its recently played
     /// games.
     remote_library: Option<(Vec<Value>, i64)>,
+    rows: std::cell::RefCell<Option<Rc<LibraryRows>>>,
     remote_recent: Option<Vec<Value>>,
     /// Another user's most played game.
     remote_favorite: Option<Value>,
@@ -371,6 +374,7 @@ pub struct ProfilePage {
     #[allow(dead_code)]
     this: WeakEntity<BigPicture>,
     scroll: ScrollHandle,
+    last_focus: Option<String>,
     hero: HeroState,
     data: Option<Data>,
     generation: u64,
@@ -461,6 +465,7 @@ impl ProfilePage {
         ProfilePage {
             this,
             scroll: ScrollHandle::new(),
+            last_focus: None,
             hero: HeroState::default(),
             data: None,
             generation: 0,
@@ -818,6 +823,40 @@ impl ProfilePage {
         );
     }
 
+    pub(in crate::big_picture) fn left(&mut self) {
+        self.last_focus = None;
+    }
+
+    fn show_hero_for_its_actions(&mut self, window: &mut Window) {
+        const HERO_ACTIONS: [&str; 4] = [
+            SIGN_OUT_BUTTON_ID,
+            EXTERNAL_PRIMARY_ACTION_ID,
+            EXTERNAL_SECONDARY_ACTION_ID,
+            EXTERNAL_TERTIARY_ACTION_ID,
+        ];
+        let focus = nav::current_focus_id().or_else(|| self.last_focus.clone());
+        if focus == self.last_focus {
+            return;
+        }
+        if let Some(id) = focus.as_deref().filter(|id| HERO_ACTIONS.contains(id)) {
+            let top = nav::item_bounds(id)
+                .zip(nav::scroll_bounds(SCROLL_ID))
+                .map_or(0., |(item, view)| {
+                    let below = item.bottom() + px(theme::spacing(8.)) - view.bottom();
+                    f32::from(below - self.scroll.offset().y).max(0.)
+                });
+            nav::scroll::animate(
+                SCROLL_ID,
+                hydra_bp_nav::auto_scroll::ScrollOffsets {
+                    left: 0.,
+                    top: f64::from(top),
+                },
+                window,
+            );
+        }
+        self.last_focus = focus;
+    }
+
     fn load(&mut self, target: String, cx: &mut Context<BigPicture>) {
         self.generation += 1;
         let generation = self.generation;
@@ -1005,6 +1044,7 @@ impl ProfilePage {
         if self.data.as_ref().map(|d| &d.target) != Some(&target) {
             self.load(target.clone(), cx);
         }
+        self.show_hero_for_its_actions(window);
         // the souvenir cards open the lightbox for this user's souvenirs
         souvenir_cards::set_owner(&target);
         // the souvenir row's paging (more to load, loading)
@@ -1082,9 +1122,22 @@ impl ProfilePage {
             })
             .collect();
         let loading = !own && !profile_done;
+        let subscribed = if own {
+            crate::services::library_sync::has_active_subscription()
+        } else {
+            external.is_some_and(|p| {
+                p.get("hasActiveSubscription")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false)
+            })
+        };
+
+        // the profile's games: the own library grouped (not concealed), or
+        // the other user's remote library
+        let rows = library_rows(data, own, subscribed);
         // another user's remote favorite, else its fallback
         let favorite = if own {
-            favorite_game()
+            rows.favorite.clone()
         } else {
             data.remote_favorite
                 .as_ref()
@@ -1104,28 +1157,7 @@ impl ProfilePage {
                 })
                 .map(remote_favorite)
         };
-        let subscribed = if own {
-            crate::services::library_sync::has_active_subscription()
-        } else {
-            external.is_some_and(|p| {
-                p.get("hasActiveSubscription")
-                    .and_then(Value::as_bool)
-                    .unwrap_or(false)
-            })
-        };
-
-        // the profile's games: the own library grouped (not concealed), or
-        // the other user's remote library
-        let library_rows: Vec<Presentation> = if own {
-            crate::big_picture::library::with_store(|store| {
-                hydra_core::library::group_library_games(&store.library(), &[])
-            })
-        } else {
-            data.remote_library
-                .as_ref()
-                .map(|(games, _)| games.iter().filter_map(remote_presentation).collect())
-                .unwrap_or_default()
-        };
+        let library_rows = &rows.library;
         let total_library = if own {
             library_rows.len() as f64
         } else {
@@ -1137,20 +1169,18 @@ impl ProfilePage {
                 .unwrap_or(0.)
         };
         let activity: Vec<sections::Activity> = if own {
-            recent_games(&library_rows, subscribed)
+            recent_games(&rows.recent, subscribed)
         } else {
-            let remote = data.remote_recent.clone().unwrap_or_default();
-            let source: Vec<Presentation> = if remote.is_empty() {
-                library_rows.clone()
+            let remote = data.remote_recent.as_deref().unwrap_or_default();
+            if remote.is_empty() {
+                recent_games(&rows.recent, subscribed)
             } else {
-                remote.iter().filter_map(remote_presentation).collect()
-            };
-            recent_games(&source, subscribed)
+                let remote: Vec<Presentation> =
+                    remote.iter().filter_map(remote_presentation).collect();
+                recent_games(&recent_rows(&remote), subscribed)
+            }
         };
-        let carousel_rows: Vec<Presentation> = library_rows
-            .iter()
-            .map(|row| carousel_presentation(row, subscribed))
-            .collect();
+        let carousel_rows = &rows.carousel;
 
         // the souvenirs
         let souvenirs = sections::Souvenirs {
@@ -1174,7 +1204,8 @@ impl ProfilePage {
                 .and_then(|s| s.get("items"))
                 .and_then(Value::as_array)
                 .cloned()
-                .unwrap_or_default(),
+                .unwrap_or_default()
+                .into(),
             card_up: None,
             scroll: self.souvenir_scroll.clone(),
         };
@@ -1437,7 +1468,7 @@ impl ProfilePage {
                         window,
                     ));
                     sections_el = sections_el.child(sections::library_row(
-                        &carousel_rows,
+                        &rows,
                         total_library as usize,
                         offsets.library_card,
                         library_up.as_deref(),
@@ -1694,13 +1725,14 @@ impl ProfilePage {
                             .with(FocusDirection::Right, right)
                             .with(FocusDirection::Down, sections::target(first_content));
                         let action = entry.action;
-                        Button::new(id, entry.label.clone())
+                        let mut button = Button::new(id, entry.label.clone())
                             .variant(entry.variant)
                             .icon(entry.icon, 20.)
                             .navigation_overrides(overrides)
                             .loading(performing)
-                            .on_click(Handler::new(move |_, cx| press_external_action(action, cx)))
-                            .render(window)
+                            .on_click(Handler::new(move |_, cx| press_external_action(action, cx)));
+                        button.suppress_auto_scroll = true;
+                        button.render(window)
                     })
                     .collect();
                 div()
@@ -1723,23 +1755,22 @@ impl ProfilePage {
                     .with(FocusDirection::Right, FocusOverrideTarget::Block)
                     // down to the first content
                     .with(FocusDirection::Down, sections::target(first_content));
+                let mut sign_out = Button::new(SIGN_OUT_BUTTON_ID, tr("user_profile.sign_out"))
+                    .variant(Variant::Danger)
+                    .icon("sign-out", 20.)
+                    .navigation_overrides(overrides)
+                    // sign out: the confirmation first
+                    .on_click(Handler::new(|_, cx| {
+                        with_page(cx, |page| page.open_sign_out())
+                    }));
+                sign_out.suppress_auto_scroll = true;
                 div()
                     .relative()
                     .flex()
                     .items_center()
                     .gap(px(theme::spacing(4.)))
                     .child(nav::elements::region_probe(HERO_ACTIONS_REGION_ID))
-                    .child(
-                        Button::new(SIGN_OUT_BUTTON_ID, tr("user_profile.sign_out"))
-                            .variant(Variant::Danger)
-                            .icon("sign-out", 20.)
-                            .navigation_overrides(overrides)
-                            // sign out: the confirmation first
-                            .on_click(Handler::new(|_, cx| {
-                                with_page(cx, |page| page.open_sign_out())
-                            }))
-                            .render(window),
-                    )
+                    .child(sign_out.render(window))
             })
         });
         div()
@@ -1901,6 +1932,7 @@ fn load_remote_library(target: String, generation: u64, known: Option<usize>) {
             with_page(cx, |page| {
                 if let Some(data) = page.data.as_mut().filter(|d| d.generation == generation) {
                     data.remote_library = Some(library);
+                    data.rows.take();
                 }
             })
         },
@@ -2208,6 +2240,7 @@ fn avatar(url: Option<&str>, window: &mut Window) -> AnyElement {
 
 /// The favorite game: the library game played the longest, with its
 /// picture and playtime.
+#[derive(Clone)]
 struct Favorite {
     title: String,
     image: Option<String>,
@@ -2237,28 +2270,25 @@ fn remote_favorite(game: &Value) -> Favorite {
     }
 }
 
-fn favorite_game() -> Option<Favorite> {
-    crate::big_picture::library::with_store(|store| {
-        store
-            .download_library()
+fn favorite_game(games: &[LibraryGame]) -> Option<Favorite> {
+    games
+        .iter()
+        .filter(|g| g.displayed_play_time() > 0.)
+        .max_by(|a, b| a.displayed_play_time().total_cmp(&b.displayed_play_time()))
+        .map(|g| Favorite {
+            title: g.title().to_string(),
+            image: [
+                "customIconUrl",
+                "iconUrl",
+                "coverImageUrl",
+                "libraryImageUrl",
+                "customLogoImageUrl",
+                "logoImageUrl",
+            ]
             .iter()
-            .filter(|g| g.displayed_play_time() > 0.)
-            .max_by(|a, b| a.displayed_play_time().total_cmp(&b.displayed_play_time()))
-            .map(|g| Favorite {
-                title: g.title().to_string(),
-                image: [
-                    "customIconUrl",
-                    "iconUrl",
-                    "coverImageUrl",
-                    "libraryImageUrl",
-                    "customLogoImageUrl",
-                    "logoImageUrl",
-                ]
-                .iter()
-                .find_map(|k| g.str(k).filter(|s| !s.is_empty()).map(str::to_string)),
-                seconds: g.displayed_play_time() / 1000.,
-            })
-    })
+            .find_map(|k| g.str(k).filter(|s| !s.is_empty()).map(str::to_string)),
+            seconds: g.displayed_play_time() / 1000.,
+        })
 }
 
 /// Layout keeps 1/64px and a picture is filtered at its fractional box;
@@ -2316,6 +2346,60 @@ impl ChromiumOffsets {
     }
 }
 
+struct LibraryRows {
+    own: bool,
+    subscribed: bool,
+    generation: u64,
+    library: Vec<Presentation>,
+    carousel: Rc<Vec<Presentation>>,
+    carousel_ids: Rc<Vec<String>>,
+    recent: Vec<Presentation>,
+    favorite: Option<Favorite>,
+}
+
+fn library_rows(data: &Data, own: bool, subscribed: bool) -> Rc<LibraryRows> {
+    crate::big_picture::library::with_store(|store| {
+        let generation = store.generation();
+        let mut rows = data.rows.borrow_mut();
+        if let Some(rows) = rows.as_ref()
+            && (rows.own, rows.subscribed, rows.generation) == (own, subscribed, generation)
+        {
+            return rows.clone();
+        }
+        let library: Vec<Presentation> = if own {
+            hydra_core::library::group_library_games(&store.library(), &[])
+        } else {
+            data.remote_library
+                .as_ref()
+                .map(|(games, _)| games.iter().filter_map(remote_presentation).collect())
+                .unwrap_or_default()
+        };
+        let carousel: Vec<Presentation> = library
+            .iter()
+            .map(|row| carousel_presentation(row, subscribed))
+            .collect();
+        let carousel_ids = carousel
+            .iter()
+            .map(|row| sections::library_item_id(row.game.shop(), row.game.object_id()))
+            .collect();
+        let recent = recent_rows(&library);
+        let favorite = own
+            .then(|| favorite_game(store.download_library()))
+            .flatten();
+        rows.insert(Rc::new(LibraryRows {
+            own,
+            subscribed,
+            generation,
+            library,
+            carousel: Rc::new(carousel),
+            carousel_ids: Rc::new(carousel_ids),
+            recent,
+            favorite,
+        }))
+        .clone()
+    })
+}
+
 /// A game of another user's library as a one-member row (its
 /// `playTimeInSeconds` as the milliseconds the cards read).
 fn remote_presentation(game: &Value) -> Option<Presentation> {
@@ -2324,7 +2408,7 @@ fn remote_presentation(game: &Value) -> Option<Presentation> {
         map.entry("playTimeInMilliseconds")
             .or_insert(Value::from(seconds * 1000.));
     }
-    let game = LibraryGame(std::sync::Arc::new(map));
+    let game = LibraryGame(map.into());
     let (shop, object_id) = game.catalogue_identity();
     Some(Presentation {
         members: vec![game.clone()],
@@ -2335,29 +2419,35 @@ fn remote_presentation(game: &Value) -> Option<Presentation> {
     })
 }
 
+const RECENT_GAMES: usize = 3;
+
+fn recent_rows(rows: &[Presentation]) -> Vec<Presentation> {
+    let mut played: Vec<(&Presentation, i64)> = rows
+        .iter()
+        .filter_map(|row| {
+            let at = row.game.str("lastTimePlayed")?;
+            let at = chrono::DateTime::parse_from_rfc3339(at).ok()?;
+            Some((row, at.timestamp_millis()))
+        })
+        .collect();
+    played.sort_by_key(|(_, at)| std::cmp::Reverse(*at));
+    played
+        .into_iter()
+        .take(RECENT_GAMES)
+        .map(|(row, _)| row.clone())
+        .collect()
+}
+
 /// The three games played last as Recent Activity rows (a readable
 /// `lastTimePlayed`), newest first, with the activity hero picture, the
 /// last-played label and the playtime.
 fn recent_games(rows: &[Presentation], prefer_custom: bool) -> Vec<sections::Activity> {
     use hydra_bp_data::helpers::date::{DateInput, format_relative_date};
-    let stamp = |row: &Presentation| {
-        row.game
-            .str("lastTimePlayed")
-            .and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok())
-            .map(|t| t.timestamp_millis())
-    };
-    let mut games: Vec<(&Presentation, i64)> = rows
-        .iter()
-        .filter_map(|row| stamp(row).map(|t| (row, t)))
-        .collect();
-    games.sort_by(|a, b| b.1.cmp(&a.1));
     let language = crate::app::i18n().language().to_string();
     let now = chrono::Utc::now().timestamp_millis() as f64;
     let fallback = tr("big_picture.recently_played_fallback").to_string();
-    games
-        .into_iter()
-        .take(3)
-        .map(|(row, _)| {
+    rows.iter()
+        .map(|row| {
             let game = &row.game;
             let selected: Vec<&str> = if prefer_custom {
                 Vec::new()
@@ -2439,59 +2529,48 @@ fn play_time_amount(language: &str, seconds: f64) -> String {
 /// cover (library, then cover) leads; without it the selected artwork is
 /// stripped, the custom pictures and the achievement counts are left out.
 fn carousel_presentation(row: &Presentation, subscribed: bool) -> Presentation {
-    let mut map = (*row.game.0).clone();
-    let get = |m: &serde_json::Map<String, Value>, k: &str| {
-        m.get(k)
+    let fields = &row.game.0;
+    let text = |key: &str| {
+        fields
+            .get(key)
             .and_then(Value::as_str)
-            .filter(|s| !s.is_empty())
-            .map(str::to_string)
+            .filter(|text| !text.is_empty())
     };
+    let cell = |value: Value| Arc::new(Cell::from(value));
+    let mut edit = fields.edit();
     if subscribed {
-        let custom =
-            get(&map, "customLibraryImageUrl").or_else(|| get(&map, "customCoverImageUrl"));
-        if let Some(custom) = custom.clone() {
-            map.insert("coverImageUrl".into(), Value::from(custom));
+        let custom = text("customLibraryImageUrl").or_else(|| text("customCoverImageUrl"));
+        if let Some(custom) = custom {
+            edit.set("coverImageUrl", cell(custom.into()));
         }
-        map.insert(
-            "customCoverImageUrl".into(),
-            custom.map(Value::from).unwrap_or(Value::Null),
-        );
+        edit.set("customCoverImageUrl", cell(custom.into()));
     } else {
-        let selected: Vec<String> = map
+        let selected: Vec<&str> = fields
             .get("selectedArtworkTypes")
             .and_then(Value::as_array)
-            .map(|a| {
-                a.iter()
-                    .filter_map(Value::as_str)
-                    .map(str::to_string)
-                    .collect()
-            })
+            .map(|types| types.iter().filter_map(Value::as_str).collect())
             .unwrap_or_default();
         if !selected.is_empty() {
-            if selected.iter().any(|s| s == "grid") {
+            if selected.contains(&"grid") {
                 // the default cover: Steam's own library capsule
                 let (shop, object_id) = row.game.catalogue_identity();
-                map.insert(
-                    "coverImageUrl".into(),
-                    if shop == "steam" {
-                        Value::from(format!(
-                            "https://shared.steamstatic.com/store_item_assets/steam/apps/{object_id}/library_600x900_2x.jpg"
-                        ))
-                    } else {
-                        Value::Null
-                    },
-                );
+                let cover = (shop == "steam").then(|| {
+                    format!(
+                        "https://shared.steamstatic.com/store_item_assets/steam/apps/{object_id}/library_600x900_2x.jpg"
+                    )
+                });
+                edit.set("coverImageUrl", cell(cover.into()));
             }
             for (kind, key) in [
                 ("hero", "libraryHeroImageUrl"),
                 ("logo", "logoImageUrl"),
                 ("icon", "iconUrl"),
             ] {
-                if selected.iter().any(|s| s == kind) {
-                    map.insert(key.into(), Value::Null);
+                if selected.contains(&kind) {
+                    edit.set(key, cell(Value::Null));
                 }
             }
-            map.remove("selectedArtworkTypes");
+            edit.set_opt("selectedArtworkTypes", None);
         }
         for key in [
             "customCoverImageUrl",
@@ -2501,12 +2580,11 @@ fn carousel_presentation(row: &Presentation, subscribed: bool) -> Presentation {
             "achievementCount",
             "unlockedAchievementCount",
         ] {
-            map.insert(key.into(), Value::Null);
+            edit.set(key, cell(Value::Null));
         }
     }
-    let game = LibraryGame(std::sync::Arc::new(map));
     Presentation {
-        game,
+        game: LibraryGame(edit.finish()),
         ..row.clone()
     }
 }

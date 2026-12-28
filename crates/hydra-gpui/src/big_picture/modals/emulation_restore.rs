@@ -17,9 +17,8 @@
 //! (`inspect`) and the restore (`restore`).
 //!
 //! Test runs: the targets are the cards in `HYDRA_DEV_MEMCARD_DIR` inside
-//! `hydra-bp-fixtures` (never the emulator's folders), Pick answers only
-//! `HYDRA_DEV_PICK_FILE` there (never a dialog), Restore (it writes a
-//! memory card) only logs.
+//! `hydra-bp-fixtures` (never the emulator's folders), Pick takes only
+//! files there, Restore (it writes a memory card) only logs.
 
 use std::sync::Arc;
 use std::time::Instant;
@@ -33,11 +32,12 @@ use hydra_bp_nav::{FocusDirection, FocusOverrideTarget, FocusOverrides};
 use hydra_emulators::emulation_saves::{CloudSave, RestoreTarget};
 use hydra_emulators::memcard::{Console, FormatState};
 
-use crate::app::tr;
+use crate::app::{tr, tr_with};
 use crate::big_picture::app::BigPicture;
 use crate::big_picture::components::button::{Button, Variant};
 use crate::big_picture::components::modal::{Modal, ModalMotion, ModalStyle};
-use crate::big_picture::components::toast;
+use crate::big_picture::components::{exact, toast};
+use crate::big_picture::modals::file_explorer::{self, FileExplorerOptions};
 use crate::big_picture::nav::{self, Handler, elements::FocusItem, elements::Group};
 use crate::big_picture::theme;
 
@@ -136,31 +136,17 @@ fn basename(path: &str) -> String {
     path.rsplit(['/', '\\']).next().unwrap_or(path).to_string()
 }
 
-/// A test run's answer for a picker or a folder variable: only a path in
-/// the `hydra-bp-fixtures` folder (an executable there must be empty);
+/// The test run's memory card folder: only one inside `hydra-bp-fixtures`;
 /// `None` outside test mode.
-fn test_fixture(variable: &str) -> Option<Option<std::path::PathBuf>> {
-    if !hydra_core::test_mode::account_writes_blocked() {
-        return None;
-    }
-    let picked = std::env::var_os(variable)
-        .map(std::path::PathBuf::from)
-        .filter(|path| {
-            let in_fixtures = path
-                .components()
-                .any(|c| c.as_os_str().eq_ignore_ascii_case("hydra-bp-fixtures"));
-            let executable = path
-                .extension()
-                .is_some_and(|e| e.eq_ignore_ascii_case("exe"));
-            let empty = std::fs::metadata(path)
-                .map(|m| m.len() == 0)
-                .unwrap_or(true);
-            in_fixtures && (!executable || empty)
-        });
-    if picked.is_none() {
-        log::info!("test mode: blocked a system picker ({variable} unset or outside the fixtures)");
-    }
-    Some(picked)
+fn test_cards() -> Option<Option<std::path::PathBuf>> {
+    hydra_core::test_mode::account_writes_blocked().then(|| {
+        std::env::var_os("HYDRA_DEV_MEMCARD_DIR")
+            .map(std::path::PathBuf::from)
+            .filter(|path| {
+                path.components()
+                    .any(|part| part.as_os_str().eq_ignore_ascii_case("hydra-bp-fixtures"))
+            })
+    })
 }
 
 /// Opens the modal for `save` and loads its targets.
@@ -229,10 +215,7 @@ fn restore_targets(
             db, platform, metadata, downloads,
         );
     }
-    let (Some(Some(dir)), Some(console)) = (
-        test_fixture("HYDRA_DEV_MEMCARD_DIR"),
-        Console::from_platform(platform),
-    ) else {
+    let (Some(Some(dir)), Some(console)) = (test_cards(), Console::from_platform(platform)) else {
         log::info!(
             "test mode: no restore targets (HYDRA_DEV_MEMCARD_DIR unset or not a card platform)"
         );
@@ -301,25 +284,82 @@ fn select(access: &StateAccess, card: String, cx: &mut App) {
     );
 }
 
+/// Opens the file explorer on `console`'s memory cards, in the folder its
+/// emulator keeps them in when there is one. That folder is looked up
+/// first: it doesn't open if `wanted` says no by then.
+pub(in crate::big_picture) fn pick_cards(
+    console: Console,
+    mut options: FileExplorerOptions,
+    wanted: impl Fn(&mut App) -> bool + 'static,
+    cx: &mut App,
+) {
+    options.start_on_places = true;
+    options.no_files = "No memory cards in this folder";
+    options.filters = vec![hydra_core::file_explorer::FileFilter {
+        name: console.pick_filter_name().into(),
+        extensions: console
+            .pick_extensions()
+            .iter()
+            .map(|extension| extension.to_string())
+            .collect(),
+    }];
+    let system = match console {
+        Console::Ps1 => "ps1",
+        Console::Ps2 => "ps2",
+    };
+    let emulator = hydra_emulators::known::known_binary(system)
+        .map(|known| hydra_emulators::known::binary_label(known.binary));
+    let db = crate::app::db();
+    crate::ui_thread::spawn_local(
+        cx,
+        move || {
+            let config = hydra_emulators::config::get_emulator_config(&db, system);
+            hydra_emulators::memcard::memcard_dirs(console, config.executable_path.as_deref())
+                .into_iter()
+                .find(|folder| folder.is_dir())
+                .map(|folder| folder.to_string_lossy().into_owned())
+        },
+        move |folder, cx| {
+            if !wanted(cx) {
+                return;
+            }
+            if let (Some(folder), Some(emulator)) = (folder, emulator) {
+                let name = tr_with(
+                    "big_picture.file_explorer_cards_of",
+                    &[("emulator", emulator.into())],
+                );
+                options.initial_path = Some(folder.clone());
+                options.own_place = Some((name, folder));
+            }
+            file_explorer::pick(options, cx);
+        },
+    );
+}
+
 /// Pick a file: a card file joins the targets, selected.
-fn pick_file(access: &StateAccess, cx: &mut App) {
-    let platform = with(access, cx, |r| r.platform.clone());
+fn pick_file(access: &StateAccess, region: &'static str, cx: &mut App) {
+    let (platform, generation) = with(access, cx, |r| (r.platform.clone(), r.generation));
     let Some(console) = Console::from_platform(&platform) else {
         return;
     };
+    let opener = file_explorer::Opener::new(region);
+    let modal = access.clone();
+    let wanted = move |cx: &mut App| {
+        opener.is_there()
+            && with(&modal, cx, |r| {
+                r.generation == generation && r.motion.visible()
+            })
+    };
     let access = access.clone();
-    crate::ui_thread::spawn(
-        "bp-cloud-restore-pick",
-        move || match test_fixture("HYDRA_DEV_PICK_FILE") {
-            Some(picked) => picked,
-            None => crate::services::file_dialog::FileDialog::new()
-                .add_filter(console.pick_filter_name(), console.pick_extensions())
-                .pick_file(),
-        },
-        move |picked, cx| {
-            let Some(picked) = picked else { return };
-            let chosen = picked.to_string_lossy().into_owned();
-            with(&access, cx, |r| {
+    let options = FileExplorerOptions {
+        title: exact("Pick a memory card"),
+        subtitle: Some(exact("The save is written to the card you choose.")),
+        on_select: std::rc::Rc::new(move |chosen, cx| {
+            file_explorer::close(&chosen, cx);
+            let same = with(&access, cx, |r| {
+                if r.generation != generation {
+                    return false;
+                }
                 if !r.targets.iter().any(|t| t.card_file_path == chosen) {
                     r.targets.push(RestoreTarget {
                         // the label is the file's name
@@ -327,10 +367,15 @@ fn pick_file(access: &StateAccess, cx: &mut App) {
                         card_file_path: chosen.clone(),
                     });
                 }
+                true
             });
-            select(&access, chosen, cx);
-        },
-    );
+            if same {
+                select(&access, chosen, cx);
+            }
+        }),
+        ..Default::default()
+    };
+    pick_cards(console, options, wanted, cx);
 }
 
 /// Restores the save into the selected target, then the caller's success
@@ -363,6 +408,8 @@ fn confirm_restore(props: &Props, cx: &mut App) {
                 &hydra_emulators::emulation_saves::RestoreRequest {
                     platform: &platform,
                     save_id: &save.id,
+                    object_id: save.object_id.as_deref(),
+                    label: save.label.as_deref(),
                     target: &target,
                     metadata: save.metadata.as_ref(),
                     source_file_name: Some(save.file_name.as_str()),
@@ -631,12 +678,12 @@ impl RestoreModal {
                 });
                 // the buttons' focus ring: the primary colour, 1px
                 let pick = memory_card.then(|| {
-                    let access = props.access.clone();
+                    let (access, region) = (props.access.clone(), props.region_id);
                     let mut b = Button::new(props.pick_id, tr("settings.cloud_restore_pick_file"))
                         .variant(Variant::Secondary)
                         .ring_color(theme::primary())
                         .disabled(busy)
-                        .on_click(Handler::new(move |_, cx| pick_file(&access, cx)));
+                        .on_click(Handler::new(move |_, cx| pick_file(&access, region, cx)));
                     if let Some(o) = overrides.clone() {
                         b = b.navigation_overrides(o);
                     }

@@ -113,7 +113,8 @@ pub fn can_retry_with_local_saves(state: Option<&CloudSaveState>) -> bool {
     })
 }
 
-fn connection_id() -> Option<String> {
+/// The Epic link now.
+pub(crate) fn connection_id() -> Option<String> {
     epic::state().and_then(|s| s.connected().map(|c| c.connection_id.clone()))
 }
 
@@ -167,7 +168,7 @@ impl GamePage {
             return;
         }
         if code == Some("update-required") {
-            self.refresh_epic_update(true, cx);
+            self.recheck_epic_update(cx);
         }
         toast::error(
             tr(&epic_launch::launch_error_key(code.unwrap_or_default())),
@@ -213,7 +214,7 @@ impl GamePage {
 
     fn open_epic_conflict(&mut self, member: LibraryGame, cx: &mut Context<Self>) {
         // the section reads its state afresh as the modal opens
-        super::epic_cloud::open_fresh((*member.0).clone());
+        super::epic_cloud::open_fresh(member.0.to_object());
         self.download.epic_launch.conflict = Some(Conflict {
             member,
             anim: ModalAnim::opening(),

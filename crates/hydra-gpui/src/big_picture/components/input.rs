@@ -171,6 +171,8 @@ pub struct InputExtras {
     pub hint: Option<SharedString>,
     /// The border (and the hint) in `--error`.
     pub error: bool,
+    /// The text's size and the field's height (14 and 44 by default).
+    pub size: Option<(f32, f32)>,
 }
 
 /// An [`Input`] with [`InputExtras`].
@@ -197,8 +199,8 @@ impl InputField<'_> {
             .w_full()
             .children(label.map(|label| {
                 div()
-                    .text_size(px(12.))
-                    .line_height(theme::normal_line_height(12.))
+                    .text_size(px(super::copy_size::note(12.)))
+                    .line_height(theme::normal_line_height(super::copy_size::note(12.)))
                     .text_color(theme::text_secondary())
                     .child(label)
             }))
@@ -218,6 +220,10 @@ impl InputField<'_> {
     }
 }
 
+/// The text's line height, of its size.
+const LINE_HEIGHT: f32 = 1.185;
+const CARET_WIDTH: f32 = 1.;
+
 impl Input<'_> {
     pub fn render(self, window: &Window) -> AnyElement {
         self.render_with(InputExtras::default(), window)
@@ -225,6 +231,9 @@ impl Input<'_> {
 
     fn render_with(self, extras: InputExtras, window: &Window) -> AnyElement {
         let disabled = extras.disabled;
+        let (text_size, height) = extras
+            .size
+            .unwrap_or_else(|| (super::copy_size::label(14.), super::copy_size::field(44.)));
         let masked_len = extras.masked;
         let icon_left_size = extras.icon_left_size.unwrap_or(24.);
         let focus_visible = nav::is_focus_visible(self.focus_id);
@@ -263,7 +272,7 @@ impl Input<'_> {
             .relative()
             .flex()
             .items_center()
-            .h(px(44.))
+            .h(px(height))
             .map(|d| if collapsed { d.w(px(44.)) } else { d.w_full() })
             .py(px(theme::spacing(2.)))
             .when(!collapsed, |d| {
@@ -290,25 +299,27 @@ impl Input<'_> {
             })
             .when(!collapsed, |d| {
                 d.child(
-                    text_input(SharedString::from(format!("{}-text", self.focus_id)))
-                        // the input's text is drawn grayscale
-                        .grayscale_text()
-                        .state(self.state.text.downgrade())
-                        .placeholder(self.placeholder.clone())
-                        .placeholder_color(theme::text_secondary())
-                        .selection_color(hsla(rgba8(0x3e, 0x62, 0xc0, 1.0)))
-                        .caret_color(hsla(theme::text()))
-                        .caret_w(px(1.))
-                        .flex_1()
-                        .min_w_0()
-                        .text_size(px(14.))
-                        .line_height(px(16.59))
-                        .text_color(if masked_len.is_some() {
-                            theme::white(0.)
-                        } else {
-                            theme::text()
-                        })
-                        .whitespace_nowrap(),
+                    // a placeholder longer than the field ends at its edge
+                    div().flex_1().min_w_0().overflow_x_hidden().child(
+                        text_input(SharedString::from(format!("{}-text", self.focus_id)))
+                            // the input's text is drawn grayscale
+                            .grayscale_text()
+                            .state(self.state.text.downgrade())
+                            .placeholder(self.placeholder.clone())
+                            .placeholder_color(theme::text_secondary())
+                            .selection_color(hsla(rgba8(0x3e, 0x62, 0xc0, 1.0)))
+                            .caret_color(hsla(theme::text()))
+                            .caret_w(px(CARET_WIDTH))
+                            .w_full()
+                            .text_size(px(text_size))
+                            .line_height(px(text_size * LINE_HEIGHT))
+                            .text_color(if masked_len.is_some() {
+                                theme::white(0.)
+                            } else {
+                                theme::text()
+                            })
+                            .whitespace_nowrap(),
+                    ),
                 )
             })
             // a password: the bullets over the (transparent) text
@@ -320,7 +331,7 @@ impl Input<'_> {
                     .bottom_0()
                     .flex()
                     .items_center()
-                    .text_size(px(14.))
+                    .text_size(px(text_size))
                     .text_color(theme::text())
                     .grayscale_text()
                     .child("\u{2022}".repeat(n))

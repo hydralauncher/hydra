@@ -303,6 +303,11 @@ pub fn is_open() -> bool {
     STATE.with(|s| s.borrow().is_some())
 }
 
+/// The viewer, or the panel in its place while a screenshot loads by id.
+pub fn is_showing() -> bool {
+    is_open() || STATUS.with(|s| s.borrow().is_some())
+}
+
 /// The viewer's copies of a screenshot a write changed (a like: the main
 /// app's optimistic patch, then its answer or the rollback).
 pub(in crate::big_picture) fn apply_edit(id: &str, edit: &hydra_core::screenshots::feed::Edit) {
@@ -595,8 +600,8 @@ const STATUS_CLOSE_FOCUS_ID: &str = "screenshot-lightbox-status-close";
 
 /// Opens a screenshot by id (a notification's `?screenshot=`): the loading
 /// panel, then the screenshot (the main app's `fetch_screenshot`), or the
-/// private / unavailable panel.
-pub fn open_by_id(owner: String, id: String, cx: &mut App) {
+/// private / unavailable panel. `at_comments` gives the comments the focus.
+pub fn open_by_id(owner: String, id: String, at_comments: bool, cx: &mut App) {
     let generation = next_generation();
     OPENER.with(|o| *o.borrow_mut() = nav::current_focus_id());
     STATUS.with(|s| *s.borrow_mut() = Some((Status::Loading, generation)));
@@ -610,8 +615,18 @@ pub fn open_by_id(owner: String, id: String, cx: &mut App) {
             Ok(Some(shot)) => {
                 STATUS.with(|s| *s.borrow_mut() = None);
                 let opener = OPENER.with(|o| o.borrow().clone());
+                let comments = (at_comments && crate::screenshot_ui::comments_enabled())
+                    .then(|| super::comments::stage_right(&shot))
+                    .flatten();
                 open(vec![shot], 0, cx);
                 OPENER.with(|o| *o.borrow_mut() = opener);
+                if let Some(id) = comments {
+                    STATE.with(|s| {
+                        if let Some(open) = s.borrow_mut().as_mut() {
+                            open.viewer.initial_focus = id;
+                        }
+                    });
+                }
                 return;
             }
             Ok(None) => Status::Unavailable,

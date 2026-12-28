@@ -14,19 +14,22 @@ use gpui::{
     div, img, prelude::*, px,
 };
 use hydra_bp_data::toast::{FallbackVisual, ToastOptions, ToastState, ToastType};
+use hydra_bp_nav::screen_actions::ScreenActionDefinition;
 
 use super::modal::out_quint;
+use super::tv_dialog::{Pad, Sizes, pad_glyph};
 use super::{css, icon};
 use crate::big_picture::app::BigPicture;
 use crate::big_picture::motion::Tween;
-use crate::big_picture::nav::Handler;
+use crate::big_picture::nav::{self, Handler};
 use crate::big_picture::pages::library::art::{self, Made, Premul};
 use crate::big_picture::theme;
 use crate::big_picture::theme::{black, rgba8, white};
 
 /// The enter / exit duration (cubic-bezier(0.22, 1, 0.36, 1)).
 const MOTION_MS: f32 = 260.;
-const CARD_WIDTH: f32 = 512.;
+/// How long a toast with an action stays: time to read it and press Menu.
+const ACTION_MS: u64 = 8000;
 
 /// The store with the UI's action handlers.
 pub type ToastStore = ToastState<Handler>;
@@ -154,6 +157,14 @@ fn cover_without_mips(image: &image::DynamicImage, w: u32, h: u32) -> image::Rgb
     art::cover_fill(image, w.max(1), h.max(1))
 }
 
+/// A toast's or a dialog's square picture, `size` pixels wide.
+pub(in crate::big_picture) fn cover(url: &str, size: f32, window: &Window) -> art::Art {
+    let pixels = (size * window.scale_factor()).round() as u32;
+    art::picture(&format!("toast:{url}:{pixels}:l0"), url, move |image| {
+        Made::from(cover_without_mips(&image, pixels, pixels))
+    })
+}
+
 /// The accent color's `radial-gradient(circle at left top, color 10% 0%,
 /// 6.5% 36%, 3% 56%, transparent 75%)` over the padding box (the circle
 /// reaches the farthest corner), painted on the CPU.
@@ -174,15 +185,25 @@ fn accent_gradient(r: u8, g: u8, b: u8, w: u32, h: u32, scale: f32) -> Made {
     Made::from(out)
 }
 
+impl ToastHost {
+    /// A toast shows, waits for its turn or still leaves.
+    pub(in crate::big_picture) fn on_screen(&self) -> bool {
+        self.store.visible || self.shown.is_some()
+    }
+}
+
 impl BigPicture {
     /// Shows a toast inside the root.
     pub(in crate::big_picture) fn toast_show(
         &mut self,
         toast_type: ToastType,
         title: String,
-        options: ToastOptions<Handler>,
+        mut options: ToastOptions<Handler>,
         cx: &mut Context<Self>,
     ) {
+        if options.action.is_some() {
+            options.duration.get_or_insert(ACTION_MS);
+        }
         self.toast.store.show(toast_type, title, options);
         cx.notify();
     }
@@ -353,43 +374,44 @@ impl BigPicture {
                 })
             }
         };
+        let sizes = Sizes::of(window);
+        let media_size = sizes.picture();
         let viewport = window.viewport_size();
         let viewport_w = f32::from(viewport.width);
         let card_w = if viewport_w <= 720. {
             viewport_w - theme::spacing(6.)
         } else {
-            CARD_WIDTH.min(viewport_w - theme::spacing(12.))
+            sizes.toast.min(viewport_w - theme::spacing(12.))
         };
         let scale_factor = window.scale_factor();
 
         // the media: the picture, or the fallback icon
-        let media_px = (56. * scale_factor).round() as u32;
-        let picture = toast.image_url.as_deref().map(|url| {
-            art::picture(&format!("toast:{url}:{media_px}:l0"), url, move |image| {
-                Made::from(cover_without_mips(&image, media_px, media_px))
-            })
-        });
+        let picture = toast
+            .image_url
+            .as_deref()
+            .map(|url| cover(url, media_size, window));
         let media: AnyElement = match picture.as_ref().and_then(|a| a.image()) {
             Some(image) => img(ImageSource::Render(image))
-                .size(px(56.))
+                .size(px(media_size))
                 .rounded(px(6.))
                 .into_any_element(),
             // a failed picture: the fallback; while loading, an empty box
             None if picture.as_ref().is_some_and(|a| !a.is_failed()) => {
-                div().size(px(56.)).into_any_element()
+                div().size(px(media_size)).into_any_element()
             }
             None => {
+                let glyph = (media_size * 0.57).round();
                 let symbol = match toast.fallback_visual {
-                    FallbackVisual::Settings => icon("gear", 32., white(0.5)),
-                    FallbackVisual::Downloads => icon("download-simple", 32., white(0.5)),
+                    FallbackVisual::Settings => icon("gear", glyph, white(0.5)),
+                    FallbackVisual::Downloads => icon("download-simple", glyph, white(0.5)),
                     // the Hydra icon at opacity 0.5
-                    FallbackVisual::Hydra => icon("hydra-icon", 32., white(0.5)),
+                    FallbackVisual::Hydra => icon("hydra-icon", glyph, white(0.5)),
                 };
                 div()
                     .flex()
                     .items_center()
                     .justify_center()
-                    .size(px(56.))
+                    .size(px(media_size))
                     .rounded(px(6.))
                     .bg(white(0.06))
                     .child(symbol)
@@ -397,7 +419,12 @@ impl BigPicture {
             }
         };
 
-        // the accent's radial gradient over the padding box
+        // the accent's radial gradient over the padding box (its height is
+        // the last frame's)
+        let card_h = super::fx::bounds(CONTAINER_PROBE)
+            .map_or(media_size + 2. * sizes.gap, |rect| {
+                f32::from(rect.size.height)
+            });
         let accent = toast
             .color
             .as_deref()
@@ -405,14 +432,28 @@ impl BigPicture {
             .map(|(r, g, b)| {
                 let (w, h) = (
                     (card_w * scale_factor).round() as u32,
-                    (88. * scale_factor).round() as u32,
+                    (card_h * scale_factor).round() as u32,
                 );
                 art::art(&format!("toast-accent:{r},{g},{b}:{w}x{h}"), move |_| {
                     Some(accent_gradient(r, g, b, w, h, scale_factor))
                 })
             });
 
-        let has_action = toast.action.is_some();
+        // the Menu button runs the action, from anywhere on the page
+        if let Some(action) = &toast.action
+            && !self.toast.exiting
+            && nav::active_layer_id().as_deref() == Some(nav::layout::BIG_PICTURE_APP_LAYER_ID)
+        {
+            let (run, close) = (action.on_click.clone(), close());
+            let mut actions = nav::ScreenActionSet::default();
+            actions.press.start = Some(ScreenActionDefinition::Handler(Handler::new(
+                move |window, cx| {
+                    (run.0)(window, cx);
+                    (close.0)(window, cx);
+                },
+            )));
+            nav::screen_actions("toast", actions);
+        }
         let text = div()
             .flex()
             .flex_col()
@@ -420,12 +461,11 @@ impl BigPicture {
             .gap(px(4.))
             .flex_1()
             .min_w_0()
-            .min_h(px(52.))
             .child(
                 div()
                     .text_color(theme::primary())
-                    .text_size(px(14.))
-                    .line_height(px(18.))
+                    .text_size(px(sizes.toast_title))
+                    .line_height(px(sizes.toast_title * 1.3))
                     .font_weight(FontWeight::BOLD)
                     .line_clamp(2)
                     .child(super::exact(&toast.title)),
@@ -433,11 +473,10 @@ impl BigPicture {
             .children(toast.message.clone().filter(|m| !m.is_empty()).map(|m| {
                 div()
                     .text_color(theme::text())
-                    .text_size(px(14.))
-                    .line_height(px(15.))
+                    .text_size(px(sizes.small))
+                    .line_height(px(sizes.small * 1.35))
                     .opacity(0.65)
-                    .line_clamp(2)
-                    // line-height 15px: GPUI keeps the font's 18px lines
+                    .line_clamp(3)
                     .child(super::exact(&m))
             }));
         let action = toast.action.clone().map(|action| {
@@ -448,25 +487,21 @@ impl BigPicture {
                 .flex()
                 .flex_none()
                 .items_center()
-                .justify_center()
-                .h(px(45.))
-                .px(px(theme::spacing(4.)))
-                .rounded(px(theme::SPACING_UNIT))
-                .border_1()
-                .border_color(theme::secondary_border())
-                .bg(theme::secondary())
-                .text_color(white(0.8))
-                .text_size(px(14.))
-                .line_height(theme::normal_line_height(14.))
+                .gap(px(10.))
+                .mt(px(sizes.gap / 2.))
+                .text_color(theme::text())
+                .text_size(px(sizes.small))
+                .line_height(px(sizes.small * 1.6))
                 .cursor_pointer()
-                .hover(|s| s.bg(theme::secondary_hover()))
-                .transitions(|t| t.bg(css(250, crate::theme::ease_in_out)))
+                .hover(|s| s.text_color(white(1.)))
                 .on_click(move |_, window, cx| {
                     (run.0)(window, cx);
                     (close.0)(window, cx);
                 })
+                .child(pad_glyph(Pad::Menu, &sizes))
                 .child(super::exact(&action.label))
         });
+        let text = text.children(action.map(|action| div().flex().child(action)));
         let close_button = {
             let close = close();
             let hovered = self.toast.hovered_close && crate::big_picture::nav::pointer_events();
@@ -496,19 +531,17 @@ impl BigPicture {
             .relative()
             .flex()
             .items_center()
-            .gap(px(16.))
-            .p(px(16.))
+            .gap(px(sizes.gap))
+            .p(px(sizes.gap))
             .child(
                 div()
                     .flex_none()
-                    .size(px(56.))
+                    .size(px(media_size))
                     .overflow_hidden()
                     .rounded(px(6.))
                     .child(media),
             )
-            .child(div().flex_none().w(px(1.)).h(px(40.)).bg(white(0.16)))
             .child(text)
-            .children(action)
             .child(close_button);
         // the toast's text is drawn grayscale
         let card = div()
@@ -530,7 +563,7 @@ impl BigPicture {
                     .left_0()
                     .top_0()
                     .w(px(card_w))
-                    .h(px(88.))
+                    .h(px(card_h))
                     .rounded_t(px(theme::spacing(3.) - 1.))
                     .rounded_b(px(theme::spacing(3.)))
             }))
@@ -554,7 +587,6 @@ impl BigPicture {
                             ),
                     ),
             );
-        let _ = has_action;
         Some(
             div()
                 .absolute()

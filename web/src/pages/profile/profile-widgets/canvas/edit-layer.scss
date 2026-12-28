@@ -12,6 +12,9 @@
 
   @include globals.phone {
     bottom: calc(var(--app-bottom-nav-height) + env(safe-area-inset-bottom));
+    // Keeps the bar out of the navigation while it slides.
+    overflow-y: clip;
+    overflow-x: visible;
   }
 
   > * {

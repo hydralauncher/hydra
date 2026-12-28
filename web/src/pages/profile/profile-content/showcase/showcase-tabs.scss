@@ -3,30 +3,106 @@
 $cut-fade: 24px;
 $tab-padding: 14px;
 $tab-padding-tight: 11px;
+$bar-height: 52px;
+$glass-bar-height: 56px;
+$phone-tab-height: 48px;
+$phone-gutter: calc(globals.$spacing-unit * 2);
+// The gap between the app header and the floating bar.
+$float-gap: 8px;
 
 .showcase-tabs {
-  --tab-padding: #{$tab-padding};
   position: relative;
-  display: flex;
-  align-items: center;
-  gap: calc(globals.$spacing-unit * 2);
-  box-sizing: border-box;
   width: 100%;
-  height: 64px;
   padding-inline: max(
     globals.$page-gutter,
     calc((100% - globals.$profile-page-max-width) / 2 + globals.$page-gutter)
   );
+  // The empty sides of the row don't cover the page under it.
+  pointer-events: none;
 
-  &[data-tight] {
-    --tab-padding: #{$tab-padding-tight};
+  @include globals.phone {
+    padding-inline: $phone-gutter;
   }
 
-  &--actions-only {
-    justify-content: flex-end;
+  &--sticky {
+    position: sticky;
+    top: calc(var(--app-header-height) + #{$float-gap});
+    // Above the page content, below the header, menus and modals.
+    z-index: 3;
+  }
+
+  &__bar {
+    --tab-padding: #{$tab-padding};
+    // How far the floating bar reaches past the tabs on each side.
+    --float-overhang: 12px;
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    align-items: center;
+    gap: calc(globals.$spacing-unit * 2);
+    height: $bar-height;
+    border-bottom: 1px solid globals.$border-color;
+    pointer-events: auto;
+    transition: border-color ease 0.2s;
+
+    &[data-tight] {
+      --tab-padding: #{$tab-padding-tight};
+    }
+
+    &:has([data-step="4"]) .showcase-tabs__tab > svg {
+      display: none;
+    }
+
+    // The floating glass behind the tabs. Showing it moves nothing.
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0 calc(var(--float-overhang) * -1) -1px;
+      z-index: -1;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 8px;
+      background-color: rgba(13, 13, 13, 0.84);
+      backdrop-filter: blur(16px);
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+      opacity: 0;
+      pointer-events: none;
+      transition:
+        opacity ease 0.2s,
+        background-color ease 0.2s,
+        box-shadow ease 0.2s;
+    }
 
     @include globals.phone {
-      padding-bottom: 12px;
+      --float-overhang: 8px;
+      gap: 0;
+      height: $phone-tab-height;
+    }
+  }
+
+  &--stuck &__bar {
+    border-color: transparent;
+
+    &::before {
+      opacity: 1;
+    }
+  }
+
+  .profile-showcase-actions {
+    transition:
+      opacity ease 0.2s,
+      visibility 0s;
+  }
+
+  &--stuck .profile-showcase-actions {
+    visibility: hidden;
+    opacity: 0;
+    transition:
+      opacity ease 0.2s,
+      visibility 0s 0.2s;
+
+    // The tabs need the room.
+    @include globals.phone {
+      display: none;
     }
   }
 
@@ -73,9 +149,9 @@ $tab-padding-tight: 11px;
     align-items: center;
     gap: globals.$spacing-unit;
     box-sizing: border-box;
-    height: 36px;
-    padding: 0 var(--tab-padding) 2px;
-    color: globals.$subtle-color;
+    height: $bar-height;
+    padding: 0 var(--tab-padding);
+    color: globals.$soft-color;
     font-size: globals.$body-font-size;
     font-weight: 500;
     text-decoration: none;
@@ -107,35 +183,63 @@ $tab-padding-tight: 11px;
 
   &__underline {
     position: absolute;
-    inset: auto 0 0;
+    inset: auto var(--tab-padding) 0;
     height: 2px;
     background-color: globals.$muted-color;
   }
 
-  &__tab:first-child &__underline {
-    left: var(--tab-padding);
-
-    @include globals.phone {
-      left: 0;
-    }
-  }
-
   @include globals.phone {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 0;
-    height: auto;
-    padding-inline: 0;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-
     &__nav {
-      margin: 0;
-      padding-inline: globals.$spacing-unit;
+      flex: 1 1 0;
+      margin-left: -10px;
     }
 
     &__tab {
-      height: 48px;
-      padding: 0 10px 2px;
+      height: $phone-tab-height;
+      padding: 0 10px;
+
+      > svg {
+        display: none;
+      }
+    }
+
+    &__underline {
+      inset-inline: 10px;
+    }
+  }
+}
+
+// On a full-page background the bar is always glass.
+.profile-showcase-hero--full-page ~ .showcase-tabs {
+  margin-top: $float-gap;
+
+  .showcase-tabs__bar {
+    --float-overhang: 0px;
+    height: $glass-bar-height;
+    padding: 0 globals.$spacing-unit 0 calc(globals.$spacing-unit * 2);
+    border-color: transparent;
+
+    @include globals.phone {
+      height: $phone-tab-height;
+      padding: 0 calc(globals.$spacing-unit * 1.5);
+    }
+  }
+
+  &:not(.showcase-tabs--stuck) .showcase-tabs__bar::before {
+    background-color: rgba(13, 13, 13, 0.66);
+    box-shadow: none;
+    opacity: 1;
+  }
+
+  .showcase-tabs__tab {
+    height: $glass-bar-height;
+
+    &:not(:hover, .showcase-tabs__tab--active) {
+      color: #c7c9d3;
+    }
+
+    @include globals.phone {
+      height: $phone-tab-height;
     }
   }
 }

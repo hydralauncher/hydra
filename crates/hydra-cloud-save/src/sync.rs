@@ -346,6 +346,47 @@ pub fn is_sync_active(game: &GameId) -> bool {
         .contains_key(&game.scope_key())
 }
 
+/// What a running sync does to the save files.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Transfer {
+    Upload,
+    Restore,
+}
+
+/// The games whose saves a sync uploads or restores now.
+pub fn transfers() -> Vec<(GameId, Transfer)> {
+    let active: Vec<(String, Arc<Slot>)> = active_syncs()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .map(|(scope, slot)| (scope.clone(), slot.clone()))
+        .collect();
+    active
+        .into_iter()
+        .filter_map(|(scope, slot)| {
+            let [shop, object_id] = serde_json::from_str(&scope).ok()?;
+            let state = slot.state.lock().unwrap_or_else(|e| e.into_inner());
+            let stage = state.latest.as_ref().map(|progress| progress.stage);
+            Some((GameId { shop, object_id }, transfer(&state.key, stage)?))
+        })
+        .collect()
+}
+
+/// Comparing changes no file, but after a game closed the upload is what
+/// follows.
+fn transfer(operation_key: &str, stage: Option<ProgressStage>) -> Option<Transfer> {
+    match stage {
+        Some(ProgressStage::Uploading) => Some(Transfer::Upload),
+        Some(ProgressStage::Restoring) => Some(Transfer::Restore),
+        Some(ProgressStage::Completed | ProgressStage::Conflict) => None,
+        Some(ProgressStage::Analyzing) | None => {
+            serde_json::from_str::<serde_json::Value>(operation_key)
+                .is_ok_and(|key| key[1] == SyncTrigger::PostExit.as_str())
+                .then_some(Transfer::Upload)
+        }
+    }
+}
+
 fn wait_for(slot: &Arc<Slot>) -> Result<SyncResult> {
     let mut state = slot.state.lock().unwrap_or_else(|e| e.into_inner());
     while state.result.is_none() {
@@ -1360,4 +1401,41 @@ pub fn resolve_conflict(
         };
         run_sync(&run, Some(resolution), 0)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_what_changes_saves_is_a_transfer() {
+        let key = |trigger: SyncTrigger| {
+            serde_json::to_string(&serde_json::json!([
+                "sync",
+                trigger.as_str(),
+                "environment",
+                null
+            ]))
+            .unwrap_or_default()
+        };
+        let (page, exit) = (key(SyncTrigger::GamePageOpen), key(SyncTrigger::PostExit));
+        assert_eq!(transfer(&page, None), None);
+        assert_eq!(transfer(&page, Some(ProgressStage::Analyzing)), None);
+        assert_eq!(transfer("resolve:keep-local:environment", None), None);
+        for (stage, expected) in [
+            (ProgressStage::Uploading, Some(Transfer::Upload)),
+            (ProgressStage::Restoring, Some(Transfer::Restore)),
+            (ProgressStage::Completed, None),
+            (ProgressStage::Conflict, None),
+        ] {
+            assert_eq!(transfer(&page, Some(stage)), expected);
+            assert_eq!(transfer(&exit, Some(stage)), expected);
+        }
+        // the upload follows the comparison
+        assert_eq!(transfer(&exit, None), Some(Transfer::Upload));
+        assert_eq!(
+            transfer(&exit, Some(ProgressStage::Analyzing)),
+            Some(Transfer::Upload)
+        );
+    }
 }

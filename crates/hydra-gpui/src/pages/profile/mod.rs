@@ -430,11 +430,14 @@ impl ProfilePage {
             let mut last = library::stats_up();
             loop {
                 cx.background_executor()
-                    .timer(std::time::Duration::from_millis(100))
+                    .timer(library::next_stats_flip())
                     .await;
                 let up = library::stats_up();
                 if up != last {
                     last = up;
+                    if cx.update(crate::services::covered::is_main_covered) {
+                        continue;
+                    }
                     if page.update(cx, |_, cx| cx.notify()).is_err() {
                         break;
                     }
@@ -499,11 +502,13 @@ impl ProfilePage {
         self.covers.stop_animations();
         self.lightbox.open_id = None;
         self.lightbox.shown.jump(0.0);
+        self.lightbox.images.clear();
         self.reset_screenshots();
         if !self.user_id.is_empty()
             && Self::signed_in_user_id().as_deref() == Some(self.user_id.as_str())
         {
             self.parked = true;
+            self.covers.trim();
             return;
         }
         self.drop_profile();
@@ -514,6 +519,10 @@ impl ProfilePage {
         self.requested_at = None;
         self.images.clear();
         self.covers = library::Covers::default();
+        self.avatar = None;
+        self.banner = None;
+        self.local_banner = None;
+        self.souvenirs.thumbs.clear();
         self.user_id.clear();
         self.profile = None;
     }
@@ -906,8 +915,10 @@ impl ProfilePage {
             (size * app::scale()).ceil() as u32,
             move |image, cx| {
                 let _ = weak.update(cx, |page, cx| {
-                    page.images.insert(key, Some(image));
-                    cx.notify();
+                    if let Some(slot) = page.images.get_mut(&key) {
+                        *slot = Some(image);
+                        cx.notify();
+                    }
                 });
             },
         );

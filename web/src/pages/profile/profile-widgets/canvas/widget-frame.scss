@@ -14,6 +14,7 @@
 }
 
 $frame-radius: 8px;
+$slab-color: #737478;
 $arrive-duration: 0.2s;
 $bar-fade: 0.26s;
 $title-slide: 0.36s;
@@ -25,6 +26,13 @@ $bar-shown: ":is(.widget-frame--editing#{$hovered}, .widget-frame--editing:focus
   cursor: grab;
   touch-action: none;
   border-radius: $frame-radius;
+  background: $slab-color;
+  // The soft shadow falls where the resting widget puts its own.
+  box-shadow:
+    0 0 0 1px $slab-color,
+    0 9px 18px -8px rgba(0, 0, 0, 0.6);
+  // Only edit-wave.ts shows it, while a widget rides the wave.
+  opacity: 0;
 }
 
 .widget-frame {
@@ -47,17 +55,14 @@ $bar-shown: ":is(.widget-frame--editing#{$hovered}, .widget-frame--editing:focus
     cursor: grab;
     touch-action: none;
     user-select: none;
-    box-shadow:
-      0 0 0 1px transparent,
-      0 0 0 1px transparent,
-      0 0 0 -8px transparent;
+    --ol: #{$slab-color};
     transition:
       translate 0.3s $slab-ease,
       box-shadow 0.3s $slab-ease,
       border-color 0.15s ease;
 
     &#{$hovered} {
-      --ol: rgba(240, 241, 247, 0.45);
+      --ol: #{globals.$muted-color};
     }
 
     &:focus-visible {
@@ -82,21 +87,28 @@ $bar-shown: ":is(.widget-frame--editing#{$hovered}, .widget-frame--editing:focus
     z-index: 5;
   }
 
-  &--editing#{$hovered},
-  &--editing:focus-visible,
-  &--selected,
+  &--editing,
   &--bad {
     border-color: var(--ol);
     box-shadow: 0 0 0 1px var(--ol);
   }
 
-  &--editing#{$hovered}:not(.widget-frame--lift):not(.widget-frame--sizing),
-  &--editing:focus-visible:not(.widget-frame--lift):not(.widget-frame--sizing),
-  &--selected:not(.widget-frame--lift):not(.widget-frame--sizing) {
+  // The resting lift must match REST_PX in edit-wave.ts.
+  &--editing:not(.widget-frame--lift):not(.widget-frame--sizing) {
     translate: 0 -3px;
     box-shadow:
       0 0 0 1px var(--ol),
       0 3px 0 1px var(--ol),
+      0 12px 18px -8px rgba(0, 0, 0, 0.6);
+  }
+
+  &--editing#{$hovered}:not(.widget-frame--lift):not(.widget-frame--sizing),
+  &--editing:focus-visible:not(.widget-frame--lift):not(.widget-frame--sizing),
+  &--selected:not(.widget-frame--lift):not(.widget-frame--sizing) {
+    translate: 0 -6px;
+    box-shadow:
+      0 0 0 1px var(--ol),
+      0 6px 0 1px var(--ol),
       0 12px 18px -8px rgba(0, 0, 0, 0.6);
   }
 

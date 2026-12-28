@@ -289,13 +289,15 @@ mod windows {
         // A task builds it with nothing borrowed.
         let (w, h) = spec.size;
         let profile = spec.profile.clone();
+        let is_focused = !spec.hidden;
         #[cfg(windows)]
         let surface = spec.surface;
         cx.spawn(async move |cx| {
             let parent = Parent(raw);
             let mut context = wry::WebContext::new(profile);
-            let builder =
-                wry::WebViewBuilder::new_with_web_context(&mut context).with_bounds(wry::Rect {
+            let builder = wry::WebViewBuilder::new_with_web_context(&mut context)
+                .with_focused(is_focused)
+                .with_bounds(wry::Rect {
                     position: wry::dpi::LogicalPosition::new(0.0, 0.0).into(),
                     size: wry::dpi::LogicalSize::new(w, h).into(),
                 });

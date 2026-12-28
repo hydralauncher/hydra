@@ -183,7 +183,7 @@ pub(super) struct ModsTab {
     pub(super) manage_subscription: Option<Subscription>,
     subscriptions: Vec<Subscription>,
     pub(super) images: HashMap<String, Arc<RenderImage>>,
-    requested: HashSet<String>,
+    pub(super) requested: HashSet<String>,
     details: HashMap<String, Details>,
     fetching: HashSet<String>,
     opening: Option<String>,

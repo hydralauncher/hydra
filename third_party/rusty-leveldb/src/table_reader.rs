@@ -18,6 +18,8 @@ use std::rc::Rc;
 use bytes::Bytes;
 use integer_encoding::FixedIntWriter;
 
+const LARGEST_CACHED_PART: usize = 16;
+
 /// Reads the table footer.
 fn read_footer(f: &dyn RandomAccess, size: usize) -> Result<Footer> {
     let Some(footer_offset) = size.checked_sub(table_builder::FULL_FOOTER_LENGTH) else {
@@ -163,7 +165,12 @@ impl Table {
             table_block::read_table_block(self.opt.clone(), self.file.as_ref().as_ref(), location)?;
 
         // insert a cheap copy (Rc).
-        self.block_cache.borrow_mut().insert(&cachekey, b.clone());
+        let bytes = b.contents().len();
+        let mut cache = self.block_cache.borrow_mut();
+        if bytes <= cache.cap() / LARGEST_CACHED_PART {
+            cache.insert_charged(&cachekey, b.clone(), bytes);
+        }
+        drop(cache);
 
         Ok(b)
     }

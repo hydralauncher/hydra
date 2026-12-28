@@ -3,7 +3,8 @@
 
 use std::sync::OnceLock;
 
-use chrono::{DateTime, Datelike, Local, Months, TimeZone, Timelike};
+use chrono::{DateTime, Datelike, Duration, Local, Months, NaiveDateTime};
+use chrono::{TimeZone, Timelike};
 use serde_json::Value;
 
 static DATA: &str = include_str!("../data/date-distance.json");
@@ -71,7 +72,32 @@ fn tz_offset_minutes(date: &DateTime<Local>) -> i64 {
 }
 
 fn is_last_day_of_month(date: &DateTime<Local>) -> bool {
-    (*date + chrono::Duration::days(1)).month() != date.month()
+    (*date + Duration::days(1)).month() != date.month()
+}
+
+/// A wall clock time as JavaScript reads it around a clock change: the first
+/// of a repeated time, and a skipped one as far after the change as it was
+/// into the gap.
+fn resolve<Z: TimeZone>(zone: &Z, time: NaiveDateTime) -> Option<DateTime<Z>> {
+    let day = Duration::days(1);
+    zone.from_local_datetime(&time).earliest().or_else(|| {
+        // a real day after yesterday's time keeps the offset before the change
+        let yesterday = zone.from_local_datetime(&(time - day)).earliest()?;
+        Some(zone.from_utc_datetime(&(yesterday.naive_utc() + day)))
+    })
+}
+
+/// `date` some months later, or earlier when negative, at the same wall clock
+/// time.
+fn add_months(date: DateTime<Local>, months: i64) -> DateTime<Local> {
+    let count = Months::new(months.unsigned_abs() as u32);
+    let time = date.naive_local();
+    let moved = if months < 0 {
+        time.checked_sub_months(count)
+    } else {
+        time.checked_add_months(count)
+    };
+    moved.and_then(|time| resolve(&Local, time)).unwrap_or(date)
 }
 
 /// date-fns `differenceInMonths(left, right)` on the local calendar.
@@ -87,12 +113,7 @@ fn difference_in_months(left: i64, right: i64) -> i64 {
     if shifted.month() == 2 && shifted.day() > 27 {
         shifted = shifted.with_day(30).unwrap_or(shifted);
     }
-    let months = Months::new(difference as u32);
-    shifted = if sign > 0 {
-        shifted - months
-    } else {
-        shifted + months
-    };
+    shifted = add_months(shifted, -sign * difference);
     let mut last_month_not_full = (shifted.timestamp_millis() - right).signum() == -sign;
     if is_last_day_of_month(&l) && difference == 1 && left > right {
         last_month_not_full = false;
@@ -395,4 +416,114 @@ pub fn format_date(language: &str, date_ms: i64) -> String {
             "dd/MM/yyyy"
         },
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::{FixedOffset, LocalResult, NaiveDate};
+
+    const HOUR: i64 = 3_600_000;
+
+    /// A zone whose clocks change once, at `at` (UTC), from one offset in
+    /// minutes to another.
+    #[derive(Clone, Debug)]
+    struct Change {
+        at: NaiveDateTime,
+        before: i32,
+        after: i32,
+    }
+
+    fn offset(minutes: i32) -> FixedOffset {
+        FixedOffset::east_opt(minutes * 60).unwrap()
+    }
+
+    impl TimeZone for Change {
+        type Offset = FixedOffset;
+
+        fn from_offset(_: &FixedOffset) -> Self {
+            unreachable!()
+        }
+
+        fn offset_from_local_date(&self, _: &NaiveDate) -> LocalResult<FixedOffset> {
+            unreachable!()
+        }
+
+        fn offset_from_local_datetime(&self, local: &NaiveDateTime) -> LocalResult<FixedOffset> {
+            let (before, after) = (offset(self.before), offset(self.after));
+            match (*local - before < self.at, *local - after >= self.at) {
+                (true, true) => LocalResult::Ambiguous(before, after),
+                (true, false) => LocalResult::Single(before),
+                (false, true) => LocalResult::Single(after),
+                (false, false) => LocalResult::None,
+            }
+        }
+
+        fn offset_from_utc_date(&self, _: &NaiveDate) -> FixedOffset {
+            unreachable!()
+        }
+
+        fn offset_from_utc_datetime(&self, utc: &NaiveDateTime) -> FixedOffset {
+            offset(if *utc < self.at {
+                self.before
+            } else {
+                self.after
+            })
+        }
+    }
+
+    fn time(text: &str) -> NaiveDateTime {
+        NaiveDateTime::parse_from_str(text, "%Y-%m-%d %H:%M").unwrap()
+    }
+
+    fn resolved(zone: &Change, text: &str) -> String {
+        resolve(zone, time(text))
+            .unwrap()
+            .format("%H:%M %z")
+            .to_string()
+    }
+
+    #[test]
+    fn a_skipped_time_moves_on_by_the_clock_change() {
+        let london = Change {
+            at: time("2026-03-29 01:00"),
+            before: 0,
+            after: 60,
+        };
+        assert_eq!(resolved(&london, "2026-03-29 00:30"), "00:30 +0000");
+        assert_eq!(resolved(&london, "2026-03-29 01:30"), "02:30 +0100");
+        // Lord Howe Island moves its clocks by half an hour
+        let lord_howe = Change {
+            at: time("2026-10-03 15:30"),
+            before: 630,
+            after: 660,
+        };
+        assert_eq!(resolved(&lord_howe, "2026-10-04 02:15"), "02:45 +1100");
+        assert_eq!(resolved(&lord_howe, "2026-10-04 02:30"), "02:30 +1100");
+    }
+
+    #[test]
+    fn a_repeated_time_is_its_first() {
+        let london = Change {
+            at: time("2026-10-25 01:00"),
+            before: 60,
+            after: 0,
+        };
+        assert_eq!(resolved(&london, "2026-10-25 01:30"), "01:30 +0100");
+    }
+
+    /// Every hour of two years, so each clock change of this computer's time
+    /// zone is met (a zone without any only checks that nothing fails).
+    #[test]
+    fn a_month_ago_can_be_a_clock_change() {
+        let start = Local.timestamp_millis_opt(1_767_225_600_000).unwrap();
+        for hour in 0..2 * 366 * 24 {
+            let base = start.timestamp_millis() + hour * HOUR + HOUR / 2;
+            for days in [35, 70, 200] {
+                let date = base - days * 24 * HOUR;
+                assert!(difference_in_months(base, date) >= 1);
+                assert!(difference_in_months(date, base) <= -1);
+            }
+        }
+    }
 }

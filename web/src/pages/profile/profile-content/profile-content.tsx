@@ -17,7 +17,8 @@ import {
 import { ProfileHero } from "../profile-hero/profile-hero";
 import { ProfileShowcaseHero } from "../profile-showcase/profile-showcase-hero";
 import { useProfileAccent } from "../profile-showcase/use-profile-accent";
-import { ProfileShowcaseActions } from "../profile-showcase/profile-showcase-actions";
+import { ProfileHeroActions } from "../profile-showcase/profile-hero-actions";
+import { ProfileTabActions } from "../profile-showcase/profile-tab-actions";
 import { ProfileOverview } from "../profile-showcase/profile-overview";
 import {
   useAppSelector,
@@ -504,29 +505,14 @@ export function ProfileContent() {
     activeTab === "screenshots" ? "souvenirs" : activeTab
   );
 
+  const isLocked =
+    !isMe &&
+    (userProfile?.profileVisibility === "PRIVATE" ||
+      (userProfile?.profileVisibility === "FRIENDS" && !usersAreFriends));
+
   const content = (() => {
     if (!userProfile) return null;
-
-    const shouldLockProfile =
-      userProfile.profileVisibility === "PRIVATE" ||
-      (userProfile.profileVisibility === "FRIENDS" && !usersAreFriends);
-
-    if (!isMe && shouldLockProfile) {
-      if (!isProfileLayoutEnabled) return <LockedProfile />;
-
-      return (
-        <>
-          <div className="showcase-tabs showcase-tabs--actions-only">
-            <ProfileShowcaseActions
-              isEditing={false}
-              isLocked
-              onToggleEditing={handleToggleEditingWidgets}
-            />
-          </div>
-          <LockedProfile />
-        </>
-      );
-    }
+    if (isLocked) return <LockedProfile />;
 
     const hasGames = libraryGames.length > 0;
     const hasPinnedGames = pinnedGames.length > 0;
@@ -554,8 +540,9 @@ export function ProfileContent() {
             activeTab={activeTab}
             showScreenshots={isScreenshotsEnabled}
             showMissions={canShowMissions}
+            isSticky={activeTab !== "overview"}
             actions={
-              <ProfileShowcaseActions
+              <ProfileTabActions
                 isEditing={isEditingWidgets}
                 isSaving={isSavingWidgets}
                 canCustomize={!isLayoutForbidden}
@@ -815,7 +802,17 @@ export function ProfileContent() {
       }
     >
       {isProfileLayoutEnabled ? (
-        <ProfileShowcaseHero accent={accent} isEditing={isEditingWidgets} />
+        <ProfileShowcaseHero
+          accent={accent}
+          isEditing={isEditingWidgets}
+          actions={
+            <ProfileHeroActions
+              isEditingWidgets={isEditingWidgets}
+              isLocked={isLocked}
+              onToggleEditing={handleToggleEditingWidgets}
+            />
+          }
+        />
       ) : (
         <ProfileHero />
       )}

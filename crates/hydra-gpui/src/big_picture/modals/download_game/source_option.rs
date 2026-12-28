@@ -8,6 +8,7 @@ use gpui::{
 };
 use hydra_bp_nav::FocusOverrides;
 
+use crate::big_picture::components::tv_dialog::Sizes;
 use crate::big_picture::components::{css, icon, skeleton::skeleton};
 use crate::big_picture::nav::{self, Handler, elements::FocusItem};
 use crate::big_picture::theme;
@@ -105,10 +106,12 @@ pub struct SourceOption {
     pub steal_focus_on_appear: bool,
     pub overrides: Option<FocusOverrides>,
     pub on_select: Handler,
+    pub sizes: Sizes,
 }
 
 impl SourceOption {
     pub fn render(self) -> AnyElement {
+        let (large, small) = (self.sizes.body, self.sizes.small);
         let meta = |name: &'static str, size: f32, value: SharedString, color: gpui::Rgba| {
             div()
                 .flex()
@@ -116,7 +119,7 @@ impl SourceOption {
                 .justify_end()
                 .gap(px(theme::spacing(2.)))
                 .child(icon(name, size, color))
-                .child(text(14., color, value))
+                .child(text(small, color, value))
         };
         let header = div()
             .flex()
@@ -128,18 +131,23 @@ impl SourceOption {
                     .flex_col()
                     .gap(px(theme::spacing(2.)))
                     .max_w(gpui::relative(0.6))
-                    .child(text(14., theme::text(), self.title).line_clamp(2))
-                    .child(text(14., theme::text_secondary(), self.source_name)),
+                    .child(text(large, theme::text(), self.title).line_clamp(2))
+                    .child(text(small, theme::text_secondary(), self.source_name)),
             )
             .child(
                 div()
                     .flex()
                     .flex_col()
                     .gap(px(theme::spacing(2.)))
-                    .child(meta("download-simple", 16.5, self.file_size, theme::text()))
+                    .child(meta(
+                        "download-simple",
+                        small,
+                        self.file_size,
+                        theme::text(),
+                    ))
                     .child(meta(
                         "calendar-dots",
-                        16.,
+                        small,
                         self.upload_date,
                         theme::text_secondary(),
                     )),
@@ -164,6 +172,7 @@ pub struct StoreOption {
     pub steal_focus_on_appear: bool,
     pub overrides: Option<FocusOverrides>,
     pub on_select: Handler,
+    pub sizes: Sizes,
 }
 
 impl StoreOption {
@@ -187,17 +196,17 @@ impl StoreOption {
                             .child(
                                 svg()
                                     .path(crate::assets::icon(self.logo))
-                                    .size(px(16.))
+                                    .size(px(self.sizes.small))
                                     .flex_none()
                                     .text_color(theme::text()),
                             )
                             .child(
-                                text(14., theme::text(), self.title)
+                                text(self.sizes.body, theme::text(), self.title)
                                     .overflow_hidden()
                                     .text_ellipsis(),
                             ),
                     )
-                    .child(text(14., theme::text_secondary(), self.label)),
+                    .child(text(self.sizes.small, theme::text_secondary(), self.label)),
             )
             .child(
                 div()
@@ -223,13 +232,13 @@ impl StoreOption {
 }
 
 /// A download source option's skeleton.
-pub fn option_skeleton(window: &mut Window) -> AnyElement {
+pub fn option_skeleton(sizes: &Sizes, window: &mut Window) -> AnyElement {
     skeleton(2800., window)
         .flex()
         .flex_col()
         .flex_none()
         .w_full()
-        .min_h(px(78.))
+        .min_h(px(40. + (sizes.body + sizes.small) * 1.2))
         .p(px(theme::spacing(4.)))
         .rounded(px(theme::spacing(2.)))
         .border_1()
@@ -240,11 +249,11 @@ pub fn option_skeleton(window: &mut Window) -> AnyElement {
 }
 
 /// A large source anchor's skeleton: 58 x 40.
-pub fn anchor_skeleton_large(window: &mut Window) -> AnyElement {
+pub fn anchor_skeleton_large(sizes: &Sizes, window: &mut Window) -> AnyElement {
     skeleton(2800., window)
         .flex_none()
         .w(px(58.))
-        .min_h(px(40.))
+        .min_h(px(25. + sizes.small * 1.2))
         .py(px(theme::spacing(3.)))
         .px(px(theme::spacing(4.)))
         .rounded(px(theme::SPACING_UNIT))

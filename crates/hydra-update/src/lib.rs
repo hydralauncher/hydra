@@ -3,7 +3,7 @@
 //! - **Release feed** (first choice): hydra-api's `GET /neo/releases`, the
 //!   signed manifests of the newest stable release and prerelease, with the
 //!   rollout decided here ([`releases`]). `HYDRA_UPDATE_RELEASES_FEED`
-//!   overrides its URL; `off` turns it off.
+//!   (at build time or run time) overrides its URL; `off` turns it off.
 //! - **Rollback** ([`health`]): the old files stay until the new build ran a
 //!   minute or quit cleanly; one that keeps dying is undone.
 //! - **Feed** (fallback, when the release feed fails): a folder (any static
@@ -69,10 +69,13 @@ impl Config {
             "HYDRA_UPDATE_RELEASES_URL",
             env!("HYDRA_BUILD_HYDRA_UPDATE_RELEASES_URL"),
         );
-        let releases_feed = match std::env::var("HYDRA_UPDATE_RELEASES_FEED") {
-            Ok(url) if url.trim() == "off" => None,
-            Ok(url) if !url.trim().is_empty() => Some(url.trim().to_string()),
-            _ => {
+        let releases_feed = match configured(
+            "HYDRA_UPDATE_RELEASES_FEED",
+            env!("HYDRA_BUILD_HYDRA_UPDATE_RELEASES_FEED"),
+        ) {
+            Some(url) if url == "off" => None,
+            Some(url) => Some(url),
+            None => {
                 let api = hydra_core::config::release_api_url();
                 let api = api.trim().trim_end_matches('/');
                 (!api.is_empty()).then(|| format!("{api}/neo/releases"))

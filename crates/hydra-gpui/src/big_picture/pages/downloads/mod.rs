@@ -13,6 +13,7 @@
 mod chart;
 mod menu;
 mod moves;
+mod question;
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -81,12 +82,12 @@ fn hex_of(c: Rgba) -> String {
 
 /// The stats panels' state, from the active download and the network
 /// stats.
-struct LiveStats {
+pub(in crate::big_picture) struct LiveStats {
     title: String,
-    progress: f64,
-    progress_label: String,
-    transfer: String,
-    eta: String,
+    pub(in crate::big_picture) progress: f64,
+    pub(in crate::big_picture) progress_label: String,
+    pub(in crate::big_picture) transfer: String,
+    pub(in crate::big_picture) eta: String,
     speed: String,
     peak: String,
     /// The speed history's samples, zeros first.
@@ -106,7 +107,7 @@ fn format_speed(value: f64) -> String {
 
 /// The active download's stats against Big Picture's downloads store (the
 /// live packet, the speed history and the peak).
-fn live_stats(active: Option<&LibraryGame>) -> LiveStats {
+pub(in crate::big_picture) fn live_stats(active: Option<&LibraryGame>) -> LiveStats {
     let (packet, mut history, peak) = crate::big_picture::with_downloads_store(|store| {
         let id = active.map(|g| g.id()).unwrap_or_default();
         (
@@ -298,6 +299,9 @@ pub struct DownloadsPage {
     /// The pending pause warning.
     pause_warning: Option<(LibraryGame, PauseRequest)>,
     pause_motion: crate::big_picture::components::modal::ModalMotion,
+    /// The question before files go, and its motion.
+    question: Option<question::Question>,
+    question_motion: crate::big_picture::components::modal::ModalMotion,
     /// The hero's background layers: the base, and an incoming one (another
     /// game's art) hidden until its picture (and the accent taken from it) is
     /// ready, then faded in over the base (0.3s cubic-bezier(0.33, 1, 0.68, 1))
@@ -336,6 +340,8 @@ impl DownloadsPage {
             scroll_tween: None,
             pause_warning: None,
             pause_motion: Default::default(),
+            question: None,
+            question_motion: Default::default(),
             hero_bg: Default::default(),
             hero_accent: None,
         }
@@ -426,7 +432,7 @@ impl DownloadsPage {
         );
     }
 
-    pub fn render(&mut self, window: &mut Window, cx: &mut Context<BigPicture>) -> AnyElement {
+    pub fn render(&mut self, window: &mut Window, _cx: &mut Context<BigPicture>) -> AnyElement {
         // the header's title, "Downloads", goes through the shell's `exact`
         // ("Download" in English)
 
@@ -522,10 +528,11 @@ impl DownloadsPage {
         });
         let ghost = self.render_drag_ghost(window);
         art::end_frame(window);
-        let picker = self.picker_explorer.render(window, cx);
+        self.picker_explorer.render(window);
         let menu = self.render_menu(window);
         let drag_layer = self.drag_layer(window);
         self.render_pause_warning(window);
+        self.render_question(window);
         self.move_effects(window);
         let scroll = div()
             .id("scroll-area-page")
@@ -555,7 +562,6 @@ impl DownloadsPage {
                     .bg(theme::background())
                     .child(scroll),
             )
-            .children(picker)
             .children(menu)
             .children(drag_layer)
             .children(ghost)
@@ -740,7 +746,6 @@ impl DownloadsPage {
         window: &mut Window,
     ) -> AnyElement {
         let paused = game.download_status() == Some("paused");
-        let (shop, object_id) = (game.shop().to_string(), game.object_id().to_string());
         let pause_resume = {
             let game = game.clone();
             menu::page_handler(&self.this, move |page, _, cx| {
@@ -763,8 +768,12 @@ impl DownloadsPage {
                 }
             })
         };
-        let cancel =
-            Handler::new(move |_, _| crate::services::downloads::cancel(&shop, &object_id));
+        let cancel = {
+            let game = game.clone();
+            menu::page_handler(&self.this, move |page, _, cx| {
+                page.ask_cancel(&game, None, cx)
+            })
+        };
         // the first visible list item: the first queued, else paused, else
         // completed download
         let next_list = self
@@ -1976,4 +1985,19 @@ fn card_logo(src: &str, w: u32, h: u32, scale: f32) -> art::Art {
 #[allow(unused)]
 fn _unused(_: BoxShadow, _: Rc<()>) {
     let _ = black(0.);
+}
+
+impl crate::big_picture::pages::Pages {
+    /// Focuses the hero's Resume button, or the game's card. False until
+    /// the Downloads page has it.
+    pub(in crate::big_picture) fn focus_download(&self, id: &str, window: &mut Window) -> bool {
+        let hero = self.downloads.shown.active.as_ref();
+        let button = if hero.is_some_and(|game| game.id() == id) {
+            hero_primary_focus_id()
+        } else {
+            // the card: its X button does what is next (Extract files, ...)
+            main_focus_id(id)
+        };
+        nav::set_focus(&button, window).as_deref() == Some(button.as_str())
+    }
 }

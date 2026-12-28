@@ -2,6 +2,7 @@
 
 pub mod badge;
 pub mod binary_not_found;
+pub mod block_window;
 pub mod button;
 pub mod checkbox;
 pub mod classic_disc;

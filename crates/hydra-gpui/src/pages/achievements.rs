@@ -324,6 +324,9 @@ impl AchievementsPage {
             .map(str::to_string);
         self.generation += 1;
         let generation = self.generation;
+        if self.shop != shop || self.object_id != object_id {
+            self.icons.clear();
+        }
         self.shop = shop.to_string();
         self.object_id = object_id.to_string();
         self.title = title.to_string().into();
@@ -667,8 +670,10 @@ impl AchievementsPage {
         let k = key.to_string();
         let done = move |image: Arc<RenderImage>, cx: &mut gpui::App| {
             let _ = weak.update(cx, |page, cx| {
-                page.icons.insert(k, Some(image));
-                cx.notify();
+                if let Some(icon) = page.icons.get_mut(&k) {
+                    *icon = Some(image);
+                    cx.notify();
+                }
             });
         };
         match key.strip_prefix("gray:") {

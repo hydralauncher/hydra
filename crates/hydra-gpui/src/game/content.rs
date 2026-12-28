@@ -568,6 +568,9 @@ impl GamePage {
                             crate::custom_theme::apply::with_hover(d, slot)
                         }
                     })
+                    .on_hover(cx.listener(move |this, is_hovered, _, _| {
+                        this.point_at_slide(i, *is_hovered);
+                    }))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         // the release that ended a drag
                         if std::mem::take(&mut this.gallery.strip.suppress_click) {

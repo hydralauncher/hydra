@@ -582,7 +582,17 @@ pub fn handle_external_auth(uri: &str, cx: &mut App) {
         hydra_analytics::track(hydra_analytics::Event::SignIn);
     });
     crate::shell::reload_library(cx);
-    toast::success(tr("app.successfully_signed_in"), cx);
+    use crate::big_picture::prompts;
+    prompts::tell(
+        prompts::Message {
+            subject: prompts::Subject::SignedIn,
+            kind: hydra_bp_data::toast::ToastType::Success,
+            title: tr("app.successfully_signed_in"),
+            text: None,
+            game: None,
+        },
+        cx,
+    );
 }
 
 /// Dev hook (`--resign-in`): replay the `hydralauncher://auth` redirect with

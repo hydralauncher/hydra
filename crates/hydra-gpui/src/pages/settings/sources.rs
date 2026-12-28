@@ -75,11 +75,23 @@ impl SettingsPage {
     /// Downloads and matches the sources that changed.
     fn sync_sources(&mut self, cx: &mut Context<Self>) {
         self.sources_syncing = true;
+        self.sources_synced.clear();
         let (db, api) = (app::db(), app::api());
         let weak = cx.entity().downgrade();
+        let synced = weak.clone();
         ui_thread::spawn(
             "sources-sync",
-            move || download_sources::sync(&db, &api),
+            move || {
+                download_sources::sync(&db, &api, &|id| {
+                    let (page, id) = (synced.clone(), id.to_string());
+                    ui_thread::invoke(move |cx| {
+                        let _ = page.update(cx, |page, cx| {
+                            page.sources_synced.insert(id);
+                            page.refresh_sources(cx);
+                        });
+                    });
+                })
+            },
             move |result, cx| {
                 let _ = weak.update(cx, |page, cx| {
                     page.sources_syncing = false;
@@ -309,7 +321,10 @@ impl SettingsPage {
                     .unwrap_or_default()
                     .to_string()
             };
+            let id = download_sources::id_of(s);
+            let waiting = self.sources_syncing && !self.sources_synced.contains(&id);
             let status = match text("status").as_str() {
+                _ if waiting => tr("settings.download_source_matching"),
                 "PENDING_MATCHING" => tr("settings.download_source_pending_matching"),
                 "MATCHED" => tr("settings.download_source_matched"),
                 "MATCHING" => tr("settings.download_source_matching"),
@@ -333,9 +348,8 @@ impl SettingsPage {
                 )
                 .into()
             };
-            let id = download_sources::id_of(s);
             let has_downloads = !is_pending && count > 0.0;
-            let opacity = if self.sources_syncing {
+            let opacity = if waiting {
                 theme::DISABLED_OPACITY
             } else if is_pending {
                 0.6
@@ -407,7 +421,7 @@ impl SettingsPage {
                                     .flex()
                                     .items_center()
                                     .gap(px(4.))
-                                    .when(is_pending, |d| {
+                                    .when(is_pending && !waiting, |d| {
                                         d.child(
                                             svg()
                                                 .path(icon("sync-12"))

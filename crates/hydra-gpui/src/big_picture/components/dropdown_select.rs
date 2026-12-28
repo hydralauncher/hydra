@@ -30,6 +30,8 @@ const MENU_OFFSET: f32 = 8.;
 const MIN_WIDTH: f32 = 220.;
 const VIEWPORT_MARGIN: f32 = 16.;
 const MAX_HEIGHT: f32 = 360.;
+/// An option with a second line.
+const RICH_ROW_HEIGHT: f32 = 60.;
 
 thread_local! {
     /// The trigger whose menu is open.
@@ -134,6 +136,8 @@ pub struct DropdownSelect {
     /// A stylesheet that sizes the select to its value (`width:
     /// fit-content`, the trigger `max-content`: the library toolbar's).
     pub content_width: bool,
+    /// The text's size (14 by default); the menu's rows grow with it.
+    pub text_size: f32,
 }
 
 impl DropdownSelect {
@@ -158,7 +162,13 @@ impl DropdownSelect {
             trigger_size: None,
             min_width: None,
             content_width: false,
+            text_size: super::copy_size::label(14.),
         }
+    }
+
+    pub fn text_size(mut self, size: f32) -> Self {
+        self.text_size = size;
+        self
     }
 
     /// A stylesheet's own `.dropdown-select__trigger { height; padding-inline }`.
@@ -221,6 +231,24 @@ impl DropdownSelect {
             })
             .collect();
         format!("{}-option-{suffix}", self.focus_id)
+    }
+
+    fn row_height(&self) -> f32 {
+        super::copy_size::field(44.).max((44. * self.text_size / 14.).round())
+    }
+
+    /// A label over its description.
+    fn rich_height(&self) -> f32 {
+        let note = super::copy_size::note(12.);
+        (self.text_size * 1.185 + 2. + note * 1.35 + 16.)
+            .ceil()
+            .max(RICH_ROW_HEIGHT)
+    }
+
+    /// The trigger's height and side padding.
+    fn trigger(&self) -> (f32, f32) {
+        let (height, padding) = self.trigger_size.unwrap_or((44., theme::spacing(4.)));
+        (super::copy_size::field(height), padding)
     }
 
     pub fn render(self, window: &mut Window) -> AnyElement {
@@ -295,12 +323,12 @@ impl DropdownSelect {
             })
             .map(|d| {
                 if rich {
-                    d.min_h(px(60.)).py(px(theme::spacing(2.)))
+                    d.min_h(px(self.rich_height())).py(px(theme::spacing(2.)))
                 } else {
-                    d.h(px(self.trigger_size.map_or(44., |t| t.0)))
+                    d.h(px(self.trigger().0))
                 }
             })
-            .px(px(self.trigger_size.map_or(theme::spacing(4.), |t| t.1)))
+            .px(px(self.trigger().1))
             .rounded(px(theme::spacing(2.)))
             .border_1()
             .border_color(border)
@@ -311,8 +339,8 @@ impl DropdownSelect {
                 theme::background()
             })
             .text_color(text_color)
-            .text_size(px(14.))
-            .line_height(px(16.59))
+            .text_size(px(self.text_size))
+            .line_height(px(self.text_size * 1.185))
             .when(self.disabled, |d| d.opacity(0.72))
             .transitions(|t| {
                 t.border_color(css(200, crate::theme::ease_in_out))
@@ -369,8 +397,8 @@ impl DropdownSelect {
                 d.child(
                     div()
                         .text_color(theme::text_secondary())
-                        .text_size(px(12.))
-                        .line_height(theme::normal_line_height(12.))
+                        .text_size(px(super::copy_size::note(12.)))
+                        .line_height(theme::normal_line_height(super::copy_size::note(12.)))
                         .children(self.label.clone()),
                 )
             })
@@ -412,7 +440,13 @@ impl DropdownSelect {
         let content_h: f32 = self
             .options
             .iter()
-            .map(|o| if o.rich() { 60. } else { 44. })
+            .map(|o| {
+                if o.rich() {
+                    self.rich_height()
+                } else {
+                    self.row_height()
+                }
+            })
             .sum::<f32>()
             + 2.;
         let below = vh - (f32::from(anchor.bottom()) + MENU_OFFSET);
@@ -492,12 +526,16 @@ impl DropdownSelect {
                                         .justify_between()
                                         .gap(px(if rich { 0. } else { theme::spacing(3.) }))
                                         .w_full()
-                                        .min_h(px(if rich { 60. } else { 44. }))
+                                        .min_h(px(if rich {
+                                            self.rich_height()
+                                        } else {
+                                            self.row_height()
+                                        }))
                                         .px(px(theme::spacing(4.)))
                                         .py(px(theme::spacing(2.)))
                                         .text_color(theme::text())
-                                        .text_size(px(14.))
-                                        .line_height(px(16.59))
+                                        .text_size(px(self.text_size))
+                                        .line_height(px(self.text_size * 1.185))
                                         .when_some(bg, |d, bg| d.bg(bg))
                                         .transitions(|t| t.bg(css(180, crate::theme::ease)))
                                         .when(pointer, |d| d.hover(move |s| s.bg(hover_bg)))
@@ -642,7 +680,7 @@ fn option_content(
                         .whitespace_nowrap()
                         .text_ellipsis()
                         .text_color(theme::text_secondary())
-                        .text_size(px(12.))
+                        .text_size(px(super::copy_size::note(12.)))
                         .line_height(gpui::relative(1.35))
                         .child(text),
                 )

@@ -69,7 +69,7 @@ pub(crate) fn available() -> bool {
     dev().is_some() || with(|s| epic_managed::cloud_settings_available(s.member.as_ref()))
 }
 
-fn dev_state(status: &str) -> CloudSaveState {
+pub(crate) fn dev_state(status: &str) -> CloudSaveState {
     let mut state = CloudSaveState {
         epic_object_id: "dev".into(),
         status: status.into(),
@@ -172,6 +172,16 @@ fn sync(object_id: &str) {
     run("epic-cloud-sync", move || saves.sync(&id));
 }
 
+/// The answer ("local" or "remote") to the conflict `state` shows: Epic
+/// refuses it when its saves changed since.
+pub(crate) fn conflict_choice(state: &CloudSaveState, value: &str) -> ConflictChoice {
+    ConflictChoice {
+        remote_manifest: state.remote_manifest.clone(),
+        remote_modified_at: state.remote_modified_at.clone(),
+        value: value.to_string(),
+    }
+}
+
 fn resolve(object_id: &str, choice: &str) {
     let Some(state) = with(|s| s.state.clone()).filter(|s| s.status == "conflict") else {
         return;
@@ -180,11 +190,7 @@ fn resolve(object_id: &str, choice: &str) {
         return;
     };
     let (saves, id) = (managed.saves.clone(), object_id.to_string());
-    let choice = ConflictChoice {
-        remote_manifest: state.remote_manifest.clone(),
-        remote_modified_at: state.remote_modified_at.clone(),
-        value: choice.to_string(),
-    };
+    let choice = conflict_choice(&state, choice);
     run("epic-cloud-resolve", move || {
         saves.resolve_conflict(&id, choice)
     });

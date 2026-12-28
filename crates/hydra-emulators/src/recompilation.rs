@@ -13,15 +13,16 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
+use std::hash::{Hash, Hasher};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use hydra_core::api::{HydraApi, Options};
 use hydra_core::library_actions;
-use hydra_db::{Db, keys};
+use hydra_db::{Db, SublevelCache, keys};
 use hydra_launch::{overlay, watcher};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -40,6 +41,7 @@ const MAX_SEARCHED_ROM_FILES: usize = 5000;
 const INES_HEADER_BYTES: usize = 16;
 const LEGACY_INSTALL_FOLDER: &str = "recompilations";
 const EXTERNAL_LAUNCH_POLL: Duration = Duration::from_secs(5);
+const NEXT_PROCESSES_WAIT: Duration = Duration::from_millis(2500);
 const DETAILS_CACHE: Duration = Duration::from_secs(10 * 60);
 const EXECUTABLE_SCAN_DEPTH: usize = 3;
 const MAX_NESTED_ARCHIVES: usize = 3;
@@ -5055,35 +5057,179 @@ pub fn save_playtime_on_quit(db: &Db) {
     }
 }
 
-fn installed_ports(db: &Db) -> Vec<(Ref, PathBuf)> {
-    db.entries::<String>(keys::RECOMPILATION_INSTALLS)
-        .unwrap_or_default()
-        .into_iter()
-        .filter_map(|(slug, dir)| {
-            let dir = PathBuf::from(dir);
-            let marker = read_marker(&dir).filter(|m| m.slug == slug)?;
-            Some((
-                Ref {
-                    object_id: marker.object_id,
-                    slug,
-                },
-                dir,
-            ))
-        })
-        .collect()
+fn path_hash(path: &Path) -> u64 {
+    let mut hasher = std::hash::DefaultHasher::new();
+    path.hash(&mut hasher);
+    hasher.finish()
 }
 
-fn detect_external_launches(db: &Arc<Db>, api: &Arc<HydraApi>, downloads: &Path) {
-    let ports: Vec<(Ref, PathBuf)> = installed_ports(db)
+struct KnownPort {
+    modified: SystemTime,
+    size: u64,
+    slug: String,
+    object_id: String,
+    executable: Option<String>,
+    linked: bool,
+    real_paths: [Option<PathBuf>; 2],
+    files: HashSet<u64>,
+}
+
+impl KnownPort {
+    fn read(install: &Path) -> Option<Self> {
+        let file = fs::metadata(install.join(INSTALL_MARKER_FILE)).ok()?;
+        let marker = read_marker(install)?;
+        let linked = marker.is_linked();
+        let real_paths = real_paths(install, marker.executable_path.as_deref());
+        let files = if linked {
+            PortPrograms::of(install).files
+        } else {
+            HashSet::new()
+        };
+        Some(KnownPort {
+            modified: file.modified().ok()?,
+            size: file.len(),
+            slug: marker.slug,
+            object_id: marker.object_id,
+            executable: marker.executable_path,
+            linked,
+            real_paths,
+            files: files.iter().map(|path| path_hash(path)).collect(),
+        })
+    }
+
+    fn is_current(&self, install: &Path) -> bool {
+        fs::metadata(install.join(INSTALL_MARKER_FILE)).is_ok_and(|file| {
+            file.len() == self.size && file.modified().is_ok_and(|time| time == self.modified)
+        }) && (!self.linked || self.real_paths == real_paths(install, self.executable.as_deref()))
+    }
+
+    fn may_run(&self, install: &Path, running: &[PathBuf]) -> bool {
+        if self.linked {
+            running
+                .iter()
+                .any(|path| self.files.contains(&path_hash(path)))
+        } else {
+            let folder = comparable_path(install);
+            running.iter().any(|path| is_inside(path, &folder))
+        }
+    }
+}
+
+fn real_paths(install: &Path, executable: Option<&str>) -> [Option<PathBuf>; 2] {
+    [
+        fs::canonicalize(install).ok(),
+        executable.and_then(|path| fs::canonicalize(path).ok()),
+    ]
+}
+
+type Processes = Arc<[hydra_launch::processes::ProcessInfo]>;
+
+struct KnownPorts {
+    installs: SublevelCache<PathBuf>,
+    ports: HashMap<PathBuf, KnownPort>,
+    idle: Option<(Processes, Vec<(Ref, PathBuf)>)>,
+}
+
+impl KnownPorts {
+    fn new() -> Self {
+        KnownPorts {
+            installs: SublevelCache::new(keys::RECOMPILATION_INSTALLS),
+            ports: HashMap::new(),
+            idle: None,
+        }
+    }
+
+    fn has_installs(&mut self, db: &Db) -> bool {
+        let refreshed = self
+            .installs
+            .refresh(db, |_, dir: String| Some(PathBuf::from(dir)));
+        refreshed.is_ok() && !self.installs.entries().is_empty()
+    }
+
+    fn installed(&mut self, db: &Db) -> Vec<(Ref, PathBuf)> {
+        if !self.has_installs(db) {
+            self.ports.clear();
+            return Vec::new();
+        }
+        let installs = self.installs.entries().clone();
+        let mut known = std::mem::take(&mut self.ports);
+        let mut ports = Vec::new();
+        for (slug, dir) in installs {
+            let port = match known.remove(&dir).filter(|port| port.is_current(&dir)) {
+                Some(port) => {
+                    if !port.slug.is_empty() {
+                        proton::remember_port_runtime(&port.slug, port.executable.as_deref());
+                    }
+                    port
+                }
+                None => match KnownPort::read(&dir) {
+                    Some(port) => {
+                        self.idle = None;
+                        port
+                    }
+                    None => continue,
+                },
+            };
+            if port.slug == slug {
+                ports.push((
+                    Ref {
+                        object_id: port.object_id.clone(),
+                        slug,
+                    },
+                    dir.clone(),
+                ));
+            }
+            self.ports.insert(dir, port);
+        }
+        ports
+    }
+
+    fn may_run(&self, install: &Path, running: &[PathBuf]) -> bool {
+        self.ports
+            .get(install)
+            .is_none_or(|port| port.may_run(install, running))
+    }
+
+    fn were_idle(&self, processes: &Processes, ports: &[(Ref, PathBuf)]) -> bool {
+        self.idle
+            .as_ref()
+            .is_some_and(|(list, idle)| Arc::ptr_eq(list, processes) && idle == ports)
+    }
+}
+
+fn detect_external_launches(
+    db: &Arc<Db>,
+    api: &Arc<HydraApi>,
+    downloads: &Path,
+    known: &mut KnownPorts,
+    processes: Processes,
+) {
+    let ports: Vec<(Ref, PathBuf)> = known
+        .installed(db)
         .into_iter()
         .filter(|(r, _)| !is_running(r))
         .collect();
     if ports.is_empty() {
         return;
     }
-    let processes = hydra_launch::processes::list();
+    if known.were_idle(&processes, &ports) {
+        return;
+    }
+    let running: Vec<PathBuf> = processes
+        .iter()
+        .flat_map(process_paths)
+        .map(|path| comparable_path(Path::new(path)))
+        .collect();
+    known.idle = None;
+    if !ports
+        .iter()
+        .any(|(_, install)| known.may_run(install, &running))
+    {
+        known.idle = Some((processes, ports));
+        return;
+    }
     for (r, install) in ports {
-        if is_running(&r) || is_busy(&r.slug) {
+        if is_running(&r) || is_busy(&r.slug) || !known.may_run(&install, &running) {
             continue;
         }
         let programs = PortPrograms::of(&install);
@@ -5111,9 +5257,19 @@ pub fn start_external_launch_watch(
     std::thread::Builder::new()
         .name("recompilation-external-launch".into())
         .spawn(move || {
+            let mut known = KnownPorts::new();
             loop {
-                std::thread::sleep(EXTERNAL_LAUNCH_POLL);
-                detect_external_launches(&db, &api, &downloads());
+                std::thread::sleep(EXTERNAL_LAUNCH_POLL - NEXT_PROCESSES_WAIT);
+                let processes = if known.has_installs(&db) {
+                    hydra_launch::processes::next_shared_list(NEXT_PROCESSES_WAIT)
+                } else {
+                    std::thread::sleep(NEXT_PROCESSES_WAIT);
+                    if !known.has_installs(&db) {
+                        continue;
+                    }
+                    hydra_launch::processes::shared_list()
+                };
+                detect_external_launches(&db, &api, &downloads(), &mut known, processes);
             }
         })
         .ok();
@@ -5283,6 +5439,41 @@ mod tests {
         assert!(!runs("Zelda/other.exe"));
         write_marker(&dir.0, &marker(false)).unwrap();
         assert!(runs("Zelda/other.exe"));
+    }
+
+    #[test]
+    fn a_known_port_follows_its_marker() {
+        let dir = TempDir::new("known-port");
+        let executable = dir.0.join("Zelda/zelda.exe");
+        write(&executable);
+        let marker = |linked, file: &str| Marker {
+            slug: "zelda".into(),
+            executable_path: Some(executable.to_string_lossy().into_owned()),
+            asset_name: "zelda.zip".into(),
+            linked,
+            installed_files: vec![file.into()],
+            ..Marker::default()
+        };
+        let runs = |port: &KnownPort, file: &str| {
+            port.may_run(&dir.0, &[comparable_path(&dir.0.join(file))])
+        };
+        assert!(KnownPort::read(&dir.0).is_none());
+
+        write_marker(&dir.0, &marker(true, "Zelda/game.exe")).unwrap();
+        let port = KnownPort::read(&dir.0).unwrap();
+        assert!(port.is_current(&dir.0));
+        assert!(runs(&port, "Zelda/zelda.exe"));
+        assert!(runs(&port, "ZELDA/Game.exe") || !cfg!(windows));
+        assert!(!runs(&port, "Zelda/other.exe"));
+
+        write_marker(&dir.0, &marker(true, "Zelda/renamed.exe")).unwrap();
+        assert!(!port.is_current(&dir.0));
+        write_marker(&dir.0, &marker(false, "Zelda/game.exe")).unwrap();
+        assert!(!port.is_current(&dir.0));
+        assert!(runs(&KnownPort::read(&dir.0).unwrap(), "Zelda/other.exe"));
+
+        fs::remove_file(dir.0.join(INSTALL_MARKER_FILE)).unwrap();
+        assert!(!port.is_current(&dir.0));
     }
 
     #[test]

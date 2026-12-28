@@ -82,6 +82,21 @@ impl ConfirmationModal {
         }
         .render(motion, window, move |window| {
             Group::vertical(CONTENT_REGION_ID).scope(|| {
+                // the `SourceArchiveOption`: a block checkbox, disabled while
+                // the action runs. Built before the buttons: Up from them reaches
+                // it (the order here is the focus order)
+                let archive = source_archive.as_ref().map(|option| {
+                    let on_change = option.on_change.clone();
+                    crate::big_picture::components::checkbox::Checkbox::new(
+                        SOURCE_ARCHIVE_ID,
+                        option.checked,
+                    )
+                    .label(crate::app::tr("downloads.delete_source_archive"))
+                    .block(true)
+                    .disabled(loading)
+                    .on_change(move |checked, window, cx| on_change(checked, window, cx))
+                    .render()
+                });
                 let actions = Group::horizontal(ACTIONS_REGION_ID).scope(|| {
                     let mut cancel = Button::new(CANCEL_BUTTON_ID, cancel_label)
                         .variant(Variant::Secondary)
@@ -110,20 +125,6 @@ impl ConfirmationModal {
                         .child(nav::elements::region_probe(ACTIONS_REGION_ID))
                         .child(cancel.render(window))
                         .child(confirm.render(window))
-                });
-                // the `SourceArchiveOption`: a block checkbox, disabled while
-                // the action runs
-                let archive = source_archive.as_ref().map(|option| {
-                    let on_change = option.on_change.clone();
-                    crate::big_picture::components::checkbox::Checkbox::new(
-                        SOURCE_ARCHIVE_ID,
-                        option.checked,
-                    )
-                    .label(crate::app::tr("downloads.delete_source_archive"))
-                    .block(true)
-                    .disabled(loading)
-                    .on_change(move |checked, window, cx| on_change(checked, window, cx))
-                    .render()
                 });
                 div()
                     .relative()

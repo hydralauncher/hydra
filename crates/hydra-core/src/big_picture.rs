@@ -18,6 +18,8 @@ pub mod preference_keys {
     pub const VIRTUAL_KEYBOARD_ENABLED: &str = "bigPictureVirtualKeyboardEnabled";
     pub const DIAGNOSTICS_ENABLED: &str = "bigPictureDiagnosticsEnabled";
     pub const DIAGNOSTICS_POSITION: &str = "bigPictureDiagnosticsPosition";
+    pub const GUIDE_BUTTON: &str = "bigPictureGuideButtonEnabled";
+    pub const ON_CONTROLLER_CONNECT: &str = "bigPictureOnControllerConnect";
     /// The main window has its own "open on the library" preference: the
     /// fallback of [`LAUNCH_TO_LIBRARY_PAGE`].
     pub const MAIN_LAUNCH_TO_LIBRARY_PAGE: &str = "launchToLibraryPage";
@@ -64,6 +66,39 @@ impl DiagnosticsPosition {
     }
 }
 
+/// What a controller that connects does while Big Picture is closed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum OnControllerConnect {
+    /// Offers to open Big Picture.
+    #[default]
+    Ask,
+    Open,
+    Nothing,
+}
+
+impl OnControllerConnect {
+    pub const ALL: [OnControllerConnect; 3] = [
+        OnControllerConnect::Ask,
+        OnControllerConnect::Open,
+        OnControllerConnect::Nothing,
+    ];
+
+    /// The stored value.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            OnControllerConnect::Ask => "ask",
+            OnControllerConnect::Open => "open",
+            OnControllerConnect::Nothing => "nothing",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|choice| choice.as_str() == value)
+    }
+}
+
 /// The Big Picture preferences, with the defaults for keys never written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BigPicturePreferences {
@@ -81,6 +116,11 @@ pub struct BigPicturePreferences {
     pub diagnostics_enabled: bool,
     /// `bigPictureDiagnosticsPosition`, else "bottom-center".
     pub diagnostics_position: DiagnosticsPosition,
+    /// `bigPictureGuideButtonEnabled`, else true: the controller's Guide
+    /// button opens Big Picture.
+    pub guide_button_enabled: bool,
+    /// `bigPictureOnControllerConnect`, else "ask".
+    pub on_controller_connect: OnControllerConnect,
 }
 
 /// A boolean preference; only a missing or null key falls back to the
@@ -116,6 +156,12 @@ impl BigPicturePreferences {
                 .and_then(Value::as_str)
                 .and_then(DiagnosticsPosition::parse)
                 .unwrap_or_default(),
+            guide_button_enabled: flag(preferences, GUIDE_BUTTON).unwrap_or(true),
+            on_controller_connect: preferences
+                .get(ON_CONTROLLER_CONNECT)
+                .and_then(Value::as_str)
+                .and_then(OnControllerConnect::parse)
+                .unwrap_or_default(),
         }
     }
 
@@ -123,6 +169,15 @@ impl BigPicturePreferences {
     pub fn load(db: &Db) -> Self {
         let preferences: Option<Map<String, Value>> = db.get(keys::USER_PREFERENCES);
         Self::from_preferences(preferences.as_ref())
+    }
+
+    /// Whether a change to the preferences concerns the controllers while Big
+    /// Picture is closed.
+    pub fn reads_controllers(changed: &Map<String, Value>) -> bool {
+        use preference_keys::{GUIDE_BUTTON, ON_CONTROLLER_CONNECT};
+        [GUIDE_BUTTON, ON_CONTROLLER_CONNECT]
+            .iter()
+            .any(|key| changed.contains_key(*key))
     }
 
     /// The route the window opens on.
@@ -204,6 +259,39 @@ impl NavigationAudioCue {
             NavigationAudioCue::Launch => "Launch Sound.wav",
             NavigationAudioCue::Scroll => "Scroll Sound.wav",
             NavigationAudioCue::Select => "Select Sound.wav",
+        }
+    }
+}
+
+#[cfg(test)]
+mod controller_tests {
+    use super::*;
+    use serde_json::json;
+
+    fn from(value: Value) -> BigPicturePreferences {
+        BigPicturePreferences::from_preferences(value.as_object())
+    }
+
+    #[test]
+    fn the_guide_button_is_on_and_a_controller_asks_by_default() {
+        for preferences in [
+            BigPicturePreferences::from_preferences(None),
+            from(json!({ "bigPictureOnControllerConnect": "later" })),
+        ] {
+            assert!(preferences.guide_button_enabled);
+            assert_eq!(preferences.on_controller_connect, OnControllerConnect::Ask);
+        }
+    }
+
+    #[test]
+    fn the_stored_choices_come_back() {
+        for choice in OnControllerConnect::ALL {
+            let preferences = from(json!({
+                "bigPictureGuideButtonEnabled": false,
+                "bigPictureOnControllerConnect": choice.as_str(),
+            }));
+            assert!(!preferences.guide_button_enabled);
+            assert_eq!(preferences.on_controller_connect, choice);
         }
     }
 }
