@@ -125,13 +125,17 @@ fn publish_unlock(notice: UnlockNotice, cx: &mut App) {
         return;
     }
     let (db, api) = (app::db(), app::api());
+    let session = crate::notices::account_session();
     ui_thread::spawn(
         "platinum-art",
         move || {
             let art = platinum_art(&db, &api, &notice.shop, &notice.object_id);
             (notice, art)
         },
-        |(notice, art), cx| {
+        move |(notice, art), cx| {
+            if crate::notices::account_session() != session {
+                return;
+            }
             super::announce::achievements(
                 &notice,
                 art.as_deref().and_then(super::announce::picture),

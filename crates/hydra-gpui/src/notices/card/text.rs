@@ -67,6 +67,64 @@ pub fn single(window: &mut Window, text: &str, size: f32, weight: FontWeight, ma
     ellipsized(window, &flat, size, weight, max)
 }
 
+fn wide(c: char) -> bool {
+    matches!(c, '\u{2e80}'..='\u{9fff}' | '\u{ac00}'..='\u{d7af}' | '\u{f900}'..='\u{faff}' | '\u{ff00}'..='\u{ffef}')
+}
+
+fn closing(c: char) -> bool {
+    matches!(
+        c,
+        '、' | '。'
+            | '，'
+            | '．'
+            | '！'
+            | '？'
+            | '：'
+            | '；'
+            | '）'
+            | '」'
+            | '』'
+            | '】'
+            | '》'
+            | 'ー'
+    )
+}
+
+fn joins(c: char) -> bool {
+    matches!(c, '\u{0300}'..='\u{036f}' | '\u{0e31}' | '\u{0e34}'..='\u{0e3a}' | '\u{0e47}'..='\u{0e4e}' | '\u{200d}' | '\u{fe00}'..='\u{fe0f}' | '\u{1f3fb}'..='\u{1f3ff}')
+}
+
+fn fitting(window: &mut Window, text: &str, size: f32, weight: FontWeight, max: f32) -> usize {
+    let ends: Vec<usize> = text.char_indices().map(|(i, c)| i + c.len_utf8()).collect();
+    let (mut low, mut high) = (0, ends.len());
+    while low + 1 < high {
+        let mid = (low + high) / 2;
+        if width(window, &text[..ends[mid]], size, weight) <= max {
+            low = mid;
+        } else {
+            high = mid;
+        }
+    }
+    ends.get(low).copied().unwrap_or(text.len())
+}
+
+fn break_point(text: &str, fit: usize) -> usize {
+    let (mut natural, mut forced) = (None, None);
+    let mut previous = None;
+    for (i, c) in text.char_indices().take_while(|(i, _)| *i <= fit) {
+        if let Some(before) = previous {
+            if c == ' ' || before == ' ' || (wide(c) || wide(before)) && !closing(c) && !joins(c) {
+                natural = Some(i);
+            }
+            if !joins(c) && before != '\u{200d}' {
+                forced = Some(i);
+            }
+        }
+        previous = Some(c);
+    }
+    natural.or(forced).unwrap_or(fit)
+}
+
 pub fn clamp_two(
     window: &mut Window,
     text: &str,
@@ -74,25 +132,16 @@ pub fn clamp_two(
     weight: FontWeight,
     max: f32,
 ) -> Vec<String> {
-    let words: Vec<&str> = text.split_whitespace().collect();
-    let mut first = String::new();
-    let mut taken = 0;
-    for word in &words {
-        let next = if first.is_empty() {
-            (*word).to_owned()
-        } else {
-            format!("{first} {word}")
-        };
-        if !first.is_empty() && width(window, &next, size, weight) > max {
-            break;
-        }
-        first = next;
-        taken += 1;
+    let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if width(window, &flat, size, weight) <= max {
+        return vec![flat];
     }
-    let mut lines = vec![ellipsized(window, &first, size, weight, max)];
-    if taken < words.len() {
-        let rest = words[taken..].join(" ");
-        lines.push(ellipsized(window, &rest, size, weight, max));
+    let at = break_point(&flat, fitting(window, &flat, size, weight, max));
+    let (first, rest) = flat.split_at(at);
+    let mut lines = vec![first.trim_end().to_owned()];
+    let rest = rest.trim_start();
+    if !rest.is_empty() {
+        lines.push(ellipsized(window, rest, size, weight, max));
     }
     lines
 }

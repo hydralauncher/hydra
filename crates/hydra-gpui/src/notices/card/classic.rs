@@ -169,6 +169,11 @@ fn badge_lines(card: &Card, layer: Div) -> Div {
         .child(full().child(paint(move |b| scanlines(b, 0.0, sw, h, true))))
 }
 
+const TYPE_CHAR_MS: f32 = 16.0;
+const TYPE_MAX_MS: f32 = 620.0;
+const CARET_AFTER_MS: f32 = 900.0;
+const CARET_BLINK_MS: f32 = 150.0;
+
 pub fn typed(
     card: &Card,
     window: &mut Window,
@@ -179,12 +184,12 @@ pub fn typed(
     body: &[String],
 ) -> Div {
     let total: usize = body.iter().map(|line| line.chars().count()).sum();
-    let duration = (16.0 * total as f32).min(620.0);
+    let duration = (TYPE_CHAR_MS * total as f32).min(TYPE_MAX_MS);
     let clock = words.clock;
     let mut left = (total as f32 * (clock / duration.max(1.0)).clamp(0.0, 1.0)).round() as usize;
     let blinking = clock >= 0.0
-        && clock < duration + 900.0
-        && (clock < duration || ((clock - duration) / 150.0).floor() as i64 % 2 == 1);
+        && clock < duration + CARET_AFTER_MS
+        && (clock < duration || ((clock - duration) / CARET_BLINK_MS).floor() as i64 % 2 == 1);
     let shown = (title.chars().count() as f32 * words.typed).round() as usize;
     let title: String = title.chars().take(shown).collect();
     let caret = |x: f32, y: f32| {

@@ -137,7 +137,10 @@ pub fn system(
         #[cfg(windows)]
         {
             use tauri_winrt_notification::{IconCrop, Toast};
-            let mut toast = Toast::new(APP_USER_MODEL_ID).title(&title).text1(&body);
+            let mut toast = Toast::new(APP_USER_MODEL_ID)
+                .title(&title)
+                .text1(&body)
+                .sound(None);
             if let Some(icon) = icon.as_deref() {
                 toast = toast.icon(icon, IconCrop::Square, "");
             }
@@ -156,9 +159,11 @@ pub fn system(
             let mut notification = notify_rust::Notification::new();
             notification.appname("Hydra").summary(&title).body(&body);
             #[cfg(target_os = "linux")]
-            notification.hint(notify_rust::Hint::DesktopEntry(
-                super::taskbar_identity::APP_ID.into(),
-            ));
+            notification
+                .hint(notify_rust::Hint::DesktopEntry(
+                    super::taskbar_identity::APP_ID.into(),
+                ))
+                .hint(notify_rust::Hint::SuppressSound(true));
             if on_click.is_some() {
                 notification.action("default", "default");
             }

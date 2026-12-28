@@ -82,6 +82,7 @@ pub fn publish(_cx: &mut App) {
     }
     let api = app::api();
     let db = app::db();
+    let session = crate::notices::account_session();
     ui_thread::spawn(
         "leaderboard-notifications",
         move || -> Vec<Value> {
@@ -114,7 +115,10 @@ pub fn publish(_cx: &mut App) {
                 .unwrap_or_default();
             fresh(&notifications, &shown, app::now_ms())
         },
-        |notifications, cx| {
+        move |mut notifications, cx| {
+            if crate::notices::account_session() != session {
+                notifications.clear();
+            }
             let focused = crate::shell::main_window_active(cx);
             for notification in &notifications {
                 crate::components::leaderboard_notification::push(notification, focused, cx);

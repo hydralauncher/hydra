@@ -14,6 +14,7 @@ use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::rc::Rc;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use futures::StreamExt;
@@ -24,7 +25,7 @@ use gpui::{
 };
 use serde_json::Value;
 
-use super::model::{Notice, Picture, Pictures};
+use super::model::{Kind, Notice, Picture, Pictures};
 use super::{Click, card, sound};
 use pictures::Loading;
 use queue::{Entry, Queue};
@@ -92,6 +93,8 @@ pub struct Host {
     stepped: Instant,
     wake: UnboundedSender<()>,
 }
+
+static ACCOUNT_SESSION: AtomicU64 = AtomicU64::new(0);
 
 struct HostGlobal(Entity<Host>);
 
@@ -183,9 +186,59 @@ pub fn push(notice: Notice, cx: &mut App) {
     enqueue(notice, false, cx);
 }
 
+pub fn account_session() -> u64 {
+    ACCOUNT_SESSION.load(Ordering::Acquire)
+}
+
+pub fn signed_out(cx: &mut App) {
+    ACCOUNT_SESSION.fetch_add(1, Ordering::AcqRel);
+    CLICKS.with_borrow_mut(HashMap::clear);
+    let shown = with(cx, |host, _| {
+        host.queue.keep_only(Kind::Update);
+        host.run
+            .as_ref()
+            .is_some_and(|run| run.entry.notice.kind != Kind::Update)
+    });
+    if shown == Some(true) {
+        discard(cx);
+    }
+    kick(cx);
+}
+
+fn refresh_shown(notice: &Notice, cx: &mut App) -> bool {
+    let Some(group) = notice.group.clone() else {
+        return false;
+    };
+    let shown = with(cx, |host, cx| {
+        let run = host.run.as_mut()?;
+        let shown = &run.entry.notice;
+        if run.exited || shown.kind != Kind::Uploading || shown.group.as_ref() != Some(&group) {
+            return None;
+        }
+        if run.started.is_some() && notice.kind != Kind::Uploading {
+            return Some(false);
+        }
+        run.entry.notice = notice.clone();
+        cx.notify();
+        Some(true)
+    });
+    match shown.flatten() {
+        Some(true) => true,
+        Some(false) => {
+            leave(cx);
+            false
+        }
+        None => false,
+    }
+}
+
 fn enqueue(notice: Notice, preview: bool, cx: &mut App) {
     if entity(cx).is_none() {
         fallback(notice);
+        return;
+    }
+    if !preview && refresh_shown(&notice, cx) {
+        kick(cx);
         return;
     }
     with(cx, |host, _| {

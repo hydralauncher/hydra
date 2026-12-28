@@ -789,15 +789,16 @@ mod sheet {
         let blobs = std::env::var_os("HYDRA_DEV_NOTICE_BLOBS")
             .map(PathBuf::from)
             .unwrap_or_default();
+        if let Err(error) = std::fs::create_dir_all(&folder) {
+            log::error!("notice sheet folder: {error}");
+            return;
+        }
         cx.spawn(async move |cx| {
             cx.background_executor()
                 .timer(Duration::from_millis(1_500))
                 .await;
             cx.update(|cx| {
-                if let Err(error) = std::fs::create_dir_all(&folder)
-                    .map_err(anyhow::Error::from)
-                    .and_then(|()| draw(shots(&folder, &blobs), cx))
-                {
+                if let Err(error) = draw(shots(&folder, &blobs), cx) {
                     log::error!("notice sheet: {error:#}");
                 }
                 cx.quit();

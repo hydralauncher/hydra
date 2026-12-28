@@ -14,6 +14,10 @@ pub const TUBE: [(f32, f32, f32, f32, f32); 4] = [
     (430.0, 700.0, 90.0, 800.0, 1_080.0),
 ];
 
+const FLYING_ICONS_MAX: usize = 400;
+const HOLD_WITH_HEADLINE: f32 = 5_600.0;
+const HOLD_PLAIN: f32 = 4_600.0;
+
 pub struct Look {
     pub sw: f32,
     pub h: f32,
@@ -239,7 +243,7 @@ impl Spec {
             total
                 .map(|total| (total - 1).max(0) as usize)
                 .unwrap_or(notice.others.len())
-                .min(400)
+                .min(FLYING_ICONS_MAX)
         } else {
             0
         };
@@ -321,9 +325,9 @@ impl Spec {
         if look.hold > 0.0 {
             look.hold
         } else if self.ach && self.headline {
-            5_600.0
+            HOLD_WITH_HEADLINE
         } else {
-            4_600.0
+            HOLD_PLAIN
         }
     }
 

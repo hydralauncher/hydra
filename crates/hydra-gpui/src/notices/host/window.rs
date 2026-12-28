@@ -281,7 +281,10 @@ impl Surface {
     #[cfg(windows)]
     pub fn place(&mut self, spec: Spec, cx: &mut App) -> bool {
         if let Some(hwnd) = self.hwnd(cx) {
-            crate::ui_thread::defer(move || platform::set_bounds(hwnd, spec.physical));
+            crate::ui_thread::defer(move || {
+                platform::set_click_through(hwnd, true);
+                platform::set_bounds(hwnd, spec.physical);
+            });
         }
         self.spec = spec;
         true

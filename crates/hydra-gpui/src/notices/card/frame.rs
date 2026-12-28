@@ -834,11 +834,14 @@ pub fn compute(spec: &Spec, t: f32, anchor: f32, area: Area) -> Frame {
     };
 
     let roll = if plat {
-        if spec.tail.is_some() {
-            vec![
-                (spec.others as i64).min(ran.floor() as i64),
-                spec.others as i64 + 1,
-            ]
+        if let Some(total) = spec.tail {
+            let icons = spec.others as i64 + 1;
+            let counted = if total == icons {
+                ran.floor() as i64
+            } else {
+                (f64::from(ran) / icons as f64 * total as f64).floor() as i64
+            };
+            vec![counted.clamp(0, (total - 1).max(0)), total]
         } else {
             Vec::new()
         }

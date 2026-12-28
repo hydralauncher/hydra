@@ -200,6 +200,7 @@ fn game_path(game: &Value) -> String {
 
 fn about_game(kind: Kind, title: String, body: String, game: Value) {
     let (db, api) = (app::db(), app::api());
+    let session = notices::account_session();
     std::thread::spawn(move || {
         let assets = super::game_assets::get_game_assets(
             &db,
@@ -214,6 +215,9 @@ fn about_game(kind: Kind, title: String, body: String, game: Value) {
             .or_else(|| Some(text(&game, "coverImageUrl")).filter(|url| !url.is_empty()))
             .unwrap_or_else(|| text(&game, "iconUrl"));
         ui_thread::invoke(move |cx| {
+            if notices::account_session() != session {
+                return;
+            }
             let mut notice = Notice::new(kind, title, body);
             notice.game = Some(text(&game, "title").into());
             notice.picture = picture(&cover);
@@ -293,6 +297,7 @@ pub struct Playing {
 
 pub fn friend_started_playing(playing: Playing) {
     let (db, api) = (app::db(), app::api());
+    let session = notices::account_session();
     std::thread::spawn(move || {
         let icon = playing
             .shop
@@ -303,6 +308,9 @@ pub fn friend_started_playing(playing: Playing) {
             })
             .map(|assets| text(&Value::Object(assets), "iconUrl"));
         ui_thread::invoke(move |cx| {
+            if notices::account_session() != session {
+                return;
+            }
             let game_title = playing.game_title.unwrap_or_default();
             let mut notice = Notice::new(
                 Kind::Playing,

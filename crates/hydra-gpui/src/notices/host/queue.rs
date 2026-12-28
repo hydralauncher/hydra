@@ -133,6 +133,10 @@ impl Queue {
         });
     }
 
+    pub fn keep_only(&mut self, kind: Kind) {
+        self.entries.retain(|entry| entry.notice.kind == kind);
+    }
+
     pub fn discard_previews(&mut self) {
         self.entries.retain(|entry| !entry.preview);
     }

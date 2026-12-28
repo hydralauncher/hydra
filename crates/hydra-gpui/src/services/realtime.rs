@@ -173,6 +173,7 @@ fn handle(envelope: Envelope, cx: &mut App) {
 fn friend_request(payload: &Value) {
     let api = app::api();
     let sender = text(payload, "senderId");
+    let session = crate::notices::account_session();
     ui_thread::spawn(
         "friend-request-event",
         move || {
@@ -182,7 +183,10 @@ fn friend_request(payload: &Value) {
             api.get(&format!("/users/{sender}"), &[], Options::default())
                 .ok()
         },
-        |user, cx| {
+        move |user, cx| {
+            if crate::notices::account_session() != session {
+                return;
+            }
             crate::friends_window::on_friends_changed(cx);
             // the request may have made a friend (one request: these are rare)
             refresh_friends_online(cx);
