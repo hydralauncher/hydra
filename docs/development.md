@@ -174,8 +174,12 @@ unsigned file: a file that didn't change since an earlier release reuses
 its copy, and most releases sign `Hydra Neo.exe` only. The job stops before
 signing more than 20 files. The eSigner secrets (`ES_*`) live in the
 `release` environment; without them the zip ships unsigned, with a
-warning. The environment takes runs from `main` only and asks for no
-approval. Per-commit packages stay unsigned.
+warning. The environment takes runs from `main` only, and each job in it
+waits until chubbygrannychaser, zamitto, Moyasee or Hachi-R approves it: open
+the run, then **Review deployments**. One approval is enough, and they can
+approve their own runs. A stable release asks up to three times: to sign, to
+publish and to update the AUR package. Release control and Analytics control
+ask too. Per-commit packages stay unsigned.
 
 **AUR:** after a stable release, the Release workflow moves the AUR package
 `hydra-launcher-bin` to it (`.github/workflows/aur.yml`, from
