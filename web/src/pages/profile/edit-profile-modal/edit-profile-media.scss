@@ -31,6 +31,15 @@
     }
   }
 
+  &__heading {
+    font-size: globals.$body-font-size;
+    color: globals.$muted-color;
+
+    * + & {
+      margin-top: 4px;
+    }
+  }
+
   &__hint {
     font-size: globals.$hint-font-size;
     color: globals.$body-color;
@@ -38,12 +47,17 @@
 
   &__grid {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 10px;
+
+    @include globals.phone {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
   }
 
   &__tile {
     position: relative;
+    min-width: 0;
     display: flex;
     flex-direction: column;
     align-items: flex-start;
@@ -77,6 +91,7 @@
     width: 100%;
     height: 72px;
     display: grid;
+    grid-template: 100% / 100%;
     place-items: center;
     border-radius: 6px;
     background: globals.$dark-background-color;

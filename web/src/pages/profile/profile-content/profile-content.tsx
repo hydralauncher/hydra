@@ -15,6 +15,7 @@ import {
   type CSSProperties,
 } from "react";
 import { ProfileHero } from "../profile-hero/profile-hero";
+import { ProfileBody } from "../profile-background/profile-body";
 import { ProfileShowcaseHero } from "../profile-showcase/profile-showcase-hero";
 import { useProfileAccent } from "../profile-showcase/use-profile-accent";
 import { ProfileHeroActions } from "../profile-showcase/profile-hero-actions";
@@ -534,7 +535,7 @@ export function ProfileContent() {
         activeTab === "screenshots" && isScreenshotsEnabled;
 
       return (
-        <>
+        <ProfileBody canShowPanel={!isEditingWidgets}>
           <ShowcaseTabs
             userId={routeUserId ?? userProfile.id}
             activeTab={activeTab}
@@ -636,7 +637,7 @@ export function ProfileContent() {
           </div>
 
           {deleteReviewModal}
-        </>
+        </ProfileBody>
       );
     }
 

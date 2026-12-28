@@ -20,7 +20,7 @@ import {
   useToast,
 } from "@renderer/hooks";
 import { bridge } from "@renderer/platform";
-import { getBackgroundSettings } from "../profile-background/profile-background";
+import { useProfileBackground } from "../profile-background/background-draft";
 import { ProfilePageBackground } from "../profile-background/profile-page-background";
 import { ProfileGamificationPills } from "../profile-hero/profile-gamification-pills";
 import { CursorTip } from "../profile-widgets/tooltip/cursor-tip";
@@ -57,8 +57,7 @@ function ProfileShowcaseHeroContent({
 }: Readonly<Omit<ProfileShowcaseHeroProps, "isEditing">>) {
   const [showFullscreenAvatar, setShowFullscreenAvatar] = useState(false);
   const [isCopied, setIsCopied] = useState(false);
-  const { isMe, userProfile, heroBackground, backgroundImage } =
-    useContext(userProfileContext);
+  const { isMe, userProfile, heroBackground } = useContext(userProfileContext);
   const { gameRunning } = useAppSelector((state) => state.gameRunning);
   const { refreshProgress } = useGamificationProgress();
   const { showSuccessToast } = useToast();
@@ -93,14 +92,14 @@ function ProfileShowcaseHeroContent({
     ? (currentGame.customIconUrl ?? currentGame.iconUrl)
     : null;
 
-  const { mode, dim, blur } = getBackgroundSettings(userProfile);
-  const isFullPage = mode === "PAGE" && Boolean(backgroundImage);
+  const { mode, settings, image } = useProfileBackground();
 
   return (
     <section
-      className={cn("profile-showcase-hero", {
-        "profile-showcase-hero--full-page": isFullPage,
-      })}
+      className={cn(
+        "profile-showcase-hero",
+        `profile-showcase-hero--${mode.toLowerCase()}`
+      )}
     >
       <CursorTip />
       <FullscreenMediaModal
@@ -110,14 +109,15 @@ function ProfileShowcaseHeroContent({
         alt={userProfile?.displayName}
       />
 
-      {isFullPage ? (
-        <ProfilePageBackground src={backgroundImage} dim={dim} blur={blur} />
-      ) : (
+      {mode === "PAGE" && image && (
+        <ProfilePageBackground src={image} settings={settings} />
+      )}
+      {(mode === "BANNER" || mode === "FADE") && (
         <div
           className="profile-showcase-hero__banner"
-          style={{ background: backgroundImage ? undefined : heroBackground }}
+          style={{ background: image ? undefined : heroBackground }}
         >
-          {backgroundImage && <img src={backgroundImage} alt="" />}
+          {image && <img src={image} alt="" />}
           <div className="profile-showcase-hero__fade" />
         </div>
       )}
@@ -130,7 +130,7 @@ function ProfileShowcaseHeroContent({
           disabled={!userProfile?.profileImageUrl}
         >
           <Avatar
-            size={104}
+            size={160}
             alt={userProfile?.displayName}
             src={userProfile?.profileImageUrl}
           />

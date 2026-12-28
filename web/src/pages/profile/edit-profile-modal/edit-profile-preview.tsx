@@ -1,8 +1,12 @@
 import type { CSSProperties } from "react";
 import cn from "classnames";
 import { Avatar } from "@renderer/components";
-import type { ProfileBackgroundSettings } from "../profile-background/profile-background";
+import {
+  getShownMode,
+  type ProfileBackgroundSettings,
+} from "../profile-background/profile-background";
 import { ProfileGamificationPills } from "../profile-hero/profile-gamification-pills";
+import { ShowcaseFlame } from "../profile-showcase/showcase-flame";
 import { useProfileAccent } from "../profile-showcase/use-profile-accent";
 
 // The page blurs up to 28px across the window; the preview is much smaller.
@@ -26,13 +30,15 @@ export function EditProfilePreview({
   userId,
 }: Readonly<EditProfilePreviewProps>) {
   const [accent] = useProfileAccent(userId);
-  const isFullPage = background.mode === "PAGE" && Boolean(banner);
+  const mode = getShownMode(background.mode, Boolean(banner));
+  const shownBanner = mode === "NONE" ? null : banner;
 
   return (
     <div
-      className={cn("edit-profile-preview", {
-        "edit-profile-preview--full-page": isFullPage,
-      })}
+      className={cn(
+        "edit-profile-preview",
+        `edit-profile-preview--${mode.toLowerCase()}`
+      )}
       style={
         {
           "--background-dim": background.dim / 100,
@@ -40,24 +46,24 @@ export function EditProfilePreview({
         } as CSSProperties
       }
     >
-      {banner && (
-        <img className="edit-profile-preview__banner" src={banner} alt="" />
+      {shownBanner && (
+        <div className="edit-profile-preview__banner">
+          <img src={shownBanner} alt="" />
+        </div>
       )}
       <div className="edit-profile-preview__body">
-        <Avatar size={72} src={photo} alt={name} />
+        <Avatar size={88} src={photo} alt={name} />
         <div className="edit-profile-preview__text">
           <b>{name}</b>
           {bio && <p>{bio}</p>}
-          <ProfileGamificationPills showCoins={false} accent={accent} />
+          <ProfileGamificationPills
+            showCoins={false}
+            accent={accent}
+            flameIcon={ShowcaseFlame}
+            hideEmptyStreak
+          />
         </div>
       </div>
-      {isFullPage && (
-        <div className="edit-profile-preview__widgets" aria-hidden="true">
-          <i />
-          <i />
-          <i />
-        </div>
-      )}
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
 import cn from "classnames";
+import type { ProfileBackgroundMode } from "@types";
 import {
   BACKGROUND_BLUR_MAX,
   BACKGROUND_DIM_MAX,
@@ -8,75 +9,99 @@ import {
 } from "../profile-background/profile-background";
 import "./edit-profile-background-settings.scss";
 
-interface EditProfileBackgroundSettingsProps {
+interface BackgroundSettingsProps {
   value: ProfileBackgroundSettings;
-  image: string | null;
   onChange: (value: ProfileBackgroundSettings) => void;
 }
 
-const MODES = [
-  {
-    mode: "BANNER",
-    label: "edit_profile_mode_banner",
-    sub: "edit_profile_mode_banner_sub",
-  },
-  {
-    mode: "PAGE",
-    label: "edit_profile_mode_page",
-    sub: "edit_profile_mode_page_sub",
-  },
-] as const;
+const MODES: { mode: ProfileBackgroundMode; label: string }[] = [
+  { mode: "BANNER", label: "edit_profile_mode_banner" },
+  { mode: "FADE", label: "edit_profile_mode_fade" },
+  { mode: "PAGE", label: "edit_profile_mode_page" },
+  { mode: "NONE", label: "edit_profile_mode_none" },
+];
 
-export function EditProfileBackgroundSettings({
+export function EditProfileLayouts({
   value,
   image,
   onChange,
-}: Readonly<EditProfileBackgroundSettingsProps>) {
+}: Readonly<BackgroundSettingsProps & { image: string | null }>) {
   const { t } = useTranslation("user_profile");
   const name = useId();
 
   return (
-    <div className="edit-profile-background">
-      <div
-        className="edit-profile-background__modes"
-        role="radiogroup"
-        aria-label={t("edit_profile_tab_background")}
-      >
-        {MODES.map(({ mode, label, sub }) => (
-          <label
-            key={mode}
-            className={cn("edit-profile-background__mode", {
-              "edit-profile-background__mode--on": value.mode === mode,
-            })}
+    <div
+      className="edit-profile-background__modes"
+      role="radiogroup"
+      aria-label={t("edit_profile_layout")}
+    >
+      {MODES.map(({ mode, label }) => (
+        <label
+          key={mode}
+          className={cn("edit-profile-background__mode", {
+            "edit-profile-background__mode--on": value.mode === mode,
+          })}
+        >
+          <input
+            type="radio"
+            name={name}
+            checked={value.mode === mode}
+            onChange={() => onChange({ ...value, mode })}
+          />
+          <span
+            className={cn(
+              "edit-profile-background__sketch",
+              `edit-profile-background__sketch--${mode.toLowerCase()}`,
+              {
+                "edit-profile-background__sketch--panel": value.hasPanel,
+              }
+            )}
+            aria-hidden="true"
           >
-            <input
-              type="radio"
-              name={name}
-              checked={value.mode === mode}
-              onChange={() => onChange({ ...value, mode })}
-            />
-            <span
-              className={cn("edit-profile-background__sketch", {
-                "edit-profile-background__sketch--page": mode === "PAGE",
-              })}
-              aria-hidden="true"
-            >
-              {image && <img src={image} alt="" />}
+            {mode !== "NONE" && (
+              <span className="edit-profile-background__sketch-image">
+                {image && <img src={image} alt="" />}
+              </span>
+            )}
+            <span className="edit-profile-background__sketch-body">
               <i />
               <i />
               <i />
-              <i />
+              <b />
+              <b />
+              <b />
             </span>
-            <span className="edit-profile-background__text">
-              <b>{t(label)}</b>
-              <span>{t(sub)}</span>
-            </span>
-          </label>
-        ))}
-      </div>
+          </span>
+          <span className="edit-profile-background__name">{t(label)}</span>
+        </label>
+      ))}
+    </div>
+  );
+}
 
-      {value.mode === "PAGE" && (
-        <div className="edit-profile-background__sliders">
+export function EditProfileBackgroundOptions({
+  value,
+  hasImage,
+  onChange,
+}: Readonly<BackgroundSettingsProps & { hasImage: boolean }>) {
+  const { t } = useTranslation("user_profile");
+  const panelLabelId = useId();
+
+  return (
+    <div className="edit-profile-background__options">
+      <div className="edit-profile-background__row">
+        <span id={panelLabelId}>{t("edit_profile_panel")}</span>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={value.hasPanel}
+          aria-labelledby={panelLabelId}
+          className="edit-profile-background__switch"
+          onClick={() => onChange({ ...value, hasPanel: !value.hasPanel })}
+        />
+      </div>
+      {value.mode === "PAGE" && hasImage && (
+        <>
           <PercentSlider
             label={t("edit_profile_darken")}
             value={value.dim}
@@ -89,7 +114,7 @@ export function EditProfileBackgroundSettings({
             max={BACKGROUND_BLUR_MAX}
             onChange={(blur) => onChange({ ...value, blur })}
           />
-        </div>
+        </>
       )}
     </div>
   );
@@ -109,11 +134,8 @@ function PercentSlider({
   onChange,
 }: Readonly<PercentSliderProps>) {
   return (
-    <label className="edit-profile-background__slider">
-      <span>
-        {label}
-        <em>{value}%</em>
-      </span>
+    <label className="edit-profile-background__row">
+      <span>{label}</span>
       <input
         type="range"
         min={0}
@@ -121,6 +143,7 @@ function PercentSlider({
         value={value}
         onChange={(event) => onChange(Number(event.target.value))}
       />
+      <em>{value}%</em>
     </label>
   );
 }

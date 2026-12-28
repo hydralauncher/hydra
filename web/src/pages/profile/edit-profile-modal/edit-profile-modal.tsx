@@ -12,11 +12,17 @@ import {
   getProfileImageErrorMessage,
   isRejectedProfileImage,
 } from "../profile-image-errors";
+import { useSetBackgroundDraft } from "../profile-background/background-draft";
 import {
   getBackgroundSettings,
+  isSameBackground,
   type ProfileBackgroundSettings,
 } from "../profile-background/profile-background";
-import { EditProfileMedia, type MediaValue } from "./edit-profile-media";
+import {
+  EditProfileMedia,
+  type MediaKind,
+  type MediaValue,
+} from "./edit-profile-media";
 import { BIO_MAX, NAME_MAX, NAME_MIN, flattenBio } from "./edit-profile-model";
 import { EditProfilePreview } from "./edit-profile-preview";
 import "./edit-profile-modal.scss";
@@ -35,6 +41,8 @@ export function EditProfileModal(
   const { showSuccessToast, showErrorToast } = useToast();
   const [photo, setPhoto] = useState<MediaValue>(undefined);
   const [banner, setBanner] = useState<MediaValue>(undefined);
+  const [tab, setTab] = useState<MediaKind>("avatar");
+  const setBackgroundDraft = useSetBackgroundDraft();
   const [newBackground, setNewBackground] =
     useState<ProfileBackgroundSettings | null>(null);
 
@@ -75,6 +83,7 @@ export function EditProfileModal(
     setPhoto(undefined);
     setBanner(undefined);
     setNewBackground(null);
+    setTab("avatar");
   }, [props.visible, reset, userDetails?.displayName, userProfile?.bio]);
 
   const currentPhoto = userDetails?.profileImageUrl ?? null;
@@ -83,14 +92,25 @@ export function EditProfileModal(
   const bio = watch("bio");
   const currentBackground = getBackgroundSettings(userProfile);
   const background = newBackground ?? currentBackground;
-  const hasNewBackground =
-    background.mode !== currentBackground.mode ||
-    background.dim !== currentBackground.dim ||
-    background.blur !== currentBackground.blur;
+  const hasNewBackground = !isSameBackground(background, currentBackground);
   const hasChanges =
     isDirty || photo !== undefined || banner !== undefined || hasNewBackground;
   const canSave = !isSubmitting && hasChanges;
   const bioField = register("bio");
+
+  const isBackgroundEdited = banner !== undefined || newBackground !== null;
+  const draftImage = banner === undefined ? currentBanner : banner;
+  useEffect(() => {
+    if (!props.visible || !isBackgroundEdited) return undefined;
+    setBackgroundDraft({ settings: background, image: draftImage });
+    return () => setBackgroundDraft(null);
+  }, [
+    props.visible,
+    isBackgroundEdited,
+    newBackground,
+    draftImage,
+    setBackgroundDraft,
+  ]);
 
   const onSubmit = async (values: FormValues) => {
     const patch: UpdateProfileRequest = {
@@ -102,6 +122,7 @@ export function EditProfileModal(
         backgroundMode: background.mode,
         backgroundDim: background.dim,
         backgroundBlur: background.blur,
+        backgroundPanel: background.hasPanel,
       }),
     };
     try {
@@ -172,6 +193,8 @@ export function EditProfileModal(
           </label>
 
           <EditProfileMedia
+            tab={tab}
+            onTabChange={setTab}
             photo={photo}
             banner={banner}
             currentPhoto={currentPhoto}

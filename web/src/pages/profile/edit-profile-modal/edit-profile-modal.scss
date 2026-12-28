@@ -1,5 +1,7 @@
 @use "../../../scss/globals.scss";
 
+$scrollbar-width: 6px;
+
 .modal.edit-profile-modal {
   width: 840px;
   min-width: 0;
@@ -29,7 +31,13 @@
     gap: calc(globals.$spacing-unit * 2);
     min-height: 0;
     padding: calc(globals.$spacing-unit * 2);
+    padding-right: calc(globals.$spacing-unit * 2 - $scrollbar-width);
     overflow-y: auto;
+    scrollbar-gutter: stable;
+
+    > * {
+      flex: none;
+    }
   }
 
   &__label {
@@ -101,43 +109,52 @@
   &__banner {
     position: absolute;
     inset: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    opacity: 0.6;
-    mask: linear-gradient(90deg, rgba(0, 0, 0, 0.4), #000 70%);
-  }
+    overflow: hidden;
 
-  &--full-page {
-    isolation: isolate;
+    img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
 
-    &::before {
+    &::after {
       content: "";
       position: absolute;
       inset: 0;
-      background: globals.$dark-background-color;
-      opacity: var(--background-dim);
-    }
-
-    .edit-profile-preview__banner {
-      z-index: -1;
-      opacity: 1;
-      mask: none;
-      filter: blur(var(--background-blur));
+      background: linear-gradient(
+        90deg,
+        rgba(13, 13, 13, 0.8),
+        rgba(13, 13, 13, 0.45) 45%,
+        rgba(13, 13, 13, 0.1) 80%
+      );
     }
   }
 
-  &__widgets {
-    position: relative;
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 10px;
-    height: 56px;
-    padding: 0 calc(globals.$spacing-unit * 2.5);
+  .profile-gamification-pills__pill:not(
+    .profile-gamification-pills__pill--lit
+  ) {
+    background-color: rgba(13, 13, 13, 0.76);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
 
-    i {
-      border-radius: 8px 8px 0 0;
-      background: #141414;
+    @include globals.phone {
+      .profile-gamification-pills__bar ~ span {
+        display: none;
+      }
+    }
+  }
+
+  &--fade &__banner {
+    mask-image: linear-gradient(#000 25%, transparent);
+  }
+
+  &--page &__banner {
+    img {
+      filter: blur(var(--background-blur));
+    }
+
+    &::after {
+      background: rgba(13, 13, 13, var(--background-dim));
     }
   }
 
@@ -147,6 +164,14 @@
     align-items: center;
     gap: calc(globals.$spacing-unit * 2);
     padding: calc(globals.$spacing-unit * 2.5);
+
+    > .profile-avatar {
+      flex: none;
+    }
+
+    @include globals.phone {
+      padding: calc(globals.$spacing-unit * 2);
+    }
   }
 
   &__text {
@@ -166,6 +191,13 @@
       font-size: globals.$hint-font-size;
       line-height: 18px;
       color: globals.$body-color;
+
+      @include globals.phone {
+        display: -webkit-box;
+        overflow: hidden;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+      }
     }
   }
 }

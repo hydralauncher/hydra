@@ -15,7 +15,7 @@ interface ProfileImageCropModalProps {
 const CROP_OUTPUT_SIZE: Record<CropVariant, { width: number; height: number }> =
   {
     avatar: { width: 512, height: 512 },
-    banner: { width: 1600, height: 400 },
+    banner: { width: 1920, height: 560 },
     page: { width: 1920, height: 1080 },
   };
 

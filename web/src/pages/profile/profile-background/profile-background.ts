@@ -1,13 +1,14 @@
-import type { UserProfile } from "@types";
+import type { ProfileBackgroundMode, UserProfile } from "@types";
 
 export const BACKGROUND_DIM_MAX = 90;
 export const BACKGROUND_BLUR_MAX = 100;
 const BACKGROUND_DIM_DEFAULT = 70;
 
 export interface ProfileBackgroundSettings {
-  mode: "BANNER" | "PAGE";
+  mode: ProfileBackgroundMode;
   dim: number;
   blur: number;
+  hasPanel: boolean;
 }
 
 /** An API without these fields leaves every profile on the banner. */
@@ -17,4 +18,18 @@ export const getBackgroundSettings = (
   mode: profile?.backgroundMode ?? "BANNER",
   dim: profile?.backgroundDim ?? BACKGROUND_DIM_DEFAULT,
   blur: profile?.backgroundBlur ?? 0,
+  hasPanel: profile?.backgroundPanel ?? false,
 });
+
+export const isSameBackground = (
+  a: ProfileBackgroundSettings,
+  b: ProfileBackgroundSettings
+) =>
+  (Object.keys(a) as (keyof ProfileBackgroundSettings)[]).every(
+    (key) => a[key] === b[key]
+  );
+
+export const getShownMode = (
+  mode: ProfileBackgroundMode,
+  hasImage: boolean
+): ProfileBackgroundMode => (mode === "PAGE" && !hasImage ? "BANNER" : mode);

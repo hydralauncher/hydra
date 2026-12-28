@@ -546,7 +546,7 @@ export interface SouvenirsResponse {
   hiddenReason: SouvenirsHiddenReason;
 }
 
-export type ProfileBackgroundMode = "BANNER" | "PAGE";
+export type ProfileBackgroundMode = "BANNER" | "FADE" | "PAGE" | "NONE";
 
 export interface UserProfile {
   id: string;
@@ -559,6 +559,7 @@ export interface UserProfile {
   backgroundDim?: number;
   /** Percent, 0 to 100. */
   backgroundBlur?: number;
+  backgroundPanel?: boolean;
   profileVisibility: ProfileVisibility;
   souvenirsVisibility: ProfileVisibility;
   screenshotsVisibility?: ProfileVisibility;
@@ -704,6 +705,7 @@ export interface UpdateProfileRequest {
   backgroundMode?: ProfileBackgroundMode;
   backgroundDim?: number;
   backgroundBlur?: number;
+  backgroundPanel?: boolean;
   bio?: string;
   language?: string;
   allowCloudGifts?: boolean;

@@ -12,7 +12,18 @@ $profile-showcase-inline-padding: max(
   calc((100% - globals.$profile-page-max-width) / 2 + globals.$page-gutter)
 );
 
-$banner-fade-start-alpha: 0.1;
+$banner-fade-start-alpha: 0;
+$banner-height: 360px;
+$banner-height-short: 260px;
+$side-fade: 8%;
+$head-gap: 24px;
+$text-shade: linear-gradient(
+  90deg,
+  rgba(globals.$dark-background-color, 0.8),
+  rgba(globals.$dark-background-color, 0.45) 45%,
+  rgba(globals.$dark-background-color, 0.1) 80%
+);
+$glass-color: rgba(13, 13, 13, 0.76);
 $fade-steps: 24;
 // How far below the banner the editor's dots take to reach full strength.
 $dots-fade-height: 180px;
@@ -46,8 +57,7 @@ $dots-fade-height: 180px;
 
   &__banner {
     position: absolute;
-    inset: 0 0 auto;
-    height: calc(100% + $tab-row-height + $banner-overhang);
+    inset: 0;
     overflow: hidden;
     z-index: -1;
 
@@ -56,65 +66,133 @@ $dots-fade-height: 180px;
       width: 100%;
       height: 100%;
       object-fit: cover;
-      object-position: 50% 22%;
-      opacity: 0.7;
     }
   }
 
   &__fade {
     position: absolute;
-    inset: 0 0 -1px;
-    background: linear-gradient(
-      180deg,
-      fade-stops($banner-fade-start-alpha, 1)
-    );
-  }
-
-  // The banner ends in the page's colour and hides the editor's dots behind it.
-  // This carries on from there, so they fade in instead of starting at a line.
-  .pw-dots-host &:not(&--full-page)::after {
-    content: "";
-    position: absolute;
-    inset: calc(100% + $tab-row-height + $banner-overhang - 1px) 0 auto;
-    height: $dots-fade-height;
-    background: linear-gradient(180deg, fade-stops(1, 0));
-    pointer-events: none;
+    inset: 0;
+    background: $text-shade;
   }
 
   &__head {
     display: flex;
     align-items: center;
     box-sizing: border-box;
-    gap: 20px;
-    padding: 56px $profile-showcase-inline-padding 36px;
+    gap: $head-gap;
+    padding: 36px $profile-showcase-inline-padding;
 
     @include short-window {
-      padding-block: 36px 24px;
+      padding-block: 24px;
     }
 
     @include globals.phone {
       flex-wrap: wrap;
       gap: 12px;
-      padding: 32px calc(globals.$spacing-unit * 2) 12px;
+      padding: calc(globals.$spacing-unit * 2);
     }
   }
 
-  &--full-page &__head {
-    padding-block: 32px 8px;
+  &--banner {
+    width: calc(100% - 2 * globals.$page-gutter);
+    max-width: calc(globals.$profile-page-max-width - 2 * globals.$page-gutter);
+    margin: globals.$page-gutter auto;
+
+    @include globals.phone {
+      width: calc(100% - #{globals.$spacing-unit * 4});
+      margin-block: calc(globals.$spacing-unit * 2) globals.$spacing-unit;
+    }
+
+    .profile-showcase-hero__banner {
+      border-radius: 12px;
+
+      &::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: inherit;
+      }
+    }
+
+    .profile-showcase-hero__head {
+      min-height: $banner-height;
+      padding: globals.$page-gutter;
+
+      @include short-window {
+        min-height: $banner-height-short;
+      }
+
+      @include globals.phone {
+        min-height: 0;
+        padding: calc(globals.$spacing-unit * 2);
+      }
+    }
+  }
+
+  &--fade {
+    .profile-showcase-hero__banner {
+      bottom: calc(($tab-row-height + $banner-overhang) * -1);
+
+      img {
+        mask-image: linear-gradient(
+          90deg,
+          transparent,
+          #000 $side-fade,
+          #000 calc(100% - $side-fade),
+          transparent
+        );
+      }
+    }
+
+    .profile-showcase-hero__fade {
+      bottom: -1px;
+      background:
+        linear-gradient(180deg, fade-stops($banner-fade-start-alpha, 1)),
+        $text-shade;
+    }
+
+    .profile-showcase-hero__head {
+      min-height: $banner-height;
+
+      @include short-window {
+        min-height: $banner-height-short;
+      }
+
+      @include globals.phone {
+        min-height: 0;
+      }
+    }
+
+    // The banner ends in the page's colour and hides the editor's dots behind
+    // it. This carries on from there, so they fade in instead of starting at a
+    // line.
+    .pw-dots-host &::after {
+      content: "";
+      position: absolute;
+      inset: calc(100% + $tab-row-height + $banner-overhang - 1px) 0 auto;
+      height: $dots-fade-height;
+      background: linear-gradient(180deg, fade-stops(1, 0));
+      pointer-events: none;
+    }
+  }
+
+  &--page &__head {
+    padding-block: 56px;
 
     @include short-window {
-      padding-block: 20px 8px;
+      padding-block: 28px;
     }
 
     @include globals.phone {
-      padding-block: 16px 6px;
+      padding-block: calc(globals.$spacing-unit * 2);
     }
   }
 
   &__avatar {
     flex: none;
-    width: 104px;
-    height: 104px;
+    width: 160px;
+    height: 160px;
     padding: 0;
     border-radius: 8px;
     border: 1px solid rgba(255, 255, 255, 0.14);
@@ -139,8 +217,8 @@ $dots-fade-height: 180px;
     }
 
     @include short-window {
-      width: 88px;
-      height: 88px;
+      width: 120px;
+      height: 120px;
     }
 
     @include globals.phone {
@@ -172,8 +250,8 @@ $dots-fade-height: 180px;
 
   &__name {
     margin: 0;
-    font-size: 28px;
-    line-height: 34px;
+    font-size: 32px;
+    line-height: 40px;
     font-weight: 800;
     letter-spacing: -0.01em;
     color: globals.$muted-color;
@@ -248,16 +326,17 @@ $dots-fade-height: 180px;
   }
 
   .profile-gamification-pills {
-    gap: 4px calc(globals.$spacing-unit * 1.5);
+    gap: globals.$spacing-unit;
     max-width: 100%;
-    margin-top: 0;
+    margin-top: globals.$spacing-unit;
 
     &__pill {
       gap: calc(globals.$spacing-unit * 1.25);
-      height: 28px;
-      padding: 0 10px;
+      height: 40px;
+      padding: 0 14px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
       border-radius: 8px;
-      background-color: rgba(13, 13, 13, 0.4);
+      background-color: $glass-color;
       backdrop-filter: blur(18px);
       color: globals.$body-color;
       font-size: globals.$hint-font-size;
@@ -269,10 +348,6 @@ $dots-fade-height: 180px;
 
       &--level {
         z-index: 1;
-        height: 24px;
-        padding: 0;
-        background-color: transparent;
-        backdrop-filter: none;
 
         > strong::after {
           content: "";
@@ -311,10 +386,9 @@ $dots-fade-height: 180px;
       }
 
       &--lit {
-        background-color: transparent;
         background-image: linear-gradient(
           to top,
-          rgba(13, 13, 13, 0.4),
+          transparent,
           var(--streak-fire-background)
         );
       }
@@ -422,7 +496,7 @@ $dots-fade-height: 180px;
     margin-left: auto;
 
     .profile-showcase-actions__button.button {
-      background-color: rgba(13, 13, 13, 0.4);
+      background-color: $glass-color;
       border-color: rgba(255, 255, 255, 0.12);
 
       &:hover:not(:disabled) {
