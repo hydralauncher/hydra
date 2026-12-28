@@ -1,20 +1,20 @@
 {
-  "version": "0.1.0",
+  "version": "0.1.1",
   "abi": 1,
   "files": [
     {
       "os": "windows",
       "arch": "x64",
       "name": "hydra-save-stats-windows-x64.dll",
-      "size": 23553336,
-      "sha256": "f880e7d51ec64c366f1e9effce16d0f4906d5df59217f6e7b0006c0aaf81d73d"
+      "size": 35109680,
+      "sha256": "9d6c7c119ab656d07f543354f5f7f8ff13932c23b6ebdeb62d84add3ded44a69"
     },
     {
       "os": "linux",
       "arch": "x64",
       "name": "hydra-save-stats-linux-x64.so",
-      "size": 22909584,
-      "sha256": "2ea868c73f69c2168988295441dcf3f3102735ff599052aec530416f44793049"
+      "size": 33770632,
+      "sha256": "c7d4d61c0b6d4f06c2540bfb6ce0694261031bcb12c0c87431fbad378bcf2cbf"
     }
   ]
 }
