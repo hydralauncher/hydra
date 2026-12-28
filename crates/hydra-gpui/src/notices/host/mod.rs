@@ -105,16 +105,6 @@ thread_local! {
 struct ScreenshotPresenter;
 
 impl crate::screenshots::ToastPresenter for ScreenshotPresenter {
-    fn present(
-        &self,
-        _position: &str,
-        toast: &crate::screenshots::ToastContent,
-        cx: &mut App,
-    ) -> bool {
-        push(samples::screenshot(toast), cx);
-        true
-    }
-
     fn hold(&self, _position: &str, cx: &mut App) {
         hold(cx);
     }
@@ -262,11 +252,13 @@ pub fn hold(cx: &mut App) {
             layer: false,
             full: false,
         };
-        let surface = entity(cx).zip(window::spec(request, cx)).and_then(|(host, spec)| {
-            window::open(spec, host, cx)
-                .map_err(|error| log::error!(target: "notices", "held window: {error:#}"))
-                .ok()
-        });
+        let surface = entity(cx)
+            .zip(window::spec(request, cx))
+            .and_then(|(host, spec)| {
+                window::open(spec, host, cx)
+                    .map_err(|error| log::error!(target: "notices", "held window: {error:#}"))
+                    .ok()
+            });
         if let Some(surface) = surface {
             surface.set_visible(false, cx);
             with(cx, |host, _| host.surface = Some(surface));
@@ -303,14 +295,15 @@ fn fallback(notice: Notice) {
         Some(headline) => (headline.title.clone(), notice.lines.title.clone()),
         None => (notice.lines.title.clone(), notice.lines.body.clone()),
     };
-    let picture = notice
-        .picture
-        .as_ref()
-        .or_else(|| notice.fan.first())
-        .map(|picture| match picture {
-            Picture::Url(url) => url.clone(),
-            Picture::File(path) => format!("local:{}", path.display()),
-        });
+    let picture =
+        notice
+            .picture
+            .as_ref()
+            .or_else(|| notice.fan.first())
+            .map(|picture| match picture {
+                Picture::Url(url) => url.clone(),
+                Picture::File(path) => format!("local:{}", path.display()),
+            });
     let on_click = notice.on_click.clone().map(|click| {
         let id = NEXT_CLICK.with(|next| {
             next.set(next.get() + 1);
@@ -446,14 +439,12 @@ fn next(now: Instant, cx: &mut App) -> Option<Duration> {
         host.next_id
     })?;
     let loading = pictures::load(&entry.notice, move |slot, image, cx| {
-        let taken = with(cx, |host, _| {
-            match host.run.as_mut() {
-                Some(run) if run.id == id && run.route == Route::Loading => {
-                    run.loading.set(slot, image);
-                    true
-                }
-                _ => false,
+        let taken = with(cx, |host, _| match host.run.as_mut() {
+            Some(run) if run.id == id && run.route == Route::Loading => {
+                run.loading.set(slot, image);
+                true
             }
+            _ => false,
         });
         if taken == Some(true) {
             kick(cx);
@@ -681,7 +672,9 @@ pub fn pointer_released(button: MouseButton, cx: &mut App) {
         (run.route == Route::Window && !run.layer && run.started.is_some() && !run.exited)
             .then(|| run.entry.notice.on_click.clone())
     });
-    let Some(Some(on_click)) = clicked else { return };
+    let Some(Some(on_click)) = clicked else {
+        return;
+    };
     match button {
         MouseButton::Left => {
             if let Some(on_click) = on_click {
@@ -838,7 +831,12 @@ fn tick(now: Instant, slept: bool, cx: &mut App) -> Option<Duration> {
             change - t
         };
         let stage = card::stage_span(&notice);
-        for edge in [Some(timing.hold), Some(total), stage.map(|s| s.0), stage.map(|s| s.1)] {
+        for edge in [
+            Some(timing.hold),
+            Some(total),
+            stage.map(|s| s.0),
+            stage.map(|s| s.1),
+        ] {
             if let Some(edge) = edge
                 && edge > t
             {
@@ -864,9 +862,7 @@ fn hovered(cx: &mut App) -> bool {
         let surface = host.surface?;
         let geometry = match surface.spec.frame {
             view::Frame::Fixed(geometry) => geometry,
-            view::Frame::Anchored { full, screen } => {
-                view::geometry(&run.position, screen, full)
-            }
+            view::Frame::Anchored { full, screen } => view::geometry(&run.position, screen, full),
         };
         let rect = view::card_rect(&run.entry.notice, &run.position, &geometry);
         Some((surface, (!run.exited).then_some(rect)))

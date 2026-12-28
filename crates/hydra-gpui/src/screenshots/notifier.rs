@@ -1,11 +1,3 @@
-//! Upload notifications: uploads the user started and isn't watching (the
-//! window is hidden, minimized or unfocused) get one "Uploading N
-//! screenshots" OS notification, then a summary (failed or uploaded) when
-//! they all settle.
-//!
-//! The toast library can't remove a shown toast, so the "uploading"
-//! notification stays in the notification center until dismissed.
-//!
 //! Also an in-app error toast for each upload that failed or was blocked by
 //! moderation.
 
@@ -19,10 +11,14 @@ use hydra_core::screenshots::preferences::{moderation_reason_key, upload_error_k
 use hydra_i18n::Arg;
 
 use super::Service;
+use crate::notices::{Kind, Notice};
+
+const GROUP: &str = "uploads";
 
 struct Batch {
     owner: String,
     client_ids: HashSet<String>,
+    reported: (usize, usize),
 }
 
 static BATCH: Mutex<Option<Batch>> = Mutex::new(None);
@@ -37,8 +33,40 @@ pub fn mark_user_upload(client_id: &str) {
         .insert(client_id.to_string());
 }
 
-fn notify_count(title_key: &'static str, body_key: &'static str, count: usize) {
-    crate::ui_thread::invoke(move |_| {
+fn push_notice(owner: String, mut notice: Notice, cx: &mut gpui::App) {
+    notice.group = Some(GROUP.into());
+    notice.on_click = Some(crate::services::announce::open_page(format!(
+        "/profile/{owner}?tab=screenshots"
+    )));
+    crate::notices::push(notice, cx);
+}
+
+fn notify_progress(owner: String, done: usize, total: usize) {
+    crate::ui_thread::invoke(move |cx| {
+        let mut notice = Notice::new(
+            Kind::Uploading,
+            super::tr("screenshots_capture.uploading_title"),
+            super::tr_with(
+                "notices.uploads_progress",
+                &[
+                    ("done", Arg::Number(done as f64)),
+                    ("total", Arg::Number(total as f64)),
+                ],
+            ),
+        );
+        notice.percent = Some((done * 100 / total.max(1)) as u32);
+        push_notice(owner, notice, cx);
+    });
+}
+
+fn notify_count(
+    owner: String,
+    kind: Kind,
+    title_key: &'static str,
+    body_key: &'static str,
+    count: usize,
+) {
+    crate::ui_thread::invoke(move |cx| {
         let Some(i18n) = super::i18n() else {
             return;
         };
@@ -48,7 +76,7 @@ fn notify_count(title_key: &'static str, body_key: &'static str, count: usize) {
             count as f64,
             &[("count", Arg::Number(count as f64))],
         );
-        crate::services::notify::show_silent(title, body);
+        push_notice(owner, Notice::new(kind, title, body), cx);
     });
 }
 
@@ -95,14 +123,17 @@ pub fn refresh(service: &Service) {
             || batch.as_ref().is_some_and(|b| b.client_ids.contains(id))
     });
 
-    let Some(current) = batch.as_mut() else {
-        if !unattended.is_empty() {
-            notify_count("uploading_title", "uploading_body", unattended.len());
-            *batch = Some(Batch {
-                owner,
-                client_ids: unattended.into_iter().collect(),
-            });
+    if batch.is_none() {
+        if unattended.is_empty() {
+            return;
         }
+        *batch = Some(Batch {
+            owner: owner.clone(),
+            client_ids: HashSet::new(),
+            reported: (0, 0),
+        });
+    }
+    let Some(current) = batch.as_mut() else {
         return;
     };
     current.client_ids.extend(unattended);
@@ -113,7 +144,13 @@ pub fn refresh(service: &Service) {
         .iter()
         .map(|id| states.get(id.as_str()).copied().unwrap_or(state::DELETED))
         .collect();
-    if settled.iter().any(|s| is_active(Some(s))) {
+    let total = settled.len();
+    let done = settled.iter().filter(|s| !is_active(Some(s))).count();
+    if done < total {
+        if current.reported != (done, total) {
+            current.reported = (done, total);
+            notify_progress(owner, done, total);
+        }
         return;
     }
     let uploaded = settled.iter().filter(|s| **s == state::UPLOADED).count();
@@ -123,9 +160,21 @@ pub fn refresh(service: &Service) {
     }
     *batch = None;
     if failed > 0 {
-        notify_count("upload_failed_title", "upload_failed_body", failed);
+        notify_count(
+            owner,
+            Kind::UploadFailed,
+            "upload_failed_title",
+            "upload_failed_body",
+            failed,
+        );
     } else if uploaded > 0 {
-        notify_count("uploaded_title", "uploaded_body", uploaded);
+        notify_count(
+            owner,
+            Kind::Uploaded,
+            "uploaded_title",
+            "uploaded_body",
+            uploaded,
+        );
     }
 }
 

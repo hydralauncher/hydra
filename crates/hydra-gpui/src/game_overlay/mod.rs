@@ -116,11 +116,6 @@ fn toggle_in_app(cx: &mut App) {
     ensure_loop(cx);
 }
 
-pub fn in_game_available(cx: &App) -> bool {
-    controller(cx)
-        .is_some_and(|state| guarded(|| state.borrow_mut().route().is_some()).unwrap_or(false))
-}
-
 pub fn start_card(cx: &mut App) -> bool {
     let Some(state) = controller(cx) else {
         return false;

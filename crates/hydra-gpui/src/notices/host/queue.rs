@@ -74,10 +74,9 @@ impl Queue {
 
     pub fn push(&mut self, notice: Notice, preview: bool) {
         if let Some(group) = &notice.group
-            && let Some(entry) = self
-                .entries
-                .iter_mut()
-                .find(|entry| entry.preview == preview && entry.notice.group.as_ref() == Some(group))
+            && let Some(entry) = self.entries.iter_mut().find(|entry| {
+                entry.preview == preview && entry.notice.group.as_ref() == Some(group)
+            })
         {
             entry.notice = notice;
             entry.merged = None;
@@ -103,6 +102,7 @@ impl Queue {
         });
     }
 
+    #[cfg(windows)]
     pub fn put_back(&mut self, entry: Entry) {
         self.entries.push_front(entry);
     }
@@ -127,7 +127,9 @@ impl Queue {
             .filter(|(_, entry)| !achievement(entry.notice.kind))
             .min_by_key(|(index, entry)| (priority(entry.notice.kind), *index))
             .map(|(index, _)| index);
-        lowest.and_then(|index| self.entries.remove(index)).is_some()
+        lowest
+            .and_then(|index| self.entries.remove(index))
+            .is_some()
     }
 
     fn merge(&mut self) -> bool {

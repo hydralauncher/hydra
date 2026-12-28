@@ -97,12 +97,7 @@ pub fn monitor(window: Option<isize>, scale: f32) -> Option<Monitor> {
     let work = areas
         .chunks_exact(4)
         .nth(desktop)
-        .and_then(|a| {
-            intersect(
-                bounds,
-                (a[0] as i32, a[1] as i32, a[2] as i32, a[3] as i32),
-            )
-        })
+        .and_then(|a| intersect(bounds, (a[0] as i32, a[1] as i32, a[2] as i32, a[3] as i32)))
         .unwrap_or(bounds);
     Some(Monitor {
         bounds,
@@ -176,7 +171,10 @@ pub fn away() -> bool {
         return false;
     };
     [
-        ("org.freedesktop.ScreenSaver", "/org/freedesktop/ScreenSaver"),
+        (
+            "org.freedesktop.ScreenSaver",
+            "/org/freedesktop/ScreenSaver",
+        ),
         ("org.gnome.ScreenSaver", "/org/gnome/ScreenSaver"),
     ]
     .into_iter()

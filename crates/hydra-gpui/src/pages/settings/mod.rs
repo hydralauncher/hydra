@@ -1838,9 +1838,7 @@ impl SettingsPage {
                             div().flex().child(
                                 button("settings-test-notification", ButtonTheme::Primary)
                                     .label(tr("settings.test_notification"))
-                                    .on_click(|_, _, cx| {
-                                        crate::notices::show_test(cx)
-                                    }),
+                                    .on_click(|_, _, cx| crate::notices::show_test(cx)),
                             ),
                         )
                     })

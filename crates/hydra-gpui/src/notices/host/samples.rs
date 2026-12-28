@@ -70,21 +70,8 @@ fn achievement(info: &NotificationInfo) -> Notice {
         body: Default::default(),
     });
     notice.hidden = info.hidden;
-    notice.points = info.points.map(|points| points as i64);
-    notice.picture =
-        (!info.icon_url.is_empty()).then(|| Picture::Url(info.icon_url.clone()));
-    notice
-}
-
-pub(super) fn screenshot(toast: &crate::screenshots::ToastContent) -> Notice {
-    let kind = if toast.variant == "screenshot-error" {
-        Kind::CaptureFailed
-    } else {
-        Kind::Captured
-    };
-    let mut notice = Notice::new(kind, toast.title.clone(), toast.description.clone());
-    notice.group = Some(toast.variant.into());
-    notice.silent = true;
+    notice.points = info.points;
+    notice.picture = (!info.icon_url.is_empty()).then(|| Picture::Url(info.icon_url.clone()));
     notice
 }
 
@@ -139,23 +126,12 @@ pub fn preview_combined(count: usize, cx: &mut App) {
 }
 
 pub fn preview_screenshot(game: String, failed: bool, cx: &mut App) {
-    let title = tr(if failed {
-        "screenshots_capture.capture_failed"
+    let (kind, key) = if failed {
+        (Kind::CaptureFailed, "screenshots_capture.capture_failed")
     } else {
-        "screenshots_capture.captured"
-    });
-    preview(
-        screenshot(&crate::screenshots::ToastContent {
-            title: title.to_string(),
-            description: game,
-            variant: if failed {
-                "screenshot-error"
-            } else {
-                "screenshot"
-            },
-        }),
-        cx,
-    );
+        (Kind::Captured, "screenshots_capture.captured")
+    };
+    preview(Notice::new(kind, tr(key), game), cx);
 }
 
 fn sample_picture() -> Picture {
@@ -173,9 +149,21 @@ fn sample(name: &str) -> Option<Notice> {
     const GAME: &str = "Hollow Knight: Silksong";
     let picture = sample_picture();
     let (kind, title, body) = match name {
-        "common" => (Kind::Achievement, "Last Dance", "Defeat the Cogwork Dancers"),
-        "hidden" => (Kind::Achievement, "Daughter of the Depths", "Defeat Plasmidia"),
-        "rare" => (Kind::Achievement, "True Hunter", "Receive the Hunter's Memento"),
+        "common" => (
+            Kind::Achievement,
+            "Last Dance",
+            "Defeat the Cogwork Dancers",
+        ),
+        "hidden" => (
+            Kind::Achievement,
+            "Daughter of the Depths",
+            "Defeat Plasmidia",
+        ),
+        "rare" => (
+            Kind::Achievement,
+            "True Hunter",
+            "Receive the Hunter's Memento",
+        ),
         "ultra" | "platinum" => (
             Kind::Achievement,
             "Steel Heart",

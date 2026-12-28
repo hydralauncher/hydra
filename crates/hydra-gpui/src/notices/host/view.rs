@@ -18,6 +18,7 @@ pub struct Rect {
 }
 
 impl Rect {
+    #[cfg(windows)]
     pub fn contains(self, x: f32, y: f32) -> bool {
         x >= self.x && y >= self.y && x < self.x + self.width && y < self.y + self.height
     }

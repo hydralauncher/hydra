@@ -112,10 +112,7 @@ pub fn fullscreen_app() -> bool {
         return false;
     };
     let (x, y, width, height) = monitor.bounds;
-    window.left <= x
-        && window.top <= y
-        && window.right >= x + width
-        && window.bottom >= y + height
+    window.left <= x && window.top <= y && window.right >= x + width && window.bottom >= y + height
 }
 
 fn notification_state() -> i32 {

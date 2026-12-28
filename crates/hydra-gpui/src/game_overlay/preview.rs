@@ -17,11 +17,7 @@ pub(super) fn show(preview: OverlayPreview, key: String, cx: &mut App) {
                 .get_in::<Value>(hydra_db::keys::GAMES, &key)
                 .and_then(|game| game.get("title")?.as_str().map(str::to_owned))
                 .unwrap_or(key);
-            host::preview_screenshot(
-                game,
-                preview == OverlayPreview::ScreenshotError,
-                cx,
-            );
+            host::preview_screenshot(game, preview == OverlayPreview::ScreenshotError, cx);
         }
         OverlayPreview::Achievement | OverlayPreview::Combined => {
             let requested = key.clone();
@@ -33,12 +29,8 @@ pub(super) fn show(preview: OverlayPreview, key: String, cx: &mut App) {
                         return;
                     }
                     match preview {
-                        OverlayPreview::Achievement => {
-                            host::preview_achievement(sample, cx)
-                        }
-                        OverlayPreview::Combined => {
-                            host::preview_combined(count, cx)
-                        }
+                        OverlayPreview::Achievement => host::preview_achievement(sample, cx),
+                        OverlayPreview::Combined => host::preview_combined(count, cx),
                         _ => {}
                     }
                 },

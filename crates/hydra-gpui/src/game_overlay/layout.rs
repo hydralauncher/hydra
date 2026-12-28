@@ -79,7 +79,10 @@ impl Layout {
                 x,
                 y,
                 width: (right.max(0.0) as u32).min(width).saturating_sub(x).max(1),
-                height: (bottom.max(0.0) as u32).min(height).saturating_sub(y).max(1),
+                height: (bottom.max(0.0) as u32)
+                    .min(height)
+                    .saturating_sub(y)
+                    .max(1),
             }
         });
         let panel = panel.then(|| {

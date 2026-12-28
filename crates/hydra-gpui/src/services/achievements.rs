@@ -1,9 +1,3 @@
-//! The achievement watcher in the app (hydra_core::achievement_watcher):
-//! started with the app, pre-searched when signed in, reset on sign-in and
-//! sign-out. Unlocks go out as notifications with the achievement sound;
-//! refreshed lists reach the game and achievements pages through the
-//! `AchievementUpdates` entity.
-
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -15,7 +9,6 @@ use hydra_core::achievement_watcher::{Config, Events, SouvenirRequest, UnlockNot
 use hydra_core::achievements::Achievement;
 use hydra_core::api::{ApiError, HydraApi};
 use hydra_db::{Db, keys};
-use hydra_media::wav;
 use serde_json::Value;
 
 use crate::{app, ui_thread};
@@ -44,8 +37,6 @@ static SIGN_IN_UPLOADED: AtomicBool = AtomicBool::new(false);
 /// fetched for games on screen.
 static VIEWING: Mutex<Vec<(&'static str, String)>> = Mutex::new(Vec::new());
 
-static SOUND: &[u8] = include_bytes!("../../../../resources/achievement.wav");
-
 /// The latest refreshed list.
 #[derive(Default)]
 pub struct AchievementUpdates {
@@ -69,25 +60,14 @@ impl Events for AppEvents {
     }
 
     fn combined(&self, games: usize, achievements: usize) {
+        self.combined_with_icons(games, achievements, Vec::new());
+    }
+
+    fn combined_with_icons(&self, games: usize, achievements: usize, icons: Vec<String>) {
         ui_thread::invoke(move |cx| {
-            if !notifications_enabled() {
-                return;
+            if notifications_enabled() {
+                super::announce::combined_achievements(games, achievements, &icons, cx);
             }
-            let mut notice = crate::notices::Notice::new(
-                crate::notices::Kind::Across,
-                app::tr_count(
-                    "notices.new_achievements",
-                    achievements as f64,
-                    &[("count", (achievements as i64).into())],
-                ),
-                app::tr_count(
-                    "notices.across_games",
-                    games as f64,
-                    &[("count", (games as i64).into())],
-                ),
-            );
-            notice.silent = false;
-            crate::notices::push(notice, cx);
         });
     }
 
@@ -140,63 +120,45 @@ fn publish_unlock(notice: UnlockNotice, cx: &mut App) {
     if notice.achievements.is_empty() || !notifications_enabled() {
         return;
     }
-    for achievement in &notice.achievements {
-        let mut card = crate::notices::Notice::new(
-            crate::notices::Kind::Achievement,
-            achievement.title.clone(),
-            achievement.description.clone().unwrap_or_default(),
-        );
-        card.game = Some(notice.game_title.clone().into());
-        card.picture = Some(crate::notices::Picture::Url(achievement.icon_url.clone()));
-        card.hidden = achievement.hidden;
-        if achievement.platinum {
-            card.tier = crate::notices::Tier::Platinum;
-        } else if achievement.rare {
-            card.tier = crate::notices::Tier::Rare;
-        }
-        crate::notices::push(card, cx);
+    if !notice.achievements.iter().any(|a| a.platinum) {
+        super::announce::achievements(&notice, None, cx);
+        return;
     }
+    let (db, api) = (app::db(), app::api());
+    ui_thread::spawn(
+        "platinum-art",
+        move || {
+            let art = platinum_art(&db, &api, &notice.shop, &notice.object_id);
+            (notice, art)
+        },
+        |(notice, art), cx| {
+            super::announce::achievements(
+                &notice,
+                art.as_deref().and_then(super::announce::picture),
+                cx,
+            )
+        },
+    );
+}
+
+fn platinum_art(db: &Db, api: &HydraApi, shop: &str, object_id: &str) -> Option<String> {
+    let url = |value: Option<&Value>| {
+        value
+            .and_then(Value::as_str)
+            .filter(|url| !url.is_empty())
+            .map(str::to_string)
+    };
+    let game = db.get_in::<Value>(keys::GAMES, &keys::game(shop, object_id));
+    url(game.as_ref().and_then(|g| g.get("customHeroImageUrl"))).or_else(|| {
+        let assets = super::game_assets::get_game_assets(db, api, shop, object_id, false)?;
+        url(assets.get("libraryHeroImageUrl")).or_else(|| url(assets.get("coverImageUrl")))
+    })
 }
 
 /// Publishes an unlock from another thread (the emulator sessions'
 /// realtime unlocks).
 pub fn publish_unlock_notice(notice: UnlockNotice) {
     ui_thread::invoke(move |cx| publish_unlock(notice, cx));
-}
-
-/// The achievement sound at the user's volume (HYDRA_MUTE=1: silent, for
-/// scripted runs).
-pub fn play_sound() {
-    if std::env::var_os("HYDRA_MUTE").is_some() {
-        log::info!(target: "achievements", "sound (muted)");
-        return;
-    }
-    static CLIP: OnceLock<Option<Arc<wav::Clip>>> = OnceLock::new();
-    let volume = super::prefs::get()
-        .get("achievementSoundVolume")
-        .and_then(Value::as_f64)
-        .unwrap_or(0.15) as f32;
-    // the active theme's achievement sound
-    if let Some(path) = crate::custom_theme::achievement_sound() {
-        static THEMED: std::sync::Mutex<Option<(PathBuf, hydra_media::sound::Sound)>> =
-            std::sync::Mutex::new(None);
-        let mut cached = THEMED.lock().unwrap_or_else(|e| e.into_inner());
-        if cached.as_ref().is_none_or(|(p, _)| *p != path) {
-            match hydra_media::sound::load(&path) {
-                Ok(sound) => *cached = Some((path.clone(), sound)),
-                Err(e) => log::warn!(target: "achievements", "theme sound {}: {e}", path.display()),
-            }
-        }
-        if let Some((p, sound)) = cached.as_ref()
-            && *p == path
-        {
-            hydra_media::sound::play(sound, volume);
-            return;
-        }
-    }
-    if let Some(clip) = CLIP.get_or_init(|| wav::decode_wav(SOUND).map(Arc::new)) {
-        wav::play(clip.clone(), volume);
-    }
 }
 
 /// Steam's install folder.
