@@ -207,7 +207,7 @@ function ShopContent({ userDetails }: Readonly<{ userDetails: UserDetails }>) {
         add(item.id);
         if (!cart) return;
         cart.classList.remove(CART_BUMP_CLASS);
-        void cart.offsetWidth;
+        cart.getBoundingClientRect();
         cart.classList.add(CART_BUMP_CLASS);
       };
       if (!cart) {

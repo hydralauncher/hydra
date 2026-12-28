@@ -32,7 +32,8 @@ export function useScene(isActive: boolean, draw: (seconds: number) => void) {
     let frame = 0;
     let last = performance.now();
     const step = (now: number) => {
-      timeRef.current += Math.min(MAX_FRAME_S, (now - last) / 1000);
+      const elapsed = Math.max(0, (now - last) / 1000);
+      timeRef.current += Math.min(MAX_FRAME_S, elapsed);
       last = now;
       drawRef.current(timeRef.current);
       frame = requestAnimationFrame(step);

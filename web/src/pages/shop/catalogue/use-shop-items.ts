@@ -87,7 +87,9 @@ export function useShopItems(
             releasedAt: 0,
             searchTexts: [
               `${fullName} ${description}`,
-              `${inEnglish(`widget_${id}_name`)} ${inEnglish(`widget_${id}_desc`)}`,
+              [`widget_${id}_name`, `widget_${id}_desc`]
+                .map((key) => inEnglish(key))
+                .join(" "),
             ],
             widget: id,
             gameName: separator < 0 ? null : fullName.slice(0, separator),

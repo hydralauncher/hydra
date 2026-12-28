@@ -69,14 +69,16 @@ export function DotsScene({
 
   useEffect(() => {
     let isCancelled = false;
-    Promise.allSettled(urls.map(loadCard)).then((results) => {
-      if (isCancelled) return;
-      setCards(
-        results.flatMap((result) =>
-          result.status === "fulfilled" ? [result.value] : []
-        )
-      );
-    });
+    Promise.allSettled(urls.map(loadCard))
+      .then((results) => {
+        if (isCancelled) return;
+        setCards(
+          results.flatMap((result) =>
+            result.status === "fulfilled" ? [result.value] : []
+          )
+        );
+      })
+      .catch(() => undefined);
     return () => {
       isCancelled = true;
     };
