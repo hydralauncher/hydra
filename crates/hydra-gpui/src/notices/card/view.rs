@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use gpui::{
     AnyElement, BoxShadow, Div, ElementTransform, FontWeight, IntoElement, ParentElement,
-    RenderImage, Styled, Window, div, point, prelude::FluentBuilder, px, relative,
+    RenderImage, Styled, TextShadow, Window, div, point, prelude::FluentBuilder, px, relative,
 };
 
 use super::draw::{Brush, across, col, cover_rect, dashes, paint, ring, rounded};
@@ -41,6 +41,23 @@ pub fn at(x: f32, y: f32, w: f32, h: f32) -> Div {
 
 pub fn full() -> Div {
     div().absolute().top_0().left_0().size_full()
+}
+
+fn shaded(on: bool, text: impl Fn() -> Div) -> Div {
+    let out = div().relative().flex_none();
+    if !on {
+        return out.child(text());
+    }
+    let ink = |y: f32, blur: f32| TextShadow::new(px(0.0), px(y), px(blur), col(WELL, 1.0));
+    out.child(
+        text()
+            .absolute()
+            .top_0()
+            .left_0()
+            .text_color(col(WELL, 0.0))
+            .text_shadow(ink(1.0, 2.0)),
+    )
+    .child(text().text_shadow(ink(0.0, 4.0)))
 }
 
 pub fn shadow(rgb: u32, alpha: f32, y: f32, blur: f32, spread: f32) -> BoxShadow {
@@ -451,27 +468,9 @@ impl Card<'_> {
                 );
             }
         }
-        if self.spec.classic {
-            for (dx, dy, alpha) in [
-                (0.0, 1.0, 1.0),
-                (1.0, 0.0, 0.5),
-                (-1.0, 0.0, 0.5),
-                (0.0, -1.0, 0.5),
-            ] {
-                out = out.child(
-                    label(size, line, weight, col(WELL, alpha))
-                        .absolute()
-                        .top(px(dy))
-                        .left(px(dx))
-                        .child(text.clone()),
-                );
-            }
-        }
-        out.child(
-            label(size, line, weight, col(color, 1.0))
-                .relative()
-                .child(text),
-        )
+        out.child(shaded(self.spec.classic, move || {
+            label(size, line, weight, col(color, 1.0)).child(text.clone())
+        }))
     }
 
     fn columns(&self, window: &mut Window, mut inner: Div) -> Div {
@@ -487,10 +486,10 @@ impl Card<'_> {
                     .items_center()
                     .gap(px(5.0))
                     .child(self.icon(17.0, 15.0, mark))
-                    .child(
+                    .child(shaded(self.spec.classic, || {
                         number(16.0, 22.0, FontWeight::SEMIBOLD, col(f.light, 1.0))
-                            .child(format!("+{}", f.pts)),
-                    ),
+                            .child(format!("+{}", f.pts))
+                    })),
             );
         }
         if let Some(rarity) = self.notice.rarity.clone().filter(|_| self.spec.rarity)
@@ -503,13 +502,14 @@ impl Card<'_> {
                     .flex_col()
                     .justify_center()
                     .items_end()
-                    .child(
-                        number(18.0, 21.0, FontWeight::SEMIBOLD, col(f.light, 1.0)).child(rarity),
-                    )
-                    .child(
+                    .child(shaded(self.spec.classic, || {
+                        number(18.0, 21.0, FontWeight::SEMIBOLD, col(f.light, 1.0))
+                            .child(rarity.clone())
+                    }))
+                    .child(shaded(self.spec.classic, || {
                         label(12.0, 15.0, FontWeight::NORMAL, col(SOFT, 1.0))
-                            .child(app::tr_or("notices.of_players", "of players")),
-                    ),
+                            .child(app::tr_or("notices.of_players", "of players"))
+                    })),
             );
         }
         if f.end_o > 0.0 {
@@ -581,40 +581,52 @@ impl Card<'_> {
                     b.stroke(&[line], false, 2.5, col(accent, 1.0));
                 }
             }))
-            .child(full().flex().items_center().justify_center().child(
-                number(13.0, 16.0, FontWeight::SEMIBOLD, col(BRIGHT, 1.0)).child(f.pct.to_string()),
-            ))
+            .child(full().flex().items_center().justify_center().child(shaded(
+                self.spec.classic,
+                || {
+                    number(13.0, 16.0, FontWeight::SEMIBOLD, col(BRIGHT, 1.0))
+                        .child(self.f.pct.to_string())
+                },
+            )))
     }
 
     fn roll(&self, _window: &mut Window) -> Div {
         let f = &self.f;
         let size = if self.spec.ach { 30.0 } else { 22.0 };
-        let mut rows = div()
-            .relative()
-            .top(px(f.roll_y))
-            .flex()
-            .flex_col()
-            .items_end();
-        for value in &f.roll {
-            let text = if self.spec.hash {
-                format!("#{value}")
-            } else {
-                value.to_string()
-            };
-            rows = rows.child(div().h(px(34.0)).child(text));
-        }
-        let mut out = div().flex().flex_none().items_start().gap(px(2.0)).child(
+        let counter = || {
+            let mut rows = div()
+                .relative()
+                .top(px(f.roll_y))
+                .flex()
+                .flex_col()
+                .items_end();
+            for value in &f.roll {
+                let text = if self.spec.hash {
+                    format!("#{value}")
+                } else {
+                    value.to_string()
+                };
+                rows = rows.child(div().h(px(34.0)).child(text));
+            }
             number(size, 34.0, FontWeight::BOLD, col(f.light, 1.0))
                 .h(px(34.0))
                 .overflow_hidden()
-                .child(rows),
-        );
+                .child(rows)
+        };
+        let raise = if self.spec.tail.is_some() { -2.5 } else { 0.0 };
+        let mut out = div()
+            .flex()
+            .flex_none()
+            .items_start()
+            .gap(px(2.0))
+            .child(shaded(self.spec.classic, counter).top(px(raise)));
         if let Some(tail) = self.spec.tail {
             out = out.child(
-                number(15.0, 34.0, FontWeight::SEMIBOLD, col(SOFT, 1.0))
-                    .relative()
-                    .top(px(size * 0.17))
-                    .child(format!("/{tail}")),
+                shaded(self.spec.classic, || {
+                    number(15.0, 34.0, FontWeight::SEMIBOLD, col(SOFT, 1.0))
+                        .child(format!("/{tail}"))
+                })
+                .top(px(size * 0.17)),
             );
         }
         out
