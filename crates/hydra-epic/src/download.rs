@@ -10,7 +10,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
 
 use serde_json::{Map, Value, json};
 
@@ -139,7 +139,7 @@ impl Drop for DlcImportGuard<'_> {
         self.imports
             .running
             .lock()
-            .unwrap_or_else(|e| e.into_inner())
+            .unwrap_or_else(PoisonError::into_inner)
             .remove(&self.id);
         self.imports.ended.notify_all();
     }
@@ -149,7 +149,7 @@ impl DlcImports {
     fn begin(&self, id: &str, cancel: &Cancel) -> DlcImportGuard<'_> {
         self.running
             .lock()
-            .unwrap_or_else(|e| e.into_inner())
+            .unwrap_or_else(PoisonError::into_inner)
             .insert(id.to_string(), cancel.clone());
         DlcImportGuard {
             imports: self,
@@ -283,14 +283,14 @@ impl DownloadService {
             .dlc_imports
             .running
             .lock()
-            .unwrap_or_else(|e| e.into_inner());
+            .unwrap_or_else(PoisonError::into_inner);
         while let Some(cancel) = running.get(&id) {
             cancel.cancel();
             running = self
                 .dlc_imports
                 .ended
                 .wait(running)
-                .unwrap_or_else(|e| e.into_inner());
+                .unwrap_or_else(PoisonError::into_inner);
         }
     }
 
