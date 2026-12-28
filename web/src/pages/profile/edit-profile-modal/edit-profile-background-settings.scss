@@ -1,6 +1,7 @@
 @use "../../../scss/globals.scss";
 
 $sketch-tile: rgba(208, 209, 215, 0.2);
+$switch-transition-duration: 0.2s;
 
 .edit-profile-background {
   &__modes {
@@ -194,7 +195,7 @@ $sketch-tile: rgba(208, 209, 215, 0.2);
     border-radius: 10px;
     background: rgba(255, 255, 255, 0.2);
     cursor: pointer;
-    transition: background-color ease 0.2s;
+    transition: background-color ease $switch-transition-duration;
 
     &::after {
       content: "";
@@ -205,7 +206,7 @@ $sketch-tile: rgba(208, 209, 215, 0.2);
       height: 16px;
       border-radius: 50%;
       background: globals.$muted-color;
-      transition: transform ease 0.2s;
+      transition: transform ease $switch-transition-duration;
     }
 
     &[aria-checked="true"] {

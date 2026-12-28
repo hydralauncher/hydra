@@ -59,7 +59,7 @@ const keepScrollPosition = ({ currentTarget }: MouseEvent<HTMLElement>) => {
   if (!body) return;
   const visibleBottom =
     body.getBoundingClientRect().bottom -
-    parseFloat(getComputedStyle(body).paddingBottom);
+    Number.parseFloat(getComputedStyle(body).paddingBottom);
   const top = currentTarget.getBoundingClientRect().top;
   currentTarget.style.minHeight = `${Math.max(0, Math.floor(visibleBottom - top))}px`;
 };
