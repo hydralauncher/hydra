@@ -132,6 +132,7 @@ pub struct SettingsPage {
     on_controller_connect: Select,
     diagnostics_position: Select,
     position: Select,
+    sound: Select,
     max_speed: Entity<EditableTextState>,
     manual_trackers: Entity<EditableTextState>,
     trackers_url: Entity<EditableTextState>,
@@ -234,6 +235,7 @@ impl SettingsPage {
             on_controller_connect: Select::default(),
             diagnostics_position: Select::default(),
             position: Select::default(),
+            sound: Select::default(),
             max_speed,
             manual_trackers,
             trackers_url,
@@ -484,14 +486,7 @@ impl SettingsPage {
             };
             self.max_speed.update(cx, |t, cx| t.emplace(&shown, cx));
         }
-        if (key == "leaderboardSlamEnabled" || key == "leaderboardDropNotificationsEnabled")
-            && !Self::leaderboard_notifications()
-        {
-            return;
-        }
-        if key == "achievementCustomNotificationsEnabled"
-            && !pref_bool(&p, "achievementNotificationsEnabled")
-        {
+        if key == "leaderboardSlamEnabled" && !Self::leaderboard_notifications() {
             return;
         }
         // achievement souvenirs: Wayland asks first
@@ -547,10 +542,8 @@ impl SettingsPage {
             );
         }
         // the achievement notification window follows the preference
-        if key == "achievementNotificationsEnabled"
-            || key == "achievementCustomNotificationsEnabled"
-        {
-            crate::achievement_notification::dispose(cx);
+        if key == "achievementNotificationsEnabled" {
+            crate::notices::dispose(cx);
         }
     }
 
@@ -1617,7 +1610,6 @@ impl SettingsPage {
             && crate::services::features::enabled("GLOBAL_LEADERBOARDS");
         let leaderboard = Self::leaderboard_notifications();
         let achievements = pref_bool(&p, "achievementNotificationsEnabled");
-        let custom = pref_bool(&p, "achievementCustomNotificationsEnabled");
         let position = p
             .get("achievementCustomNotificationPosition")
             .and_then(Value::as_str)
@@ -1634,30 +1626,53 @@ impl SettingsPage {
         .iter()
         .map(|v| SelectOption::new(*v, tr(&format!("settings.{v}"))))
         .collect();
-        let position_select = (achievements && custom).then(|| {
-            self.position.render_with(
-                "settings-position",
-                &options,
-                &position,
-                false,
-                crate::components::select::SelectLook {
-                    fit_content: true,
-                    ..Default::default()
-                },
-                window,
-                cx,
-                |page: &mut SettingsPage| &mut page.position,
-                |page: &mut SettingsPage, value, _, cx| {
-                    page.set_pref(
-                        "achievementCustomNotificationPosition",
-                        json!(value.to_string()),
-                        cx,
-                    );
-                    // the achievement notification window follows the preference
-                    crate::achievement_notification::dispose(cx)
-                },
-            )
-        });
+        let position_select = self.position.render_with(
+            "settings-position",
+            &options,
+            &position,
+            false,
+            crate::components::select::SelectLook {
+                fit_content: true,
+                ..Default::default()
+            },
+            window,
+            cx,
+            |page: &mut SettingsPage| &mut page.position,
+            |page: &mut SettingsPage, value, _, cx| {
+                page.set_pref(
+                    "achievementCustomNotificationPosition",
+                    json!(value.to_string()),
+                    cx,
+                );
+                crate::notices::dispose(cx)
+            },
+        );
+        let sound = match p.get("notificationSoundSet").and_then(Value::as_str) {
+            Some(set @ ("bronze" | "harp")) => set.to_string(),
+            _ => "glass".to_string(),
+        };
+        let sounds: Vec<SelectOption> = ["glass", "bronze", "harp"]
+            .iter()
+            .map(|v| SelectOption::new(*v, tr(&format!("settings.notification_sound_{v}"))))
+            .collect();
+        let sound_select = self.sound.render_with(
+            "settings-notification-sound",
+            &sounds,
+            &sound,
+            false,
+            crate::components::select::SelectLook {
+                fit_content: true,
+                ..Default::default()
+            },
+            window,
+            cx,
+            |page: &mut SettingsPage| &mut page.sound,
+            |page: &mut SettingsPage, value, _, cx| {
+                page.set_pref("notificationSoundSet", json!(value.to_string()), cx);
+                crate::notices::dispose(cx);
+                crate::notices::sound::preview(&value);
+            },
+        );
         let fraction = self.volume as f32 / 100.0;
         let volume_bounds = self.volume_bounds.clone();
         // the thumb grows 1.1 under the pointer, 1.05 pressed, and its
@@ -1740,10 +1755,77 @@ impl SettingsPage {
                     .shadow(vec![thumb_shadow]),
             );
         let slider = crate::components::grow::track(slider, &grow_state);
+        let appearance = group(tr("settings.notification_appearance"))
+            .child(labeled(
+                tr("settings.notification_position"),
+                div().flex().child(position_select),
+            ))
+            .child(labeled(
+                tr("settings.notification_sound"),
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(div().flex_none().child(sound_select))
+                    .child(
+                        button("settings-notification-sound-preview", ButtonTheme::Outline)
+                            .child(
+                                svg()
+                                    .path(icon("play"))
+                                    .size(px(16.))
+                                    .flex_none()
+                                    .text_color(hex(theme::BODY)),
+                            )
+                            .on_click(move |_, _, _| crate::notices::sound::preview(&sound)),
+                    ),
+            ))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(12.))
+                    .child(
+                        div()
+                            .text_color(hex(theme::MUTED))
+                            .child(tr("settings.notification_volume")),
+                    )
+                    .child(
+                        div()
+                            .w(px(200.))
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .child(
+                                svg()
+                                    .path(icon("unmute"))
+                                    .size(px(16.))
+                                    .flex_none()
+                                    .text_color(hex(theme::MUTED)),
+                            )
+                            .child(slider)
+                            .child(
+                                div()
+                                    .min_w(px(40.))
+                                    .flex()
+                                    .justify_end()
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(hex(theme::BODY))
+                                    .child(format!("{}%", self.volume)),
+                            ),
+                    ),
+            )
+            .child(
+                div().flex().child(
+                    button("settings-test-notification", ButtonTheme::Primary)
+                        .label(tr("settings.test_notification"))
+                        .on_click(|_, _, cx| crate::notices::show_test(cx)),
+                ),
+            );
         div()
             .flex()
             .flex_col()
             .gap(px(16.))
+            .child(appearance)
             .child(
                 group(tr("settings.library_notifications"))
                     .child(self.check(
@@ -1800,87 +1882,17 @@ impl SettingsPage {
                             leaderboard && pref_bool(&p, "leaderboardSlamEnabled"),
                             leaderboard,
                             cx,
-                        ))
-                        .child(self.hinted(
-                            "leaderboardDropNotificationsEnabled",
-                            tr("settings.enable_leaderboard_drop_notifications"),
-                            tr("settings.enable_leaderboard_drop_notifications_hint"),
-                            leaderboard && pref_bool(&p, "leaderboardDropNotificationsEnabled"),
-                            leaderboard,
-                            cx,
                         )),
                 )
             })
             .child(
-                group(tr("settings.achievement_notifications"))
-                    .child(self.check(
-                        "achievementNotificationsEnabled",
-                        tr("settings.enable_achievement_notifications"),
-                        achievements,
-                        true,
-                        cx,
-                    ))
-                    .child(self.check(
-                        "achievementCustomNotificationsEnabled",
-                        tr("settings.enable_achievement_custom_notifications"),
-                        custom,
-                        achievements,
-                        cx,
-                    ))
-                    .children(position_select.map(|select| {
-                        labeled(
-                            tr("settings.achievement_custom_notification_position"),
-                            div().flex().child(select),
-                        )
-                    }))
-                    .when(achievements && custom, |d| {
-                        d.child(
-                            div().flex().child(
-                                button("settings-test-notification", ButtonTheme::Primary)
-                                    .label(tr("settings.test_notification"))
-                                    .on_click(|_, _, cx| {
-                                        crate::achievement_notification::show_test(cx)
-                                    }),
-                            ),
-                        )
-                    })
-                    .when(achievements, |d| {
-                        d.child(
-                            div()
-                                .flex()
-                                .flex_col()
-                                .gap(px(12.))
-                                .child(
-                                    div()
-                                        .text_color(hex(theme::MUTED))
-                                        .child(tr("settings.achievement_sound_volume")),
-                                )
-                                .child(
-                                    div()
-                                        .w(px(200.))
-                                        .flex()
-                                        .items_center()
-                                        .gap(px(8.))
-                                        .child(
-                                            svg()
-                                                .path(icon("unmute"))
-                                                .size(px(16.))
-                                                .flex_none()
-                                                .text_color(hex(theme::MUTED)),
-                                        )
-                                        .child(slider)
-                                        .child(
-                                            div()
-                                                .min_w(px(40.))
-                                                .flex()
-                                                .justify_end()
-                                                .font_weight(FontWeight::MEDIUM)
-                                                .text_color(hex(theme::BODY))
-                                                .child(format!("{}%", self.volume)),
-                                        ),
-                                ),
-                        )
-                    }),
+                group(tr("settings.achievement_notifications")).child(self.check(
+                    "achievementNotificationsEnabled",
+                    tr("settings.enable_achievement_notifications"),
+                    achievements,
+                    true,
+                    cx,
+                )),
             )
             .into_any_element()
     }

@@ -641,10 +641,15 @@ fn exact(id: &str) -> Option<&'static str> {
         "settings-network" => "settings_network",
         "settings-rendering" => "settings_rendering",
         "settings-position"
+        | "settings-notification-sound"
+        | "settings-notification-sound-preview"
         | "settings-test-notification"
         | "volume-slider"
-        | "notifications-achievements-position-select"
-        | "notifications-achievements-test-button" => "settings_achievement_notification",
+        | "notifications-appearance-position-select"
+        | "notifications-appearance-sound-select"
+        | "notifications-appearance-sound-preview"
+        | "notifications-appearance-volume"
+        | "notifications-appearance-test-button" => "settings_achievement_notification",
         "settings-change-screenshots"
         | "settings-reset-screenshots"
         | "settings-open-screenshots"
@@ -703,13 +708,10 @@ fn exact(id: &str) -> Option<&'static str> {
         | "check-friendStartGameNotificationsEnabled"
         | "check-chatMessageNotificationsEnabled"
         | "check-achievementNotificationsEnabled"
-        | "check-achievementCustomNotificationsEnabled"
         | "hinted-allowLeaderboardNotifications"
-        | "hinted-leaderboardDropNotificationsEnabled"
         | "hinted-leaderboardSlamEnabled"
         | "download-notifications-enabled"
-        | "achievement-notifications-enabled"
-        | "achievement-custom-notifications-enabled" => "settings_notifications",
+        | "achievement-notifications-enabled" => "settings_notifications",
         "source-remove" => "source_remove",
         "sources-remove-all" | "downloads-sources-delete-all-button" => "source_remove_all",
         "sources-sync" | "downloads-sources-sync-button" => "sources_sync",

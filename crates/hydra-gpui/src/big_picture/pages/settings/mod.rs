@@ -524,7 +524,7 @@ fn initial_focus(tab: &str) -> Option<String> {
     match tab {
         "general" => Some(general::DOWNLOAD_DIRECTORIES_DEFAULT_SELECT_ID.into()),
         "downloads" => Some(downloads::SEED_AFTER_DOWNLOAD_COMPLETE.into()),
-        "notifications" => Some(notifications::DOWNLOAD_NOTIFICATIONS.into()),
+        "notifications" => Some(notifications::POSITION_SELECT_ID.into()),
         "content" => Some(content::AUTOPLAY_GAME_TRAILERS.into()),
         "screenshots" => Some(screenshots::ENABLED.into()),
         "big-picture" => Some(bigpicture::LAUNCH_IN_BIG_PICTURE.into()),
