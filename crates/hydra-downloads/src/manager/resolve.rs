@@ -235,7 +235,6 @@ impl Manager {
                 Some(options)
             }
             Downloader::PixelDrain => simple(hosters::pixeldrain::unlock(&uri).await?),
-            Downloader::Datanodes => simple(hosters::datanodes::download_url(ctx, &uri).await?),
             Downloader::FuckingFast => {
                 log::info!("[DownloadManager] Processing FuckingFast download for URI: {uri}");
                 simple(hosters::fuckingfast::direct_link(ctx, &uri).await?)

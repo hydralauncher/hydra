@@ -45,9 +45,7 @@ pub fn most_for(downloader: Downloader) -> usize {
         Downloader::TorBox => MOST_FOR_DEBRID,
         // 16 per file, 32 per address
         Downloader::AllDebrid => MOST_FOR_DEBRID,
-        Downloader::Premiumize | Downloader::Mediafire | Downloader::Datanodes => {
-            MOST_FOR_GENEROUS_HOSTS
-        }
+        Downloader::Premiumize | Downloader::Mediafire => MOST_FOR_GENEROUS_HOSTS,
         _ => MOST_BY_DEFAULT,
     }
 }

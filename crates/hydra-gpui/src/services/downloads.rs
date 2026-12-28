@@ -207,7 +207,6 @@ fn downloader_code(downloader: Downloader) -> &'static str {
         Downloader::Torrent => "torrent",
         Downloader::Gofile => "gofile",
         Downloader::PixelDrain => "pixeldrain",
-        Downloader::Datanodes => "datanodes",
         Downloader::Mediafire => "mediafire",
         Downloader::TorBox => "torbox",
         Downloader::Hydra => "nimbus",
