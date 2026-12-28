@@ -1,4 +1,5 @@
 use std::collections::VecDeque;
+use std::time::{Duration, Instant};
 
 use gpui::SharedString;
 use hydra_i18n::Arg;
@@ -9,10 +10,13 @@ use super::super::model::{Kind, Notice, Tier};
 
 const CAPACITY: usize = 20;
 const FAN: usize = 3;
+const PLAYING_LIFETIME: Duration = Duration::from_secs(60);
+const SOCIAL_LIFETIME: Duration = Duration::from_secs(600);
 
 pub struct Entry {
     pub notice: Notice,
     pub preview: bool,
+    queued: Instant,
     merged: Option<Merged>,
 }
 
@@ -79,12 +83,14 @@ impl Queue {
             })
         {
             entry.notice = notice;
+            entry.queued = Instant::now();
             entry.merged = None;
             return;
         }
         self.entries.push_back(Entry {
             notice,
             preview,
+            queued: Instant::now(),
             merged: None,
         });
         while self.entries.len() > CAPACITY {
@@ -98,6 +104,7 @@ impl Queue {
         self.entries.push_back(Entry {
             notice,
             preview: false,
+            queued: Instant::now(),
             merged: None,
         });
     }
@@ -113,6 +120,17 @@ impl Queue {
             .iter()
             .position(|entry| !quiet || entry.preview || !quiet_kind(entry.notice.kind))?;
         self.entries.remove(index)
+    }
+
+    pub fn expire(&mut self) {
+        self.entries.retain(|entry| {
+            let lifetime = match priority(entry.notice.kind) {
+                0 => PLAYING_LIFETIME,
+                1 => SOCIAL_LIFETIME,
+                _ => return true,
+            };
+            entry.queued.elapsed() < lifetime
+        });
     }
 
     pub fn discard_previews(&mut self) {
@@ -213,6 +231,7 @@ impl Queue {
             Entry {
                 notice,
                 preview: false,
+                queued: Instant::now(),
                 merged: Some(merged),
             },
         );

@@ -397,7 +397,7 @@ pub fn dev_hook(cx: &mut App) {
         cx.background_executor().timer(Duration::from_secs(2)).await;
         for (i, kind) in kinds.iter().enumerate() {
             let n = mock(i, kind);
-            let _ = cx.update(|cx| push(&n, true, cx));
+            cx.update(|cx| push(&n, true, cx));
             cx.background_executor()
                 .timer(Duration::from_millis(400))
                 .await;

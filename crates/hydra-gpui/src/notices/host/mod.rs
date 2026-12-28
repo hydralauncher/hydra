@@ -357,10 +357,11 @@ fn environment(reduced: bool) -> Env {
     use windows as platform;
     #[cfg(target_os = "linux")]
     let reduced = reduced || linux::reduced_motion();
+    let playing = crate::screenshots::game_in_foreground();
     Env {
         away: platform::away(),
-        quiet: platform::quiet(),
-        game: platform::fullscreen_app() || crate::screenshots::game_in_foreground(),
+        quiet: !playing && platform::quiet(),
+        game: playing || platform::fullscreen_app(),
         reduced,
     }
 }
@@ -419,6 +420,12 @@ fn next(now: Instant, cx: &mut App) -> Option<Duration> {
         && now < until
     {
         return Some(until - now);
+    }
+    if with(cx, |host, _| {
+        host.queue.expire();
+        host.queue.is_empty()
+    })? {
+        return Some(Duration::ZERO);
     }
     let Some(env) = with(cx, |host, _| host.env.take())? else {
         if !probing {

@@ -36,6 +36,7 @@ const MAX_RETRY_SECONDS: u64 = 30;
 const MAX_RETRY_EXPONENT: u32 = 5;
 const STAGE_STEP: f32 = 0.7;
 const MIN_STAGE_SCALE: f32 = 0.45;
+const STAGE_HEIGHT: f32 = 1440.0;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Content {
@@ -417,11 +418,14 @@ impl Controller {
             .as_ref()
             .filter(|_| content.card)
             .map(|(position, stage)| (position.as_str(), *stage));
+        let stage_scale = self
+            .stage_scale
+            .unwrap_or((STAGE_HEIGHT / session.canvas_hint().1.max(1) as f32).min(1.0));
         let Some(layout) = Layout::new(
             session.canvas_hint(),
             request,
             content.panel,
-            self.stage_scale.unwrap_or(1.0),
+            stage_scale,
             cx,
         ) else {
             return Ok(None);
@@ -432,8 +436,7 @@ impl Controller {
         let surface = self.surface.as_mut().unwrap();
         if let Some(seq) = surface.read(&session, Some(layout))? {
             if layout.stage && surface.slow() {
-                let scale = self.stage_scale.unwrap_or(1.0);
-                self.stage_scale = Some((scale * STAGE_STEP).max(MIN_STAGE_SCALE));
+                self.stage_scale = Some((stage_scale * STAGE_STEP).max(MIN_STAGE_SCALE));
             }
             if let Some(shown) = self.shown.as_mut().filter(|shown| shown.content == content) {
                 #[cfg(windows)]
