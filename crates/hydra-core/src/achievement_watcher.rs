@@ -106,6 +106,34 @@ pub struct UnlockNotice {
     pub achievements: Vec<NotificationInfo>,
     pub unlocked_count: usize,
     pub total_count: usize,
+    pub shop: String,
+    pub object_id: String,
+    pub unlock_percentages: Vec<Option<f64>>,
+    pub other_icons: Vec<String>,
+}
+
+const OTHER_ICONS_MAX: usize = 120;
+const COMBINED_ICONS_MAX: usize = 3;
+
+pub fn unlock_percentages(definitions: &[&Value]) -> Vec<Option<f64>> {
+    definitions
+        .iter()
+        .map(|d| d.get("globalUnlockPercentage").and_then(Value::as_f64))
+        .collect()
+}
+
+pub fn other_icons<'a>(
+    definitions: impl IntoIterator<Item = &'a Value>,
+    platinum: Option<&Value>,
+) -> Vec<String> {
+    let platinum = platinum.map(definition_key);
+    definitions
+        .into_iter()
+        .filter(|d| platinum.as_ref() != Some(&definition_key(d)))
+        .map(|d| text(d, "icon"))
+        .filter(|icon| !icon.is_empty())
+        .take(OTHER_ICONS_MAX)
+        .collect()
 }
 
 /// Whether points mark a rare achievement: (50 - sqrt(points)) * 2 below 10%.
@@ -145,6 +173,9 @@ pub trait Events: Send + Sync + 'static {
     fn unlocked(&self, notice: UnlockNotice);
     /// One notification for many unlocks ("X achievements in Y games").
     fn combined(&self, games: usize, achievements: usize);
+    fn combined_with_icons(&self, games: usize, achievements: usize, _icons: Vec<String>) {
+        self.combined(games, achievements);
+    }
     /// A game's new achievement list, for the pages that show it.
     fn updated(&self, shop: &str, object_id: &str, list: Vec<Achievement>);
     /// Whether a page shows this game (skips the refresh requests otherwise).
@@ -403,6 +434,14 @@ fn build_notice(
         achievements: notification_info(&found, completes),
         unlocked_count: existing_count + new.len(),
         total_count: definitions.len(),
+        shop: game.shop.clone(),
+        object_id: game.object_id.clone(),
+        unlock_percentages: unlock_percentages(&found),
+        other_icons: if completes {
+            other_icons(definitions, found.last().copied())
+        } else {
+            Vec::new()
+        },
     }
 }
 
@@ -1331,7 +1370,12 @@ impl Watcher {
     pub fn first_sync_if_needed(&self, shop: &str, object_id: &str) -> Result<(), ApiError> {
         let new = self.first_sync_counting(shop, object_id)?;
         if new > 0 && self.has_finished_pre_search() {
-            self.events.combined(1, new);
+            let icons = self
+                .game(shop, object_id)
+                .and_then(|game| game.icon_url)
+                .into_iter()
+                .collect();
+            self.events.combined_with_icons(1, new, icons);
         }
         Ok(())
     }
@@ -1411,7 +1455,14 @@ impl Watcher {
         }
         let total: usize = counts.values().sum();
         if total > 0 {
-            self.events.combined(counts.len(), total);
+            let icons = linked
+                .iter()
+                .chain(added)
+                .filter(|(shop, object_id)| counts.contains_key(&keys::game(shop, object_id)))
+                .filter_map(|(shop, object_id)| self.game(shop, object_id)?.icon_url)
+                .take(COMBINED_ICONS_MAX)
+                .collect();
+            self.events.combined_with_icons(counts.len(), total, icons);
         }
     }
 
@@ -1631,6 +1682,13 @@ impl Watcher {
             .collect();
         let games_with_new = results.iter().filter(|(new, _)| *new > 0).count();
         let total_new: usize = results.iter().map(|(new, _)| new).sum();
+        let icons: Vec<String> = games
+            .iter()
+            .zip(&results)
+            .filter(|(_, (new, _))| *new > 0)
+            .filter_map(|(game, _)| game.icon_url.clone())
+            .take(COMBINED_ICONS_MAX)
+            .collect();
         self.pre_searched.store(true, Ordering::SeqCst);
         // upload what the API is missing
         for (game, (_, behind)) in games.iter().zip(&results) {
@@ -1663,7 +1721,7 @@ impl Watcher {
             let events = self.events.clone();
             std::thread::spawn(move || {
                 std::thread::sleep(PRE_SEARCH_NOTIFICATION_DELAY);
-                events.combined(games_with_new, total_new);
+                events.combined_with_icons(games_with_new, total_new, icons);
             });
         }
     }

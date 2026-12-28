@@ -37,8 +37,6 @@ pub mod priority {
     pub const TOAST: usize = 30;
     /// The confetti and the floating reward chips: over the toasts.
     pub const CONFETTI: usize = 31;
-    /// The leaderboard toasts and slam: over the app's toasts and confetti.
-    pub const LEADERBOARD_TOASTS: usize = 32;
     pub const LEADERBOARD_SLAM: usize = 33;
     /// The achievement notification overlay.
     pub const NOTIFICATION: usize = 40;

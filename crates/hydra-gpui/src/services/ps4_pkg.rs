@@ -323,7 +323,7 @@ fn run_job(
                     let notify_id = hydra_db::keys::game(&shop, &object_id);
                     actions::extract_game_pkg(&db, &shop, &object_id, pkg, || {
                         ui_thread::invoke(move |cx| {
-                            super::notify::extraction_complete(&notify_id);
+                            super::announce::extraction_complete(&notify_id);
                             prompts::tell_extraction_complete(&notify_id, cx);
                         })
                     })

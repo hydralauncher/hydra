@@ -32,6 +32,13 @@ use card::{CLOSING, CardData, OPENING, SHOWN};
 
 use crate::app::{self, tr};
 
+#[derive(Clone)]
+struct ToastContent {
+    title: String,
+    description: String,
+    variant: &'static str,
+}
+
 /// How long a card waits for its icon.
 const ICON_TIMEOUT: Duration = Duration::from_millis(2_000);
 
@@ -155,7 +162,7 @@ pub fn install(cx: &mut App) {
                     .into_iter()
                     .find(|v| *v == kind)
                 {
-                    let toast = crate::screenshots::ToastContent {
+                    let toast = ToastContent {
                         title: tr(if variant == "screenshot" {
                             "screenshots_capture.captured"
                         } else {
@@ -299,7 +306,7 @@ pub(crate) fn preview_screenshot(game: String, failed: bool, cx: &mut App) {
         "screenshots_capture.captured"
     });
     push_preview(
-        screenshot_card(&crate::screenshots::ToastContent {
+        screenshot_card(&ToastContent {
             title: title.to_string(),
             description: game,
             variant: if failed {
@@ -396,24 +403,6 @@ fn enqueue_combined(games: usize, achievements: usize, fallback: Fallback, cx: &
 struct ScreenshotPresenter;
 
 impl crate::screenshots::ToastPresenter for ScreenshotPresenter {
-    fn present(
-        &self,
-        position: &str,
-        toast: &crate::screenshots::ToastContent,
-        cx: &mut App,
-    ) -> bool {
-        if !windowed() && !crate::game_overlay::in_game_available(cx) {
-            return false;
-        }
-        if windowed() {
-            let (position, toast) = (position.to_string(), toast.clone());
-            crate::ui_thread::invoke(move |cx| enqueue_screenshot(&position, toast, cx));
-        } else {
-            enqueue_screenshot(position, toast.clone(), cx);
-        }
-        true
-    }
-
     /// The empty window now, held. UI thread.
     fn hold(&self, position: &str, cx: &mut App) {
         if windowed() {
@@ -450,7 +439,7 @@ fn hold_window(position: &str, cx: &mut App) {
 /// Queues a screenshot toast: a queued toast of the same variant gives way
 /// to the new one (not the one on screen); the OS notification if the
 /// window can't open.
-fn enqueue_screenshot(position: &str, toast: crate::screenshots::ToastContent, cx: &mut App) {
+fn enqueue_screenshot(position: &str, toast: ToastContent, cx: &mut App) {
     if let Some(entity) = entity(cx) {
         entity.update(cx, |o, _| {
             let playing = o.started.is_some();
@@ -467,15 +456,13 @@ fn enqueue_screenshot(position: &str, toast: crate::screenshots::ToastContent, c
     push_batch(
         position,
         vec![(screenshot_card(&toast), String::new())],
-        Box::new(move |_, _, _| {
-            crate::services::notify::show_silent(toast.title, toast.description)
-        }),
+        Box::new(|_, _, _| {}),
         Delivery::WindowOrGame,
         cx,
     );
 }
 
-fn screenshot_card(toast: &crate::screenshots::ToastContent) -> CardData {
+fn screenshot_card(toast: &ToastContent) -> CardData {
     CardData {
         title: toast.title.clone().into(),
         description: toast.description.clone().into(),
@@ -586,7 +573,6 @@ fn push_batch(
         }
         if starts_run && host == Host::Layer {
             o.started = Some(Instant::now());
-            crate::services::achievements::play_sound();
             if let Some(batch) = o.batches.get_mut(&batch) {
                 batch.sounded = true;
             }
@@ -778,7 +764,6 @@ impl Overlay {
                     // the first of a batch plays the sound
                     self.sounded_batch = Some(batch);
                     batch_state.sounded = true;
-                    crate::services::achievements::play_sound();
                 }
             }
             let Some(started) = self.started else { break };

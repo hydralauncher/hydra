@@ -1084,8 +1084,7 @@ fn on_event(name: &str, data: &Value, cx: &mut App) {
                         )
                     }
                 };
-                let sender = dto.sender_name.clone().unwrap_or_default();
-                super::chat::notify_support_reply(&sender, body, cx);
+                super::chat::notify_support_reply(body, cx);
             }
         }
         "message.updated" => {
