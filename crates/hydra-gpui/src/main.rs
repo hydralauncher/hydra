@@ -440,6 +440,7 @@ fn main() {
             if let Err(e) = cx.text_system().add_fonts(fonts) {
                 log::error!("fonts: {e}");
             }
+            notices::card::dev::start(cx);
             // the active custom theme
             custom_theme::init(cx);
             cx.set_smooth_wheel_scrolling(true);
