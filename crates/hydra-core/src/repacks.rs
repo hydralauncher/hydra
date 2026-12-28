@@ -273,9 +273,15 @@ fn group_downloaders(group: &[String]) -> Vec<Downloader> {
         .collect()
 }
 
-/// A link that only downloaders turned off can fetch. One that no downloader
-/// supports isn't.
+/// Datanodes: Hydra no longer downloads from it.
+const RETIRED_HOSTER_URI_PREFIX: &str = "https://datanodes.to";
+
+/// A link of a retired hoster, or one that only downloaders turned off can
+/// fetch. One that no downloader ever supported isn't.
 fn is_turned_off(uri: &str, enabled: &[Downloader]) -> bool {
+    if uri.starts_with(RETIRED_HOSTER_URI_PREFIX) {
+        return true;
+    }
     let downloaders = downloaders_for_uri(uri);
     !downloaders.is_empty() && !downloaders.iter().any(|d| enabled.contains(d))
 }
@@ -571,6 +577,18 @@ mod tests {
         assert_eq!(
             filter_downloadable(repacks.clone(), false, &Downloader::ALL),
             repacks
+        );
+    }
+
+    #[test]
+    fn links_of_a_retired_hoster_are_dropped() {
+        let repacks = vec![
+            json!({ "id": "both", "uris": ["https://datanodes.to/abc/a.rar", VIKING] }),
+            json!({ "id": "datanodes", "uris": ["https://datanodes.to/abc/a.rar"] }),
+        ];
+        assert_eq!(
+            filter_downloadable(repacks, false, &Downloader::ALL),
+            vec![json!({ "id": "both", "uris": [VIKING] })]
         );
     }
 
