@@ -44,6 +44,7 @@ pub fn sign_out(cx: &mut App) {
     crate::services::realtime::close();
     crate::chat_window::close(cx);
     crate::services::chat::on_sign_out(cx);
+    crate::notices::signed_out(cx);
     // the friends snapshot and window belong to the old account
     crate::friends_window::on_sign_out(cx);
     crate::services::downloads::stop_active();

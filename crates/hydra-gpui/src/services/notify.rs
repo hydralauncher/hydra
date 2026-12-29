@@ -1,6 +1,3 @@
-//! OS notifications and the local notifications the Notifications page
-//! lists.
-
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -52,6 +49,9 @@ const ICON_SIZE: u32 = 256;
 
 static TRAY_ICON: &[u8] = include_bytes!("../../../../resources/tray-icon.png");
 
+#[cfg(windows)]
+static APP_ICON: &[u8] = include_bytes!("../../../../resources/icon.png");
+
 /// <temp>/hydra-native-notifications, emptied once per run. Not the Electron
 /// app's hydra-notifications: both apps may run side by side.
 fn icon_directory() -> &'static Path {
@@ -88,7 +88,7 @@ fn transcode(bytes: &[u8], name: &str) -> Option<PathBuf> {
 
 /// Remote icons are fetched, `local:` ones read from disk.
 /// Blocking, so call it off the UI thread.
-pub(crate) fn icon_for(url: &str) -> Option<PathBuf> {
+fn icon_for(url: &str) -> Option<PathBuf> {
     if let Some(local) = url.strip_prefix("local:") {
         let bytes = std::fs::read(local).ok()?;
         return transcode(&bytes, url);
@@ -105,16 +105,12 @@ pub(crate) fn icon_for(url: &str) -> Option<PathBuf> {
     transcode(&bytes, url)
 }
 
-pub(crate) fn tray_icon() -> Option<PathBuf> {
+fn tray_icon() -> Option<PathBuf> {
     let path = icon_directory().join("tray-icon.png");
     if !path.exists() {
         std::fs::write(&path, TRAY_ICON).ok()?;
     }
     Some(path)
-}
-
-fn show(title: &str, body: &str, icon: Option<&Path>) {
-    show_toast(title, body, icon, false, None);
 }
 
 /// A test run's system notifications are logged, not shown: a Windows
@@ -127,91 +123,18 @@ fn blocked_in_test(title: &str, body: &str) -> bool {
     false
 }
 
-/// A toast; `silent` drops the system sound, `progress` adds Windows'
-/// progress bar (value 0..1 and the text shown instead of the percentage).
-fn show_toast(
-    title: &str,
-    body: &str,
-    icon: Option<&Path>,
-    silent: bool,
-    progress: Option<(f32, String)>,
-) {
-    if blocked_in_test(title, body) {
-        return;
-    }
-    #[cfg(windows)]
-    {
-        use tauri_winrt_notification::{IconCrop, Progress, Toast};
-        let mut toast = Toast::new(APP_USER_MODEL_ID).title(title).text1(body);
-        if let Some(icon) = icon {
-            toast = toast.icon(icon, IconCrop::Square, "");
-        }
-        if silent {
-            toast = toast.sound(None);
-        }
-        if let Some((value, value_string)) = progress {
-            toast = toast.progress(&Progress {
-                tag: format!("achievement-{}", fastrand_byte()),
-                title: String::new(),
-                status: String::new(),
-                value,
-                value_string,
-            });
-        }
-        if let Err(error) = toast.show() {
-            log::error!("Failed to show notification: {error:?}");
-        }
-    }
-    #[cfg(not(windows))]
-    {
-        // libnotify has no progress bar
-        let _ = progress;
-        let mut notification = notify_rust::Notification::new();
-        notification.appname("Hydra").summary(title).body(body);
-        // the notifications name the desktop entry, so the desktop groups
-        // them under the app
-        #[cfg(target_os = "linux")]
-        notification.hint(notify_rust::Hint::DesktopEntry(
-            super::taskbar_identity::APP_ID.into(),
-        ));
-        if let Some(icon) = icon.and_then(Path::to_str) {
-            notification.image_path(icon);
-        }
-        // hints are libnotify's (macOS has none)
-        #[cfg(target_os = "linux")]
-        if silent {
-            notification.hint(notify_rust::Hint::SuppressSound(true));
-        }
-        #[cfg(not(target_os = "linux"))]
-        let _ = silent;
-        if let Err(error) = notification.show() {
-            log::error!("Failed to show notification: {error}");
-        }
-    }
-}
-
-/// A silent clickable notification with a picture (else the tray icon),
-/// the picture fetched off the UI thread (the chat notifications).
-pub fn show_clickable_async(
+pub fn system(
     title: String,
     body: String,
     picture: Option<String>,
-    on_click: impl Fn() + Send + Sync + 'static,
+    on_click: Option<std::sync::Arc<dyn Fn() + Send + Sync>>,
+    on_error: impl FnOnce() + Send + 'static,
 ) {
-    std::thread::spawn(move || {
-        let icon = picture.as_deref().and_then(icon_for).or_else(tray_icon);
-        show_clickable(&title, &body, icon.as_deref(), true, on_click);
-    });
-}
-
-/// A silent notification with the app icon (the screenshot capture and
-/// upload notifications).
-pub fn show_silent(title: String, body: String) {
     std::thread::spawn(move || {
         if blocked_in_test(&title, &body) {
             return;
         }
-        let icon = tray_icon();
+        let icon = picture.as_deref().and_then(icon_for).or_else(tray_icon);
         #[cfg(windows)]
         {
             use tauri_winrt_notification::{IconCrop, Toast};
@@ -222,212 +145,55 @@ pub fn show_silent(title: String, body: String) {
             if let Some(icon) = icon.as_deref() {
                 toast = toast.icon(icon, IconCrop::Square, "");
             }
+            if let Some(on_click) = on_click {
+                toast = toast.on_activated(move |_| {
+                    on_click();
+                    Ok(())
+                });
+            }
             if let Err(error) = toast.show() {
                 log::error!("Failed to show notification: {error:?}");
+                on_error();
             }
         }
         #[cfg(not(windows))]
         {
             let mut notification = notify_rust::Notification::new();
             notification.appname("Hydra").summary(&title).body(&body);
-            // hints are libnotify's (macOS has none)
             #[cfg(target_os = "linux")]
-            notification.hint(notify_rust::Hint::SuppressSound(true));
+            notification
+                .hint(notify_rust::Hint::DesktopEntry(
+                    super::taskbar_identity::APP_ID.into(),
+                ))
+                .hint(notify_rust::Hint::SuppressSound(true));
+            if on_click.is_some() {
+                notification.action("default", "default");
+            }
             if let Some(icon) = icon.as_deref().and_then(Path::to_str) {
                 notification.image_path(icon);
             }
-            if let Err(error) = notification.show() {
-                log::error!("Failed to show notification: {error}");
+            match notification.show() {
+                #[cfg(all(unix, not(target_os = "macos")))]
+                Ok(handle) => {
+                    if let Some(on_click) = on_click {
+                        handle.wait_for_action(|action| {
+                            if action == "default" {
+                                on_click();
+                            }
+                        });
+                    }
+                }
+                #[cfg(not(all(unix, not(target_os = "macos"))))]
+                Ok(_) => {
+                    let _ = on_click;
+                }
+                Err(error) => {
+                    log::error!("Failed to show notification: {error}");
+                    on_error();
+                }
             }
         }
     });
-}
-
-/// A notification that runs `on_click` when activated (chat messages).
-/// `silent`: no system sound (chat plays its own). The callback runs on a
-/// notification thread; hand work to the UI thread from it.
-pub fn show_clickable(
-    title: &str,
-    body: &str,
-    icon: Option<&Path>,
-    silent: bool,
-    on_click: impl Fn() + Send + Sync + 'static,
-) {
-    if blocked_in_test(title, body) {
-        return;
-    }
-    #[cfg(windows)]
-    {
-        use tauri_winrt_notification::{IconCrop, Toast};
-        let mut toast = Toast::new(APP_USER_MODEL_ID).title(title).text1(body);
-        if let Some(icon) = icon {
-            toast = toast.icon(icon, IconCrop::Square, "");
-        }
-        if silent {
-            toast = toast.sound(None);
-        }
-        toast = toast.on_activated(move |_| {
-            on_click();
-            Ok(())
-        });
-        if let Err(error) = toast.show() {
-            log::error!("Failed to show notification: {error:?}");
-        }
-    }
-    #[cfg(not(windows))]
-    {
-        let mut notification = notify_rust::Notification::new();
-        notification
-            .appname("Hydra")
-            .summary(title)
-            .body(body)
-            .action("default", "default");
-        if let Some(icon) = icon.and_then(Path::to_str) {
-            notification.image_path(icon);
-        }
-        let _ = silent;
-        match notification.show() {
-            #[cfg(all(unix, not(target_os = "macos")))]
-            Ok(handle) => {
-                std::thread::spawn(move || {
-                    handle.wait_for_action(|action| {
-                        if action == "default" {
-                            on_click();
-                        }
-                    })
-                });
-            }
-            #[cfg(not(all(unix, not(target_os = "macos"))))]
-            Ok(_) => {
-                let _ = on_click;
-            }
-            Err(error) => log::error!("Failed to show notification: {error}"),
-        }
-    }
-}
-
-static APP_ICON: &[u8] = include_bytes!("../../../../resources/icon.png");
-
-/// resources/icon.png, the achievement toasts' fallback icon.
-fn app_icon() -> Option<PathBuf> {
-    let path = icon_directory().join("icon.png");
-    if !path.exists() {
-        std::fs::write(&path, APP_ICON).ok()?;
-    }
-    Some(path)
-}
-
-/// An achievement unlock: silent (the app plays its own sound), with the
-/// game's progress bar. Several unlocks show the game's icon.
-pub fn achievement_unlocked(
-    titles: Vec<(String, String)>,
-    unlocked_count: usize,
-    total_count: usize,
-    game_title: String,
-    game_icon: Option<String>,
-) {
-    let Some(first) = titles.first().cloned() else {
-        return;
-    };
-    let (title, body, icon_url) = if titles.len() > 1 {
-        (
-            crate::app::tr_with_string(
-                "achievement.achievements_unlocked_for_game",
-                &[
-                    ("gameTitle", game_title.into()),
-                    ("achievementCount", (titles.len() as i64).into()),
-                ],
-            ),
-            titles
-                .iter()
-                .map(|(t, _)| t.as_str())
-                .collect::<Vec<_>>()
-                .join(", "),
-            game_icon,
-        )
-    } else {
-        (
-            crate::app::tr_string("achievement.achievement_unlocked"),
-            first.0,
-            Some(first.1),
-        )
-    };
-    let progress = (
-        if total_count > 0 {
-            unlocked_count as f32 / total_count as f32
-        } else {
-            0.0
-        },
-        crate::app::tr_with_string(
-            "achievement.achievement_progress",
-            &[
-                ("unlockedCount", (unlocked_count as i64).into()),
-                ("totalCount", (total_count as i64).into()),
-            ],
-        ),
-    );
-    std::thread::spawn(move || {
-        let icon = icon_url
-            .as_deref()
-            .filter(|u| !u.is_empty())
-            .and_then(icon_for)
-            .or_else(app_icon);
-        show_toast(&title, &body, icon.as_deref(), true, Some(progress));
-    });
-}
-
-/// Unlocks across several games: silent, with the app icon.
-pub fn achievements_combined(achievement_count: usize, game_count: usize) {
-    let title = crate::app::tr_string("achievement.achievement_unlocked");
-    let body = crate::app::tr_with_string(
-        "achievement.new_achievements_unlocked",
-        &[
-            ("gameCount", (game_count as i64).into()),
-            ("achievementCount", (achievement_count as i64).into()),
-        ],
-    );
-    std::thread::spawn(move || {
-        let icon = app_icon();
-        show_toast(&title, &body, icon.as_deref(), true, None);
-    });
-}
-
-/// Shows an OS notification from a worker thread (the icon is downloaded first).
-fn show_async(title: String, body: String, icon_url: Option<String>, tray: bool) {
-    std::thread::spawn(move || {
-        // a picture that fails to load falls back to the tray icon
-        let icon = if tray {
-            tray_icon()
-        } else {
-            icon_url.as_deref().and_then(icon_for).or_else(tray_icon)
-        };
-        show(&title, &body, icon.as_deref());
-    });
-}
-
-/// A friend request: the sender's picture, else the tray icon.
-pub fn new_friend_request(display_name: &str, picture: Option<String>) {
-    let title = crate::app::tr_string("notifications.new_friend_request_title");
-    let body = crate::app::tr_with_string(
-        "notifications.new_friend_request_description",
-        &[("displayName", display_name.to_string().into())],
-    );
-    let tray = picture.is_none();
-    show_async(title, body, picture, tray);
-}
-
-/// A friend started playing: their picture, else the tray icon.
-pub fn friend_started_playing(
-    display_name: &str,
-    picture: Option<String>,
-    game_title: Option<String>,
-) {
-    let title = crate::app::tr_with_string(
-        "notifications.friend_started_playing_game",
-        &[("displayName", display_name.to_string().into())],
-    );
-    let tray = picture.is_none();
-    show_async(title, game_title.unwrap_or_default(), picture, tray);
 }
 
 /// A local notification for the Notifications page.
@@ -482,28 +248,6 @@ fn text(v: &Value, key: &str) -> String {
         .to_string()
 }
 
-/// A download finished: the OS notification (when enabled) and the local one.
-pub fn download_complete(game_id: &str) {
-    let Some(game) = game(game_id) else { return };
-    let title = crate::app::tr_string("notifications.download_complete");
-    let body = crate::app::tr_with_string(
-        "notifications.game_ready_to_install",
-        &[("title", text(&game, "title").into())],
-    );
-    let icon = Some(text(&game, "iconUrl")).filter(|u| !u.is_empty());
-    if crate::app::preference("downloadNotificationsEnabled") {
-        show_async(title.clone(), body.clone(), icon.clone(), false);
-    }
-    let url = format!("/game/{}/{}", text(&game, "shop"), text(&game, "objectId"));
-    create_local(
-        "DOWNLOAD_COMPLETE",
-        &title,
-        &body,
-        icon.as_deref(),
-        Some(&url),
-    );
-}
-
 /// An extraction failed: the list keeps it for who missed the message.
 pub fn extraction_failed(game_id: &str, title: &str, reason: &str) {
     create_about_game("EXTRACTION_FAILED", game_id, title, reason);
@@ -530,55 +274,4 @@ fn create_about_game(kind: &str, game_id: &str, title: &str, body: &str) {
         name => format!("{name}: {body}"),
     };
     create_local(kind, title, &body, icon.as_deref(), Some(&url));
-}
-
-/// A download halted for lack of disk space (the system notification when
-/// enabled).
-pub fn download_halted(game_id: &str) {
-    if let Some(game) = game(game_id) {
-        let url = format!("/game/{}/{}", text(&game, "shop"), text(&game, "objectId"));
-        create_local(
-            "DOWNLOAD_HALTED",
-            &crate::app::tr_string("notifications.download_halted"),
-            &crate::app::tr_with_string(
-                "notifications.download_halted_no_disk_space",
-                &[("title", text(&game, "title").into())],
-            ),
-            Some(text(&game, "iconUrl"))
-                .filter(|u| !u.is_empty())
-                .as_deref(),
-            Some(&url),
-        );
-    }
-    if !crate::app::preference("downloadNotificationsEnabled") {
-        return;
-    }
-    let Some(game) = game(game_id) else { return };
-    let title = crate::app::tr_string("notifications.download_halted");
-    let body = crate::app::tr_with_string(
-        "notifications.download_halted_no_disk_space",
-        &[("title", text(&game, "title").into())],
-    );
-    let icon = Some(text(&game, "iconUrl")).filter(|u| !u.is_empty());
-    show_async(title, body, icon, false);
-}
-
-/// An extraction finished: always shown, with the tray icon.
-pub fn extraction_complete(game_id: &str) {
-    let Some(game) = game(game_id) else { return };
-    let title = crate::app::tr_string("notifications.extraction_complete");
-    let body = crate::app::tr_with_string(
-        "notifications.game_extracted",
-        &[("title", text(&game, "title").into())],
-    );
-    show_async(title.clone(), body.clone(), None, true);
-    let icon = Some(text(&game, "iconUrl")).filter(|u| !u.is_empty());
-    let url = format!("/game/{}/{}", text(&game, "shop"), text(&game, "objectId"));
-    create_local(
-        "EXTRACTION_COMPLETE",
-        &title,
-        &body,
-        icon.as_deref(),
-        Some(&url),
-    );
 }

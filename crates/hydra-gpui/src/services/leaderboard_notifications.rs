@@ -1,17 +1,3 @@
-//! Leaderboard notifications: after a realtime "notification" event and a
-//! reconnect, with GLOBAL_LEADERBOARDS on (GET /features), the unread
-//! notifications (take 20) that are leaderboard ones asking for a push,
-//! under an hour old and not shown before (the last 100 keys,
-//! `id:createdAt`, in leaderboardNotificationsShown) go out: a drop with
-//! leaderboardDropNotificationsEnabled off is only marked shown; otherwise
-//! the OS notification (the game's icon, else its cover, else the tray icon)
-//! whose click focuses the main window on the notification's target, then
-//! it is marked shown.
-//!
-//! While the main window is focused they go to the in-app layer instead
-//! (the toast or slam of `components::leaderboard_notification`) and are
-//! marked shown.
-
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use gpui::App;
@@ -19,7 +5,7 @@ use hydra_core::api::Options;
 use hydra_db::keys;
 use serde_json::Value;
 
-use crate::pages::notifications_data::{leaderboard_text, var};
+use crate::pages::notifications_data::var;
 use crate::{app, ui_thread};
 
 const FETCH_TAKE: &str = "20";
@@ -30,21 +16,6 @@ const FEATURES_TIMEOUT_SECS: u64 = 10;
 /// One run at a time; a request during a run runs again after it.
 static RUNNING: AtomicBool = AtomicBool::new(false);
 static AGAIN: AtomicBool = AtomicBool::new(false);
-
-/// One notification to publish.
-#[derive(Clone, Debug, PartialEq)]
-struct Item {
-    key: String,
-    title: String,
-    body: String,
-    /// direction "down" (a rank change)
-    drop: bool,
-    /// the missing-photo kind (its target is the profile editor)
-    missing_photo: bool,
-    url: Option<String>,
-    /// (shop, objectId) of a game board
-    game: Option<(String, String)>,
-}
 
 fn text(v: &Value, key: &str) -> String {
     v.get(key)
@@ -100,31 +71,6 @@ fn fresh(notifications: &[Value], shown: &[String], now_ms: i64) -> Vec<Value> {
         .collect()
 }
 
-/// The notification with its text (the UI thread's translations).
-fn item(n: &Value) -> Option<Item> {
-    let (title, body, _) = leaderboard_text(n)?;
-    let rank_kind = text(n, "type") == "LEADERBOARD_RANK_CHANGED";
-    let (shop, object_id) = (var(n, "shop"), var(n, "objectId"));
-    Some(Item {
-        key: shown_key(n),
-        title,
-        body,
-        drop: rank_kind && var(n, "direction") == "down",
-        missing_photo: !rank_kind,
-        url: n.get("url").and_then(Value::as_str).map(str::to_string),
-        game: (var(n, "boardType") == "game" && !shop.is_empty() && !object_id.is_empty())
-            .then_some((shop, object_id)),
-    })
-}
-
-/// Where a click goes.
-fn target(item: &Item, user_id: &str) -> Option<String> {
-    if item.missing_photo && !user_id.is_empty() {
-        return Some(format!("/profile/{user_id}?edit=profile"));
-    }
-    item.url.clone()
-}
-
 /// Publish the new leaderboard notifications (signed in only).
 pub fn publish(_cx: &mut App) {
     if !app::api().is_logged_in() {
@@ -136,6 +82,7 @@ pub fn publish(_cx: &mut App) {
     }
     let api = app::api();
     let db = app::db();
+    let session = crate::notices::account_session();
     ui_thread::spawn(
         "leaderboard-notifications",
         move || -> Vec<Value> {
@@ -168,81 +115,27 @@ pub fn publish(_cx: &mut App) {
                 .unwrap_or_default();
             fresh(&notifications, &shown, app::now_ms())
         },
-        |notifications, cx| {
-            let items: Vec<(Value, Item)> = notifications
-                .into_iter()
-                .filter_map(|n| item(&n).map(|i| (n, i)))
-                .collect();
-            let drops_off = crate::services::prefs::get()
-                .get("leaderboardDropNotificationsEnabled")
-                .and_then(Value::as_bool)
-                == Some(false);
+        move |mut notifications, cx| {
+            if crate::notices::account_session() != session {
+                notifications.clear();
+            }
+            let focused = crate::shell::main_window_active(cx);
+            for notification in &notifications {
+                crate::components::leaderboard_notification::push(notification, focused, cx);
+            }
+            let published: Vec<String> = notifications.iter().map(shown_key).collect();
             let db = app::db();
-            let api = app::api();
             std::thread::spawn(move || {
-                let mut shown: Vec<String> = db
-                    .get(keys::LEADERBOARD_NOTIFICATIONS_SHOWN)
-                    .unwrap_or_default();
-                let mut mark = |key: &str| {
-                    shown.push(key.to_string());
+                if !published.is_empty() {
+                    let mut shown: Vec<String> = db
+                        .get(keys::LEADERBOARD_NOTIFICATIONS_SHOWN)
+                        .unwrap_or_default();
+                    shown.extend(published);
                     let start = shown.len().saturating_sub(MAX_SHOWN_KEYS);
                     let _ = db.put(
                         keys::LEADERBOARD_NOTIFICATIONS_SHOWN,
                         &shown[start..].to_vec(),
                     );
-                };
-                for (notification, item) in items {
-                    if item.drop && drops_off {
-                        mark(&item.key);
-                        continue;
-                    }
-                    // whether the main window is focused, asked per notification
-                    let (tx, rx) = std::sync::mpsc::channel();
-                    ui_thread::invoke(move |cx| {
-                        let _ = tx.send(crate::shell::main_window_active(cx));
-                    });
-                    if rx.recv().unwrap_or(false) {
-                        ui_thread::invoke(move |cx| {
-                            crate::components::leaderboard_notification::push(&notification, cx)
-                        });
-                        mark(&item.key);
-                        continue;
-                    }
-                    // the game's icon, else its cover
-                    let picture = item.game.as_ref().and_then(|(shop, object_id)| {
-                        let assets = crate::services::game_assets::get_game_assets(
-                            &db, &api, shop, object_id, false,
-                        )?;
-                        let field = |k: &str| {
-                            assets
-                                .get(k)
-                                .and_then(Value::as_str)
-                                .filter(|s| !s.is_empty())
-                                .map(str::to_string)
-                        };
-                        field("iconUrl").or_else(|| field("coverImageUrl"))
-                    });
-                    let icon = picture
-                        .as_deref()
-                        .and_then(super::notify::icon_for)
-                        .or_else(super::notify::tray_icon);
-                    let clicked = item.clone();
-                    super::notify::show_clickable(
-                        &item.title,
-                        &item.body,
-                        icon.as_deref(),
-                        false,
-                        move || {
-                            let clicked = clicked.clone();
-                            ui_thread::invoke(move |cx| {
-                                let user_id = app::session(cx).read(cx).user_id.to_string();
-                                if let Some(path) = target(&clicked, &user_id) {
-                                    crate::shell::focus_main_and_navigate(path, cx);
-                                }
-                            });
-                        },
-                    );
-                    mark(&item.key);
                 }
                 RUNNING.store(false, Ordering::SeqCst);
                 if AGAIN.swap(false, Ordering::SeqCst) {

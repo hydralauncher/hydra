@@ -106,7 +106,7 @@ notify-rust = "4"
 [target.'cfg(windows)'.dependencies]
 gpui_windows = { package = "gpui_ce_windows", version = "0.3.0" }
 webview2-com = "0.39.1"
-windows = { version = "=0.62.2", features = ["Win32_Globalization", "Win32_Graphics_Direct3D11", "Win32_Graphics_DirectComposition", "Win32_Graphics_Dxgi_Common", "Win32_Storage_EnhancedStorage", "Win32_Storage_FileSystem", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell_PropertiesSystem", "Win32_UI_WindowsAndMessaging"] }
+windows = { version = "=0.62.2", features = ["UI_Notifications", "Win32_Globalization", "Win32_Graphics_Direct3D11", "Win32_Graphics_DirectComposition", "Win32_Graphics_Dxgi_Common", "Win32_Storage_EnhancedStorage", "Win32_Storage_FileSystem", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell_PropertiesSystem", "Win32_UI_WindowsAndMessaging"] }
 # OS notifications: Windows toasts
 tauri-winrt-notification = "0.8"
 winreg.workspace = true
@@ -132,7 +132,7 @@ webkit2gtk = { version = "=2.0.2", features = ["v2_38"] }
 raw-window-handle = "0.6"
 # analytics' screen size on X11: the monitor under the window (gpui's display
 # is the X screen, every monitor together). gpui_ce_linux builds it with randr.
-x11rb = { version = "0.13.2", default-features = false, features = ["randr"] }
+x11rb = { version = "0.13.2", default-features = false, features = ["randr", "shape"] }
 
 [build-dependencies]
 # the Windows exe's icon and version info (resources/hydra.*)

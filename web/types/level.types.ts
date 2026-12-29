@@ -154,6 +154,7 @@ export interface UserPreferences {
   friendStartGameNotificationsEnabled?: boolean;
   chatMessageNotificationsEnabled?: boolean;
   leaderboardSlamEnabled?: boolean;
+  platinumAnimationEnabled?: boolean;
   leaderboardDropNotificationsEnabled?: boolean;
   enableSteamAchievements?: boolean;
   enableAchievementSouvenirs?: boolean;

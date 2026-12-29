@@ -395,7 +395,9 @@ impl SettingsPage {
                 let build = |window: &mut Window| match shown.as_str() {
                     "general" => general::render(general, content_w, window),
                     "downloads" => downloads::render(downloads, window),
-                    "notifications" => notifications::render(content_w, window),
+                    "notifications" => {
+                        notifications::render(content_w, crate::notices::is_testing(app), window)
+                    }
                     "content" => content::render(subscribed, window),
                     "screenshots" => screenshots::render(content_w, window),
                     "big-picture" => bigpicture::render(content_w, window),
@@ -524,7 +526,7 @@ fn initial_focus(tab: &str) -> Option<String> {
     match tab {
         "general" => Some(general::DOWNLOAD_DIRECTORIES_DEFAULT_SELECT_ID.into()),
         "downloads" => Some(downloads::SEED_AFTER_DOWNLOAD_COMPLETE.into()),
-        "notifications" => Some(notifications::DOWNLOAD_NOTIFICATIONS.into()),
+        "notifications" => Some(notifications::POSITION_SELECT_ID.into()),
         "content" => Some(content::AUTOPLAY_GAME_TRAILERS.into()),
         "screenshots" => Some(screenshots::ENABLED.into()),
         "big-picture" => Some(bigpicture::LAUNCH_IN_BIG_PICTURE.into()),

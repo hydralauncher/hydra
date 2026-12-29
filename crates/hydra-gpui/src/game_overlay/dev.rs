@@ -28,7 +28,7 @@ pub fn start(cx: &mut App) {
         cx.spawn(async move |cx| {
             for level in 1..=hud::LEVELS {
                 let drawn = cx.update(|cx| -> anyhow::Result<Surface> {
-                    let layout = Layout::new(METRICS_CANVAS, None, false, Some(level), cx)
+                    let layout = Layout::new(METRICS_CANVAS, None, false, Some(level), 1.0, cx)
                         .context("the metrics have no layout")?;
                     let mut surface = Surface::build(layout, cx)?;
                     let info = hud::Info::sample(level);

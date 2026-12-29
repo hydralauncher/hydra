@@ -23,8 +23,10 @@ use gpui::{App, Global};
 use hydra_capture::screenshot_input::{OverlayPreview, set_overlay_previews_active};
 use hydra_launch::overlay::{self, SessionHandle, tick_ms};
 
-use crate::achievement_notification;
+use crate::notices::host;
 
+#[cfg(target_os = "linux")]
+pub use self::renderer::{Offscreen, Readback};
 use self::{layout::Layout, surface::Surface};
 
 const ROUTE_POLL: Duration = Duration::from_millis(250);
@@ -42,6 +44,9 @@ const HUD_RETRY: Duration = Duration::from_secs(5);
 const HUD_LEVEL_KEY: &str = "overlayMetricsLevel";
 const MAX_RETRY_SECONDS: u64 = 30;
 const MAX_RETRY_EXPONENT: u32 = 5;
+const STAGE_STEP: f32 = 0.7;
+const MIN_STAGE_SCALE: f32 = 0.45;
+const STAGE_HEIGHT: f32 = 1440.0;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Content {
@@ -78,6 +83,7 @@ struct Controller {
     hud_retry_at: Option<Instant>,
     meter: hud::Meter,
     running: bool,
+    stage_scale: Option<f32>,
     #[cfg(windows)]
     pointer_down: Option<bool>,
 }
@@ -156,11 +162,6 @@ fn cycle_metrics_in_app(cx: &mut App) {
     ensure_loop(cx);
 }
 
-pub fn in_game_available(cx: &App) -> bool {
-    controller(cx)
-        .is_some_and(|state| guarded(|| state.borrow_mut().route().is_some()).unwrap_or(false))
-}
-
 pub fn start_card(cx: &mut App) -> bool {
     let Some(state) = controller(cx) else {
         return false;
@@ -219,12 +220,12 @@ fn ensure_loop(cx: &mut App) {
                     Ok(reroute) => {
                         if let Some(message) = reroute {
                             log::info!("Notification moved to its fallback: {message}");
-                            achievement_notification::reroute(cx);
+                            host::reroute(cx);
                         }
                     }
                     Err(error) => {
                         if controller.borrow_mut().failed(cx, &error) {
-                            achievement_notification::reroute(cx);
+                            host::reroute(cx);
                         }
                     }
                 }
@@ -385,9 +386,13 @@ impl Controller {
                 .as_ref()
                 .is_some_and(|candidate| Arc::ptr_eq(candidate, session))
         };
-        let (has_card, card_position) = achievement_notification::in_game_content(cx);
+        let (has_card, card_content) = host::in_game_content(cx);
         if !has_card {
             self.card = None;
+        }
+        let stage = card_content.as_ref().is_some_and(|(_, stage, _)| *stage);
+        if !stage {
+            self.stage_scale = None;
         }
         if self
             .card
@@ -408,7 +413,7 @@ impl Controller {
         }) {
             self.panel = None;
         }
-        let card = self.card.as_ref().filter(|_| card_position.is_some());
+        let card = self.card.as_ref().filter(|_| card_content.is_some());
         let panel = self.panel.as_ref().filter(|session| matches_route(session));
         let hud = candidate
             .as_ref()
@@ -447,6 +452,9 @@ impl Controller {
                 {
                     shown.confirm = None;
                     self.failures = 0;
+                    if content.card {
+                        host::presented(None, cx);
+                    }
                     log::info!(
                         "Overlay {} shown in game for {} (acked seq {seq})",
                         if content.card {
@@ -465,6 +473,8 @@ impl Controller {
                 }
             } else if !slots.iter().any(|slot| route::drawing(slot, now_ms)) {
                 stalled = true;
+            } else if content.card {
+                host::presented(None, cx);
             }
         }
         if stalled {
@@ -477,11 +487,19 @@ impl Controller {
                 .take()
                 .map(|_| format!("the hook stopped drawing for {}", session.key())));
         }
+        let request = card_content
+            .as_ref()
+            .filter(|_| content.card)
+            .map(|(position, stage, reach)| (position.as_str(), *stage, *reach));
+        let stage_scale = self
+            .stage_scale
+            .unwrap_or((STAGE_HEIGHT / session.canvas_hint().1.max(1) as f32).min(1.0));
         let Some(layout) = Layout::new(
             session.canvas_hint(),
-            card_position.as_deref(),
+            request,
             content.panel,
             (content.hud > 0).then_some(content.hud),
+            stage_scale,
             cx,
         ) else {
             return Ok(None);
@@ -491,6 +509,9 @@ impl Controller {
         }
         let surface = self.surface.as_mut().unwrap();
         if let Some(seq) = surface.read(&session, Some(layout))? {
+            if layout.stage && surface.slow() {
+                self.stage_scale = Some((stage_scale * STAGE_STEP).max(MIN_STAGE_SCALE));
+            }
             if let Some(shown) = self.shown.as_mut().filter(|shown| shown.content == content) {
                 #[cfg(windows)]
                 {

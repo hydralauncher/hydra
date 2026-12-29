@@ -1715,15 +1715,6 @@ impl Render for Shell {
                 }),
             )
             .children(
-                crate::components::leaderboard_notification::toasts_entity(cx).map(|toasts| {
-                    crate::overlay::window_layer(
-                        window,
-                        crate::overlay::priority::LEADERBOARD_TOASTS,
-                        toasts,
-                    )
-                }),
-            )
-            .children(
                 crate::components::leaderboard_notification::slam_entity(cx).map(|slam| {
                     crate::overlay::window_layer(
                         window,
@@ -1741,12 +1732,8 @@ impl Render for Shell {
                     )
                 }),
             )
-            .children(crate::achievement_notification::entity(cx).map(|overlay| {
-                crate::overlay::window_layer(
-                    window,
-                    crate::overlay::priority::NOTIFICATION,
-                    overlay,
-                )
+            .children(crate::notices::host::entity(cx).map(|host| {
+                crate::overlay::window_layer(window, crate::overlay::priority::NOTIFICATION, host)
             }))
             .children(self.autoscroll.as_mut().map(|a| {
                 a.tick(window);

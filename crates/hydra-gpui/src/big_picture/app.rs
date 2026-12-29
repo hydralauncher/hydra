@@ -113,6 +113,9 @@ impl BigPicture {
         if let Some(downloads) = crate::services::downloads::state(cx) {
             subs.push(cx.observe(&downloads, |_, _, cx| cx.notify()));
         }
+        if let Some(testing) = crate::notices::testing(cx) {
+            subs.push(cx.observe(&testing, |_, _, cx| cx.notify()));
+        }
         if let Some(updates) = crate::services::achievements::updates(cx) {
             subs.push(cx.observe(&updates, |root, updates, cx| {
                 if let Some((shop, id, list)) = updates.read(cx).last.as_ref()
