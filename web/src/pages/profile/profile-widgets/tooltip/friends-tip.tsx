@@ -34,8 +34,12 @@ export function FriendsTip({
   shownIds,
 }: Readonly<FriendsTipProps>) {
   const { t } = useTranslation("user_profile");
-  const { friends, hasFailed } = useFriendsPreview(userId, isMe);
   const rows = Math.min(count, MAX_FRIEND_ROWS);
+  const { friends, hasFailed } = useFriendsPreview(
+    userId,
+    isMe,
+    shownIds.length + rows
+  );
   const rest = friends
     ?.filter((friend) => !shownIds.includes(friend.id))
     .slice(0, rows);

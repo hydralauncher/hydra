@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { logger } from "@renderer/logger";
 import {
-  FRIENDS_PAGE_SIZE,
   onlineFirst,
   requestFriends,
+  requestOwnFriends,
   type WidgetFriend,
 } from "./friends-api";
 
@@ -17,28 +17,30 @@ interface Preview {
 
 const previews = new Map<string, Preview>();
 
-function loadPreview(userId: string, isMe: boolean) {
-  const key = `${userId}:${isMe}`;
+function loadPreview(userId: string, isMe: boolean, wanted: number) {
+  const key = `${userId}:${isMe}:${wanted}`;
   const known = previews.get(key);
   if (known && Date.now() - known.at < PREVIEW_AGE_MS) return known.request;
-  const request = requestFriends({
-    userId,
-    isMe,
-    skip: 0,
-    take: isMe ? FRIENDS_PAGE_SIZE : VISITOR_PREVIEW_TAKE,
-  }).then(({ friends }) => onlineFirst(friends));
+  const page = isMe
+    ? requestOwnFriends(userId, wanted)
+    : requestFriends({ userId, isMe, skip: 0, take: VISITOR_PREVIEW_TAKE });
+  const request = page.then(({ friends }) => onlineFirst(friends));
   previews.set(key, { at: Date.now(), request });
   request.catch(() => previews.delete(key));
   return request;
 }
 
-export function useFriendsPreview(userId: string, isMe: boolean) {
+export function useFriendsPreview(
+  userId: string,
+  isMe: boolean,
+  wanted: number
+) {
   const [friends, setFriends] = useState<WidgetFriend[] | null>(null);
   const [hasFailed, setHasFailed] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    loadPreview(userId, isMe)
+    loadPreview(userId, isMe, wanted)
       .then((loaded) => {
         if (!cancelled) setFriends(loaded);
       })
@@ -49,7 +51,7 @@ export function useFriendsPreview(userId: string, isMe: boolean) {
     return () => {
       cancelled = true;
     };
-  }, [userId, isMe]);
+  }, [userId, isMe, wanted]);
 
   return { friends, hasFailed };
 }
