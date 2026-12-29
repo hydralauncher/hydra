@@ -1,4 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useShop } from "../shop-context";
+import {
+  CARD_HEIGHT,
+  CARD_WIDTH,
+  CELL,
+  COLUMNS_PER_CARD,
+  loadDotsCards,
+  releaseDotsCards,
+  ROWS_PER_CARD,
+  type DotsCard,
+} from "./dots-card";
 import {
   contentLeft,
   SCENE_HEIGHT,
@@ -6,12 +17,10 @@ import {
   type SceneProps,
 } from "./use-scene";
 
-const CELL = 6;
-const CARD_WIDTH = 300;
-const CARD_HEIGHT = 186;
+const MAX_ITEMS = 9;
+const CARDS_PER_COLUMN = 3;
+const LIVE_PERIOD_S = 0.1;
 const COLUMN_GAP = 324;
-const COLUMNS_PER_CARD = CARD_WIDTH / CELL;
-const ROWS_PER_CARD = CARD_HEIGHT / CELL;
 const COLUMN_TOPS = [
   [14, 216, 418],
   [-142, 60, 262],
@@ -40,67 +49,42 @@ const REVEAL_SPREAD = 1.6;
 const REVEAL_EDGE = 0.6;
 const REVEAL_FILL = 0.74;
 const MIN_REVEAL_SHARE = 0.02;
-const LUMA = { red: 0.2126, green: 0.7152, blue: 0.0722 };
 const AWAY = { x: -999, y: -999 };
 
-interface Card {
-  image: HTMLImageElement;
-  brightness: Uint8ClampedArray;
-}
-
-const readBrightness = (image: HTMLImageElement) => {
-  const canvas = document.createElement("canvas");
-  canvas.width = COLUMNS_PER_CARD;
-  canvas.height = ROWS_PER_CARD;
-  const context = canvas.getContext("2d", { willReadFrequently: true });
-  const brightness = new Uint8ClampedArray(COLUMNS_PER_CARD * ROWS_PER_CARD);
-  if (!context) return brightness;
-  context.drawImage(image, 0, 0, COLUMNS_PER_CARD, ROWS_PER_CARD);
-  const { data } = context.getImageData(0, 0, COLUMNS_PER_CARD, ROWS_PER_CARD);
-  for (let index = 0; index < brightness.length; index += 1) {
-    const pixel = index * 4;
-    brightness[index] =
-      data[pixel] * LUMA.red +
-      data[pixel + 1] * LUMA.green +
-      data[pixel + 2] * LUMA.blue;
-  }
-  return brightness;
-};
-
-const loadCard = async (url: string): Promise<Card> => {
-  const image = new Image();
-  image.crossOrigin = "anonymous";
-  image.src = url;
-  await image.decode();
-  return { image, brightness: readBrightness(image) };
-};
-
-export function DotsScene({
-  isActive,
-  width,
-  urls,
-}: Readonly<SceneProps & { urls: readonly string[] }>) {
+export function DotsScene({ isActive, width, items }: Readonly<SceneProps>) {
+  const { profile } = useShop();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const pointerRef = useRef(AWAY);
-  const [cards, setCards] = useState<readonly Card[]>([]);
+  const liveReadRef = useRef(0);
+  const [cards, setCards] = useState<readonly DotsCard[]>([]);
   const density = width > WIDE_SCREEN ? WIDE_SCREEN_DENSITY : DENSITY;
+  const avatarUrl = profile.profileImageUrl;
 
   useEffect(() => {
     let isCancelled = false;
-    Promise.allSettled(urls.map(loadCard))
-      .then((results) => {
-        if (isCancelled) return;
-        setCards(
-          results.flatMap((result) =>
-            result.status === "fulfilled" ? [result.value] : []
-          )
-        );
+    let loaded: readonly DotsCard[] = [];
+    loadDotsCards(items.slice(0, MAX_ITEMS), avatarUrl)
+      .then((next) => {
+        if (isCancelled) {
+          releaseDotsCards(next);
+          return;
+        }
+        loaded = next;
+        setCards(next);
       })
       .catch(() => undefined);
     return () => {
       isCancelled = true;
+      releaseDotsCards(loaded);
     };
-  }, [urls]);
+  }, [avatarUrl, items]);
+
+  useEffect(() => {
+    for (const { video } of cards) {
+      if (isActive) video?.play().catch(() => undefined);
+      else video?.pause();
+    }
+  }, [cards, isActive]);
 
   useEffect(() => {
     const hero = canvasRef.current?.closest("section");
@@ -124,8 +108,10 @@ export function DotsScene({
   }, []);
 
   const { slots, order } = useMemo(() => {
-    const placed: { x: number; y: number; card: Card }[] = [];
+    const placed: { x: number; y: number; card: DotsCard }[] = [];
     if (cards.length === 0) return { slots: placed, order: placed };
+    const shift =
+      CARDS_PER_COLUMN % cards.length === 0 ? Math.floor(cards.length / 2) : 0;
     let next = 0;
     let column = 0;
     for (
@@ -134,7 +120,11 @@ export function DotsScene({
       x += COLUMN_GAP
     ) {
       for (const y of COLUMN_TOPS[column % COLUMN_TOPS.length]) {
-        placed.push({ x, y, card: cards[next % cards.length] });
+        placed.push({
+          x,
+          y,
+          card: cards[(next + column * shift) % cards.length],
+        });
         next += 1;
       }
       column += 1;
@@ -161,6 +151,10 @@ export function DotsScene({
 
       const left = contentLeft(width) + FADE_LEFT;
       const pointer = pointerRef.current;
+      if (Math.abs(seconds - liveReadRef.current) > LIVE_PERIOD_S) {
+        liveReadRef.current = seconds;
+        for (const card of cards) if (card.video) card.readBrightness();
+      }
       context.fillStyle = DOT_COLOR;
       context.beginPath();
       for (const { x: cardX, y: cardY, card } of slots) {
@@ -218,13 +212,8 @@ export function DotsScene({
         }
         context.clip();
         context.clearRect(slot.x, slot.y, CARD_WIDTH, CARD_HEIGHT);
-        context.drawImage(
-          slot.card.image,
-          slot.x,
-          slot.y,
-          CARD_WIDTH,
-          CARD_HEIGHT
-        );
+        context.translate(slot.x, slot.y);
+        slot.card.paint(context);
         context.restore();
       };
 
@@ -238,7 +227,7 @@ export function DotsScene({
         turn > 0 && order.length > 1 ? (elapsed - REVEAL_DELAY_S) / REVEAL_S : 1
       );
     },
-    [density, order, slots, width]
+    [cards, density, order, slots, width]
   );
   useScene(isActive, draw);
 

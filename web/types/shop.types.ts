@@ -38,3 +38,37 @@ export interface FramePurchaseResponse {
 export interface EquipFrameResponse {
   equippedFrameKey: string | null;
 }
+
+export type ShopHighlightStyle =
+  "stack" | "dots" | "grid" | "arc" | "columns" | "showcase";
+
+export type ShopHighlightAction =
+  | {
+      type: "tab";
+      target: "all" | "game-widget" | "frame" | "hydra-widget";
+    }
+  | { type: "game" | "item"; target: string }
+  | { type: "cart"; target: null };
+
+export interface ShopHighlight {
+  id: number;
+  style: ShopHighlightStyle;
+  kicker: string;
+  title: string;
+  text: string;
+  buttonLabel: string;
+  iconUrl: string | null;
+  background: { url: string; type: FrameAssetType } | null;
+  action: ShopHighlightAction;
+  showPrice: boolean;
+  sources: { type: "frames" | "widgets"; key: string }[];
+  hiddenItems: string[];
+}
+
+export interface ShopHighlightsResponse {
+  highlights: ShopHighlight[];
+}
+
+export interface ShopWidgetsResponse {
+  widgets: { type: string; sortOrder: number; price: number | null }[];
+}

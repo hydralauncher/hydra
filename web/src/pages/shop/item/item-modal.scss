@@ -8,6 +8,21 @@
     width: 100%;
   }
 
+  .modal__header {
+    padding: 16px 24px;
+  }
+
+  .modal__content {
+    padding: 24px;
+  }
+
+  @include globals.phone {
+    .modal__header,
+    .modal__content {
+      padding-inline: 16px;
+    }
+  }
+
   &__subtitle {
     display: inline-flex;
     align-items: center;
@@ -64,11 +79,7 @@
     border-radius: 4px;
     overflow: hidden;
     background:
-      radial-gradient(
-          circle,
-          rgba(255, 255, 255, 0.05) 0.7px,
-          transparent 1.1px
-        )
+      radial-gradient(circle, rgba(255, 255, 255, 0.04) 0.6px, transparent 1px)
         0 0/8px 8px,
       #0b0b0b;
 
@@ -90,8 +101,8 @@
       top: 50%;
       left: 0;
       right: 0;
-      color: rgba(255, 255, 255, 0.28);
-      font-size: 40px;
+      color: rgba(255, 255, 255, 0.16);
+      font-size: 44px;
       font-weight: 700;
       line-height: 1;
       letter-spacing: 0.2em;
@@ -105,10 +116,10 @@
   &__profile {
     display: flex;
     align-items: center;
-    gap: 36px;
+    gap: 35px;
     box-sizing: border-box;
     max-width: 100%;
-    padding: 36px;
+    padding: 39px 43px;
     border: 1px solid globals.$border-color;
     border-radius: 8px;
     background-color: #141414;
@@ -140,9 +151,22 @@
     }
   }
 
+  &__label {
+    position: absolute;
+    bottom: 10px;
+    left: 10px;
+    padding: 0 8px;
+    border-radius: 4px;
+    background-color: rgba(13, 13, 13, 0.85);
+    color: #d0d1d7;
+    font-size: globals.$tiny-font-size;
+    line-height: 22px;
+  }
+
   &__text {
     margin: 0;
-    line-height: 22px;
+    color: #c7c9d3;
+    line-height: 21px;
   }
 
   &__notice {

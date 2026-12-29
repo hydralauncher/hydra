@@ -9,7 +9,8 @@ import { useShop } from "../shop-context";
 import { ItemArt } from "./item-art";
 import "./shop-card.scss";
 
-const CARD_AVATAR_PX = 88;
+const CARD_AVATAR_PX = 86;
+const WIDE_WIDGET_COLUMNS = 4;
 
 function CardTag({ item }: Readonly<{ item: ShopItem }>) {
   const { t } = useTranslation(["shop", "user_profile"]);
@@ -107,6 +108,8 @@ export function ShopCard({ item }: Readonly<{ item: ShopItem }>) {
       type="button"
       className={cn("shop-card", {
         "shop-card--in-cart": inCart.has(item.id),
+        "shop-card--wide":
+          item.kind === "game-widget" && item.size.w >= WIDE_WIDGET_COLUMNS,
         "shop-card--cloud": item.kind !== "frame" && item.isCloudOnly,
       })}
       data-track="shop_item"

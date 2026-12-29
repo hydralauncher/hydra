@@ -1,9 +1,8 @@
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import cn from "classnames";
 import { motion } from "framer-motion";
 import { useTranslation } from "react-i18next";
-import { useFormat, useReducedMotion } from "@renderer/hooks";
-import { useStuck } from "@renderer/pages/game-details/hero/use-stuck";
+import { useFormat } from "@renderer/hooks";
 import { INDICATOR_SPRING } from "@renderer/pages/profile/profile-content/showcase/showcase-tabs";
 import { useTabStrip } from "@renderer/pages/profile/profile-content/showcase/use-tab-strip";
 import "@renderer/pages/profile/profile-content/showcase/showcase-tabs.scss";
@@ -25,9 +24,6 @@ export function ShopTabs({
 }: Readonly<ShopTabsProps>) {
   const { t, i18n } = useTranslation("shop");
   const { formatNumber } = useFormat();
-  const isMotionReduced = useReducedMotion();
-  const [barElement, setBarElement] = useState<HTMLDivElement | null>(null);
-  const isStuck = useStuck(barElement);
   const { navRef, markCutEdges } = useTabStrip(
     `${activeTab}:${i18n.language}:${Object.values(counts).join()}`
   );
@@ -40,12 +36,7 @@ export function ShopTabs({
   };
 
   return (
-    <div
-      ref={setBarElement}
-      className={cn("showcase-tabs showcase-tabs--sticky shop-tabs", {
-        "showcase-tabs--stuck": isStuck,
-      })}
-    >
+    <div className="showcase-tabs shop-tabs">
       <div className="showcase-tabs__bar">
         <nav
           ref={navRef}
@@ -74,9 +65,7 @@ export function ShopTabs({
                   {isActive && (
                     <motion.span
                       className="showcase-tabs__underline"
-                      layoutId={
-                        isMotionReduced ? undefined : "shop-tab-underline"
-                      }
+                      layoutId="shop-tab-underline"
                       layoutDependency={activeTab}
                       transition={INDICATOR_SPRING}
                     />
@@ -86,7 +75,7 @@ export function ShopTabs({
             })}
           </div>
         </nav>
-        {actions}
+        <div className="shop-tabs__actions">{actions}</div>
       </div>
     </div>
   );

@@ -27,4 +27,16 @@
     height: 100%;
     object-fit: contain;
   }
+
+  b {
+    position: absolute;
+    right: 4px;
+    bottom: 4px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background-color: globals.$muted-color;
+    color: globals.$dark-background-color;
+    font-size: 11px;
+    line-height: 15px;
+  }
 }

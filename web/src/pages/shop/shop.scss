@@ -1,5 +1,8 @@
 @use "../../scss/globals.scss";
 
+$gutter: 32px;
+$phone-gutter: 16px;
+
 @keyframes shop-slide-right {
   from {
     transform: translateX(64px);
@@ -36,65 +39,57 @@
     }
   }
 
+  &__bar {
+    position: sticky;
+    top: var(--app-header-height);
+    z-index: 3;
+    background-color: rgba(13, 13, 13, 0.94);
+    backdrop-filter: blur(12px);
+  }
+
+  .shop-tabs,
+  .shop-filters,
   &__body {
-    gap: 24px;
+    padding-inline: max(
+      #{$gutter},
+      calc((100% - globals.$profile-page-max-width) / 2 + #{$gutter})
+    );
+
+    @include globals.phone {
+      padding-inline: $phone-gutter;
+    }
+  }
+
+  .shop-filters,
+  &__body {
+    max-width: none;
+  }
+
+  &__body {
+    gap: 28px;
+    padding-top: 12px;
   }
 
   &__content {
     min-width: 0;
 
     &--from-right {
-      animation: shop-slide-right 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+      animation: shop-slide-right 0.34s cubic-bezier(0.2, 0.8, 0.2, 1);
     }
 
     &--from-left {
-      animation: shop-slide-left 0.34s cubic-bezier(0.22, 1, 0.36, 1);
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      animation: none;
+      animation: shop-slide-left 0.34s cubic-bezier(0.2, 0.8, 0.2, 1);
     }
   }
 
   &__skeleton {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-    gap: 24px 16px;
+    gap: 16px;
   }
 
   &__skeleton-card {
     height: 232px;
-  }
-
-  &__game {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 4px;
-
-    h2 {
-      margin: 0;
-      color: globals.$muted-color;
-      font-size: 20px;
-      line-height: 28px;
-    }
-  }
-
-  &__back {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0;
-    border: none;
-    background: none;
-    color: globals.$subtle-color;
-    font-family: inherit;
-    font-size: globals.$hint-font-size;
-    cursor: pointer;
-
-    &:hover {
-      color: globals.$muted-color;
-    }
   }
 }
 

@@ -1,0 +1,29 @@
+@use "../../../scss/globals.scss";
+
+.shop-game-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: globals.$success-color;
+
+  &--off {
+    background-color: #55565c;
+  }
+}
+
+.shop-game-notice {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px dashed rgba(255, 255, 255, 0.2);
+  border-radius: 8px;
+  color: #a6a8b2;
+  font-size: globals.$hint-font-size;
+  line-height: 18px;
+
+  b {
+    color: globals.$muted-color;
+  }
+}

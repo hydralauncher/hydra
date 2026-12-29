@@ -7,7 +7,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronLeftIcon, ChevronRightIcon } from "@primer/octicons-react";
-import { useReducedMotion } from "@renderer/hooks";
+import { Button } from "@renderer/components";
 import type { ShopItem } from "../catalogue/shop-model";
 import { ShopCard } from "../item/shop-card";
 import "./shelf.scss";
@@ -16,6 +16,7 @@ const PAGE_SHARE = 0.8;
 const EDGE_PX = 4;
 
 interface ShelfProps {
+  icon?: ReactNode;
   title: ReactNode;
   subtitle?: ReactNode;
   notice?: ReactNode;
@@ -25,6 +26,7 @@ interface ShelfProps {
 }
 
 export function Shelf({
+  icon,
   title,
   subtitle,
   notice,
@@ -34,7 +36,6 @@ export function Shelf({
 }: Readonly<ShelfProps>) {
   const { t } = useTranslation("shop");
   const railRef = useRef<HTMLDivElement>(null);
-  const isMotionReduced = useReducedMotion();
   const [edges, setEdges] = useState({ start: true, end: true });
 
   const markEdges = useCallback(() => {
@@ -61,21 +62,26 @@ export function Shelf({
     const rail = railRef.current;
     rail?.scrollBy({
       left: direction * rail.clientWidth * PAGE_SHARE,
-      behavior: isMotionReduced ? "instant" : "smooth",
+      behavior: "smooth",
     });
   };
 
   return (
     <section className="shop-shelf">
       <header className="shop-shelf__header">
+        {icon}
         <div className="shop-shelf__heading">
-          <h3>{title}</h3>
+          <h2>{title}</h2>
           {subtitle && <p>{subtitle}</p>}
         </div>
         {onSeeAll && (
-          <button type="button" className="shop-shelf__all" onClick={onSeeAll}>
+          <Button
+            theme="outline"
+            className="shop-shelf__all"
+            onClick={onSeeAll}
+          >
             {seeAllLabel}
-          </button>
+          </Button>
         )}
       </header>
       {notice}
@@ -97,7 +103,7 @@ export function Shelf({
             aria-label={t("previous")}
             onClick={() => scroll(-1)}
           >
-            <ChevronLeftIcon size={20} />
+            <ChevronLeftIcon size={16} />
           </button>
         )}
         {!edges.end && (
@@ -108,7 +114,7 @@ export function Shelf({
             aria-label={t("next")}
             onClick={() => scroll(1)}
           >
-            <ChevronRightIcon size={20} />
+            <ChevronRightIcon size={16} />
           </button>
         )}
       </div>

@@ -1,74 +1,26 @@
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import cn from "classnames";
-import type { ShopGame } from "../catalogue/shop-games";
 import type { ShopItem, ShopTab } from "../catalogue/shop-model";
 import { GameIcon } from "../item/game-icon";
 import { useShop } from "../shop-context";
+import { GameNotice, GameSummary, useGameContents } from "./game-summary";
 import { Shelf } from "./shelf";
 import "./shop-home.scss";
 
 const SHELF_LIMIT = 8;
+const PICKS_PER_GAME = 2;
 
 interface ShopHomeProps {
   items: readonly ShopItem[];
   onTabChange: (tab: ShopTab) => void;
 }
 
-const useGameContents = () => {
-  const { t } = useTranslation("shop");
-  return (game: ShopGame) =>
-    [
-      game.widgetCount > 0 && t("widget_count", { count: game.widgetCount }),
-      game.frameCount > 0 && t("frame_count", { count: game.frameCount }),
-    ].filter((part): part is string => Boolean(part));
-};
-
-function GameShelf({
-  game,
-  items,
-}: Readonly<{ game: ShopGame; items: readonly ShopItem[] }>) {
-  const { t } = useTranslation("shop");
-  const { areSavesKnown, showGame } = useShop();
-  const contentsOf = useGameContents();
-  const readsSave = game.widgetCount > 0;
-  const isSaveMissing = readsSave && areSavesKnown && !game.hasSave;
-  let status = t("in_library");
-  if (game.hasSave) status = t("your_save");
-  else if (isSaveMissing) status = t("no_save");
-
-  return (
-    <Shelf
-      title={
-        <>
-          <GameIcon game={game} size={24} />
-          {game.name}
-        </>
-      }
-      subtitle={
-        <>
-          <i
-            className={cn("shop-home__dot", {
-              "shop-home__dot--off": isSaveMissing,
-            })}
-          />
-          {[status, ...contentsOf(game)].join(" · ")}
-        </>
-      }
-      notice={
-        isSaveMissing && (
-          <div className="shop-home__notice">
-            <b>{t("no_save_title", { game: game.name })}</b>
-            <span>{t("no_save_text")}</span>
-          </div>
-        )
-      }
-      items={items.slice(0, SHELF_LIMIT)}
-      seeAllLabel={t("see_all", { count: items.length })}
-      onSeeAll={() => showGame(game.slug)}
-    />
-  );
-}
+const pickForYou = (groups: readonly (readonly ShopItem[])[]) =>
+  Array.from({ length: PICKS_PER_GAME }, (_, index) =>
+    groups.flatMap((group) => group[index] ?? [])
+  )
+    .flat()
+    .slice(0, SHELF_LIMIT);
 
 export function ShopHome({ items, onTabChange }: Readonly<ShopHomeProps>) {
   const { t } = useTranslation("shop");
@@ -101,20 +53,29 @@ export function ShopHome({ items, onTabChange }: Readonly<ShopHomeProps>) {
   return (
     <div className="shop-home">
       {myGames.length > 0 && (
-        <div className="shop-home__group">
-          <header className="shop-home__header">
-            <h2>{t("your_games_title")}</h2>
-            <p>{t("your_games_text")}</p>
-          </header>
-          {myGames.map((game) => (
-            <GameShelf
-              key={game.slug}
-              game={game}
-              items={byGame.get(game.slug) ?? []}
-            />
-          ))}
-        </div>
+        <Shelf
+          title={t("your_games_title")}
+          subtitle={t("your_games_text")}
+          items={pickForYou(myGames.map(({ slug }) => byGame.get(slug) ?? []))}
+          seeAllLabel={t("see_everything")}
+          onSeeAll={() => onTabChange("game-widget")}
+        />
       )}
+      {myGames.map((game) => {
+        const gameItems = byGame.get(game.slug) ?? [];
+        return (
+          <Shelf
+            key={game.slug}
+            icon={<GameIcon game={game} size={32} />}
+            title={game.name}
+            subtitle={<GameSummary game={game} />}
+            notice={<GameNotice game={game} />}
+            items={gameItems.slice(0, SHELF_LIMIT)}
+            seeAllLabel={t("see_all", { count: gameItems.length })}
+            onSeeAll={() => showGame(game.slug)}
+          />
+        );
+      })}
       {hydraWidgets.length > 0 && (
         <Shelf
           title={t("tab_hydra_widgets")}
@@ -134,9 +95,10 @@ export function ShopHome({ items, onTabChange }: Readonly<ShopHomeProps>) {
         />
       )}
       {allGames.length > 0 && (
-        <section className="shop-home__group">
+        <section className="shop-home__games">
           <header className="shop-home__header">
             <h2>{t("by_game_title")}</h2>
+            <p>{t("by_game_text", { count: allGames.length })}</p>
           </header>
           <div className="shop-home__tiles">
             {allGames.map((game) => (
@@ -154,7 +116,7 @@ export function ShopHome({ items, onTabChange }: Readonly<ShopHomeProps>) {
                 </span>
                 {game.isMine && (
                   <i
-                    className="shop-home__dot"
+                    className="shop-game-dot"
                     role="img"
                     title={t("in_library")}
                     aria-label={t("in_library")}

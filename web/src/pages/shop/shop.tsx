@@ -8,7 +8,6 @@ import {
 import { useTranslation } from "react-i18next";
 import { Navigate } from "react-router";
 import cn from "classnames";
-import { ArrowLeftIcon } from "@primer/octicons-react";
 import { userProfileContext } from "@renderer/context";
 import {
   Feature,
@@ -21,6 +20,7 @@ import {
 import { useDocumentTitle } from "@renderer/hooks/use-document-title";
 import { TabFailure } from "@renderer/pages/profile/profile-content/showcase/tab-failure";
 import { TabSkeleton } from "@renderer/pages/profile/profile-content/showcase/tab-skeleton";
+import { ToolbarSearch } from "@renderer/pages/profile/profile-content/showcase/tab-toolbar";
 import { addWidget } from "@renderer/pages/profile/profile-widgets/add/add-widget";
 import { getWidgetPreviewUrl } from "@renderer/pages/profile/profile-widgets/registry/widget-previews";
 import type { UserDetails } from "@types";
@@ -41,6 +41,7 @@ import {
   type ShopTab,
 } from "./catalogue/shop-model";
 import { useShopFrames } from "./catalogue/use-shop-frames";
+import { useShopHighlights } from "./catalogue/use-shop-highlights";
 import { useShopItems } from "./catalogue/use-shop-items";
 import { useShopWidgets } from "./catalogue/use-shop-widgets";
 import { useShopProfile } from "./catalogue/use-shop-profile";
@@ -104,8 +105,10 @@ function ShopContent({ userDetails }: Readonly<{ userDetails: UserDetails }>) {
   );
   const { items, games, areSavesKnown } = useShopItems(
     frames.collections,
-    widgets.overview
+    widgets.overview,
+    widgets.widgetTypes
   );
+  const highlights = useShopHighlights();
   const { lines, inCart, add, remove } = useShopCart(userId, items);
 
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
@@ -180,12 +183,18 @@ function ShopContent({ userDetails }: Readonly<{ userDetails: UserDetails }>) {
   }, []);
 
   const addToCart = useCallback(
-    (item: ShopItem, from: Point) => {
+    (added: readonly ShopItem[], from: Point) => {
       const cart = cartRef.current;
-      if (!cart) {
-        add(item.id);
-        return;
-      }
+      const [item] = added;
+      if (!item) return;
+      for (const { id } of added) add(id);
+      showSuccessToast(
+        added.length === 1
+          ? t("cart_added", { name: item.name })
+          : t("cart_added_many", { count: added.length }),
+        t("cart_added_text")
+      );
+      if (!cart) return;
       const bump = () => {
         cart.classList.remove(CART_BUMP_CLASS);
         cart.getBoundingClientRect();
@@ -195,10 +204,9 @@ function ShopContent({ userDetails }: Readonly<{ userDetails: UserDetails }>) {
         item.kind === "frame"
           ? null
           : getWidgetPreviewUrl(item.widget, item.game);
-      flyToCart(item, previewUrl, from, cart, bump);
-      add(item.id);
+      flyToCart(item, added.length, previewUrl, from, cart, bump);
     },
-    [add]
+    [add, showSuccessToast, t]
   );
 
   const { purchase, equip: equipFrame } = frames;
@@ -325,12 +333,28 @@ function ShopContent({ userDetails }: Readonly<{ userDetails: UserDetails }>) {
   const isLoading =
     !isFeaturesSettled ||
     frames.status === "loading" ||
+    highlights === null ||
     widgets.status === "loading";
   const hasFailed = frames.status === "failed" && items.length === 0;
-  const selectedGame = game ? games.get(game) : null;
+  const searchPlaceholders: Record<ShopTab, string> = {
+    all: t("search_all"),
+    "game-widget": t("search_game_widgets"),
+    frame: t("search_frames"),
+    "hydra-widget": t("search_hydra_widgets"),
+  };
 
   const clearFilters = () =>
-    updateFilters({ game: null, search: "", sort: DEFAULT_FILTERS.sort });
+    setFilters((current) => ({ ...DEFAULT_FILTERS, tab: current.tab }));
+
+  const isCartEmpty = lines.length === 0;
+  const backToShop = () => {
+    setSlideFrom(null);
+    setFilters(DEFAULT_FILTERS);
+  };
+  const openCart = useCallback(() => {
+    if (isCartEmpty) showWarningToast(t("cart_empty"), t("cart_empty_text"));
+    else setIsCheckoutOpen(true);
+  }, [isCartEmpty, showWarningToast, t]);
 
   const context = useMemo<ShopContextValue>(
     () => ({
@@ -344,6 +368,7 @@ function ShopContent({ userDetails }: Readonly<{ userDetails: UserDetails }>) {
       isBusy,
       openItem: ({ id }) => setOpenId(id),
       addToCart,
+      openCart,
       removeFromCart: remove,
       buy,
       equip,
@@ -360,6 +385,7 @@ function ShopContent({ userDetails }: Readonly<{ userDetails: UserDetails }>) {
       inCart,
       isBusy,
       items,
+      openCart,
       placeWidget,
       remove,
       showGame,
@@ -367,11 +393,6 @@ function ShopContent({ userDetails }: Readonly<{ userDetails: UserDetails }>) {
       widgets.overview,
     ]
   );
-
-  const openCart = () => {
-    if (lines.length > 0) setIsCheckoutOpen(true);
-    else showWarningToast(t("cart_empty"), t("cart_empty_text"));
-  };
 
   let content = (
     <TabSkeleton
@@ -396,7 +417,9 @@ function ShopContent({ userDetails }: Readonly<{ userDetails: UserDetails }>) {
     ) : (
       <ShopResults
         items={shown}
+        filters={filters}
         isEverythingOwned={isEverythingOwned}
+        onBack={backToShop}
         onClear={clearFilters}
         onShowOwned={() => updateFilters({ showOwned: true })}
       />
@@ -410,33 +433,46 @@ function ShopContent({ userDetails }: Readonly<{ userDetails: UserDetails }>) {
           <div className="shop__hero-skeleton" />
         ) : (
           <ShopHero
+            highlights={highlights}
             isPaused={openItem !== null || isCheckoutOpen}
             onTabChange={openTab}
           />
         )}
-        <ShopTabs
-          activeTab={tab}
-          counts={counts}
-          actions={
-            <CartButton
-              ref={cartRef}
-              count={lines.length}
-              total={totalPrice(lines)}
-              onClick={openCart}
+        <div className="shop__bar">
+          <ShopTabs
+            activeTab={tab}
+            counts={counts}
+            actions={
+              <>
+                <ToolbarSearch
+                  value={filters.search}
+                  placeholder={searchPlaceholders[tab]}
+                  isDisabled={isLoading || hasFailed}
+                  onChange={(search) => updateFilters({ search })}
+                />
+                <CartButton
+                  ref={cartRef}
+                  count={lines.length}
+                  total={totalPrice(lines)}
+                  onClick={openCart}
+                />
+              </>
+            }
+            onTabChange={changeTab}
+          />
+          {!isLoading && !hasFailed && (
+            <ShopFilters
+              filters={filters}
+              gameOptions={gameOptions}
+              resultCount={isHome ? null : shown.length}
+              onFiltersChange={updateFilters}
+              onClear={clearFilters}
             />
-          }
-          onTabChange={changeTab}
-        />
+          )}
+        </div>
         <div ref={contentRef} className="showcase-tab shop__body">
           {!isLoading && !hasFailed && (
             <>
-              <ShopFilters
-                filters={filters}
-                gameOptions={gameOptions}
-                resultCount={isHome ? null : shown.length}
-                onFiltersChange={updateFilters}
-                onClear={clearFilters}
-              />
               {frames.status === "failed" && (
                 <TabFailure
                   isLine
@@ -450,19 +486,6 @@ function ShopContent({ userDetails }: Readonly<{ userDetails: UserDetails }>) {
                   title={t("widgets_failed")}
                   onRetry={widgets.retry}
                 />
-              )}
-              {selectedGame && (
-                <header className="shop__game">
-                  <button
-                    type="button"
-                    className="shop__back"
-                    onClick={clearFilters}
-                  >
-                    <ArrowLeftIcon size={16} />
-                    {t("back")}
-                  </button>
-                  <h2>{selectedGame.name}</h2>
-                </header>
               )}
             </>
           )}

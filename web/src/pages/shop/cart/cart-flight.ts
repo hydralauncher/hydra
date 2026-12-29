@@ -4,7 +4,6 @@ import "./cart-flight.scss";
 const STEPS = 16;
 const FADE_START = 0.85;
 const POINTER_OFFSET = { x: 40, y: 36 };
-const REDUCED_MS = 150;
 const MIN_FLIGHT_MS = 560;
 const MAX_FLIGHT_MS = 700;
 const BASE_FLIGHT_MS = 520;
@@ -60,6 +59,7 @@ const flightPath = (dx: number, dy: number): Keyframe[] => {
 
 export function flyToCart(
   item: ShopItem,
+  count: number,
   previewUrl: string | null,
   from: Point,
   cart: HTMLElement,
@@ -71,24 +71,26 @@ export function flyToCart(
   thumb.style.top = `${from.y - POINTER_OFFSET.y}px`;
   thumb.setAttribute("aria-hidden", "true");
   thumb.append(createThumb(item, previewUrl));
+  if (count > 1) {
+    const badge = document.createElement("b");
+    badge.textContent = `+${count}`;
+    thumb.append(badge);
+  }
   document.body.append(thumb);
 
   const target = cart.getBoundingClientRect();
   const dx = target.left + target.width / 2 - from.x;
   const dy = target.top + target.height / 2 - from.y;
-  const isReduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const flight = isReduced
-    ? thumb.animate([{ opacity: 1 }, { opacity: 0 }], REDUCED_MS)
-    : thumb.animate(flightPath(dx, dy), {
-        duration: Math.max(
-          MIN_FLIGHT_MS,
-          Math.min(
-            MAX_FLIGHT_MS,
-            BASE_FLIGHT_MS + Math.hypot(dx, dy) * FLIGHT_MS_PER_PX
-          )
-        ),
-        easing: FLIGHT_EASING,
-      });
+  const flight = thumb.animate(flightPath(dx, dy), {
+    duration: Math.max(
+      MIN_FLIGHT_MS,
+      Math.min(
+        MAX_FLIGHT_MS,
+        BASE_FLIGHT_MS + Math.hypot(dx, dy) * FLIGHT_MS_PER_PX
+      )
+    ),
+    easing: FLIGHT_EASING,
+  });
 
   const land = () => {
     thumb.remove();

@@ -117,6 +117,7 @@ $dots: radial-gradient(
         globals.$cloud-to 100%
       );
       box-shadow: inset 0 0 10px globals.$cloud-glow;
+      font-size: globals.$small-font-size;
       color: #fff;
     }
   }
@@ -180,16 +181,6 @@ $dots: radial-gradient(
       background-clip: text;
       color: transparent;
       font-weight: 700;
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    &__art {
-      transition: none;
-    }
-
-    &:hover .shop-card__art {
-      transform: none;
     }
   }
 }

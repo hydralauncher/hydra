@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useAppSelector } from "@renderer/hooks";
+import type { WidgetType } from "@renderer/pages/profile/profile-widgets/layout/layout-document";
 import type { OverviewResponse } from "@renderer/pages/profile/profile-widgets/layout/overview-api";
 import {
   hasWidgetRule,
@@ -51,7 +52,8 @@ const toFrameItems = (
 
 export function useShopItems(
   collections: readonly ShopFrameCollection[],
-  overview: OverviewResponse | null
+  overview: OverviewResponse | null,
+  widgetTypes: readonly string[]
 ) {
   const { t, i18n } = useTranslation("user_profile");
   const library = useAppSelector((state) => state.library.value);
@@ -62,45 +64,52 @@ export function useShopItems(
   const items = useMemo<ShopItem[]>(() => {
     const inEnglish = i18n.getFixedT(ENGLISH, "user_profile");
     const placed = new Set(overview?.layout.widgets.map(({ type }) => type));
-    const widgets: ShopWidgetItem[] = !overview
-      ? []
-      : WIDGET_REGISTRY.filter(({ id }) => hasWidgetRule(id)).map(({ id }) => {
-          const spec = widgetSpec(id);
-          const fullName = t(`widget_${id}_name`);
-          const description = t(`widget_${id}_desc`);
-          const separator = spec.statsGame
-            ? fullName.indexOf(NAME_SEPARATOR)
-            : -1;
-          const [w, h] = spec.sizes[0];
-          return {
-            id: `widget:${id}`,
-            kind: spec.statsGame ? "game-widget" : "hydra-widget",
-            name:
-              separator < 0
-                ? fullName
-                : fullName.slice(separator + NAME_SEPARATOR.length),
-            description,
-            game: spec.statsGame ?? null,
-            price: null,
-            isOwned: false,
-            isNew: false,
-            releasedAt: 0,
-            searchTexts: [
-              `${fullName} ${description}`,
-              [`widget_${id}_name`, `widget_${id}_desc`]
-                .map((key) => inEnglish(key))
-                .join(" "),
-            ],
-            widget: id,
-            gameName: separator < 0 ? null : fullName.slice(0, separator),
-            isCloudOnly: isCloudOnly(id),
-            isOnProfile: placed.has(id),
-            isSingleton: spec.singleton,
-            size: { w, h },
-          };
-        });
+    const known = new Map<string, WidgetType>(
+      overview
+        ? WIDGET_REGISTRY.filter(({ id }) => hasWidgetRule(id)).map(
+            ({ id }) => [id, id]
+          )
+        : []
+    );
+    const widgets: ShopWidgetItem[] = widgetTypes
+      .flatMap((type) => known.get(type) ?? [])
+      .map((id) => {
+        const spec = widgetSpec(id);
+        const fullName = t(`widget_${id}_name`);
+        const description = t(`widget_${id}_desc`);
+        const separator = spec.statsGame
+          ? fullName.indexOf(NAME_SEPARATOR)
+          : -1;
+        const [w, h] = spec.sizes[0];
+        return {
+          id: `widget:${id}`,
+          kind: spec.statsGame ? "game-widget" : "hydra-widget",
+          name:
+            separator < 0
+              ? fullName
+              : fullName.slice(separator + NAME_SEPARATOR.length),
+          description,
+          game: spec.statsGame ?? null,
+          price: null,
+          isOwned: false,
+          isNew: false,
+          releasedAt: 0,
+          searchTexts: [
+            `${fullName} ${description}`,
+            [`widget_${id}_name`, `widget_${id}_desc`]
+              .map((key) => inEnglish(key))
+              .join(" "),
+          ],
+          widget: id,
+          gameName: separator < 0 ? null : fullName.slice(0, separator),
+          isCloudOnly: isCloudOnly(id),
+          isOnProfile: placed.has(id),
+          isSingleton: spec.singleton,
+          size: { w, h },
+        };
+      });
     return [...widgets, ...toFrameItems(collections)];
-  }, [collections, i18n, overview, t]);
+  }, [collections, i18n, overview, t, widgetTypes]);
 
   const games = useMemo(() => {
     const libraryIcons = new Map(

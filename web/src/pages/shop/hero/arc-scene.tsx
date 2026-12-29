@@ -1,13 +1,17 @@
-import { useCallback, useRef } from "react";
+import { useCallback, useMemo, useRef } from "react";
+import { SceneArt } from "./scene-art";
 import {
   contentLeft,
+  fillScene,
   SCENE_HEIGHT,
   useScene,
   type SceneProps,
 } from "./use-scene";
 
-const SPACING = 192;
+const SPACING = 188;
 const PER_RING = 6;
+const CARDS = 30;
+const CARD_HEIGHT = 172;
 const RING_GAP = 318;
 const SPEED = 32;
 const MIDDLE = SCENE_HEIGHT / 2;
@@ -22,12 +26,9 @@ const EDGE_ROOM = 160;
 const EDGE_SHRINK = 0.16;
 const SHRINK_DISTANCE = 300;
 
-export function ArcScene({
-  isActive,
-  width,
-  urls,
-}: Readonly<SceneProps & { urls: readonly string[] }>) {
+export function ArcScene({ isActive, width, items }: Readonly<SceneProps>) {
   const boxRef = useRef<HTMLDivElement>(null);
+  const cards = useMemo(() => fillScene(items, CARDS, PER_RING), [items]);
 
   const draw = useCallback(
     (seconds: number) => {
@@ -63,14 +64,10 @@ export function ArcScene({
 
   return (
     <div ref={boxRef} className="shop-scene shop-scene--arc">
-      {urls.map((url) => (
-        <img
-          key={url}
-          className="shop-scene__tile"
-          src={url}
-          alt=""
-          draggable={false}
-        />
+      {cards.map((item, index) => (
+        <span key={`${index}:${item.id}`} className="shop-scene__tile">
+          <SceneArt item={item} side={CARD_HEIGHT} />
+        </span>
       ))}
     </div>
   );

@@ -12,53 +12,44 @@ $art-center: 82px;
 
   &__header {
     display: flex;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: 16px;
+    align-items: center;
+    gap: 12px;
   }
 
   &__heading {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
+    flex: 1;
     min-width: 0;
 
-    h3 {
-      display: flex;
-      align-items: center;
-      gap: 10px;
+    h2 {
       margin: 0;
+      overflow: hidden;
       color: globals.$muted-color;
-      font-size: 16px;
+      font-size: 18px;
       line-height: 24px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+
+      @include globals.phone {
+        white-space: normal;
+      }
     }
 
     p {
       display: flex;
-      flex-wrap: wrap;
       align-items: center;
       gap: 6px;
       margin: 0;
-      color: globals.$subtle-color;
+      color: #a6a8b2;
       font-size: globals.$hint-font-size;
-      line-height: 18px;
+      line-height: 20px;
     }
   }
 
   &__all {
     flex: none;
-    padding: 4px 0;
-    border: none;
-    background: none;
-    color: globals.$soft-color;
-    font-family: inherit;
+    min-height: 32px;
+    padding: 0 12px;
     font-size: globals.$hint-font-size;
-    cursor: pointer;
-
-    &:hover {
-      color: globals.$muted-color;
-      text-decoration: underline;
-    }
   }
 
   &__frame {
@@ -95,10 +86,10 @@ $art-center: 82px;
     scrollbar-width: none;
     mask-image: linear-gradient(
       to right,
-      transparent,
+      transparent calc(var(--fade-start) * 0.15),
       #000 var(--fade-start),
       #000 calc(100% - var(--fade-end)),
-      transparent
+      transparent calc(100% - var(--fade-end) * 0.15)
     );
 
     &::-webkit-scrollbar {
@@ -111,6 +102,14 @@ $art-center: 82px;
       @include globals.phone {
         width: 200px;
       }
+
+      &--wide {
+        width: 300px;
+
+        @include globals.phone {
+          width: 240px;
+        }
+      }
     }
   }
 
@@ -122,24 +121,28 @@ $art-center: 82px;
     width: 40px;
     height: 40px;
     padding: 0;
-    border: 1px solid globals.$border-color;
+    border: 1px solid rgba(255, 255, 255, 0.16);
     border-radius: 50%;
-    background-color: #1c1c1c;
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+    background-color: rgba(26, 26, 26, 0.92);
+    box-shadow: 0 8px 20px -6px #000;
     color: globals.$muted-color;
     transform: translateY(-50%);
     cursor: pointer;
+    transition:
+      border-color ease 0.2s,
+      background-color ease 0.2s;
 
     &:hover {
-      background-color: #2a2a2a;
+      border-color: rgba(255, 255, 255, 0.5);
+      background-color: #242424;
     }
 
     &--start {
-      left: 0;
+      left: 8px;
     }
 
     &--end {
-      right: 0;
+      right: 8px;
     }
 
     @media (hover: none) {

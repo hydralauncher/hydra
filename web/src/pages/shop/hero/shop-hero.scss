@@ -37,7 +37,30 @@ $phone-hero-height: 360px;
       transition: opacity 0.45s ease;
     }
 
-    &--glow {
+    &--columns,
+    &--showcase {
+      background: linear-gradient(180deg, #1a1a1a 0, #151515 55%, #0d0d0d 100%);
+
+      .shop-hero__pattern {
+        opacity: 1;
+      }
+
+      .shop-hero__glow {
+        background: radial-gradient(
+          50% 80% at 78% 40%,
+          rgba(240, 241, 247, 0.06),
+          transparent 70%
+        );
+      }
+
+      .shop-hero__text {
+        @container shop-hero (min-width: 1100px) {
+          max-width: 480px;
+        }
+      }
+    }
+
+    &--arc .shop-hero__glow {
       background: radial-gradient(
         620px 420px at 74% 50%,
         rgba(226, 229, 240, 0.15),
@@ -45,21 +68,60 @@ $phone-hero-height: 360px;
         transparent
       );
     }
+
+    &--media .shop-hero__pattern {
+      opacity: 0.3;
+    }
   }
 
+  &__background,
+  &__pattern,
+  &__glow,
   &__art {
     position: absolute;
     inset: 0;
     user-select: none;
     pointer-events: none;
+  }
 
-    @container shop-hero (max-width: 859px) {
-      opacity: 0.35;
-    }
+  &__background::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background:
+      linear-gradient(
+        90deg,
+        rgba(13, 13, 13, 0.94) 0,
+        rgba(13, 13, 13, 0.72) 40%,
+        rgba(13, 13, 13, 0.2) 100%
+      ),
+      linear-gradient(180deg, transparent 55%, #0d0d0d 100%);
+  }
 
-    @container shop-hero (max-width: 639px) {
-      display: none;
-    }
+  &__media {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: 0.55;
+    transform: scale(1.04);
+  }
+
+  &__pattern {
+    background: radial-gradient(
+        circle,
+        rgba(255, 255, 255, 0.09) 1px,
+        transparent 1.4px
+      )
+      0 0/16px 16px;
+    mask-image: linear-gradient(
+      180deg,
+      #000 0,
+      rgba(0, 0, 0, 0.6) 55%,
+      transparent 100%
+    );
+    opacity: 0;
   }
 
   &__content,
@@ -77,11 +139,11 @@ $phone-hero-height: 360px;
   &__content {
     position: relative;
     height: 100%;
-    padding-top: 48px;
+    padding-top: 72px;
+    pointer-events: none;
 
-    > .button {
-      position: absolute;
-      bottom: 76px;
+    @include globals.phone {
+      padding-top: 24px;
     }
   }
 
@@ -90,19 +152,30 @@ $phone-hero-height: 360px;
     flex-direction: column;
     gap: 12px;
     max-width: 370px;
+    pointer-events: auto;
+
+    h2,
+    p {
+      display: -webkit-box;
+      margin: 0;
+      overflow: hidden;
+      overflow-wrap: anywhere;
+      -webkit-box-orient: vertical;
+    }
 
     h2 {
-      margin: 0;
       color: globals.$muted-color;
       font-size: 36px;
       line-height: 44px;
       text-wrap: balance;
+      -webkit-line-clamp: 2;
     }
 
     p {
-      margin: 0;
+      color: #a6a8b2;
       font-size: 15px;
       line-height: 22px;
+      -webkit-line-clamp: 3;
     }
 
     @container shop-hero (max-width: 639px) {
@@ -118,10 +191,62 @@ $phone-hero-height: 360px;
   }
 
   &__kicker {
-    color: globals.$soft-color;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    color: #d0d1d7;
     font-size: 15px;
     font-weight: 500;
     line-height: 20px;
+
+    img {
+      flex: none;
+      width: 20px;
+      height: 20px;
+      border-radius: 4px;
+      object-fit: cover;
+    }
+
+    span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+
+  &__price {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 2px;
+    color: globals.$muted-color;
+    font-size: 24px;
+    font-weight: 800;
+    line-height: 30px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__actions {
+    position: absolute;
+    bottom: 76px;
+    display: flex;
+    gap: 8px;
+    max-width: calc(100% - 64px);
+    pointer-events: auto;
+
+    .button {
+      white-space: nowrap;
+    }
+
+    @include globals.phone {
+      bottom: 52px;
+      max-width: calc(100% - 32px);
+
+      .button {
+        padding-inline: 12px;
+      }
+    }
   }
 
   &__dots {
@@ -132,23 +257,28 @@ $phone-hero-height: 360px;
     display: flex;
     pointer-events: none;
 
+    @include globals.phone {
+      bottom: 20px;
+    }
+
     button {
       display: grid;
       place-items: center;
       width: 36px;
       height: 24px;
-      padding: 0 3px;
+      padding: 0 4px;
       border: none;
       background: none;
       pointer-events: auto;
       cursor: pointer;
 
       &:first-child {
-        margin-left: -3px;
+        margin-left: -4px;
       }
 
       &:hover span {
-        background-color: rgba(255, 255, 255, 0.32);
+        background-color: rgba(255, 255, 255, 0.4);
+        transform: scaleY(1.5);
       }
     }
 
@@ -159,7 +289,9 @@ $phone-hero-height: 360px;
       border-radius: 4px;
       overflow: hidden;
       background-color: rgba(255, 255, 255, 0.16);
-      transition: background-color ease 0.2s;
+      transition:
+        background-color 0.15s ease,
+        transform 0.15s ease;
     }
 
     i {
@@ -168,17 +300,6 @@ $phone-hero-height: 360px;
       background-color: globals.$muted-color;
       transform-origin: left;
       animation: shop-hero-fill 8s linear;
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    &__slide,
-    &__slide--active {
-      transition: none;
-    }
-
-    &__dots i {
-      animation: none;
     }
   }
 }

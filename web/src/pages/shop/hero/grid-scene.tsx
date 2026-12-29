@@ -1,5 +1,12 @@
-import { useCallback, useRef } from "react";
-import { contentLeft, easeStep, useScene, type SceneProps } from "./use-scene";
+import { useCallback, useMemo, useRef } from "react";
+import { SceneArt } from "./scene-art";
+import {
+  contentLeft,
+  easeStep,
+  fillScene,
+  useScene,
+  type SceneProps,
+} from "./use-scene";
 
 const PERIOD_S = 3.9;
 const HOLD_S = 1.9;
@@ -70,12 +77,12 @@ const CELLS = [0, 172, 344, 516, 688].flatMap((x) =>
   [-62, 44, 150, 256, 362].map((y) => [x, y] as const)
 );
 
-export function GridScene({
-  isActive,
-  width,
-  urls,
-}: Readonly<SceneProps & { urls: readonly string[] }>) {
+export function GridScene({ isActive, width, items }: Readonly<SceneProps>) {
   const tilesRef = useRef<HTMLDivElement>(null);
+  const tiles = useMemo(
+    () => fillScene(items, TILES.length, TILES.length),
+    [items]
+  );
   const left = contentLeft(width) + ART_LEFT;
   const scale = Math.min(MAX_SCALE, Math.max(1, (width - left) / ART_WIDTH));
 
@@ -106,16 +113,18 @@ export function GridScene({
         />
       ))}
       <div ref={tilesRef}>
-        {TILES.slice(0, urls.length).map(([w, h], index) => (
-          <img
-            key={urls[index]}
-            className="shop-scene__tile"
-            src={urls[index]}
-            alt=""
-            draggable={false}
-            style={{ width: w, height: h }}
-          />
-        ))}
+        {tiles.map((item, index) => {
+          const [w, h] = TILES[index];
+          return (
+            <span
+              key={`${index}:${item.id}`}
+              className="shop-scene__tile"
+              style={{ width: w, height: h }}
+            >
+              <SceneArt item={item} side={Math.min(w, h)} />
+            </span>
+          );
+        })}
       </div>
     </div>
   );

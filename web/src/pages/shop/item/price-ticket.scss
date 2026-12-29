@@ -1,27 +1,27 @@
 @use "../../../scss/globals.scss";
 
-$notch: 8px;
-
-@keyframes shop-coin-spin {
-  to {
-    transform: rotateY(360deg);
-  }
-}
+$notch: 14px;
+$surface: #181818;
 
 .shop-ticket {
-  position: relative;
   margin: 0;
-  border: 1px solid globals.$border-color;
-  border-radius: 8px;
-  background-color: #0d0d0d;
-  color: globals.$body-color;
-  font-size: globals.$hint-font-size;
+  color: #a6a8b2;
+  font-size: globals.$body-font-size;
+  font-variant-numeric: tabular-nums;
+
+  &__top,
+  &__bottom {
+    padding: 14px 16px;
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    background-color: $surface;
+  }
 
   &__top {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding: 14px 20px;
+    gap: 12px;
+    border-bottom: none;
+    border-radius: 8px 8px 0 0;
   }
 
   &__row {
@@ -40,63 +40,43 @@ $notch: 8px;
       align-items: center;
       gap: 6px;
       color: globals.$muted-color;
-      font-weight: 500;
-      font-variant-numeric: tabular-nums;
+      font-weight: 600;
     }
   }
 
   &__bottom {
     position: relative;
-    padding: 14px 20px;
-    border-top: 1px dashed rgba(255, 255, 255, 0.2);
+    border-top: 2px dashed rgba(255, 255, 255, 0.14);
+    border-radius: 0 0 8px 8px;
 
     &::before,
     &::after {
       content: "";
       position: absolute;
-      top: -$notch;
+      top: -8px;
       width: $notch;
-      height: $notch * 2;
-      box-sizing: border-box;
-      border: 1px solid globals.$border-color;
+      height: $notch;
+      border-radius: 50%;
       background-color: globals.$background-color;
     }
 
     &::before {
-      left: -1px;
-      border-left: none;
-      border-radius: 0 $notch $notch 0;
+      left: -8px;
     }
 
     &::after {
-      right: -1px;
-      border-right: none;
-      border-radius: $notch 0 0 $notch;
+      right: -8px;
     }
 
     dd {
       gap: 8px;
-      font-size: 20px;
-      font-weight: 700;
+      font-size: 22px;
+      font-weight: 800;
       line-height: 28px;
     }
-
-    &:hover .shop-ticket__coin {
-      animation: shop-coin-spin 1.2s cubic-bezier(0.3, 0, 0.2, 1);
-    }
-  }
-
-  &__coin {
-    display: inline-flex;
   }
 
   dd.shop-ticket__short {
     color: globals.$error-color;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    &__bottom:hover .shop-ticket__coin {
-      animation: none;
-    }
   }
 }

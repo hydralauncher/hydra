@@ -15,7 +15,8 @@ export interface ShopContextValue {
   inCart: ReadonlySet<string>;
   isBusy: boolean;
   openItem: (item: ShopItem) => void;
-  addToCart: (item: ShopItem, from: Point) => void;
+  addToCart: (items: readonly ShopItem[], from: Point) => void;
+  openCart: () => void;
   removeFromCart: (id: string) => void;
   buy: (items: readonly ShopItem[]) => Promise<void>;
   equip: (key: string | null) => Promise<void>;

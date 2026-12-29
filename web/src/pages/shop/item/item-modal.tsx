@@ -20,9 +20,18 @@ import { LiveWidget } from "./live-widget";
 import { PriceTicket } from "./price-ticket";
 import "./item-modal.scss";
 
-const PREVIEW_AVATAR_PX = 104;
+const PREVIEW_AVATAR_PX = 95;
 
 type PreviewSource = "save" | "example";
+
+function CloseButton({ onClose }: Readonly<{ onClose: () => void }>) {
+  const { t } = useTranslation("shop");
+  return (
+    <Button theme="outline" onClick={onClose}>
+      {t("close")}
+    </Button>
+  );
+}
 
 interface PartProps<T extends ShopItem> {
   item: T;
@@ -74,7 +83,7 @@ function BuyActions({
           data-track="shop_cart_add"
           onClick={(event) => {
             const box = event.currentTarget.getBoundingClientRect();
-            addToCart(item, {
+            addToCart([item], {
               x: event.clientX || box.left + box.width / 2,
               y: event.clientY || box.top + box.height / 2,
             });
@@ -146,14 +155,17 @@ function FrameDetails({ item, onClose }: Readonly<PartProps<ShopFrameItem>>) {
         {isForSale ? (
           <BuyActions item={item} price={price} onClose={onClose} />
         ) : (
-          <Button
-            theme={frame.isEquipped ? "outline" : "primary"}
-            disabled={isBusy}
-            data-track="shop_equip"
-            onClick={() => void equip(frame.isEquipped ? null : frame.key)}
-          >
-            {t(frame.isEquipped ? "remove" : "equip")}
-          </Button>
+          <>
+            <CloseButton onClose={onClose} />
+            <Button
+              theme={frame.isEquipped ? "outline" : "primary"}
+              disabled={isBusy}
+              data-track="shop_equip"
+              onClick={() => void equip(frame.isEquipped ? null : frame.key)}
+            >
+              {t(frame.isEquipped ? "remove" : "equip")}
+            </Button>
+          </>
         )}
       </div>
     </>
@@ -179,6 +191,9 @@ function WidgetDetails({
   const source: PreviewSource = canShowLive ? picked : "example";
   const isShown = item.isOnProfile && item.isSingleton;
   const spec = widgetSpec(item.widget);
+
+  const isForSale =
+    item.price !== null && !item.isOwned && !isShown && !isCloudLocked;
 
   const facts: (readonly [string, string])[] = [
     [t("fact_size"), spec.sizes.map(([w, h]) => sizeLabel(w, h)).join(", ")],
@@ -251,6 +266,11 @@ function WidgetDetails({
             <span aria-hidden="true">{t("example_mark")}</span>
           </span>
         )}
+        {game && (
+          <span className="shop-item-modal__label">
+            {t(source === "save" ? "your_save" : "preview_example")}
+          </span>
+        )}
       </div>
       <p className="shop-item-modal__text">{item.description}</p>
       {game && areSavesKnown && !hasSave && (
@@ -268,7 +288,10 @@ function WidgetDetails({
       {item.price !== null && !item.isOwned && coins !== null && (
         <PriceTicket label={t("price")} price={item.price} coins={coins} />
       )}
-      <div className="shop-item-modal__actions">{action}</div>
+      <div className="shop-item-modal__actions">
+        {!isForSale && <CloseButton onClose={onClose} />}
+        {action}
+      </div>
     </>
   );
 }

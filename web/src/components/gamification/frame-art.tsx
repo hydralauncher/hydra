@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { useReducedMotion } from "@renderer/hooks/use-reduced-motion";
 import type { AvatarFrame } from "@types";
 import "./framed-avatar.scss";
 
@@ -33,12 +32,10 @@ function FrameVideo({
 }: Readonly<{ src: string; onError: () => void }>) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [isNear, setIsNear] = useState(false);
-  const isMotionReduced = useReducedMotion();
 
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return undefined;
-    if (isMotionReduced) video.pause();
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (!entry.isIntersecting) {
@@ -46,20 +43,20 @@ function FrameVideo({
           return;
         }
         setIsNear(true);
-        if (!isMotionReduced) video.play().catch(() => undefined);
+        video.play().catch(() => undefined);
       },
       { rootMargin: NEAR_SCREEN }
     );
     observer.observe(video);
     return () => observer.disconnect();
-  }, [isMotionReduced]);
+  }, []);
 
   return (
     <video
       ref={videoRef}
       className="framed-avatar__art"
       src={isNear ? src : undefined}
-      autoPlay={!isMotionReduced}
+      autoPlay
       muted
       loop
       playsInline

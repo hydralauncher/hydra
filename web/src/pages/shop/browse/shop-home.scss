@@ -3,13 +3,13 @@
 .shop-home {
   display: flex;
   flex-direction: column;
-  gap: 40px;
+  gap: 36px;
   min-width: 0;
 
-  &__group {
+  &__games {
     display: flex;
     flex-direction: column;
-    gap: 24px;
+    gap: 12px;
     min-width: 0;
   }
 
@@ -17,40 +17,15 @@
     h2 {
       margin: 0;
       color: globals.$muted-color;
-      font-size: 20px;
-      line-height: 28px;
+      font-size: 18px;
+      line-height: 24px;
     }
 
     p {
-      margin: 2px 0 0;
+      margin: 0;
+      color: #a6a8b2;
+      font-size: globals.$hint-font-size;
       line-height: 20px;
-    }
-  }
-
-  &__dot {
-    flex: none;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background-color: globals.$success-color;
-
-    &--off {
-      background-color: #55565c;
-    }
-  }
-
-  &__notice {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    padding: 12px 14px;
-    border: 1px dashed rgba(255, 255, 255, 0.2);
-    border-radius: 8px;
-    font-size: globals.$hint-font-size;
-    line-height: 18px;
-
-    b {
-      color: globals.$muted-color;
     }
   }
 
@@ -73,10 +48,13 @@
     font-family: inherit;
     text-align: left;
     cursor: pointer;
-    transition: border-color ease 0.2s;
+    transition:
+      border-color ease 0.2s,
+      background-color ease 0.2s;
 
     &:hover {
       border-color: rgba(255, 255, 255, 0.32);
+      background-color: #181818;
     }
 
     > span:nth-child(2) {
@@ -96,7 +74,7 @@
     b {
       color: globals.$muted-color;
       font-size: globals.$body-font-size;
-      font-weight: 500;
+      font-weight: 700;
       line-height: 20px;
     }
 

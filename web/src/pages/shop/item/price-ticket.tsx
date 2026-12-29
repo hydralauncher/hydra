@@ -2,6 +2,7 @@ import cn from "classnames";
 import { useTranslation } from "react-i18next";
 import { CoinIcon } from "@renderer/components/gamification";
 import { useFormat } from "@renderer/hooks";
+import { SpinningCoin, useCoinSpin } from "./spinning-coin";
 import "./price-ticket.scss";
 
 interface PriceTicketProps {
@@ -17,6 +18,7 @@ export function PriceTicket({
 }: Readonly<PriceTicketProps>) {
   const { t } = useTranslation("shop");
   const { formatNumber } = useFormat();
+  const { coinRef, spin } = useCoinSpin();
   const left = coins - price;
   const isShort = left < 0;
 
@@ -38,12 +40,13 @@ export function PriceTicket({
           </dd>
         </div>
       </div>
-      <div className="shop-ticket__row shop-ticket__bottom">
+      <div
+        className="shop-ticket__row shop-ticket__bottom"
+        onPointerEnter={spin}
+      >
         <dt>{t(isShort ? "short_by" : "balance_after")}</dt>
         <dd className={cn({ "shop-ticket__short": isShort })}>
-          <span className="shop-ticket__coin">
-            <CoinIcon size={24} />
-          </span>
+          <SpinningCoin coinRef={coinRef} />
           {formatNumber(Math.abs(left))}
         </dd>
       </div>

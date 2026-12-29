@@ -1,3 +1,4 @@
+import cn from "classnames";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { XIcon } from "@primer/octicons-react";
@@ -7,7 +8,6 @@ import { useFormat } from "@renderer/hooks";
 import { buildProfilePath } from "@shared";
 import { totalPrice, type ShopItem } from "../catalogue/shop-model";
 import { ItemArt } from "../item/item-art";
-import { PriceTicket } from "../item/price-ticket";
 import { useShop } from "../shop-context";
 import "./checkout-modal.scss";
 
@@ -85,7 +85,22 @@ export function CheckoutModal({
           })}
         </ul>
         {coins !== null && (
-          <PriceTicket label={t("total")} price={total} coins={coins} />
+          <dl className="shop-checkout__total">
+            <div>
+              <dt>{t("total")}</dt>
+              <dd>{formatNumber(total)}</dd>
+            </div>
+            <div>
+              <dt>{t("your_balance")}</dt>
+              <dd>{formatNumber(coins)}</dd>
+            </div>
+            <div>
+              <dt>{t(isShort ? "short_by" : "balance_after")}</dt>
+              <dd className={cn({ "shop-checkout__short": isShort })}>
+                {formatNumber(Math.abs(coins - total))}
+              </dd>
+            </div>
+          </dl>
         )}
         {isShort && <p className="shop-checkout__hint">{t("short_hint")}</p>}
         <div className="shop-checkout__actions">
