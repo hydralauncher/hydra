@@ -140,7 +140,6 @@ Optional environment:
 | `HYDRA_CLOUD_SAVE_DRY_RUN=1` | Every cloud save network write (v2 uploads, restores, snapshot and data deletions; emulation save uploads, restores, renames and deletions) is logged and skipped. Use it in every UI test. |
 | `HYDRA_TORRENT_DRY_RUN=1` | The torrent engine never starts: torrent requests are logged and answered like an idle engine, so nothing downloads, seeds or reaches trackers and the DHT. `HYDRA_LIBRARY_SYNC_DRY_RUN` turns it on too. |
 | `HYDRA_SOUVENIR_DRY_RUN=1` | The grouped souvenir worker's upload reservation, picture upload and achievements PUT are answered locally and logged (`achievements.txt`), and every other souvenir write (delete, visibility, like, report) is skipped. `=<error code>` (e.g. `subscription/active-subscription-required`) makes the reservation fail with that code instead. `HYDRA_LIBRARY_SYNC_DRY_RUN` and `HYDRA_DEV_SOUVENIR_SYNC_MOCK` turn it on too. |
-| `HYDRA_GAMIFICATION_MOCK=1` | The profile's Missions tab with sample progress and missions; its reads, claims and swaps are answered in memory (never the API), and the GAMIFICATION flag is on. |
 | `HYDRA_STEAM_PATH=<folder>` | Use this folder as the Steam install (a fixture copy), so tests never read or write the real one. |
 | `HYDRA_CHAT_MOCK=1` | Fake conversations in the chat window (nothing is sent). |
 | `HYDRA_CLOUD_SAVE_MOCK=<state>` | Sample cloud save data, no network (see `src/cloud_save/ui.rs`). |

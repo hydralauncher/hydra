@@ -227,29 +227,14 @@ impl ProfilePage {
             && !trails.is_empty()
         {
             let key = format!("{SEEN_STORAGE_PREFIX}{user}");
-            let seen = logic::mock_seen(&trails)
-                .or_else(|| app::storage_get(&key).and_then(|raw| serde_json::from_str(&raw).ok()));
+            let seen = app::storage_get(&key).and_then(|raw| serde_json::from_str(&raw).ok());
             app::storage_set(
                 &key,
                 &serde_json::to_string(&logic::seen_record(&trails)).unwrap_or_default(),
             );
             if let Some(seen) = seen {
                 let queue = logic::celebrations_since(&seen, &trails);
-                if std::env::var("HYDRA_GAMIFICATION_MOCK").as_deref() == Ok("celebrate") {
-                    // the mock's replay waits 8s, time to scroll the board
-                    // into view
-                    cx.spawn(async move |page, cx| {
-                        cx.background_executor().timer(Duration::from_secs(8)).await;
-                        let _ = page.update(cx, |page, cx| {
-                            page.missions_tab.board.queue.extend(queue);
-                            page.play_next_celebration();
-                            cx.notify();
-                        });
-                    })
-                    .detach();
-                } else {
-                    self.missions_tab.board.queue.extend(queue);
-                }
+                self.missions_tab.board.queue.extend(queue);
             }
         }
         let board = &mut self.missions_tab.board;
@@ -407,7 +392,7 @@ impl ProfilePage {
     }
 
     /// POST /profile/trails/:trail/levels/:level/claim. An
-    /// account write: tests only with HYDRA_GAMIFICATION_MOCK.
+    /// account write.
     fn claim_trail(
         &mut self,
         trail: String,
