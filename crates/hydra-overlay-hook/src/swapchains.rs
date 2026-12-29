@@ -17,6 +17,7 @@ use crate::clock::now_ms;
 use crate::dx10::Dx10Renderer;
 use crate::dx11::Dx11Renderer;
 use crate::dx12::Dx12Renderer;
+use crate::format;
 use crate::hooks;
 use crate::link::{Link, link};
 use crate::queue::{self, Resolved};
@@ -32,6 +33,25 @@ type Entries = Mutex<HashMap<usize, Arc<Mutex<Entry>>>>;
 
 static ENTRIES: OnceLock<Entries> = OnceLock::new();
 
+/// The colour space each swap chain was last given, by address. DXGI has no way to read it back.
+static COLOR_SPACES: Mutex<Option<HashMap<usize, i32>>> = Mutex::new(None);
+
+/// Records a swap chain's colour space, or forgets it when a new swap chain takes the address.
+pub(crate) fn color_space(this: *mut c_void, color_space: Option<i32>) {
+    let Ok(mut spaces) = COLOR_SPACES.lock() else {
+        return;
+    };
+    let spaces = spaces.get_or_insert_with(HashMap::new);
+    match color_space {
+        Some(space) => spaces.insert(this as usize, space),
+        None => spaces.remove(&(this as usize)),
+    };
+}
+
+fn color_space_of(key: usize) -> Option<i32> {
+    COLOR_SPACES.lock().ok()?.as_ref()?.get(&key).copied()
+}
+
 fn entries() -> &'static Entries {
     ENTRIES.get_or_init(|| Mutex::new(HashMap::new()))
 }
@@ -44,6 +64,7 @@ struct Snapshot {
     buffers: u32,
     window: isize,
     device: usize,
+    color_space: Option<i32>,
 }
 
 enum Renderer {
@@ -97,7 +118,11 @@ impl Entry {
         let Ok(device) = (unsafe { swap_chain.GetDevice::<IUnknown>() }) else {
             return;
         };
-        let snapshot = snapshot_of(&description, device.as_raw() as usize);
+        let snapshot = snapshot_of(
+            &description,
+            device.as_raw() as usize,
+            color_space_of(swap_chain.as_raw() as usize),
+        );
         if self.snapshot != Some(snapshot) {
             self.reset();
             self.snapshot = Some(snapshot);
@@ -165,11 +190,15 @@ impl Entry {
         snapshot: &Snapshot,
         link: &Link,
     ) -> Renderer {
+        let output = format::output(
+            DXGI_FORMAT(snapshot.format),
+            snapshot.color_space,
+            format::hdr_display(swap_chain),
+        );
         match self.kind {
             Kind::Dx10 => {
-                let format = DXGI_FORMAT(snapshot.format);
                 match unsafe { swap_chain.GetDevice::<ID3D10Device>() }
-                    .and_then(|device| Dx10Renderer::new(device, format))
+                    .and_then(|device| Dx10Renderer::new(device, output))
                 {
                     Ok(renderer) => Renderer::Dx10(renderer),
                     Err(_) => {
@@ -180,9 +209,8 @@ impl Entry {
                 }
             }
             Kind::Dx11 => {
-                let format = DXGI_FORMAT(snapshot.format);
                 match unsafe { swap_chain.GetDevice::<ID3D11Device>() }
-                    .and_then(|device| Dx11Renderer::new(device, format))
+                    .and_then(|device| Dx11Renderer::new(device, output))
                 {
                     Ok(renderer) => Renderer::Dx11(renderer),
                     Err(_) => {
@@ -193,9 +221,8 @@ impl Entry {
                 }
             }
             Kind::Dx12 => {
-                let format = DXGI_FORMAT(snapshot.format);
                 match unsafe { swap_chain.GetDevice::<ID3D12Device>() }
-                    .and_then(|device| Dx12Renderer::new(device, format, snapshot.buffers))
+                    .and_then(|device| Dx12Renderer::new(device, output, snapshot.buffers))
                 {
                     Ok(renderer) => Renderer::Dx12(renderer),
                     Err(_) => {
@@ -288,7 +315,11 @@ impl Kind {
     }
 }
 
-fn snapshot_of(description: &DXGI_SWAP_CHAIN_DESC, device: usize) -> Snapshot {
+fn snapshot_of(
+    description: &DXGI_SWAP_CHAIN_DESC,
+    device: usize,
+    color_space: Option<i32>,
+) -> Snapshot {
     Snapshot {
         width: description.BufferDesc.Width,
         height: description.BufferDesc.Height,
@@ -296,6 +327,7 @@ fn snapshot_of(description: &DXGI_SWAP_CHAIN_DESC, device: usize) -> Snapshot {
         buffers: description.BufferCount,
         window: description.OutputWindow.0 as isize,
         device,
+        color_space,
     }
 }
 

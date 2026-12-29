@@ -43,7 +43,7 @@ use windows::Win32::Graphics::Dxgi::{IDXGISwapChain, IDXGISwapChain3};
 use windows::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
 use windows::core::Interface;
 
-use crate::format::view_format;
+use crate::format::Encoding;
 use crate::guard::Submitting;
 use hydra_overlay_client::frame::StagedFrame;
 
@@ -85,7 +85,7 @@ pub(crate) struct Dx12Renderer {
     signaled: bool,
     texture: Option<OverlayTexture>,
     view_format: DXGI_FORMAT,
-    srgb: bool,
+    encoding: Encoding,
 }
 
 unsafe impl Send for Dx12Renderer {}
@@ -144,10 +144,9 @@ fn heap(kind: windows::Win32::Graphics::Direct3D12::D3D12_HEAP_TYPE) -> D3D12_HE
 impl Dx12Renderer {
     pub(crate) fn new(
         device: ID3D12Device,
-        swap_format: DXGI_FORMAT,
+        (view_format, encoding): (DXGI_FORMAT, Encoding),
         buffers: u32,
     ) -> windows::core::Result<Self> {
-        let (view_format, srgb) = view_format(swap_format);
         let buffers = buffers.clamp(1, 16);
         let root_signature = create_root_signature(&device)?;
         let pipeline = create_pipeline(&device, &root_signature, view_format)?;
@@ -199,7 +198,7 @@ impl Dx12Renderer {
             signaled: true,
             texture: None,
             view_format,
-            srgb,
+            encoding,
         })
     }
 
@@ -322,7 +321,7 @@ impl Dx12Renderer {
                 bottom: (placement.y + placement.height).ceil() as i32,
             }]);
             slot.list.SetGraphicsRootSignature(&self.root_signature);
-            let constants = [if self.srgb { 1.0f32 } else { 0.0 }, 0.0, 0.0, 0.0];
+            let constants = self.encoding;
             slot.list.SetGraphicsRoot32BitConstants(
                 0,
                 CONSTANTS,

@@ -43,10 +43,11 @@ pub enum TargetKind {
     CreateSwapChainForCoreWindow = 8,
     CreateSwapChainForComposition = 9,
     ExecuteCommandLists = 10,
+    SetColorSpace1 = 11,
 }
 
 impl TargetKind {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Present,
         Self::Present1,
         Self::ResizeBuffers,
@@ -57,6 +58,7 @@ impl TargetKind {
         Self::CreateSwapChainForCoreWindow,
         Self::CreateSwapChainForComposition,
         Self::ExecuteCommandLists,
+        Self::SetColorSpace1,
     ];
 
     pub fn from_raw(raw: u32) -> Option<Self> {

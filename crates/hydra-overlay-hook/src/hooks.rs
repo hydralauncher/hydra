@@ -29,6 +29,7 @@ type ResizeBuffers1Fn = unsafe extern "system" fn(
     *const *mut c_void,
 ) -> HRESULT;
 type SetSourceSizeFn = unsafe extern "system" fn(*mut c_void, u32, u32) -> HRESULT;
+type SetColorSpace1Fn = unsafe extern "system" fn(*mut c_void, i32) -> HRESULT;
 type CreateSwapChainFn =
     unsafe extern "system" fn(*mut c_void, *mut c_void, *mut c_void, *mut *mut c_void) -> HRESULT;
 type CreateForHwndFn = unsafe extern "system" fn(
@@ -184,6 +185,7 @@ fn detour(kind: TargetKind, variant: usize) -> Option<usize> {
         TargetKind::CreateSwapChainForCoreWindow => variants!(create_for_core_window),
         TargetKind::CreateSwapChainForComposition => variants!(create_for_composition),
         TargetKind::ExecuteCommandLists => variants!(execute_command_lists),
+        TargetKind::SetColorSpace1 => variants!(set_color_space1),
     };
     pair.get(variant).copied()
 }
@@ -316,10 +318,27 @@ unsafe extern "system" fn set_source_size<const V: usize>(
     result
 }
 
+unsafe extern "system" fn set_color_space1<const V: usize>(
+    this: *mut c_void,
+    color_space: i32,
+) -> HRESULT {
+    let Some(original) = original::<SetColorSpace1Fn>(TargetKind::SetColorSpace1, V) else {
+        return HRESULT(0);
+    };
+    let result = unsafe { original(this, color_space) };
+    if result.is_ok() {
+        guarded(|| swapchains::color_space(this, Some(color_space)));
+    }
+    result
+}
+
 fn note_creation(device: *mut c_void, result: HRESULT, created: *mut *mut c_void) {
     if result.is_ok() && !created.is_null() {
         let swap_chain = unsafe { created.read() };
-        guarded(|| queue::record_creation(device, swap_chain));
+        guarded(|| {
+            swapchains::color_space(swap_chain, None);
+            queue::record_creation(device, swap_chain);
+        });
     }
 }
 

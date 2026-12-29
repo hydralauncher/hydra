@@ -23,7 +23,7 @@ use windows::Win32::Graphics::Dxgi::Common::{
 };
 use windows::Win32::Graphics::Dxgi::IDXGISwapChain;
 
-use crate::format::view_format;
+use crate::format::Encoding;
 use hydra_overlay_client::frame::StagedFrame;
 
 const VERTEX_SHADER: &[u8] = include_bytes!("../shaders/overlay_vs.dxbc");
@@ -245,9 +245,8 @@ impl SavedState {
 impl Dx11Renderer {
     pub(crate) fn new(
         device: ID3D11Device,
-        swap_format: DXGI_FORMAT,
+        (view_format, encoding): (DXGI_FORMAT, Encoding),
     ) -> windows::core::Result<Self> {
-        let (view_format, srgb) = view_format(swap_format);
         let mut vertex_shader = None;
         let mut pixel_shader = None;
         let mut sampler = None;
@@ -255,7 +254,7 @@ impl Dx11Renderer {
         let mut rasterizer = None;
         let mut depth = None;
         let mut constants = None;
-        let flag = [if srgb { 1.0f32 } else { 0.0 }, 0.0, 0.0, 0.0];
+        let flag = encoding;
         let initial = D3D11_SUBRESOURCE_DATA {
             pSysMem: flag.as_ptr().cast::<c_void>(),
             ..Default::default()

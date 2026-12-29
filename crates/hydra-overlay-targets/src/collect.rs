@@ -185,6 +185,10 @@ fn swap_chain_addresses(swap_chain: &IDXGISwapChain1) -> Result<Addresses, Colle
             TargetKind::ResizeBuffers1,
             third.vtable().ResizeBuffers1 as usize,
         ),
+        (
+            TargetKind::SetColorSpace1,
+            third.vtable().SetColorSpace1 as usize,
+        ),
     ])
 }
 
