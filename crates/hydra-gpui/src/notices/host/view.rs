@@ -119,15 +119,17 @@ pub struct Snapshot {
     pub pictures: Pictures,
     pub position: String,
     pub t: f32,
-    pub opacity: f32,
+    pub stage: bool,
     pub animating: bool,
     pub waiting: bool,
     #[cfg_attr(windows, allow(dead_code))]
     pub interactive: bool,
 }
 
-pub fn stage_active(notice: &Notice, t: f32) -> bool {
-    card::stage_span(notice).is_some_and(|(from, to)| t >= from && t < to)
+pub fn stage_active(snapshot: &Snapshot) -> bool {
+    snapshot.stage
+        && card::stage_span(&snapshot.notice)
+            .is_some_and(|(from, to)| snapshot.t >= from && snapshot.t < to)
 }
 
 fn guarded(
@@ -151,7 +153,7 @@ pub fn stage(
     window: &mut Window,
     cx: &mut App,
 ) -> Option<AnyElement> {
-    if !stage_active(&snapshot.notice, snapshot.t) {
+    if !stage_active(snapshot) {
         return None;
     }
     guarded(snapshot, cx, |cx| {
@@ -191,11 +193,7 @@ pub fn layers(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
-    let mut root = div()
-        .relative()
-        .size_full()
-        .overflow_hidden()
-        .opacity(snapshot.opacity);
+    let mut root = div().relative().size_full().overflow_hidden();
     if let Some(stage) = stage(snapshot, geometry, window, cx) {
         root = root.child(
             div()

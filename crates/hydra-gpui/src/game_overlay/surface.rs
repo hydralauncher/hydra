@@ -58,7 +58,7 @@ impl Render for Canvas {
             window: Default::default(),
         };
         if layout.stage
-            && let Some((stage, opacity)) = host::in_game_stage(&geometry, window, cx)
+            && let Some(stage) = host::in_game_stage(&geometry, window, cx)
         {
             root = root.child(
                 div()
@@ -67,7 +67,6 @@ impl Render for Canvas {
                     .top(px(-(layout.bounds.y as f32) / layout.scale))
                     .w(px(geometry.area.0))
                     .h(px(geometry.area.1))
-                    .opacity(opacity)
                     .child(stage),
             );
         }
@@ -79,10 +78,10 @@ impl Render for Canvas {
         let drawn = layout
             .card
             .and_then(|rect| Some((rect, host::in_game_card(&geometry, window, cx)?)));
-        if let Some((rect, (element, opacity))) = drawn {
+        if let Some((rect, element)) = drawn {
             self.painted = true;
             root = root.child(
-                wrap(rect).overflow_hidden().opacity(opacity).child(
+                wrap(rect).overflow_hidden().child(
                     div()
                         .absolute()
                         .left(px(layout.card_box.0 - rect.x as f32 / layout.scale))

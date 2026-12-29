@@ -50,8 +50,6 @@ const SAMPLES_TIMEOUT: Duration = Duration::from_secs(6);
 const PROBE_TIMEOUT: Duration = Duration::from_secs(2);
 const FALLBACK_REST: Duration = Duration::from_secs(4);
 const FALLBACKS_KEPT: u64 = 32;
-const REDUCED_FADE: f32 = 200.0;
-const REDUCED_SETTLED: f32 = 300.0;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Route {
@@ -105,6 +103,7 @@ struct Run {
     env: Env,
     layer: bool,
     surfaces: Surfaces,
+    stage: bool,
     created: Instant,
     routed: Instant,
     checked: Instant,
@@ -534,7 +533,7 @@ fn fallback(notice: Notice, sample: bool) {
             else {
                 return;
             };
-            if account_session() != session {
+            if account_session() != session && notice.kind != Kind::Update {
                 return;
             }
             notice.silent = true;
@@ -725,10 +724,7 @@ fn next(now: Instant, cx: &mut App) -> Option<Duration> {
         host.next_id += 1;
         host.next_id
     })?;
-    let env = Env {
-        reduced: env.reduced || env.plain && card::stage_span(&entry.notice).is_some(),
-        ..env
-    };
+    let stage = !env.reduced && !env.plain && card::stage_span(&entry.notice).is_some();
     let loading = pictures::load(&entry.notice, move |slot, image, cx| {
         let taken = with(cx, |host, _| match host.run.as_mut() {
             Some(run) if run.id == id && run.route == Route::Loading => {
@@ -752,6 +748,7 @@ fn next(now: Instant, cx: &mut App) -> Option<Duration> {
             env,
             layer: env.game,
             surfaces: Surfaces::Native,
+            stage,
             created: now,
             routed: now,
             checked: now,
@@ -884,7 +881,7 @@ fn unseen(cx: &mut App) {
 fn wanted(cx: &mut App) -> Option<window::Spec> {
     let (position, layer, full, reach, soft) = read(cx, |host| {
         let run = host.run.as_ref()?;
-        let full = card::stage_span(&run.entry.notice).is_some();
+        let full = run.stage;
         let reach = card::climb_reach(&run.entry.notice);
         let soft = run.surfaces == Surfaces::Soft;
         Some((run.position.clone(), run.layer, full, reach, soft))
@@ -1124,7 +1121,7 @@ fn tick(now: Instant, slept: bool, cx: &mut App) -> Option<Duration> {
         interactive = !layer;
     }
     let hovered = interactive && hovered(cx);
-    let (notice, t, exited, reduced, pinned) = with(cx, |host, cx| {
+    let (notice, t, exited, pinned) = with(cx, |host, cx| {
         let pinned = host.pinned.is_some();
         let run = host.run.as_mut()?;
         let timing = card::timing(&run.entry.notice);
@@ -1140,9 +1137,8 @@ fn tick(now: Instant, slept: bool, cx: &mut App) -> Option<Duration> {
         }
         let notice = run.entry.notice.clone();
         let exited = run.exited;
-        let reduced = run.env.reduced;
         let t = elapsed(host, host.run.as_ref()?);
-        Some((notice, t, exited, reduced, pinned))
+        Some((notice, t, exited, pinned))
     })??;
     let timing = card::timing(&notice);
     if !exited && !hovered && !pinned && t >= timing.hold {
@@ -1155,26 +1151,12 @@ fn tick(now: Instant, slept: bool, cx: &mut App) -> Option<Duration> {
             sound::play_exit(&notice);
         }
     }
-    let total = if reduced {
-        timing.hold + REDUCED_FADE
-    } else {
-        timing.total()
-    };
+    let total = timing.total();
     if !pinned && !hovered && t >= total {
         finish(cx);
         return Some(Duration::ZERO);
     }
-    let change = if reduced {
-        if t < REDUCED_FADE {
-            t
-        } else if t < timing.hold {
-            timing.hold
-        } else {
-            t
-        }
-    } else {
-        card::next_change(&notice, t)
-    };
+    let change = card::next_change(&notice, t);
     let animating = change <= t + 1.0;
     with(cx, |host, cx| {
         if let Some(run) = host.run.as_mut() {
@@ -1291,28 +1273,14 @@ impl Host {
         let elapsed = elapsed(self, run);
         let pinned = self.pinned.is_some();
         let resting = run.hover && elapsed >= timing.hold;
-        let (t, opacity, animating) = if run.env.reduced {
-            let fade_in = (elapsed / REDUCED_FADE).clamp(0.0, 1.0);
-            let fade_out = 1.0 - ((elapsed - timing.hold) / REDUCED_FADE).clamp(0.0, 1.0);
-            (
-                (timing.hold - REDUCED_SETTLED).max(0.0),
-                if pinned { 1.0 } else { fade_in * fade_out },
-                elapsed < REDUCED_FADE || elapsed > timing.hold,
-            )
-        } else {
-            (
-                elapsed,
-                1.0,
-                card::next_change(&run.entry.notice, elapsed) <= elapsed + 1.0,
-            )
-        };
+        let animating = card::next_change(&run.entry.notice, elapsed) <= elapsed + 1.0;
         Some(Snapshot {
             id: run.id,
             notice: run.entry.notice.clone(),
             pictures: run.pictures.clone(),
             position: run.position.clone(),
-            t,
-            opacity,
+            t: elapsed,
+            stage: run.stage,
             animating: animating && !pinned && !resting && run.started.is_some(),
             waiting: run.started.is_none() && !pinned,
             interactive: !run.layer && !run.exited,
@@ -1362,7 +1330,7 @@ pub fn in_game_content(cx: &App) -> (bool, Option<(String, bool, f32)>) {
     (
         snapshot.is_some(),
         snapshot.map(|s| {
-            let stage = view::stage_active(&s.notice, s.t);
+            let stage = view::stage_active(&s);
             let reach = card::climb_reach(&s.notice);
             (s.position, stage, reach)
         }),
@@ -1375,24 +1343,14 @@ pub fn in_game_animating(cx: &App) -> bool {
         .is_some_and(|s| s.animating || s.waiting)
 }
 
-pub fn in_game_stage(
-    geometry: &Geometry,
-    window: &mut Window,
-    cx: &mut App,
-) -> Option<(AnyElement, f32)> {
+pub fn in_game_stage(geometry: &Geometry, window: &mut Window, cx: &mut App) -> Option<AnyElement> {
     let snapshot = read(cx, |host| host.snapshot(Route::InGame)).flatten()?;
-    let stage = view::stage(&snapshot, geometry, window, cx)?;
-    Some((stage, snapshot.opacity))
+    view::stage(&snapshot, geometry, window, cx)
 }
 
-pub fn in_game_card(
-    geometry: &Geometry,
-    window: &mut Window,
-    cx: &mut App,
-) -> Option<(AnyElement, f32)> {
+pub fn in_game_card(geometry: &Geometry, window: &mut Window, cx: &mut App) -> Option<AnyElement> {
     let snapshot = read(cx, |host| host.snapshot(Route::InGame)).flatten()?;
-    let card = view::card_box(&snapshot, geometry, window, cx)?;
-    Some((card, snapshot.opacity))
+    view::card_box(&snapshot, geometry, window, cx)
 }
 
 pub fn in_game_status(cx: &App) -> (Option<(SharedString, bool)>, usize) {
