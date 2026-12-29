@@ -71,6 +71,13 @@ pub fn section_title(text: SharedString) -> impl IntoElement {
 }
 
 impl GamePage {
+    /// A custom game only has the screenshots and the IGDB times there.
+    pub(super) fn has_sidebar(&self) -> bool {
+        self.route.shop != "custom"
+            || crate::screenshot_ui::enabled()
+            || self.hltb.as_ref().is_some_and(|times| !times.is_empty())
+    }
+
     /// The page layout's widths (container queries on the page).
     pub(super) fn widths(&self) -> (f32, f32, f32) {
         let page = self
@@ -79,8 +86,7 @@ impl GamePage {
             .map(|b| f32::from(b.size.width))
             .unwrap_or(1200.0);
         let container = page - 9.0 - 48.0;
-        // custom games have no sidebar
-        if self.route.shop == "custom" {
+        if !self.has_sidebar() {
             return (0.0, container, container.min(800.0));
         }
         let sidebar = (container * 0.28).clamp(280.0, 380.0);
@@ -97,10 +103,13 @@ impl GamePage {
     ) -> impl IntoElement + use<> {
         let (_, content_w, column) = self.widths();
         let started = self.skeleton_started;
+        let is_custom = self.route.shop == "custom";
         // div.description-header > section.description-header__info > p ×2
         let header = div()
             .relative()
             .w_full()
+            // without a sidebar the column is centered in a wider page
+            .when(!self.has_sidebar(), |d| d.max_w(px(column)))
             .h(px(72.))
             .flex_none()
             .rounded(px(8.))
@@ -149,19 +158,24 @@ impl GamePage {
             .map(|d| {
                 if self.loaded {
                     let i18n = crate::app::i18n();
-                    d.child(
-                        div()
-                            .text_size(px(theme::SMALL_SIZE))
-                            .font_weight(FontWeight::BOLD)
-                            .child(i18n.t_with(
-                                "game_details.release_date",
-                                &[("date", self.release_date.to_string().into())],
-                            )),
-                    )
-                    .child(div().text_size(px(theme::SMALL_SIZE)).child(i18n.t_with(
-                        "game_details.publisher",
-                        &[("publisher", self.publisher.to_string().into())],
-                    )))
+                    let shows = |text: &str| !is_custom || !text.is_empty();
+                    d.when(shows(&self.release_date), |d| {
+                        d.child(
+                            div()
+                                .text_size(px(theme::SMALL_SIZE))
+                                .font_weight(FontWeight::BOLD)
+                                .child(i18n.t_with(
+                                    "game_details.release_date",
+                                    &[("date", self.release_date.to_string().into())],
+                                )),
+                        )
+                    })
+                    .when(shows(&self.publisher), |d| {
+                        d.child(div().text_size(px(theme::SMALL_SIZE)).child(i18n.t_with(
+                            "game_details.publisher",
+                            &[("publisher", self.publisher.to_string().into())],
+                        )))
+                    })
                 } else {
                     d.child(skeleton(Some(200.0), 16.0, 4.0, started))
                         .child(skeleton(Some(150.0), 16.0, 4.0, started))
@@ -183,14 +197,20 @@ impl GamePage {
             div().into_any_element()
         };
         // the description header needs shop details, similar games only
-        // take Steam and LaunchBox games, and custom games have no reviews
+        // take Steam and LaunchBox games (IGDB's for a custom game), and
+        // custom games have no reviews
         let shop = self.route.shop.clone();
-        let show_header = !self.loaded || self.details.is_some();
+        let show_header = !self.loaded
+            || (self.details.is_some()
+                && !(is_custom && self.release_date.is_empty() && self.publisher.is_empty()));
         let scale = window.scale_factor();
         let description = self.lazy_part("description", |p| {
             Some(p.render_description(column, scale, cx).into_any_element())
         });
-        let similar = if shop == "steam" || shop == "launchbox" {
+        let has_similar = shop == "steam"
+            || shop == "launchbox"
+            || self.similar.as_ref().is_some_and(|games| !games.is_empty());
+        let similar = if has_similar {
             self.lazy_part("similar", |p| {
                 p.render_similar(column, now, scale, cx)
                     .map(IntoElement::into_any_element)
@@ -209,6 +229,12 @@ impl GamePage {
         let reviews_anchor = self.reviews_anchor.clone();
         let prompt = self.render_review_prompt(column, now, cx);
         let custom_notices = self.render_custom_notices(window, cx);
+        // "Wrong game?" opens it under the details, where the click was
+        let (match_above, match_below) = match self.render_custom_match(cx) {
+            Some(ask) if self.details.is_some() => (None, Some(ask)),
+            ask => (ask, None),
+        };
+        let custom_source = self.render_custom_change(cx);
         let _ = content_w;
 
         // .game-details__description-content: gap 12px, the 800px column, centered
@@ -230,8 +256,11 @@ impl GamePage {
             .when(show_header, |d| d.child(header))
             .children(prompt)
             .children(custom_notices.map(|notices| div().w(px(column)).child(notices)))
+            .children(match_above.map(|ask| div().w(px(column)).child(ask)))
             .child(div().w(px(column)).child(gallery))
             .child(div().w(px(column)).children(description))
+            .children(custom_source.map(|source| div().w(px(column)).child(source)))
+            .children(match_below.map(|ask| div().w(px(column)).child(ask)))
             .children(similar.map(|s| div().w(px(column)).child(s)))
             .children(reviews.map(|r| track_bounds(div().w(px(column)).child(r), &reviews_anchor)))
     }

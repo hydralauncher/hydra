@@ -37,11 +37,10 @@ pub struct Mine {
     settled_seen: u64,
 }
 
-/// The user's uploads of the game, when they can be fetched (signed in, not
-/// a custom game).
+/// The user's uploads of the game, when they can be fetched (signed in).
 fn published_source(shop: &str, object_id: &str, sort: &str, take: usize) -> Option<Source> {
     let user_id = viewer_id()?;
-    (shop != "custom").then(|| Source::User {
+    Some(Source::User {
         user_id,
         sort: sort.to_string(),
         shop: Some(shop.to_string()),

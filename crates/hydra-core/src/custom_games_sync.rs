@@ -1,5 +1,5 @@
 //! Custom games in a Hydra Cloud account (`/profile/custom-games`): title,
-//! artwork, playtime, favorite and visibility.
+//! artwork, playtime, favorite, visibility and IGDB game.
 //!
 //! Each synced record keeps the values of its last sync in [`BASELINE`]. A
 //! local value that differs from it goes up; otherwise a remote value that
@@ -16,7 +16,7 @@ use serde_json::{Map, Value, json};
 use crate::api::{ApiError, HydraApi, Options};
 use crate::game_requests::{self, AuthScope};
 use crate::library_sync::{date_ms, dry_run};
-use crate::{artwork, library_actions, scan, test_mode};
+use crate::{artwork, igdb, library_actions, scan, test_mode};
 
 type Obj = Map<String, Value>;
 
@@ -126,6 +126,11 @@ fn seconds(game: &Obj) -> i64 {
 
 fn played_at(obj: &Obj) -> Option<i64> {
     obj.get("lastTimePlayed").and_then(date_ms)
+}
+
+/// The [`igdb::FIELD`] of a record, or null when nobody chose a game.
+fn igdb_game(obj: &Obj) -> Value {
+    obj.get(igdb::FIELD).cloned().unwrap_or(Value::Null)
 }
 
 /// The title as the API stores it, or None when nothing is left of it.
@@ -501,6 +506,18 @@ impl Run<'_> {
             }
             keep("playTimeInSeconds", json!(total));
 
+            // The account never forgets a game, so a missing one is not news.
+            let linked = remote.get(igdb::FIELD).cloned().unwrap_or(Value::Null);
+            if !waits(igdb::FIELD)
+                && !linked.is_null()
+                && igdb_game(latest) == igdb_game(game)
+                && igdb_game(latest) != linked
+            {
+                latest.insert(igdb::FIELD.into(), linked.clone());
+                received = true;
+            }
+            keep(igdb::FIELD, linked);
+
             baseline.insert(
                 "artwork".into(),
                 before.get("artwork").cloned().unwrap_or(json!({})),
@@ -741,6 +758,12 @@ fn changes(game: &Obj, known: Option<&Obj>, remote: Option<&Obj>, can_send: bool
     let replaced = flag(game, PLAYTIME_REPLACED);
     let manual = Value::Bool(flag(game, "hasManuallyUpdatedPlaytime"));
     let played = game.get("lastTimePlayed").cloned().unwrap_or(Value::Null);
+    let linked = igdb_game(game);
+    // The account's game, which wins on the first sync.
+    let account_link = known.or(remote).map(igdb_game).unwrap_or_default();
+    if !linked.is_null() && linked != account_link && (known.is_some() || account_link.is_null()) {
+        body.insert(igdb::FIELD.into(), linked);
+    }
     let Some(remote) = remote else {
         body.insert("title".into(), json!(title));
         for (local, field) in FLAGS {
@@ -972,6 +995,36 @@ mod tests {
         }
         forget_account(&mut synced);
         assert_eq!(synced, clean);
+    }
+
+    #[test]
+    fn the_igdb_game_goes_up_once() {
+        let mut linked = game(3600);
+        linked.insert("igdbId".into(), json!(52189));
+        assert_eq!(sent(&linked, None, None)["igdbId"], json!(52189));
+        assert_eq!(
+            sent(&linked, Some(3600), Some(3600)),
+            json!({ "igdbId": 52189 })
+        );
+        let mut synced = account(3600);
+        synced.insert("igdbId".into(), json!(52189));
+        assert!(changes(&linked, Some(&synced), Some(&synced), true).is_empty());
+        // the game's page says "It isn't a listed game"
+        linked.insert("igdbId".into(), json!(0));
+        assert_eq!(
+            Value::Object(changes(&linked, Some(&synced), Some(&synced), true)),
+            json!({ "igdbId": 0 })
+        );
+    }
+
+    #[test]
+    fn the_accounts_igdb_game_wins_on_the_first_sync() {
+        let mut linked = game(3600);
+        linked.insert("igdbId".into(), json!(1942));
+        let mut remote = account(3600);
+        remote.insert("igdbId".into(), json!(52189));
+        assert!(changes(&linked, None, Some(&remote), true).is_empty());
+        assert_eq!(sent(&linked, None, Some(3600)), json!({ "igdbId": 1942 }));
     }
 
     #[test]

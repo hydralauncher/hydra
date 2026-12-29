@@ -539,12 +539,15 @@ impl Render for ScreenshotsModal {
         open.viewer_was_open = viewer_open;
         let weak = cx.entity().downgrade();
         let tab = open.tab;
+        // nobody else has screenshots of a custom game
+        let has_community = open.community.0 != "custom";
         let tabs = div().flex().items_center().gap(px(8.)).children(
             [
                 (Tab::Mine, t("my_screenshots")),
                 (Tab::Community, t("community_screenshots_tab")),
             ]
             .into_iter()
+            .filter(|(id, _)| has_community || *id == Tab::Mine)
             .map(|(id, label)| {
                 let active = id == tab;
                 let weak = weak.clone();

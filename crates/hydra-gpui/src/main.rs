@@ -66,6 +66,7 @@ mod souvenir_capture;
 mod souvenir_sync;
 mod startup;
 mod theme;
+mod title_suggestions;
 mod titlebar;
 mod ui_thread;
 mod update_callout;
@@ -453,6 +454,7 @@ fn main() {
             cx.bind_keys(chat_window::window_key_bindings());
             cx.bind_keys(components::prompt::key_bindings());
             cx.bind_keys(search::key_bindings());
+            cx.bind_keys(title_suggestions::key_bindings());
             cx.bind_keys(emulation_saves::key_bindings());
             cx.bind_keys(components::content_report::key_bindings());
             cx.bind_keys(whats_new::key_bindings());
