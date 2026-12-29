@@ -58,6 +58,24 @@ pub fn set_link(db: &Db, object_id: &str, id: Option<i64>) -> Result<(), hydra_d
     Ok(())
 }
 
+/// Links the game that the title alone tells, unless the record got an answer
+/// meanwhile. Returns the record's link.
+pub fn suggest_link(db: &Db, object_id: &str, id: i64) -> Result<Link, hydra_db::Error> {
+    let key = keys::game(custom_games_sync::SHOP, object_id);
+    let mut current = Link::Unknown;
+    library_actions::update_game_record(db, &key, |game| {
+        current = link(game);
+        if current == Link::Unknown {
+            game.insert(FIELD.into(), json!(id));
+        }
+    })?;
+    if current != Link::Unknown {
+        return Ok(current);
+    }
+    custom_games_sync::changed(custom_games_sync::SHOP);
+    Ok(Link::Game(id))
+}
+
 fn options() -> Options {
     Options {
         needs_auth: false,

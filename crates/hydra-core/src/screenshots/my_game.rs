@@ -4,6 +4,8 @@
 //! Everything goes through a [`Bridge`] (the API and the local screenshot
 //! service) so the steps can be tested. Blocking: run it on a worker.
 
+use std::collections::HashSet;
+
 use serde_json::Value;
 
 use super::LocalScreenshot;
@@ -382,31 +384,63 @@ pub fn count_published(
     };
     // the older screenshots of a custom game are only known here
     let known = if shop == "custom" {
-        let known = bridge
-            .published_screenshot_ids_for_game(shop, object_id)?
-            .len();
+        let known = bridge.published_screenshot_ids_for_game(shop, object_id)?;
         if uuid::Uuid::parse_str(object_id).is_err() {
-            return Ok(known);
+            return Ok(known.len());
         }
         known
     } else {
-        0
+        Vec::new()
     };
-    let (path, query) =
-        super::feed::user_screenshots_path(user_id, None, 1, "recent", Some(shop), Some(object_id));
-    let response = bridge.api_get(&path, &query)?;
-    Ok(response
+    count_with_known(known.into_iter().collect(), |cursor, take| {
+        let (path, query) = super::feed::user_screenshots_path(
+            user_id,
+            cursor,
+            take,
+            "recent",
+            Some(shop),
+            Some(object_id),
+        );
+        bridge.api_get(&path, &query)
+    })
+}
+
+/// The server's total and the `known` ids that its pages, asked with a cursor
+/// and a size, do not list.
+fn count_with_known(
+    mut known: HashSet<String>,
+    page: impl Fn(Option<&str>, usize) -> Result<Value, String>,
+) -> Result<usize, String> {
+    let take = if known.is_empty() {
+        1
+    } else {
+        super::feed::PAGE_SIZE
+    };
+    let items = |response: &Value| {
+        response
+            .get("items")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default()
+    };
+    let mut response = page(None, take)?;
+    let total = response
         .get("total")
         .and_then(Value::as_u64)
-        .map(|t| t as usize)
-        .or_else(|| {
-            response
-                .get("items")
-                .and_then(Value::as_array)
-                .map(Vec::len)
-        })
-        .unwrap_or(0)
-        .max(known))
+        .map_or_else(|| items(&response).len(), |total| total as usize);
+    for _ in 0..total.div_ceil(take) {
+        for item in items(&response) {
+            if let Some(id) = item.get("id").and_then(Value::as_str) {
+                known.remove(id);
+            }
+        }
+        let next = response.get("nextCursor").and_then(Value::as_str);
+        let (false, Some(cursor)) = (known.is_empty(), next) else {
+            break;
+        };
+        response = page(Some(cursor), take)?;
+    }
+    Ok(total + known.len())
 }
 
 /// The sorted ids of this game's uploaded copies, as one key.
@@ -459,5 +493,30 @@ pub fn error_key(deletion: Deletion, error_code: Option<&str>, deleted: usize) -
         "delete_screenshots_rate_limited_kept"
     } else {
         "delete_screenshots_failed_kept"
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn known(ids: &[&str]) -> HashSet<String> {
+        ids.iter().map(|id| id.to_string()).collect()
+    }
+
+    #[test]
+    fn screenshots_only_known_here_add_to_the_servers() {
+        let page = |cursor: Option<&str>, _: usize| {
+            Ok(match cursor {
+                None => json!({ "items": [{ "id": "new" }], "total": 25, "nextCursor": "2" }),
+                Some(_) => json!({ "items": [{ "id": "shared" }], "nextCursor": null }),
+            })
+        };
+        assert_eq!(count_with_known(known(&[]), page), Ok(25));
+        assert_eq!(count_with_known(known(&["old", "shared"]), page), Ok(26));
+        assert_eq!(count_with_known(known(&["new"]), page), Ok(25));
+        let nothing = |_: Option<&str>, _: usize| Ok(json!({ "items": [], "total": 0 }));
+        assert_eq!(count_with_known(known(&["old"]), nothing), Ok(1));
     }
 }

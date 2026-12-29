@@ -198,6 +198,11 @@ impl TitleSuggestions {
         &self.games[..self.games.len().min(SHOWN)]
     }
 
+    /// The games answer an older text, until the search for this one ends.
+    fn is_stale(&self, cx: &gpui::App) -> bool {
+        self.searched != self.text(cx)
+    }
+
     fn close(&mut self, cx: &mut Context<Self>) {
         self.is_open = false;
         self.pointed = None;
@@ -214,7 +219,7 @@ impl TitleSuggestions {
 
     /// Up and Down go through the games and the "Keep" row, and around.
     fn step(&mut self, forward: bool, cx: &mut Context<Self>) {
-        if self.games.is_empty() || !self.enabled {
+        if self.games.is_empty() || !self.enabled || self.is_stale(cx) {
             return;
         }
         if !self.is_open {
@@ -261,13 +266,25 @@ impl TitleSuggestions {
     fn render_list(&self, cx: &mut Context<Self>) -> AnyElement {
         let games = self.shown().to_vec();
         let keep = games.len();
+        let is_stale = self.is_stale(cx);
         let rows: Vec<AnyElement> = games
             .into_iter()
             .enumerate()
             .map(|(index, game)| {
                 let picked = game.clone();
-                self.row(index, cx)
-                    .gap(px(12.))
+                let row = if is_stale {
+                    div()
+                        .id(SharedString::from(format!("{}-stale-{index}", self.id)))
+                        .h(px(ROW_HEIGHT))
+                        .px(px(10.))
+                        .flex()
+                        .items_center()
+                        .opacity(theme::DISABLED_OPACITY)
+                } else {
+                    self.row(index, cx)
+                        .on_click(cx.listener(move |list, _, _, cx| list.pick(picked.clone(), cx)))
+                };
+                row.gap(px(12.))
                     .justify_between()
                     .child(
                         div()
@@ -284,7 +301,6 @@ impl TitleSuggestions {
                             .text_color(hex(theme::SUBTLE))
                             .child(year.to_string())
                     }))
-                    .on_click(cx.listener(move |list, _, _, cx| list.pick(picked.clone(), cx)))
                     .into_any_element()
             })
             .collect();

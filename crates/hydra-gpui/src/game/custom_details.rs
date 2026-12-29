@@ -95,10 +95,11 @@ fn find_link(db: &Db, api: &HydraApi, object_id: &str) -> (Link, bool) {
     let Some(game) = igdb::only_match(&games, title.unwrap_or_default()) else {
         return (link, true);
     };
-    if let Err(error) = igdb::set_link(db, object_id, Some(game.id)) {
+    let link = igdb::suggest_link(db, object_id, game.id).unwrap_or_else(|error| {
         log::warn!("[igdb] could not keep the game of {object_id}: {error}");
-    }
-    (Link::Game(game.id), false)
+        Link::Game(game.id)
+    });
+    (link, false)
 }
 
 fn fetch(
@@ -292,7 +293,7 @@ impl GamePage {
             return None;
         }
         let change = match self.custom.link {
-            Link::Game(_) if self.details.is_some() => tr("game_details.custom_game_match_change"),
+            Link::Game(_) => tr("game_details.custom_game_match_change"),
             Link::Unlisted if !self.custom.is_asking => tr("game_details.custom_game_match_title"),
             _ => return None,
         };
