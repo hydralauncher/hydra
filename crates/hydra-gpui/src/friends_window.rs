@@ -416,7 +416,7 @@ fn paint_shimmer(
     radius: f32,
     started: Instant,
 ) {
-    use gpui::{Corners, PaintQuad, point};
+    use gpui::{Corners, PaintQuad};
     let base = hex(0x1c1c1c);
     window.paint_quad(
         PaintQuad::new(bounds)
@@ -432,44 +432,14 @@ fn paint_shimmer(
         let phase = ((now - started).as_secs_f32() / 1.4).fract();
         -1.5 * w + 2.0 * w * theme::ease_in_out(phase)
     };
-    let light = hex(0x333333);
-    let clear = theme::with_alpha(light, 0.0);
-    let center = left + w;
-    for (a, b, c0, c1) in [
-        (left, center, clear, light),
-        (center, left + 2.0 * w, light, clear),
-    ] {
-        let (x0, x1) = (a.max(0.0), b.min(w));
-        if x1 <= x0 {
-            continue;
-        }
-        // the visible part of the half band, colors at its clipped ends
-        let lerp = |x: f32| (x - a) / (b - a);
-        let band = gpui::Bounds {
-            origin: point(bounds.origin.x + px(x0), bounds.origin.y),
-            size: size(px(x1 - x0), bounds.size.height),
-        };
-        // the box's rounded corners where the band reaches its sides
-        let r = px(radius);
-        let (l, rt) = (x0 <= 0.0, x1 >= w);
-        window.paint_quad(
-            PaintQuad::new(band)
-                .corner_radii(Corners {
-                    top_left: if l { r } else { px(0.) },
-                    bottom_left: if l { r } else { px(0.) },
-                    top_right: if rt { r } else { px(0.) },
-                    bottom_right: if rt { r } else { px(0.) },
-                })
-                .background(
-                    gpui::linear_gradient(
-                        90.0,
-                        gpui::linear_color_stop(theme::mix(c0, c1, lerp(x0)), 0.0),
-                        gpui::linear_color_stop(theme::mix(c0, c1, lerp(x1)), 1.0),
-                    )
-                    .color_space(gpui::ColorSpace::Srgb),
-                ),
-        );
-    }
+    // clipped by the box's rounded corners, so a round box keeps a round band
+    crate::components::skeleton::paint_band(
+        window,
+        bounds,
+        Corners::all(px(radius)),
+        (left, left + w, left + 2.0 * w),
+        hex(0x333333),
+    );
 }
 
 impl FriendsWindow {
