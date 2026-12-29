@@ -39,10 +39,14 @@ pub fn assert_can_select_custom_path(ctx: &Ctx, game: &GameId, kind: &str) -> Re
         return fail("cloud_save_custom_path_invalid_kind");
     }
     if kind == "file" {
-        // Only emulator games may pick a single file.
+        // Only emulator games and custom games (a save may sit next to the
+        // executable, in a folder that holds the whole game) may pick a
+        // single file.
         let record = ctx.game(game);
         let platform = crate::ctx::game_str(record.as_ref(), "platform");
-        if crate::eligibility::emulator_provider(&game.shop, platform).is_none() {
+        if game.shop != "custom"
+            && crate::eligibility::emulator_provider(&game.shop, platform).is_none()
+        {
             return fail("cloud_save_custom_path_file_not_supported");
         }
     }

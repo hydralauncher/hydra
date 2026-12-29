@@ -1,0 +1,125 @@
+//! One command's view of the launcher: its database, its session and the
+//! cloud save services' context.
+
+use std::cell::RefCell;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use hydra_cloud_save::Ctx;
+use hydra_cloud_save::model::GameId;
+use hydra_core::api::{HydraApi, Options};
+use hydra_db::{Db, keys};
+use serde_json::{Value, json};
+
+use crate::game_ref::GameRef;
+use crate::state::State;
+use crate::{Res, fail};
+
+/// How long a command waits for another command's (or a closing launcher's)
+/// hold on the database.
+const OPEN_ATTEMPTS: u32 = 40;
+const OPEN_PAUSE: Duration = Duration::from_millis(250);
+
+pub struct App {
+    pub db: Arc<Db>,
+    pub api: Arc<HydraApi>,
+    pub user_data: PathBuf,
+    pub state: RefCell<State>,
+}
+
+impl App {
+    pub fn open(state_dir: &Path) -> Res<App> {
+        hydra_core::logger::init(&state_dir.join("logs"));
+        hydra_store::init_tls();
+        let Some(user_data) = hydra_db::paths::native_user_data() else {
+            return fail("launcher_missing", "no home folder");
+        };
+        let name = hydra_db::paths::database_name(&hydra_core::config::api_url());
+        let path = user_data.join(name);
+        // Db::open creates a missing database: Hydra never ran here then.
+        if !path.join("CURRENT").is_file() {
+            return fail(
+                "launcher_missing",
+                format!("no Hydra data at {}", path.display()),
+            );
+        }
+        let mut opened = Db::open(&path);
+        for _ in 1..OPEN_ATTEMPTS {
+            if opened.is_ok() {
+                break;
+            }
+            std::thread::sleep(OPEN_PAUSE);
+            opened = Db::open(&path);
+        }
+        let db = match opened {
+            Ok(db) => Arc::new(db),
+            Err(error) => return fail("launcher_running", error.to_string()),
+        };
+        let api = Arc::new(HydraApi::new(db.clone(), hydra_store::http_client()));
+        if !api.is_logged_in() {
+            return fail("signed_out", "no Hydra session in the launcher's data");
+        }
+        Ok(App {
+            db,
+            api,
+            user_data,
+            state: RefCell::new(State::load(state_dir)),
+        })
+    }
+
+    /// The cloud save services' context. `running` are the games (by
+    /// [`GameRef::key`]) the services must leave alone (a sync never touches a
+    /// running game).
+    pub fn cloud_ctx(&self, running: Vec<String>) -> Arc<Ctx> {
+        hydra_cloud_save::init(Ctx {
+            db: self.db.clone(),
+            api: self.api.clone(),
+            user_data: self.user_data.clone(),
+            temp_dir: std::env::temp_dir(),
+            is_game_running: Box::new(move |game: &GameId| {
+                running.contains(&GameRef::key_of(game))
+            }),
+            emit: Box::new(|_| {}),
+        });
+        hydra_cloud_save::ctx::ctx()
+    }
+
+    /// `GET /profile/me` into the stored user (the subscription the cloud
+    /// saves check is read from it).
+    pub fn refresh_user(&self) {
+        let me = self.api.get(
+            "/profile/me",
+            &hydra_core::api::me_query(),
+            Options::default(),
+        );
+        match me {
+            Ok(me) if me.is_object() => {
+                if let Err(error) = self.db.put(keys::USER, &me) {
+                    log::error!("store user: {error}");
+                }
+            }
+            Ok(_) => {}
+            Err(error) => log::warn!("profile/me: {error:?}"),
+        }
+    }
+
+    pub fn status(&self) -> Res<Value> {
+        self.refresh_user();
+        let user: Option<Value> = self.db.get(keys::USER);
+        let text = |name: &str| {
+            user.as_ref()
+                .and_then(|u| u.get(name))
+                .and_then(Value::as_str)
+                .map(str::to_string)
+        };
+        let ctx = self.cloud_ctx(self.state.borrow().running());
+        Ok(json!({
+            "displayName": text("displayName"),
+            "username": text("username"),
+            "profileImageUrl": text("profileImageUrl"),
+            "hasCloud": ctx.has_active_subscription(),
+            "running": self.state.borrow().running(),
+        }))
+    }
+}

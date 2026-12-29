@@ -1,0 +1,19 @@
+[package]
+name = "hydra-decky"
+description = "The backend of Hydra's plugin for Decky Loader: playtime and cloud saves v2 for Steam games played in Steam's Game Mode, on the launcher's own data"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[dependencies]
+hydra-cloud-save = { path = "../hydra-cloud-save" }
+hydra-core = { path = "../hydra-core" }
+hydra-db = { path = "../hydra-db" }
+# The Steam compatibility prefix lookup and the playtime writes.
+hydra-launch = { path = "../hydra-launch" }
+# The TLS provider and the shared HTTP client.
+hydra-store = { path = "../hydra-store" }
+chrono.workspace = true
+log.workspace = true
+serde_json.workspace = true
