@@ -67,6 +67,9 @@ pub struct CustomGameForm {
     _sub: gpui::Subscription,
 }
 
+/// How many catalogue suggestions are compared with the typed title.
+const CATALOGUE_MATCH_LIMIT: usize = 3;
+
 fn same_title(a: &str, b: &str) -> bool {
     let letters = |title: &str| -> String {
         title
@@ -82,7 +85,7 @@ fn same_title(a: &str, b: &str) -> bool {
 fn catalogue_game(api: &HydraApi, title: &str) -> Option<CatalogueGame> {
     let query = [
         ("query", title.to_string()),
-        ("limit", "3".into()),
+        ("limit", CATALOGUE_MATCH_LIMIT.to_string()),
         ("shop", "steam".into()),
     ];
     let answer = api

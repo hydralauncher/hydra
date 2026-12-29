@@ -25,6 +25,11 @@ pub const SHOP: &str = "custom";
 pub const BASELINE: &str = "customSync";
 /// Set by a manual playtime change: the next sync replaces the total.
 const PLAYTIME_REPLACED: &str = "customPlaytimeReplaced";
+/// Set before the request that creates the game in the account, so a game
+/// removed before the answer is still deleted from the account.
+const CREATING: &str = "customSyncCreating";
+/// The playtime that was sent and not confirmed yet, see [`settle_session`].
+const PENDING_SESSION: &str = "customSyncSession";
 const TITLE_MAX_CHARS: usize = 200;
 const PATH: &str = "/profile/custom-games";
 const STEAMGRIDDB_CDN: &str = ".steamgriddb.com/";
@@ -89,7 +94,9 @@ pub fn mark_playtime_replaced(game: &mut Obj) {
 
 /// Another account signed in: nothing was synced with it yet.
 pub fn forget_account(game: &mut Obj) {
-    game.remove(BASELINE);
+    for field in [BASELINE, CREATING, PENDING_SESSION] {
+        game.remove(field);
+    }
 }
 
 pub fn is_synced(game: &Obj) -> bool {
@@ -136,7 +143,8 @@ fn options() -> Options {
     }
 }
 
-struct Account {
+/// The answer of [`PATH`].
+struct Listing {
     games: HashMap<String, Obj>,
     removed: HashSet<String>,
 }
@@ -148,8 +156,28 @@ struct Run<'a> {
     scope: AuthScope,
     can_send: bool,
     report: Report,
-    /// Artwork sent in this run, whose account URL is not known yet.
-    sent_artwork: Vec<(String, Artwork, Value)>,
+}
+
+/// Artwork of the account for a slot that showed `shown` when it was read.
+struct IncomingArtwork {
+    kind: Artwork,
+    shown: Option<String>,
+    account: Value,
+}
+
+impl IncomingArtwork {
+    fn url(&self) -> Option<String> {
+        self.account
+            .as_str()
+            .filter(|url| url.starts_with("https://") || url.starts_with("http://"))
+            .map(str::to_string)
+    }
+}
+
+/// The account's title for a game that was called `shown` when it was read.
+struct IncomingTitle {
+    shown: Option<Value>,
+    title: String,
 }
 
 /// Syncs every custom game with the signed-in account. `has_cloud` allows
@@ -180,9 +208,8 @@ fn run(
         scope: AuthScope::capture(api),
         can_send,
         report: Report::default(),
-        sent_artwork: Vec::new(),
     };
-    let mut account = match sync.account() {
+    let mut listing = match sync.listing() {
         // An API without this feature has no such route.
         Err(ApiError::Status { status: 404, .. }) => return Ok(Report::default()),
         answer => answer?,
@@ -199,7 +226,7 @@ fn run(
         }
         let id = text(&game, "objectId").unwrap_or_default().to_string();
         let deleted = flag(&game, "isDeleted");
-        if account.removed.contains(&id) {
+        if listing.removed.contains(&id) {
             if !deleted {
                 library_actions::remove_from_library(db, api, SHOP, &id)
                     .map_err(|error| ApiError::Network(error.to_string()))?;
@@ -208,10 +235,10 @@ fn run(
             sync.forget(&key)?;
             continue;
         }
-        let remote = account.games.remove(&id);
+        let remote = listing.games.remove(&id);
         let result = match remote {
             None if deleted => Ok(()),
-            Some(_) if deleted && is_synced(&game) => {
+            Some(_) if deleted && (is_synced(&game) || flag(&game, CREATING)) => {
                 if can_delete {
                     sync.delete(&key, &id)
                 } else {
@@ -219,16 +246,15 @@ fn run(
                 }
             }
             Some(remote) if deleted => sync.receive_new(&key, &remote),
-            remote => sync.merge(&key, &game, remote),
+            remote => sync.merge(&key, remote),
         };
         sync.settle(&key, result)?;
     }
-    for (id, remote) in account.games {
+    for (id, remote) in listing.games {
         let key = keys::game(SHOP, &id);
         let result = sync.receive_new(&key, &remote);
         sync.settle(&key, result)?;
     }
-    sync.record_sent_artwork()?;
     Ok(sync.report)
 }
 
@@ -237,7 +263,37 @@ fn database(error: hydra_db::Error) -> ApiError {
 }
 
 impl Run<'_> {
-    fn account(&self) -> Result<Account, ApiError> {
+    /// Runs `write` while the run's account is still the signed-in one. A
+    /// sign-out clears the library under the same lock, so nothing of the old
+    /// account is written after it.
+    fn write<R>(&self, write: impl FnOnce() -> Result<R, ApiError>) -> Result<R, ApiError> {
+        library_actions::with_write_lock(|| {
+            if !self.scope.is_current(self.api) {
+                return Err(ApiError::NotLoggedIn);
+            }
+            write()
+        })
+    }
+
+    /// The record as `patch` leaves it, or None when the game was removed.
+    fn update(&self, key: &str, patch: impl FnOnce(&mut Obj)) -> Result<Option<Obj>, ApiError> {
+        self.write(|| {
+            let Some(mut game) = self.stored(key) else {
+                return Ok(None);
+            };
+            patch(&mut game);
+            self.db.put_in(keys::GAMES, key, &game).map_err(database)?;
+            Ok(Some(game))
+        })
+    }
+
+    fn stored(&self, key: &str) -> Option<Obj> {
+        self.db
+            .get_in::<Obj>(keys::GAMES, key)
+            .filter(|game| !flag(game, "isDeleted"))
+    }
+
+    fn listing(&self) -> Result<Listing, ApiError> {
         let answer = self
             .scope
             .request(self.api, || self.api.get(PATH, &[], options()))?;
@@ -248,7 +304,7 @@ impl Run<'_> {
                 .cloned()
                 .unwrap_or_default()
         };
-        Ok(Account {
+        Ok(Listing {
             games: list("games")
                 .into_iter()
                 .filter_map(|game| match game {
@@ -276,15 +332,16 @@ impl Run<'_> {
     }
 
     fn forget(&self, key: &str) -> Result<(), ApiError> {
-        library_actions::with_write_lock(|| {
-            if let Some(mut game) = self.db.get_in::<Obj>(keys::GAMES, key)
-                && game.remove(BASELINE).is_some()
-            {
-                self.db.put_in(keys::GAMES, key, &game)?;
+        self.write(|| {
+            if let Some(mut game) = self.db.get_in::<Obj>(keys::GAMES, key) {
+                let fields = game.len();
+                forget_account(&mut game);
+                if game.len() != fields {
+                    self.db.put_in(keys::GAMES, key, &game).map_err(database)?;
+                }
             }
             Ok(())
         })
-        .map_err(database)
     }
 
     fn delete(&mut self, key: &str, id: &str) -> Result<(), ApiError> {
@@ -304,25 +361,51 @@ impl Run<'_> {
     fn receive_new(&mut self, key: &str, remote: &Obj) -> Result<(), ApiError> {
         let id = text(remote, "objectId").unwrap_or_default();
         let title = text(remote, "title").unwrap_or_default();
-        scan::put_custom_game(self.db, id, title, None, text(remote, "addedAt"))
-            .map_err(|error| ApiError::Network(error.to_string()))?;
-        let Some(game) = self.db.get_in::<Obj>(keys::GAMES, key) else {
-            return Ok(());
-        };
-        self.merge(key, &game, Some(remote.clone()))
+        self.write(|| {
+            scan::put_custom_game(self.db, id, title, None, text(remote, "addedAt"))
+                .map_err(|error| ApiError::Network(error.to_string()))
+        })?;
+        self.merge(key, Some(remote.clone()))
     }
 
-    fn merge(&mut self, key: &str, game: &Obj, remote: Option<Obj>) -> Result<(), ApiError> {
+    fn merge(&mut self, key: &str, remote: Option<Obj>) -> Result<(), ApiError> {
+        // A manual playtime change marks its revision under the same lock.
+        let (game, revision) = self.write(|| {
+            Ok((
+                self.stored(key),
+                library_actions::hydra_playtime_revision(Some(key)),
+            ))
+        })?;
+        let Some(mut game) = game else {
+            return Ok(());
+        };
+        if let Some(remote) = &remote {
+            settle_session(&mut game, remote);
+        }
+        let game = &game;
         let known = game.get(BASELINE).and_then(Value::as_object).cloned();
         let existed = remote.is_some();
-        let revision = library_actions::hydra_playtime_revision(Some(key));
         let changes = changes(game, known.as_ref(), remote.as_ref(), self.can_send);
         let sends = self.can_send && !changes.is_empty();
         let remote = match (sends, remote) {
             (false, None) => return Ok(()),
             (false, Some(remote)) => remote,
-            (true, _) => {
+            (true, remote) => {
                 let id = text(game, "objectId").unwrap_or_default();
+                let session = remote.and_then(|remote| pending_session(&changes, &remote));
+                let begun = self.update(key, |latest| {
+                    match &known {
+                        Some(known) => latest.insert(BASELINE.into(), json!(known)),
+                        None => latest.insert(CREATING.into(), Value::Bool(true)),
+                    };
+                    match session {
+                        Some(session) => latest.insert(PENDING_SESSION.into(), session),
+                        None => latest.remove(PENDING_SESSION),
+                    };
+                })?;
+                if begun.is_none() {
+                    return Ok(());
+                }
                 let answer = self.scope.request(self.api, || {
                     self.api.put(
                         &format!("{PATH}/{id}"),
@@ -346,7 +429,7 @@ impl Run<'_> {
         let before = known.clone().unwrap_or_default();
         let mut received = false;
         let mut title = None;
-        let updated = library_actions::update_game_record(self.db, key, |latest| {
+        let updated = self.update(key, |latest| {
             let mut baseline = Obj::new();
             let mut keep = |field: &str, value: Value| {
                 let value = if waits(field) {
@@ -362,7 +445,10 @@ impl Run<'_> {
                 && latest.get("title") == game.get("title")
                 && text(latest, "title").and_then(account_title).as_deref() != Some(&account)
             {
-                title = Some(account.clone());
+                title = Some(IncomingTitle {
+                    shown: latest.get("title").cloned(),
+                    title: account.clone(),
+                });
                 received = true;
             }
             keep("title", json!(account));
@@ -417,8 +503,9 @@ impl Run<'_> {
                 before.get("artwork").cloned().unwrap_or(json!({})),
             );
             latest.insert(BASELINE.into(), Value::Object(baseline));
-        })
-        .map_err(database)?;
+            latest.remove(CREATING);
+            latest.remove(PENDING_SESSION);
+        })?;
         let Some(updated) = updated else {
             return Ok(());
         };
@@ -432,7 +519,7 @@ impl Run<'_> {
         &mut self,
         key: &str,
         game: &Obj,
-        title: Option<String>,
+        title: Option<IncomingTitle>,
         remote: &Obj,
         existed: bool,
         known: bool,
@@ -446,10 +533,11 @@ impl Run<'_> {
         let id = text(game, "objectId").unwrap_or_default().to_string();
         let picks = artwork::selection(self.db, SHOP, &id);
         let mut settled: Vec<(Artwork, Value, Value)> = Vec::new();
-        let mut incoming: Vec<(&'static str, Option<String>)> = Vec::new();
+        let mut incoming: Vec<IncomingArtwork> = Vec::new();
         for kind in ARTWORK {
             let (asset_type, field) = kind;
-            let local = json!(artwork::custom_game_url(game, picks.as_ref(), asset_type));
+            let shown = artwork::custom_game_url(game, picks.as_ref(), asset_type);
+            let local = json!(shown);
             let account = json!(text(remote, field));
             let last = baseline.get(asset_type);
             let was = |side: &str| last.and_then(|l| l.get(side)).cloned().unwrap_or_default();
@@ -460,29 +548,35 @@ impl Run<'_> {
             };
             if sends {
                 if self.can_send {
-                    self.send_artwork(&id, asset_type, &local)?;
-                    self.sent_artwork.push((key.to_string(), kind, local));
+                    let remote = self.send_artwork(&id, asset_type, &local)?;
+                    self.record_artwork(key, vec![(kind, local, remote.unwrap_or(account))])?;
                 }
                 continue;
             }
             let receives = account != was("remote") || last.is_none();
             if receives && account != local {
-                let url = account
-                    .as_str()
-                    .filter(|url| url.starts_with("https://") || url.starts_with("http://"));
-                incoming.push((asset_type, url.map(str::to_string)));
-                settled.push((kind, account.clone(), account));
+                incoming.push(IncomingArtwork {
+                    kind,
+                    shown,
+                    account,
+                });
             } else {
                 settled.push((kind, local, account));
             }
         }
         if title.is_some() || !incoming.is_empty() {
-            self.receive(key, title, &incoming)?;
+            settled.extend(self.receive(key, title, incoming)?);
         }
         self.record_artwork(key, settled)
     }
 
-    fn send_artwork(&self, id: &str, asset_type: &str, local: &Value) -> Result<(), ApiError> {
+    /// The account's value after the request, or None when nothing was sent.
+    fn send_artwork(
+        &self,
+        id: &str,
+        asset_type: &str,
+        local: &Value,
+    ) -> Result<Option<Value>, ApiError> {
         let path = format!(
             "/profile/games/{SHOP}/{id}/artwork/{}",
             artwork::kind(asset_type)
@@ -491,9 +585,10 @@ impl Run<'_> {
             None => self
                 .scope
                 .request(self.api, || self.api.delete(&path, options()))
-                .map(|_| ()),
+                .map(|_| Some(Value::Null)),
             Some(url) if url.starts_with("local:") => {
                 artwork::upload_cloud(self.api, self.http, SHOP, id, asset_type, url)
+                    .map(|uploaded| uploaded.map(Value::String))
                     .map_err(ApiError::Network)
             }
             Some(url) if url.starts_with("https://") && url.contains(STEAMGRIDDB_CDN) => self
@@ -505,23 +600,49 @@ impl Run<'_> {
                         options(),
                     )
                 })
-                .map(|_| ()),
+                .map(|_| Some(local.clone())),
             // The account only takes SteamGridDB images and uploads.
-            Some(_) => Ok(()),
+            Some(_) => Ok(None),
         }
     }
 
     /// Writes the account's title and artwork to the record and its assets.
+    /// What the user changed since it was read stays, and goes up with the
+    /// next sync.
     fn receive(
         &mut self,
         key: &str,
-        title: Option<String>,
-        incoming: &[(&'static str, Option<String>)],
-    ) -> Result<(), ApiError> {
+        title: Option<IncomingTitle>,
+        incoming: Vec<IncomingArtwork>,
+    ) -> Result<Vec<(Artwork, Value, Value)>, ApiError> {
         let id = key.strip_prefix("custom:").unwrap_or_default();
-        artwork::store_custom_game(self.db, id, title, incoming).map_err(ApiError::Network)?;
+        let settled = self.write(|| {
+            let Some(game) = self.stored(key) else {
+                return Ok(Vec::new());
+            };
+            let picks = artwork::selection(self.db, SHOP, id);
+            let title = title
+                .filter(|incoming| game.get("title") == incoming.shown.as_ref())
+                .map(|incoming| incoming.title);
+            let mut changes = Vec::new();
+            let mut settled = Vec::new();
+            for slot in incoming {
+                let asset_type = slot.kind.0;
+                let now = artwork::custom_game_url(&game, picks.as_ref(), asset_type);
+                let local = if now == slot.shown {
+                    changes.push((asset_type, slot.url()));
+                    slot.account.clone()
+                } else {
+                    json!(slot.shown)
+                };
+                settled.push((slot.kind, local, slot.account));
+            }
+            artwork::store_custom_game_locked(self.db, id, title, &changes)
+                .map_err(ApiError::Network)?;
+            Ok(settled)
+        })?;
         self.report.received += 1;
-        Ok(())
+        Ok(settled)
     }
 
     fn record_artwork(
@@ -529,7 +650,7 @@ impl Run<'_> {
         key: &str,
         settled: Vec<(Artwork, Value, Value)>,
     ) -> Result<(), ApiError> {
-        library_actions::update_game_record(self.db, key, |game| {
+        self.update(key, |game| {
             let Some(Value::Object(baseline)) = game.get_mut(BASELINE) else {
                 return;
             };
@@ -539,25 +660,47 @@ impl Run<'_> {
             }
         })
         .map(|_| ())
-        .map_err(database)
     }
+}
 
-    /// The account gives an uploaded image a new URL: read it back, or the
-    /// next sync would download this computer's own image.
-    fn record_sent_artwork(&mut self) -> Result<(), ApiError> {
-        if self.sent_artwork.is_empty() {
-            return Ok(());
+/// The playtime of a request, kept until its answer arrives.
+fn pending_session(changes: &Obj, remote: &Obj) -> Option<Value> {
+    let seconds = changes.get("playTimeDeltaInSeconds")?;
+    Some(json!({
+        "seconds": seconds,
+        "lastTimePlayed": changes.get("lastTimePlayed"),
+        "accountSeconds": remote.get("playTimeInSeconds"),
+        "accountLastTimePlayed": remote.get("lastTimePlayed"),
+    }))
+}
+
+/// The answer to a sent session got lost: when the account has the session,
+/// it joins the last synced values, so it is not sent again.
+fn settle_session(game: &mut Obj, remote: &Obj) {
+    let Some(Value::Object(session)) = game.remove(PENDING_SESSION) else {
+        return;
+    };
+    let Some(Value::Object(baseline)) = game.get_mut(BASELINE) else {
+        return;
+    };
+    let number = |obj: &Obj, field: &str| obj.get(field).and_then(Value::as_i64).unwrap_or(0);
+    let sent = number(&session, "seconds");
+    let at = played_at(&session);
+    let before = session.get("accountLastTimePlayed").and_then(date_ms);
+    // The account keeps the newest end of a session, which tells whether this
+    // one arrived. Another computer's later session hides it: then the total
+    // has to have grown by at least as much.
+    let arrived = if at > before && played_at(remote) <= at {
+        played_at(remote) == at
+    } else {
+        number(remote, "playTimeInSeconds") >= number(&session, "accountSeconds") + sent
+    };
+    if arrived {
+        let synced = number(baseline, "playTimeInSeconds") + sent;
+        baseline.insert("playTimeInSeconds".into(), json!(synced));
+        if at.is_some() {
+            baseline.insert("lastTimePlayed".into(), session["lastTimePlayed"].clone());
         }
-        let account = self.account()?;
-        for (key, kind, local) in std::mem::take(&mut self.sent_artwork) {
-            let id = key.strip_prefix("custom:").unwrap_or_default();
-            let Some(remote) = account.games.get(id) else {
-                continue;
-            };
-            let url = json!(text(remote, kind.1));
-            self.record_artwork(&key, vec![(kind, local, url)])?;
-        }
-        Ok(())
     }
 }
 
@@ -750,6 +893,59 @@ mod tests {
                 "lastTimePlayed": "2026-12-20T10:00:00.000Z",
             })
         );
+    }
+
+    /// A game whose 60 second session was sent and got no answer.
+    fn interrupted(changed: impl FnOnce(&mut Obj)) -> Value {
+        let mut played = game(3660);
+        played.insert("lastTimePlayed".into(), json!("2026-12-27T10:00:00.000Z"));
+        let mut remote = account(9000);
+        let body = changes(&played, Some(&account(3600)), Some(&remote), true);
+        played.insert(BASELINE.into(), Value::Object(account(3600)));
+        played.insert(
+            PENDING_SESSION.into(),
+            pending_session(&body, &remote).unwrap(),
+        );
+        changed(&mut remote);
+        settle_session(&mut played, &remote);
+        assert!(!played.contains_key(PENDING_SESSION));
+        let known = played[BASELINE].as_object().unwrap();
+        Value::Object(changes(&played, Some(known), Some(&remote), true))
+    }
+
+    #[test]
+    fn a_session_the_account_already_has_is_not_sent_again() {
+        let arrived = interrupted(|remote| {
+            remote.insert("playTimeInSeconds".into(), json!(9060));
+            remote.insert("lastTimePlayed".into(), json!("2026-12-27T10:00:00.000Z"));
+        });
+        assert_eq!(arrived, json!({}));
+    }
+
+    #[test]
+    fn a_session_that_did_not_arrive_is_sent_again() {
+        let session = json!({
+            "playTimeDeltaInSeconds": 60,
+            "lastTimePlayed": "2026-12-27T10:00:00.000Z",
+        });
+        assert_eq!(interrupted(|_| ()), session);
+        // an older session of another computer arrived meanwhile
+        let other = interrupted(|remote| {
+            remote.insert("playTimeInSeconds".into(), json!(9600));
+            remote.insert("lastTimePlayed".into(), json!("2026-12-26T10:00:00.000Z"));
+        });
+        assert_eq!(other, session);
+    }
+
+    #[test]
+    fn another_account_knows_nothing_of_the_game() {
+        let mut synced = game(3600);
+        let clean = synced.clone();
+        for field in [BASELINE, CREATING, PENDING_SESSION] {
+            synced.insert(field.into(), json!({}));
+        }
+        forget_account(&mut synced);
+        assert_eq!(synced, clean);
     }
 
     #[test]

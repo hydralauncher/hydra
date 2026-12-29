@@ -1141,21 +1141,17 @@ pub struct CustomGameUpdate {
 /// The custom game's title and artwork, its shop assets, and the `local:`
 /// files it no longer uses deleted. Returns the record.
 pub fn update_custom_game(db: &Db, key: &str, update: &CustomGameUpdate) -> Result<Obj, String> {
-    let game = store_custom_game(db, key, update)?;
+    let game = library_actions::with_write_lock(|| update_custom_game_locked(db, key, update))?;
     crate::custom_games_sync::changed("custom");
     Ok(game)
 }
 
-/// [`update_custom_game`] without a sync, for changes that come from one.
-pub(crate) fn store_custom_game(
+/// [`update_custom_game`] without a sync, for a caller that holds the write lock.
+pub(crate) fn update_custom_game_locked(
     db: &Db,
     key: &str,
     update: &CustomGameUpdate,
 ) -> Result<Obj, String> {
-    library_actions::with_write_lock(|| update_custom_game_locked(db, key, update))
-}
-
-fn update_custom_game_locked(db: &Db, key: &str, update: &CustomGameUpdate) -> Result<Obj, String> {
     let mut game: Obj = db
         .get_in(keys::GAMES, key)
         .ok_or_else(|| "Game not found".to_string())?;

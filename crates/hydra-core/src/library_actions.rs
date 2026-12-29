@@ -802,7 +802,8 @@ pub fn remove_from_library(
         .collect();
     {
         let _guard = WRITE_QUEUE.lock().unwrap_or_else(|e| e.into_inner());
-        let mut updated = game.clone();
+        // A sync may have written to the record since it was read.
+        let mut updated = local_game(db, &key).unwrap_or_else(|| game.clone());
         // No executable path.
         updated.insert("executablePath".into(), Value::Null);
         updated.insert("isDeleted".into(), Value::Bool(true));

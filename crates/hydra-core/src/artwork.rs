@@ -103,7 +103,17 @@ fn set_custom_game_artwork(
 
 /// Writes a custom game's title (None keeps it) and the given artwork to its
 /// own fields, and deletes the local files it no longer shows.
-pub(crate) fn store_custom_game(
+fn store_custom_game(
+    db: &Db,
+    object_id: &str,
+    title: Option<String>,
+    changes: &[(&str, Option<String>)],
+) -> Result<(), String> {
+    library_actions::with_write_lock(|| store_custom_game_locked(db, object_id, title, changes))
+}
+
+/// [`store_custom_game`] for a caller that holds the write lock.
+pub(crate) fn store_custom_game_locked(
     db: &Db,
     object_id: &str,
     title: Option<String>,
@@ -136,14 +146,13 @@ pub(crate) fn store_custom_game(
         custom_cover_image_url: Some(next("grid")),
         ..Default::default()
     };
-    crate::scan::store_custom_game(db, &key, &update)?;
+    let mut stored = crate::scan::update_custom_game_locked(db, &key, &update)?;
     // The own fields hold the artwork now, not the older version's ones.
-    library_actions::update_game_record(db, &key, |game| {
-        for asset_type in ["icon", "logo", "hero"] {
-            game.insert(manual_fields(asset_type).0.into(), Value::Null);
-        }
-    })
-    .map_err(|error| error.to_string())?;
+    for asset_type in ["icon", "logo", "hero"] {
+        stored.insert(manual_fields(asset_type).0.into(), Value::Null);
+    }
+    db.put_in(keys::GAMES, &key, &stored)
+        .map_err(|error| error.to_string())?;
     let mut selected = current_selected(db, "custom", object_id);
     for (asset_type, url) in changes {
         selected.remove(*asset_type);
@@ -729,7 +738,7 @@ pub fn delete_cloud(api: &HydraApi, shop: &str, object_id: &str, asset_type: &st
 }
 
 /// Subscribers: upload URL, PUT the bytes, then point the artwork at the
-/// uploaded image.
+/// uploaded image. Returns its URL, or None when nothing was uploaded.
 pub fn upload_cloud(
     api: &HydraApi,
     http: &reqwest::blocking::Client,
@@ -737,16 +746,16 @@ pub fn upload_cloud(
     object_id: &str,
     asset_type: &str,
     local_url: &str,
-) -> Result<(), String> {
+) -> Result<Option<String>, String> {
     let Some(path) = local_url.strip_prefix("local:") else {
-        return Ok(());
+        return Ok(None);
     };
     if skip_write("uploadCustomArtwork", shop, object_id, asset_type) {
-        return Ok(());
+        return Ok(None);
     }
     let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
     if bytes.is_empty() || bytes.len() as u64 > MAX_UPLOAD_BYTES {
-        return Ok(());
+        return Ok(None);
     }
     let extension = Path::new(path)
         .extension()
@@ -764,7 +773,7 @@ pub fn upload_cloud(
         _ if bytes.len() > 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" => {
             ("webp", "image/webp")
         }
-        _ => return Ok(()),
+        _ => return Ok(None),
     };
     let kind = kind(asset_type);
     let target = api
@@ -794,5 +803,5 @@ pub fn upload_cloud(
         Options::default(),
     )
     .map_err(|e| e.to_string())?;
-    Ok(())
+    Ok(Some(image_url.to_string()))
 }
