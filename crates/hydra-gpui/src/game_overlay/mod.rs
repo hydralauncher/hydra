@@ -37,8 +37,8 @@ const ACK_TIMEOUT: Duration = Duration::from_millis(500);
 const PANEL_REFRESH: Duration = Duration::from_millis(500);
 const HUD_REFRESH: Duration = Duration::from_millis(250);
 /// How often the loop runs while the metrics are all that shows: often
-/// enough to take in every frame time of a game at a thousand frames a second.
-const HUD_TICK: Duration = Duration::from_millis(50);
+/// enough for the graph to move with the game's frames.
+const HUD_TICK: Duration = Duration::from_millis(16);
 /// How long the metrics stay away after the game stopped drawing them.
 const HUD_RETRY: Duration = Duration::from_secs(5);
 const HUD_LEVEL_KEY: &str = "overlayMetricsLevel";
@@ -550,12 +550,18 @@ impl Controller {
             self.hud_info = Some(self.meter.info(content.hud, hud_slot.as_ref()));
             self.last_hud = Some(now);
         }
+        let graph_moved = content.hud > 0
+            && !hud_refresh
+            && self
+                .hud_info
+                .as_mut()
+                .is_some_and(|info| self.meter.advance(info));
         surface.draw(
             now,
             layout,
             self.panel_info.clone(),
             self.hud_info.clone().filter(|_| content.hud > 0),
-            refresh || hud_refresh,
+            refresh || hud_refresh || graph_moved,
             cx,
         )?;
         Ok(None)

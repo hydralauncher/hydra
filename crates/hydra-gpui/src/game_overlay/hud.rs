@@ -85,6 +85,17 @@ pub fn extent(level: u8) -> (f32, f32) {
     }
 }
 
+/// How many points a level's graph has: one per frame, the latest last, so
+/// the line moves on with every frame the game draws.
+fn graph_points(level: u8) -> usize {
+    (match level {
+        2 => STRIP_GRAPH.0 / STRIP_STEP,
+        3 => PANEL_GRAPH.0 / STRIP_STEP,
+        4 => FULL_GRAPH.0 / FULL_STEP,
+        _ => 0.0,
+    }) as usize
+}
+
 struct Cursor {
     pid: u32,
     nonce: u32,
@@ -150,6 +161,13 @@ impl Meter {
         self.sampler = None;
     }
 
+    /// Moves the graph of `info` on to the latest frames and leaves its
+    /// figures as they are. `false` when the level has no graph.
+    pub fn advance(&self, info: &mut Info) -> bool {
+        info.columns = self.pacing.recent(graph_points(info.level));
+        !info.columns.is_empty()
+    }
+
     pub fn info(&mut self, level: u8, slot: Option<&SlotSnapshot>) -> Info {
         let reading = if level >= 2 {
             let wanted = Wanted {
@@ -169,12 +187,7 @@ impl Meter {
             self.sampler = None;
             Reading::default()
         };
-        let points = match level {
-            2 => STRIP_GRAPH.0 / STRIP_STEP,
-            3 => PANEL_GRAPH.0 / STRIP_STEP,
-            4 => FULL_GRAPH.0 / FULL_STEP,
-            _ => 0.0,
-        } as usize;
+        let points = graph_points(level);
         if self.head.is_none() {
             self.head = head();
         }
@@ -202,7 +215,7 @@ impl Meter {
         Info {
             level,
             summary: self.pacing.summary(),
-            columns: self.pacing.columns(points),
+            columns: self.pacing.recent(points),
             reading,
             api,
             resolution,
@@ -447,12 +460,7 @@ impl Info {
     /// Made-up figures, to look at a level without a game (dev.rs).
     pub fn sample(level: u8) -> Self {
         const GB: u64 = 1024 * 1024 * 1024;
-        let points = match level {
-            2 => STRIP_GRAPH.0 / STRIP_STEP,
-            3 => PANEL_GRAPH.0 / STRIP_STEP,
-            4 => FULL_GRAPH.0 / FULL_STEP,
-            _ => 0.0,
-        } as usize;
+        let points = graph_points(level);
         let columns = (0..points)
             .map(|index| {
                 Some(if index == points * 3 / 10 {

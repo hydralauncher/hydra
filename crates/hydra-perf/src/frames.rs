@@ -105,6 +105,20 @@ impl Pacing {
         })
     }
 
+    /// The last `count` frame times, in milliseconds, oldest first. `None`
+    /// at the start where the game has not drawn that many frames.
+    pub fn recent(&self, count: usize) -> Vec<Option<f32>> {
+        let held = self.frames.len().min(count);
+        let mut recent = vec![None; count - held];
+        recent.extend(
+            self.frames
+                .iter()
+                .skip(self.frames.len() - held)
+                .map(|micros| Some(*micros as f32 / MICROS_PER_MILLI)),
+        );
+        recent
+    }
+
     /// The window cut into `count` equal spans of time, oldest first: the
     /// longest frame time, in milliseconds, of the frames that ended in each
     /// span, so a single slow frame still shows. `None` where no frame ended.
@@ -203,6 +217,18 @@ mod tests {
         assert_eq!(columns.len(), 20);
         assert_eq!(columns[19], Some(40.0));
         assert!(columns[10].is_some_and(|value| (value - 16.667).abs() < 0.01));
+    }
+
+    #[test]
+    fn recent_gives_the_last_frames_after_the_empty_start() {
+        let mut pacing = steady(3, FRAME_60);
+        pacing.push(40_000);
+        let recent = pacing.recent(6);
+        assert_eq!(recent.len(), 6);
+        assert_eq!(recent[..2], [None, None]);
+        assert_eq!(recent[5], Some(40.0));
+        assert_eq!(pacing.recent(2).len(), 2);
+        assert_eq!(pacing.recent(2)[1], Some(40.0));
     }
 
     #[test]
