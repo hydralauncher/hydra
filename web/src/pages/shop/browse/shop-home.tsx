@@ -115,12 +115,7 @@ export function ShopHome({ items, onTabChange }: Readonly<ShopHomeProps>) {
                   <small>{contentsOf(game).join(" · ")}</small>
                 </span>
                 {game.isMine && (
-                  <i
-                    className="shop-game-dot"
-                    role="img"
-                    title={t("in_library")}
-                    aria-label={t("in_library")}
-                  />
+                  <i className="shop-game-dot" title={t("in_library")} />
                 )}
               </button>
             ))}

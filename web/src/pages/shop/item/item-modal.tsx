@@ -172,6 +172,17 @@ function FrameDetails({ item, onClose }: Readonly<PartProps<ShopFrameItem>>) {
   );
 }
 
+function SaveNotice({ gameName }: Readonly<{ gameName: string }>) {
+  const { t } = useTranslation("shop");
+  const { areSavesKnown } = useShop();
+  return (
+    <div className="shop-item-modal__notice">
+      {areSavesKnown && <b>{t("no_save_title", { game: gameName })}</b>}
+      <span>{t(areSavesKnown ? "no_save_text" : "saves_unknown")}</span>
+    </div>
+  );
+}
+
 function WidgetDetails({
   item,
   userId,
@@ -181,8 +192,7 @@ function WidgetDetails({
   const navigate = useNavigate();
   const { hasActiveSubscription } = useUserDetails();
   const { showHydraCloudModal } = useSubscription();
-  const { games, overview, coins, areSavesKnown, isBusy, addWidget } =
-    useShop();
+  const { games, overview, coins, isBusy, addWidget } = useShop();
   const game = item.game ? (games.get(item.game) ?? null) : null;
   const hasSave = !game || game.hasSave;
   const isCloudLocked = item.isCloudOnly && !hasActiveSubscription;
@@ -273,17 +283,7 @@ function WidgetDetails({
         )}
       </div>
       <p className="shop-item-modal__text">{item.description}</p>
-      {game && areSavesKnown && !hasSave && (
-        <div className="shop-item-modal__notice">
-          <b>{t("no_save_title", { game: game.name })}</b>
-          <span>{t("no_save_text")}</span>
-        </div>
-      )}
-      {game && !areSavesKnown && !hasSave && (
-        <div className="shop-item-modal__notice">
-          <span>{t("saves_unknown")}</span>
-        </div>
-      )}
+      {game && !hasSave && <SaveNotice gameName={game.name} />}
       <Facts facts={facts} />
       {item.price !== null && !item.isOwned && coins !== null && (
         <PriceTicket label={t("price")} price={item.price} coins={coins} />

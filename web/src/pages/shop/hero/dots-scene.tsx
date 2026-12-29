@@ -51,6 +51,100 @@ const REVEAL_FILL = 0.74;
 const MIN_REVEAL_SHARE = 0.02;
 const AWAY = { x: -999, y: -999 };
 
+interface Slot {
+  x: number;
+  y: number;
+  card: DotsCard;
+}
+
+interface DotsView {
+  left: number;
+  width: number;
+  seconds: number;
+  pointer: typeof AWAY;
+}
+
+const dotRadius = (
+  x: number,
+  y: number,
+  brightness: number,
+  { left, seconds, pointer }: DotsView
+) => {
+  const wave =
+    WAVE.base +
+    WAVE.swing * Math.sin(x * WAVE.x + y * WAVE.y - seconds * WAVE.speed);
+  const light = (brightness / 255) ** LIGHT.gamma * LIGHT.gain + LIGHT.floor;
+  const near = 1 - Math.hypot(x - pointer.x, y - pointer.y) / POINTER_RADIUS;
+  const value =
+    light * Math.min(1, (x - left) / FADE_WIDTH) * wave +
+    Math.max(0, near) * POINTER_BOOST;
+  return Math.min(1, value * DOT_GAIN) * CELL * DOT_FILL;
+};
+
+const traceDot = (
+  context: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  radius: number
+) => {
+  context.moveTo(x + radius, y);
+  context.arc(x, y, radius, 0, Math.PI * 2);
+};
+
+const traceDots = (
+  context: CanvasRenderingContext2D,
+  slot: Slot,
+  view: DotsView
+) => {
+  for (let row = 0; row < ROWS_PER_CARD; row += 1) {
+    const y = slot.y + row * CELL + CELL / 2;
+    if (y < -CELL || y > SCENE_HEIGHT + CELL) continue;
+    for (let column = 0; column < COLUMNS_PER_CARD; column += 1) {
+      const x = slot.x + column * CELL + CELL / 2;
+      if (x > view.width + CELL) break;
+      const brightness = slot.card.brightness[row * COLUMNS_PER_CARD + column];
+      const radius = dotRadius(x, y, brightness, view);
+      if (radius >= MIN_DOT_RADIUS) traceDot(context, x, y, radius);
+    }
+  }
+};
+
+const traceReveal = (
+  context: CanvasRenderingContext2D,
+  slot: Slot,
+  amount: number
+) => {
+  const reach = Math.hypot(CARD_WIDTH, CARD_HEIGHT) * REVEAL_REACH;
+  for (let y = CELL / 2; y < CARD_HEIGHT + CELL; y += CELL) {
+    for (let x = CELL / 2; x < CARD_WIDTH + CELL; x += CELL) {
+      const away = Math.hypot(x - CARD_WIDTH / 2, y - CARD_HEIGHT / 2) / reach;
+      const share = Math.min(
+        1,
+        Math.max(0, (amount * REVEAL_SPREAD - away) / REVEAL_EDGE)
+      );
+      if (share < MIN_REVEAL_SHARE) continue;
+      traceDot(context, slot.x + x, slot.y + y, share * CELL * REVEAL_FILL);
+    }
+  }
+};
+
+const revealCard = (
+  context: CanvasRenderingContext2D,
+  slot: Slot,
+  amount: number
+) => {
+  if (amount <= 0) return;
+  context.save();
+  context.beginPath();
+  if (amount >= 1) context.rect(slot.x, slot.y, CARD_WIDTH, CARD_HEIGHT);
+  else traceReveal(context, slot, amount);
+  context.clip();
+  context.clearRect(slot.x, slot.y, CARD_WIDTH, CARD_HEIGHT);
+  context.translate(slot.x, slot.y);
+  slot.card.paint(context);
+  context.restore();
+};
+
 export function DotsScene({ isActive, width, items }: Readonly<SceneProps>) {
   const { profile } = useShop();
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -108,7 +202,7 @@ export function DotsScene({ isActive, width, items }: Readonly<SceneProps>) {
   }, []);
 
   const { slots, order } = useMemo(() => {
-    const placed: { x: number; y: number; card: DotsCard }[] = [];
+    const placed: Slot[] = [];
     if (cards.length === 0) return { slots: placed, order: placed };
     const shift =
       CARDS_PER_COLUMN % cards.length === 0 ? Math.floor(cards.length / 2) : 0;
@@ -157,72 +251,22 @@ export function DotsScene({ isActive, width, items }: Readonly<SceneProps>) {
       }
       context.fillStyle = DOT_COLOR;
       context.beginPath();
-      for (const { x: cardX, y: cardY, card } of slots) {
-        for (let row = 0; row < ROWS_PER_CARD; row += 1) {
-          const y = cardY + row * CELL + CELL / 2;
-          if (y < -CELL || y > SCENE_HEIGHT + CELL) continue;
-          for (let column = 0; column < COLUMNS_PER_CARD; column += 1) {
-            const x = cardX + column * CELL + CELL / 2;
-            if (x > width + CELL) break;
-            const light =
-              card.brightness[row * COLUMNS_PER_CARD + column] / 255;
-            const wave =
-              WAVE.base +
-              WAVE.swing *
-                Math.sin(x * WAVE.x + y * WAVE.y - seconds * WAVE.speed);
-            let value =
-              (light ** LIGHT.gamma * LIGHT.gain + LIGHT.floor) *
-              Math.min(1, (x - left) / FADE_WIDTH) *
-              wave;
-            const distance = Math.hypot(x - pointer.x, y - pointer.y);
-            if (distance < POINTER_RADIUS) {
-              value += (1 - distance / POINTER_RADIUS) * POINTER_BOOST;
-            }
-            const radius = Math.min(1, value * DOT_GAIN) * CELL * DOT_FILL;
-            if (radius < MIN_DOT_RADIUS) continue;
-            context.moveTo(x + radius, y);
-            context.arc(x, y, radius, 0, Math.PI * 2);
-          }
-        }
+      for (const slot of slots) {
+        traceDots(context, slot, { left, width, seconds, pointer });
       }
       context.fill();
-
-      const reveal = (slot: (typeof order)[number], amount: number) => {
-        if (amount <= 0) return;
-        context.save();
-        context.beginPath();
-        if (amount >= 1) {
-          context.rect(slot.x, slot.y, CARD_WIDTH, CARD_HEIGHT);
-        } else {
-          const reach = Math.hypot(CARD_WIDTH, CARD_HEIGHT) * REVEAL_REACH;
-          for (let y = CELL / 2; y < CARD_HEIGHT + CELL; y += CELL) {
-            for (let x = CELL / 2; x < CARD_WIDTH + CELL; x += CELL) {
-              const away =
-                Math.hypot(x - CARD_WIDTH / 2, y - CARD_HEIGHT / 2) / reach;
-              const share = Math.min(
-                1,
-                Math.max(0, (amount * REVEAL_SPREAD - away) / REVEAL_EDGE)
-              );
-              if (share < MIN_REVEAL_SHARE) continue;
-              const radius = share * CELL * REVEAL_FILL;
-              context.moveTo(slot.x + x + radius, slot.y + y);
-              context.arc(slot.x + x, slot.y + y, radius, 0, Math.PI * 2);
-            }
-          }
-        }
-        context.clip();
-        context.clearRect(slot.x, slot.y, CARD_WIDTH, CARD_HEIGHT);
-        context.translate(slot.x, slot.y);
-        slot.card.paint(context);
-        context.restore();
-      };
 
       const turn = Math.floor(seconds / REVEAL_PERIOD_S);
       const elapsed = seconds - turn * REVEAL_PERIOD_S;
       if (turn > 0 && order.length > 1 && elapsed < HIDE_S) {
-        reveal(order[(turn - 1) % order.length], 1 - elapsed / HIDE_S);
+        revealCard(
+          context,
+          order[(turn - 1) % order.length],
+          1 - elapsed / HIDE_S
+        );
       }
-      reveal(
+      revealCard(
+        context,
         order[turn % order.length],
         turn > 0 && order.length > 1 ? (elapsed - REVEAL_DELAY_S) / REVEAL_S : 1
       );

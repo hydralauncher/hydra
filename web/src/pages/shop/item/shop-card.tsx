@@ -98,10 +98,10 @@ export function ShopCard({ item }: Readonly<{ item: ShopItem }>) {
     });
   }
 
-  const detail =
-    item.kind === "frame"
-      ? t(item.frame.assetType === "VIDEO" ? "frame_animated" : "frame_static")
-      : sizeLabel(item.size.w, item.size.h);
+  let detail: string;
+  if (item.kind !== "frame") detail = sizeLabel(item.size.w, item.size.h);
+  else if (item.frame.assetType === "VIDEO") detail = t("frame_animated");
+  else detail = t("frame_static");
 
   return (
     <button

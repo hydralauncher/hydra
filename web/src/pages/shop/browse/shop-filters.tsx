@@ -1,3 +1,4 @@
+import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -127,7 +128,7 @@ export function ShopFilters({
             {groups.map(
               ([title, options]) =>
                 options.length > 0 && (
-                  <div key={title} role="group" aria-label={title}>
+                  <DropdownMenu.Group key={title} aria-label={title}>
                     <TabMenuHeading>{title}</TabMenuHeading>
                     {options.map(({ game, count }) => (
                       <TabMenuRadioItem
@@ -141,7 +142,7 @@ export function ShopFilters({
                         }
                       />
                     ))}
-                  </div>
+                  </DropdownMenu.Group>
                 )
             )}
           </TabMenuRadioGroup>
@@ -166,9 +167,9 @@ export function ShopFilters({
           {t("clear_filters")}
         </Button>
       )}
-      <span className="shop-filters__count" role="status">
+      <output className="shop-filters__count">
         {resultCount !== null && t("results", { count: resultCount })}
-      </span>
+      </output>
       <TabMenu
         label={t("sort")}
         trigger={
