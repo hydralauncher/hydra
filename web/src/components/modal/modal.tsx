@@ -5,6 +5,7 @@ import { XIcon } from "@primer/octicons-react";
 import "./modal.scss";
 
 import { Backdrop } from "../backdrop/backdrop";
+import { useFocusTrap } from "@renderer/hooks/use-focus-trap";
 import { useTranslation } from "react-i18next";
 import cn from "classnames";
 
@@ -19,6 +20,8 @@ export interface ModalProps {
   noContentPadding?: boolean;
   children: React.ReactNode;
   clickOutsideToClose?: boolean;
+  canClose?: boolean;
+  trapFocus?: boolean;
   className?: string;
   backdropClassName?: string;
 }
@@ -34,17 +37,24 @@ export function Modal({
   noContentPadding,
   children,
   clickOutsideToClose = true,
+  canClose = true,
+  trapFocus = false,
   className,
   backdropClassName,
 }: ModalProps) {
   const [isClosing, setIsClosing] = useState(false);
   const [portalTarget, setPortalTarget] = useState<Element | null>(null);
   const modalContentRef = useRef<HTMLDivElement | null>(null);
+  const titleId = useId();
   const descriptionId = useId();
 
   const { t } = useTranslation("modal");
 
+  useFocusTrap(modalContentRef, trapFocus && visible);
+
   const handleCloseClick = useCallback(() => {
+    if (!canClose) return;
+
     onCloseStart?.();
     setIsClosing(true);
     const zero = performance.now();
@@ -57,7 +67,7 @@ export function Modal({
         setIsClosing(false);
       }
     });
-  }, [onClose, onCloseStart]);
+  }, [canClose, onClose, onCloseStart]);
 
   const isTopMostModal = () => {
     const openModals = document.querySelectorAll("[role=dialog], dialog[open]");
@@ -140,6 +150,7 @@ export function Modal({
           className
         )}
         role="dialog"
+        aria-labelledby={title && !headerContent ? titleId : undefined}
         aria-describedby={description ? descriptionId : undefined}
         ref={modalContentRef}
         data-hydra-dialog
@@ -151,7 +162,7 @@ export function Modal({
         >
           {headerContent ?? (
             <div className="modal__header-title">
-              <h3>{title}</h3>
+              <h3 id={titleId}>{title}</h3>
               {description && <p id={descriptionId}>{description}</p>}
             </div>
           )}
@@ -159,6 +170,7 @@ export function Modal({
           <button
             type="button"
             onClick={handleCloseClick}
+            disabled={!canClose}
             className="modal__close-button"
             aria-label={t("close")}
           >
