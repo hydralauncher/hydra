@@ -7,7 +7,7 @@ use x11rb::protocol::randr::ConnectionExt as _;
 use x11rb::protocol::shape::{ConnectionExt as _, SK, SO};
 use x11rb::protocol::xproto::{AtomEnum, ClipOrdering, ConnectionExt as _, Rectangle};
 use zbus::blocking::Connection;
-use zbus::zvariant::{OwnedValue, Value};
+use zbus::zvariant::OwnedValue;
 
 #[derive(Clone, Copy, PartialEq)]
 pub struct Monitor {
@@ -251,38 +251,4 @@ pub fn quiet() -> bool {
             .output()
             .is_ok_and(|output| output.stdout.starts_with(b"false"));
     banners_off || inhibited() == Some(true)
-}
-
-fn setting(bus: &Connection, namespace: &str, key: &str) -> Option<OwnedValue> {
-    bus.call_method(
-        Some("org.freedesktop.portal.Desktop"),
-        "/org/freedesktop/portal/desktop",
-        Some("org.freedesktop.portal.Settings"),
-        "Read",
-        &(namespace, key),
-    )
-    .ok()?
-    .body()
-    .deserialize()
-    .ok()
-}
-
-fn inner(value: &Value) -> Option<(Option<bool>, Option<String>)> {
-    match value {
-        Value::Value(value) => inner(value),
-        Value::Bool(value) => Some((Some(*value), None)),
-        Value::Str(value) => Some((None, Some(value.to_string()))),
-        _ => None,
-    }
-}
-
-pub fn reduced_motion() -> bool {
-    let Ok(bus) = Connection::session() else {
-        return false;
-    };
-    let gnome = setting(&bus, "org.gnome.desktop.interface", "enable-animations")
-        .and_then(|value| inner(&value)?.0);
-    let kde = setting(&bus, "org.kde.kdeglobals.KDE", "AnimationDurationFactor")
-        .and_then(|value| inner(&value)?.1);
-    gnome == Some(false) || kde.and_then(|v| v.parse::<f32>().ok()) == Some(0.0)
 }

@@ -193,12 +193,11 @@ pub const SCROLL_HOVER_DELAY: std::time::Duration = std::time::Duration::from_mi
 
 /// prefers-reduced-motion: Chromium reads "Show animations in Windows"
 /// (SPI_GETCLIENTAREAANIMATION). Software rendering reduces it too.
-pub fn reduced_motion() -> bool {
-    software_rendering() || system_reduced_motion()
-}
-
 #[cfg(windows)]
-pub fn system_reduced_motion() -> bool {
+pub fn reduced_motion() -> bool {
+    if software_rendering() {
+        return true;
+    }
     #[link(name = "user32")]
     unsafe extern "system" {
         fn SystemParametersInfoW(
@@ -218,8 +217,8 @@ pub fn system_reduced_motion() -> bool {
 }
 
 #[cfg(not(windows))]
-pub fn system_reduced_motion() -> bool {
-    false
+pub fn reduced_motion() -> bool {
+    software_rendering()
 }
 
 // ---- CSS timing functions ---------------------------------------------------

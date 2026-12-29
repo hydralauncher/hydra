@@ -64,8 +64,7 @@ struct Env {
     away: bool,
     quiet: bool,
     game: bool,
-    reduced: bool,
-    plain: bool,
+    flat: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
@@ -560,8 +559,6 @@ fn probe(cx: &mut App) {
     };
     let unknown = Env {
         quiet: quiet.unwrap_or(true),
-        reduced: crate::theme::system_reduced_motion(),
-        plain: crate::theme::software_rendering(),
         ..Default::default()
     };
     if stuck {
@@ -628,8 +625,7 @@ fn environment(known: Env, heard: &OnceLock<bool>) -> Env {
     let _ = heard.set(quiet);
     #[cfg(target_os = "linux")]
     let known = Env {
-        reduced: known.reduced || linux::reduced_motion(),
-        plain: known.plain || !linux::composited(),
+        flat: !linux::composited(),
         ..known
     };
     Env {
@@ -724,7 +720,7 @@ fn next(now: Instant, cx: &mut App) -> Option<Duration> {
         host.next_id += 1;
         host.next_id
     })?;
-    let stage = !env.reduced && !env.plain && card::stage_span(&entry.notice).is_some();
+    let stage = !env.flat && card::stage_span(&entry.notice).is_some();
     let loading = pictures::load(&entry.notice, move |slot, image, cx| {
         let taken = with(cx, |host, _| match host.run.as_mut() {
             Some(run) if run.id == id && run.route == Route::Loading => {
@@ -981,7 +977,7 @@ pub fn presented(id: Option<u64>, cx: &mut App) {
         }
         run.started = Some(Instant::now());
         cx.notify();
-        log::info!(target: "hydra::notices", "{:?} shown ({:?}, {:?}, reduced {}, plain {})", run.entry.notice.kind, run.route, run.surfaces, run.env.reduced, run.env.plain);
+        log::info!(target: "hydra::notices", "{:?} shown ({:?}, {:?}, stage {})", run.entry.notice.kind, run.route, run.surfaces, run.stage);
         Some(run.entry.notice.clone())
     });
     let Some(Some(notice)) = notice else { return };
