@@ -119,11 +119,11 @@ pub(super) fn dev_hooks(cx: &mut App) {
         }
         let notices: Vec<Notice> = super::showcase::named(&Default::default())
             .into_iter()
-            .filter(|(name, _)| kind == "all" || *name == kind)
+            .filter(|(name, _)| kind == "all" || kind.split(',').any(|kind| kind == *name))
             .map(|(_, notice)| notice)
             .collect();
         if notices.is_empty() {
-            log::warn!(target: "notices", "unknown test kind {kind}");
+            log::warn!(target: "hydra::notices", "unknown test kind {kind}");
         }
         super::show_samples(notices, cx);
     });

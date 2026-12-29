@@ -162,7 +162,7 @@ fn exit(notice: &Notice) -> &'static str {
 fn start(set: Bank, cue: &'static str, theme: Option<PathBuf>) {
     let preferences = crate::services::prefs::get();
     if std::env::var_os("HYDRA_MUTE").is_some() {
-        log::info!(target: "notices", "sound {cue} (muted)");
+        log::info!(target: "hydra::notices", "sound {cue} (muted)");
         return;
     }
     let volume = preferences
@@ -196,7 +196,7 @@ fn start(set: Bank, cue: &'static str, theme: Option<PathBuf>) {
             }
         });
     if let Err(error) = spawned {
-        log::warn!(target: "notices", "sound thread: {error}");
+        log::warn!(target: "hydra::notices", "sound thread: {error}");
     }
 }
 
@@ -216,7 +216,7 @@ fn load(source: Source) -> Option<Sound> {
             match loaded {
                 Ok(sound) => sound,
                 Err(error) => {
-                    log::warn!(target: "notices", "sound: {error}");
+                    log::warn!(target: "hydra::notices", "sound: {error}");
                     return None;
                 }
             }

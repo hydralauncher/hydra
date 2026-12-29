@@ -128,6 +128,7 @@ pub fn system(
     body: String,
     picture: Option<String>,
     on_click: Option<std::sync::Arc<dyn Fn() + Send + Sync>>,
+    on_error: impl FnOnce() + Send + 'static,
 ) {
     std::thread::spawn(move || {
         if blocked_in_test(&title, &body) {
@@ -152,6 +153,7 @@ pub fn system(
             }
             if let Err(error) = toast.show() {
                 log::error!("Failed to show notification: {error:?}");
+                on_error();
             }
         }
         #[cfg(not(windows))]
@@ -185,7 +187,10 @@ pub fn system(
                 Ok(_) => {
                     let _ = on_click;
                 }
-                Err(error) => log::error!("Failed to show notification: {error}"),
+                Err(error) => {
+                    log::error!("Failed to show notification: {error}");
+                    on_error();
+                }
             }
         }
     });

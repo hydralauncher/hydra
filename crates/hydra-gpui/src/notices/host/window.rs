@@ -12,6 +12,12 @@ use super::windows as platform;
 #[cfg(target_os = "linux")]
 use super::linux as platform;
 
+#[cfg(target_os = "linux")]
+use std::sync::atomic::{AtomicBool, Ordering};
+
+#[cfg(target_os = "linux")]
+static NO_LAYER_SHELL: AtomicBool = AtomicBool::new(false);
+
 #[derive(Clone, Copy, PartialEq)]
 pub struct Spec {
     pub frame: Frame,
@@ -19,6 +25,8 @@ pub struct Spec {
     bounds: Bounds<Pixels>,
     physical: (i32, i32, i32, i32),
     scale: f32,
+    #[cfg(target_os = "linux")]
+    soft: bool,
     #[cfg(target_os = "linux")]
     layer: bool,
     #[cfg(target_os = "linux")]
@@ -37,6 +45,8 @@ pub struct Request<'a> {
     pub layer: bool,
     pub full: bool,
     pub reach: f32,
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    pub soft: bool,
 }
 
 #[cfg(any(windows, target_os = "linux"))]
@@ -119,6 +129,8 @@ fn fixed(request: Request, monitor: platform::Monitor, cx: &App) -> Spec {
         physical,
         scale,
         #[cfg(target_os = "linux")]
+        soft: request.soft,
+        #[cfg(target_os = "linux")]
         layer: request.layer,
         #[cfg(target_os = "linux")]
         position: interned(request.position),
@@ -151,6 +163,14 @@ fn interned(position: &str) -> &'static str {
 
 #[cfg(target_os = "linux")]
 pub fn spec(request: Request, cx: &mut App) -> Option<Spec> {
+    if platform::wayland() && hydra_core::test_mode::account_writes_blocked() {
+        return None;
+    }
+    if request.soft && platform::wayland() {
+        let subject = request.layer.then(platform::foreground).flatten();
+        let monitor = platform::monitor(subject, platform::text_scale())?;
+        return Some(fixed(request, monitor, cx));
+    }
     if !platform::wayland() {
         let (main, scale) = main_handle(cx);
         let subject = if request.layer {
@@ -160,9 +180,6 @@ pub fn spec(request: Request, cx: &mut App) -> Option<Spec> {
         };
         let monitor = platform::monitor(subject, scale)?;
         return Some(fixed(request, monitor, cx));
-    }
-    if hydra_core::test_mode::account_writes_blocked() {
-        return None;
     }
     let display = crate::shell::main_window(cx)
         .and_then(|main| {
@@ -191,6 +208,7 @@ pub fn spec(request: Request, cx: &mut App) -> Option<Spec> {
         bounds: Bounds::new(point(px(0.0), px(0.0)), bounds),
         physical: (0, 0, 0, 0),
         scale: 1.0,
+        soft: false,
         layer: request.layer,
         position: interned(request.position),
     })
@@ -237,6 +255,11 @@ fn kind(_: &Spec) -> gpui::WindowKind {
 }
 
 pub fn open(spec: Spec, host: Entity<Host>, cx: &mut App) -> anyhow::Result<Surface> {
+    #[cfg(target_os = "linux")]
+    if spec.soft {
+        let handle = super::soft::open(spec.physical, spec.scale, host, cx)?;
+        return Ok(Surface { handle, spec });
+    }
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(spec.bounds)),
         titlebar: None,
@@ -261,7 +284,15 @@ pub fn open(spec: Spec, host: Entity<Host>, cx: &mut App) -> anyhow::Result<Surf
             platform::prepare(hwnd, spec.physical);
         }
         cx.new(|cx| NoticeWindow::new(host, window, cx))
-    })?;
+    });
+    #[cfg(target_os = "linux")]
+    if handle
+        .as_ref()
+        .is_err_and(|error| error.is::<gpui::layer_shell::LayerShellNotSupportedError>())
+    {
+        NO_LAYER_SHELL.store(true, Ordering::Relaxed);
+    }
+    let handle = handle?;
     Ok(Surface {
         handle: handle.into(),
         spec,
@@ -321,6 +352,10 @@ impl Surface {
 
     #[cfg(not(windows))]
     pub fn hovered(&self, card: Option<super::view::Rect>, cx: &mut App) -> bool {
+        #[cfg(target_os = "linux")]
+        if self.spec.soft {
+            return card.is_some() && super::soft::hovered(self.handle);
+        }
         card.is_some()
             && self
                 .handle
@@ -336,8 +371,29 @@ impl Surface {
 }
 
 #[cfg(target_os = "linux")]
-pub fn shape(rect: Option<super::view::Rect>, window: &mut gpui::Window) {
+fn device(rect: super::view::Rect, scale: f32) -> (i32, i32, i32, i32) {
+    (
+        (rect.x * scale) as i32,
+        (rect.y * scale) as i32,
+        (rect.width * scale) as i32,
+        (rect.height * scale) as i32,
+    )
+}
+
+#[cfg(target_os = "linux")]
+pub fn native() -> bool {
     if platform::wayland() {
+        !NO_LAYER_SHELL.load(Ordering::Relaxed)
+    } else {
+        platform::composited()
+    }
+}
+
+#[cfg(target_os = "linux")]
+pub fn shape(rect: Option<super::view::Rect>, window: &mut gpui::Window) {
+    if super::soft::owned(window.window_handle()) {
+        super::soft::shape(rect.map(|r| device(r, window.scale_factor())));
+    } else if platform::wayland() {
         let region: Vec<Bounds<Pixels>> = rect
             .map(|r| Bounds::new(point(px(r.x), px(r.y)), size(px(r.width), px(r.height))))
             .into_iter()
@@ -345,16 +401,6 @@ pub fn shape(rect: Option<super::view::Rect>, window: &mut gpui::Window) {
         window.set_input_region(Some(&region));
     } else if let Some(id) = platform::handle(window) {
         let scale = window.scale_factor();
-        platform::set_input_shape(
-            id,
-            rect.map(|r| {
-                (
-                    (r.x * scale) as i32,
-                    (r.y * scale) as i32,
-                    (r.width * scale) as i32,
-                    (r.height * scale) as i32,
-                )
-            }),
-        );
+        platform::set_input_shape(id, rect.map(|r| device(r, scale)));
     }
 }

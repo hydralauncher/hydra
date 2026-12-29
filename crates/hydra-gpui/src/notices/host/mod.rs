@@ -7,6 +7,8 @@ mod window;
 
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(target_os = "linux")]
+mod soft;
 #[cfg(windows)]
 mod windows;
 
@@ -45,6 +47,9 @@ const ANIMATION_POLL: Duration = Duration::from_millis(50);
 const PLACE_POLL: Duration = Duration::from_millis(500);
 const SLEPT: Duration = Duration::from_secs(5);
 const SAMPLES_TIMEOUT: Duration = Duration::from_secs(6);
+const PROBE_TIMEOUT: Duration = Duration::from_secs(2);
+const FALLBACK_REST: Duration = Duration::from_secs(4);
+const FALLBACKS_KEPT: u64 = 32;
 const REDUCED_FADE: f32 = 200.0;
 const REDUCED_SETTLED: f32 = 300.0;
 
@@ -62,6 +67,32 @@ struct Env {
     quiet: bool,
     game: bool,
     reduced: bool,
+    plain: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+enum Surfaces {
+    Native,
+    Soft,
+    App,
+}
+
+impl Surfaces {
+    fn next(self) -> Self {
+        if self == Self::Native && cfg!(target_os = "linux") {
+            Self::Soft
+        } else {
+            Self::App
+        }
+    }
+
+    fn best() -> Self {
+        #[cfg(target_os = "linux")]
+        if !window::native() {
+            return Self::Soft;
+        }
+        Self::Native
+    }
 }
 
 struct Run {
@@ -73,6 +104,7 @@ struct Run {
     position: String,
     env: Env,
     layer: bool,
+    surfaces: Surfaces,
     created: Instant,
     routed: Instant,
     checked: Instant,
@@ -87,6 +119,8 @@ pub struct Host {
     run: Option<Run>,
     env: Option<Env>,
     probing: bool,
+    probe: u64,
+    probe_stuck: bool,
     rest_until: Option<Instant>,
     surface: Option<Surface>,
     held: bool,
@@ -110,6 +144,8 @@ impl Global for TestingGlobal {}
 
 thread_local! {
     static CLICKS: RefCell<HashMap<u64, (Kind, Click)>> = RefCell::new(HashMap::new());
+    static FAILED: RefCell<HashMap<u64, Notice>> = RefCell::new(HashMap::new());
+    static NEXT_FALLBACK: Cell<u64> = const { Cell::new(0) };
     static NEXT_CLICK: Cell<u64> = const { Cell::new(0) };
 }
 
@@ -135,6 +171,8 @@ pub fn install(cx: &mut App) {
         run: None,
         env: None,
         probing: false,
+        probe: 0,
+        probe_stuck: false,
         rest_until: None,
         surface: None,
         held: false,
@@ -152,7 +190,7 @@ pub fn install(cx: &mut App) {
         loop {
             let wait = cx.update(|cx| {
                 let wait = catch_unwind(AssertUnwindSafe(|| step(cx))).unwrap_or_else(|_| {
-                    log::error!(target: "notices", "the notification host panicked");
+                    log::error!(target: "hydra::notices", "the notification host panicked");
                     discard(cx);
                     None
                 });
@@ -402,12 +440,15 @@ pub fn hold(cx: &mut App) {
             layer: false,
             full: false,
             reach: 0.0,
+            soft: false,
         };
         let surface = entity(cx)
             .zip(window::spec(request, cx))
             .and_then(|(host, spec)| {
                 window::open(spec, host, cx)
-                    .map_err(|error| log::error!(target: "notices", "held window: {error:#}"))
+                    .map_err(
+                        |error| log::error!(target: "hydra::notices", "held window: {error:#}"),
+                    )
                     .ok()
             });
         if let Some(surface) = surface {
@@ -476,54 +517,115 @@ fn fallback(notice: Notice) {
     if !notice.silent {
         sound::play(&notice);
     }
-    crate::services::notify::system(title.to_string(), body.to_string(), picture, on_click);
+    let id = NEXT_FALLBACK.with(|next| {
+        next.set(next.get() + 1);
+        next.get()
+    });
+    FAILED.with_borrow_mut(|failed| {
+        failed.retain(|old, _| *old + FALLBACKS_KEPT > id);
+        failed.insert(id, notice);
+    });
+    let on_error = move || {
+        crate::ui_thread::invoke(move |cx| {
+            let Some(mut notice) = FAILED.with_borrow_mut(|failed| failed.remove(&id)) else {
+                return;
+            };
+            notice.silent = true;
+            with(cx, |host, _| host.queue.push_in_app(notice));
+            kick(cx);
+        });
+    };
+    crate::services::notify::system(
+        title.to_string(),
+        body.to_string(),
+        picture,
+        on_click,
+        on_error,
+    );
 }
 
 fn probe(cx: &mut App) {
-    let reduced = crate::theme::reduced_motion();
-    with(cx, |host, _| host.probing = true);
+    let Some((id, stuck)) = with(cx, |host, _| {
+        host.probing = true;
+        host.probe += 1;
+        (host.probe, host.probe_stuck)
+    }) else {
+        return;
+    };
+    let unknown = Env {
+        reduced: crate::theme::system_reduced_motion(),
+        plain: crate::theme::software_rendering(),
+        ..Default::default()
+    };
+    if stuck {
+        probed(id, unknown, cx);
+        return;
+    }
     let spawned = std::thread::Builder::new()
         .name("notice-probe".into())
         .spawn(move || {
-            let env = catch_unwind(move || environment(reduced)).unwrap_or_default();
-            crate::ui_thread::invoke(move |cx| probed(env, cx));
+            let env = catch_unwind(move || environment(unknown)).unwrap_or(unknown);
+            crate::ui_thread::invoke(move |cx| {
+                with(cx, |host, _| host.probe_stuck = false);
+                probed(id, env, cx);
+            });
         });
     if spawned.is_err() {
-        probed(Env::default(), cx);
+        probed(id, unknown, cx);
+        return;
     }
+    let timeout = cx.background_executor().timer(PROBE_TIMEOUT);
+    cx.spawn(async move |cx| {
+        timeout.await;
+        cx.update(|cx| {
+            let late = with(cx, |host, _| {
+                let late = host.probing && host.probe == id;
+                host.probe_stuck |= late;
+                late
+            });
+            if late == Some(true) {
+                log::warn!(target: "hydra::notices", "the desktop didn't answer; showing anyway");
+                probed(id, unknown, cx);
+            }
+        });
+    })
+    .detach();
 }
 
-fn probed(env: Env, cx: &mut App) {
+fn probed(id: u64, env: Env, cx: &mut App) {
     with(cx, |host, _| {
-        host.probing = false;
-        host.env = Some(env);
+        if host.probing && host.probe == id {
+            host.probing = false;
+            host.env = Some(env);
+        }
     });
     kick(cx);
 }
 
 #[cfg(any(windows, target_os = "linux"))]
-fn environment(reduced: bool) -> Env {
+fn environment(known: Env) -> Env {
     #[cfg(target_os = "linux")]
     use linux as platform;
     #[cfg(windows)]
     use windows as platform;
     #[cfg(target_os = "linux")]
-    let reduced = reduced || linux::reduced_motion();
+    let known = Env {
+        reduced: known.reduced || linux::reduced_motion(),
+        plain: known.plain || !linux::composited(),
+        ..known
+    };
     let playing = crate::screenshots::game_in_foreground();
     Env {
         away: platform::away(),
         quiet: !playing && platform::quiet(),
         game: playing || platform::fullscreen_app(),
-        reduced,
+        ..known
     }
 }
 
 #[cfg(not(any(windows, target_os = "linux")))]
-fn environment(reduced: bool) -> Env {
-    Env {
-        reduced,
-        ..Default::default()
-    }
+fn environment(known: Env) -> Env {
+    known
 }
 
 fn step(cx: &mut App) -> Option<Duration> {
@@ -585,7 +687,8 @@ fn next(now: Instant, cx: &mut App) -> Option<Duration> {
         }
         return None;
     };
-    if env.away {
+    let testing = with(cx, |host, _| host.queue.has_samples())?;
+    if env.away && !testing {
         with(cx, |host, _| host.rest_until = Some(now + AWAY_REST));
         return Some(AWAY_REST);
     }
@@ -600,6 +703,10 @@ fn next(now: Instant, cx: &mut App) -> Option<Duration> {
         host.next_id += 1;
         host.next_id
     })?;
+    let env = Env {
+        reduced: env.reduced || env.plain && card::stage_span(&entry.notice).is_some(),
+        ..env
+    };
     let loading = pictures::load(&entry.notice, move |slot, image, cx| {
         let taken = with(cx, |host, _| match host.run.as_mut() {
             Some(run) if run.id == id && run.route == Route::Loading => {
@@ -622,6 +729,7 @@ fn next(now: Instant, cx: &mut App) -> Option<Duration> {
             position: position(),
             env,
             layer: env.game,
+            surfaces: Surfaces::Native,
             created: now,
             routed: now,
             checked: now,
@@ -635,15 +743,23 @@ fn next(now: Instant, cx: &mut App) -> Option<Duration> {
 }
 
 fn start(cx: &mut App) {
-    let Some(Some(preview)) = with(cx, |host, _| {
+    let Some(Some((preview, in_app))) = with(cx, |host, cx| {
         let run = host.run.as_mut()?;
         run.pictures = run.loading.finish();
         run.routed = Instant::now();
-        run.route = Route::InGame;
-        Some(run.entry.preview)
+        run.route = if run.entry.in_app {
+            Route::App
+        } else {
+            Route::InGame
+        };
+        cx.notify();
+        Some((run.entry.preview, run.entry.in_app))
     }) else {
         return;
     };
+    if in_app {
+        return;
+    }
     let forced = forced_route();
     let desktop = matches!(forced.as_deref(), Some("layer" | "desktop"));
     if !desktop && crate::game_overlay::start_card(cx) {
@@ -667,10 +783,27 @@ fn start(cx: &mut App) {
 }
 
 fn open_or_fall_back(cx: &mut App) {
-    if open(cx) {
-        return;
+    let best = Surfaces::best();
+    with(cx, |host, _| {
+        if let Some(run) = host.run.as_mut() {
+            run.surfaces = run.surfaces.max(best);
+        }
+    });
+    while let Some(Some(surfaces)) = read(cx, |host| host.run.as_ref().map(|run| run.surfaces))
+        && surfaces != Surfaces::App
+    {
+        if open(cx) {
+            return;
+        }
+        step_down(cx);
     }
-    if !cfg!(target_os = "macos") && crate::shell::main_window_active(cx) {
+    if let Some(Some(surface)) = with(cx, |host, _| host.surface.take()) {
+        close(surface, cx);
+    }
+    let shown_in_app = read(cx, |host| {
+        host.run.as_ref().is_some_and(|run| run.route == Route::App)
+    }) == Some(true);
+    if !shown_in_app && !cfg!(target_os = "macos") && crate::shell::main_window_active(cx) {
         with(cx, |host, cx| {
             if let Some(run) = host.run.as_mut() {
                 run.route = Route::App;
@@ -686,22 +819,48 @@ fn open_or_fall_back(cx: &mut App) {
     });
     if let Some(run) = taken.flatten() {
         pictures::drop_all(run.pictures, cx);
-        if run.started.is_none() {
+        if run.started.is_none() && !run.entry.in_app {
+            log::info!(target: "hydra::notices", "{:?} handed to the system", run.entry.notice.kind);
+            if run.entry.sample {
+                with(cx, |host, _| {
+                    host.rest_until = Some(Instant::now() + FALLBACK_REST);
+                });
+            }
             fallback(run.entry.notice);
         }
-    }
-    if let Some(Some(surface)) = with(cx, |host, _| host.surface.take()) {
-        close(surface, cx);
     }
     kick(cx);
 }
 
+fn step_down(cx: &mut App) {
+    with(cx, |host, _| {
+        if let Some(run) = host.run.as_mut() {
+            run.surfaces = run.surfaces.next();
+        }
+    });
+}
+
+fn unseen(cx: &mut App) {
+    let seen = read(cx, |host| {
+        host.run
+            .as_ref()
+            .map(|run| (run.entry.notice.kind, run.route, run.surfaces))
+    });
+    log::warn!(target: "hydra::notices", "never drawn: {:?}", seen.flatten());
+    if let Some(Some(surface)) = with(cx, |host, _| host.surface.take()) {
+        close(surface, cx);
+    }
+    step_down(cx);
+    open_or_fall_back(cx);
+}
+
 fn wanted(cx: &mut App) -> Option<window::Spec> {
-    let (position, layer, full, reach) = read(cx, |host| {
+    let (position, layer, full, reach, soft) = read(cx, |host| {
         let run = host.run.as_ref()?;
         let full = card::stage_span(&run.entry.notice).is_some();
         let reach = card::climb_reach(&run.entry.notice);
-        Some((run.position.clone(), run.layer, full, reach))
+        let soft = run.surfaces == Surfaces::Soft;
+        Some((run.position.clone(), run.layer, full, reach, soft))
     })??;
     window::spec(
         Request {
@@ -709,6 +868,7 @@ fn wanted(cx: &mut App) -> Option<window::Spec> {
             layer,
             full,
             reach,
+            soft,
         },
         cx,
     )
@@ -736,7 +896,7 @@ fn open(cx: &mut App) -> bool {
         None => match window::open(spec, host.clone(), cx) {
             Ok(surface) => surface,
             Err(error) => {
-                log::error!(target: "notices", "the notification window failed: {error:#}");
+                log::error!(target: "hydra::notices", "the notification window failed: {error:#}");
                 return false;
             }
         },
@@ -757,7 +917,7 @@ fn finish(cx: &mut App) {
     let taken = with(cx, |host, cx| {
         cx.notify();
         let run = host.run.take();
-        let spare = (host.queue.is_empty() && !host.held)
+        let spare = (cfg!(target_os = "linux") || host.queue.is_empty() && !host.held)
             .then(|| host.surface.take())
             .flatten();
         (run, spare, host.surface)
@@ -797,7 +957,7 @@ pub fn presented(id: Option<u64>, cx: &mut App) {
         }
         run.started = Some(Instant::now());
         cx.notify();
-        log::info!(target: "notices", "{:?} shown ({:?})", run.entry.notice.kind, run.route);
+        log::info!(target: "hydra::notices", "{:?} shown ({:?}, {:?}, reduced {}, plain {})", run.entry.notice.kind, run.route, run.surfaces, run.env.reduced, run.env.plain);
         Some(run.entry.notice.clone())
     });
     let Some(Some(notice)) = notice else { return };
@@ -894,8 +1054,13 @@ fn tick(now: Instant, slept: bool, cx: &mut App) -> Option<Duration> {
             }
             Route::InGame => return Some(IN_GAME_TIMEOUT - waited),
             _ if waited >= PRESENT_TIMEOUT => {
-                let id = run_id(cx);
-                presented(id, cx);
+                if read(cx, |host| host.pinned.is_some())? {
+                    let id = run_id(cx);
+                    presented(id, cx);
+                } else {
+                    unseen(cx);
+                    return Some(Duration::ZERO);
+                }
             }
             _ => return Some(PRESENT_TIMEOUT - waited),
         }
@@ -904,6 +1069,9 @@ fn tick(now: Instant, slept: bool, cx: &mut App) -> Option<Duration> {
     if route == Route::Window {
         let Some(surface) = alive.filter(|surface| surface.alive(cx)) else {
             with(cx, |host, _| host.surface = None);
+            if started.is_none() {
+                step_down(cx);
+            }
             open_or_fall_back(cx);
             return Some(Duration::ZERO);
         };
@@ -914,7 +1082,11 @@ fn tick(now: Instant, slept: bool, cx: &mut App) -> Option<Duration> {
                 }
             });
             #[cfg(windows)]
-            if windows::away() {
+            if windows::away()
+                && !read(cx, |host| {
+                    host.run.as_ref().is_some_and(|run| run.entry.sample)
+                })?
+            {
                 put_back(cx);
                 return Some(AWAY_REST);
             }

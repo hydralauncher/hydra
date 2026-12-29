@@ -138,7 +138,7 @@ fn guarded(
     match catch_unwind(AssertUnwindSafe(|| build(cx))) {
         Ok(element) => element,
         Err(_) => {
-            log::error!(target: "notices", "drawing {:?} panicked", snapshot.notice.kind);
+            log::error!(target: "hydra::notices", "drawing {:?} panicked", snapshot.notice.kind);
             super::fail(snapshot.id, cx);
             None
         }

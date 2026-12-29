@@ -24,6 +24,8 @@ use hydra_launch::overlay::{self, SessionHandle, tick_ms};
 
 use crate::notices::host;
 
+#[cfg(target_os = "linux")]
+pub use self::renderer::{Offscreen, Readback};
 use self::{layout::Layout, surface::Surface};
 
 const ROUTE_POLL: Duration = Duration::from_millis(250);

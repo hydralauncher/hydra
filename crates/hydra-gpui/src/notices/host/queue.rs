@@ -17,6 +17,7 @@ pub struct Entry {
     pub notice: Notice,
     pub preview: bool,
     pub sample: bool,
+    pub in_app: bool,
     queued: Instant,
     merged: Option<Merged>,
 }
@@ -92,6 +93,7 @@ impl Queue {
             notice,
             preview,
             sample: false,
+            in_app: false,
             queued: Instant::now(),
             merged: None,
         });
@@ -107,6 +109,18 @@ impl Queue {
             notice,
             preview: false,
             sample: true,
+            in_app: false,
+            queued: Instant::now(),
+            merged: None,
+        });
+    }
+
+    pub fn push_in_app(&mut self, notice: Notice) {
+        self.entries.push_front(Entry {
+            notice,
+            preview: false,
+            sample: false,
+            in_app: true,
             queued: Instant::now(),
             merged: None,
         });
@@ -122,7 +136,8 @@ impl Queue {
             .entries
             .iter()
             .position(|entry| {
-                !entry.sample && (!quiet || entry.preview || !quiet_kind(entry.notice.kind))
+                !entry.sample
+                    && (!quiet || entry.preview || entry.in_app || !quiet_kind(entry.notice.kind))
             })
             .or_else(|| self.entries.iter().position(|entry| entry.sample))?;
         self.entries.remove(index)
@@ -255,6 +270,7 @@ impl Queue {
                 notice,
                 preview: false,
                 sample: false,
+                in_app: false,
                 queued: Instant::now(),
                 merged: Some(merged),
             },

@@ -106,6 +106,48 @@ pub fn monitor(window: Option<isize>, scale: f32) -> Option<Monitor> {
     })
 }
 
+pub fn composited() -> bool {
+    let read = || {
+        if wayland() {
+            return Some(true);
+        }
+        let (conn, screen) = x11rb::connect(None).ok()?;
+        let name = format!("_NET_WM_CM_S{screen}");
+        let atom = conn
+            .intern_atom(false, name.as_bytes())
+            .ok()?
+            .reply()
+            .ok()?
+            .atom;
+        let owner = conn.get_selection_owner(atom).ok()?.reply().ok()?.owner;
+        Some(owner != x11rb::NONE)
+    };
+    read().unwrap_or(false)
+}
+
+pub fn text_scale() -> f32 {
+    let read = || {
+        let (conn, screen) = x11rb::connect(None).ok()?;
+        let root = conn.setup().roots.get(screen)?.root;
+        let reply = conn
+            .get_property(
+                false,
+                root,
+                AtomEnum::RESOURCE_MANAGER,
+                AtomEnum::STRING,
+                0,
+                16_384,
+            )
+            .ok()?
+            .reply()
+            .ok()?;
+        String::from_utf8_lossy(&reply.value)
+            .lines()
+            .find_map(|line| line.strip_prefix("Xft.dpi:")?.trim().parse::<f32>().ok())
+    };
+    read().map_or(1.0, |dpi| (dpi / 96.0).clamp(1.0, 4.0))
+}
+
 pub fn foreground() -> Option<isize> {
     hydra_capture::foreground::foreground_window()
         .and_then(|window| window.window_id?.parse::<u32>().ok())
