@@ -8,22 +8,24 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, App, Context, Entity, FontWeight, InteractiveElement, IntoElement, ObjectFit,
-    ParentElement, RenderImage, SharedString, StatefulInteractiveElement, Styled, StyledImage,
-    Task, WeakEntity, Window, canvas, div, img, prelude::*, px,
+    AnyElement, App, Context, Entity, InteractiveElement, IntoElement, ObjectFit, ParentElement,
+    RenderImage, SharedString, StatefulInteractiveElement, Styled, StyledImage, Task, WeakEntity,
+    Window, canvas, div, img, prelude::*, px,
 };
-use gpui_elements::editable_text::{EditableTextState, TextChanged};
+use gpui_elements::editable_text::EditableTextState;
 use hydra_core::api::{HydraApi, Options};
 use hydra_core::artwork::{self, ArtworkItem};
+use hydra_core::igdb::{self, same_title};
 use hydra_core::{custom_games_sync, scan};
 use hydra_db::Db;
 use serde_json::Value;
 
 use crate::app::{self, tr, tr_with};
-use crate::components::text_field::{FieldTheme, text_field, text_state};
+use crate::components::tooltip::{self, Place};
 use crate::components::{ButtonTheme, button, toast};
 use crate::nav::GameRoute;
 use crate::theme::{self, hex, white};
+use crate::title_suggestions::{SuggestionEvent, TitleSuggestions};
 use crate::ui_thread;
 
 const LOOKUP_DEBOUNCE: Duration = Duration::from_millis(500);
@@ -34,13 +36,6 @@ const COVER_PIXELS: u32 = 220;
 /// The other artworks a new game gets, from the first result of each.
 const OTHER_ARTWORK: [&str; 3] = ["hero", "logo", "icon"];
 
-/// A catalogue game with the typed title.
-#[derive(Clone)]
-struct CatalogueGame {
-    route: GameRoute,
-    cover: Option<String>,
-}
-
 /// What was found for the typed title.
 #[derive(Default)]
 struct Lookup {
@@ -49,11 +44,12 @@ struct Lookup {
     covers: Option<Vec<ArtworkItem>>,
     first_shown: usize,
     picked: Option<i64>,
-    catalogue: Option<CatalogueGame>,
+    /// A catalogue game with this title.
+    catalogue: Option<GameRoute>,
 }
 
 pub struct CustomGameForm {
-    title: Entity<EditableTextState>,
+    title: Entity<TitleSuggestions>,
     executable: String,
     /// The title as set from the executable (edits away from it stick).
     auto_title: String,
@@ -70,19 +66,7 @@ pub struct CustomGameForm {
 /// How many catalogue suggestions are compared with the typed title.
 const CATALOGUE_MATCH_LIMIT: usize = 3;
 
-fn same_title(a: &str, b: &str) -> bool {
-    let letters = |title: &str| -> String {
-        title
-            .to_lowercase()
-            .chars()
-            .filter(|c| c.is_alphanumeric())
-            .collect()
-    };
-    let a = letters(a);
-    !a.is_empty() && a == letters(b)
-}
-
-fn catalogue_game(api: &HydraApi, title: &str) -> Option<CatalogueGame> {
+fn catalogue_game(api: &HydraApi, title: &str) -> Option<GameRoute> {
     let query = [
         ("query", title.to_string()),
         ("limit", CATALOGUE_MATCH_LIMIT.to_string()),
@@ -98,24 +82,14 @@ fn catalogue_game(api: &HydraApi, title: &str) -> Option<CatalogueGame> {
             .filter(|text| !text.is_empty())
             .map(str::to_string)
     };
-    let route = answer.as_array()?.iter().find_map(|item| {
+    answer.as_array()?.iter().find_map(|item| {
         let found = text(item, "title")?;
         same_title(&found, title).then_some(GameRoute {
             shop: text(item, "shop")?,
             object_id: text(item, "objectId")?,
             title: found,
         })
-    })?;
-    let assets = api
-        .get(
-            &format!("/games/{}/{}/assets", route.shop, route.object_id),
-            &[],
-            Options::public(),
-        )
-        .ok();
-    let cover =
-        assets.and_then(|a| text(&a, "coverImageUrl").or_else(|| text(&a, "libraryImageUrl")));
-    Some(CatalogueGame { route, cover })
+    })
 }
 
 /// Gives a new game the picked cover and the first hero, logo and icon.
@@ -150,9 +124,11 @@ fn set_artwork(db: &Db, api: &HydraApi, object_id: &str, title: &str, cover: Opt
 
 impl CustomGameForm {
     pub fn new(cx: &mut Context<Self>) -> Self {
-        let title = text_state(cx);
-        let sub = cx.subscribe(&title, |form: &mut Self, _, _: &TextChanged, cx| {
-            form.title_changed(cx)
+        let title = cx.new(|cx| TitleSuggestions::new("custom-title", cx));
+        let sub = cx.subscribe(&title, |form: &mut Self, _, event, cx| {
+            if matches!(event, SuggestionEvent::Changed) {
+                form.title_changed(cx)
+            }
         });
         Self {
             title,
@@ -168,8 +144,8 @@ impl CustomGameForm {
         }
     }
 
-    pub fn title_field(&self) -> &Entity<EditableTextState> {
-        &self.title
+    pub fn title_field<'a>(&self, cx: &'a App) -> &'a Entity<EditableTextState> {
+        self.title.read(cx).field()
     }
 
     pub fn is_adding(&self) -> bool {
@@ -190,12 +166,12 @@ impl CustomGameForm {
                 let _ = window.drop_image(image);
             }
         }
-        self.title.update(cx, |title, cx| title.emplace("", cx));
+        self.title.update(cx, |title, cx| title.set_text("", cx));
         cx.notify();
     }
 
     fn title_text(&self, cx: &App) -> String {
-        self.title.read(cx).as_str().trim().to_string()
+        self.title.read(cx).text(cx)
     }
 
     fn has_cloud(cx: &App) -> bool {
@@ -232,13 +208,9 @@ impl CustomGameForm {
             move || catalogue_game(&api, &searched),
             {
                 let (weak, title) = (weak.clone(), title.clone());
-                move |found: Option<CatalogueGame>, cx: &mut App| {
+                move |found: Option<GameRoute>, cx: &mut App| {
                     let _ = weak.update(cx, |form, cx| {
                         if form.lookup.title == title {
-                            if let Some(cover) = found.as_ref().and_then(|game| game.cover.clone())
-                            {
-                                form.load_image(cover, cx);
-                            }
                             form.lookup.catalogue = found;
                             cx.notify();
                         }
@@ -344,12 +316,12 @@ impl CustomGameForm {
                 let Some(picked) = picked else { return };
                 let _ = weak.update(cx, |form, cx| {
                     form.executable = picked.to_string_lossy().into_owned();
-                    let name = form.title.read(cx).as_str().to_string();
+                    let name = form.title_text(cx);
                     // the title follows the executable until edited
-                    if name.trim().is_empty() || name == form.auto_title {
+                    if name.is_empty() || name == form.auto_title.trim() {
                         let title = scan::title_from_executable(&form.executable);
                         form.auto_title = title.clone();
-                        form.title.update(cx, |t, cx| t.emplace(&title, cx));
+                        form.title.update(cx, |t, cx| t.set_text(&title, cx));
                     }
                     cx.notify();
                 });
@@ -365,6 +337,7 @@ impl CustomGameForm {
         self.adding = true;
         cx.notify();
         let executable = Some(self.executable.trim().to_string()).filter(|path| !path.is_empty());
+        let game = self.title.read(cx).game(cx);
         let picked = self.lookup.picked;
         let cover = self
             .lookup
@@ -381,6 +354,11 @@ impl CustomGameForm {
             move || {
                 let (object_id, title) = scan::add_custom_game(&db, &title, executable.as_deref())
                     .map_err(|error| error.to_string())?;
+                if let Some(game) = game
+                    && let Err(error) = igdb::set_link(&db, &object_id, Some(game.id))
+                {
+                    log::warn!("[custom-games] IGDB game: {error}");
+                }
                 if has_cloud {
                     set_artwork(&db, &api, &object_id, &title, cover);
                 }
@@ -449,12 +427,24 @@ impl CustomGameForm {
             .into_any_element()
     }
 
+    /// Every state is as high as the covers, so the modal never moves.
     fn render_covers(&self, cx: &mut Context<Self>) -> AnyElement {
         let covers = self.lookup.covers.as_deref();
         let count = covers.map_or(0, <[_]>::len);
         let next = self.lookup.first_shown + COVERS_SHOWN;
         let started = self.lookup_started;
+        let has_title = !self.lookup.title.is_empty();
         let mut tiles: Vec<AnyElement> = match covers {
+            None if !has_title => (0..COVERS_SHOWN)
+                .map(|_| {
+                    div()
+                        .flex_1()
+                        .h(px(COVER_HEIGHT))
+                        .rounded(px(4.))
+                        .bg(white(0.02))
+                        .into_any_element()
+                })
+                .collect(),
             None => (0..COVERS_SHOWN)
                 .map(|_| {
                     div()
@@ -484,6 +474,7 @@ impl CustomGameForm {
             .gap(px(8.))
             .child(
                 div()
+                    .h(px(20.))
                     .flex()
                     .items_center()
                     .justify_between()
@@ -510,98 +501,82 @@ impl CustomGameForm {
                         )
                     }),
             )
-            .when(!is_empty, |d| {
-                d.child(div().flex().gap(px(8.)).children(tiles))
-            })
-            .child(hint(if is_empty {
-                tr("sidebar.steamgriddb_no_results")
+            .child(if is_empty {
+                div()
+                    .h(px(COVER_HEIGHT))
+                    .rounded(px(4.))
+                    .bg(white(0.02))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(hint(tr("sidebar.steamgriddb_no_results")))
             } else {
-                tr("sidebar.custom_game_modal_cover_hint")
-            }))
+                div().flex().gap(px(8.)).children(tiles)
+            })
+            .child(hint(tr("sidebar.custom_game_modal_cover_hint")))
             .into_any_element()
     }
 
-    fn render_catalogue(&self, game: &CatalogueGame, cx: &mut Context<Self>) -> AnyElement {
-        let cover = game
-            .cover
-            .as_ref()
-            .and_then(|url| self.images.get(url))
-            .cloned()
-            .flatten();
-        let path = game.route.path();
+    /// The catalogue game with this title, beside the buttons: there it does
+    /// not change the modal's height.
+    fn render_catalogue(&self, route: &GameRoute, cx: &mut Context<Self>) -> AnyElement {
+        let path = route.path();
+        let link = div()
+            .id("custom-open-catalogue")
+            .cursor_pointer()
+            .underline()
+            .text_color(hex(theme::BODY))
+            .hover(|s| s.text_color(hex(theme::MUTED)))
+            .on_click(cx.listener(move |form, _, _, cx| {
+                if form.adding {
+                    return;
+                }
+                let path = path.clone();
+                cx.defer(move |cx| {
+                    crate::library_modals::close_custom_game(cx);
+                    crate::shell::navigate(path, cx);
+                });
+            }))
+            .child(tr("sidebar.custom_game_modal_open_game_page"));
         div()
-            .p(px(12.))
-            .rounded(px(8.))
-            .border_1()
-            .border_color(theme::border())
-            .bg(white(0.03))
+            .flex_1()
+            .min_w_0()
             .flex()
-            .items_center()
-            .gap(px(12.))
+            .flex_col()
+            .items_start()
+            .text_size(px(theme::SMALL_SIZE))
+            .line_height(px(18.))
             .child(
                 div()
-                    .w(px(48.))
-                    .h(px(72.))
-                    .flex_none()
-                    .rounded(px(4.))
-                    .bg(white(0.02))
-                    .overflow_hidden()
-                    .children(cover.map(|image| {
-                        img(image)
-                            .size_full()
-                            .rounded(px(4.))
-                            .object_fit(ObjectFit::Cover)
-                    })),
+                    .max_w_full()
+                    .truncate()
+                    .text_color(hex(theme::MUTED))
+                    .child(tr_with(
+                        "sidebar.custom_game_modal_in_catalogue",
+                        &[("title", route.title.clone().into())],
+                    )),
             )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .gap(px(2.))
-                    .child(
-                        div()
-                            .text_size(px(theme::BODY_SIZE))
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(hex(theme::MUTED))
-                            .child(tr_with(
-                                "sidebar.custom_game_modal_in_catalogue",
-                                &[("title", game.route.title.clone().into())],
-                            )),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(theme::SMALL_SIZE))
-                            .line_height(px(18.))
-                            .text_color(hex(0xa6a8b2))
-                            .child(tr("sidebar.custom_game_modal_in_catalogue_description")),
-                    ),
-            )
-            .child(
-                button("custom-open-catalogue", ButtonTheme::Outline)
-                    .label(tr("sidebar.custom_game_modal_open_game_page"))
-                    .disabled(self.adding)
-                    .on_click(cx.listener(move |_, _, _, cx| {
-                        let path = path.clone();
-                        cx.defer(move |cx| {
-                            crate::library_modals::close_custom_game(cx);
-                            crate::shell::navigate(path, cx);
-                        });
-                    })),
-            )
+            .child(tooltip::attach(
+                link,
+                "custom-open-catalogue",
+                tr("sidebar.custom_game_modal_in_catalogue_description"),
+                Place::Top,
+            ))
             .into_any_element()
     }
 
     pub fn render(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let adding = self.adding;
+        self.title
+            .update(cx, |title, cx| title.set_enabled(!adding, cx));
         let has_title = !self.title_text(cx).is_empty();
         let has_cloud = Self::has_cloud(cx);
-        let suggestions = match &self.lookup.catalogue {
-            Some(game) => Some(self.render_catalogue(&game.clone(), cx)),
-            None if has_title && has_cloud => Some(self.render_covers(cx)),
-            None => None,
-        };
+        let covers = has_cloud.then(|| self.render_covers(cx));
+        let catalogue = self
+            .lookup
+            .catalogue
+            .clone()
+            .map(|route| self.render_catalogue(&route, cx));
         // the read-only path field
         let path_field = div()
             .flex_1()
@@ -643,18 +618,9 @@ impl CustomGameForm {
                             .flex_col()
                             .gap(px(8.))
                             .child(label(tr("sidebar.custom_game_modal_title"), None))
-                            .child(
-                                div()
-                                    .when(adding, |d| d.opacity(theme::DISABLED_OPACITY))
-                                    .child(text_field(
-                                        "custom-title",
-                                        &self.title,
-                                        tr("sidebar.custom_game_modal_enter_title"),
-                                        FieldTheme::Primary,
-                                    )),
-                            ),
+                            .child(self.title.clone()),
                     )
-                    .children(suggestions)
+                    .children(covers)
                     .child(
                         div()
                             .flex()
@@ -678,9 +644,12 @@ impl CustomGameForm {
             )
             .child(
                 div()
+                    .h(px(40.))
                     .flex()
+                    .items_center()
                     .justify_end()
                     .gap(px(16.))
+                    .children(catalogue)
                     .child(
                         button("custom-cancel", ButtonTheme::Outline)
                             .label(tr("sidebar.custom_game_modal_cancel"))

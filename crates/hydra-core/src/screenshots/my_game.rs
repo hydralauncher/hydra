@@ -165,13 +165,18 @@ impl Context<'_> {
         (settled, deleted, None)
     }
 
-    /// Deletes on the server: one call per game, or each custom game's
-    /// screenshot on its own.
+    fn delete_by_game(&self) -> Result<usize, String> {
+        let (path, query) = profile_game_screenshots_path(self.shop(), self.object_id());
+        let response = self.bridge.api_delete(&with_query(&path, &query))?;
+        Ok(response.get("deleted").and_then(Value::as_u64).unwrap_or(0) as usize)
+    }
+
+    /// Deletes on the server: one call per game. The older screenshots of a
+    /// custom game do not say which game they are of there, so the ones this
+    /// computer knows go one by one first.
     fn delete_on_server(&self, ids: &[String]) -> Step<usize> {
         if self.shop() != "custom" {
-            let (path, query) = profile_game_screenshots_path(self.shop(), self.object_id());
-            let response = plain(self.bridge.api_delete(&with_query(&path, &query)))?;
-            return Ok(response.get("deleted").and_then(Value::as_u64).unwrap_or(0) as usize);
+            return plain(self.delete_by_game());
         }
         let (settled, deleted, failure) = self.delete_each(ids);
         if let Some(reason) = failure {
@@ -182,7 +187,22 @@ impl Context<'_> {
                 stage: Stage::Server,
             });
         }
-        Ok(deleted)
+        if !self.has_account_id() {
+            return Ok(deleted);
+        }
+        let others = self.delete_by_game().map_err(|reason| {
+            let _ = self.forget(&settled);
+            Fail::Partial {
+                deleted,
+                reason,
+                stage: Stage::Server,
+            }
+        })?;
+        Ok(deleted + others)
+    }
+
+    fn has_account_id(&self) -> bool {
+        uuid::Uuid::parse_str(self.object_id()).is_ok()
     }
 
     /// Deletes the local files: (deleted, expected, complete).
@@ -360,11 +380,18 @@ pub fn count_published(
     let Some(user_id) = user_id else {
         return Ok(0);
     };
-    if shop == "custom" {
-        return Ok(bridge
+    // the older screenshots of a custom game are only known here
+    let known = if shop == "custom" {
+        let known = bridge
             .published_screenshot_ids_for_game(shop, object_id)?
-            .len());
-    }
+            .len();
+        if uuid::Uuid::parse_str(object_id).is_err() {
+            return Ok(known);
+        }
+        known
+    } else {
+        0
+    };
     let (path, query) =
         super::feed::user_screenshots_path(user_id, None, 1, "recent", Some(shop), Some(object_id));
     let response = bridge.api_get(&path, &query)?;
@@ -378,7 +405,8 @@ pub fn count_published(
                 .and_then(Value::as_array)
                 .map(Vec::len)
         })
-        .unwrap_or(0))
+        .unwrap_or(0)
+        .max(known))
 }
 
 /// The sorted ids of this game's uploaded copies, as one key.

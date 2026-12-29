@@ -953,7 +953,7 @@ impl Render for LibraryModals {
         let field_focused = self
             .custom
             .read(cx)
-            .title_field()
+            .title_field(cx)
             .read(cx)
             .focus_handle(cx)
             .contains_focused(window, cx);

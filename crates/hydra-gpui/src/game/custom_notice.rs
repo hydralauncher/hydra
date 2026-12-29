@@ -2,14 +2,15 @@
 //! and the save folder Hydra still needs.
 
 use gpui::{
-    AnyElement, Context, FontWeight, IntoElement, ParentElement, SharedString, Styled, Window, div,
-    px, svg,
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
+    Styled, Window, div, px, svg,
 };
 use serde_json::Value;
 
 use super::GamePage;
 use crate::app::{self, tr};
 use crate::assets::icon;
+use crate::components::tooltip::{self, Place};
 use crate::components::{ButtonTheme, button};
 use crate::theme::{self, hex, white};
 
@@ -63,6 +64,31 @@ fn notice(
         .into_any_element()
 }
 
+/// "Only you can see this page", with what others see as its tooltip.
+fn private_line(description: Option<SharedString>) -> AnyElement {
+    let line = div()
+        .id("custom-game-private")
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .text_size(px(theme::SMALL_SIZE))
+        .line_height(px(16.))
+        .text_color(hex(0xa6a8b2))
+        .child(
+            svg()
+                .path(icon("lock-24"))
+                .size(px(12.))
+                .flex_none()
+                .text_color(hex(0xa6a8b2)),
+        )
+        .child(tr("game_details.custom_game_private_title"));
+    let line = match description {
+        Some(text) => tooltip::attach(line, "custom-game-private", text, Place::Top),
+        None => line,
+    };
+    div().flex().child(line).into_any_element()
+}
+
 impl GamePage {
     /// None for a game that is only on this computer.
     fn visibility_notice(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -80,11 +106,8 @@ impl GamePage {
                     .and_then(Value::as_bool)
                     .unwrap_or(false)
             });
-            return Some(notice(
-                "lock-24",
-                tr("game_details.custom_game_private_title"),
+            return Some(private_line(
                 on_profile.then(|| tr("game_details.custom_game_private_description")),
-                None,
             ));
         }
         game?
