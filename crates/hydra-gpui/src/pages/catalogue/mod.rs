@@ -41,6 +41,14 @@ pub enum Mode {
     Classics,
 }
 
+/// Where a visit was left: the offset, and the search whose results it
+/// belongs to.
+#[derive(Clone, Copy)]
+pub struct Place {
+    request: u64,
+    offset: f32,
+}
+
 /// One search result, ready to draw.
 pub struct Item {
     pub shop: String,
@@ -268,7 +276,29 @@ impl CataloguePage {
         }
     }
 
-    /// The page is shown again (the shell keeps it): a new visit starts at the top.
+    /// The place to come back to with Back or Forward.
+    pub fn place(&self) -> Place {
+        Place {
+            request: self.request,
+            offset: self.scroll.offset(Instant::now()),
+        }
+    }
+
+    /// No search went out since `place`: it still fits these results.
+    pub fn is_current(&self, place: Place) -> bool {
+        self.request == place.request
+    }
+
+    /// Back on a history entry: the offset it was left at.
+    pub fn restore(&mut self, place: Place, cx: &mut Context<Self>) {
+        if self.is_current(place) {
+            self.scroll.scroll_to(place.offset);
+            cx.notify();
+        }
+    }
+
+    /// The page is shown again (the shell keeps it): a new visit starts at
+    /// the top, and `restore` follows for Back and Forward.
     pub fn on_enter(&mut self, cx: &mut Context<Self>) {
         self.scroll.reset();
         // the catalogue mounted: the closed refs start over, and the due
