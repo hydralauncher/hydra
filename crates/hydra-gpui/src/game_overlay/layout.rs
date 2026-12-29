@@ -1,7 +1,7 @@
 use gpui::App;
 use hydra_launch::overlay::Placement;
 
-use crate::notices::{card, host};
+use crate::notices::host;
 
 use super::panel;
 
