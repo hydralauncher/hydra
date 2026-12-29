@@ -40,6 +40,8 @@ export function placeTip() {
   let y = py + OFFSET_Y;
   if (x + width > window.innerWidth - EDGE_MARGIN) x = px - width - FLIP_GAP;
   if (y + height > window.innerHeight - EDGE_MARGIN) y = py - height - FLIP_GAP;
+  x = Math.max(x, EDGE_MARGIN);
+  y = Math.max(y, EDGE_MARGIN);
   element.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
   element.style.opacity = "1";
 }
