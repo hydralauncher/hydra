@@ -5,6 +5,7 @@ import { XIcon } from "@primer/octicons-react";
 import "./modal.scss";
 
 import { Backdrop } from "../backdrop/backdrop";
+import { useFocusTrap } from "@renderer/hooks/use-focus-trap";
 import { useTranslation } from "react-i18next";
 import cn from "classnames";
 
@@ -19,6 +20,8 @@ export interface ModalProps {
   noContentPadding?: boolean;
   children: React.ReactNode;
   clickOutsideToClose?: boolean;
+  canClose?: boolean;
+  trapFocus?: boolean;
   className?: string;
   backdropClassName?: string;
 }
@@ -34,6 +37,8 @@ export function Modal({
   noContentPadding,
   children,
   clickOutsideToClose = true,
+  canClose = true,
+  trapFocus = false,
   className,
   backdropClassName,
 }: ModalProps) {
@@ -45,7 +50,11 @@ export function Modal({
 
   const { t } = useTranslation("modal");
 
+  useFocusTrap(modalContentRef, trapFocus && visible);
+
   const handleCloseClick = useCallback(() => {
+    if (!canClose) return;
+
     onCloseStart?.();
     setIsClosing(true);
     const zero = performance.now();
@@ -58,7 +67,7 @@ export function Modal({
         setIsClosing(false);
       }
     });
-  }, [onClose, onCloseStart]);
+  }, [canClose, onClose, onCloseStart]);
 
   const isTopMostModal = () => {
     const openModals = document.querySelectorAll("[role=dialog], dialog[open]");
@@ -161,6 +170,7 @@ export function Modal({
           <button
             type="button"
             onClick={handleCloseClick}
+            disabled={!canClose}
             className="modal__close-button"
             aria-label={t("close")}
           >

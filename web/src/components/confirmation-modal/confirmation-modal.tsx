@@ -1,7 +1,6 @@
 import { Button, type ButtonProps } from "../button/button";
 import { Modal, type ModalProps } from "../modal/modal";
-import { useFocusTrap } from "@renderer/hooks/use-focus-trap";
-import { useRef, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import "./confirmation-modal.scss";
 
@@ -14,7 +13,6 @@ export interface ConfirmationModalProps extends Omit<ModalProps, "children"> {
   onCancel?: () => void;
 
   buttonsIsDisabled?: boolean;
-  trapFocus?: boolean;
   confirmButtonIcon?: ReactNode;
   confirmButtonTheme?: ButtonProps["theme"];
   children?: ReactNode;
@@ -27,16 +25,11 @@ export function ConfirmationModal({
   onConfirm,
   onCancel,
   buttonsIsDisabled = false,
-  trapFocus = false,
   confirmButtonIcon,
   confirmButtonTheme = "primary",
   children,
   ...props
 }: ConfirmationModalProps) {
-  const contentRef = useRef<HTMLDivElement>(null);
-
-  useFocusTrap(contentRef, trapFocus && props.visible);
-
   const handleCancelClick = () => {
     if (onCancel) {
       onCancel();
@@ -48,7 +41,7 @@ export function ConfirmationModal({
 
   return (
     <Modal {...props}>
-      <div ref={contentRef} className="confirmation-modal">
+      <div className="confirmation-modal">
         <p className="confirmation-modal__description">{descriptionText}</p>
         {children}
 

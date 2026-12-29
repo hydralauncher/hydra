@@ -169,7 +169,7 @@ function AdultGamesSettings() {
         confirmButtonLabel={t("adult_games_confirm")}
         cancelButtonLabel={t("cancel")}
         buttonsIsDisabled={isSaving}
-        clickOutsideToClose={!isSaving}
+        canClose={!isSaving}
         trapFocus
         onConfirm={() => void saveChange({ showAdultGames: true })}
         onClose={() => setIsConfirming(false)}
