@@ -478,6 +478,13 @@ fn position() -> String {
         .unwrap_or_else(|| "top-left".into())
 }
 
+fn platinum_animated() -> bool {
+    crate::services::prefs::get()
+        .get("platinumAnimationEnabled")
+        .and_then(Value::as_bool)
+        .unwrap_or(true)
+}
+
 fn forced_route() -> Option<String> {
     std::env::var("HYDRA_DEV_NOTICE_HOST").ok()
 }
@@ -720,7 +727,7 @@ fn next(now: Instant, cx: &mut App) -> Option<Duration> {
         host.next_id += 1;
         host.next_id
     })?;
-    let stage = !env.flat && card::stage_span(&entry.notice).is_some();
+    let stage = !env.flat && platinum_animated() && card::stage_span(&entry.notice).is_some();
     let loading = pictures::load(&entry.notice, move |slot, image, cx| {
         let taken = with(cx, |host, _| match host.run.as_mut() {
             Some(run) if run.id == id && run.route == Route::Loading => {

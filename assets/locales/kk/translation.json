@@ -841,6 +841,8 @@
     "blocked_users": "Blocked users",
     "user_unblocked": "User has been unblocked",
     "enable_achievement_notifications": "When an achievement is unlocked",
+    "animate_platinum": "Платинаны анимациялау",
+    "animate_platinum_hint": "Өшірсеңіз, толық экранды эффект алынады: қозғалыс пен жарқылға сезімтал адамдар үшін.",
     "launch_minimized": "Launch Hydra minimized",
     "launch_hydra_in_library_page": "Launch Hydra in Library page",
     "disable_nsfw_alert": "Disable NSFW alert in game pages and souvenirs",

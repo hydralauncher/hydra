@@ -14,6 +14,7 @@ pub fn pref_bool(p: &Map<String, Value>, key: &str) -> bool {
             | "chatMessageNotificationsEnabled"
             | "leaderboardSlamEnabled"
             | "achievementNotificationsEnabled"
+            | "platinumAnimationEnabled"
             | "autoplayGameTrailers"
             | "enableNewDownloadOptionsBadges"
             | "showInstantGamingPrices"

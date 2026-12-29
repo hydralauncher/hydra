@@ -1118,6 +1118,8 @@
     "blocked_users": "Αποκλεισμένοι χρήστες",
     "user_unblocked": "Ο αποκλεισμός του χρήστη καταργήθηκε",
     "enable_achievement_notifications": "Όταν ξεκλειδώνεται ένα επίτευγμα",
+    "animate_platinum": "Κίνηση για το πλατινένιο",
+    "animate_platinum_hint": "Η απενεργοποίηση αφαιρεί το εφέ πλήρους οθόνης, για όσους είναι ευαίσθητοι στην κίνηση και τις λάμψεις.",
     "launch_minimized": "Εκκίνηση του Hydra σε ελαχιστοποιημένη κατάσταση",
     "launch_hydra_in_library_page": "Εκκίνηση του Hydra στη σελίδα «Βιβλιοθήκη»",
     "launch_hydra_in_big_picture": "Εκκίνηση του Hydra σε λειτουργία Big Picture",

@@ -710,6 +710,8 @@ fn exact(id: &str) -> Option<&'static str> {
         | "check-achievementNotificationsEnabled"
         | "hinted-allowLeaderboardNotifications"
         | "hinted-leaderboardSlamEnabled"
+        | "hinted-platinumAnimationEnabled"
+        | "platinum-animation-enabled"
         | "download-notifications-enabled"
         | "achievement-notifications-enabled" => "settings_notifications",
         "source-remove" => "source_remove",

@@ -1310,6 +1310,8 @@
     "blocked_users": "Utilisateurs bloqués",
     "user_unblocked": "Utilisateur débloqué",
     "enable_achievement_notifications": "Quand un succès est débloqué",
+    "animate_platinum": "Animer le platine",
+    "animate_platinum_hint": "Désactiver retire l'effet plein écran, pour les personnes sensibles au mouvement et aux flashs.",
     "launch_minimized": "Lancer Hydra minimisé",
     "disable_nsfw_alert": "Désactiver l'alerte NSFW sur les pages de jeux et les souvenirs",
     "seed_after_download_complete": "Partager après téléchargement",

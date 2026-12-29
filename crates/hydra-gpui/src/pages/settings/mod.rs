@@ -1893,13 +1893,22 @@ impl SettingsPage {
                 )
             })
             .child(
-                group(tr("settings.achievement_notifications")).child(self.check(
-                    "achievementNotificationsEnabled",
-                    tr("settings.enable_achievement_notifications"),
-                    achievements,
-                    true,
-                    cx,
-                )),
+                group(tr("settings.achievement_notifications"))
+                    .child(self.check(
+                        "achievementNotificationsEnabled",
+                        tr("settings.enable_achievement_notifications"),
+                        achievements,
+                        true,
+                        cx,
+                    ))
+                    .child(self.hinted(
+                        "platinumAnimationEnabled",
+                        tr("settings.animate_platinum"),
+                        tr("settings.animate_platinum_hint"),
+                        pref_bool(&p, "platinumAnimationEnabled"),
+                        true,
+                        cx,
+                    )),
             )
             .into_any_element()
     }

@@ -840,6 +840,8 @@
     "blocked_users": "Blocked users",
     "user_unblocked": "User has been unblocked",
     "enable_achievement_notifications": "When an achievement is unlocked",
+    "animate_platinum": "Анімаваць плаціну",
+    "animate_platinum_hint": "Без гэтага не будзе поўнаэкраннага эфекту — для тых, хто адчувальны да руху і ўспышак.",
     "launch_minimized": "Launch Hydra minimized",
     "launch_hydra_in_library_page": "Launch Hydra in Library page",
     "disable_nsfw_alert": "Disable NSFW alert in game pages and souvenirs",

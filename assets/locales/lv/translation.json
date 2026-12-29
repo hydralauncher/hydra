@@ -821,6 +821,8 @@
     "blocked_users": "Bloķētie lietotāji",
     "user_unblocked": "Lietotājs atbloķēts",
     "enable_achievement_notifications": "Kad sasniegums ir atbloķēts",
+    "animate_platinum": "Animēt platīnu",
+    "animate_platinum_hint": "Izslēdzot tiek noņemts pilnekrāna efekts tiem, kas ir jutīgi pret kustību un zibšņiem.",
     "launch_minimized": "Palaist Hydra minimizētā veidā",
     "disable_nsfw_alert": "Atspējot brīdinājumu par neķītru saturu spēļu lapās un suvenīros",
     "seed_after_download_complete": "Sēdēt pēc lejupielādes pabeigšanas",

@@ -1514,6 +1514,8 @@
     "blocked_users": "Заблокированные пользователи",
     "user_unblocked": "Пользователь разблокирован",
     "enable_achievement_notifications": "Когда достижение разблокировано",
+    "animate_platinum": "Анимировать платину",
+    "animate_platinum_hint": "Отключение убирает полноэкранный эффект — для тех, кто чувствителен к движению и вспышкам.",
     "launch_minimized": "Запускать Hydra в свернутом виде",
     "launch_hydra_in_library_page": "Запускать Hydra на странице библиотеки",
     "launch_hydra_in_big_picture": "Запускать Hydra в режиме Big Picture",

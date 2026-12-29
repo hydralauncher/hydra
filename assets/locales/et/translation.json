@@ -818,6 +818,8 @@
     "blocked_users": "Blokeeritud kasutajad",
     "user_unblocked": "Kasutaja blokeering on eemaldatud",
     "enable_achievement_notifications": "Kui saavutus avatakse",
+    "animate_platinum": "Animeeri plaatina",
+    "animate_platinum_hint": "Väljalülitamine eemaldab täisekraaniefekti neile, kes on liikumise ja sähvatuste suhtes tundlikud.",
     "content_gameplay": "Content & gameplay",
     "integrations": "Integrations",
     "compatibility": "Compatibility",

@@ -870,7 +870,9 @@
     "Harp": "Harpe",
     "Play sound": "Écouter le son",
     "Notification volume": "Volume des notifications",
-    "Choose whether Hydra notifies you about achievements.": "Choisissez si Hydra vous avertit des succès."
+    "Choose whether Hydra notifies you about achievements.": "Choisissez si Hydra vous avertit des succès.",
+    "Animate platinum": "Animer le platine",
+    "Turning it off removes the full-screen effect, for people sensitive to motion and flashes.": "Désactiver retire l'effet plein écran, pour les personnes sensibles au mouvement et aux flashs."
   },
   "format": {
     "space_free": "{{free}} libres",

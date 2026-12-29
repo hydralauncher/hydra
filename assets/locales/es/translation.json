@@ -1508,6 +1508,8 @@
     "blocked_users": "Usuarios bloqueados",
     "user_unblocked": "Has desbloqueado a este usuario",
     "enable_achievement_notifications": "Cuando desbloqueás un logro",
+    "animate_platinum": "Animar platino",
+    "animate_platinum_hint": "Desactivarlo quita el efecto a pantalla completa, para personas sensibles al movimiento y los destellos.",
     "launch_minimized": "Iniciar Hydra minimizado",
     "launch_hydra_in_library_page": "Iniciar Hydra en la página de Biblioteca",
     "launch_hydra_in_big_picture": "Iniciar Hydra en el modo Big Picture",

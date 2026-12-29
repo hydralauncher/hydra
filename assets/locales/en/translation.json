@@ -1677,6 +1677,8 @@
     "blocked_users": "Blocked users",
     "user_unblocked": "User has been unblocked",
     "enable_achievement_notifications": "When an achievement is unlocked",
+    "animate_platinum": "Animate platinum",
+    "animate_platinum_hint": "Turning it off removes the full-screen effect, for people sensitive to motion and flashes.",
     "launch_minimized": "Launch Hydra minimized",
     "launch_hydra_in_library_page": "Launch Hydra in the Library page",
     "launch_hydra_in_big_picture": "Launch Hydra in Big Picture mode",

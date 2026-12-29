@@ -819,6 +819,8 @@
     "blocked_users": "Blockierte Benutzer",
     "user_unblocked": "Benutzer wurde freigegeben",
     "enable_achievement_notifications": "Wenn ein Erfolg freigeschaltet wird",
+    "animate_platinum": "Platin animieren",
+    "animate_platinum_hint": "Ausschalten entfernt den Vollbildeffekt, für alle, die empfindlich auf Bewegung und Blitze reagieren.",
     "launch_minimized": "Hydra minimiert starten",
     "disable_nsfw_alert": "NSFW-Warnung auf Spieleseiten und bei Souvenirs deaktivieren",
     "seed_after_download_complete": "Nach Download-Abschluss seeden",

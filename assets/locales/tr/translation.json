@@ -819,6 +819,8 @@
     "blocked_users": "Engellenen kullanıcılar",
     "user_unblocked": "Kullanıcı engeli kaldırıldı",
     "enable_achievement_notifications": "Bir başarı açıldığında",
+    "animate_platinum": "Platini canlandır",
+    "animate_platinum_hint": "Kapatmak tam ekran efektini kaldırır; harekete ve parlamalara duyarlı kişiler içindir.",
     "launch_minimized": "Hydra'yı küçük aç",
     "disable_nsfw_alert": "Oyun sayfalarında ve hatıralarda NSFW uyarısını devre dışı bırak",
     "seed_after_download_complete": "İndirme sonrası seed yap",

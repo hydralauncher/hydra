@@ -869,7 +869,9 @@
     "Harp": "Đàn hạc",
     "Play sound": "Phát âm thanh",
     "Notification volume": "Âm lượng thông báo",
-    "Choose whether Hydra notifies you about achievements.": "Chọn xem Hydra có thông báo cho bạn về thành tựu hay không."
+    "Choose whether Hydra notifies you about achievements.": "Chọn xem Hydra có thông báo cho bạn về thành tựu hay không.",
+    "Animate platinum": "Hiệu ứng động cho bạch kim",
+    "Turning it off removes the full-screen effect, for people sensitive to motion and flashes.": "Tắt để bỏ hiệu ứng toàn màn hình, dành cho người nhạy cảm với chuyển động và ánh sáng nhấp nháy."
   },
   "format": {
     "space_free": "Còn trống {{free}}",

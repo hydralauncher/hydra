@@ -841,6 +841,8 @@
     "blocked_users": "Blocked users",
     "user_unblocked": "User has been unblocked",
     "enable_achievement_notifications": "When an achievement is unlocked",
+    "animate_platinum": "Anima el platí",
+    "animate_platinum_hint": "En desactivar-ho es treu l'efecte a pantalla completa, per a qui és sensible al moviment i als flaixos.",
     "launch_minimized": "Launch Hydra minimized",
     "launch_hydra_in_library_page": "Launch Hydra in Library page",
     "disable_nsfw_alert": "Disable NSFW alert in game pages and souvenirs",

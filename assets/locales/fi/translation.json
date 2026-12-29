@@ -820,6 +820,8 @@
     "blocked_users": "Estetyt käyttäjät",
     "user_unblocked": "Käyttäjä estäminen poistettu",
     "enable_achievement_notifications": "Kun saavutus avataan",
+    "animate_platinum": "Animoi platina",
+    "animate_platinum_hint": "Poistaa käytöstä koko näytön tehosteen, jos olet herkkä liikkeelle ja välähdyksille.",
     "launch_minimized": "Käynnistä Hydra pienennettynä",
     "disable_nsfw_alert": "Poista sopimattoman sisällön varoitus käytöstä pelisivuilla ja matkamuistoissa",
     "seed_after_download_complete": "Jaa latauksen valmistumisen jälkeen",

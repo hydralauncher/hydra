@@ -3,14 +3,16 @@
 //! (`notifications-achievements-section`: the two checkboxes, the custom
 //! notification's position and Test Notification). Local preferences only.
 
-use gpui::{AnyElement, IntoElement, ParentElement, Styled, Window, div, px};
+use gpui::{AnyElement, IntoElement, ParentElement, Styled, Window, div, px, relative};
 use hydra_bp_nav::{FocusDirection, FocusOverrideTarget, FocusOverrides};
 use serde_json::Value;
 
 use super::section::{
-    CheckItem, checkbox_list, header_return, settings_section, text, update_preference,
+    CheckItem, checkbox_list, checkbox_list_with, header_return, settings_section, text,
+    update_preference,
 };
 use crate::big_picture::components::button::{Button, Size, Variant};
+use crate::big_picture::components::copy_size;
 use crate::big_picture::components::dropdown_select::{DropdownOption, DropdownSelect};
 use crate::big_picture::components::exact;
 use crate::big_picture::nav::{self, Handler, elements::Group};
@@ -21,6 +23,7 @@ const REPACK_NOTIFICATIONS: &str = "repack-updates-notifications-enabled";
 const FRIEND_REQUEST_NOTIFICATIONS: &str = "friend-request-notifications-enabled";
 const FRIEND_START_GAME_NOTIFICATIONS: &str = "friend-start-game-notifications-enabled";
 const ACHIEVEMENT_NOTIFICATIONS: &str = "achievement-notifications-enabled";
+const PLATINUM_ANIMATION: &str = "platinum-animation-enabled";
 const LIBRARY_REGION_ID: &str = "notifications-library-section-region";
 const ACHIEVEMENTS_REGION_ID: &str = "notifications-achievements-section-region";
 const APPEARANCE_REGION_ID: &str = "notifications-appearance-section-region";
@@ -297,24 +300,49 @@ fn appearance_section(prefs: &Value, width: f32, testing: bool, window: &mut Win
     )
 }
 
+fn hint(description: &str) -> AnyElement {
+    div()
+        .text_color(theme::text())
+        .opacity(0.5)
+        .text_size(px(copy_size::note(14.)))
+        .line_height(relative(1.4))
+        .child(text(description))
+        .into_any_element()
+}
+
 /// The Achievements section.
 fn achievements_section(flag: &dyn Fn(&str, bool) -> bool) -> AnyElement {
-    let items = vec![CheckItem {
-        id: ACHIEVEMENT_NOTIFICATIONS,
-        label: exact("Enable achievement notifications"),
-        checked: flag("achievementNotificationsEnabled", true),
-        disabled: false,
-        key: "achievementNotificationsEnabled",
-        after: Some(crate::notices::dispose),
-    }];
+    let items = vec![
+        CheckItem {
+            id: ACHIEVEMENT_NOTIFICATIONS,
+            label: exact("Enable achievement notifications"),
+            checked: flag("achievementNotificationsEnabled", true),
+            disabled: false,
+            key: "achievementNotificationsEnabled",
+            after: Some(crate::notices::dispose),
+        },
+        CheckItem {
+            id: PLATINUM_ANIMATION,
+            label: exact("Animate platinum"),
+            checked: flag("platinumAnimationEnabled", true),
+            disabled: false,
+            key: "platinumAnimationEnabled",
+            after: None,
+        },
+    ];
     settings_section(
         "Achievements",
         text("Choose whether Hydra notifies you about achievements."),
-        Some(checkbox_list(
+        Some(checkbox_list_with(
             ACHIEVEMENTS_REGION_ID,
             items,
             item(FRIEND_START_GAME_NOTIFICATIONS),
             FocusOverrideTarget::Block,
+            |()| {
+                Some(hint(
+                    "Turning it off removes the full-screen effect, for people sensitive to motion and flashes.",
+                ))
+            },
         )),
     )
 }

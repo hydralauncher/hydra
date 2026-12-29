@@ -823,6 +823,8 @@
     "blocked_users": "المستخدمون المحظورون",
     "user_unblocked": "تم إلغاء حظر المستخدم",
     "enable_achievement_notifications": "عند فتح إنجاز",
+    "animate_platinum": "تحريك البلاتيني",
+    "animate_platinum_hint": "إيقافه يزيل تأثير ملء الشاشة، لمن لديهم حساسية من الحركة والوميض.",
     "launch_minimized": "تشغيل Hydra مصغرًا",
     "disable_nsfw_alert": "تعطيل تنبيهات المحتوى غير اللائق في صفحات الألعاب والتذكارات",
     "seed_after_download_complete": "التوزيع بعد اكتمال التنزيل",

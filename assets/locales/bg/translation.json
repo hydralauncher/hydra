@@ -1029,6 +1029,8 @@
     "blocked_users": "Блокирани потребители",
     "user_unblocked": "Потребителят е деблокиран",
     "enable_achievement_notifications": "Когато бъде отключено постижение",
+    "animate_platinum": "Анимиране на платината",
+    "animate_platinum_hint": "Изключването премахва ефекта на цял екран, за хора, чувствителни към движение и проблясъци.",
     "launch_minimized": "Стартирай Hydra минимизирано",
     "launch_hydra_in_library_page": "Стартирай Hydra на страницата Библиотека",
     "launch_hydra_in_big_picture": "Стартирай Hydra в режим Big Picture",

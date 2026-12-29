@@ -834,6 +834,8 @@
     "blocked_users": "Blokirani uporabniki",
     "user_unblocked": "Uporabnik je odblokiran",
     "enable_achievement_notifications": "Ko je dosežek odklenjen",
+    "animate_platinum": "Animiraj platino",
+    "animate_platinum_hint": "Izklop odstrani celozaslonski učinek, za občutljive na gibanje in bliskanje.",
     "launch_minimized": "Zaženi Hydra minimizirano",
     "disable_nsfw_alert": "Onemogoči opozorilo NSFW na straneh iger in pri spominkih",
     "seed_after_download_complete": "Sejanje po končanem prenosu",

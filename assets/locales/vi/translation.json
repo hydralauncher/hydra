@@ -1123,6 +1123,8 @@
     "blocked_users": "Người dùng bị chặn",
     "user_unblocked": "Đã bỏ chặn người dùng",
     "enable_achievement_notifications": "Khi mở khóa một thành tựu",
+    "animate_platinum": "Hiệu ứng động cho bạch kim",
+    "animate_platinum_hint": "Tắt để bỏ hiệu ứng toàn màn hình, dành cho người nhạy cảm với chuyển động và ánh sáng nhấp nháy.",
     "launch_minimized": "Khởi chạy Hydra ở chế độ thu nhỏ",
     "launch_hydra_in_library_page": "Khởi chạy Hydra tại trang Thư viện",
     "launch_hydra_in_big_picture": "Khởi chạy Hydra ở chế độ Big Picture",

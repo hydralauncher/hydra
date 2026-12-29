@@ -864,6 +864,8 @@
     "blocked_users": "Letiltott felhasználók",
     "user_unblocked": "Felhasználó letiltva",
     "enable_achievement_notifications": "Amikor egy achievement feloldódik",
+    "animate_platinum": "Platina animálása",
+    "animate_platinum_hint": "Kikapcsolva eltűnik a teljes képernyős effekt, a mozgásra és villanásokra érzékenyek számára.",
     "launch_minimized": "Hydra indítása minimalizálva",
     "launch_hydra_in_library_page": "Hydra automatikus indítása a Könyvtár-ba",
     "disable_nsfw_alert": "NSFW figyelmeztetés kikapcsolása a játékoldalakon és a szuveníreknél",

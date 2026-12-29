@@ -860,6 +860,8 @@
     "blocked_users": "ブロックしたユーザー",
     "user_unblocked": "ユーザーのブロックを解除しました",
     "enable_achievement_notifications": "実績がアンロックされたとき",
+    "animate_platinum": "プラチナをアニメーション表示",
+    "animate_platinum_hint": "オフにすると全画面エフェクトが消えます。動きや点滅に敏感な方向けです。",
     "launch_minimized": "最小化してHydraを起動",
     "launch_hydra_in_library_page": "ライブラリページでHydraを起動",
     "disable_nsfw_alert": "ゲームページとスーベニアのNSFWアラートを無効にする",

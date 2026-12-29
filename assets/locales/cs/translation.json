@@ -821,6 +821,8 @@
     "blocked_users": "Zablokovaní uživatelé",
     "user_unblocked": "Uživatel byl odblokován",
     "enable_achievement_notifications": "Když je odemčen achievement",
+    "animate_platinum": "Animovat platinu",
+    "animate_platinum_hint": "Vypnutí odstraní celoobrazovkový efekt, pro ty, kdo jsou citliví na pohyb a záblesky.",
     "launch_minimized": "Spustit v minimalizovaném režimu",
     "disable_nsfw_alert": "Deaktivovat upozornění na nevhodný obsah na stránkách her a u suvenýrů",
     "seed_after_download_complete": "Seedovat až skončí stahování",

@@ -1105,6 +1105,8 @@
     "blocked_users": "Zablokowani użytkownicy",
     "user_unblocked": "Użytkownik został odblokowany",
     "enable_achievement_notifications": "Gdy osiągnięcie zostanie odblokowane",
+    "animate_platinum": "Animuj platynę",
+    "animate_platinum_hint": "Wyłączenie usuwa efekt pełnoekranowy, dla osób wrażliwych na ruch i błyski.",
     "launch_minimized": "Uruchamiaj Hydrę zminimalizowaną",
     "launch_hydra_in_library_page": "Uruchamiaj Hydrę na stronie Biblioteki",
     "launch_hydra_in_big_picture": "Uruchamiaj Hydrę w trybie Big Picture",

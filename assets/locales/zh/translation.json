@@ -815,6 +815,8 @@
     "blocked_users": "已屏蔽用户",
     "user_unblocked": "用户已经被屏蔽",
     "enable_achievement_notifications": "当成就解锁时",
+    "animate_platinum": "播放白金动画",
+    "animate_platinum_hint": "关闭后将移除全屏效果，适合对动态和闪光敏感的用户。",
     "account": "账户",
     "account_data_updated_successfully": "账户数据更新成功",
     "alignment": "对齐",

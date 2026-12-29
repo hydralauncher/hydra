@@ -765,6 +765,8 @@
     "notifications": "Bildirishnomalar",
     "enable_download_notifications": "Yuklab olish tugaganda",
     "enable_achievement_notifications": "Yutuq ochilganda",
+    "animate_platinum": "Platinani animatsiya qilish",
+    "animate_platinum_hint": "O'chirilsa, to'liq ekranli effekt olib tashlanadi: harakat va chaqnashlarga sezgir odamlar uchun.",
     "enable_repack_list_notifications": "Yangi yuklab olish varianti qo'shilganda",
     "real_debrid_api_token_label": "Real-Debrid API-tokeni",
     "quit_app_instead_hiding": "Ilovani trayga yig'ish o'rniga yopish",

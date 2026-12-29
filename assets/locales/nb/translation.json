@@ -842,6 +842,8 @@
     "download_sources_synced_successfully": "All download sources are synced",
     "importing": "Importing...",
     "enable_achievement_notifications": "When an achievement is unlocked",
+    "animate_platinum": "Animer platina",
+    "animate_platinum_hint": "Slå av for å fjerne fullskjermeffekten, hvis du er følsom for bevegelse og blink.",
     "launch_minimized": "Launch Hydra minimized",
     "launch_hydra_in_library_page": "Launch Hydra in Library page",
     "disable_nsfw_alert": "Disable NSFW alert in game pages and souvenirs",

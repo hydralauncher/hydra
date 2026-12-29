@@ -1031,6 +1031,8 @@
     "blocked_users": "Utenti bloccati",
     "user_unblocked": "Utente sbloccato",
     "enable_achievement_notifications": "Quando viene sbloccato un obiettivo",
+    "animate_platinum": "Anima il platino",
+    "animate_platinum_hint": "Disattivandolo si rimuove l'effetto a schermo intero, per chi è sensibile a movimento e lampi.",
     "launch_minimized": "Avvia Hydra ridotto a icona",
     "disable_nsfw_alert": "Disabilita avviso NSFW nelle pagine dei giochi e nei souvenir",
     "seed_after_download_complete": "Seeding dopo il completamento del download",

@@ -834,6 +834,8 @@
     "blocked_users": "Blocked users",
     "user_unblocked": "User has been unblocked",
     "enable_achievement_notifications": "When an achievement is unlocked",
+    "animate_platinum": "플래티넘 애니메이션",
+    "animate_platinum_hint": "끄면 전체 화면 효과가 사라집니다. 움직임과 번쩍임에 민감한 분을 위한 설정입니다.",
     "launch_minimized": "Launch Hydra minimized",
     "launch_hydra_in_library_page": "Launch Hydra in Library page",
     "disable_nsfw_alert": "Disable NSFW alert in game pages and souvenirs",

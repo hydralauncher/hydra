@@ -821,6 +821,8 @@
     "blocked_users": "Заблоковані користувачі",
     "user_unblocked": "Користувача було розблоковано",
     "enable_achievement_notifications": "Коли отримано нове досягнення",
+    "animate_platinum": "Анімувати платину",
+    "animate_platinum_hint": "Вимкнення прибирає повноекранний ефект — для тих, хто чутливий до руху та спалахів.",
     "launch_minimized": "Запустити Hydra у згорнутому вигляді",
     "disable_nsfw_alert": "Вимкнути сповіщення про NSFW на сторінках ігор і в сувенірах",
     "seed_after_download_complete": "Cідувати по завершенню завантажень",

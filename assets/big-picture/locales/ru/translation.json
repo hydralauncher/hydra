@@ -868,7 +868,9 @@
     "Harp": "Арфа",
     "Play sound": "Воспроизвести звук",
     "Notification volume": "Громкость уведомлений",
-    "Choose whether Hydra notifies you about achievements.": "Выберите, будет ли Hydra уведомлять о достижениях."
+    "Choose whether Hydra notifies you about achievements.": "Выберите, будет ли Hydra уведомлять о достижениях.",
+    "Animate platinum": "Анимировать платину",
+    "Turning it off removes the full-screen effect, for people sensitive to motion and flashes.": "Отключение убирает полноэкранный эффект — для тех, кто чувствителен к движению и вспышкам."
   },
   "format": {
     "space_free": "Свободно {{free}}",
