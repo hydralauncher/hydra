@@ -41,11 +41,12 @@ pub enum Mode {
     Classics,
 }
 
-/// Where a visit was left: the offset, and the search whose results it
-/// belongs to.
+/// Where a visit was left: the last search asked for, the one whose results
+/// were on screen (an older one while a search runs) and the offset in them.
 #[derive(Clone, Copy)]
 pub struct Place {
     request: u64,
+    results_request: u64,
     offset: f32,
 }
 
@@ -95,6 +96,8 @@ pub struct CataloguePage {
     request: u64,
     search_task: Option<Task<()>>,
     results: Vec<Item>,
+    /// the search `results` came from
+    results_request: u64,
     results_page: usize,
     results_title: String,
     results_mode: Mode,
@@ -211,6 +214,7 @@ impl CataloguePage {
             request: 0,
             search_task: None,
             results: Vec::new(),
+            results_request: 0,
             results_page: 1,
             results_title: String::new(),
             results_mode: Mode::Modern,
@@ -280,18 +284,20 @@ impl CataloguePage {
     pub fn place(&self) -> Place {
         Place {
             request: self.request,
+            results_request: self.results_request,
             offset: self.scroll.offset(Instant::now()),
         }
     }
 
-    /// No search went out since `place`: it still fits these results.
+    /// No search was asked for since `place`.
     pub fn is_current(&self, place: Place) -> bool {
         self.request == place.request
     }
 
-    /// Back on a history entry: the offset it was left at.
+    /// Back on a history entry: the offset it was left at, unless other
+    /// results are on screen or on their way.
     pub fn restore(&mut self, place: Place, cx: &mut Context<Self>) {
-        if self.is_current(place) {
+        if self.is_current(place) && self.results_request == place.results_request {
             self.scroll.scroll_to(place.offset);
             cx.notify();
         }
@@ -603,6 +609,7 @@ impl CataloguePage {
             .collect();
         self.result_rows = Default::default();
         self.count = count;
+        self.results_request = self.request;
         self.results_page = requested_page;
         self.results_title = requested_title;
         self.results_mode = mode;
