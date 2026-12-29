@@ -16,6 +16,10 @@ pub struct Monitor {
     pub scale: f32,
 }
 
+const RESOURCES_LIMIT: u32 = 16_384;
+const BASE_DPI: f32 = 96.0;
+const MAX_TEXT_SCALE: f32 = 4.0;
+
 pub fn wayland() -> bool {
     std::env::var_os("WAYLAND_DISPLAY").is_some_and(|value| !value.is_empty())
 }
@@ -136,7 +140,7 @@ pub fn text_scale() -> f32 {
                 AtomEnum::RESOURCE_MANAGER,
                 AtomEnum::STRING,
                 0,
-                16_384,
+                RESOURCES_LIMIT,
             )
             .ok()?
             .reply()
@@ -145,7 +149,7 @@ pub fn text_scale() -> f32 {
             .lines()
             .find_map(|line| line.strip_prefix("Xft.dpi:")?.trim().parse::<f32>().ok())
     };
-    read().map_or(1.0, |dpi| (dpi / 96.0).clamp(1.0, 4.0))
+    read().map_or(1.0, |dpi| (dpi / BASE_DPI).clamp(1.0, MAX_TEXT_SCALE))
 }
 
 pub fn foreground() -> Option<isize> {

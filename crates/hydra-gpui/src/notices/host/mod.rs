@@ -16,8 +16,8 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::rc::Rc;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use futures::StreamExt;
@@ -121,6 +121,7 @@ pub struct Host {
     probing: bool,
     probe: u64,
     probe_stuck: bool,
+    quiet: Option<bool>,
     rest_until: Option<Instant>,
     surface: Option<Surface>,
     held: bool,
@@ -144,7 +145,7 @@ impl Global for TestingGlobal {}
 
 thread_local! {
     static CLICKS: RefCell<HashMap<u64, (Kind, Click)>> = RefCell::new(HashMap::new());
-    static FAILED: RefCell<HashMap<u64, Notice>> = RefCell::new(HashMap::new());
+    static FAILED: RefCell<HashMap<u64, (Notice, bool)>> = RefCell::new(HashMap::new());
     static NEXT_FALLBACK: Cell<u64> = const { Cell::new(0) };
     static NEXT_CLICK: Cell<u64> = const { Cell::new(0) };
 }
@@ -173,6 +174,7 @@ pub fn install(cx: &mut App) {
         probing: false,
         probe: 0,
         probe_stuck: false,
+        quiet: None,
         rest_until: None,
         surface: None,
         held: false,
@@ -287,7 +289,7 @@ fn refresh_shown(notice: &Notice, cx: &mut App) -> bool {
 
 fn enqueue(notice: Notice, preview: bool, cx: &mut App) {
     if entity(cx).is_none() {
-        fallback(notice);
+        fallback(notice, false);
         return;
     }
     if !preview && refresh_shown(&notice, cx) {
@@ -482,7 +484,7 @@ fn forced_route() -> Option<String> {
     std::env::var("HYDRA_DEV_NOTICE_HOST").ok()
 }
 
-fn fallback(notice: Notice) {
+fn fallback(notice: Notice, sample: bool) {
     let (title, body) = match &notice.headline {
         Some(headline) => (headline.title.clone(), notice.lines.title.clone()),
         None => (notice.lines.title.clone(), notice.lines.body.clone()),
@@ -523,15 +525,20 @@ fn fallback(notice: Notice) {
     });
     FAILED.with_borrow_mut(|failed| {
         failed.retain(|old, _| *old + FALLBACKS_KEPT > id);
-        failed.insert(id, notice);
+        failed.insert(id, (notice, sample));
     });
+    let session = account_session();
     let on_error = move || {
         crate::ui_thread::invoke(move |cx| {
-            let Some(mut notice) = FAILED.with_borrow_mut(|failed| failed.remove(&id)) else {
+            let Some((mut notice, sample)) = FAILED.with_borrow_mut(|failed| failed.remove(&id))
+            else {
                 return;
             };
+            if account_session() != session {
+                return;
+            }
             notice.silent = true;
-            with(cx, |host, _| host.queue.push_in_app(notice));
+            with(cx, |host, _| host.queue.push_in_app(notice, sample));
             kick(cx);
         });
     };
@@ -545,14 +552,15 @@ fn fallback(notice: Notice) {
 }
 
 fn probe(cx: &mut App) {
-    let Some((id, stuck)) = with(cx, |host, _| {
+    let Some((id, stuck, quiet)) = with(cx, |host, _| {
         host.probing = true;
         host.probe += 1;
-        (host.probe, host.probe_stuck)
+        (host.probe, host.probe_stuck, host.quiet)
     }) else {
         return;
     };
     let unknown = Env {
+        quiet: quiet.unwrap_or(true),
         reduced: crate::theme::system_reduced_motion(),
         plain: crate::theme::software_rendering(),
         ..Default::default()
@@ -561,12 +569,18 @@ fn probe(cx: &mut App) {
         probed(id, unknown, cx);
         return;
     }
+    let heard = Arc::new(OnceLock::new());
+    let hears = heard.clone();
     let spawned = std::thread::Builder::new()
         .name("notice-probe".into())
         .spawn(move || {
-            let env = catch_unwind(move || environment(unknown)).unwrap_or(unknown);
+            let env =
+                catch_unwind(AssertUnwindSafe(|| environment(unknown, &hears))).unwrap_or(unknown);
             crate::ui_thread::invoke(move |cx| {
-                with(cx, |host, _| host.probe_stuck = false);
+                with(cx, |host, _| {
+                    host.probe_stuck = false;
+                    host.quiet = hears.get().copied().or(host.quiet);
+                });
                 probed(id, env, cx);
             });
         });
@@ -581,11 +595,13 @@ fn probe(cx: &mut App) {
             let late = with(cx, |host, _| {
                 let late = host.probing && host.probe == id;
                 host.probe_stuck |= late;
+                host.quiet = heard.get().copied().or(host.quiet);
                 late
             });
             if late == Some(true) {
-                log::warn!(target: "hydra::notices", "the desktop didn't answer; showing anyway");
-                probed(id, unknown, cx);
+                log::warn!(target: "hydra::notices", "the desktop didn't answer in time");
+                let quiet = heard.get().copied().unwrap_or(unknown.quiet);
+                probed(id, Env { quiet, ..unknown }, cx);
             }
         });
     })
@@ -603,29 +619,34 @@ fn probed(id: u64, env: Env, cx: &mut App) {
 }
 
 #[cfg(any(windows, target_os = "linux"))]
-fn environment(known: Env) -> Env {
+fn environment(known: Env, heard: &OnceLock<bool>) -> Env {
     #[cfg(target_os = "linux")]
     use linux as platform;
     #[cfg(windows)]
     use windows as platform;
+    let playing = crate::screenshots::game_in_foreground();
+    let quiet = !playing && platform::quiet();
+    let _ = heard.set(quiet);
     #[cfg(target_os = "linux")]
     let known = Env {
         reduced: known.reduced || linux::reduced_motion(),
         plain: known.plain || !linux::composited(),
         ..known
     };
-    let playing = crate::screenshots::game_in_foreground();
     Env {
         away: platform::away(),
-        quiet: !playing && platform::quiet(),
+        quiet,
         game: playing || platform::fullscreen_app(),
         ..known
     }
 }
 
 #[cfg(not(any(windows, target_os = "linux")))]
-fn environment(known: Env) -> Env {
-    known
+fn environment(known: Env, _: &OnceLock<bool>) -> Env {
+    Env {
+        quiet: false,
+        ..known
+    }
 }
 
 fn step(cx: &mut App) -> Option<Duration> {
@@ -692,7 +713,8 @@ fn next(now: Instant, cx: &mut App) -> Option<Duration> {
         with(cx, |host, _| host.rest_until = Some(now + AWAY_REST));
         return Some(AWAY_REST);
     }
-    let Some(entry) = with(cx, |host, _| host.queue.take(env.quiet))? else {
+    let app_visible = crate::shell::main_window_active(cx);
+    let Some(entry) = with(cx, |host, _| host.queue.take(env.quiet, app_visible))? else {
         with(cx, |host, _| host.rest_until = Some(now + QUIET_REST));
         if !held && let Some(surface) = with(cx, |host, _| host.surface.take())? {
             close(surface, cx);
@@ -819,14 +841,19 @@ fn open_or_fall_back(cx: &mut App) {
     });
     if let Some(run) = taken.flatten() {
         pictures::drop_all(run.pictures, cx);
-        if run.started.is_none() && !run.entry.in_app {
+        if run.started.is_none() && run.entry.in_app {
+            with(cx, |host, _| {
+                host.rest_until = Some(Instant::now() + FALLBACK_REST);
+                host.queue.put_back(run.entry);
+            });
+        } else if run.started.is_none() {
             log::info!(target: "hydra::notices", "{:?} handed to the system", run.entry.notice.kind);
             if run.entry.sample {
                 with(cx, |host, _| {
                     host.rest_until = Some(Instant::now() + FALLBACK_REST);
                 });
             }
-            fallback(run.entry.notice);
+            fallback(run.entry.notice, run.entry.sample);
         }
     }
     kick(cx);

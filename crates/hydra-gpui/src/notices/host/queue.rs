@@ -115,31 +115,36 @@ impl Queue {
         });
     }
 
-    pub fn push_in_app(&mut self, notice: Notice) {
+    pub fn push_in_app(&mut self, notice: Notice, sample: bool) {
         self.entries.push_front(Entry {
             notice,
             preview: false,
-            sample: false,
+            sample,
             in_app: true,
             queued: Instant::now(),
             merged: None,
         });
     }
 
-    #[cfg(windows)]
     pub fn put_back(&mut self, entry: Entry) {
         self.entries.push_front(entry);
     }
 
-    pub fn take(&mut self, quiet: bool) -> Option<Entry> {
+    pub fn take(&mut self, quiet: bool, app_visible: bool) -> Option<Entry> {
+        let ready = |entry: &Entry| app_visible || !entry.in_app;
         let index = self
             .entries
             .iter()
             .position(|entry| {
                 !entry.sample
-                    && (!quiet || entry.preview || entry.in_app || !quiet_kind(entry.notice.kind))
+                    && ready(entry)
+                    && (!quiet || entry.preview || !quiet_kind(entry.notice.kind))
             })
-            .or_else(|| self.entries.iter().position(|entry| entry.sample))?;
+            .or_else(|| {
+                self.entries
+                    .iter()
+                    .position(|entry| entry.sample && ready(entry))
+            })?;
         self.entries.remove(index)
     }
 
