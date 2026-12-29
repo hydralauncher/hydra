@@ -25,6 +25,7 @@ mod cloud_mark;
 mod cloud_save;
 mod components;
 mod controllers;
+mod custom_game_form;
 mod custom_theme;
 mod data;
 mod emulation_saves;

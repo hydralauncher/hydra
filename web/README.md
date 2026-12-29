@@ -116,8 +116,11 @@ These need the desktop app and were removed, not stubbed with fake data:
 - Epic (Legendary) and the local Steam integration (library import,
   shortcuts, Steam playtime sync). Steam store pages come from the API's
   catalogue copy, in English.
-- Custom games, artwork picking (SteamGridDB), executable and Wine/Proton
-  options, desktop shortcuts, the Decky plugin.
+- Adding and editing custom games, and their collections. The custom games of a
+  Hydra Cloud account are in the library, and can be favorited, hidden and
+  removed.
+- Artwork picking (SteamGridDB), executable and Wine/Proton options, desktop
+  shortcuts, the Decky plugin.
 - Screenshot capture, hotkeys and the local screenshots folder. Published
   screenshots are still shown.
 - Auto-update, start with the system, tray, window controls, Big Picture.

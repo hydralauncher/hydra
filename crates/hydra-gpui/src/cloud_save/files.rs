@@ -231,7 +231,7 @@ fn rebind(raw_path: String) {
     );
 }
 
-fn add_location() {
+pub(crate) fn add_location() {
     let Some(a) = ui::actions() else { return };
     with(|s| s.adding = true);
     ui::render_all();

@@ -4,6 +4,7 @@ import type { UserGame } from "@types";
 import { gameKey } from "./game-art";
 import { useWidgetLibrary } from "./use-widget-library";
 
+/** The games a widget can show. Custom games stay out: visitors can't open them. */
 export function useProfileGames(withLibrary = true): UserGame[] {
   const { userProfile, libraryGames, pinnedGames } =
     useContext(userProfileContext);
@@ -22,7 +23,7 @@ export function useProfileGames(withLibrary = true): UserGame[] {
     for (const source of sources) {
       for (const game of source) {
         const key = gameKey(game);
-        if (seen.has(key)) continue;
+        if (game.shop === "custom" || seen.has(key)) continue;
         seen.add(key);
         merged.push(game);
       }

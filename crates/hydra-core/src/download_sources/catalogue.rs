@@ -29,7 +29,7 @@ impl GameId {
 }
 
 #[derive(Clone, Debug, serde::Deserialize)]
-pub struct Text<'a>(#[serde(borrow)] Cow<'a, str>);
+pub struct Text<'a>(#[serde(borrow)] pub Cow<'a, str>);
 
 impl Deref for Text<'_> {
     type Target = str;

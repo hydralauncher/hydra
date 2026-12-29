@@ -212,6 +212,13 @@ export const getProfileLibraryFilter = (
   return { shops: ["steam", "epic", "launchbox"] };
 };
 
+/** Only `/users/:id/library` lists custom games. Other routes reject the shop. */
+export const withCustomGames = ({
+  shops,
+}: ProfileLibraryFilter): ProfileLibraryFilter => ({
+  shops: shops.includes("steam") ? [...shops, "custom"] : shops,
+});
+
 export const appendProfileLibraryFilterParams = (
   params: URLSearchParams,
   filter: ProfileLibraryFilter

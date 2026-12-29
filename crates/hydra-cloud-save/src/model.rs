@@ -412,6 +412,8 @@ pub struct Overview {
     pub discovered_variant_count: u64,
     pub unresolved_remote_variant_count: u64,
     pub unconfigured_custom_path_count: u64,
+    /// The save locations the user picked on this computer.
+    pub custom_path_count: u64,
     pub warnings: Vec<Coverage>,
 }
 

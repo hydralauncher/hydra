@@ -107,6 +107,43 @@ pub fn hero_widget(window: &mut Window) -> Option<(SharedString, AnyElement, Opt
     ))
 }
 
+/// The open page is a custom game without a save location: Hydra has no save
+/// rules for it, so the user picks the folder.
+pub fn needs_save_folder() -> bool {
+    with(|s| {
+        s.game.as_ref().is_some_and(|(shop, _)| shop == "custom")
+            && s.panel.can_use_cloud_saves
+            && s.panel.has_executable
+            && s.panel.overview.as_ref().is_some_and(|o| {
+                o.custom_path_count == 0
+                    && o.unconfigured_custom_path_count == 0
+                    && o.active_remote_snapshot.is_none()
+            })
+    })
+    .unwrap_or(false)
+}
+
+/// "Choose folder" of a custom game without a save location.
+pub fn choose_save_folder_button(
+    id: &'static str,
+    label: String,
+    window: &mut Window,
+) -> AnyElement {
+    let (adding, busy) =
+        with(|s| (s.adding, s.panel.syncing || s.panel.game_running)).unwrap_or_default();
+    action_button(
+        id,
+        Some("ph-folder-open"),
+        label.into(),
+        None,
+        !adding && !busy,
+        adding,
+        |_, _| super::files::add_location(),
+        window,
+    )
+    .into_any_element()
+}
+
 /// The hero widget was clicked.
 pub fn widget_clicked() {
     if let Some(a) = ui::actions() {
@@ -855,6 +892,32 @@ pub fn panel(section: bool, window: &mut Window) -> AnyElement {
                                 !(p.loading || p.syncing),
                             )),
                     );
+            } else if needs_save_folder() {
+                has_snapshot = true;
+                snapshot_card = snapshot_card
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .text_size(px(theme::BODY_SIZE))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(hex(theme::BODY))
+                                    .child(t("cloud_save_v2_cloud_saves")),
+                            )
+                            .child(pill(t("cloud_save_v2_not_created"), "")),
+                    )
+                    .child(
+                        div()
+                            .pt(px(2.))
+                            .text_size(px(theme::SMALL_SIZE))
+                            .line_height(gpui::relative(1.4))
+                            .text_color(hex(theme::SUBTLE))
+                            .child(t("custom_game_cloud_folder_description")),
+                    );
             } else if presentation::should_show_empty_snapshot(o) {
                 has_snapshot = true;
                 snapshot_card = snapshot_card
@@ -896,7 +959,13 @@ pub fn panel(section: bool, window: &mut Window) -> AnyElement {
                     );
             }
             // the action area
-            let actions = if p.syncing {
+            let actions = if needs_save_folder() && !p.syncing {
+                choose_save_folder_button(
+                    "cloud-choose-save-folder",
+                    t("custom_game_choose_save_folder"),
+                    window,
+                )
+            } else if p.syncing {
                 let operation = presentation::operation_presentation(
                     p.progress.as_ref(),
                     presentation::SYNCING_LABEL_KEY,

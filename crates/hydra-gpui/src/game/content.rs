@@ -208,6 +208,7 @@ impl GamePage {
         };
         let reviews_anchor = self.reviews_anchor.clone();
         let prompt = self.render_review_prompt(column, now, cx);
+        let custom_notices = self.render_custom_notices(window, cx);
         let _ = content_w;
 
         // .game-details__description-content: gap 12px, the 800px column, centered
@@ -228,6 +229,7 @@ impl GamePage {
             .gap(px(12.))
             .when(show_header, |d| d.child(header))
             .children(prompt)
+            .children(custom_notices.map(|notices| div().w(px(column)).child(notices)))
             .child(div().w(px(column)).child(gallery))
             .child(div().w(px(column)).children(description))
             .children(similar.map(|s| div().w(px(column)).child(s)))

@@ -10,6 +10,8 @@ use crate::api::{ApiError, HydraApi, Options};
 use crate::library_actions;
 
 pub const PAGE_SIZE: usize = 50;
+/// The API's limit for a title search.
+const TITLE_MAX_CHARS: usize = 200;
 const MAX_UPLOAD_BYTES: u64 = 20 * 1024 * 1024;
 
 /// "icon" | "logo" | "hero" | "grid"
@@ -33,6 +35,136 @@ pub fn manual_fields(asset_type: &str) -> (&'static str, &'static str) {
         "grid" => ("customCoverImageUrl", "customOriginalCoverPath"),
         _ => ("customIconUrl", "customOriginalIconPath"),
     }
+}
+
+/// The record field with a custom game's own artwork, which has no shop
+/// artwork under it.
+pub fn custom_game_field(asset_type: &str) -> &'static str {
+    match asset_type {
+        "logo" => "logoImageUrl",
+        "hero" => "libraryHeroImageUrl",
+        "grid" => "customCoverImageUrl",
+        _ => "iconUrl",
+    }
+}
+
+/// The artwork a custom game shows: an older version's custom asset, then
+/// the SteamGridDB pick, then the game's own.
+pub fn custom_game_url(game: &Obj, selection: Option<&Value>, asset_type: &str) -> Option<String> {
+    let text = |value: Option<&Value>| {
+        value
+            .and_then(Value::as_str)
+            .filter(|url| !url.is_empty())
+            .map(str::to_string)
+    };
+    text(game.get(manual_fields(asset_type).0))
+        .or_else(|| text(selection?.get("selected")?.get(asset_type)?.get("url")))
+        .or_else(|| text(game.get(custom_game_field(asset_type))))
+}
+
+/// Sets or clears one artwork of a custom game. Returns the previous URL.
+fn set_custom_game_artwork(
+    db: &Db,
+    object_id: &str,
+    asset_type: &str,
+    url: Option<String>,
+    original: Option<String>,
+    artwork_id: Option<i64>,
+) -> Option<String> {
+    let key = keys::game("custom", object_id);
+    let game = db.get_in::<Obj>(keys::GAMES, &key)?;
+    let previous = custom_game_url(
+        &game,
+        selection(db, "custom", object_id).as_ref(),
+        asset_type,
+    );
+    let changes = [(asset_type, url.clone())];
+    if let Err(error) = store_custom_game(db, object_id, None, &changes) {
+        log::error!("Failed to update custom game artwork: {error}");
+        return previous;
+    }
+    if let (Some(url), Some(id)) = (&url, artwork_id) {
+        let mut selected = current_selected(db, "custom", object_id);
+        selected.insert(asset_type.into(), json!({ "url": url, "artworkId": id }));
+        write_selection(db, "custom", object_id, selected);
+    }
+    let _ = library_actions::update_game_record(db, &key, |game| {
+        let field = match asset_type {
+            "logo" => "originalLogoPath",
+            "hero" => "originalHeroPath",
+            "grid" => "customOriginalCoverPath",
+            _ => "originalIconPath",
+        };
+        game.insert(field.into(), json!(original));
+    });
+    crate::custom_games_sync::changed("custom");
+    previous
+}
+
+/// Writes a custom game's title (None keeps it) and the given artwork to its
+/// own fields, and deletes the local files it no longer shows.
+fn store_custom_game(
+    db: &Db,
+    object_id: &str,
+    title: Option<String>,
+    changes: &[(&str, Option<String>)],
+) -> Result<(), String> {
+    library_actions::with_write_lock(|| store_custom_game_locked(db, object_id, title, changes))
+}
+
+/// [`store_custom_game`] for a caller that holds the write lock.
+pub(crate) fn store_custom_game_locked(
+    db: &Db,
+    object_id: &str,
+    title: Option<String>,
+    changes: &[(&str, Option<String>)],
+) -> Result<(), String> {
+    let key = keys::game("custom", object_id);
+    let game = db
+        .get_in::<Obj>(keys::GAMES, &key)
+        .ok_or("Game not found")?;
+    let picks = selection(db, "custom", object_id);
+    let next = |asset_type: &str| {
+        changes
+            .iter()
+            .find(|(changed, _)| *changed == asset_type)
+            .map_or_else(
+                || custom_game_url(&game, picks.as_ref(), asset_type),
+                |(_, url)| url.clone(),
+            )
+    };
+    let update = crate::scan::CustomGameUpdate {
+        title: title.unwrap_or_else(|| {
+            game.get("title")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string()
+        }),
+        icon_url: next("icon"),
+        logo_image_url: next("logo"),
+        library_hero_image_url: next("hero"),
+        custom_cover_image_url: Some(next("grid")),
+        ..Default::default()
+    };
+    let mut stored = crate::scan::update_custom_game_locked(db, &key, &update)?;
+    // The own fields hold the artwork now, not the older version's ones.
+    for asset_type in ["icon", "logo", "hero"] {
+        stored.insert(manual_fields(asset_type).0.into(), Value::Null);
+    }
+    db.put_in(keys::GAMES, &key, &stored)
+        .map_err(|error| error.to_string())?;
+    let mut selected = current_selected(db, "custom", object_id);
+    for (asset_type, url) in changes {
+        selected.remove(*asset_type);
+        let previous = custom_game_url(&game, picks.as_ref(), asset_type);
+        if previous != *url
+            && let Some(path) = previous.as_deref().and_then(|p| p.strip_prefix("local:"))
+        {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+    write_selection(db, "custom", object_id, selected);
+    Ok(())
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -94,8 +226,33 @@ pub fn fetch_page(
     asset_type: &str,
     page: usize,
 ) -> Result<ArtworkPage, ApiError> {
+    let path = format!("/games/{shop}/{object_id}/artwork/{}", kind(asset_type));
+    fetch_artwork(api, &path, None, asset_type, page)
+}
+
+/// GET /artwork/:kind: the SteamGridDB game that matches `title` best (Hydra
+/// Cloud only).
+pub fn fetch_title_page(
+    api: &HydraApi,
+    title: &str,
+    asset_type: &str,
+    page: usize,
+) -> Result<ArtworkPage, ApiError> {
+    let path = format!("/artwork/{}", kind(asset_type));
+    let title: String = title.trim().chars().take(TITLE_MAX_CHARS).collect();
+    fetch_artwork(api, &path, Some(title), asset_type, page)
+}
+
+fn fetch_artwork(
+    api: &HydraApi,
+    path: &str,
+    title: Option<String>,
+    asset_type: &str,
+    page: usize,
+) -> Result<ArtworkPage, ApiError> {
     let kind = kind(asset_type);
     let mut query: Vec<(&str, String)> = vec![("nsfw", "false".into())];
+    query.extend(title.map(|title| ("title", title)));
     match kind {
         "grids" => {
             query.push(("dimensions", "600x900,342x482,660x930".into()));
@@ -107,12 +264,8 @@ pub fn fetch_page(
     }
     query.push(("limit", PAGE_SIZE.to_string()));
     query.push(("page", page.to_string()));
-    let (body, cache) = match api.get_with_header(
-        &format!("/games/{shop}/{object_id}/artwork/{kind}"),
-        &query,
-        "x-hydra-cache",
-        Options::default(),
-    ) {
+    let (body, cache) = match api.get_with_header(path, &query, "x-hydra-cache", Options::default())
+    {
         Ok(answer) => answer,
         Err(ApiError::Status { status: 404, .. }) => {
             return Ok(ArtworkPage {
@@ -205,6 +358,11 @@ pub fn set_selection(
     asset_type: &str,
     pick: Option<(&str, i64)>,
 ) {
+    if shop == "custom" {
+        let (url, id) = pick.unzip();
+        set_custom_game_artwork(db, object_id, asset_type, url.map(str::to_string), None, id);
+        return;
+    }
     let mut selected = current_selected(db, shop, object_id);
     match pick {
         Some((url, id)) => {
@@ -254,6 +412,16 @@ pub fn update_custom_asset(
     object_id: &str,
     change: &AssetChange,
 ) -> Option<String> {
+    if shop == "custom" {
+        return set_custom_game_artwork(
+            db,
+            object_id,
+            change.asset_type,
+            change.url.clone(),
+            change.original.clone(),
+            change.artwork_id,
+        );
+    }
     let key = keys::game(shop, object_id);
     let (url_field, original_field) = manual_fields(change.asset_type);
     let mut previous = None;
@@ -570,7 +738,7 @@ pub fn delete_cloud(api: &HydraApi, shop: &str, object_id: &str, asset_type: &st
 }
 
 /// Subscribers: upload URL, PUT the bytes, then point the artwork at the
-/// uploaded image.
+/// uploaded image. Returns its URL, or None when nothing was uploaded.
 pub fn upload_cloud(
     api: &HydraApi,
     http: &reqwest::blocking::Client,
@@ -578,16 +746,16 @@ pub fn upload_cloud(
     object_id: &str,
     asset_type: &str,
     local_url: &str,
-) -> Result<(), String> {
+) -> Result<Option<String>, String> {
     let Some(path) = local_url.strip_prefix("local:") else {
-        return Ok(());
+        return Ok(None);
     };
     if skip_write("uploadCustomArtwork", shop, object_id, asset_type) {
-        return Ok(());
+        return Ok(None);
     }
     let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
     if bytes.is_empty() || bytes.len() as u64 > MAX_UPLOAD_BYTES {
-        return Ok(());
+        return Ok(None);
     }
     let extension = Path::new(path)
         .extension()
@@ -605,7 +773,7 @@ pub fn upload_cloud(
         _ if bytes.len() > 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" => {
             ("webp", "image/webp")
         }
-        _ => return Ok(()),
+        _ => return Ok(None),
     };
     let kind = kind(asset_type);
     let target = api
@@ -635,5 +803,5 @@ pub fn upload_cloud(
         Options::default(),
     )
     .map_err(|e| e.to_string())?;
-    Ok(())
+    Ok(Some(image_url.to_string()))
 }

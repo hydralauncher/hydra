@@ -43,13 +43,12 @@ interface LibraryTabProps {
   libraryGames: UserGame[];
   hasMoreLibraryGames: boolean;
   isAwaitingInitialLibrary: boolean;
-  userStats: { libraryCount: number } | null;
   onLoadMore: () => void;
   isMe: boolean;
   hasActiveSubscription: boolean;
   titleKey?: string;
   panelKey?: string;
-  count?: number | null;
+  count: number | null;
 }
 
 export function LibraryTab({
@@ -61,7 +60,6 @@ export function LibraryTab({
   libraryGames,
   hasMoreLibraryGames,
   isAwaitingInitialLibrary,
-  userStats,
   onLoadMore,
   isMe,
   hasActiveSubscription,
@@ -192,9 +190,6 @@ export function LibraryTab({
   const hasPinnedGames = pinnedGames.length > 0;
   const hasAnyGames = hasGames || hasPinnedGames;
 
-  const resolvedCount =
-    count !== undefined ? count : (userStats?.libraryCount ?? null);
-
   return (
     <div
       key={panelKey}
@@ -266,9 +261,9 @@ export function LibraryTab({
               <div className="profile-content__section-header">
                 <div className="profile-content__section-title-group">
                   <h2>{t(titleKey)}</h2>
-                  {resolvedCount !== null && (
+                  {count !== null && (
                     <span className="profile-content__section-badge">
-                      {numberFormatter.format(resolvedCount)}
+                      {numberFormatter.format(count)}
                     </span>
                   )}
                 </div>

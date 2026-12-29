@@ -853,6 +853,8 @@ impl Watcher {
             },
         );
         if str_field(game, "shop") == Some("custom") {
+            hydra_core::custom_games_sync::changed("custom");
+            run_lifecycle_hooks(Lifecycle::Closed, key, game);
             return;
         }
         // The automatic cloud save on close

@@ -3,6 +3,7 @@
 mod actions;
 mod assets;
 mod content;
+mod custom_notice;
 pub(crate) mod data;
 pub(crate) mod desc_clip;
 mod download_flow;
@@ -1029,8 +1030,22 @@ impl GamePage {
                 .filter(|s| !s.is_empty())
                 .map(str::to_string)
         };
-        let hero = custom("customHeroImageUrl").or_else(|| self.store_art.0.clone());
-        let logo = custom("customLogoImageUrl").or_else(|| self.store_art.1.clone());
+        let own = |asset_type: &str| -> Option<String> {
+            use hydra_core::artwork;
+            let game = record.as_ref()?.as_object()?;
+            let (shop, object_id) = (&self.route.shop, &self.route.object_id);
+            let picks = artwork::selection(&crate::app::db(), shop, object_id);
+            artwork::custom_game_url(game, picks.as_ref(), asset_type)
+        };
+        // a custom game has no store artwork under its own
+        let (hero, logo) = if self.route.shop == "custom" {
+            (own("hero"), own("logo"))
+        } else {
+            (
+                custom("customHeroImageUrl").or_else(|| self.store_art.0.clone()),
+                custom("customLogoImageUrl").or_else(|| self.store_art.1.clone()),
+            )
+        };
         if assets.hero != hero {
             self.images.forget("hero");
             self.images.forget("hero-blur");

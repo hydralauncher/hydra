@@ -37,7 +37,7 @@ pub fn get_cloud_save_visibility(shop: &str, platform: Option<&str>) -> CloudSav
         emulation_saves: None,
     };
     match shop {
-        "steam" | "epic" => v2,
+        "steam" | "epic" | "custom" => v2,
         "launchbox" if cloud_save_emulator_provider(shop, platform).is_some() => v2,
         "launchbox" => {
             let emulation_saves = emulation_save_platform(platform);

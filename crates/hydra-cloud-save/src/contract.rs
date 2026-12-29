@@ -421,7 +421,7 @@ pub fn validate_restore_manifest(value: &Value) -> Result<RestoreManifest, Error
     let ok = has_only_keys(snapshot, keys)
         && non_empty(snapshot.get("id")).is_some()
         && safe_integer(snapshot.get("version"), 1).is_some()
-        && matches!(shop, Some("steam" | "epic" | "launchbox"))
+        && matches!(shop, Some("steam" | "epic" | "launchbox" | "custom"))
         && non_empty(snapshot.get("objectId")).is_some()
         && slug.is_none_or(|s| shop == Some("launchbox") && non_empty(Some(s)).is_some());
     if !ok {
