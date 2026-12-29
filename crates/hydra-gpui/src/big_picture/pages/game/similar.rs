@@ -8,7 +8,7 @@ use hydra_bp_nav::{FocusDirection, FocusOverrideTarget, FocusOverrides};
 
 use crate::big_picture::app::BigPicture;
 use crate::big_picture::components::focus_carousel::{
-    CardVariant, CarouselItem, FocusCarousel, FocusCarouselState,
+    CardVariant, CarouselItem, CarouselItems, FocusCarousel, FocusCarouselState,
 };
 use crate::big_picture::nav::{self, Handler, layout as nav_ids};
 use crate::big_picture::theme;
@@ -92,7 +92,7 @@ pub fn render(state: &mut SimilarState, props: SimilarProps, window: &mut Window
         card_width: CARD_W,
         width: props.width,
         show_right_fade: true,
-        items,
+        items: CarouselItems::Few(items),
         access,
     }
     .render(state, window);

@@ -9,12 +9,13 @@ use gpui::{
     AnyElement, App, Context, IntoElement, ParentElement, SharedString, Styled, Window, div,
     prelude::*, px,
 };
+use hydra_launch::wine::PrefixRootProblem;
 use serde_json::{Map, Value, json};
 
 use super::{SettingsPage, group_title};
 use crate::app::{self, tr};
 use crate::components::{ButtonTheme, button};
-use crate::game::compat::{proton_log_toggle, radio_row, tool_toggle};
+use crate::game::compat::{Proton, proton_log_toggle, radio_row, read_tools, tool_toggle};
 use crate::services::prefs;
 use crate::theme::{self, hex};
 use crate::ui_thread;
@@ -31,14 +32,6 @@ const REDISTRIBUTABLES: [&str; 6] = [
 /// The install's timeout (5 minutes)
 const INSTALL_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 const INSTALL_COMPLETE: &str = "Installation complete";
-
-/// A Proton choice: its name, folder and where it comes from.
-#[derive(Clone)]
-struct Proton {
-    name: SharedString,
-    path: String,
-    source: SharedString,
-}
 
 #[derive(Default)]
 pub(super) struct State {
@@ -86,40 +79,14 @@ impl SettingsPage {
         self.compat.loaded = true;
         if cfg!(target_os = "linux") {
             let weak = cx.entity().downgrade();
-            ui_thread::spawn(
-                "compat-tools",
-                || {
-                    // GameMode, MangoHud and the installed Proton versions
-                    // (Flatpak tools included), the checks a launch makes
-                    let gamemode = hydra_launch::tools::gamemode_available();
-                    let mangohud = hydra_launch::tools::mangohud_available();
-                    let versions = dirs::home_dir()
-                        .map(|home| hydra_launch::umu::installed_proton_versions(&home))
-                        .unwrap_or_default();
-                    (gamemode, mangohud, versions)
-                },
-                move |(gamemode, mangohud, versions), cx| {
-                    let _ = weak.update(cx, |page, cx| {
-                        page.compat.gamemode = gamemode;
-                        page.compat.mangohud = mangohud;
-                        page.compat.proton = versions
-                            .into_iter()
-                            .map(|v| Proton {
-                                source: if v.source == "compatibility_tools"
-                                    || v.path.to_string_lossy().contains("compatibilitytools.d")
-                                {
-                                    tr("game_details.proton_source_compatibility_tools")
-                                } else {
-                                    tr("game_details.proton_source_steam")
-                                },
-                                name: v.name.into(),
-                                path: v.path.to_string_lossy().into_owned(),
-                            })
-                            .collect();
-                        cx.notify();
-                    });
-                },
-            );
+            read_tools(move |tools, cx| {
+                let _ = weak.update(cx, |page, cx| {
+                    page.compat.gamemode = tools.gamemode;
+                    page.compat.mangohud = tools.mangohud;
+                    page.compat.proton = tools.proton;
+                    cx.notify();
+                });
+            });
         }
         if cfg!(windows) {
             self.compat.poll = Some(cx.spawn(async move |page, cx| {
@@ -242,6 +209,14 @@ pub fn run_common_redist_install(on_done: impl FnOnce(bool, &mut App) + Send + '
     }
 }
 
+/// Why a folder can't hold the default prefixes.
+pub(crate) fn prefix_root_problem(problem: PrefixRootProblem) -> SharedString {
+    tr(match problem {
+        PrefixRootProblem::NotWritable => "settings.wine_prefix_folder_not_writable",
+        PrefixRootProblem::NoLinks => "settings.wine_prefix_folder_no_links",
+    })
+}
+
 impl SettingsPage {
     fn change_wine_prefix(&mut self, cx: &mut Context<Self>) {
         let current = wine_prefix(&prefs::get());
@@ -249,17 +224,26 @@ impl SettingsPage {
         ui_thread::spawn(
             "pick-default-prefix",
             move || {
-                if let Some(path) = std::env::var_os("HYDRA_DEV_PICK_FOLDERS") {
-                    return Some(PathBuf::from(path));
-                }
-                let mut dialog = crate::services::file_dialog::FileDialog::new();
-                if !current.is_empty() {
-                    dialog = dialog.set_directory(&current);
-                }
-                dialog.pick_folder()
+                let picked = std::env::var_os("HYDRA_DEV_PICK_FOLDERS")
+                    .map(PathBuf::from)
+                    .or_else(|| {
+                        let mut dialog = crate::services::file_dialog::FileDialog::new();
+                        if !current.is_empty() {
+                            dialog = dialog.set_directory(&current);
+                        }
+                        dialog.pick_folder()
+                    })?;
+                let check = hydra_launch::wine::check_prefix_root(&picked);
+                Some((picked, check))
             },
-            move |picked: Option<PathBuf>, cx| {
-                let Some(picked) = picked else { return };
+            move |picked, cx| {
+                let Some((picked, check)) = picked else {
+                    return;
+                };
+                if let Err(problem) = check {
+                    crate::components::toast::error(prefix_root_problem(problem), cx);
+                    return;
+                }
                 let _ = weak.update(cx, |page, cx| {
                     page.set_pref("defaultWinePrefixPath", json!(picked.to_string_lossy()), cx)
                 });

@@ -18,6 +18,7 @@ use image::RgbaImage;
 
 use super::GamePage;
 use super::classics_hero::{BAND_HEIGHT, BANDS};
+use crate::shared_frame::{SharedFrame, show_or_draw};
 
 const CLIP: &[u8] = include_bytes!("../../../../assets/emulation/tv-effect.mp4");
 
@@ -33,7 +34,7 @@ pub struct BookmarkVideo {
     /// the worker may composite the next frame (the last one was taken)
     ready: Arc<AtomicBool>,
     pub current: Option<Arc<RenderImage>>,
-    retired: Vec<Arc<RenderImage>>,
+    frame: SharedFrame,
 }
 
 impl Drop for BookmarkVideo {
@@ -48,30 +49,29 @@ impl BookmarkVideo {
         self.visible.store(visible, Ordering::Release);
     }
 
-    /// A composited frame arrived: it replaces the shown one.
-    pub fn take_frame(&mut self, image: Arc<RenderImage>) {
-        if let Some(old) = self.current.replace(image) {
-            self.retired.push(old);
+    /// A composited frame arrived: it replaces the shown one. False when the
+    /// page has to draw to show it.
+    pub fn take_frame(&mut self, image: RgbaImage, window: &mut gpui::Window) -> bool {
+        self.frame.set(image);
+        self.current = self.frame.image();
+        let shown = self.frame.show(window);
+        if shown {
+            self.ready.store(true, Ordering::Release);
         }
+        shown
     }
 
-    /// The page drew: the frames no longer shown leave the GPU atlas, and
-    /// the worker may composite the next one (a hidden window draws nothing,
-    /// so the clip waits).
-    pub fn drop_retired(&mut self, window: &mut gpui::Window) {
-        for image in self.retired.drain(..) {
-            let _ = window.drop_image(image);
-        }
+    /// The page drew: the worker may composite the next frame (a hidden
+    /// window draws nothing, so the clip waits).
+    pub fn drop_retired(&mut self, _window: &mut gpui::Window) {
         self.ready.store(true, Ordering::Release);
     }
 
     /// Leaving the page: stop and free every frame.
-    pub fn release(&mut self, window: &mut gpui::Window) {
+    pub fn release(&mut self) {
         self.stop.store(true, Ordering::Release);
-        if let Some(image) = self.current.take() {
-            self.retired.push(image);
-        }
-        self.drop_retired(window);
+        self.current = None;
+        self.frame.clear();
     }
 }
 
@@ -219,12 +219,17 @@ impl Player {
             return true;
         }
         let [a, b] = &frames[self.frame];
-        let image = composite([a, b], self.sizes, self.scale);
+        let mut image = composite([a, b], self.sizes, self.scale);
         self.frame += 1;
-        let image = crate::images::render_image(image);
+        hydra_anim::to_bgra(&mut image);
         let page = self.page.clone();
         crate::ui_thread::invoke(move |cx| {
-            let _ = page.update(cx, |p, cx| p.on_bookmark_frame(image, cx));
+            show_or_draw(
+                crate::shell::main_window(cx),
+                &page,
+                |page, window| page.on_bookmark_frame(image, window),
+                cx,
+            );
         });
         true
     }
@@ -309,6 +314,6 @@ pub fn start(scale: f32, page: WeakEntity<GamePage>) -> BookmarkVideo {
         visible,
         ready,
         current: None,
-        retired: Vec::new(),
+        frame: SharedFrame::default(),
     }
 }

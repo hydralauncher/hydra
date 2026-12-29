@@ -49,6 +49,7 @@ pub struct Lightbox {
     /// the chrome's auto-hide
     idle: bool,
     idle_at: Option<Instant>,
+    alarm: crate::pace::Alarm,
     chrome: Tween,
     /// The pointer over the chrome: the top bar, the filmstrip, a trailer's
     /// controls bar.
@@ -57,8 +58,9 @@ pub struct Lightbox {
     /// scale (0.2s ease-out-quint)
     buttons: [(Tween, Tween); 3],
     /// the filmstrip's offset, its last width and the hovered thumb's lift
-    film_scroll: f32,
+    film_scroll: crate::scroll::SmoothScroll,
     film_width: f32,
+    film_max: f32,
     film_hover: Option<usize>,
     film_lift: Vec<Tween>,
 }
@@ -89,6 +91,7 @@ impl Lightbox {
             layer_target: [top, 0.0],
             idle: fullscreen && !video,
             idle_at: None,
+            alarm: Default::default(),
             chrome: Tween::new(if fullscreen && !video { 0.0 } else { 1.0 }, 300.0, ease),
             over_chrome: [false; 3],
             buttons: std::array::from_fn(|_| {
@@ -97,8 +100,9 @@ impl Lightbox {
                     Tween::new(1.0, 200.0, ease_out_quint),
                 )
             }),
-            film_scroll: 0.0,
+            film_scroll: Default::default(),
             film_width: 0.0,
+            film_max: 0.0,
             film_hover: None,
             film_lift: Vec::new(),
         };
@@ -131,12 +135,12 @@ impl Lightbox {
             || self.media_in.running(now)
             || self.layer_fade.iter().any(|t| t.running(now))
             || self.chrome.running(now)
-            || self.idle_at.is_some()
             || self
                 .buttons
                 .iter()
                 .any(|(a, b)| a.running(now) || b.running(now))
             || self.film_lift.iter().any(|t| t.running(now))
+            || self.film_scroll.animating(now)
     }
 
     /// Scrolls the filmstrip's thumb `i` into view, at once.
@@ -144,8 +148,10 @@ impl Lightbox {
         let content = count as f32 * (FILM_THUMB_W + 8.0);
         let max = (content - self.film_width).max(0.0);
         let left = 4.0 + i as f32 * (FILM_THUMB_W + 8.0);
-        if left < self.film_scroll || left + FILM_THUMB_W > self.film_scroll + self.film_width {
-            self.film_scroll = (left + FILM_THUMB_W / 2.0 - self.film_width / 2.0).clamp(0.0, max);
+        let shown = self.film_scroll.target();
+        if left < shown || left + FILM_THUMB_W > shown + self.film_width {
+            self.film_scroll
+                .set((left + FILM_THUMB_W / 2.0 - self.film_width / 2.0).clamp(0.0, max));
         }
     }
 }
@@ -340,6 +346,7 @@ impl GamePage {
                 t.set(want, now);
             }
         }
+        lb.alarm.set(lb.idle_at, now, cx);
         if lb.running(now) {
             self.needs_frame = true;
         }
@@ -716,9 +723,10 @@ impl GamePage {
         lb.film_width = film_w;
         let content = count as f32 * (FILM_THUMB_W + 8.0);
         let max = (content - film_w).max(0.0);
-        lb.film_scroll = lb.film_scroll.clamp(0.0, max);
+        lb.film_max = max;
+        lb.film_scroll.clamp(max);
         // a strip narrower than its box is centered
-        let offset = ((film_w - content) / 2.0).max(0.0) - lb.film_scroll;
+        let offset = ((film_w - content) / 2.0).max(0.0) - lb.film_scroll.offset(now);
         let hover = lb.film_hover;
         let lifts: Vec<f32> = lb.film_lift.iter().map(|t| t.value(now)).collect();
         let mut thumbs = Vec::new();
@@ -883,7 +891,13 @@ impl GamePage {
                         ),
                     };
                     if let Some(lb) = this.lightbox.as_mut() {
-                        lb.film_scroll -= dx + dy;
+                        let (delta, max, now) = (-(dx + dy), lb.film_max, Instant::now());
+                        if ev.delta.precise() {
+                            let offset = lb.film_scroll.offset(now) + delta;
+                            lb.film_scroll.set(offset.clamp(0.0, max));
+                        } else {
+                            lb.film_scroll.towards(delta, max, now);
+                        }
                     }
                     cx.stop_propagation();
                     cx.notify();

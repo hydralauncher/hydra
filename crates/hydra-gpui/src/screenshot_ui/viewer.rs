@@ -154,6 +154,7 @@ pub struct Viewer {
     os_fullscreen_ours: bool,
     idle: bool,
     idle_at: Option<Instant>,
+    alarm: crate::pace::Alarm,
     chrome: Tween,
     over_chrome: bool,
     /// close, previous, next: opacity (0.3s) and the 0.6 scale (0.2s)
@@ -195,6 +196,7 @@ pub fn install(cx: &mut App) {
             os_fullscreen_ours: false,
             idle: false,
             idle_at: None,
+            alarm: Default::default(),
             chrome: Tween::new(1.0, 300.0, ease),
             over_chrome: false,
             buttons: std::array::from_fn(|_| {
@@ -967,11 +969,11 @@ impl Render for Viewer {
             .bottom(px(16.))
             .when(chrome_t < 0.999, |d| d.opacity(chrome_t))
         });
+        self.alarm.set(self.idle_at, now, cx);
         animating |= self.fade.running(now)
             || self.media_in.running(now)
             || self.panel_in.running(now)
             || self.chrome.running(now)
-            || self.idle_at.is_some()
             || self
                 .buttons
                 .iter()

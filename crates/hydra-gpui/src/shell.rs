@@ -3,6 +3,7 @@
 //! back/forward arrows.
 
 use std::cell::Cell;
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use futures::channel::oneshot;
@@ -17,6 +18,7 @@ use crate::data::{Loaded, Shared};
 use crate::game::GamePage;
 use crate::library::LibraryPage;
 use crate::nav::{GameRoute, Location, NavEvent, RouteName};
+use crate::services::mem_stats;
 use crate::sidebar::Sidebar;
 use crate::theme;
 use crate::titlebar::TitleBar;
@@ -79,6 +81,8 @@ pub struct Shell {
     /// The history: paths, and the current entry.
     history: Vec<String>,
     index: usize,
+    /// Where the catalogue was left, by history entry.
+    catalogue_places: HashMap<usize, crate::pages::catalogue::Place>,
     /// Middle-click autoscroll while active.
     autoscroll: Option<crate::autoscroll::Autoscroll>,
     sidebar_width: f32,
@@ -351,6 +355,8 @@ pub fn reload_library_ticket(_cx: &mut gpui::App) -> u64 {
                 shell.update(cx, |s, cx| s.apply_library(loaded, cx));
             }
             crate::web_profile::library_changed(cx);
+            crate::services::mem_stats::trim_soon(cx);
+            crate::services::mem_stats::settle_soon();
         },
     );
     asked
@@ -505,6 +511,11 @@ impl Shell {
         ] {
             sub.detach();
         }
+        mem_stats::rest_while_away(mem_stats::REST_AFTER_START, cx);
+        cx.observe_window_activation(window, |_, _, cx| {
+            mem_stats::rest_while_away(mem_stats::REST_AFTER_LEAVING, cx)
+        })
+        .detach();
         if crate::autoscroll::Autoscroll::enabled() {
             cx.observe_window_activation(window, |this, window, cx| {
                 if !window.is_window_active() && this.autoscroll.take().is_some() {
@@ -566,6 +577,7 @@ impl Shell {
             groups: Rc::new(Vec::new()),
             all_groups: Rc::new(Vec::new()),
             history: vec![start_path(&args)],
+            catalogue_places: HashMap::new(),
             index: 0,
             autoscroll: None,
             sidebar_width,
@@ -595,6 +607,7 @@ impl Shell {
         // the favorites still being written show their new state over what
         // was read (services/favorites.rs)
         let pending = crate::services::favorites::pending();
+        let sidebar_list = loaded.sidebar.filter(|_| pending.is_empty());
         let (groups, all_groups) = if pending.is_empty() {
             (loaded.groups, loaded.all_groups)
         } else {
@@ -603,16 +616,24 @@ impl Shell {
                 crate::services::favorites::with_pending(&loaded.all_groups, &pending),
             )
         };
-        self.groups = Rc::new(groups.clone());
-        self.all_groups = Rc::new(all_groups);
+        let old = [
+            std::mem::replace(&mut self.groups, Rc::new(groups.clone())),
+            std::mem::replace(&mut self.all_groups, Rc::new(all_groups)),
+        ];
         crate::app::set_library(self.groups.clone());
         // Big Picture's library reloads with it
         crate::big_picture::library_changed(cx);
-        self.sidebar.update(cx, |s, cx| s.set_library(&groups, cx));
+        self.sidebar
+            .update(cx, |s, cx| s.set_library(&groups, sidebar_list, cx));
         // the Epic library artwork queue (signed in)
         crate::services::epic_artwork_queue::schedule(&groups);
-        self.page
-            .update(cx, |p, cx| p.set_library(groups, loaded.library_len, cx));
+        let library_shown = self.location().route() == RouteName::Library;
+        self.page.update(cx, |p, cx| {
+            p.set_library(groups, loaded.library_len, cx);
+            if !library_shown {
+                p.drop_cards();
+            }
+        });
         // the record may have changed (executable chosen, game added or removed)
         crate::cloud_save::page::refresh_game();
         // a library batch finished: the emulation cards and the recompilation
@@ -630,6 +651,7 @@ impl Shell {
             self.sidebar
                 .update(cx, |s, cx| s.set_active(RouteName::Game, Some(route), cx));
         }
+        crate::app::drop_library(old);
         cx.refresh_windows();
     }
 
@@ -644,6 +666,7 @@ impl Shell {
                 groups,
                 all_groups,
                 library_len,
+                sidebar: None,
                 millis: 0,
             },
             cx,
@@ -655,12 +678,20 @@ impl Shell {
     }
 
     pub fn on_nav(&mut self, event: NavEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.location().route() == RouteName::Catalogue
+            && let Some(page) = &self.catalogue
+        {
+            let place = page.read(cx).place();
+            self.catalogue_places.insert(self.index, place);
+        }
         match event {
             NavEvent::Navigate(path) => {
                 if self.history[self.index] == path {
                     return;
                 }
                 self.history.truncate(self.index + 1);
+                let left = self.index;
+                self.catalogue_places.retain(|entry, _| *entry <= left);
                 self.history.push(path);
                 self.index += 1;
             }
@@ -675,6 +706,7 @@ impl Shell {
             NavEvent::Reset(path) => {
                 self.history = vec![path];
                 self.index = 0;
+                self.catalogue_places.clear();
             }
             NavEvent::Back if self.index > 0 => self.index -= 1,
             NavEvent::Forward if self.index + 1 < self.history.len() => self.index += 1,
@@ -815,6 +847,7 @@ impl Shell {
         self.release_context_game_options(window, cx);
         // what the page we left freed goes back to the system
         crate::services::mem_stats::trim_soon(cx);
+        crate::services::mem_stats::settle_soon();
         let location = self.location();
         let route = location.route();
         let mut randomizer = None;
@@ -861,9 +894,18 @@ impl Shell {
             page.update(cx, |p, _| p.release(window));
         }
         if route == RouteName::Catalogue {
+            // only Back and Forward find a place here
+            let place = self.catalogue_places.get(&self.index).copied();
+            let returning = place
+                .zip(self.catalogue.as_ref())
+                .is_some_and(|(place, page)| page.read(cx).is_current(place));
             // Settings > Download sources: "N download options" opens the
-            // catalogue on that source
-            if let (Some(id), Some(page)) = (location.param("downloadSourceId"), &self.catalogue) {
+            // catalogue on that source (coming back keeps what was changed
+            // there since)
+            if !returning
+                && let (Some(id), Some(page)) =
+                    (location.param("downloadSourceId"), &self.catalogue)
+            {
                 let id = id.to_string();
                 page.update(cx, |p, cx| p.show_download_source(&id, cx));
             }
@@ -886,6 +928,10 @@ impl Shell {
                 (self.pending_catalogue_title.take(), &self.catalogue)
             {
                 page.update(cx, |p, cx| p.set_title(&title, cx));
+            }
+            // after the title: a new search starts at the top
+            if let (Some(place), Some(page)) = (place, &self.catalogue) {
+                page.update(cx, |p, cx| p.restore(place, cx));
             }
         }
         if route == RouteName::Settings {
@@ -1619,6 +1665,13 @@ impl Render for Shell {
                     window,
                     crate::overlay::priority::UPDATE_CALLOUT,
                     callout,
+                )
+            }))
+            .children(crate::controllers::offer::entity(cx).map(|offer| {
+                crate::overlay::window_layer(
+                    window,
+                    crate::overlay::priority::UPDATE_CALLOUT,
+                    offer,
                 )
             }))
             .children(crate::components::dropdown::entity(cx).map(|menus| {

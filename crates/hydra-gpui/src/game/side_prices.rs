@@ -368,7 +368,7 @@ impl GamePage {
         if wanted != matches!(self.prices.state, State::Off) {
             return;
         }
-        self.lazy.invalidate();
+        self.lazy.refresh();
         self.prices.request += 1;
         if !wanted {
             self.prices.state = State::Off;

@@ -14,12 +14,14 @@ use gpui::{
     Stateful, StatefulInteractiveElement, Styled, Transformation, Window, canvas, div, millis,
     prelude::*, px, radians, svg,
 };
+use hydra_core::name_list::NameList;
 use serde_json::Value;
 
 use super::{CataloguePage, Mode, data, language};
 use crate::app::{self, tr, tr_with};
 use crate::assets::icon;
-use crate::components::checkbox::{BoxSlots, checkbox_in};
+use crate::components::block_window::View;
+use crate::components::checkbox::{BoxSlots, checkbox_in, checkbox_in_list};
 use crate::components::focus;
 use crate::components::text_field::{FieldTheme, text_field};
 use crate::theme::{self, black, ease, hex, white};
@@ -544,7 +546,7 @@ pub(crate) enum Rows {
     /// about 30 ms of the catalogue's first frame on a fast PC (about a
     /// second on a slow one) and held some 35 MB while the page was open.
     Names {
-        names: Arc<Vec<String>>,
+        names: Arc<NameList>,
         /// Publishers show with their HTML entities decoded.
         decode: bool,
         /// The section's checked values.
@@ -590,7 +592,7 @@ impl Rows {
             Rows::Built(rows) => rows[index].2,
             Rows::Names {
                 names, selected, ..
-            } => selected.iter().any(|s| *s == names[index]),
+            } => selected.iter().any(|s| s == &names[index]),
         }
     }
 
@@ -615,7 +617,7 @@ fn rows_for(page: &CataloguePage, key: &'static str) -> (Rows, bool) {
     let f = &page.filters;
     let language = language();
     let checked = |list: &[String], v: &str| list.iter().any(|x| x == v);
-    let names = |list: Option<&Arc<Vec<String>>>, decode: bool, selected: &[String]| Rows::Names {
+    let names = |list: Option<&Arc<NameList>>, decode: bool, selected: &[String]| Rows::Names {
         names: list.cloned().unwrap_or_default(),
         decode,
         selected: selected.to_vec(),
@@ -755,7 +757,7 @@ fn cached_rows(page: &CataloguePage, key: &'static str) -> (Rc<Rows>, bool) {
 /// tab, the search, the visible rows' indexes, the checked count). Walking
 /// every developer and publisher per frame, lowercasing each for the
 /// search, cost several ms a frame while the page scrolled.
-pub(super) type Visible = (Rc<Rows>, Option<String>, String, Rc<Vec<usize>>, usize);
+pub(super) type Visible = (Rc<Rows>, Option<String>, String, Rc<Vec<u32>>, usize);
 
 fn visible_rows(
     page: &CataloguePage,
@@ -763,7 +765,7 @@ fn visible_rows(
     rows: &Rc<Rows>,
     group: Option<&str>,
     search: &str,
-) -> (Rc<Vec<usize>>, usize) {
+) -> (Rc<Vec<u32>>, usize) {
     if let Some((r, g, s, visible, selected)) = page.rail_visible.borrow().get(key)
         && Rc::ptr_eq(r, rows)
         && g.as_deref() == group
@@ -772,14 +774,15 @@ fn visible_rows(
         return (visible.clone(), *selected);
     }
     let search_lower = search.to_lowercase();
-    let visible: Rc<Vec<usize>> = Rc::new(if group.is_none() && search_lower.is_empty() {
-        (0..rows.len()).collect()
+    let visible: Rc<Vec<u32>> = Rc::new(if group.is_none() && search_lower.is_empty() {
+        (0..rows.len() as u32).collect()
     } else {
         (0..rows.len())
             .filter(|&i| group.is_none_or(|g| rows.group(i) == Some(g)))
             .filter(|&i| {
                 search_lower.is_empty() || rows.label(i).to_lowercase().contains(&search_lower)
             })
+            .map(|i| i as u32)
             .collect()
     });
     let selected = rows.checked_count();
@@ -815,8 +818,39 @@ fn toggle_value(page: &mut CataloguePage, key: &str, value: &str, cx: &mut Conte
     page.refresh(cx);
 }
 
+fn platform_groups(key: &str, rows: &Rows) -> Vec<(&'static str, &'static str)> {
+    // classics platforms: Sony / Nintendo / Other tabs (only those with items)
+    if key != "platforms" {
+        return Vec::new();
+    }
+    [
+        ("Sony", "sony"),
+        ("Nintendo", "nintendo"),
+        ("Other", "other"),
+    ]
+    .into_iter()
+    .filter(|(_, g)| (0..rows.len()).any(|i| rows.group(i) == Some(*g)))
+    .collect()
+}
+
+fn section_title(key: &str) -> SharedString {
+    match key {
+        "genres" => tr("catalogue.genres"),
+        "tags" => tr("catalogue.tags"),
+        "downloadSourceIds" => tr("catalogue.download_sources"),
+        "developers" => tr("catalogue.developers"),
+        "publishers" => tr("catalogue.publishers"),
+        _ => tr("catalogue.platforms"),
+    }
+}
+
+fn row_in_view(y: f32, view: View) -> bool {
+    y + 2.0 * ROW >= view.offset && y <= view.offset + view.height + ROW
+}
+
 fn filter_section(
     page: &CataloguePage,
+    index: usize,
     key: &'static str,
     now: Instant,
     cx: &mut Context<CataloguePage>,
@@ -829,19 +863,7 @@ fn filter_section(
     let section = &page.sections[key];
     let i18n = app::i18n();
     let available = rows.len();
-    // classics platforms: Sony / Nintendo / Other tabs (only those with items)
-    let groups: Vec<(&'static str, &'static str)> = if key == "platforms" {
-        [
-            ("Sony", "sony"),
-            ("Nintendo", "nintendo"),
-            ("Other", "other"),
-        ]
-        .into_iter()
-        .filter(|(_, g)| (0..rows.len()).any(|i| rows.group(i) == Some(*g)))
-        .collect()
-    } else {
-        Vec::new()
-    };
+    let groups = platform_groups(key, rows);
     let active_group = section
         .group
         .clone()
@@ -862,21 +884,36 @@ fn filter_section(
         active_group.as_deref(),
         &section.search_text,
     );
-    let visible: &[usize] = &visible_indexes;
+    let visible: &[u32] = &visible_indexes;
     let list_h = ROW * visible.len().min(VISIBLE_ROWS) as f32;
     let max_offset = (ROW * visible.len() as f32 - list_h).max(0.0);
-    let offset = section.list_offset.clamp(0.0, max_offset);
+    let offset = section.list_scroll.offset(now).clamp(0.0, max_offset);
     let first = (offset / ROW).floor() as usize;
     let last = ((offset + list_h) / ROW).ceil() as usize;
+    let moving = page.scroll.animating(now) || section.list_scroll.animating(now);
+    let view = page.rail_blocks.view();
+    let block_top = page.rail_blocks.top_of(index);
+    let on_screen = view
+        .filter(|_| {
+            moving && !section.open_tween.running(now) && !page.rail_blocks.holds_focus(index)
+        })
+        .zip(section.list_inset.get())
+        .zip(block_top());
     let list_rows = visible
         .iter()
         .enumerate()
         .skip(first)
         .take(last.saturating_sub(first) + 1)
+        .filter(move |(i, _)| {
+            on_screen.is_none_or(|((view, inset), top)| {
+                row_in_view(top + inset + *i as f32 * ROW - offset, view)
+            })
+        })
         .map(|(i, index)| {
-            let label = SharedString::from(rows.label(*index).into_owned());
-            let value = rows.value(*index).to_string();
-            let checked = rows.checked(*index);
+            let index = *index as usize;
+            let label = SharedString::from(rows.label(index).into_owned());
+            let value = rows.value(index).to_string();
+            let checked = rows.checked(index);
             // div.filter-section__item (a virtual list's row: its box stays)
             div()
                 .absolute()
@@ -898,12 +935,12 @@ fn filter_section(
                     )
                 })
                 .child(
-                    checkbox_in(
+                    checkbox_in_list(
                         BoxSlots::FILTER,
                         SharedString::from(format!("{key}-{value}")),
                         checked,
                         label,
-                        false,
+                        moving,
                     )
                     .text_size(px(theme::BODY_SIZE))
                     .whitespace_nowrap()
@@ -949,19 +986,29 @@ fn filter_section(
         .overflow_hidden()
         .on_scroll_wheel(cx.listener(
             move |page: &mut CataloguePage, ev: &ScrollWheelEvent, window, cx| {
-                let delta = match ev.delta {
-                    gpui::ScrollDelta::Lines(l) => -l.y * crate::scroll::PX_PER_LINE,
-                    gpui::ScrollDelta::Pixels(p) => -f32::from(p.y),
-                };
                 if max_offset > 0.0 {
                     let s = page.sections.get_mut(key).unwrap();
-                    s.list_offset = (s.list_offset + delta).clamp(0.0, max_offset);
+                    s.list_scroll.clamp(max_offset);
+                    s.list_scroll
+                        .wheel(ev, max_offset, std::time::Instant::now());
                     cx.stop_propagation();
                     cx.notify();
                 }
                 let _ = window;
             },
         ))
+        .children(view.map(|view| {
+            let inset = section.list_inset.clone();
+            canvas(
+                move |bounds, _, _| {
+                    let y = f32::from(bounds.origin.y) - view.origin + view.offset;
+                    inset.set(block_top().map(|top| y - top));
+                },
+                |_, _, _, _| {},
+            )
+            .absolute()
+            .inset_0()
+        }))
         .children(list_rows)
         .children(scrollbar);
     let tabs = (groups.len() > 1).then(|| {
@@ -1010,7 +1057,7 @@ fn filter_section(
                     .on_click(cx.listener(move |page: &mut CataloguePage, _, _, cx| {
                         let s = page.sections.get_mut(key).unwrap();
                         s.group = Some(value.clone());
-                        s.list_offset = 0.0;
+                        s.list_scroll.set(0.0);
                         let search = s.search.clone();
                         search.update(cx, |t, cx| t.emplace("", cx));
                         cx.notify();
@@ -1075,14 +1122,7 @@ fn filter_section(
         )
         .child(list)
         .into_any_element();
-    let title = match key {
-        "genres" => tr("catalogue.genres"),
-        "tags" => tr("catalogue.tags"),
-        "downloadSourceIds" => tr("catalogue.download_sources"),
-        "developers" => tr("catalogue.developers"),
-        "publishers" => tr("catalogue.publishers"),
-        _ => tr("catalogue.platforms"),
-    };
+    let title = section_title(key);
     let count = (!(loading && rows.is_empty())).then(|| {
         SharedString::from(
             i18n.format_number(if selected > 0 { selected } else { available } as f64),
@@ -1451,12 +1491,34 @@ pub fn on_drag_end(
     page.drag_thumb = None;
 }
 
+fn sections(
+    page: &CataloguePage,
+    keys: &[&'static str],
+    now: Instant,
+    children: &mut Vec<AnyElement>,
+    cx: &mut Context<CataloguePage>,
+) {
+    for (index, key) in keys.iter().enumerate() {
+        let section = &page.sections[key];
+        let moving = section.open_tween.running(now) || section.chevron.running(now);
+        if !moving && page.rail_blocks.skipped_height(index).is_some() {
+            children.push(page.rail_blocks.block(index, None));
+        } else if let Some(content) = filter_section(page, index, key, now, cx) {
+            children.push(page.rail_blocks.block(index, Some(content)));
+        }
+    }
+}
+
 pub fn rail(
     page: &mut CataloguePage,
     now: Instant,
-    _window: &mut Window,
+    view: Option<View>,
+    window: &gpui::Window,
     cx: &mut Context<CataloguePage>,
 ) -> AnyElement {
+    let key = page.blocks_key(page.results_w.get().to_bits());
+    page.rail_blocks
+        .begin(key, super::MODERN_SECTIONS.len(), view, window, cx);
     let mut children: Vec<AnyElement> = vec![mode_toggle(page, cx)];
     if page.mode == Mode::Classics && crate::services::features::enabled("RECOMPILATIONS") {
         let checked = page.filters.recompilation.as_deref() == Some("has");
@@ -1531,18 +1593,14 @@ pub fn rail(
                 }))
                 .into_any_element(),
         );
-        for key in super::CLASSICS_SECTIONS {
-            children.extend(filter_section(page, key, now, cx));
-        }
+        sections(page, &super::CLASSICS_SECTIONS, now, &mut children, cx);
     } else {
         // the ProtonDB features: Linux only
         if data::show_proton() {
             children.push(proton(page, now, cx));
         }
         children.push(release_year(page, now, cx));
-        for key in super::MODERN_SECTIONS {
-            children.extend(filter_section(page, key, now, cx));
-        }
+        sections(page, &super::MODERN_SECTIONS, now, &mut children, cx);
     }
     // .catalogue__filters-container > .catalogue__filters-sections
     div()

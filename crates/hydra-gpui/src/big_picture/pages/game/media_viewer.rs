@@ -155,6 +155,8 @@ struct StageLayer {
 pub struct Viewer {
     pub index: usize,
     layer_id: String,
+    /// What has the focus when the viewer opens: the stage by default.
+    pub initial_focus: String,
     opened: Tween,
     layers: Vec<StageLayer>,
     next_key: u64,
@@ -194,6 +196,7 @@ impl Viewer {
         Viewer {
             index,
             layer_id: layer_id.into(),
+            initial_focus: STAGE_ID.into(),
             opened,
             layers: vec![StageLayer {
                 key: 0,
@@ -325,7 +328,7 @@ pub struct Props<'a> {
     pub sidebar: Option<AnyElement>,
     pub stage_overrides: Option<FocusOverrides>,
     /// The trailers' current frames, by item index.
-    pub frames: HashMap<usize, (crate::game::media::VideoFrame, Rc<Cell<(u32, u32)>>)>,
+    pub frames: HashMap<usize, crate::big_picture::pages::game::media::TrailerFrame>,
     /// The trailer on the stage holds the chrome.
     pub video_holds_chrome: bool,
     /// Show the item's thumbnail until its full picture is ready.
@@ -703,7 +706,7 @@ pub fn render(viewer: &mut Viewer, props: Props, window: &mut Window) -> AnyElem
         } else {
             STAGE_REGION_ID
         })
-        .initial_focus(STAGE_ID);
+        .initial_focus(viewer.initial_focus.clone());
     // ---- screen actions and pad listeners, while the viewer is on top
     let layer_id = viewer.layer_id.clone();
     declare_inputs(&layer_id, hooks, has_sidebar);
@@ -892,7 +895,7 @@ struct ChromeLook {
 fn stage_media(
     item: &ViewerItem,
     index: usize,
-    frames: &HashMap<usize, (crate::game::media::VideoFrame, Rc<Cell<(u32, u32)>>)>,
+    frames: &HashMap<usize, crate::big_picture::pages::game::media::TrailerFrame>,
     w: f32,
     h: f32,
     scale: f32,
@@ -906,9 +909,10 @@ fn stage_media(
         let el = gpui::canvas(
             |_, _, _| (),
             move |bounds, _, window, _| {
-                let Some((frame, fit)) = frame.as_ref() else {
+                let Some((frame, fit, seen)) = frame.as_ref() else {
                     return;
                 };
+                crate::game::media::mark_seen(window, bounds, seen);
                 let size = frame.size();
                 let aspect = size.width.0 as f32 / size.height.0.max(1) as f32;
                 let (bw, bh) = (f32::from(bounds.size.width), f32::from(bounds.size.height));

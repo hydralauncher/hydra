@@ -1,8 +1,12 @@
-use anyhow::{bail, Context, Result};
-use indexmap::IndexMap;
+use std::collections::HashSet;
+use std::fmt;
+
+use anyhow::{Context, Result};
+use serde::de::{DeserializeSeed, Deserializer, Error as _, MapAccess, Visitor};
 use serde_yaml_ng::{Mapping, Value};
 
-use super::types::{ManifestFileRule, ManifestGameEntry, ManifestIndex, ManifestRuleCondition};
+use super::lookup::{EntrySpan, ManifestLookupIndex};
+use super::types::{ManifestFileRule, ManifestGameEntry, ManifestRuleCondition};
 use crate::constants::MANIFEST_INDEX_VERSION;
 
 fn string_value(value: &Value) -> Option<String> {
@@ -63,31 +67,94 @@ fn map_game_entry(manifest_key: &str, value: &Value) -> Option<ManifestGameEntry
     })
 }
 
+pub struct BuiltManifestIndex {
+    pub content: Vec<u8>,
+    pub lookup: ManifestLookupIndex,
+}
+
+#[derive(Default)]
+struct ManifestIndexWriter {
+    content: Vec<u8>,
+    games: Vec<(String, EntrySpan)>,
+}
+
+impl ManifestIndexWriter {
+    fn open(&mut self, source_url: &str, fetched_at: i64) -> serde_json::Result<()> {
+        let version = MANIFEST_INDEX_VERSION;
+        self.content.extend_from_slice(
+            format!(r#"{{"version":{version},"fetchedAt":{fetched_at},"sourceUrl":"#).as_bytes(),
+        );
+        serde_json::to_writer(&mut self.content, source_url)?;
+        self.content.extend_from_slice(br#","games":{"#);
+        Ok(())
+    }
+
+    fn push(&mut self, entry: ManifestGameEntry) -> serde_json::Result<()> {
+        if !self.games.is_empty() {
+            self.content.push(b',');
+        }
+        serde_json::to_writer(&mut self.content, &entry.manifest_key)?;
+        self.content.push(b':');
+        let offset = self.content.len();
+        serde_json::to_writer(&mut self.content, &entry)?;
+        let span = EntrySpan {
+            offset: offset as u64,
+            length: (self.content.len() - offset) as u32,
+        };
+        self.games.push((entry.manifest_key, span));
+        Ok(())
+    }
+
+    fn finish(mut self) -> BuiltManifestIndex {
+        self.content.extend_from_slice(b"}}");
+        BuiltManifestIndex {
+            content: self.content,
+            lookup: ManifestLookupIndex::new(
+                self.games.iter().map(|(key, span)| (key.as_str(), *span)),
+            ),
+        }
+    }
+}
+
+impl<'de> DeserializeSeed<'de> for &mut ManifestIndexWriter {
+    type Value = ();
+
+    fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<(), D::Error> {
+        deserializer.deserialize_any(self)
+    }
+}
+
+impl<'de> Visitor<'de> for &mut ManifestIndexWriter {
+    type Value = ();
+
+    fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+        formatter.write_str("a YAML map at the root")
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut root: A) -> Result<(), A::Error> {
+        let mut seen = HashSet::new();
+        while let Some(key) = root.next_key::<Value>()? {
+            let value = root.next_value::<Value>()?;
+            if let Some(entry) = key.as_str().and_then(|key| map_game_entry(key, &value)) {
+                self.push(entry).map_err(A::Error::custom)?;
+            }
+            if !seen.insert(key) {
+                return Err(A::Error::custom("duplicate entry in the manifest"));
+            }
+        }
+        Ok(())
+    }
+}
+
 pub fn build_manifest_index(
     raw_yaml: &str,
     source_url: &str,
     fetched_at: i64,
-) -> Result<ManifestIndex> {
-    let root: Value = serde_yaml_ng::from_str(raw_yaml)
+) -> Result<BuiltManifestIndex> {
+    let mut writer = ManifestIndexWriter::default();
+    writer.open(source_url, fetched_at)?;
+    writer
+        .deserialize(serde_yaml_ng::Deserializer::from_str(raw_yaml))
         .with_context(|| format!("Failed to parse cloud save manifest from {source_url}"))?;
-    let Some(root) = root.as_mapping() else {
-        bail!("Cloud save manifest root from {source_url} must be a YAML map");
-    };
-    let mut games = IndexMap::new();
-
-    for (key, value) in root {
-        let Some(manifest_key) = string_value(key) else {
-            continue;
-        };
-        if let Some(entry) = map_game_entry(&manifest_key, value) {
-            games.insert(manifest_key, entry);
-        }
-    }
-
-    Ok(ManifestIndex {
-        version: MANIFEST_INDEX_VERSION,
-        fetched_at,
-        source_url: source_url.to_string(),
-        games,
-    })
+    Ok(writer.finish())
 }

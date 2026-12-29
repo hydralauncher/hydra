@@ -151,6 +151,11 @@ impl Router {
         &self.entries[self.index]
     }
 
+    /// Whether `path` is the current page (its query aside).
+    pub fn shows(&self, path: &str) -> bool {
+        self.location().pathname == normalize(path)
+    }
+
     fn key(&mut self) -> String {
         let key = format!("k{}", self.next_key);
         self.next_key += 1;
@@ -187,6 +192,10 @@ impl Router {
         self.index = target as usize;
         self.navigation_type = NavigationType::Pop;
         true
+    }
+
+    pub fn index(&self) -> usize {
+        self.index
     }
 
     pub fn can_go_back(&self) -> bool {
@@ -246,4 +255,18 @@ fn split(path: &str) -> (String, String) {
         None => (path, String::new()),
     };
     (normalize(pathname), search)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_page_shows_whatever_its_query_says() {
+        let router = Router::new("/game/epic/abc?title=A");
+        assert!(router.shows("/game/epic/abc?title=B&openCloudSaveConflict=1"));
+        assert!(router.shows("/big-picture/game/epic/abc"));
+        assert!(!router.shows("/game/epic/abcd"));
+        assert!(!router.shows("/game/epic/abc/achievements"));
+    }
 }

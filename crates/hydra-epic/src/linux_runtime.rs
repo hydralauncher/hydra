@@ -608,12 +608,14 @@ impl LinuxRuntime {
     ) -> Result<PathBuf> {
         let requested = match game.wine_prefix_path.as_deref().filter(|p| !p.is_empty()) {
             Some(path) => PathBuf::from(path),
-            None => self
-                .host
-                .default_prefix_root()
-                .unwrap_or_else(|| self.host.user_data().join("wine-prefixes"))
-                .join("epic")
-                .join(linux::prefix_key(owner, artifact_id)),
+            None => linux::default_prefix(
+                &self
+                    .host
+                    .default_prefix_root()
+                    .unwrap_or_else(|| self.host.user_data().join("wine-prefixes")),
+                owner,
+                artifact_id,
+            ),
         };
         match self.host.resolve_prefix(&requested) {
             Some(resolved) if absolute(&text(&resolved)) => Ok(resolved),

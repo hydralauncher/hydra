@@ -586,11 +586,27 @@ pub struct NavigationService {
     revision: u64,
     acknowledged_revision: u64,
     warnings: Vec<NavWarning>,
+    deferred_sorts: Option<Vec<String>>,
 }
 
 impl Default for NavigationService {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+/// The explicit order of a region's child, and when it was added.
+type ChildSortKey = (Option<f64>, u64);
+
+/// Explicit orders first (ascending), then the order the children were added.
+fn compare_children(left: ChildSortKey, right: ChildSortKey) -> f64 {
+    match (left.0, right.0) {
+        (Some(left_order), Some(right_order)) if left_order != right_order => {
+            left_order - right_order
+        }
+        (Some(_), None) => -1.0,
+        (None, Some(_)) => 1.0,
+        _ => left.1 as f64 - right.1 as f64,
     }
 }
 
@@ -630,7 +646,29 @@ impl NavigationService {
             revision: 0,
             acknowledged_revision: 0,
             warnings: Vec::new(),
+            deferred_sorts: None,
         }
+    }
+
+    pub fn begin_updates(&mut self) {
+        self.deferred_sorts.get_or_insert_default();
+    }
+
+    pub fn finish_updates(&mut self) {
+        for region_id in self.deferred_sorts.take().unwrap_or_default() {
+            self.sort_region_children(&region_id);
+        }
+    }
+
+    fn settle_deferred_sorts(&mut self) {
+        if self.deferred_sorts.as_ref().is_none_or(Vec::is_empty)
+            || (self.pending_initial_focus_by_layer_id.is_empty() && self.has_valid_current_focus())
+        {
+            return;
+        }
+
+        self.finish_updates();
+        self.begin_updates();
     }
 
     // ---------------------------------------------------------------------
@@ -1017,6 +1055,7 @@ impl NavigationService {
         );
         self.ensure_region_children(&region_id);
         self.append_child_target(&region_id, FocusTarget::node(&node_id));
+        self.settle_deferred_sorts();
 
         let resolved_pending_initial_focus = self.try_resolve_pending_initial_focus(&layer_id);
         let resolved_pending_requested_focus = self.try_resolve_pending_requested_focus();
@@ -1053,6 +1092,7 @@ impl NavigationService {
         };
 
         self.nodes.remove(node_id);
+        self.settle_deferred_sorts();
         self.remove_child_target(&registered_node.region_id, &FocusTarget::node(node_id));
 
         if self.current_focus_id.as_deref() == Some(node_id) {
@@ -1108,6 +1148,8 @@ impl NavigationService {
         if order_changed {
             self.sort_region_children(&registered_node.region_id);
         }
+
+        self.settle_deferred_sorts();
 
         let resolved_pending_initial_focus =
             self.try_resolve_pending_initial_focus(&registered_node.layer_id);
@@ -1173,8 +1215,8 @@ impl NavigationService {
     }
 
     /// The registered nodes, in registration order.
-    pub fn nodes(&self) -> Vec<FocusNode> {
-        self.nodes.values().cloned().collect()
+    pub fn nodes(&self) -> impl Iterator<Item = &FocusNode> {
+        self.nodes.values()
     }
 
     /// The registered regions, in registration order.
@@ -1515,24 +1557,26 @@ impl NavigationService {
     }
 
     /// Adds a child to the region (once), remembering when it was first
-    /// added, and re-sorts the children.
+    /// added, at its place among the children, which stay sorted. Sorting
+    /// them all again would make a list of hundreds of games slow to open.
     fn append_child_target(&mut self, region_id: &str, target: FocusTarget) {
         self.ensure_region_children(region_id);
-
-        let already_registered = self
-            .region_children
-            .get(region_id)
-            .is_some_and(|children| children.contains(&target));
-
-        if already_registered {
-            return;
-        }
 
         let target_key = target.key();
         let has_order = self
             .region_child_order
             .get(region_id)
             .is_some_and(|child_order| child_order.contains_key(&target_key));
+        // every child has an order: a new one needs no look at the others
+        let already_registered = has_order
+            && self
+                .region_children
+                .get(region_id)
+                .is_some_and(|children| children.contains(&target));
+
+        if already_registered {
+            return;
+        }
 
         if !has_order {
             let next_order = self
@@ -1549,11 +1593,29 @@ impl NavigationService {
                 .insert(region_id.to_string(), next_order + 1);
         }
 
-        if let Some(children) = self.region_children.get_mut(region_id) {
-            children.push(target);
-        }
+        let key = self.child_sort_key(region_id, &target);
+        let is_before = |child: &FocusTarget| {
+            compare_children(self.child_sort_key(region_id, child), key) <= 0.0
+        };
+        let place =
+            self.region_children
+                .get(region_id)
+                .map_or(0, |children| match children.last() {
+                    Some(last) if !is_before(last) => children.partition_point(is_before),
+                    _ => children.len(),
+                });
 
-        self.sort_region_children(region_id);
+        if let Some(children) = self.region_children.get_mut(region_id) {
+            children.insert(place, target);
+        }
+    }
+
+    /// What a child is sorted by: its explicit order, then when it was added.
+    fn child_sort_key(&self, region_id: &str, child: &FocusTarget) -> ChildSortKey {
+        (
+            self.get_navigation_order_for_target(child),
+            self.get_historical_order_for_target(region_id, child),
+        )
     }
 
     /// Removes a child from the region and forgets its order.
@@ -1562,7 +1624,10 @@ impl NavigationService {
             return;
         };
 
-        children.retain(|child| child != target);
+        // a child is in there once, and a list goes from its first child on
+        if let Some(place) = children.iter().position(|child| child == target) {
+            children.remove(place);
+        }
 
         if let Some(child_order) = self.region_child_order.get_mut(region_id) {
             child_order.remove(&target.key());
@@ -1589,35 +1654,25 @@ impl NavigationService {
     /// Sorts the region's children: explicit `navigation_order` first
     /// (ascending), then registration order.
     fn sort_region_children(&mut self, region_id: &str) {
+        if let Some(deferred) = &mut self.deferred_sorts {
+            if !deferred.iter().any(|deferred_id| deferred_id == region_id) {
+                deferred.push(region_id.to_string());
+            }
+            return;
+        }
+
         let Some(children) = self.region_children.get(region_id) else {
             return;
         };
 
-        let mut keyed: Vec<(FocusTarget, Option<f64>, u64)> = children
+        let mut keyed: Vec<(FocusTarget, ChildSortKey)> = children
             .iter()
-            .map(|child| {
-                (
-                    child.clone(),
-                    self.get_navigation_order_for_target(child),
-                    self.get_historical_order_for_target(region_id, child),
-                )
-            })
+            .map(|child| (child.clone(), self.child_sort_key(region_id, child)))
             .collect();
 
-        js_sort_by(&mut keyed, |left, right| {
-            match (left.1, right.1) {
-                (Some(left_order), Some(right_order)) if left_order != right_order => {
-                    return left_order - right_order;
-                }
-                (Some(_), None) => return -1.0,
-                (None, Some(_)) => return 1.0,
-                _ => {}
-            }
+        js_sort_by(&mut keyed, |left, right| compare_children(left.1, right.1));
 
-            left.2 as f64 - right.2 as f64
-        });
-
-        let sorted = keyed.into_iter().map(|(child, _, _)| child).collect();
+        let sorted = keyed.into_iter().map(|(child, _)| child).collect();
 
         self.region_children.insert(region_id.to_string(), sorted);
     }
@@ -2429,5 +2484,37 @@ fn get_boundary_for_entry_direction(direction: FocusDirection) -> FocusBoundary 
         FocusBoundary::First
     } else {
         FocusBoundary::Last
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn children_keep_their_order_as_they_come_and_go() {
+        let mut nav = NavigationService::new();
+        let region = RegionRegistration::new("list", FocusOrientation::Vertical);
+        nav.register_region(region).unwrap();
+        let add = |nav: &mut NavigationService, id: &str, order: Option<f64>| {
+            let mut node = NodeRegistration::new(id, "list");
+            node.navigation_order = order;
+            nav.register_navigation_node(node).unwrap();
+        };
+        let order = |nav: &NavigationService| {
+            let children = &nav.region_children["list"];
+            children.iter().map(|c| c.id.clone()).collect::<Vec<_>>()
+        };
+        for (id, at) in [("a", None), ("b", None), ("z", Some(2.)), ("c", None)] {
+            add(&mut nav, id, at);
+        }
+        add(&mut nav, "y", Some(1.));
+        assert_eq!(order(&nav), ["y", "z", "a", "b", "c"]);
+        // one that comes back is the last one added
+        nav.unregister_navigation_node("a");
+        nav.unregister_navigation_node("z");
+        add(&mut nav, "z", Some(2.));
+        add(&mut nav, "a", None);
+        assert_eq!(order(&nav), ["y", "z", "b", "c", "a"]);
     }
 }

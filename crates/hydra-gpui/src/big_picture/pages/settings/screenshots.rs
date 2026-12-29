@@ -299,7 +299,10 @@ pub fn render(width: f32, window: &mut Window) -> AnyElement {
     if has_custom_folder {
         folder_row.push(FOLDER_RESET.into());
     }
-    folder_row.push(FOLDER_OPEN.into());
+    let shows_open = super::section::shows_open_folder(FOLDER_OPEN, FOLDER, window);
+    if shows_open {
+        folder_row.push(FOLDER_OPEN.into());
+    }
     let inactive = |id: &str| {
         (settings_disabled && [HOTKEY, HOTKEY_RESET, DEFAULT_VISIBILITY].contains(&id))
             || (settings_disabled && [GAMEPAD_ENABLED, CAPTURE_SOUND, TOAST].contains(&id))
@@ -340,11 +343,16 @@ pub fn render(width: f32, window: &mut Window) -> AnyElement {
                 .render()
         };
     // the label and the hint
-    let label = |key: &str| div().font_weight(FontWeight::SEMIBOLD).child(t(key));
+    let label = |key: &str| {
+        div()
+            .text_size(px(crate::big_picture::components::copy_size::label(16.)))
+            .font_weight(FontWeight::SEMIBOLD)
+            .child(t(key))
+    };
     let hint = |text: SharedString| {
         div()
             .text_color(theme::text_secondary())
-            .text_size(px(13.))
+            .text_size(px(crate::big_picture::components::copy_size::note(13.)))
             .line_height(relative(1.4))
             .child(text)
     };
@@ -386,7 +394,7 @@ pub fn render(width: f32, window: &mut Window) -> AnyElement {
             .items_center()
             .gap(px(theme::spacing(2.)))
             .min_w(px(180.))
-            .h(px(40.))
+            .h(px(crate::big_picture::components::copy_size::field(40.)))
             .px(px(theme::spacing(4.)))
             .border_1()
             .border_color(if recording {
@@ -401,7 +409,7 @@ pub fn render(width: f32, window: &mut Window) -> AnyElement {
             } else {
                 theme::text()
             })
-            .text_size(px(14.))
+            .text_size(px(crate::big_picture::components::copy_size::label(14.)))
             .font_weight(FontWeight::SEMIBOLD)
             .when(settings_disabled, |d| d.opacity(0.5))
             .when(pointer && !settings_disabled, |d| {
@@ -589,7 +597,7 @@ pub fn render(width: f32, window: &mut Window) -> AnyElement {
             combo_children.push(
                 div()
                     .text_color(theme::error())
-                    .text_size(px(13.))
+                    .text_size(px(crate::big_picture::components::copy_size::note(13.)))
                     .child(t("screenshots_settings_gamepad_duplicate"))
                     .into_any_element(),
             );
@@ -623,24 +631,12 @@ pub fn render(width: f32, window: &mut Window) -> AnyElement {
         let folder_focus = nav::is_focus_visible(FOLDER);
         let choose = {
             let current = folder_path.clone();
-            Handler::new(move |_, _| {
-                let current = current.clone();
-                crate::ui_thread::spawn(
-                    "bp-screenshots-folder",
-                    move || {
-                        crate::services::file_dialog::FileDialog::new()
-                            .set_directory(&current)
-                            .pick_folder()
-                    },
-                    |picked, cx| {
-                        if let Some(path) = picked {
-                            update_preference(
-                                "screenshotsFolderPath",
-                                Value::String(path.to_string_lossy().into_owned()),
-                                cx,
-                            );
-                        }
-                    },
+            Handler::new(move |_, cx| {
+                super::section::pick_preference_folder(
+                    "screenshotsFolderPath",
+                    t("screenshots_settings_folder"),
+                    current.clone(),
+                    cx,
                 );
             })
         };
@@ -651,7 +647,7 @@ pub fn render(width: f32, window: &mut Window) -> AnyElement {
             .items_center()
             .flex_1()
             .min_w_0()
-            .h(px(44.))
+            .h(px(crate::big_picture::components::copy_size::field(44.)))
             .px(px(theme::spacing(4.)))
             .py(px(theme::spacing(2.)))
             .border_1()
@@ -659,7 +655,7 @@ pub fn render(width: f32, window: &mut Window) -> AnyElement {
             .rounded(px(theme::spacing(2.)))
             .bg(theme::background())
             .text_color(theme::text())
-            .text_size(px(14.))
+            .text_size(px(crate::big_picture::components::copy_size::label(14.)))
             .whitespace_nowrap()
             .overflow_hidden()
             .text_ellipsis()
@@ -690,7 +686,7 @@ pub fn render(width: f32, window: &mut Window) -> AnyElement {
             );
         }
         let open_path = folder_path.clone();
-        folder_controls.push(
+        folder_controls.extend(shows_open.then(|| {
             Button::new(FOLDER_OPEN, t("screenshots_settings_folder_open"))
                 .variant(Variant::Secondary)
                 .icon("folder-open", 18.)
@@ -709,8 +705,8 @@ pub fn render(width: f32, window: &mut Window) -> AnyElement {
                         }
                     }
                 }))
-                .render(window),
-        );
+                .render(window)
+        }));
         // the controls wrap; the path grows
         let folder_row = row(vec![
             label("screenshots_settings_folder").into_any_element(),

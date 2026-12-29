@@ -32,7 +32,7 @@ pub mod repeat;
 pub mod service;
 pub mod types;
 
-pub use hub::GamepadHub;
+pub use hub::{GamepadHub, HubEvent, HubEventKind, Pace};
 pub use input::BigPictureInput;
 pub use layout::{gamepad_layout, Layout, Platform};
 pub use nav_input::{NavInput, NavInputStream};

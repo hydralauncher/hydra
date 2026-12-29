@@ -8,3 +8,4 @@ publish.workspace = true
 
 [dependencies]
 image.workspace = true
+libwebp-sys = { version = "0.14", default-features = false, features = ["std"] }

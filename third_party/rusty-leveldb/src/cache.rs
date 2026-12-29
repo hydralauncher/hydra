@@ -154,7 +154,7 @@ impl<T> LRUList<T> {
 
 pub type CacheKey = [u8; 16];
 pub type CacheID = u64;
-type CacheEntry<T> = (T, LRUHandle<CacheKey>);
+type CacheEntry<T> = (T, LRUHandle<CacheKey>, usize);
 
 /// Implementation of `ShardedLRUCache`.
 /// Based on a HashMap; the elements are linked in order to support the LRU ordering.
@@ -165,6 +165,7 @@ pub struct Cache<T> {
     list: LRUList<CacheKey>,
     map: HashMap<CacheKey, CacheEntry<T>>,
     cap: usize,
+    used: usize,
     id: u64,
 }
 
@@ -175,6 +176,7 @@ impl<T> Cache<T> {
             list: LRUList::new(),
             map: HashMap::with_capacity(1024),
             cap: capacity,
+            used: 0,
             id: 0,
         }
     }
@@ -201,16 +203,23 @@ impl<T> Cache<T> {
     /// If the capacity has been reached, the least recently used element is removed from the
     /// cache.
     pub fn insert(&mut self, key: &CacheKey, elem: T) {
-        if self.list.count() >= self.cap {
+        self.insert_charged(key, elem, 1);
+    }
+
+    pub fn insert_charged(&mut self, key: &CacheKey, elem: T, charge: usize) {
+        while self.used > 0 && self.used + charge > self.cap {
             if let Some(removed_key) = self.list.remove_last() {
-                assert!(self.map.remove(&removed_key).is_some());
+                let removed = self.map.remove(&removed_key);
+                assert!(removed.is_some());
+                self.used -= removed.map_or(0, |(_, _, charge)| charge);
             } else {
                 panic!("could not remove_last(); bug!");
             }
         }
 
         let lru_handle = self.list.insert(*key);
-        self.map.insert(*key, (elem, lru_handle));
+        self.map.insert(*key, (elem, lru_handle, charge));
+        self.used += charge;
     }
 
     /// Retrieve an element from the cache.
@@ -218,7 +227,7 @@ impl<T> Cache<T> {
     pub fn get<'a>(&'a mut self, key: &CacheKey) -> Option<&'a T> {
         match self.map.get(key) {
             None => None,
-            Some((elem, lru_handle)) => {
+            Some((elem, lru_handle, _)) => {
                 self.list.reinsert_front(lru_handle);
                 Some(elem)
             }
@@ -229,10 +238,34 @@ impl<T> Cache<T> {
     pub fn remove(&mut self, key: &CacheKey) -> Option<T> {
         match self.map.remove(key) {
             None => None,
-            Some((elem, lru_handle)) => {
+            Some((elem, lru_handle, charge)) => {
                 self.list.remove(lru_handle);
+                self.used -= charge;
                 Some(elem)
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Cache;
+
+    #[test]
+    fn a_charged_cache_stays_within_its_capacity() {
+        let key = |n: u8| [n; 16];
+        let mut cache = Cache::new(100);
+        cache.insert_charged(&key(1), "a", 40);
+        cache.insert_charged(&key(2), "b", 40);
+        assert_eq!(cache.get(&key(1)), Some(&"a"));
+        cache.insert_charged(&key(3), "c", 50);
+        assert_eq!(cache.get(&key(2)), None);
+        assert_eq!(cache.get(&key(1)), Some(&"a"));
+        assert_eq!(cache.remove(&key(1)), Some("a"));
+        cache.insert_charged(&key(4), "d", 50);
+        assert_eq!(cache.count(), 2);
+        cache.insert_charged(&key(5), "e", 100);
+        assert_eq!(cache.count(), 1);
+        assert_eq!(cache.get(&key(5)), Some(&"e"));
     }
 }

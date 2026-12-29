@@ -25,16 +25,16 @@ struct RecentGame {
 #[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 fn recent_games(db: &Db) -> Vec<RecentGame> {
     let mut games: Vec<Value> = db
-        .values::<Value>(keys::GAMES)
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|g| {
+        .entries_where::<Value>(keys::GAMES, |_, g| {
             g.get("isDeleted").and_then(Value::as_bool) != Some(true)
                 && g.get("executablePath")
                     .and_then(Value::as_str)
                     .is_some_and(|p| !p.is_empty())
                 && g.get("lastTimePlayed").is_some_and(|v| !v.is_null())
         })
+        .unwrap_or_default()
+        .into_iter()
+        .map(|(_, game)| game)
         .collect();
     let played = |g: &Value| {
         g.get("lastTimePlayed")

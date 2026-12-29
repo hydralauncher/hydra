@@ -360,11 +360,17 @@ impl GamePage {
             };
             // the edit button: the options on Customization
             let (edit_shop, edit_id) = (route_shop.clone(), route_id.clone());
+            let (hovered_shop, hovered_id) = (route_shop.clone(), route_id.clone());
             let button = glass(
                 "hero-edit",
                 Some(crate::custom_theme::slot::EDIT_CUSTOM_GAME_BUTTON),
             )
             .w(px(40.))
+            .on_hover(move |is_hovered, _, _| {
+                if *is_hovered {
+                    super::assets::decode_prefetched(&hovered_shop, &hovered_id);
+                }
+            })
             .on_click(move |_, _, _| {
                 crate::game::request_modal(
                     &edit_shop,
@@ -943,6 +949,14 @@ impl GamePage {
                         border,
                         true,
                     )
+                    .on_hover(cx.listener(|page: &mut GamePage, is_hovered, _, _| {
+                        if *is_hovered {
+                            super::assets::decode_prefetched(
+                                &page.route.shop,
+                                &page.route.object_id,
+                            );
+                        }
+                    }))
                     .on_click(cx.listener(
                         |page: &mut GamePage, _, window, cx| {
                             page.open_options("general", window, cx)

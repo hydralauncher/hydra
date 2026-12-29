@@ -12,6 +12,7 @@ use reqwest::Method;
 use reqwest::blocking::{Client, RequestBuilder};
 use serde_json::{Value, json};
 
+use crate::api_rows::Rows;
 use crate::{config, log_payload};
 
 /// A dev-only stand-in for some API calls (`HYDRA_SCREENSHOTS_MOCK`): given
@@ -28,6 +29,9 @@ pub fn set_mock(responder: Box<MockResponder>) {
 }
 
 fn mocked(method: &str, path: &str, body: Option<&Value>) -> Option<Result<Value, ApiError>> {
+    if let Some(answer) = crate::collections_dev::answer(method, path, body) {
+        return Some(answer);
+    }
     // test mode: a write that reaches other people, or an account write
     // only a press sends, never goes out
     if crate::test_mode::social_write_blocked(method, path)
@@ -290,6 +294,9 @@ impl HydraApi {
     }
 
     pub fn is_logged_in(&self) -> bool {
+        if crate::collections_dev::signed_out() {
+            return false;
+        }
         self.auth
             .lock()
             .map(|a| !a.auth_token.is_empty())
@@ -461,11 +468,27 @@ impl HydraApi {
         options: Options,
     ) -> Result<Value, ApiError> {
         let _slot = crate::api_gate::acquire();
+        let (status, text) = Self::exchange(&call, builder)?;
+        let body: Option<Value> = serde_json::from_str(&text).ok();
+        drop(text);
+        self.answered(&call, status, body, options)
+    }
+
+    fn exchange(call: &Call<'_>, builder: RequestBuilder) -> Result<(u16, String), ApiError> {
         call.log_request();
         let response = builder.send().map_err(|e| call.network_error(&e))?;
         let status = response.status().as_u16();
         let text = response.text().map_err(|e| call.network_error(&e))?;
-        let body: Option<Value> = serde_json::from_str(&text).ok();
+        Ok((status, text))
+    }
+
+    fn answered(
+        &self,
+        call: &Call<'_>,
+        status: u16,
+        body: Option<Value>,
+        options: Options,
+    ) -> Result<Value, ApiError> {
         call.log_response(status, body.as_ref());
         if (200..300).contains(&status) {
             return Ok(body.unwrap_or(Value::Null));
@@ -494,6 +517,33 @@ impl HydraApi {
         }
         let builder = self.request(Method::GET, &path, options);
         self.send(Call::new("get", &path, None), builder, options)
+    }
+
+    pub fn get_rows(
+        &self,
+        path: &str,
+        query: &[(&str, String)],
+        options: Options,
+    ) -> Result<Rows, ApiError> {
+        self.validate(options)?;
+        let path = path_with_query(path, query)?;
+        if let Some(answer) = mocked("get", &path, None) {
+            return answer.map(|answer| Rows::parse(&answer.to_string()));
+        }
+        let builder = self.request(Method::GET, &path, options);
+        let call = Call::new("get", &path, None);
+        let _slot = crate::api_gate::acquire();
+        let (status, text) = Self::exchange(&call, builder)?;
+        if (200..300).contains(&status) && call.summarize_body() {
+            let rows = Rows::parse(&text);
+            if let Some(shape) = rows.summary() {
+                call.log_answer(status, None, Some(shape));
+                return Ok(rows);
+            }
+        }
+        let body: Option<Value> = serde_json::from_str(&text).ok();
+        self.answered(&call, status, body, options)
+            .map(|body| Rows::parse(&body.to_string()))
     }
 
     /// `body` Null sends no body.
@@ -796,13 +846,17 @@ impl<'a> Call<'a> {
     }
 
     fn log_response(&self, status: u16, body: Option<&Value>) {
+        self.log_answer(status, body, None);
+    }
+
+    fn log_answer(&self, status: u16, body: Option<&Value>, summary: Option<String>) {
         let path = log_payload::redact_url(self.path);
         if (200..400).contains(&status) {
-            let shown = match body {
+            let shown = summary.unwrap_or_else(|| match body {
                 None => "null".to_string(),
                 Some(body) if self.summarize_body() => log_payload::summarized(body),
                 Some(body) => log_payload::sanitized(body),
-            };
+            });
             log::info!(target: "network", " ---- RESPONSE -----");
             log::info!(target: "network", "{status} {} {path} {shown}", self.method);
             return;

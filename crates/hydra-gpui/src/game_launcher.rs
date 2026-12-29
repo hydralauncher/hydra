@@ -166,6 +166,11 @@ pub fn on_game_opened(key: &str, cx: &mut App) {
     }
 }
 
+/// A launch still shows its progress.
+pub fn is_open() -> bool {
+    OPEN.with(|o| o.borrow().is_some())
+}
+
 /// Closes the window (a window still loading never opens).
 pub fn close(cx: &mut App) {
     STATUSES.with(|s| s.borrow_mut().key.clear());
@@ -462,9 +467,9 @@ fn compose(cover: Option<&RgbaImage>, accent: Option<[f32; 3]>) -> RgbaImage {
                 (cover.width() as f32 * s / 8.0).max(1.0) as u32,
                 (cover.height() as f32 * s / 8.0).max(1.0) as u32,
             );
-            let small = image::imageops::resize(cover, cw, ch, FilterType::Triangle);
+            let small = hydra_anim::resize::resize_rgba(cover, cw, ch, FilterType::Triangle);
             let blurred = image::imageops::blur(&small, 20.0 * SCALE as f32 / 8.0);
-            let full = image::imageops::resize(
+            let full = hydra_anim::resize::resize_rgba(
                 &blurred,
                 (cw * 8).max(w),
                 (ch * 8).max(h),

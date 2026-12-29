@@ -15,6 +15,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
 use gpui::App;
+use hydra_bp_data::toast::ToastType;
 use hydra_core::api::HydraApi;
 use hydra_core::library_actions;
 use hydra_db::{Db, keys};
@@ -23,6 +24,7 @@ use hydra_downloads::layout;
 use serde_json::{Map, Value, json};
 
 use crate::app::{self, tr, tr_with};
+use crate::big_picture::prompts;
 use crate::components::toast;
 use crate::{shell, ui_thread};
 
@@ -298,28 +300,28 @@ fn handle_installer_exit(run: &Run, code: Option<i32>) {
     if !found && exited_quickly {
         return;
     }
-    ui_thread::invoke(move |cx| installer_closed(found, cx));
+    let id = run.key.clone();
+    ui_thread::invoke(move |cx| installer_closed(found, id, cx));
 }
 
-/// The installer closed: a toast says what it left behind.
-fn installer_closed(executable_found: bool, cx: &mut App) {
+/// The installer closed: a message says what it left behind.
+fn installer_closed(executable_found: bool, id: String, cx: &mut App) {
     shell::reload_library(cx);
     if executable_found {
-        toast::show(
-            toast::Kind::Success,
-            tr("downloads.game_installed_title"),
-            Some(tr("downloads.game_installed_description")),
-            toast::DEFAULT_MS,
+        prompts::executable_found(&id);
+        prompts::tell(
+            prompts::Message {
+                subject: prompts::Subject::Installed,
+                kind: ToastType::Success,
+                title: tr("downloads.game_installed_title"),
+                text: Some(tr("downloads.game_installed_description")),
+                game: Some(id),
+            },
             cx,
         );
     } else {
-        toast::show(
-            toast::Kind::Warning,
-            tr("downloads.installed_game_not_found_title"),
-            Some(tr("downloads.installed_game_not_found_description")),
-            toast::DEFAULT_MS,
-            cx,
-        );
+        super::notify::executable_not_found(&id);
+        prompts::ask_executable(&id, cx);
     }
 }
 
@@ -379,7 +381,8 @@ fn start_polling(
                 log::info!(
                     "[GameInstaller] Found the installed executable for {object_id} while polling"
                 );
-                ui_thread::invoke(|cx| installer_closed(true, cx));
+                let id = key.clone();
+                ui_thread::invoke(move |cx| installer_closed(true, id, cx));
                 return;
             }
         }
@@ -1121,7 +1124,7 @@ fn settle_interrupted_install(handles: &Handles, download: &Map<String, Value>) 
     // the library reloads, and the installer-closed toast shows when found
     ui_thread::invoke(move |cx| {
         if found {
-            installer_closed(true, cx);
+            installer_closed(true, key, cx);
         } else {
             shell::reload_library(cx);
         }

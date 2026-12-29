@@ -19,6 +19,8 @@ pub mod launcher_status;
 pub mod linux_match;
 pub mod overlay;
 pub mod power_save;
+#[cfg(windows)]
+mod process_snapshot;
 pub mod processes;
 pub mod shortcut;
 pub mod steam_protocol;

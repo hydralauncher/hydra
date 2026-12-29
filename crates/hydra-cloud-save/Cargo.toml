@@ -23,7 +23,7 @@ rayon = "=1.12.0"
 reqwest.workspace = true
 rustls.workspace = true
 serde.workspace = true
-serde_json.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
 serde_yaml_ng = "0.10"
 sha2 = "0.10"
 time = { version = "=0.3.47", features = ["parsing"] }

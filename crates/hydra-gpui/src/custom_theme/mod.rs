@@ -133,6 +133,12 @@ thread_local! {
 /// is dropped.
 static GENERATION: AtomicU64 = AtomicU64::new(0);
 
+static STYLES_REVISION: AtomicU64 = AtomicU64::new(0);
+
+pub fn styles_revision() -> u64 {
+    STYLES_REVISION.load(Ordering::Acquire)
+}
+
 /// The active theme (UI thread).
 pub fn current() -> Option<Rc<Active>> {
     ACTIVE.with(|a| a.borrow().clone())
@@ -142,6 +148,12 @@ pub fn current() -> Option<Rc<Active>> {
 pub fn with_style<R>(slot: &str, state: State, f: impl FnOnce(&BoxStyle) -> R) -> Option<R> {
     let active = current()?;
     active.styles.get(slot, state).map(f)
+}
+
+pub fn has_styles(slot: &str) -> bool {
+    [State::Normal, State::Hover]
+        .into_iter()
+        .any(|state| with_style(slot, state, |_| ()).is_some())
 }
 
 /// Where Hydra keeps theme files (`<userData>/themes`).
@@ -309,6 +321,7 @@ pub fn apply_theme(theme: Option<Theme>, cx: &mut App) {
 }
 
 fn set_active(mut active: Option<Active>, cx: &mut App) {
+    STYLES_REVISION.fetch_add(1, Ordering::AcqRel);
     if crate::theme::software_rendering()
         && let Some(a) = active.as_mut()
     {

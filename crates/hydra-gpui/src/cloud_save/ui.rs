@@ -1078,7 +1078,7 @@ pub mod mock {
         }
     }
 
-    fn panel_for(state: &str) -> PanelState {
+    pub(crate) fn panel_for(state: &str) -> PanelState {
         let mut p = PanelState {
             widget_visible: true,
             can_use_cloud_saves: true,
@@ -1708,6 +1708,14 @@ pub mod mock {
                         Some("manual-sync"),
                     )
                     .map(str::to_string);
+                }
+                if crate::big_picture::is_open()
+                    && let Some(approval) = &state.approval
+                {
+                    super::super::page::open_mock_approval(
+                        approval.clone(),
+                        state.error_key.is_some(),
+                    );
                 }
                 update_approval(|a| *a = state);
             }

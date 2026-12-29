@@ -229,7 +229,8 @@ pub fn sync_environment_changed(shop: &str, object_id: &str) {
 
 /// The cloud save launch gate and the pre-launch sync, on a worker thread.
 /// Returns false when the launch must not happen; a conflict or a custom
-/// location that needs approval opens the game page with the right modal.
+/// location that needs approval opens the game page with the right modal, in
+/// Big Picture while its window is open.
 pub fn gate_launch(
     shop: &str,
     object_id: &str,
@@ -268,7 +269,11 @@ pub fn gate_launch(
                         id.object_id,
                         nav::encode(&title)
                     );
-                    ui_thread::invoke(move |cx| shell::navigate(path, cx));
+                    ui_thread::invoke(move |cx| {
+                        if !crate::big_picture::open_page(&path, cx) {
+                            shell::navigate(path, cx);
+                        }
+                    });
                 }
                 false
             }

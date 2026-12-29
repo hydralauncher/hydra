@@ -146,7 +146,7 @@ Optional environment:
 | `HYDRA_CLOUD_SAVE_MOCK=<state>` | Sample cloud save data, no network (see `src/cloud_save/ui.rs`). |
 | `HYDRA_DEV_*` | Screens and states opened for checks (each is read where it applies; search `crates/` for the name). |
 | `HYDRA_ANALYTICS_DEBUG=1` | Prints every analytics event instead of sending it, in any build. Nothing is stored. |
-| `HYDRA_UPDATE_RELEASES_FEED` | The release feed the updater reads (default: the API's `/neo/releases`); `off` turns it off. With `HYDRA_UPDATE_PUBLIC_KEY` and `HYDRA_UPDATE_INSTALL_DIR` (a fixture folder) it drives the whole update against a local feed. |
+| `HYDRA_UPDATE_RELEASES_FEED` | The release feed the updater reads (default: the API's `/neo/releases`); `off` turns it off, also when set at build time, for a test build that must not update itself. With `HYDRA_UPDATE_PUBLIC_KEY` and `HYDRA_UPDATE_INSTALL_DIR` (a fixture folder) it drives the whole update against a local feed. |
 
 ## Releasing
 
@@ -174,8 +174,12 @@ unsigned file: a file that didn't change since an earlier release reuses
 its copy, and most releases sign `Hydra Neo.exe` only. The job stops before
 signing more than 20 files. The eSigner secrets (`ES_*`) live in the
 `release` environment; without them the zip ships unsigned, with a
-warning. The environment takes runs from `main` only and asks for no
-approval. Per-commit packages stay unsigned.
+warning. The environment takes runs from `main` only, and each job in it
+waits until chubbygrannychaser, zamitto, Moyasee or Hachi-R approves it: open
+the run, then **Review deployments**. One approval is enough, and they can
+approve their own runs. A stable release asks up to three times: to sign, to
+publish and to update the AUR package. Release control and Analytics control
+ask too. Per-commit packages stay unsigned.
 
 **AUR:** after a stable release, the Release workflow moves the AUR package
 `hydra-launcher-bin` to it (`.github/workflows/aur.yml`, from

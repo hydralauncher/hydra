@@ -56,12 +56,10 @@ pub(crate) fn wheel_to_horizontal(
             return;
         }
         let cur = f32::from(handle.offset().x);
-        let next = (cur + dy).clamp(-max, 0.0);
-        if next == cur {
+        if (cur + dy).clamp(-max, 0.0) == cur {
             return;
         }
-        handle.set_offset(gpui::point(gpui::px(next), handle.offset().y));
-        window.refresh();
+        handle.scroll_by_wheel(gpui::point(gpui::px(dy), gpui::px(0.)), window, cx);
         cx.stop_propagation();
     }
 }

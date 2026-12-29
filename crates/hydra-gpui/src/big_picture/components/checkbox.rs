@@ -9,7 +9,7 @@ use gpui::{
 };
 use hydra_bp_nav::{FocusOverrides, NavigationNodeState};
 
-use super::{css, outline};
+use super::{copy_size, css, outline};
 use crate::big_picture::nav::{self, Handler, elements::FocusItem};
 use crate::big_picture::theme;
 
@@ -94,6 +94,8 @@ impl Checkbox {
             })
         };
         let id = self.focus_id.clone();
+        let box_size = copy_size::check(16.);
+        let label_size = copy_size::label(14.);
 
         // .checkbox__input
         let input = div()
@@ -103,15 +105,15 @@ impl Checkbox {
             .flex_none()
             .items_center()
             .justify_center()
-            .size(px(16.))
+            .size(px(box_size))
             .rounded(px(2.))
             .border_1()
             .border_color(theme::primary())
             .when(checked, |d| d.bg(theme::primary()))
             .transitions(|t| t.bg(css(200, crate::theme::ease_in_out)))
             .when(checked, |d| {
-                // the 14px check icon in --background
-                d.child(super::icon("check-14", 14., theme::background()))
+                // the check icon in --background, 14px in the 16px box
+                d.child(super::icon("check-14", box_size - 2., theme::background()))
             });
         let mut item = FocusItem::new(id.clone())
             .label(
@@ -146,7 +148,7 @@ impl Checkbox {
                 .justify_center()
                 .items_start()
                 .min_w_0()
-                .min_h(px(16.))
+                .min_h(px(box_size))
                 .text_color(theme::text())
                 .when_some(self.label.clone(), |d, label| {
                     let toggle = toggle.clone();
@@ -156,9 +158,9 @@ impl Checkbox {
                             .flex()
                             .items_center()
                             .min_w_0()
-                            .min_h(px(16.))
-                            .text_size(px(14.))
-                            .line_height(px(16.))
+                            .min_h(px(box_size))
+                            .text_size(px(label_size))
+                            .line_height(px(label_size * 16. / 14.))
                             .child(label)
                             .when(pointer, |d| {
                                 d.cursor_pointer().on_click(move |_, window, cx| {
@@ -174,7 +176,7 @@ impl Checkbox {
                         div()
                             .min_w_0()
                             .opacity(0.5)
-                            .text_size(px(14.))
+                            .text_size(px(copy_size::note(14.)))
                             .line_height(relative(1.4))
                             .child(text),
                     )
@@ -190,8 +192,8 @@ impl Checkbox {
             .justify_start()
             .gap(px(theme::spacing(2.)))
             .p(px(theme::spacing(2.)))
-            .text_size(px(14.))
-            .line_height(theme::normal_line_height(14.))
+            .text_size(px(label_size))
+            .line_height(theme::normal_line_height(label_size))
             .when(block, |d| {
                 d.map(|d| match self.width {
                     Some(w) => d.w(px(w)),

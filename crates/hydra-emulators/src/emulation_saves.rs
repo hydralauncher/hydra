@@ -9,6 +9,8 @@
 //! The PSP / GameCube / Wii file saves are `crate::file_saves`.
 
 use std::path::Path;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use hydra_core::api::{ApiError, HydraApi, Options};
 use hydra_core::dry_run;
@@ -197,6 +199,51 @@ pub struct UploadInput {
     pub metadata: Option<Value>,
 }
 
+/// A save on its way to the cloud, or into its emulator's files.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Transfer {
+    /// The LaunchBox game, when the save matched one.
+    pub object_id: Option<String>,
+    /// What the save is called without its game.
+    pub name: String,
+    pub restores: bool,
+}
+
+static TRANSFERS: Mutex<Vec<(u64, Transfer)>> = Mutex::new(Vec::new());
+
+/// The transfers that run now.
+pub fn transfers() -> Vec<Transfer> {
+    let running = TRANSFERS.lock().unwrap_or_else(|e| e.into_inner());
+    running.iter().map(|(_, t)| t.clone()).collect()
+}
+
+/// Keeps a transfer in [`transfers`] until it is dropped.
+struct RunningTransfer(u64);
+
+impl RunningTransfer {
+    fn new(transfer: Transfer) -> Self {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let id = NEXT.fetch_add(1, Ordering::Relaxed);
+        let mut running = TRANSFERS.lock().unwrap_or_else(|e| e.into_inner());
+        running.push((id, transfer));
+        RunningTransfer(id)
+    }
+}
+
+impl Drop for RunningTransfer {
+    fn drop(&mut self) {
+        let mut running = TRANSFERS.lock().unwrap_or_else(|e| e.into_inner());
+        running.retain(|(id, _)| *id != self.0);
+    }
+}
+
+fn transfer_name(label: Option<&str>, file_name: &str) -> String {
+    label
+        .filter(|label| !label.trim().is_empty())
+        .unwrap_or(file_name)
+        .to_string()
+}
+
 /// The presigned upload, the PUT, then the commit.
 pub fn upload(
     api: &HydraApi,
@@ -210,6 +257,11 @@ pub fn upload(
     )) {
         return Err(Error::DryRun);
     }
+    let _running = RunningTransfer::new(Transfer {
+        object_id: input.object_id.clone(),
+        name: transfer_name(Some(&input.label), &input.file_name),
+        restores: false,
+    });
     ensure_subscription(api, db)?;
     let length = input.bytes.len();
     let mut body = json!({
@@ -522,6 +574,9 @@ pub struct RestoreResult {
 pub struct RestoreRequest<'a> {
     pub platform: &'a str,
     pub save_id: &'a str,
+    /// The save's game and label, to say what runs ([`transfers`]).
+    pub object_id: Option<&'a str>,
+    pub label: Option<&'a str>,
     pub target: &'a str,
     pub metadata: Option<&'a Value>,
     pub source_file_name: Option<&'a str>,
@@ -549,6 +604,11 @@ pub fn restore(
         target,
         ..
     } = *request;
+    let _running = RunningTransfer::new(Transfer {
+        object_id: request.object_id.map(str::to_string),
+        name: transfer_name(request.label, request.source_file_name.unwrap_or(save_id)),
+        restores: true,
+    });
     let Some(console) = Console::from_platform(platform) else {
         // the destination must be one of the targets, then the file save
         // is restored
@@ -601,5 +661,31 @@ pub fn restore(
         error: result.error,
         reason: result.reason,
         location: None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_transfer_is_listed_while_it_runs() {
+        let transfer = |name: &str, restores| Transfer {
+            object_id: None,
+            name: transfer_name(Some(" "), name),
+            restores,
+        };
+        let (restore, upload) = (transfer("a.mcs", true), transfer("b.mcs", false));
+        let first = RunningTransfer::new(restore.clone());
+        let second = RunningTransfer::new(upload.clone());
+        assert_eq!(transfers(), [restore, upload.clone()]);
+        drop(first);
+        assert_eq!(transfers(), [upload]);
+        drop(second);
+        assert!(transfers().is_empty());
+        assert_eq!(
+            transfer_name(Some("Before the boss"), "a"),
+            "Before the boss"
+        );
     }
 }

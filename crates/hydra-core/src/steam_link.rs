@@ -324,11 +324,8 @@ pub fn link_installed(
     cancelled: &(dyn Fn() -> bool + Sync),
 ) -> LinkOutcome {
     let games: Vec<(String, Obj)> = db
-        .entries::<Obj>(keys::GAMES)
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|(_, g)| is_steam_game(g))
-        .collect();
+        .entries_where(keys::GAMES, |_, g| is_steam_game(g))
+        .unwrap_or_default();
     let mut outcome = LinkOutcome {
         linked: Vec::new(),
         cleared: clear_missing(db, paths, &games).len(),

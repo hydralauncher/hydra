@@ -3,13 +3,16 @@
 //! library cache, on top of the shared folders in `achievement_files`.
 
 use std::collections::{HashMap, HashSet};
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use crate::achievement_files::{
     AchievementFile, AchievementSource, Folders, alternative_object_ids, emulator_save_folders,
     find_for_game,
 };
+use crate::file_notes;
 
 pub const STEAM_SETTINGS_DIR_NAME: &str = "steam_settings";
 pub const ACHIEVEMENTS_FILE_NAME: &str = "achievements.json";
@@ -72,6 +75,8 @@ const IGNORED_DIRS: [&str; 20] = [
 
 /// How long an executable's resolved locations are reused.
 const LOCATIONS_INTERVAL: Duration = Duration::from_secs(5 * 60);
+#[cfg(any(windows, target_os = "linux"))]
+const WATCHED_LOCATIONS_INTERVAL: Duration = Duration::from_secs(4 * 60 * 60);
 
 struct Entry {
     name: String,
@@ -80,6 +85,11 @@ struct Entry {
 
 /// A folder's entries, or None when it can't be read.
 fn read_dir(path: &Path) -> Option<Vec<Entry>> {
+    file_notes::list(path);
+    read_entries(path)
+}
+
+fn read_entries(path: &Path) -> Option<Vec<Entry>> {
     let entries = std::fs::read_dir(path).ok()?;
     Some(
         entries
@@ -93,13 +103,29 @@ fn read_dir(path: &Path) -> Option<Vec<Entry>> {
 }
 
 fn is_file(path: &Path) -> bool {
-    std::fs::metadata(path)
+    file_notes::metadata(path)
         .map(|m| m.is_file())
         .unwrap_or(false)
 }
 
 fn is_dir(path: &Path) -> bool {
-    std::fs::metadata(path).map(|m| m.is_dir()).unwrap_or(false)
+    file_notes::metadata(path)
+        .map(|m| m.is_dir())
+        .unwrap_or(false)
+}
+
+fn is_missing(path: &Path) -> bool {
+    file_notes::metadata(path).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+}
+
+fn existing_bases(bases: &[PathBuf]) -> Vec<&Path> {
+    bases
+        .chunk_by(|a, b| a.parent() == b.parent())
+        .filter(|siblings| siblings.len() == 1 || !siblings[0].parent().is_some_and(is_missing))
+        .flatten()
+        .map(PathBuf::as_path)
+        .filter(|base| !is_missing(base))
+        .collect()
 }
 
 fn base_name(path: &Path) -> String {
@@ -110,6 +136,7 @@ fn base_name(path: &Path) -> String {
 
 /// The canonical path, without Windows' `\\?\` prefix.
 pub(crate) fn real_path(path: &Path) -> Option<PathBuf> {
+    file_notes::path(path);
     let canonical = std::fs::canonicalize(path).ok()?;
     #[cfg(windows)]
     {
@@ -241,20 +268,25 @@ fn layout_directories(root: &Path) -> Vec<PathBuf> {
 
 /// Where an emulator DLL may sit for this executable.
 pub fn collect_emulator_directories(executable: &Path) -> Vec<PathBuf> {
-    let Some(executable_dir) = executable.parent() else {
-        return Vec::new();
-    };
+    root_and_emulator_directories(executable)
+        .map(|(_, directories)| directories)
+        .unwrap_or_default()
+}
+
+fn root_and_emulator_directories(executable: &Path) -> Option<(PathBuf, Vec<PathBuf>)> {
+    let executable_dir = executable.parent()?;
     if is_unsafe_path(executable_dir) {
-        return Vec::new();
+        return None;
     }
     let root = resolve_game_search_root(executable);
     let mut seen = HashSet::new();
-    std::iter::once(executable_dir.to_path_buf())
+    let directories = std::iter::once(executable_dir.to_path_buf())
         .chain(std::iter::once(root.clone()))
         .chain(layout_directories(&root))
         .map(|d| resolve(&d))
         .filter(|d| seen.insert(d.clone()))
-        .collect()
+        .collect();
+    Some((root, directories))
 }
 
 /// The real folder, only when it stays inside the root.
@@ -264,6 +296,7 @@ pub(crate) fn resolve_contained_directory(root: &Path, candidate: &Path) -> Opti
 }
 
 fn search_breadth_first(root: &Path) -> Vec<PathBuf> {
+    file_notes::tree(root, STEAM_SETTINGS_DIR_NAME);
     let mut found = Vec::new();
     let mut level = vec![root.to_path_buf()];
     let mut visited = 0;
@@ -277,7 +310,7 @@ fn search_breadth_first(root: &Path) -> Vec<PathBuf> {
                 break;
             }
             visited += 1;
-            for entry in read_dir(dir).unwrap_or_default() {
+            for entry in read_entries(dir).unwrap_or_default() {
                 if !entry.is_dir {
                     continue;
                 }
@@ -300,13 +333,13 @@ fn search_breadth_first(root: &Path) -> Vec<PathBuf> {
 /// Goldberg's steam_settings folders for a game, next to the emulator first,
 /// else the nearest ones under the game root.
 pub fn find_steam_settings_directories(executable: &Path) -> Vec<PathBuf> {
-    let Some(executable_dir) = executable.parent() else {
-        return Vec::new();
-    };
-    if is_unsafe_path(executable_dir) {
-        return Vec::new();
-    }
-    let Some(root) = real_path(&resolve_game_search_root(executable)) else {
+    root_and_emulator_directories(executable)
+        .map(|(root, directories)| steam_settings_under(&root, &existing_bases(&directories)))
+        .unwrap_or_default()
+}
+
+fn steam_settings_under(root: &Path, emulator_dirs: &[&Path]) -> Vec<PathBuf> {
+    let Some(root) = real_path(root) else {
         return Vec::new();
     };
     let mut dirs: Vec<PathBuf> = Vec::new();
@@ -315,7 +348,7 @@ pub fn find_steam_settings_directories(executable: &Path) -> Vec<PathBuf> {
             dirs.push(dir);
         }
     };
-    for emulator_dir in collect_emulator_directories(executable) {
+    for emulator_dir in emulator_dirs {
         for candidate in [
             emulator_dir.join(STEAM_SETTINGS_DIR_NAME),
             emulator_dir
@@ -348,26 +381,30 @@ pub struct Locations {
 }
 
 pub fn resolve_locations(executable: &Path) -> Locations {
-    let bases = collect_emulator_directories(executable);
-    let gog_ids = gog_game_ids(&bases);
-    let uplay_schema_keys = uplay_schema_keys(&bases);
+    let Some((root, bases)) = root_and_emulator_directories(executable) else {
+        return Locations::default();
+    };
+    let existing = existing_bases(&bases);
+    let gog_ids = gog_game_ids(&existing);
+    let uplay_schema_keys = uplay_schema_keys(&existing);
+    let steam_settings = steam_settings_under(&root, &existing);
     Locations {
         bases,
-        steam_settings: find_steam_settings_directories(executable),
+        steam_settings,
         gog_ids,
         uplay_schema_keys,
     }
 }
 
 fn json_keys(path: &Path) -> Option<HashSet<String>> {
-    let bytes = std::fs::read(path).ok()?;
+    let bytes = file_notes::read(path).ok()?;
     match serde_json::from_slice::<serde_json::Value>(&bytes).ok()? {
         serde_json::Value::Object(map) => Some(map.into_iter().map(|(k, _)| k).collect()),
         _ => None,
     }
 }
 
-fn uplay_schema_keys(dirs: &[PathBuf]) -> Vec<String> {
+fn uplay_schema_keys(dirs: &[&Path]) -> Vec<String> {
     dirs.iter()
         .filter_map(|dir| json_keys(&dir.join("achievements_schema.json")))
         .find(|keys| !keys.is_empty())
@@ -400,7 +437,7 @@ pub fn uplay_emu_files(locations: &Locations, folders: &Folders) -> Vec<Achievem
         .collect()
 }
 
-pub fn gog_game_ids(dirs: &[PathBuf]) -> Vec<String> {
+fn gog_game_ids(dirs: &[&Path]) -> Vec<String> {
     let mut ids: Vec<String> = Vec::new();
     let mut push = |id: String| {
         if !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()) && !ids.contains(&id) {
@@ -419,7 +456,7 @@ pub fn gog_game_ids(dirs: &[PathBuf]) -> Vec<String> {
             if entry.is_dir {
                 continue;
             }
-            let info = std::fs::read(dir.join(&entry.name))
+            let info = file_notes::read(&dir.join(&entry.name))
                 .ok()
                 .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
             for key in ["rootGameId", "gameId"] {
@@ -437,18 +474,21 @@ pub fn gog_game_ids(dirs: &[PathBuf]) -> Vec<String> {
     ids
 }
 
-pub fn gog_files(locations: &Locations, folders: &Folders) -> Vec<AchievementFile> {
+fn gog_files(locations: &Locations, bases: &[&Path], folders: &Folders) -> Vec<AchievementFile> {
     let mut files = Vec::new();
     let mut push = |source: AchievementSource, path: PathBuf| {
         if is_file(&path) && !files.iter().any(|f: &AchievementFile| f.path == path) {
             files.push(AchievementFile { source, path });
         }
     };
-    for base in &locations.bases {
+    for base in bases {
         push(
             AchievementSource::UniverseLan,
             base.join("UniverseLANData").join("Achievements.ini"),
         );
+    }
+    if locations.gog_ids.is_empty() {
+        return files;
     }
     let galaxy_emu = folders.app_data.join("NemirtingasGalaxyEmu");
     let galaxy_profiles: Vec<PathBuf> = read_dir(&galaxy_emu)
@@ -545,9 +585,9 @@ fn candidate_paths(base: &Path, segments: &[Segment]) -> Vec<PathBuf> {
 }
 
 /// The achievement files in a game's locations.
-pub fn files_in_locations(locations: &Locations) -> Vec<AchievementFile> {
+fn files_in_locations(locations: &Locations, bases: &[&Path]) -> Vec<AchievementFile> {
     let mut files = Vec::new();
-    for base in &locations.bases {
+    for base in bases {
         for (source, segments) in relative_locations() {
             for path in candidate_paths(base, &segments) {
                 if is_file(&path) {
@@ -576,24 +616,54 @@ pub fn files_in_locations(locations: &Locations) -> Vec<AchievementFile> {
     files
 }
 
-/// Each executable's locations, resolved again after `LOCATIONS_INTERVAL`. A
-/// stale entry is recomputed on the caller's (watcher) thread.
+/// Each executable's locations, resolved again after at most
+/// `LOCATIONS_INTERVAL`. A stale entry is recomputed on the caller's (watcher)
+/// thread.
 #[derive(Default)]
 pub struct LocationsCache {
-    entries: HashMap<PathBuf, (Instant, Locations)>,
+    entries: HashMap<PathBuf, CachedLocations>,
+    #[cfg(any(windows, target_os = "linux"))]
+    recorded: Vec<(PathBuf, Vec<file_notes::Note>)>,
+}
+
+struct CachedLocations {
+    at: Instant,
+    lifetime: Duration,
+    locations: Arc<Locations>,
+}
+
+fn locations_lifetime(executable: &Path, interval: Duration) -> Duration {
+    let mut hasher = DefaultHasher::new();
+    executable.hash(&mut hasher);
+    let spread = interval.as_secs() / 2;
+    interval - Duration::from_secs(hasher.finish() % (spread + 1))
 }
 
 impl LocationsCache {
-    pub fn get(&mut self, executable: &Path) -> Locations {
-        if let Some((at, locations)) = self.entries.get(executable)
-            && at.elapsed() < LOCATIONS_INTERVAL
+    pub fn get(&mut self, executable: &Path) -> Arc<Locations> {
+        if let Some(entry) = self.entries.get(executable)
+            && entry.at.elapsed() < entry.lifetime
         {
-            return locations.clone();
+            return entry.locations.clone();
         }
+        #[cfg(any(windows, target_os = "linux"))]
+        let locations = if file_notes::is_recording() {
+            let (locations, notes) = file_notes::record(|| resolve_locations(executable));
+            self.recorded.push((executable.to_path_buf(), notes));
+            locations
+        } else {
+            resolve_locations(executable)
+        };
+        #[cfg(not(any(windows, target_os = "linux")))]
         let locations = resolve_locations(executable);
+        let locations = Arc::new(locations);
         self.entries.insert(
             executable.to_path_buf(),
-            (Instant::now(), locations.clone()),
+            CachedLocations {
+                at: Instant::now(),
+                lifetime: locations_lifetime(executable, LOCATIONS_INTERVAL),
+                locations: locations.clone(),
+            },
         );
         locations
     }
@@ -601,16 +671,40 @@ impl LocationsCache {
     pub fn forget(&mut self, executable: &Path) {
         self.entries.remove(executable);
     }
-}
 
-/// The achievement files around a game's executable.
-pub fn game_directory_files(
-    executable: Option<&Path>,
-    cache: &mut LocationsCache,
-) -> Vec<AchievementFile> {
-    match executable {
-        Some(exe) => files_in_locations(&cache.get(exe)),
-        None => Vec::new(),
+    #[cfg(any(windows, target_os = "linux"))]
+    pub fn forget_all(&mut self) {
+        self.entries.clear();
+        self.recorded.clear();
+    }
+
+    #[cfg(any(windows, target_os = "linux"))]
+    pub fn stop_watching(&mut self) {
+        for (executable, entry) in &mut self.entries {
+            entry.at = Instant::now();
+            entry.lifetime = locations_lifetime(executable, LOCATIONS_INTERVAL);
+        }
+    }
+
+    #[cfg(any(windows, target_os = "linux"))]
+    pub fn expired(&self) -> HashSet<&Path> {
+        self.entries
+            .iter()
+            .filter(|(_, entry)| entry.at.elapsed() >= entry.lifetime)
+            .map(|(executable, _)| executable.as_path())
+            .collect()
+    }
+
+    #[cfg(any(windows, target_os = "linux"))]
+    pub fn take_recorded(&mut self) -> Vec<(PathBuf, Vec<file_notes::Note>)> {
+        std::mem::take(&mut self.recorded)
+    }
+
+    #[cfg(any(windows, target_os = "linux"))]
+    pub fn keep_watched(&mut self, executable: &Path) {
+        if let Some(entry) = self.entries.get_mut(executable) {
+            entry.lifetime = locations_lifetime(executable, WATCHED_LOCATIONS_INTERVAL);
+        }
     }
 }
 
@@ -660,6 +754,55 @@ pub fn find_nested(folders: &Folders) -> HashMap<String, Vec<AchievementFile>> {
     found
 }
 
+#[cfg(any(windows, target_os = "linux"))]
+pub fn nested_for_id(object_id: &str, folders: &Folders) -> Vec<AchievementFile> {
+    emulator_save_folders(folders)
+        .into_iter()
+        .map(|save_folder| save_folder.join(object_id))
+        .filter(|path| is_real_dir(path))
+        .flat_map(|path| scan_object_id_folder(&path))
+        .map(|path| AchievementFile {
+            source: AchievementSource::Goldberg,
+            path,
+        })
+        .collect()
+}
+
+#[cfg(any(windows, target_os = "linux"))]
+fn is_real_dir(path: &Path) -> bool {
+    file_notes::symlink_metadata(path).is_ok_and(|m| m.is_dir())
+}
+
+fn lowercase_names(dir: &Path) -> Option<HashSet<String>> {
+    match std::fs::read_dir(dir) {
+        Ok(entries) => entries
+            .map(|entry| Some(entry.ok()?.file_name().to_string_lossy().to_lowercase()))
+            .collect(),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Some(HashSet::new()),
+        Err(_) => None,
+    }
+}
+
+pub struct SteamListing {
+    stats: Option<HashSet<String>>,
+    library_caches: HashMap<String, Option<HashSet<String>>>,
+}
+
+impl SteamListing {
+    fn has_stats(&self, name: &str) -> bool {
+        self.stats
+            .as_ref()
+            .is_none_or(|names| names.contains(&name.to_lowercase()))
+    }
+
+    fn has_library_cache(&self, user_id: &str, name: &str) -> bool {
+        self.library_caches
+            .get(user_id)
+            .and_then(Option::as_ref)
+            .is_none_or(|names| names.contains(&name.to_lowercase()))
+    }
+}
+
 /// The Steam client's install and its user folders.
 #[derive(Clone, Debug, Default)]
 pub struct SteamInstall {
@@ -681,17 +824,46 @@ impl SteamInstall {
         Self { path, user_ids }
     }
 
-    pub fn stats_files(&self, object_id: &str) -> Vec<AchievementFile> {
+    fn stats_dir(path: &Path) -> PathBuf {
+        path.join("appcache").join("stats")
+    }
+
+    fn library_cache_dir(path: &Path, user_id: &str) -> PathBuf {
+        path.join("userdata")
+            .join(user_id)
+            .join("config")
+            .join("librarycache")
+    }
+
+    pub fn listing(&self) -> Option<SteamListing> {
+        let path = self.path.as_ref()?;
+        Some(SteamListing {
+            stats: lowercase_names(&Self::stats_dir(path)),
+            library_caches: self
+                .user_ids
+                .iter()
+                .map(|id| {
+                    let names = lowercase_names(&Self::library_cache_dir(path, id));
+                    (id.clone(), names)
+                })
+                .collect(),
+        })
+    }
+
+    pub fn stats_files(
+        &self,
+        object_id: &str,
+        listing: Option<&SteamListing>,
+    ) -> Vec<AchievementFile> {
         let Some(path) = &self.path else {
             return Vec::new();
         };
         self.user_ids
             .iter()
-            .map(|id| {
-                path.join("appcache")
-                    .join("stats")
-                    .join(format!("UserGameStats_{id}_{object_id}.bin"))
-            })
+            .map(|id| format!("UserGameStats_{id}_{object_id}.bin"))
+            .inspect(|name| file_notes::path(&Self::stats_dir(path).join(name)))
+            .filter(|name| listing.is_none_or(|listing| listing.has_stats(name)))
+            .map(|name| Self::stats_dir(path).join(name))
             .filter(|p| is_file(p))
             .map(|path| AchievementFile {
                 source: AchievementSource::SteamStats,
@@ -701,19 +873,20 @@ impl SteamInstall {
     }
 
     /// The client's library cache: userdata/<id>/config/librarycache/<appid>.json
-    pub fn library_cache_files(&self, object_id: &str) -> Vec<AchievementFile> {
+    pub fn library_cache_files(
+        &self,
+        object_id: &str,
+        listing: Option<&SteamListing>,
+    ) -> Vec<AchievementFile> {
         let Some(path) = &self.path else {
             return Vec::new();
         };
+        let name = format!("{object_id}.json");
         self.user_ids
             .iter()
-            .map(|id| {
-                path.join("userdata")
-                    .join(id)
-                    .join("config")
-                    .join("librarycache")
-                    .join(format!("{object_id}.json"))
-            })
+            .inspect(|id| file_notes::path(&Self::library_cache_dir(path, id).join(&name)))
+            .filter(|id| listing.is_none_or(|listing| listing.has_library_cache(id, &name)))
+            .map(|id| Self::library_cache_dir(path, id).join(&name))
             .filter(|p| p.exists())
             .map(|path| AchievementFile {
                 source: AchievementSource::Steam,
@@ -733,6 +906,7 @@ pub struct GameFilesQuery<'a> {
     pub folders: &'a Folders,
     /// The Steam client, when Steam achievements are enabled.
     pub steam: Option<&'a SteamInstall>,
+    pub steam_listing: Option<&'a SteamListing>,
     pub steam_install: Option<&'a SteamInstall>,
     /// Every game's files in the shared folders, computed once per tick on
     /// Windows.
@@ -779,10 +953,11 @@ pub fn collect_game_files(
     for id in &ids {
         files.extend(nested.get(id).cloned().unwrap_or_default());
     }
-    files.extend(game_directory_files(query.executable, cache));
     if let Some(executable) = query.executable {
         let locations = cache.get(executable);
-        files.extend(gog_files(&locations, query.folders));
+        let bases = existing_bases(&locations.bases);
+        files.extend(files_in_locations(&locations, &bases));
+        files.extend(gog_files(&locations, &bases, query.folders));
         files.extend(uplay_emu_files(&locations, query.folders));
         if query.object_id == crate::achievement_games::FF7_APP_ID {
             files.extend(crate::achievement_games::ff7_files(&locations));
@@ -796,11 +971,88 @@ pub fn collect_game_files(
         query.all_profiles,
     ));
     if let Some(steam) = query.steam {
-        files.extend(steam.library_cache_files(query.object_id));
-        files.extend(steam.stats_files(query.object_id));
+        files.extend(steam.library_cache_files(query.object_id, query.steam_listing));
+        files.extend(steam.stats_files(query.object_id, query.steam_listing));
     }
     // one entry per type:path, in first-seen order
     let mut seen = HashSet::new();
     files.retain(|f| seen.insert((f.source, f.path.clone())));
     files
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn folder(name: &str) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("hydra-game-files-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn write(path: PathBuf) -> PathBuf {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, "x").unwrap();
+        path
+    }
+
+    #[test]
+    fn a_steam_listing_finds_the_same_files_as_probing() {
+        let root = folder("steam");
+        let userdata = root.join("userdata");
+        std::fs::create_dir_all(userdata.join("11")).unwrap();
+        let cache = write(
+            userdata
+                .join("22")
+                .join("config")
+                .join("librarycache")
+                .join("400.json"),
+        );
+        let stats = write(
+            root.join("appcache")
+                .join("stats")
+                .join("UserGameStats_11_400.bin"),
+        );
+        let steam = SteamInstall::at(Some(root.clone()));
+        let listing = steam.listing().unwrap();
+        for (object_id, expected) in [("400", true), ("620", false)] {
+            let listed = steam.library_cache_files(object_id, Some(&listing));
+            assert_eq!(listed, steam.library_cache_files(object_id, None));
+            assert_eq!(listed.iter().any(|f| f.path == cache), expected);
+            let listed = steam.stats_files(object_id, Some(&listing));
+            assert_eq!(listed, steam.stats_files(object_id, None));
+            assert_eq!(listed.iter().any(|f| f.path == stats), expected);
+        }
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn only_missing_bases_are_skipped() {
+        let root = folder("bases");
+        let binaries = root.join("Game").join("Binaries");
+        std::fs::create_dir_all(binaries.join("Win64")).unwrap();
+        let bases = [
+            root.clone(),
+            root.join("Audio").join("Binaries").join("Win64"),
+            root.join("Audio").join("Binaries").join("Win32"),
+            binaries.join("Win64"),
+            binaries.join("Win32"),
+        ];
+        assert_eq!(
+            existing_bases(&bases),
+            [root.as_path(), &binaries.join("Win64")]
+        );
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn locations_never_outlive_the_interval() {
+        for game in 0..100 {
+            let lifetime =
+                locations_lifetime(Path::new(&format!("game{game}.exe")), LOCATIONS_INTERVAL);
+            assert!(lifetime <= LOCATIONS_INTERVAL && lifetime >= LOCATIONS_INTERVAL / 2);
+        }
+    }
 }

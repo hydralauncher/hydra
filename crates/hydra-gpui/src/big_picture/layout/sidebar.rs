@@ -334,6 +334,7 @@ pub(in crate::big_picture) fn download_game_props(
             .str("libraryHeroImageUrl")
             .filter(|s| !s.is_empty())
             .map(str::to_string),
+        platform: game.str("platform").map(str::to_string),
     }
 }
 
@@ -362,19 +363,12 @@ pub(in crate::big_picture) fn launch_library_game(game: &LibraryGame, cx: &mut g
 /// or remove it from the library on a worker, reload the library, and call
 /// `done` with the outcome on the UI thread. Writes the user's library:
 /// never run it in tests.
-pub(in crate::big_picture) fn execute_pending_action(
-    game: &LibraryGame,
-    remove_files: bool,
-    done: impl FnOnce(Result<(), String>, &mut gpui::App) + Send + 'static,
-) {
-    execute_pending_action_with(game, remove_files, false, done);
-}
-
-/// [`execute_pending_action`] with `delete_source_archive` (the
-/// confirmation's checkbox, when the download kept its archive). Removing
+///
+/// `delete_source_archive` is the confirmation's checkbox, when the download
+/// kept its archive ([`keeps_source_archive`]). Removing
 /// from the library takes every member of the game's group; removing files,
 /// the group's operational game.
-pub(in crate::big_picture) fn execute_pending_action_with(
+pub(in crate::big_picture) fn execute_pending_action(
     game: &LibraryGame,
     remove_files: bool,
     delete_source_archive: bool,
@@ -444,6 +438,23 @@ pub(in crate::big_picture) fn execute_pending_action_with(
     );
 }
 
+/// Whether the files [`execute_pending_action`] would remove for `game` came
+/// from an archive that is still there.
+pub(in crate::big_picture) fn keeps_source_archive(game: &LibraryGame) -> bool {
+    let games = crate::big_picture::library::games();
+    let group = hydra_bp_data::library::find_library_game_presentation(
+        &games[..],
+        game.shop(),
+        game.object_id(),
+        &[],
+    );
+    let game = group
+        .as_ref()
+        .map_or(game, |g| hydra_bp_data::library::operational_game(g));
+    let key = format!("{}:{}", game.shop(), game.object_id());
+    hydra_downloads::removal::has_source_archive(&crate::app::db(), &key)
+}
+
 /// The "removed" toast for `game`, without the accent color (the dominant
 /// color lookup isn't wired).
 pub(in crate::big_picture) fn removed_toast(
@@ -479,6 +490,8 @@ pub struct SidebarState {
     list_scroll: ScrollHandle,
     /// The sorted, filtered list and what it was made from.
     sorted: Option<(Rc<Vec<LibraryGame>>, LibraryFilter, Rc<Vec<usize>>)>,
+    searched: Option<(Rc<Vec<usize>>, String, Rc<Vec<usize>>)>,
+    rows: Option<RowItems>,
     pub(in crate::big_picture) icons: ImageCache,
     pub(in crate::big_picture) avatar: ImageCache,
     /// The overlay's opacity (200ms ease-in-out).
@@ -504,6 +517,15 @@ pub struct SidebarState {
     /// The game settings modal (the game menu's Options; dropped on close).
     pub(in crate::big_picture) settings_modal:
         crate::big_picture::modals::game_settings::GameSettingsModal,
+}
+
+struct RowItems {
+    games: Rc<Vec<LibraryGame>>,
+    filtered: Rc<Vec<usize>>,
+    filter: LibraryFilter,
+    content_entry: FocusOverrideTarget,
+    pathname: String,
+    items: Rc<nav::Block>,
 }
 
 fn download_modal_access(
@@ -596,6 +618,8 @@ impl SidebarState {
             search_generation: 0,
             list_scroll: ScrollHandle::new(),
             sorted: None,
+            searched: None,
+            rows: None,
             icons: super::super::images::cache(cx, |root| &mut root.sidebar.icons),
             avatar: super::super::images::cache(cx, |root| &mut root.sidebar.avatar),
             overlay: Tween::new(0., 200., css_ease_in_out),
@@ -829,7 +853,7 @@ impl BigPicture {
         let title = game.title().to_string();
         let removed = game.clone();
         let delete_archive = action.has_source_archive && action.delete_source_archive;
-        execute_pending_action_with(&game, remove_files, delete_archive, move |result, cx| {
+        execute_pending_action(&game, remove_files, delete_archive, move |result, cx| {
             let _ = this.update(cx, |root, cx| {
                 match result {
                     Ok(()) => {
@@ -982,6 +1006,8 @@ impl BigPicture {
                     root.navigate(&path, false, cx);
                 })),
                 share: None,
+                collection: None,
+                conceal: None,
                 // Options: the game settings modal
                 options: Some(with_root(|root, game, _, cx| {
                     root.sidebar.settings_modal.open(game, cx);
@@ -1432,15 +1458,24 @@ impl BigPicture {
         // the search matches titles
         let query = self.sidebar.search_value.to_lowercase();
         let filtered = if query.is_empty() {
-            std::borrow::Cow::Borrowed(sorted.as_slice())
+            sorted
         } else {
-            std::borrow::Cow::Owned(
-                sorted
-                    .iter()
-                    .copied()
-                    .filter(|&i| games[i].title().to_lowercase().contains(&query))
-                    .collect(),
-            )
+            match &self.sidebar.searched {
+                Some((of, by, filtered)) if Rc::ptr_eq(of, &sorted) && *by == query => {
+                    filtered.clone()
+                }
+                _ => {
+                    let filtered: Rc<Vec<usize>> = Rc::new(
+                        sorted
+                            .iter()
+                            .copied()
+                            .filter(|&i| games[i].title().to_lowercase().contains(&query))
+                            .collect(),
+                    );
+                    self.sidebar.searched = Some((sorted, query, filtered.clone()));
+                    filtered
+                }
+            }
         };
         let empty_message = if games.is_empty() {
             exact("No games in library")
@@ -1663,10 +1698,8 @@ impl BigPicture {
         let active_game = ids::get_big_picture_game_route_match(&normalized);
         let list_content = nav::elements::in_scroll(LIST_SCROLL_ID, || {
             Group::vertical(ids::BIG_PICTURE_SIDEBAR_LIBRARY_LIST_REGION_ID).scope(|| {
-                let mut rows = Vec::new();
-                for (index, &game_index) in filtered.iter().enumerate() {
-                    let visible = (first..last).contains(&index);
-                    let game = &games[game_index];
+                let anchor_at = |index: usize, icon: AnchorIcon, subtitle: Option<SharedString>| {
+                    let game = &games[filtered[index]];
                     let focus_id = ids::get_big_picture_sidebar_library_game_focus_id(
                         game.shop(),
                         game.object_id(),
@@ -1713,16 +1746,10 @@ impl BigPicture {
                             let _ = this.update(cx, |root, cx| root.navigate(&path, false, cx));
                         })
                     };
-                    let anchor_icon = match visible.then(|| icon_url(game)).flatten() {
-                        Some(url) => AnchorIcon::Game(
-                            self.sidebar.icons.get(&url).map(|art| art.image.clone()),
-                        ),
-                        None => AnchorIcon::Empty,
-                    };
-                    let anchor = RouteAnchor {
+                    RouteAnchor {
                         label: game.title().to_string().into(),
-                        icon: anchor_icon,
-                        subtitle: visible.then(|| game_status(game, cx)).flatten(),
+                        icon,
+                        subtitle,
                         active,
                         favorite: game.flag("favorite"),
                         focus_id,
@@ -1731,36 +1758,42 @@ impl BigPicture {
                         actions: Some(actions),
                         on_click: Some(go),
                         collapsed,
-                    };
-                    if visible {
-                        // a right-click: the menu at the pointer
-                        let this = this.clone();
-                        let game_id = game.id().to_string();
-                        let focus_id = anchor.focus_id.clone();
-                        let right_click =
-                            move |event: &gpui::MouseDownEvent,
-                                  _: &mut Window,
-                                  cx: &mut gpui::App| {
-                                cx.stop_propagation();
-                                let at = (f32::from(event.position.x), f32::from(event.position.y));
-                                let (game_id, focus_id) = (game_id.clone(), focus_id.clone());
-                                let _ = this.update(cx, |root, cx| {
-                                    root.sidebar_open_game_menu(game_id, at, focus_id, cx)
-                                });
-                            };
-                        rows.push(
-                            div()
-                                .absolute()
-                                .left_0()
-                                .right_0()
-                                .top(px(index as f32 * ROW_PITCH))
-                                .h(px(ROW_HEIGHT))
-                                .on_mouse_down(gpui::MouseButton::Right, right_click)
-                                .child(anchor.render())
-                                .into_any_element(),
+                    }
+                };
+                let items = match &self.sidebar.rows {
+                    Some(rows)
+                        if Rc::ptr_eq(&rows.games, &games)
+                            && Rc::ptr_eq(&rows.filtered, &filtered)
+                            && rows.filter == selected
+                            && rows.content_entry == *content_entry
+                            && rows.pathname == normalized =>
+                    {
+                        rows.items.clone()
+                    }
+                    _ => {
+                        let items = nav::elements::block(
+                            ids::BIG_PICTURE_SIDEBAR_LIBRARY_LIST_REGION_ID,
+                            || {
+                                for index in 0..count {
+                                    anchor_at(index, AnchorIcon::Empty, None).mount();
+                                }
+                            },
                         );
-                    } else {
-                        let bounds = list_bounds.map(|b| {
+                        self.sidebar.rows = Some(RowItems {
+                            games: games.clone(),
+                            filtered: filtered.clone(),
+                            filter: selected,
+                            content_entry: content_entry.clone(),
+                            pathname: normalized.clone(),
+                            items: items.clone(),
+                        });
+                        items
+                    }
+                };
+                nav::elements::declare_block(
+                    &items,
+                    Rc::new(move |index| {
+                        list_bounds.map(|b| {
                             Bounds::new(
                                 point(
                                     b.origin.x,
@@ -1768,9 +1801,43 @@ impl BigPicture {
                                 ),
                                 size(b.size.width, px(ROW_HEIGHT)),
                             )
-                        });
-                        anchor.declare(bounds);
-                    }
+                        })
+                    }),
+                );
+                let mut rows = Vec::new();
+                for index in first..last {
+                    let game = &games[filtered[index]];
+                    let icon = match icon_url(game) {
+                        Some(url) => AnchorIcon::Game(
+                            self.sidebar.icons.get(&url).map(|art| art.image.clone()),
+                        ),
+                        None => AnchorIcon::Empty,
+                    };
+                    let anchor = anchor_at(index, icon, game_status(game, cx));
+                    // a right-click: the menu at the pointer
+                    let this = this.clone();
+                    let game_id = game.id().to_string();
+                    let focus_id = anchor.focus_id.clone();
+                    let right_click =
+                        move |event: &gpui::MouseDownEvent, _: &mut Window, cx: &mut gpui::App| {
+                            cx.stop_propagation();
+                            let at = (f32::from(event.position.x), f32::from(event.position.y));
+                            let (game_id, focus_id) = (game_id.clone(), focus_id.clone());
+                            let _ = this.update(cx, |root, cx| {
+                                root.sidebar_open_game_menu(game_id, at, focus_id, cx)
+                            });
+                        };
+                    rows.push(
+                        div()
+                            .absolute()
+                            .left_0()
+                            .right_0()
+                            .top(px(index as f32 * ROW_PITCH))
+                            .h(px(ROW_HEIGHT))
+                            .on_mouse_down(gpui::MouseButton::Right, right_click)
+                            .child(anchor.render())
+                            .into_any_element(),
+                    );
                 }
                 div()
                     .relative()

@@ -7,11 +7,13 @@ license-file.workspace = true
 publish.workspace = true
 
 [dependencies]
+hydra-anim = { path = "../hydra-anim" }
 log.workspace = true
 image.workspace = true
 # ICC profiles to sRGB on decode (already in the tree through `image`)
 moxcms = "0.8"
 reqwest.workspace = true
+rustls.workspace = true
 # AVIF stills converted as libavif / libyuv do (Chromium): the same dav1d and
 # mp4parse the `image` crate's `avif-native` decoder already links.
 dav1d = "0.11"
@@ -22,7 +24,7 @@ cpal = "0.18"
 libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Memory", "Win32_System_SystemServices", "Win32_System_Threading"] }
 # D3D11VA frames copied into shared NV12 textures (src/gpu_frames.rs); the
 # version hydra-capture already pins.
 windows = { version = "=0.62.2", features = ["Win32_Foundation", "Win32_Security", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common"] }

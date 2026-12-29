@@ -456,7 +456,12 @@ fn load_previews(generation: u64) {
                 .and_then(|bytes| hydra_media::images::open_bytes(&bytes))
                 .map(|img| {
                     let img = if img.width() > device {
-                        img.resize(device, u32::MAX, ::image::imageops::FilterType::CatmullRom)
+                        hydra_anim::resize::resize(
+                            &img,
+                            device,
+                            u32::MAX,
+                            ::image::imageops::FilterType::CatmullRom,
+                        )
                     } else {
                         img
                     };

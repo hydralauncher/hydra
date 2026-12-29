@@ -12,7 +12,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-use gpui::{AppContext, EntityId, Window};
+use gpui::{AppContext, Context, EntityId, Task, Window};
 
 /// 60 fps: the most decorative motion draws at.
 pub const DECORATIVE: Duration = Duration::from_micros(16_667);
@@ -36,6 +36,31 @@ struct Paced {
 
 thread_local! {
     static VIEWS: RefCell<HashMap<EntityId, Paced>> = RefCell::new(HashMap::new());
+}
+
+#[derive(Default)]
+pub struct Alarm(Option<(Instant, Task<()>)>);
+
+impl Alarm {
+    pub fn set<T: 'static>(&mut self, at: Option<Instant>, now: Instant, cx: &mut Context<T>) {
+        let Some(at) = at.filter(|at| *at > now) else {
+            self.0 = None;
+            return;
+        };
+        if self
+            .0
+            .as_ref()
+            .is_some_and(|(pending, _)| *pending > now && *pending <= at)
+        {
+            return;
+        }
+        let wait = at.duration_since(now);
+        let task = cx.spawn(async move |view, cx| {
+            cx.background_executor().timer(wait).await;
+            let _ = view.update(cx, |_, cx| cx.notify());
+        });
+        self.0 = Some((at, task));
+    }
 }
 
 /// `request_animation_frame` for the view being drawn, but no sooner than

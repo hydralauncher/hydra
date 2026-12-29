@@ -237,7 +237,7 @@ fn collect_candidates(
         };
         let mut entries: Vec<_> = entries.flatten().collect();
         // readdir order is the file system's; keep it deterministic
-        entries.sort_by_key(|e| e.file_name());
+        entries.sort_by_cached_key(|e| e.file_name());
         if binary.system == "ps4" {
             let descend = scan_subfolders || dir == root;
             collect_ps4_directory(
@@ -614,7 +614,7 @@ pub fn collect_files_by_extension(
             continue;
         };
         let mut entries: Vec<_> = entries.flatten().collect();
-        entries.sort_by_key(|e| e.file_name());
+        entries.sort_by_cached_key(|e| e.file_name());
         for entry in entries {
             let Ok(kind) = entry.file_type() else {
                 continue;

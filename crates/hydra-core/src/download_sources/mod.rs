@@ -10,9 +10,10 @@
 //! The source records (name, URL, status) are in the database. No URL, name or
 //! link of a source is sent to the API.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, RwLock};
 use std::time::{Duration, SystemTime};
@@ -25,12 +26,14 @@ use url::Url;
 
 use crate::api::HydraApi;
 use crate::library_actions::now_iso;
+use crate::work_pace;
 
 mod catalogue;
 mod feed;
 mod fetch;
 pub mod import;
 mod index_file;
+mod known_matches;
 mod matcher;
 pub mod new_options;
 mod segments;
@@ -40,6 +43,7 @@ use catalogue::{Catalogue, GameId};
 use feed::{Download, Feed};
 use fetch::{FetchError, Fetched};
 use index_file::IndexFile;
+use known_matches::KnownMatches;
 use matcher::Matcher;
 
 /// Raise this when matching changes, so that every source is matched again.
@@ -52,6 +56,28 @@ const PARALLEL_FETCHES: usize = 4;
 const MATCHER_IDLE_TIMEOUT: Duration = Duration::from_secs(10);
 /// Matching leaves processor time for the rest of the computer.
 const MATCHING_CORES_DIVISOR: usize = 2;
+const CALM_MATCHES: usize = 64;
+
+static HURRIED_REFRESHES: AtomicUsize = AtomicUsize::new(0);
+
+struct Hurry;
+
+impl Hurry {
+    fn new() -> Self {
+        HURRIED_REFRESHES.fetch_add(1, Ordering::Relaxed);
+        Self
+    }
+
+    fn is_on() -> bool {
+        HURRIED_REFRESHES.load(Ordering::Relaxed) > 0
+    }
+}
+
+impl Drop for Hurry {
+    fn drop(&mut self) {
+        HURRIED_REFRESHES.fetch_sub(1, Ordering::Relaxed);
+    }
+}
 
 /// What an index was made from; another value makes it again.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -420,10 +446,9 @@ impl Store {
             }
             Err(error) => return fail(error.to_string()),
         }
-        let titles = self.read().titles.tag.clone();
         let inputs = Inputs {
             version: INDEX_VERSION,
-            titles: titles.clone(),
+            titles: self.read().titles.tag.clone(),
             feed: text(&source, "feed").to_string(),
         };
         let made_from: Option<Inputs> = source
@@ -437,19 +462,13 @@ impl Store {
         }
 
         set_status(db, &id, "MATCHING");
-        let (_, matcher) = match matcher {
-            Some(known) if known.0 == titles => known,
-            _ => match self.catalogue() {
-                Ok(catalogue) => matcher.insert((titles, Matcher::new(catalogue))),
-                Err(error) => {
-                    // the API answers "not modified" for as long as the file is there
-                    let _ = std::fs::remove_file(self.folder.join("titles"));
-                    return fail(error);
-                }
-            },
-        };
         let started = std::time::Instant::now();
-        let result = match self.match_source(&id, matcher) {
+        let matched = if self.index(&id).is_some() {
+            self.match_source(&id, &inputs, matcher)
+        } else {
+            work_pace::calmly(|| true, || self.match_source(&id, &inputs, matcher))
+        };
+        let result = match matched {
             Ok(mut fields) => {
                 fields["status"] = json!("MATCHED");
                 fields["inputs"] = json!(inputs);
@@ -467,25 +486,101 @@ impl Store {
         result
     }
 
-    /// Matches a downloaded source and replaces its index.
-    fn match_source(&self, id: &str, matcher: &Matcher) -> Result<Value, String> {
-        let text = fetch::read_text(&self.feed_path(id)).map_err(|error| error.to_string())?;
-        let feed = Feed::parse(&text)?;
-        drop(text);
-        let games_of: Vec<Vec<GameId>> = matching_pool().install(|| {
-            feed.downloads
-                .par_iter()
-                .map(|download| matcher.games_of(download))
-                .collect()
-        });
-        let mut games: BTreeMap<String, Vec<&Download>> = BTreeMap::new();
-        for (download, matched) in feed.downloads.iter().zip(&games_of) {
-            for game in matched {
-                // a source can name an Epic id that another page shows
-                let page = self.game_key(&game.shop, &game.object_id);
-                games.entry(page).or_default().push(download);
+    fn matcher<'a>(
+        &self,
+        titles: &str,
+        matcher: &'a mut Option<(String, Matcher)>,
+    ) -> Result<&'a Matcher, String> {
+        if matcher.as_ref().is_none_or(|known| known.0 != titles) {
+            let catalogue = self.catalogue().inspect_err(|_| {
+                // the API answers "not modified" for as long as the file is there
+                let _ = std::fs::remove_file(self.folder.join("titles"));
+            })?;
+            *matcher = Some((titles.to_string(), Matcher::new(catalogue)));
+        }
+        matcher
+            .as_ref()
+            .map(|(_, matcher)| matcher)
+            .ok_or_else(|| "no matcher".to_string())
+    }
+
+    fn page_of(&self, game: &GameId) -> String {
+        // a source can name an Epic id that another page shows
+        self.game_key(&game.shop, &game.object_id)
+    }
+
+    fn match_new(&self, downloads: &[(u64, &Download)], matcher: &Matcher, to: &mut KnownMatches) {
+        let mut left = downloads;
+        while !left.is_empty() {
+            let calm = work_pace::is_calm();
+            let count = if calm { CALM_MATCHES } else { left.len() };
+            let (now, later) = left.split_at(count.min(left.len()));
+            left = later;
+            let games_of: Vec<Vec<GameId>> = if calm {
+                now.iter()
+                    .map(|(_, download)| {
+                        work_pace::rest();
+                        matcher.games_of(download)
+                    })
+                    .collect()
+            } else {
+                matching_pool().install(|| {
+                    now.par_iter()
+                        .map(|(_, download)| matcher.games_of(download))
+                        .collect()
+                })
+            };
+            for ((key, _), games) in now.iter().zip(games_of) {
+                to.insert(*key, games.iter().map(|game| self.page_of(game)).collect());
             }
         }
+    }
+
+    /// Matches a downloaded source and replaces its index.
+    fn match_source(
+        &self,
+        id: &str,
+        inputs: &Inputs,
+        matcher: &mut Option<(String, Matcher)>,
+    ) -> Result<Value, String> {
+        let feed = Feed::read(&self.feed_path(id))?;
+        let known_path = self.path(id, "matches");
+        let known = KnownMatches::open(&known_path, inputs.version, &inputs.titles);
+        let is_first = known.is_none();
+        let mut known = known.unwrap_or_else(|| KnownMatches::new(inputs.version, &inputs.titles));
+        let keys: Vec<u64> = feed.downloads.iter().map(known_matches::key).collect();
+        let mut seen = HashSet::new();
+        let new: Vec<(u64, &Download)> = keys
+            .iter()
+            .copied()
+            .zip(&feed.downloads)
+            .filter(|(key, download)| {
+                download.game.is_none() && !known.contains(*key) && seen.insert(*key)
+            })
+            .collect();
+        drop(seen);
+        if is_first || !new.is_empty() {
+            let matcher = self.matcher(&inputs.titles, matcher)?;
+            self.match_new(&new, matcher, &mut known);
+            known.keep_only(&keys);
+            if let Err(error) = known.write(&known_path) {
+                log::warn!("[download-sources] store the matches of {id}: {error}");
+            }
+        }
+        let mut games: BTreeMap<String, Vec<&Download>> = BTreeMap::new();
+        for (download, key) in feed.downloads.iter().zip(&keys) {
+            if let Some(game) = &download.game {
+                games.entry(self.page_of(game)).or_default().push(download);
+                continue;
+            }
+            for page in known.pages(*key) {
+                match games.get_mut(page) {
+                    Some(downloads) => downloads.push(download),
+                    None => drop(games.insert(page.clone(), vec![download])),
+                }
+            }
+        }
+        drop((known, keys));
         let part = self.path(id, "index.part");
         let previous = self.index(id);
         IndexFile::write(&part, &feed.name, &games, previous.as_deref(), &now_iso())
@@ -501,7 +596,11 @@ impl Store {
 
     fn delete_files(&self, id: &str) {
         self.write().indexes.remove(id);
-        for path in [self.feed_path(id), self.index_path(id)] {
+        for path in [
+            self.feed_path(id),
+            self.index_path(id),
+            self.path(id, "matches"),
+        ] {
             if let Err(error) = std::fs::remove_file(&path)
                 && error.kind() != std::io::ErrorKind::NotFound
             {
@@ -571,13 +670,17 @@ fn new_id() -> String {
 /// Blocking.
 pub fn refresh(db: &Db, api: &HydraApi) -> Result<(), String> {
     migrate(db);
-    Store::of(db).refresh(db, api, None, TITLES_MAX_AGE, &|_| {})
+    let store = Store::of(db);
+    work_pace::calmly(Hurry::is_on, || {
+        store.refresh(db, api, None, TITLES_MAX_AGE, &|_| {})
+    })
 }
 
 /// [`refresh`] at the user's request: also asks for new catalogue titles.
 /// `finished` gets the id of each source that is done. Blocking.
 pub fn sync(db: &Db, api: &HydraApi, finished: &dyn Fn(&str)) -> Result<(), String> {
     migrate(db);
+    let _hurry = Hurry::new();
     Store::of(db).refresh(db, api, None, Duration::ZERO, finished)
 }
 
@@ -601,6 +704,7 @@ pub fn add(db: &Db, api: &HydraApi, url: &str) -> Result<(), AddError> {
     db.put_in(keys::DOWNLOAD_SOURCES, &id, &source)
         .map_err(|error| AddError::Failed(error.to_string()))?;
     drop(adding);
+    let _hurry = Hurry::new();
     Store::of(db)
         .refresh(db, api, Some(&id), TITLES_MAX_AGE, &|_| {})
         .map_err(|error| {
@@ -684,12 +788,12 @@ pub fn set_names(db: &Db, games: &mut [Value]) {
 pub fn games_of(db: &Db, ids: &[String]) -> Vec<String> {
     let store = Store::of(db);
     let loaded = store.read();
-    let games: std::collections::BTreeSet<&String> = ids
+    let games: std::collections::BTreeSet<&str> = ids
         .iter()
         .filter_map(|id| loaded.indexes.get(id))
         .flat_map(|index| index.games())
         .collect();
-    games.into_iter().cloned().collect()
+    games.into_iter().map(str::to_string).collect()
 }
 
 #[cfg(test)]
@@ -805,6 +909,91 @@ mod tests {
         let folder = store.folder.clone();
         drop((store, api, db));
         let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn a_changed_source_is_matched_like_a_new_one() {
+        let (store, db, api) = open_store("changed-source");
+        let titles = br#"{"steam":[["1","Darksiders",null,0],["2","Half-Life 2",null,0],
+            ["3","Portal 2",null,0]],"epic":[],"launchbox":{"ps2":[["9","Portal 2",[],[]]]}}"#;
+        let titles = zstd::encode_all(&titles[..], 0).unwrap();
+        std::fs::write(store.folder.join("titles"), titles).unwrap();
+        let download = |title: &str, extra: Value| {
+            let mut download = json!({
+                "title": title, "uris": ["u"], "uploadDate": "2024-01-02", "fileSize": "1 GB",
+            });
+            for (key, value) in extra.as_object().unwrap() {
+                download[key] = value.clone();
+            }
+            download
+        };
+        let portal = download("Portal 2", json!({}));
+        let write = |id: &str, downloads: &[&Value]| {
+            let feed = json!({ "name": "Source", "downloads": downloads });
+            std::fs::write(store.feed_path(id), feed.to_string()).unwrap();
+        };
+        let inputs = |version| Inputs {
+            version,
+            titles: "1".into(),
+            feed: String::new(),
+        };
+        let mut matcher = None;
+        let mut match_source = |id: &str, version| {
+            store
+                .match_source(id, &inputs(version), &mut matcher)
+                .unwrap();
+        };
+        let found = |id: &str| -> BTreeMap<String, Vec<Value>> {
+            let index = store.index(id).unwrap();
+            let games: Vec<String> = index.games().map(str::to_string).collect();
+            games
+                .into_iter()
+                .map(|game| {
+                    let mut downloads = index.downloads(&game);
+                    for download in &mut downloads {
+                        download["createdAt"] = Value::Null;
+                    }
+                    (game, downloads)
+                })
+                .collect()
+        };
+
+        write("changed", &[&portal, &download("Unknown Game", json!({}))]);
+        match_source("changed", 1);
+        assert_eq!(
+            found("changed").into_keys().collect::<Vec<_>>(),
+            ["steam:3"]
+        );
+        let next = [
+            &download("Dark Siders", json!({})),
+            &portal,
+            &download("Portal 2", json!({ "platform": "ps2" })),
+            &download("Portal 2", json!({ "shop": "steam", "objectId": "2" })),
+            &download("Half-Life 2", json!({ "uploadDate": "2025-01-02" })),
+            &download("Half-Life 2", json!({})),
+        ];
+        write("changed", &next);
+        match_source("changed", 1);
+        write("new", &next);
+        match_source("new", 1);
+        assert_eq!(found("changed"), found("new"));
+        assert_eq!(found("new").len(), 4);
+        match_source("changed", 2);
+        assert_eq!(found("changed"), found("new"));
+        store.delete_files("changed");
+        assert!(!store.path("changed", "matches").exists());
+
+        let folder = store.folder.clone();
+        drop((store, api, db));
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn a_sync_by_hand_hurries_a_refresh_under_way() {
+        work_pace::calmly(Hurry::is_on, || {
+            let _hurry = Hurry::new();
+            assert!(!work_pace::is_calm());
+        });
     }
 
     #[test]

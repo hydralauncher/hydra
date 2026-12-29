@@ -71,7 +71,7 @@ const SIZES: Record<HadesWidgetType, readonly HadesSizeKey[]> = {
   g_hades_deaths: ["3x2", "3x1"],
   g_hades_keepsakes: ["4x3", "3x3"],
   g_hades_mirror: ["2x3"],
-  g_hades_bonds: ["4x3"],
+  g_hades_bonds: ["4x3", "1x2"],
   g_hades_arms: ["4x2", "3x2"],
   g_hades_records: ["3x2", "2x2"],
   g_hades_resources: ["4x1", "2x1"],

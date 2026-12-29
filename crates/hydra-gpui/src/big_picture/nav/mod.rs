@@ -27,7 +27,7 @@ pub mod input;
 pub mod scroll;
 
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Instant;
 
@@ -116,11 +116,42 @@ pub(super) struct NodeDecl {
     pub label: Option<String>,
 }
 
+pub struct Block {
+    id: String,
+    nodes: Vec<NodeDecl>,
+    index: HashMap<String, usize>,
+}
+
+impl Block {
+    pub fn position(&self, id: &str) -> Option<usize> {
+        self.index.get(id).copied()
+    }
+
+    fn node(&self, id: &str) -> Option<&NodeDecl> {
+        self.position(id).map(|index| &self.nodes[index])
+    }
+}
+
+pub type BlockRects = Rc<dyn Fn(usize) -> Option<Bounds<Pixels>>>;
+
+#[derive(Clone)]
+pub(super) struct BlockDecl {
+    pub block: Rc<Block>,
+    pub rects: BlockRects,
+}
+
+impl BlockDecl {
+    fn rect(&self, id: &str) -> Option<Bounds<Pixels>> {
+        (self.rects)(*self.block.index.get(id)?)
+    }
+}
+
 #[derive(Clone)]
 pub(super) enum Decl {
     Layer(LayerDecl),
     Region(RegionDecl),
     Node(NodeDecl),
+    Block(BlockDecl),
 }
 
 impl Decl {
@@ -129,6 +160,7 @@ impl Decl {
             Decl::Layer(d) => (0, &d.id),
             Decl::Region(d) => (1, &d.id),
             Decl::Node(d) => (2, &d.id),
+            Decl::Block(d) => (3, &d.block.id),
         }
     }
 }
@@ -180,6 +212,7 @@ pub(super) struct NavState {
     pub scopes: Vec<Scope>,
     /// What is registered, as declared (in `enter` order).
     mounted: Vec<Decl>,
+    blocks: Vec<BlockDecl>,
     life: HashMap<String, NodeLife>,
     /// Screen action registrations by their declared key.
     screen_ids: Vec<(String, u64)>,
@@ -213,6 +246,7 @@ impl NavState {
             frame: Frame::default(),
             scopes: Vec::new(),
             mounted: Vec::new(),
+            blocks: Vec::new(),
             life: HashMap::new(),
             screen_ids: Vec::new(),
             node_rects: HashMap::new(),
@@ -236,6 +270,21 @@ impl NavState {
             self.mode_seen = mode;
             self.gamepad_style = mode == InputMode::Gamepad;
         }
+    }
+
+    pub fn node_rect(&self, id: &str) -> Option<Bounds<Pixels>> {
+        node_rect(&self.node_rects, &self.blocks, id)
+    }
+
+    fn clickables(&self) -> Clickables<'_> {
+        Clickables {
+            mounted: &self.mounted,
+            blocks: &self.blocks,
+        }
+    }
+
+    fn mounted_node(&self, id: &str) -> Option<&NodeDecl> {
+        mounted_node(&self.mounted, &self.blocks, id)
     }
 
     /// The snapshots' clock (milliseconds, monotonic).
@@ -272,9 +321,35 @@ fn rect(bounds: &Bounds<Pixels>) -> Rect {
     )
 }
 
+fn node_rect(
+    node_rects: &HashMap<String, Bounds<Pixels>>,
+    blocks: &[BlockDecl],
+    id: &str,
+) -> Option<Bounds<Pixels>> {
+    node_rects
+        .get(id)
+        .copied()
+        .or_else(|| blocks.iter().find_map(|block| block.rect(id)))
+}
+
+fn mounted_node<'a>(
+    mounted: &'a [Decl],
+    blocks: &'a [BlockDecl],
+    id: &str,
+) -> Option<&'a NodeDecl> {
+    mounted
+        .iter()
+        .find_map(|decl| match decl {
+            Decl::Node(node) if node.id == id => Some(node),
+            _ => None,
+        })
+        .or_else(|| blocks.iter().find_map(|block| block.block.node(id)))
+}
+
 /// The geometry the service reads, from what the last frame laid out.
 struct FrameGeometry<'a> {
     mounted: &'a [Decl],
+    blocks: &'a [BlockDecl],
     node_rects: &'a HashMap<String, Bounds<Pixels>>,
     region_rects: &'a HashMap<String, Bounds<Pixels>>,
     scrolls: &'a HashMap<String, ScrollEntry>,
@@ -319,7 +394,9 @@ impl FrameGeometry<'_> {
 
 impl Geometry for FrameGeometry<'_> {
     fn node_rect(&self, node_id: &str) -> Option<Rect> {
-        self.node_rects.get(node_id).map(rect)
+        node_rect(self.node_rects, self.blocks, node_id)
+            .as_ref()
+            .map(rect)
     }
 
     fn region_rect(&self, region_id: &str) -> Option<Rect> {
@@ -327,29 +404,74 @@ impl Geometry for FrameGeometry<'_> {
     }
 
     fn scroll_container(&self, subject: ScrollSubject<'_>) -> Option<ScrollContainer> {
-        let id = self.mounted.iter().find_map(|decl| match (subject, decl) {
-            (ScrollSubject::Node(id), Decl::Node(node)) if node.id == id => node.scroll.as_deref(),
-            (
-                ScrollSubject::Region(id) | ScrollSubject::RegionScrollAnchor(id),
-                Decl::Region(region),
-            ) if region.id == id => region.scroll.as_deref(),
-            _ => None,
-        });
+        let id = match subject {
+            ScrollSubject::Node(id) => {
+                mounted_node(self.mounted, self.blocks, id).and_then(|node| node.scroll.as_deref())
+            }
+            ScrollSubject::Region(id) | ScrollSubject::RegionScrollAnchor(id) => {
+                self.mounted.iter().find_map(|decl| match decl {
+                    Decl::Region(region) if region.id == id => region.scroll.as_deref(),
+                    _ => None,
+                })
+            }
+        };
         self.container(id)
     }
 
     fn suppresses_auto_scroll(&self, node_id: &str) -> bool {
-        self.mounted.iter().any(|decl| {
-            matches!(decl, Decl::Node(node) if node.id == node_id && node.suppress_auto_scroll)
-        })
+        mounted_node(self.mounted, self.blocks, node_id)
+            .is_some_and(|node| node.suppress_auto_scroll)
     }
 }
 
 impl NavState {
+    fn unregister_node(&mut self, id: &str) {
+        self.service.unregister_navigation_node(id);
+        self.item_actions.unregister_item_actions(id);
+        self.node_rects.remove(id);
+        self.life.remove(id);
+    }
+
+    fn set_node(&mut self, old: Option<&NodeDecl>, node: &NodeDecl) {
+        match old {
+            None => {
+                let mut registration =
+                    NodeRegistration::new(node.id.clone(), node.region_id.clone());
+                registration.layer_id = Some(node.layer_id.clone());
+                registration.navigation_state = Some(node.state);
+                registration.navigation_order = node.navigation_order;
+                registration.navigation_overrides = node.navigation_overrides.clone();
+                if let Err(error) = self.service.register_navigation_node(registration) {
+                    log::error!("big picture navigation: {error}");
+                }
+            }
+            Some(old) => {
+                if old.state != node.state
+                    || old.navigation_order != node.navigation_order
+                    || old.navigation_overrides != node.navigation_overrides
+                {
+                    self.service.update_navigation_node(
+                        &node.id,
+                        NodeUpdates {
+                            navigation_state: Some(node.state),
+                            navigation_order: node.navigation_order,
+                            navigation_overrides: node.navigation_overrides.clone(),
+                        },
+                    );
+                }
+            }
+        }
+        self.item_actions.unregister_item_actions(&node.id);
+        let _ = self
+            .item_actions
+            .register_item_actions(&node.id, node.actions.clone());
+    }
+
     /// Moves the focus in `direction` with this frame's geometry.
     pub fn move_focus(&mut self, direction: FocusDirection) -> Option<String> {
         let geometry = FrameGeometry {
             mounted: &self.mounted,
+            blocks: &self.blocks,
             node_rects: &self.node_rects,
             region_rects: &self.region_rects,
             scrolls: &self.scrolls,
@@ -361,44 +483,39 @@ impl NavState {
 
 /// A focus item's element is its own click target when it declared one
 /// (`elements::FocusItem::on_click`).
-struct Clickables<'a>(&'a HashSet<String>);
-
-fn clickables() -> HashSet<String> {
-    with(|nav| {
-        nav.mounted
-            .iter()
-            .filter_map(|decl| match decl {
-                Decl::Node(node) if node.click.is_some() => Some(node.id.clone()),
-                _ => None,
-            })
-            .collect()
-    })
+struct Clickables<'a> {
+    mounted: &'a [Decl],
+    blocks: &'a [BlockDecl],
 }
 
 fn click_handler(id: &str) -> Option<Handler> {
-    with(|nav| {
-        nav.mounted.iter().find_map(|decl| match decl {
-            Decl::Node(node) if node.id == id => node.click.clone(),
-            _ => None,
-        })
-    })
+    with(|nav| nav.mounted_node(id).and_then(|node| node.click.clone()))
 }
 
 /// The mounted focus items' ids, labels and rectangles, in mount order
 /// (the test script resolves selectors and texts against them).
 pub fn mounted_items() -> Vec<(String, Option<String>, Option<Bounds<Pixels>>)> {
     with(|nav| {
-        nav.mounted
-            .iter()
-            .filter_map(|decl| match decl {
-                Decl::Node(node) => Some((
-                    node.id.clone(),
-                    node.label.clone(),
-                    nav.node_rects.get(&node.id).copied(),
-                )),
-                _ => None,
-            })
-            .collect()
+        let item = |node: &NodeDecl| (node.id.clone(), node.label.clone(), nav.node_rect(&node.id));
+        let mut items = Vec::new();
+        for decl in &nav.mounted {
+            match decl {
+                Decl::Node(node)
+                    if !nav.blocks.iter().any(|b| b.block.node(&node.id).is_some()) =>
+                {
+                    items.push(item(node));
+                }
+                Decl::Block(block) => items.extend(
+                    block
+                        .block
+                        .nodes
+                        .iter()
+                        .map(|node| item(nav.mounted_node(&node.id).unwrap_or(node))),
+                ),
+                _ => {}
+            }
+        }
+        items
     })
 }
 
@@ -426,7 +543,7 @@ pub fn click_item(id: &str, window: &mut Window, cx: &mut App) -> bool {
 
 impl ClickableTargets for Clickables<'_> {
     fn has_clickable_target(&self, item_id: &str) -> bool {
-        self.0.contains(item_id)
+        mounted_node(self.mounted, self.blocks, item_id).is_some_and(|node| node.click.is_some())
     }
 }
 
@@ -453,9 +570,37 @@ pub(super) fn commit(navigation_revision: u64, window: &mut Window, cx: &mut App
                 }
             })
             .collect();
-        let previous: HashMap<_, _> = nav.mounted.iter().map(|decl| (decl.key(), decl)).collect();
+        let mounted = std::mem::take(&mut nav.mounted);
+        let old_blocks = std::mem::take(&mut nav.blocks);
+        let blocks: Vec<BlockDecl> = frame
+            .enter
+            .iter()
+            .zip(&keep)
+            .filter_map(|(decl, keep)| match decl {
+                Decl::Block(block) if *keep => Some(block.clone()),
+                _ => None,
+            })
+            .collect();
+        let previous: HashMap<_, _> = mounted.iter().map(|decl| (decl.key(), decl)).collect();
+        fn node_in<'a>(
+            decls: &HashMap<(u8, &str), &'a Decl>,
+            blocks: &'a [BlockDecl],
+            id: &str,
+        ) -> Option<&'a NodeDecl> {
+            match decls.get(&(2, id)) {
+                Some(Decl::Node(node)) => Some(node),
+                _ => blocks.iter().find_map(|block| block.block.node(id)),
+            }
+        }
+        let in_block =
+            |blocks: &[BlockDecl], id: &str| blocks.iter().any(|b| b.block.node(id).is_some());
+        let same_block = |blocks: &[BlockDecl], block: &BlockDecl| {
+            blocks.iter().any(|b| Rc::ptr_eq(&b.block, &block.block))
+        };
 
         // a region or a node whose layer or parent changed re-registers
+        let node_moved =
+            |a: &NodeDecl, b: &NodeDecl| a.layer_id != b.layer_id || a.region_id != b.region_id;
         let moved = |old: &Decl, new: &Decl| match (old, new) {
             (Decl::Layer(a), Decl::Layer(b)) => a != b,
             (Decl::Region(a), Decl::Region(b)) => {
@@ -464,9 +609,6 @@ pub(super) fn commit(navigation_revision: u64, window: &mut Window, cx: &mut App
                     || a.auto_scroll_mode != b.auto_scroll_mode
                     || a.persistent != b.persistent
             }
-            (Decl::Node(a), Decl::Node(b)) => {
-                a.layer_id != b.layer_id || a.region_id != b.region_id
-            }
             _ => true,
         };
         // ---- removals: layers first, then the rest, parent first
@@ -474,44 +616,48 @@ pub(super) fn commit(navigation_revision: u64, window: &mut Window, cx: &mut App
             None => true,
             Some(new) => moved(decl, new),
         };
-        for decl in &nav.mounted {
+        let node_gone = |node: &NodeDecl| {
+            node_in(&declared, &blocks, &node.id).is_none_or(|new| node_moved(node, new))
+        };
+        for decl in &mounted {
             if let Decl::Layer(layer) = decl
                 && gone(decl)
             {
                 nav.service.unregister_layer(&layer.id);
             }
         }
-        for decl in &nav.mounted {
-            if !gone(decl) {
-                continue;
-            }
+        for decl in &mounted {
             match decl {
                 Decl::Layer(_) => {}
                 Decl::Region(region) => {
-                    nav.service.unregister_region(&region.id);
-                    nav.region_rects.remove(&region.id);
+                    if gone(decl) {
+                        nav.service.unregister_region(&region.id);
+                        nav.region_rects.remove(&region.id);
+                    }
                 }
                 Decl::Node(node) => {
-                    nav.service.unregister_navigation_node(&node.id);
-                    nav.item_actions.unregister_item_actions(&node.id);
-                    nav.node_rects.remove(&node.id);
-                    nav.life.remove(&node.id);
+                    if !in_block(&old_blocks, &node.id) && node_gone(node) {
+                        nav.unregister_node(&node.id);
+                    }
+                }
+                Decl::Block(block) => {
+                    if !same_block(&blocks, block) {
+                        for node in block.block.nodes.iter().filter(|node| node_gone(node)) {
+                            nav.unregister_node(&node.id);
+                        }
+                    }
                 }
             }
         }
 
         // ---- registrations: the layers, children first
-        let is_new = |decl: &Decl| match previous.get(&decl.key()) {
-            None => true,
-            Some(old) => moved(old, decl),
-        };
         for &index in &frame.exit {
             if !keep[index] {
                 continue;
             }
             let decl = &frame.enter[index];
             if let Decl::Layer(layer) = decl
-                && is_new(decl)
+                && previous.get(&decl.key()).is_none_or(|old| moved(old, decl))
             {
                 let mut registration = LayerRegistration::new(layer.id.clone());
                 registration.root_region_id = layer.root_region_id.clone();
@@ -536,12 +682,11 @@ pub(super) fn commit(navigation_revision: u64, window: &mut Window, cx: &mut App
                 continue;
             }
             let decl = &frame.enter[index];
-            let old = previous.get(&decl.key()).copied();
-            let new = old.is_none_or(|old| moved(old, decl));
             match decl {
                 Decl::Layer(_) => {}
                 Decl::Region(region) => {
-                    if new {
+                    let old = previous.get(&decl.key()).copied();
+                    if old.is_none_or(|old| moved(old, decl)) {
                         let mut registration =
                             RegionRegistration::new(region.id.clone(), region.orientation);
                         registration.parent_region_id = region.parent_region_id.clone();
@@ -565,37 +710,47 @@ pub(super) fn commit(navigation_revision: u64, window: &mut Window, cx: &mut App
                     }
                 }
                 Decl::Node(node) => {
-                    if new {
-                        let mut registration =
-                            NodeRegistration::new(node.id.clone(), node.region_id.clone());
-                        registration.layer_id = Some(node.layer_id.clone());
-                        registration.navigation_state = Some(node.state);
-                        registration.navigation_order = node.navigation_order;
-                        registration.navigation_overrides = node.navigation_overrides.clone();
-                        if let Err(error) = nav.service.register_navigation_node(registration) {
-                            log::error!("big picture navigation: {error}");
-                        }
-                    } else if matches!(
-                        old,
-                        Some(Decl::Node(old))
-                            if old.state != node.state
-                                || old.navigation_order != node.navigation_order
-                                || old.navigation_overrides != node.navigation_overrides
-                    ) {
-                        nav.service.update_navigation_node(
-                            &node.id,
-                            NodeUpdates {
-                                navigation_state: Some(node.state),
-                                navigation_order: node.navigation_order,
-                                navigation_overrides: node.navigation_overrides.clone(),
-                            },
-                        );
+                    if !in_block(&blocks, &node.id) {
+                        let old = node_in(&previous, &old_blocks, &node.id)
+                            .filter(|old| !node_moved(old, node));
+                        nav.set_node(old, node);
                     }
-                    // the item's actions (the latest handlers stand)
-                    nav.item_actions.unregister_item_actions(&node.id);
-                    let _ = nav
-                        .item_actions
-                        .register_item_actions(&node.id, node.actions.clone());
+                }
+                Decl::Block(block) if same_block(&old_blocks, block) => {
+                    let own = |decl: &&Decl| match decl {
+                        Decl::Node(node) => block.block.node(&node.id).is_some(),
+                        _ => false,
+                    };
+                    for decl in frame.enter.iter().filter(own) {
+                        let Some(Decl::Node(node)) = declared.get(&decl.key()) else {
+                            continue;
+                        };
+                        nav.set_node(node_in(&previous, &old_blocks, &node.id), node);
+                    }
+                    for decl in mounted.iter().filter(own) {
+                        if let Decl::Node(old) = decl
+                            && !declared.contains_key(&decl.key())
+                            && let Some(node) = block.block.node(&old.id)
+                        {
+                            nav.node_rects.remove(&old.id);
+                            nav.set_node(Some(old), node);
+                        }
+                    }
+                }
+                Decl::Block(block) => {
+                    nav.service.begin_updates();
+                    for node in &block.block.nodes {
+                        let old = node_in(&previous, &old_blocks, &node.id)
+                            .filter(|old| !node_moved(old, node));
+                        match declared.get(&(2, node.id.as_str())) {
+                            Some(Decl::Node(own)) => nav.set_node(old, own),
+                            _ => {
+                                nav.node_rects.remove(&node.id);
+                                nav.set_node(old, node);
+                            }
+                        }
+                    }
+                    nav.service.finish_updates();
                 }
             }
         }
@@ -654,6 +809,7 @@ pub(super) fn commit(navigation_revision: u64, window: &mut Window, cx: &mut App
         }
         nav.screen_ids = kept;
 
+        nav.blocks = blocks;
         nav.mounted = frame
             .enter
             .into_iter()
@@ -685,11 +841,12 @@ pub(super) fn commit(navigation_revision: u64, window: &mut Window, cx: &mut App
         let mut requests = Vec::new();
         if nav.scroll_seen.as_ref() != Some(&seen) {
             nav.scroll_seen = Some(seen);
-            let nodes = nav.service.nodes();
+            let nodes: Vec<&hydra_bp_nav::FocusNode> = nav.service.nodes().collect();
             let regions = nav.service.regions();
             let current = nav.service.current_focus_id().map(str::to_string);
             let geometry = FrameGeometry {
                 mounted: &nav.mounted,
+                blocks: &nav.blocks,
                 node_rects: &nav.node_rects,
                 region_rects: &nav.region_rects,
                 scrolls: &nav.scrolls,
@@ -744,11 +901,8 @@ thread_local! {
 /// the item has no box yet.
 pub fn dom_focus(id: &str) -> bool {
     let Some((rect, container)) = with(|nav| {
-        let rect = *nav.node_rects.get(id)?;
-        let scroll = nav.mounted.iter().find_map(|decl| match decl {
-            Decl::Node(node) if node.id == id => Some(node.scroll.clone()),
-            _ => None,
-        })?;
+        let rect = nav.node_rect(id)?;
+        let scroll = nav.mounted_node(id)?.scroll.clone();
         Some((rect, scroll))
     }) else {
         return false;
@@ -852,7 +1006,7 @@ pub fn item_actions_meta(id: &str) -> FocusItemActionsMeta {
 
 /// Where a focus item was laid out last frame.
 pub fn item_bounds(id: &str) -> Option<Bounds<Pixels>> {
-    with(|nav| nav.node_rects.get(id).copied())
+    with(|nav| nav.node_rect(id))
 }
 
 /// Where a scroll container was laid out last frame.
@@ -865,11 +1019,8 @@ pub fn scroll_bounds(id: &str) -> Option<Bounds<Pixels>> {
 /// top and `margin` above `keyboard_top`, with the auto-scroll's tween.
 pub fn scroll_item_above(id: &str, keyboard_top: f32, margin: f32, window: &mut Window) {
     let found = with(|nav| {
-        let rect = *nav.node_rects.get(id)?;
-        let container = nav.mounted.iter().find_map(|decl| match decl {
-            Decl::Node(node) if node.id == id => node.scroll.clone(),
-            _ => None,
-        })?;
+        let rect = nav.node_rect(id)?;
+        let container = nav.mounted_node(id)?.scroll.clone()?;
         let entry = nav.scrolls.get(&container)?;
         let max = f32::from(entry.handle.max_offset().y);
         let top = -f32::from(entry.handle.offset().y);
@@ -1010,11 +1161,10 @@ fn count_press(button: Found, input: Input) {
 
 /// The focused item's primary action: the "select" cue when it was handled.
 pub fn trigger_primary(input: Input, window: &mut Window, cx: &mut App) -> bool {
-    let clickables = clickables();
     let (action, button) = with(|nav| {
         let action = item_run(
             nav.item_actions
-                .trigger_primary_for_focused_item(&nav.service, &Clickables(&clickables)),
+                .trigger_primary_for_focused_item(&nav.service, &nav.clickables()),
         );
         (action, focused_button(nav))
     });
@@ -1034,12 +1184,11 @@ pub fn trigger_item_press(
     window: &mut Window,
     cx: &mut App,
 ) -> bool {
-    let clickables = clickables();
     let action = with(|nav| {
         item_run(nav.item_actions.trigger_press_action_for_focused_item(
             button,
             &nav.service,
-            &Clickables(&clickables),
+            &nav.clickables(),
         ))
     });
     if action.is_some() {
@@ -1061,12 +1210,11 @@ pub fn trigger_item_hold(
     window: &mut Window,
     cx: &mut App,
 ) -> bool {
-    let clickables = clickables();
     let action = with(|nav| {
         item_run(nav.item_actions.trigger_hold_action_for_focused_item(
             button,
             &nav.service,
-            &Clickables(&clickables),
+            &nav.clickables(),
         ))
     });
     if action.is_some() {
@@ -1293,14 +1441,13 @@ pub fn dump() -> String {
         let nodes: Vec<_> = nav
             .service
             .nodes()
-            .iter()
             .map(|node| {
                 serde_json::json!({
                     "id": node.id,
                     "regionId": node.region_id,
                     "layerId": node.layer_id,
                     "state": node.navigation_state.as_str(),
-                    "rect": nav.node_rects.get(&node.id).map(rect),
+                    "rect": nav.node_rect(&node.id).as_ref().map(rect),
                 })
             })
             .collect();

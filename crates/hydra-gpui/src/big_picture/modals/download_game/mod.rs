@@ -9,11 +9,11 @@
 //! the window).
 //!
 //! Parts: the modal chrome with the cover and the back button (the shell's
-//! `Modal` has neither yet: TODO(shell)), the two steps with their
+//! `Modal` has neither yet: TODO(shell)), the steps with their
 //! cross-fade and the frame's height tween, `source_list` (search, the
 //! source carousel, the sort select, the options with their presence
-//! transition) and `options` (the downloader tabs, the folders, the
-//! checkboxes, Start Download).
+//! transition), `options` (the downloader tabs, the folders, the
+//! checkboxes, Start Download) and `files` (a torrent's files).
 //!
 //! Animations: the dialog's enter / exit (220ms cubic-bezier(0.22, 1, 0.36,
 //! 1)) and backdrop (200ms ease-in-out) as the shell's Modal; a step fades
@@ -29,6 +29,8 @@
 
 mod embla;
 mod epic;
+mod files;
+mod folders;
 mod options;
 mod source_list;
 mod source_option;
@@ -54,10 +56,13 @@ use crate::big_picture::app::BigPicture;
 use crate::big_picture::components::backdrop::backdrop;
 use crate::big_picture::components::input::InputState;
 use crate::big_picture::components::modal::out_quint;
+use crate::big_picture::components::tv_dialog::Sizes;
 use crate::big_picture::components::{css, icon};
 use crate::big_picture::motion::{Tween, ease_out};
 use crate::big_picture::nav::{self, Handler, elements::Layer};
 use crate::big_picture::theme;
+use folders::Directory;
+pub(in crate::big_picture) use folders::dev_samples;
 
 /// Finds the opener's modal from the root.
 pub type Access = fn(&mut BigPicture) -> &mut DownloadGameModal;
@@ -69,12 +74,16 @@ pub struct DownloadGame {
     pub shop: String,
     pub title: String,
     pub library_hero_image_url: Option<String>,
+    /// The console of a classics game.
+    pub platform: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Step {
     SourceList,
     Options,
+    /// Which files of a torrent to download.
+    Files,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -82,15 +91,6 @@ enum Phase {
     Idle,
     Exiting,
     Entering,
-}
-
-/// A suggested download folder and its disk's space.
-#[derive(Clone, Debug)]
-struct Directory {
-    title: String,
-    path: String,
-    free: Option<f64>,
-    total: Option<f64>,
 }
 
 /// What the options list shows, kept so an exiting list draws what it
@@ -186,6 +186,13 @@ pub struct DownloadGameModal {
     pending_option: Option<Value>,
     // the options step
     directories: Vec<Directory>,
+    /// The folder picked with "Another folder".
+    other: Option<Directory>,
+    folders_scroll: gpui::ScrollHandle,
+    /// The Epic install's builds and extras.
+    epic_scroll: gpui::ScrollHandle,
+    /// The options took their first focus.
+    options_focused: bool,
     preparing: bool,
     path: String,
     path_touched: bool,
@@ -196,6 +203,8 @@ pub struct DownloadGameModal {
     downloader: Option<Downloader>,
     tabs_interacted: bool,
     submitting: bool,
+    files: files::FilesStep,
+    _files_search_changed: Option<Subscription>,
     has_active_download: bool,
     /// Closing unmounts it at once, with no exit (the library page).
     unmount_on_close: bool,
@@ -258,6 +267,10 @@ impl DownloadGameModal {
             selected_option: None,
             pending_option: None,
             directories: Vec::new(),
+            other: None,
+            folders_scroll: gpui::ScrollHandle::new(),
+            epic_scroll: gpui::ScrollHandle::new(),
+            options_focused: false,
             preparing: false,
             path: String::new(),
             path_touched: false,
@@ -268,6 +281,8 @@ impl DownloadGameModal {
             downloader: None,
             tabs_interacted: false,
             submitting: false,
+            files: files::FilesStep::default(),
+            _files_search_changed: None,
             has_active_download: false,
             unmount_on_close: false,
             restore_focus: None,
@@ -286,7 +301,9 @@ impl DownloadGameModal {
         let access = self.access;
         let layer_id = self.layer_id.clone();
         let motion_was_visible = self.motion.visible();
+        let files = self.files.reopened();
         *self = DownloadGameModal::new(access, layer_id);
+        self.files = files;
         if motion_was_visible {
             self.motion.set_visible(true, Instant::now());
         }
@@ -298,6 +315,9 @@ impl DownloadGameModal {
             |_: &mut BigPicture, _, _: &gpui_elements::editable_text::TextChanged, cx| cx.notify(),
         ));
         self.search = Some(search);
+        let (search, changed) = files::new_search(access, cx);
+        self.files.set_search(search);
+        self._files_search_changed = Some(changed);
         self.motion.set_visible(true, Instant::now());
         self.load_options(cx);
         self.prepare_directories(cx);
@@ -360,34 +380,17 @@ impl DownloadGameModal {
         self.preparing = true;
         let (access, session) = (self.access, self.session);
         let preferences = crate::app::preferences();
+        let platform = self.game.platform.clone();
+        let check_write = crate::services::features::enabled("CHECK_DOWNLOAD_WRITE_PERMISSION");
         crate::ui_thread::spawn(
             "bp-download-directories",
             move || {
-                let fallback = crate::game::default_downloads_path();
                 let prefs = preferences.as_object().cloned().unwrap_or_default();
-                let resolved = hydra_core::download_directories::resolve(&prefs, &fallback);
-                let directories: Vec<Directory> = resolved
-                    .all_paths
-                    .iter()
-                    .map(|path| {
-                        let usage =
-                            hydra_downloads::manager::disk_usage(std::path::Path::new(path));
-                        Directory {
-                            title: path
-                                .split(['\\', '/'])
-                                .filter(|s| !s.is_empty())
-                                .next_back()
-                                .unwrap_or(path)
-                                .to_string(),
-                            path: path.clone(),
-                            free: usage.as_ref().map(|u| u.free as f64),
-                            total: usage.as_ref().map(|u| u.total as f64),
-                        }
-                    })
-                    .collect();
+                let (picked, directories) =
+                    folders::read_directories(&prefs, platform.as_deref(), check_write);
                 let flag = |key: &str| prefs.get(key).and_then(Value::as_bool).unwrap_or(true);
                 (
-                    resolved.default_path,
+                    picked,
                     directories,
                     flag("extractFilesByDefault"),
                     flag("deleteArchiveFilesAfterExtractionByDefault"),
@@ -414,7 +417,8 @@ impl DownloadGameModal {
                         m.selected_option = Some(option);
                         m.request_step(Step::Options);
                     }
-                })
+                });
+                folders::watch_space(access, session, cx);
             },
         );
     }
@@ -460,10 +464,12 @@ impl DownloadGameModal {
         self.request_step(Step::Options);
     }
 
-    /// Back to the source list.
+    /// One step back.
     fn back(&mut self) {
-        if self.step != Step::SourceList {
-            self.request_step(Step::SourceList);
+        match self.step {
+            Step::SourceList => {}
+            Step::Options => self.request_step(Step::SourceList),
+            Step::Files => self.request_step(Step::Options),
         }
     }
 
@@ -475,6 +481,7 @@ impl DownloadGameModal {
             Phase::Exiting if !self.step_opacity.running(now) => {
                 if let Some(next) = self.pending.take() {
                     self.step = next;
+                    self.options_focused = false;
                     self.phase = Phase::Entering;
                     self.step_opacity.animate(0., 1., now);
                     // the next step's height is measured on its first frame
@@ -530,11 +537,13 @@ impl DownloadGameModal {
         let exiting = self.motion.exiting(now);
         let access = self.access;
         let layer_id = self.layer_id.clone();
-        let on_options = self.step == Step::Options;
+        let first_step = self.step == Step::SourceList;
+        let sizes = Sizes::of(window);
+        let pad = dialog_pad(&sizes);
         let pointer = nav::pointer_events();
 
         let element = nav::elements::without_region(|| {
-            // B closes the first step and goes back from the options;
+            // B closes the first step and goes back from the others;
             // swallowed while it leaves
             let mut actions = ScreenActions::default();
             if exiting {
@@ -546,10 +555,13 @@ impl DownloadGameModal {
                         let top = nav::active_layer_id().as_deref() == Some(layer.as_str());
                         let _ = window;
                         update(access, cx, |m| {
-                            if m.step == Step::Options {
-                                m.back();
-                            } else if top {
+                            if !top {
+                                return;
+                            }
+                            if m.step == Step::SourceList {
                                 m.close();
+                            } else {
+                                m.back();
                             }
                         });
                     },
@@ -566,21 +578,21 @@ impl DownloadGameModal {
                 div()
                     .id("modal-close")
                     .absolute()
-                    .right(px(theme::spacing(6.)))
-                    .top(px(theme::spacing(6.)))
+                    .right(px(pad))
+                    .top(px(pad))
                     .flex()
                     .items_center()
                     .justify_center()
                     .opacity(0.5)
                     .transitions(|t| t.opacity(css(200, crate::theme::ease_in_out)))
-                    .child(icon("x", 24., theme::text()))
+                    .child(icon("x", sizes.title, theme::text()))
                     .when(pointer, |d| {
                         d.cursor_pointer()
                             .hover(|s| s.opacity(1.))
                             .on_click(move |_, window, cx| (on_close.0)(window, cx))
                     })
             };
-            let back = on_options.then(|| {
+            let back = (!first_step).then(|| {
                 let on_back = handler(access, |m, _| m.back());
                 // the header's back button: padding 4, opacity 0.8, hover 1
                 // and 2px to the left, 0.2s ease-in-out
@@ -593,7 +605,7 @@ impl DownloadGameModal {
                     .rounded(px(theme::spacing(1.5)))
                     .opacity(0.8)
                     .transitions(|t| t.opacity(css(200, crate::theme::ease_in_out)))
-                    .child(icon("arrow-left", 20., theme::text()))
+                    .child(icon("arrow-left", sizes.title, theme::text()))
                     .when(pointer, |d| {
                         d.cursor_pointer()
                             .hover(|s| s.opacity(1.))
@@ -606,32 +618,36 @@ impl DownloadGameModal {
                 .flex_col()
                 .flex_none()
                 .overflow_hidden()
-                .p(px(theme::spacing(6.)))
+                .p(px(pad))
                 .gap(px(theme::spacing(2.)))
-                .children(self.render_cover(window))
+                .children(self.render_cover(sizes.width, window))
                 .child(
                     div()
                         .relative()
                         .flex()
                         .items_center()
                         .gap(px(theme::SPACING_UNIT))
-                        .opacity(0.8)
-                        .text_size(px(16.))
-                        .line_height(theme::normal_line_height(16.))
+                        .pr(px(60.))
+                        .text_size(px(sizes.title))
+                        .line_height(theme::normal_line_height(sizes.title))
                         .font_weight(FontWeight::BOLD)
                         .children(back)
-                        .child(SharedString::from(self.game.title.clone())),
+                        .child(match self.step {
+                            Step::SourceList => SharedString::from(self.game.title.clone()),
+                            Step::Options => folders::options_title(),
+                            Step::Files => crate::app::tr("game_details.torrent_files"),
+                        }),
                 )
-                .child(
+                .children(first_step.then(|| {
                     div()
                         .relative()
                         .text_color(theme::text_secondary())
-                        .text_size(px(14.))
-                        .line_height(theme::normal_line_height(14.))
+                        .text_size(px(sizes.small))
+                        .line_height(theme::normal_line_height(sizes.small))
                         .child(crate::big_picture::components::exact(
                             "Pick an option from your download sources",
-                        )),
-                )
+                        ))
+                }))
                 .child(close);
             let body = div()
                 .flex()
@@ -643,7 +659,7 @@ impl DownloadGameModal {
                     div()
                         .flex_none()
                         .h(px(1.))
-                        .mx(px(theme::spacing(6.)))
+                        .mx(px(pad))
                         .bg(theme::white(0.1)),
                 )
                 .child(
@@ -667,7 +683,7 @@ impl DownloadGameModal {
                 .flex()
                 .flex_col()
                 .overflow_hidden()
-                .w(px(672.))
+                .w(px(sizes.width))
                 .max_w_full()
                 .max_h(px(max_h))
                 .rounded(px(theme::spacing(3.)))
@@ -696,7 +712,11 @@ impl DownloadGameModal {
             let close_on_backdrop = self.motion.visible();
             let on_backdrop = handler(access, |m, _| m.close());
             let layer = layer_id.clone();
+            // out of the flow: another dialog may open over this one
             div()
+                .absolute()
+                .top_0()
+                .left_0()
                 .w(px(viewport_w))
                 .h(px(viewport_h))
                 .child(
@@ -725,9 +745,9 @@ impl DownloadGameModal {
 
     /// The header's cover image (`modals::modal_cover`): the hero at the
     /// dialog's width.
-    fn render_cover(&self, window: &mut Window) -> Option<AnyElement> {
+    fn render_cover(&self, width: f32, window: &mut Window) -> Option<AnyElement> {
         let url = self.game.library_hero_image_url.clone()?;
-        crate::big_picture::modals::modal_cover::render(&url, 672., window)
+        crate::big_picture::modals::modal_cover::render(&url, width, window)
     }
 
     fn motion_opacity(&self, now: Instant) -> f32 {
@@ -760,6 +780,9 @@ impl DownloadGameModal {
             Step::Options => nav::elements::Group::vertical("download-game-modal-options-stack")
                 .generated()
                 .scope(|| self.render_options(window, cx)),
+            Step::Files => nav::elements::Group::vertical("download-game-modal-files-stack")
+                .generated()
+                .scope(|| self.render_files(window, cx)),
         };
         let opacity = self.step_opacity.value(now);
         let step_el = track_exact_bounds(
@@ -768,7 +791,9 @@ impl DownloadGameModal {
                 .flex_col()
                 .w_full()
                 .min_h_0()
-                .when(self.step == Step::Options, |d| d.p(px(theme::spacing(6.))))
+                .when(self.step != Step::SourceList, |d| {
+                    d.p(px(dialog_pad(&Sizes::of(window))))
+                })
                 .child(step),
             &self.measured,
         )
@@ -819,6 +844,15 @@ fn track_exact_bounds(el: impl IntoElement, cell: &crate::game::BoundsCell) -> g
         .absolute()
         .inset_0(),
     )
+}
+
+/// Between the parts of a step, of the dialogs' gap.
+const PARTS_GAP: f32 = 0.85;
+/// This dialog's padding, as a share of the other dialogs'.
+const PAD_SHARE: f32 = 0.7;
+
+fn dialog_pad(sizes: &Sizes) -> f32 {
+    (sizes.pad * PAD_SHARE).round()
 }
 
 /// The session counter: one number for every modal (a late answer of a

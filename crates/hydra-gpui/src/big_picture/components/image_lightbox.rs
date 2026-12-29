@@ -57,7 +57,7 @@ pub fn image_lightbox(
         move |image| {
             let natural = (image.width().max(1), image.height().max(1));
             if let Ok(mut sizes) = NATURAL.lock() {
-                sizes.insert(source, natural);
+                sizes.insert(source.clone(), natural);
             }
             Made::from(fill_rect(
                 &image,

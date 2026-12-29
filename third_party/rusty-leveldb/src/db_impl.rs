@@ -81,7 +81,7 @@ impl DB {
         let cache = share(TableCache::new(
             name,
             opt.clone(),
-            share(Cache::new(opt.block_cache_capacity_bytes / opt.block_size)),
+            share(Cache::new(opt.block_cache_capacity_bytes)),
             opt.max_open_files - 10,
         ));
         let vset = VersionSet::new(name, opt.clone(), cache.clone());

@@ -251,7 +251,7 @@ fn exact(id: &str) -> Option<&'static str> {
         "forward" => "nav_forward",
         "sidebar-row" => "sidebar_game",
         "big-picture-sidebar-library-search" => "sidebar_search",
-        "title-bar-big-picture" => "big_picture_open",
+        "title-bar-big-picture" | "controller-offer-open" => "big_picture_open",
         "title-bar-feedback" => "feedback_open",
         "feedback-send" => "feedback_send",
         "feedback-back" | "feedback-change" | "feedback-again" | "feedback-close" => {
@@ -687,7 +687,7 @@ fn exact(id: &str) -> Option<&'static str> {
         "check-launchToLibraryPage" | "launch-to-library-page" => "settings_start_in_library",
         "check-openFriendsWindowOnStartup" => "settings_friends_on_startup",
         "hinted-useNativeWindowDecorations" => "settings_native_frame",
-        "launch-in-big-picture" => "settings_start_in_big_picture",
+        "launch-in-big-picture" | "check-launchInBigPicture" => "settings_start_in_big_picture",
         "check-seedAfterDownloadComplete" => "settings_seeding",
         "check-extractFilesByDefault" => "settings_extract",
         "check-deleteArchiveFilesAfterExtractionByDefault" => "settings_delete_archives",
@@ -802,13 +802,16 @@ fn exact(id: &str) -> Option<&'static str> {
 
         // ---- modals ----
         "modal-close" | "modal-back" | "modal-header-back" | "file-explorer-close" => "modal_close",
-        "confirm-ok" | "prompt-ok" | "cloud-confirm-ok" | "confirmation-modal-confirm-button" => {
-            "modal_confirm"
-        }
+        "confirm-ok"
+        | "prompt-ok"
+        | "cloud-confirm-ok"
+        | "confirmation-modal-confirm-button"
+        | "power-question-confirm" => "modal_confirm",
         "confirm-cancel"
         | "prompt-cancel"
         | "cloud-confirm-cancel"
-        | "confirmation-modal-cancel-button" => "modal_cancel",
+        | "confirmation-modal-cancel-button"
+        | "power-question-cancel" => "modal_cancel",
         "confirm-check" | "confirm-link" => "modal_option",
         "crop-apply" => "image_crop_apply",
         "crop-cancel" => "image_crop_cancel",
@@ -827,6 +830,7 @@ fn exact(id: &str) -> Option<&'static str> {
         "header-back-button" => "bp_back",
         "big-picture-sidebar-power" => "bp_power",
         "big-picture-power-exit" => "bp_exit",
+        "big-picture-power-quit" => "bp_quit",
         "big-picture-power-suspend"
         | "big-picture-power-restart"
         | "big-picture-power-power-off" => "bp_power_action",

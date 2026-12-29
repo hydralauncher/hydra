@@ -10,11 +10,11 @@ use gpui::{
 use hydra_core::api::HydraApi;
 use hydra_core::api::Options;
 use hydra_db::keys;
-use hydra_media::clip::Clip;
 use serde_json::{Value, json};
 
 use crate::app::{self, tr};
 use crate::components::focus::{FocusNext, FocusPrevious};
+use crate::shared_frame::ClipView;
 use crate::theme::{self, Tween, black, ease, hex, white};
 use crate::ui_thread;
 
@@ -64,9 +64,7 @@ pub struct RecapTakeover {
     focus: FocusHandle,
     buttons: [FocusHandle; 3],
     poster: Option<Arc<RenderImage>>,
-    clip: Option<Arc<Clip>>,
-    frame: Option<Arc<RenderImage>>,
-    retired: Vec<Arc<RenderImage>>,
+    clip: Option<ClipView>,
 }
 
 struct RecapTakeoverGlobal(Entity<RecapTakeover>);
@@ -81,8 +79,6 @@ pub fn install(cx: &mut App) {
         buttons: [cx.focus_handle(), cx.focus_handle(), cx.focus_handle()],
         poster: None,
         clip: None,
-        frame: None,
-        retired: Vec::new(),
     });
     cx.set_global(RecapTakeoverGlobal(entity));
 }
@@ -221,14 +217,13 @@ impl RecapTakeover {
         }
         self.load_poster(cx);
         if !theme::reduced_motion() {
-            let weak = cx.entity().downgrade();
-            let clip = Clip::start(VIDEO.to_vec(), STAGE_W as u32, move || {
-                let weak = weak.clone();
-                ui_thread::invoke(move |cx| {
-                    let _ = weak.update(cx, |_, cx| cx.notify());
-                });
-            });
-            self.clip = Some(Arc::new(clip));
+            self.clip = Some(ClipView::start(
+                VIDEO.to_vec(),
+                STAGE_W as u32,
+                crate::shell::main_window,
+                cx.entity().downgrade(),
+                |t, window| t.clip.as_mut().is_some_and(|clip| clip.wake(window)),
+            ));
         }
         cx.notify();
     }
@@ -241,10 +236,9 @@ impl RecapTakeover {
         ui_thread::spawn(
             "recap-takeover-poster",
             || {
-                image::load_from_memory(POSTER)
+                crate::images::render_embedded(POSTER)
                     .map_err(|error| log::warn!("recap takeover poster: {error}"))
                     .ok()
-                    .map(|image| crate::images::render_image(image.to_rgba8()))
             },
             move |poster, cx| {
                 let Some(poster) = poster else { return };
@@ -286,13 +280,8 @@ impl RecapTakeover {
 
     fn release(&mut self, window: &mut Window) {
         self.clip = None;
-        let images = self
-            .retired
-            .drain(..)
-            .chain(self.frame.take())
-            .chain(self.poster.take());
-        for image in images {
-            let _ = window.drop_image(image);
+        if let Some(poster) = self.poster.take() {
+            let _ = window.drop_image(poster);
         }
     }
 }
@@ -362,17 +351,6 @@ impl Render for RecapTakeover {
         if self.fade.running(now) {
             window.request_animation_frame();
         }
-        for image in self.retired.drain(..) {
-            let _ = window.drop_image(image);
-        }
-        if let Some(clip) = &self.clip
-            && let Some(frame) = clip.take_frame()
-            && let Some(old) = self
-                .frame
-                .replace(Arc::new(RenderImage::new(vec![image::Frame::new(frame)])))
-        {
-            self.retired.push(old);
-        }
         if !self.focus.contains_focused(window, cx) && self.fade.target() == 1.0 {
             window.focus(&self.focus, cx);
         }
@@ -381,8 +359,12 @@ impl Render for RecapTakeover {
         let (vw, vh) = (f32::from(viewport.width), f32::from(viewport.height));
         let scale = (vw / STAGE_W).min(vh / STAGE_H);
         let (sw, sh) = (STAGE_W * scale, STAGE_H * scale);
-        let media = self.frame.clone().or_else(|| self.poster.clone());
-        let clip = self.clip.clone();
+        let media = self
+            .clip
+            .as_ref()
+            .and_then(ClipView::image)
+            .or_else(|| self.poster.clone());
+        let playback = self.clip.as_ref().map(ClipView::playback);
 
         let kicker = |text: SharedString| {
             div()
@@ -419,8 +401,8 @@ impl Render for RecapTakeover {
                 canvas(
                     |_, _, _| (),
                     move |bounds, _, window, _| {
-                        if let Some(clip) = &clip {
-                            clip.seen();
+                        if let Some(playback) = &playback {
+                            playback.set_on_screen(true, window);
                         }
                         let Some(media) = media else { return };
                         let _ = window.paint_image(

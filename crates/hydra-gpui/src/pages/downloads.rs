@@ -421,8 +421,13 @@ impl DownloadsPage {
         crate::images::load_processed(
             url.to_string(),
             move |img| {
-                img.resize_to_fill(w.max(1), h.max(1), image::imageops::FilterType::CatmullRom)
-                    .to_rgba8()
+                hydra_anim::resize::resize_to_fill(
+                    &img,
+                    w.max(1),
+                    h.max(1),
+                    image::imageops::FilterType::CatmullRom,
+                )
+                .to_rgba8()
             },
             move |image, cx| {
                 let _ = weak.update(cx, |page, cx| {
@@ -492,7 +497,7 @@ impl DownloadsPage {
                     .members
                     .iter()
                     .find(|m| m.identity_key() == id)
-                    .map(|m| Value::Object((*m.0).clone()))
+                    .map(|m| Value::Object(m.0.to_object()))
             });
             let Some(game) = composed.or_else(|| db.get_in::<Value>(keys::GAMES, &id)) else {
                 continue;
@@ -1298,7 +1303,7 @@ impl DownloadsPage {
                     .members
                     .iter()
                     .find(|m| m.identity_key() == id)
-                    .map(|m| Value::Object((*m.0).clone()))
+                    .map(|m| Value::Object(m.0.to_object()))
             })
             .or_else(|| app::db().get_in::<Value>(keys::GAMES, &id))
             .unwrap_or_else(|| {

@@ -82,12 +82,49 @@ pub fn delete(db: &Db, id: &str) -> Result<()> {
 
 /// Deletes every notification, in one batch.
 pub fn clear_all(db: &Db) -> Result<()> {
+    delete_where(db, |_| true)
+}
+
+/// Deletes the notifications of a `type`, in one batch.
+pub fn delete_type(db: &Db, kind: &str) -> Result<()> {
+    delete_where(db, |notification| {
+        notification.get("type").and_then(Value::as_str) == Some(kind)
+    })
+}
+
+fn delete_where(db: &Db, matches: impl Fn(&Value) -> bool) -> Result<()> {
     let mut batch = Batch::default();
-    for (key, _) in db.entries::<Value>(keys::LOCAL_NOTIFICATIONS)? {
-        batch.delete_in(keys::LOCAL_NOTIFICATIONS, &key);
+    for (key, notification) in db.entries::<Value>(keys::LOCAL_NOTIFICATIONS)? {
+        if matches(&notification) {
+            batch.delete_in(keys::LOCAL_NOTIFICATIONS, &key);
+        }
     }
     if !batch.is_empty() {
         db.write(batch)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn deleting_a_type_keeps_the_others() {
+        let folder =
+            std::env::temp_dir().join(format!("hydra-local-notifications-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        let db = Db::open(&folder).unwrap();
+        for (id, kind) in [("a", "UPDATE_AVAILABLE"), ("b", "DOWNLOAD_COMPLETE")] {
+            let notification = json!({ "id": id, "type": kind });
+            db.put_in(keys::LOCAL_NOTIFICATIONS, id, &notification)
+                .unwrap();
+        }
+        delete_type(&db, "UPDATE_AVAILABLE").unwrap();
+        let left = db.values::<Value>(keys::LOCAL_NOTIFICATIONS).unwrap();
+        assert_eq!(left.len(), 1);
+        assert_eq!(left[0]["id"], "b");
+        drop(db);
+        let _ = std::fs::remove_dir_all(&folder);
+    }
 }

@@ -31,6 +31,18 @@ pub fn clock_ms() -> f64 {
     START.get_or_init(Instant::now).elapsed().as_secs_f64() * 1000.0
 }
 
+thread_local! {
+    static DRAWS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+pub fn begin_draw() {
+    DRAWS.set(DRAWS.get() + 1);
+}
+
+pub fn draws() -> u64 {
+    DRAWS.get()
+}
+
 /// One animated number.
 #[derive(Clone, Copy, Debug)]
 pub struct Tween {

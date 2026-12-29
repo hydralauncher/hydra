@@ -1,5 +1,7 @@
 //! The shared modals.
 
+pub mod blocked_launch;
+pub mod compat_tool;
 pub mod confirmation;
 pub mod disc_selection;
 pub mod download_game;

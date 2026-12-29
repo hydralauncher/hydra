@@ -479,6 +479,26 @@ impl Manager {
         Ok(())
     }
 
+    fn awaiting_debrid(&self) -> Vec<Download> {
+        let mut awaiting = self
+            .awaiting_debrid
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let refreshed = awaiting.refresh(&self.db, |_, download: Value| {
+            let Value::Object(download) = download else {
+                return None;
+            };
+            let is_awaiting = layout::status(&download) == "paused"
+                && flag(&download, "awaitingDebrid")
+                && flag(&download, "debridAutoResume");
+            is_awaiting.then_some(download)
+        });
+        if refreshed.is_err() {
+            return Vec::new();
+        }
+        awaiting.entries().values().cloned().collect()
+    }
+
     /// One readiness check per waiting download every 5 seconds, until its
     /// deadline.
     pub fn poll_awaiting_debrid(self: &Arc<Self>) {
@@ -486,13 +506,7 @@ impl Manager {
             return;
         }
         let now = now_ms();
-        for download in layout::all(&self.db) {
-            if layout::status(&download) != "paused"
-                || !flag(&download, "awaitingDebrid")
-                || !flag(&download, "debridAutoResume")
-            {
-                continue;
-            }
+        for download in self.awaiting_debrid() {
             let key = layout::id(&download);
             let deadline = download
                 .get("debridPreparationDeadline")

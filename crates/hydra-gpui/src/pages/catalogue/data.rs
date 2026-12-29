@@ -8,6 +8,7 @@ use std::collections::HashMap;
 use gpui::Rgba;
 use hydra_core::api::{ApiError, HydraApi, Options};
 use hydra_core::download_sources;
+use hydra_core::name_list::{CachedNames, NameList};
 use hydra_db::{Db, keys};
 use serde_json::{Map, Value, json};
 
@@ -109,8 +110,8 @@ pub struct LaunchboxFilters {
     pub platforms: Vec<(String, String)>,
     pub genres: Vec<String>,
     /// Shared with the filter rail's rows, which read them in place.
-    pub developers: std::sync::Arc<Vec<String>>,
-    pub publishers: std::sync::Arc<Vec<String>>,
+    pub developers: std::sync::Arc<NameList>,
+    pub publishers: std::sync::Arc<NameList>,
 }
 
 pub fn category_color(key: &str) -> Rgba {
@@ -295,40 +296,32 @@ pub fn steam_tags(api: &HydraApi, language: &str) -> Result<Value, ApiError> {
 
 /// `GET /catalogue/steam/{list}`, kept in the local cache for a day (the
 /// stale copy when the request fails).
-pub fn catalogue_names(db: &Db, api: &HydraApi, list: &str) -> Option<Vec<String>> {
+pub fn catalogue_names(db: &Db, api: &HydraApi, list: &str) -> Option<NameList> {
     let key = format!("steam:{list}");
-    let cached: Option<Value> = db.get_in(keys::CATALOGUE_NAMES_CACHE, &key);
-    let cached_names = |c: &Value| -> Vec<String> {
-        c.get("names")
-            .and_then(Value::as_array)
-            .map(|a| {
-                a.iter()
-                    .filter_map(|v| v.as_str().map(str::to_string))
-                    .collect()
-            })
-            .unwrap_or_default()
+    let cached: Option<CachedNames> = db.get_in(keys::CATALOGUE_NAMES_CACHE, &key);
+    let cached = match cached {
+        Some(cached)
+            if cached
+                .updated_at
+                .as_i64()
+                .is_some_and(|at| at + NAMES_CACHE_MS > now_ms()) =>
+        {
+            return Some(cached.names);
+        }
+        cached => cached,
     };
-    if let Some(c) = &cached
-        && c.get("updatedAt")
-            .and_then(Value::as_i64)
-            .is_some_and(|at| at + NAMES_CACHE_MS > now_ms())
-    {
-        return Some(cached_names(c));
-    }
     match api.get(&format!("/catalogue/steam/{list}"), &[], Options::public()) {
         Ok(Value::Array(items)) => {
-            let names: Vec<String> = items
-                .iter()
-                .filter_map(|v| v.as_str().map(str::to_string))
-                .collect();
-            let _ = db.put_in(
-                keys::CATALOGUE_NAMES_CACHE,
-                &key,
-                &json!({ "names": names, "updatedAt": now_ms() }),
-            );
-            Some(names)
+            let names: NameList = items.iter().filter_map(Value::as_str).collect();
+            drop(items);
+            let fresh = CachedNames {
+                names,
+                updated_at: json!(now_ms()),
+            };
+            let _ = db.put_in(keys::CATALOGUE_NAMES_CACHE, &key, &fresh);
+            Some(fresh.names)
         }
-        _ => cached.as_ref().map(cached_names),
+        _ => cached.map(|cached| cached.names),
     }
 }
 
@@ -361,6 +354,11 @@ pub fn parse_launchbox_filters(r: &Value) -> LaunchboxFilters {
             })
             .unwrap_or_default()
     };
+    let names = |v: Option<&Value>| -> NameList {
+        v.and_then(Value::as_array)
+            .map(|a| a.iter().filter_map(Value::as_str).collect())
+            .unwrap_or_default()
+    };
     response
         .map(|r| LaunchboxFilters {
             platforms: r
@@ -383,8 +381,8 @@ pub fn parse_launchbox_filters(r: &Value) -> LaunchboxFilters {
                 })
                 .unwrap_or_default(),
             genres: strings(r.get("genres")),
-            developers: std::sync::Arc::new(strings(r.get("developers"))),
-            publishers: std::sync::Arc::new(strings(r.get("publishers"))),
+            developers: std::sync::Arc::new(names(r.get("developers"))),
+            publishers: std::sync::Arc::new(names(r.get("publishers"))),
         })
         .unwrap_or_default()
 }

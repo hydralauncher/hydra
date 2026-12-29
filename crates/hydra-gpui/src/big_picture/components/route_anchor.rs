@@ -104,9 +104,8 @@ impl RouteAnchor {
         item
     }
 
-    /// Mounted but not drawn (a virtualized row off screen).
-    pub fn declare(mut self, bounds: Option<gpui::Bounds<gpui::Pixels>>) {
-        self.focus_item().declare(bounds);
+    pub fn mount(mut self) {
+        self.focus_item().mount();
     }
 
     pub fn render(mut self) -> AnyElement {

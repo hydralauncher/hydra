@@ -130,7 +130,7 @@ fn encode_in_box(source: &RgbImage, bounds: &ScreenshotBox) -> Result<(Vec<u8>, 
     let image = if (width, height) == (source.width(), source.height()) {
         source
     } else {
-        resized = image::imageops::resize(source, width, height, FilterType::Lanczos3);
+        resized = hydra_anim::resize::resize_rgb(source, width, height, FilterType::Lanczos3);
         &resized
     };
     let (buffer, _) = encode_within_byte_cap(|quality| encode_jpeg(image, quality), bounds)?;

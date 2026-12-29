@@ -502,7 +502,17 @@ pub fn default_downloader(available: &[Downloader]) -> Option<Downloader> {
     .or_else(|| available.first().copied())
 }
 
-pub const MINIMUM_FREE_DISK_SPACE_BYTES: u64 = 512 * 1024 * 1024;
+/// The room a download leaves on its drive.
+const MINIMUM_FREE_DISK_SPACE_BYTES: u64 = 512 * 1024 * 1024;
+/// The download engine starts nothing on a drive with less.
+const DOWNLOAD_ENGINE_MINIMUM_BYTES: u64 = 1024 * 1024 * 1024;
+
+/// The free space a download of `size` bytes needs before it starts. The
+/// download dialogs check it and show it.
+pub fn required_free_space(size: u64) -> u64 {
+    size.saturating_add(MINIMUM_FREE_DISK_SPACE_BYTES)
+        .max(DOWNLOAD_ENGINE_MINIMUM_BYTES)
+}
 
 /// "6.98 GB" -> bytes.
 pub fn parse_bytes(size: &str) -> Option<u64> {
@@ -613,5 +623,16 @@ mod tests {
         let unique: HashSet<&&str> = flags.iter().collect();
         assert_eq!(unique.len(), flags.len());
         assert_eq!(flags.len(), Downloader::ALL.len() - 3);
+    }
+
+    #[test]
+    fn a_download_needs_its_size_and_a_margin() {
+        const MB: u64 = 1024 * 1024;
+        assert_eq!(
+            required_free_space(15 * 1024 * MB),
+            15 * 1024 * MB + 512 * MB
+        );
+        assert_eq!(required_free_space(8 * MB), 1024 * MB);
+        assert_eq!(required_free_space(u64::MAX), u64::MAX);
     }
 }

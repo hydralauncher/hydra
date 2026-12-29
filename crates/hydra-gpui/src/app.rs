@@ -130,6 +130,16 @@ pub fn set_library(groups: Rc<Vec<hydra_core::library::Presentation>>) {
     crate::services::tray::refresh();
 }
 
+pub fn drop_library(snapshots: [Rc<Vec<hydra_core::library::Presentation>>; 2]) {
+    let old: Vec<_> = snapshots
+        .into_iter()
+        .filter_map(|snapshot| Rc::try_unwrap(snapshot).ok())
+        .collect();
+    let _ = std::thread::Builder::new()
+        .name("library-drop".into())
+        .spawn(move || drop(old));
+}
+
 /// The library group owning `shop:objectId` (its own member, else the one
 /// group with that catalogue identity).
 pub fn find_library_game(shop: &str, object_id: &str) -> Option<hydra_core::library::Presentation> {
@@ -156,7 +166,7 @@ pub fn library() -> Rc<Vec<hydra_core::library::Presentation>> {
 /// built once per library snapshot (the catalogue asks every frame).
 pub fn library_keys() -> Rc<std::collections::HashSet<String>> {
     type Keys = (
-        Rc<Vec<hydra_core::library::Presentation>>,
+        std::rc::Weak<Vec<hydra_core::library::Presentation>>,
         Rc<std::collections::HashSet<String>>,
     );
     thread_local! {
@@ -166,7 +176,7 @@ pub fn library_keys() -> Rc<std::collections::HashSet<String>> {
     KEYS.with(|cache| {
         let mut cache = cache.borrow_mut();
         if let Some((known, keys)) = cache.as_ref()
-            && Rc::ptr_eq(known, &library)
+            && std::ptr::eq(known.as_ptr(), Rc::as_ptr(&library))
         {
             return keys.clone();
         }
@@ -176,18 +186,7 @@ pub fn library_keys() -> Rc<std::collections::HashSet<String>> {
                 .flat_map(|g| g.members.iter().map(|m| m.identity_key()))
                 .collect(),
         );
-        // By the time the library reloads, this cache is often the last
-        // holder of the snapshot it replaces. Freeing that snapshot's games
-        // took about 10 ms of the catalogue's first frame after a visit to
-        // the library (1k games, fast PC), so it happens on a thread of its
-        // own.
-        if let Some((old, _)) = cache.replace((library, keys.clone()))
-            && let Ok(old) = Rc::try_unwrap(old)
-        {
-            let _ = std::thread::Builder::new()
-                .name("library-drop".into())
-                .spawn(move || drop(old));
-        }
+        *cache = Some((Rc::downgrade(&library), keys.clone()));
         keys
     })
 }

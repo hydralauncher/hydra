@@ -4,6 +4,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use gpui::{
     AnyElement, App, Bounds, FontWeight, InteractiveElement, IntoElement, MotionDurationExt,
@@ -28,8 +29,30 @@ thread_local! {
     static CLOUD_WIDTH: Rc<Cell<f32>> = Rc::new(Cell::new(820.0));
     /// The menu triggers' bounds, for the dropdowns.
     static TRIGGERS: RefCell<HashMap<String, Bounds<Pixels>>> = RefCell::new(HashMap::new());
-    static COVERS: RefCell<HashMap<String, Option<std::sync::Arc<gpui::RenderImage>>>> =
-        RefCell::new(HashMap::new());
+    static COVERS: RefCell<HashMap<String, Cover>> = RefCell::new(HashMap::new());
+}
+
+const KEEP_COVERS: usize = 128;
+const COVER_IDLE: Duration = Duration::from_secs(60);
+
+struct Cover {
+    drawn: Instant,
+    image: Option<std::sync::Arc<gpui::RenderImage>>,
+}
+
+fn drop_idle_covers(covers: &mut HashMap<String, Cover>) {
+    let Some(excess) = covers.len().checked_sub(KEEP_COVERS).filter(|n| *n > 0) else {
+        return;
+    };
+    let mut idle: Vec<(Instant, String)> = covers
+        .iter()
+        .filter(|(_, cover)| cover.image.is_some() && cover.drawn.elapsed() > COVER_IDLE)
+        .map(|(url, cover)| (cover.drawn, url.clone()))
+        .collect();
+    idle.sort_unstable();
+    for (_, url) in idle.into_iter().take(excess) {
+        covers.remove(&url);
+    }
 }
 
 fn glyph(name: &str, size: f32, color: gpui::Rgba) -> gpui::Svg {
@@ -215,15 +238,35 @@ fn count_label(ps1: bool, count: u32) -> String {
     tw(key, &[("count", (count as i64).into())])
 }
 
-/// A save's 48px cover (object-fit: cover), loaded once per URL.
+/// A save's 48px cover (object-fit: cover), kept by URL.
 fn cover_image(url: String, cx: &mut App) -> Option<std::sync::Arc<gpui::RenderImage>> {
-    if let Some(cached) = COVERS.with(|c| c.borrow().get(&url).cloned()) {
-        return cached;
+    let cached = COVERS.with(|c| {
+        c.borrow_mut().get_mut(&url).map(|cover| {
+            cover.drawn = Instant::now();
+            cover.image.clone()
+        })
+    });
+    if let Some(image) = cached {
+        return image;
     }
-    COVERS.with(|c| c.borrow_mut().insert(url.clone(), None));
+    COVERS.with(|c| {
+        let mut covers = c.borrow_mut();
+        drop_idle_covers(&mut covers);
+        covers.insert(
+            url.clone(),
+            Cover {
+                drawn: Instant::now(),
+                image: None,
+            },
+        );
+    });
     let key = url.clone();
     crate::images::load_square(url, 48, cx, move |image, cx| {
-        COVERS.with(|c| c.borrow_mut().insert(key, Some(image)));
+        COVERS.with(|c| {
+            if let Some(cover) = c.borrow_mut().get_mut(&key) {
+                cover.image = Some(image);
+            }
+        });
         cx.refresh_windows();
     });
     None

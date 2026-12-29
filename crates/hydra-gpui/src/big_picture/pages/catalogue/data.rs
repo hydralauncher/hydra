@@ -417,11 +417,11 @@ pub fn load_metadata() -> Metadata {
         Err(e) => log::warn!("[catalogue] failed to load steam-user-tags: {e}"),
     }
     match main_data::catalogue_names(&db, &api, "developers") {
-        Some(names) => meta.steam_developers = names,
+        Some(names) => meta.steam_developers = names.to_vec(),
         None => log::warn!("[catalogue] failed to load steam-developers"),
     }
     match main_data::catalogue_names(&db, &api, "publishers") {
-        Some(names) => meta.steam_publishers = names,
+        Some(names) => meta.steam_publishers = names.to_vec(),
         None => log::warn!("[catalogue] failed to load steam-publishers"),
     }
     match main_data::launchbox_filters_response(&api) {
@@ -435,8 +435,8 @@ pub fn load_metadata() -> Metadata {
                 .filter(|(key, name)| !key.is_empty() && !name.is_empty())
                 .collect();
             meta.launchbox_genres = filters.genres;
-            meta.launchbox_developers = std::sync::Arc::unwrap_or_clone(filters.developers);
-            meta.launchbox_publishers = std::sync::Arc::unwrap_or_clone(filters.publishers);
+            meta.launchbox_developers = filters.developers.to_vec();
+            meta.launchbox_publishers = filters.publishers.to_vec();
         }
         Err(e) => log::warn!("[catalogue] failed to load launchbox-filters: {e}"),
     }
