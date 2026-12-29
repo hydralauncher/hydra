@@ -23,8 +23,7 @@
 #
 # The desktop's own GTK/GL/audio stack stays on the system
 # (the GL drivers must match the host). The
-# AppImage bundles FFmpeg, dav1d and the rest (linuxdeploy), with its own
-# libjpeg (build-libjpeg-linux.sh); the deb carries
+# AppImage bundles FFmpeg, dav1d and the rest (linuxdeploy); the deb carries
 # FFmpeg privately and declares the remaining system libraries. Both need
 # the build machine's glibc or newer.
 #

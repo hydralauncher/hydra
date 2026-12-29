@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-# The AppImage's libjpeg.so.8. WebKitGTK needs that name (WITH_JPEG8), which
-# not every distribution has. Ubuntu 24.04's is 2.1.5, and once it is loaded
-# a newer system's libtiff fails on the jpeg12_* functions 3.0 added
-# (SteamOS, hydralauncher/hydra#3267).
-#
-# Usage: tools/package/build-libjpeg-linux.sh <out dir>
 set -euo pipefail
 
 OUT=${1:?usage: build-libjpeg-linux.sh <out dir>}
