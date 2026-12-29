@@ -1,0 +1,150 @@
+import type { Cloud, Game } from "./backend";
+import type { GlyphName } from "./glyphs";
+import type { SyncKind } from "./store";
+
+/** `39h 36m`, `3m`. */
+export function formatPlaytime(milliseconds: number): string {
+  const minutes = Math.floor(Math.max(0, milliseconds) / 60_000);
+  const hours = Math.floor(minutes / 60);
+  if (hours === 0) return `${minutes}m`;
+  return `${hours}h ${String(minutes % 60).padStart(2, "0")}m`;
+}
+
+function startOfDay(date: Date): number {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+}
+
+/** `Today`, `Yesterday`, `Monday`, else the date. */
+export function formatDay(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const days = Math.round((startOfDay(new Date()) - startOfDay(date)) / 86_400_000);
+  if (days <= 0) return "Today";
+  if (days === 1) return "Yesterday";
+  if (days < 7) return date.toLocaleDateString(undefined, { weekday: "long" });
+  return date.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+}
+
+/** `today at 17:40`, `yesterday at 23:05`, `Monday at 09:12`. */
+export function formatMoment(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const day = formatDay(iso);
+  const time = date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  const lower = day === "Today" || day === "Yesterday" ? day.toLowerCase() : day;
+  return `${lower} at ${time}`;
+}
+
+const STEAM_ART = "https://shared.steamstatic.com/store_item_assets/steam/apps";
+
+// A custom game has only the art the player gave it.
+
+export function heroUrl(game: Game): string | null {
+  if (game.libraryHeroImageUrl) return game.libraryHeroImageUrl;
+  return game.shop === "custom" ? null : `${STEAM_ART}/${game.objectId}/library_hero.jpg`;
+}
+
+export function iconUrl(game: Game): string | null {
+  if (game.iconUrl || game.coverImageUrl) return game.iconUrl || game.coverImageUrl;
+  return game.shop === "custom" ? null : `${STEAM_ART}/${game.objectId}/library_600x900.jpg`;
+}
+
+/** The title of a game, whatever the backend knows of it. */
+export function titleOf(game: Game): string {
+  return game.title ?? (game.shop === "custom" ? "Custom game" : `App ${game.objectId}`);
+}
+
+export interface CloudLine {
+  label: string;
+  detail: string;
+  /** The player has something to do. */
+  attention: boolean;
+}
+
+// The labels are Hydra desktop's (the game page's cloud save button), so
+// the button on Steam's game page, this panel and the launcher agree.
+const UNAVAILABLE: Record<string, CloudLine> = {
+  no_subscription: {
+    label: "Cloud save",
+    detail: "Cloud saves need a Hydra Cloud subscription",
+    attention: false,
+  },
+  not_installed: {
+    label: "Cloud save",
+    detail: "Install the game on this device to sync its save",
+    attention: false,
+  },
+  offline: { label: "Unavailable", detail: "Syncs when you reconnect", attention: false },
+};
+
+/** The one line that says where a game's save stands. */
+export function cloudLine(cloud: Cloud | null | undefined): CloudLine | null {
+  if (!cloud) return null;
+  if (!cloud.available) {
+    return (
+      UNAVAILABLE[cloud.reason ?? ""] ?? {
+        label: "Unavailable",
+        detail: "This game's save can't be synced here",
+        attention: false,
+      }
+    );
+  }
+  const remote = formatMoment(cloud.remoteUpdatedAt);
+  switch (cloud.state) {
+    case "synced":
+      return {
+        label: "Synchronized",
+        detail: remote ? remote.charAt(0).toUpperCase() + remote.slice(1) : "",
+        attention: false,
+      };
+    case "local-ahead":
+      return { label: "Unsynchronized", detail: "This device's save isn't uploaded yet", attention: false };
+    case "remote-ahead":
+      return { label: "Unsynchronized", detail: "Newer save in the cloud", attention: true };
+    case "conflict":
+      return { label: "Conflict", detail: "Choose the save to keep", attention: true };
+    case "partial":
+      return { label: "Synchronization incomplete", detail: "Sync again to finish", attention: true };
+    case "untracked":
+      return { label: "Cloud save", detail: "Uploads when you quit the game", attention: false };
+    default:
+      return null;
+  }
+}
+
+export interface ButtonStatus {
+  glyph: GlyphName;
+  /** Hydra desktop's word for the status. */
+  label: string;
+}
+
+const SYNC_GLYPHS: Record<SyncKind, GlyphName> = {
+  upload: "upload",
+  restore: "restore",
+  sync: "spinner",
+};
+
+/** The glyph and word of the button on Steam's game page. */
+export function buttonStatus(
+  cloud: Cloud | null | undefined,
+  checking: boolean,
+  syncing: SyncKind | undefined
+): ButtonStatus {
+  if (syncing) return { glyph: SYNC_GLYPHS[syncing], label: "Synchronizing" };
+  if (checking || !cloud) return { glyph: "spinner", label: "Checking" };
+  const label = cloudLine(cloud)?.label ?? "Cloud save";
+  if (!cloud.available) {
+    const cannot = cloud.reason === "no_subscription" || cloud.reason === "not_installed";
+    return { glyph: cannot ? "slash" : "x", label };
+  }
+  switch (cloud.state) {
+    case "synced":
+      return { glyph: "synced", label };
+    case "untracked":
+      return { glyph: "cloud", label };
+    default:
+      return { glyph: "warning", label };
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "name": "Hydra",
+  "author": "Hydra Launcher",
+  "flags": ["debug"],
+  "api_version": 1,
+  "publish": {
+    "tags": ["hydra launcher", "steam"],
+    "description": "Plugin for Decky Loader to allow you to manage your Hydra Launcher playtime and backups.",
+    "image": "https://raw.githubusercontent.com/hydralauncher/decky-hydra-launcher/main/thumb.gif"
+  }
+}

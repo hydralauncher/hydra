@@ -1,0 +1,425 @@
+name: Release (Decky plugin)
+
+# Builds Hydra's plugin for Decky Loader into Hydra.zip, the zip Decky
+# installs: the frontend and main.py from decky/, and its backend,
+# crates/hydra-decky, as a Linux x86_64 binary in bin/.
+#
+# A pull request or a push to main that touches the plugin builds the zip,
+# keeps it as the run's artifact, uploads it to the builds bucket on R2 under
+# the expiring neo- prefix and posts it to Discord, like the app's packages
+# (tools/package/publish-decky.sh). A run by hand on any other branch does
+# the same.
+#
+# A run by hand on main is a release of decky/package.json's version (Decky
+# reads it from there too); bump it before releasing. The zip goes to the
+# bucket under decky/releases/<version>/, which never expires, and to
+# decky/latest/, the link that always installs the newest release; then to
+# the GitHub release decky-v<version>, a copy, as the app's releases keep.
+#
+# The GitHub release is never marked Latest: Hydra's Latest release is the
+# app's, and the old Electron app's updater reads it. hydra-api's
+# /neo/releases skips it too, since it carries no release manifest.
+#
+# The backend's compile errors on other pull requests are build.yml's: its
+# lint job runs clippy on the whole workspace, hydra-decky included.
+
+on:
+  pull_request:
+    paths:
+      - "decky/**"
+      - "crates/hydra-decky/**"
+      - "tools/package/publish-decky.sh"
+      - ".github/workflows/release-decky-plugin.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "decky/**"
+      - "crates/hydra-decky/**"
+      - "tools/package/publish-decky.sh"
+      - ".github/workflows/release-decky-plugin.yml"
+  workflow_dispatch:
+
+# A newer push cancels a pull request's build; on main, builds and releases
+# wait their turn.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  RELEASE: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' }}
+  # The bucket keeps the zip; the artifact is for a retry, and the artifact
+  # storage is mostly the app's packages (build.yml), so not for long.
+  ARTIFACT_RETENTION_DAYS: "2"
+
+jobs:
+  # The version, and for a release, that neither its tag nor its zip in the
+  # bucket exists yet: a release stops here before building anything.
+  version:
+    name: Version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - name: Check out Git repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: decky/package.json
+          sparse-checkout-cone-mode: false
+
+      - name: Read the version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILDS_URL: ${{ secrets.BUILDS_URL }}
+          # tries again after a dropped connection or a 5xx from the bucket
+          ZIP_CHECK_RETRIES: "3"
+        run: |
+          set -euo pipefail
+          version=$(jq -r .version decky/package.json)
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::decky/package.json's version isn't x.y.z: $version"
+            exit 1
+          fi
+          tag="decky-v$version"
+          if [ "$RELEASE" = true ]; then
+            if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" > /dev/null 2>&1; then
+              echo "::error::$tag already exists: bump the version in decky/package.json"
+              exit 1
+            fi
+            # publishing the version again would replace the zip that the
+            # release's link installs. Anything but a 404 stops the run.
+            if [ -z "$BUILDS_URL" ]; then
+              echo "::error::the BUILDS_URL secret is missing"
+              exit 1
+            fi
+            zip="${BUILDS_URL%/}/decky/releases/$version/Hydra.zip"
+            status=$(curl -s -o /dev/null -w '%{http_code}' -I --retry "$ZIP_CHECK_RETRIES" --retry-all-errors "$zip") || true
+            if [ "$status" = 200 ]; then
+              echo "::error::$version is already in the bucket ($zip): bump the version in decky/package.json"
+              exit 1
+            fi
+            if [ "$status" != 404 ]; then
+              echo "::error::couldn't check $zip (HTTP ${status:-none})"
+              exit 1
+            fi
+          fi
+          {
+            echo "version=$version"
+            echo "tag=$tag"
+          } >> "$GITHUB_OUTPUT"
+          echo "Version $version (release: $RELEASE)"
+
+  frontend:
+    name: Frontend
+    needs: version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: decky
+    steps:
+      - name: Check out Git repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.21.0
+
+      # the pnpm version in package.json's packageManager
+      - name: Enable Corepack (pnpm)
+        run: corepack enable
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Type check
+        run: pnpm typecheck
+
+      - name: Build
+        run: pnpm build
+
+      - name: Keep the bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: decky-frontend
+          overwrite: true
+          retention-days: 1
+          path: decky/dist/index.js
+          if-no-files-found: error
+
+  # In the container the Linux packages are built in (build.yml), so the
+  # binary needs no newer glibc than those do.
+  backend:
+    name: Backend
+    needs: version
+    runs-on: ubuntu-24.04
+    container: ubuntu:24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    # a container job's steps run in sh otherwise
+    defaults:
+      run:
+        shell: bash
+    env:
+      # The newest glibc the binary may need (today it needs 2.34). Going over
+      # means a newer container or a new libc call: check that the SteamOS
+      # people run still has it before raising this.
+      GLIBC_MAX: "2.35"
+    steps:
+      # what hydra-decky's dependencies build with: cc for ring, zstd and
+      # libwebp, pkg-config and dav1d for dav1d-sys
+      - name: Install system packages
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates curl git build-essential pkg-config libdav1d-dev
+
+      - name: Check out Git repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+
+      # Include root Cargo.toml so [profile.*] edits rotate the cache instead
+      # of hitting a stale entry. Saved by main's builds and releases only.
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: decky-linux-ubuntu-24.04
+          key: profile-${{ hashFiles('Cargo.toml') }}
+          cache-bin: false
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          cache-on-failure: true
+
+      # The service URLs are baked in (hydra-core's build.rs), the same
+      # repository variables as the app's packages: production.
+      - name: Build
+        env:
+          MAIN_VITE_API_URL: ${{ vars.MAIN_VITE_API_URL }}
+          MAIN_VITE_AUTH_URL: ${{ vars.MAIN_VITE_AUTH_URL }}
+          MAIN_VITE_CHECKOUT_URL: ${{ vars.MAIN_VITE_CHECKOUT_URL }}
+          MAIN_VITE_WEB_URL: ${{ vars.MAIN_VITE_WEB_URL || 'https://app.hydralauncher.gg' }}
+        run: |
+          set -euo pipefail
+          # a release without them would talk to no API at all
+          if [ "$RELEASE" = true ]; then
+            for key in MAIN_VITE_API_URL MAIN_VITE_AUTH_URL MAIN_VITE_CHECKOUT_URL; do
+              if [ -z "${!key}" ]; then
+                echo "::error::the $key variable isn't set"
+                exit 1
+              fi
+            done
+          fi
+          cargo build --locked --release -p hydra-decky
+
+      - name: Check the glibc it needs
+        run: |
+          set -euo pipefail
+          needs=$(objdump -T target/release/hydra-decky | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -uV | tail -1)
+          echo "The backend needs glibc $needs (at most $GLIBC_MAX)"
+          if [ "$(printf '%s\n%s\n' "$needs" "$GLIBC_MAX" | sort -V | tail -1)" != "$GLIBC_MAX" ]; then
+            echo "::error::the backend needs glibc $needs, newer than $GLIBC_MAX"
+            exit 1
+          fi
+
+      - name: Keep the binary
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: decky-backend
+          overwrite: true
+          retention-days: 1
+          path: target/release/hydra-decky
+          if-no-files-found: error
+
+  # Hydra.zip holds one folder, Hydra (plugin.json's name), as Decky's own
+  # CLI packs plugins.
+  package:
+    name: Hydra.zip
+    needs: [version, frontend, backend]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out Git repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            decky/main.py
+            decky/plugin.json
+            decky/package.json
+            /LICENSE
+          sparse-checkout-cone-mode: false
+
+      - name: Download the bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: decky-frontend
+          path: ${{ runner.temp }}/frontend
+
+      - name: Download the binary
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: decky-backend
+          path: ${{ runner.temp }}/backend
+
+      - name: Pack
+        run: |
+          set -euo pipefail
+          plugin="$RUNNER_TEMP/package/Hydra"
+          mkdir -p "$plugin/bin" "$plugin/dist"
+          cp "$RUNNER_TEMP/frontend/index.js" "$plugin/dist/"
+          cp decky/main.py decky/plugin.json decky/package.json LICENSE "$plugin/"
+          cp "$RUNNER_TEMP/backend/hydra-decky" "$plugin/bin/"
+          # artifacts lose the executable bit; the zip keeps it
+          chmod 755 "$plugin/bin/hydra-decky"
+          (cd "$RUNNER_TEMP/package" && zip -r -X "$GITHUB_WORKSPACE/Hydra.zip" Hydra)
+          unzip -l Hydra.zip
+
+      - name: Keep the zip
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: decky-plugin-${{ needs.version.outputs.version }}
+          overwrite: true
+          retention-days: ${{ env.ARTIFACT_RETENTION_DAYS }}
+          compression-level: 0
+          path: Hydra.zip
+          if-no-files-found: error
+
+  # A build's zip to the bucket and Discord. Not a release's: the release
+  # job uploads it where releases go.
+  publish:
+    name: Upload to R2 and post to Discord
+    needs: [version, package]
+    # Pull requests from forks and Dependabot's get no secrets
+    if: >-
+      !(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') &&
+      (github.event_name != 'pull_request' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor != 'dependabot[bot]'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out Git repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: tools/package/publish-decky.sh
+          sparse-checkout-cone-mode: false
+
+      - name: Download the zip
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: decky-plugin-${{ needs.version.outputs.version }}
+          path: ${{ runner.temp }}/plugin
+
+      - name: Upload and notify
+        env:
+          S3_ENDPOINT: ${{ secrets.S3_ENDPOINT }}
+          S3_ACCESS_KEY_ID: ${{ secrets.S3_ACCESS_KEY_ID }}
+          S3_SECRET_ACCESS_KEY: ${{ secrets.S3_SECRET_ACCESS_KEY }}
+          S3_BUILDS_BUCKET_NAME: ${{ secrets.S3_BUILDS_BUCKET_NAME }}
+          BUILDS_URL: ${{ secrets.BUILDS_URL }}
+          BUILD_WEBHOOK_URL: ${{ secrets.BUILD_WEBHOOK_URL }}
+          VERSION: ${{ needs.version.outputs.version }}
+          BRANCH_NAME: ${{ github.head_ref || github.ref_name }}
+          COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          GITHUB_ACTOR_ID: ${{ github.actor_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: bash tools/package/publish-decky.sh "$RUNNER_TEMP/plugin/Hydra.zip"
+
+  release:
+    name: Release
+    needs: [version, package]
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.version.outputs.version }}
+      TAG: ${{ needs.version.outputs.tag }}
+    steps:
+      # a rerun of this job alone skips the version check: it must not replace
+      # the zip of a release that is out. Only a 404 says the tag is missing:
+      # any other failure stops the run
+      - name: Stop if the version is already released
+        run: |
+          if out=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" 2>&1); then
+            echo "::error::$TAG is already released"
+            exit 1
+          elif ! grep -q "HTTP 404" <<< "$out"; then
+            echo "::error::couldn't check whether $TAG is released: $out"
+            exit 1
+          fi
+
+      - name: Check out Git repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: tools/package/publish-decky.sh
+          sparse-checkout-cone-mode: false
+
+      - name: Download the zip
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: decky-plugin-${{ needs.version.outputs.version }}
+
+      # decky/releases/<version>/ and decky/latest/, then Discord
+      - name: Upload to R2 and post to Discord
+        env:
+          S3_ENDPOINT: ${{ secrets.S3_ENDPOINT }}
+          S3_ACCESS_KEY_ID: ${{ secrets.S3_ACCESS_KEY_ID }}
+          S3_SECRET_ACCESS_KEY: ${{ secrets.S3_SECRET_ACCESS_KEY }}
+          S3_BUILDS_BUCKET_NAME: ${{ secrets.S3_BUILDS_BUCKET_NAME }}
+          BUILDS_URL: ${{ secrets.BUILDS_URL }}
+          BUILD_WEBHOOK_URL: ${{ secrets.BUILD_WEBHOOK_URL }}
+          RELEASE: "true"
+          BRANCH_NAME: ${{ github.ref_name }}
+          COMMIT: ${{ github.sha }}
+          GITHUB_ACTOR_ID: ${{ github.actor_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: bash tools/package/publish-decky.sh Hydra.zip
+
+      # --latest=false: GitHub would otherwise pick the Latest release by date
+      # and version, and this one could take it from the app's.
+      - name: Publish the release
+        env:
+          BUILDS_URL: ${{ secrets.BUILDS_URL }}
+        run: |
+          set -euo pipefail
+          url="${BUILDS_URL%/}/decky/releases/$VERSION/Hydra.zip"
+          latest="${BUILDS_URL%/}/decky/latest/Hydra.zip"
+          notes="Hydra's plugin for Decky Loader, version $VERSION.
+
+          To install it: in Decky Loader's settings, turn on Developer mode. In its Developer section, install a plugin from a URL and paste:
+
+          $url
+
+          $latest always installs the newest release."
+          gh release create "$TAG" Hydra.zip \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "Decky plugin $VERSION" \
+            --notes "$notes" \
+            --latest=false
