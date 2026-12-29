@@ -8,6 +8,13 @@ export interface RunningSession {
   startedAt: number;
   /** The game's playtime when the session started. */
   playTimeAtStart: number;
+  /** The session adds to Hydra's playtime (a Steam game whose time Hydra imports from Steam doesn't). */
+  counts: boolean;
+}
+
+/** The game's playtime now, with the running session's time when it counts. */
+export function playTimeNow(session: RunningSession, now: number): number {
+  return session.playTimeAtStart + (session.counts ? Math.max(0, now - session.startedAt) : 0);
 }
 
 /** A non-Steam game running from Steam that isn't in the library (yet). */

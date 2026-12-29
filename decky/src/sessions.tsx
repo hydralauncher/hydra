@@ -114,11 +114,12 @@ export async function boot() {
     if (!running.has(key)) await gameClosed(key);
   }
   for (const [key, { title, shortcut }] of running) {
+    const counts = !status.data.notCounting.includes(key);
     if (tracked[key]) {
-      trackSession(key, tracked[key]);
+      trackSession(key, tracked[key], counts);
     } else if (status.data.running.includes(key)) {
       await resumeSession(key);
-      trackSession(key, Date.now());
+      trackSession(key, Date.now(), counts);
     } else {
       await gameStarted(key, title, shortcut);
     }
@@ -129,10 +130,10 @@ export async function boot() {
   await sweepSaves();
 }
 
-function trackSession(key: string, startedAt: number) {
+function trackSession(key: string, startedAt: number, counts: boolean) {
   const { recents, startSession: track } = useStore.getState();
   const game = recents.find((g) => g.key === key);
-  track(key, { startedAt, playTimeAtStart: game?.playTimeInMilliseconds ?? 0 });
+  track(key, { startedAt, playTimeAtStart: game?.playTimeInMilliseconds ?? 0, counts });
 }
 
 /** While no game runs, saves made elsewhere are put in place. */
@@ -167,12 +168,13 @@ async function gameStarted(key: string, title: string, shortcut: boolean) {
     return;
   }
   if (!started.data) return;
-  const { game, added, cloud } = started.data;
+  const { game, added, cloud, countsPlaytime } = started.data;
   const store = useStore.getState();
   store.putGame({ ...game, running: true });
   store.startSession(key, {
     startedAt: Date.now(),
     playTimeAtStart: game.playTimeInMilliseconds,
+    counts: countsPlaytime,
   });
   if (added) {
     notify(`${title} added. Counting playtime.`, game);
@@ -203,7 +205,8 @@ export function shortcutAdded(pending: PendingShortcut, started: SessionStart, l
   store.startSession(game.key, {
     startedAt: pending.startedAt,
     // the backend counted the time played until now
-    playTimeAtStart: Math.max(0, game.playTimeInMilliseconds - elapsed),
+    playTimeAtStart: Math.max(0, game.playTimeInMilliseconds - (started.countsPlaytime ? elapsed : 0)),
+    counts: started.countsPlaytime,
   });
   const title = game.title ?? pending.name;
   const choose = game.shop === "custom" && !!pending.info.hasCloud;
@@ -271,6 +274,23 @@ function appClosed(appId: string) {
 }
 
 const active = new Set<string>();
+/** Each app's start and close, one after the other. */
+const queues = new Map<string, Promise<void>>();
+
+/**
+ * Runs an app's start or close after the one before: a shortcut's start
+ * looks its game up first, and a close that comes meanwhile must find the
+ * session (or the offer) it ends.
+ */
+function inOrder(appId: string, work: () => Promise<void> | void) {
+  const next = (queues.get(appId) ?? Promise.resolve())
+    .then(work)
+    .catch((error: unknown) => console.error("Hydra: app", appId, error));
+  queues.set(appId, next);
+  void next.then(() => {
+    if (queues.get(appId) === next) queues.delete(appId);
+  });
+}
 
 export function onAppLifetime(notification: AppLifetimeNotification) {
   const app = steamApp(notification.unAppID);
@@ -279,10 +299,13 @@ export function onAppLifetime(notification: AppLifetimeNotification) {
   if (notification.bRunning) {
     if (active.has(appId)) return;
     active.add(appId);
-    void appStarted(app);
+    inOrder(appId, () => appStarted(app));
     return;
   }
-  const store = useStore.getState();
-  const key = keyOf(appId);
-  if (active.delete(appId) || store.pending[appId] || (key && store.sessions[key])) appClosed(appId);
+  const started = active.delete(appId);
+  inOrder(appId, () => {
+    const store = useStore.getState();
+    const key = keyOf(appId);
+    if (started || store.pending[appId] || (key && store.sessions[key])) appClosed(appId);
+  });
 }

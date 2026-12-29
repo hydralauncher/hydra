@@ -2,7 +2,7 @@ import { Field, Focusable, PanelSection, PanelSectionRow } from "@decky/ui";
 import type { Game } from "../backend";
 import { formatPlaytime, heroUrl, titleOf } from "../format";
 import { useNow } from "../hooks";
-import { needsFolder, useStore, type RunningSession } from "../store";
+import { needsFolder, playTimeNow, useStore, type RunningSession } from "../store";
 import { CloudStatus, GameRow } from "./rows";
 import { PendingShortcutSection } from "./shortcut";
 
@@ -51,7 +51,7 @@ function Playing({ game, session }: { game: Game; session: RunningSession }) {
           </span>
         </div>
         <div style={{ fontSize: 12, lineHeight: "16px", color: "#b8bcbf" }}>
-          {formatPlaytime(session.playTimeAtStart + elapsed)} played
+          {formatPlaytime(playTimeNow(session, now))} played
         </div>
         <CloudStatus cloud={game.cloud} />
       </Focusable>

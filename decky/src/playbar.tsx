@@ -30,7 +30,7 @@ import { BADGES, MARK, type GlyphName } from "./glyphs";
 import { useNow } from "./hooks";
 import { loadSaves } from "./sessions";
 import { APP_TYPE_GAME, APP_TYPE_SHORTCUT, shortcutExecutable } from "./steam";
-import { findGame, needsFolder, useStore, type RunningSession } from "./store";
+import { findGame, needsFolder, playTimeNow, useStore, type RunningSession } from "./store";
 /** React's fiber tag of a class component. */
 const CLASS_COMPONENT = 1;
 /** React's fiber tag of a `forwardRef` component. */
@@ -269,7 +269,7 @@ function PlaytimeColumn({ stats, milliseconds }: { stats: Element; milliseconds:
 /** The column while the game runs: the session's time is added as it passes. */
 function LivePlaytimeColumn({ stats, session }: { stats: Element; session: RunningSession }) {
   const now = useNow();
-  return <PlaytimeColumn stats={stats} milliseconds={session.playTimeAtStart + now - session.startedAt} />;
+  return <PlaytimeColumn stats={stats} milliseconds={playTimeNow(session, now)} />;
 }
 
 /**

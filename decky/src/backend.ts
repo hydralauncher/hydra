@@ -50,6 +50,8 @@ export interface Status {
   hasCloud: boolean;
   /** The games (keys) the backend holds a session for. */
   running: string[];
+  /** The running games whose session adds no Hydra playtime. */
+  notCounting: string[];
 }
 
 export interface SessionStart {

@@ -124,6 +124,7 @@ impl App {
             "profileImageUrl": text("profileImageUrl"),
             "hasCloud": ctx.has_active_subscription(),
             "running": self.state.borrow().running(),
+            "notCounting": self.state.borrow().not_counting(),
         }))
     }
 }

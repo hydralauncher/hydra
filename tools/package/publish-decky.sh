@@ -8,7 +8,10 @@
 # EXPIRING_BUILD_PREFIXES). A release goes up as
 # decky/releases/<version>/Hydra.zip, a prefix that never expires, and as
 # decky/latest/Hydra.zip, the link that always installs the newest release
-# (no-cache, so the CDN doesn't keep serving the one before).
+# (no-cache, so the CDN doesn't keep serving the one before). A release is
+# never replaced (a retry finds its own zip there and goes on), and
+# decky/latest only moves forward: decky/latest/version.txt says which
+# release it is.
 #
 # Environment (release-decky-plugin.yml passes the repository secrets, which
 # hydra-api's infra sets in github/neo.ts):
@@ -20,7 +23,7 @@
 #   VERSION         decky/package.json's version
 #   BRANCH_NAME, COMMIT, GITHUB_ACTOR, GITHUB_ACTOR_ID, RUN_URL
 #
-# Needs the AWS CLI, Python 3 and curl.
+# Needs the AWS CLI, Python 3, curl and GNU sort.
 #
 # Usage: tools/package/publish-decky.sh <Hydra.zip>
 set -euo pipefail
@@ -51,21 +54,63 @@ export AWS_REQUEST_CHECKSUM_CALCULATION=WHEN_REQUIRED
 export AWS_RESPONSE_CHECKSUM_VALIDATION=WHEN_REQUIRED
 
 base=${BUILDS_URL%/}
+bucket="s3://$S3_BUILDS_BUCKET_NAME"
+# upload <file> <key> [aws s3 cp options]
 upload() {
-  echo "uploading $zip as $1"
-  aws s3 cp "$zip" "s3://$S3_BUILDS_BUCKET_NAME/$1" \
-    --endpoint-url "$S3_ENDPOINT" --only-show-errors "${@:2}"
+  echo "uploading $1 as $2"
+  aws s3 cp "$1" "$bucket/$2" --endpoint-url "$S3_ENDPOINT" --only-show-errors "${@:3}"
+}
+# fetch <key> <file>: through the bucket, not the CDN
+fetch() {
+  aws s3 cp "$bucket/$1" "$2" --endpoint-url "$S3_ENDPOINT" --only-show-errors
+}
+# exists <key>: 0 when it's there, 1 when it isn't; any other answer stops
+exists() {
+  local answer
+  if answer=$(aws s3api head-object --bucket "$S3_BUILDS_BUCKET_NAME" --key "$1" \
+    --endpoint-url "$S3_ENDPOINT" 2>&1); then
+    return 0
+  fi
+  if grep -qE 'Not Found|404' <<<"$answer"; then
+    return 1
+  fi
+  echo "::error::looking for $1: $answer"
+  exit 1
 }
 
 if [ "$release" = true ]; then
   key="decky/releases/$VERSION/Hydra.zip"
-  upload "$key"
-  upload decky/latest/Hydra.zip --cache-control no-cache
+  scratch=$(mktemp -d)
+  trap 'rm -rf "$scratch"' EXIT
+  if exists "$key"; then
+    fetch "$key" "$scratch/released.zip"
+    if ! cmp -s "$zip" "$scratch/released.zip"; then
+      echo "::error::$key holds another build of $VERSION, and a release is never replaced"
+      exit 1
+    fi
+    echo "$key is this zip already (a retry)"
+  else
+    upload "$zip" "$key"
+  fi
+  latest=""
+  if exists decky/latest/version.txt; then
+    fetch decky/latest/version.txt "$scratch/latest.txt"
+    latest=$(tr -d '[:space:]' < "$scratch/latest.txt")
+  fi
+  newest=$(printf '%s\n%s\n' "$latest" "$VERSION" | sed '/^$/d' | sort -V | tail -n 1)
+  if [ "$newest" = "$VERSION" ]; then
+    upload "$zip" decky/latest/Hydra.zip --cache-control no-cache
+    printf '%s\n' "$VERSION" > "$scratch/latest.txt"
+    upload "$scratch/latest.txt" decky/latest/version.txt \
+      --cache-control no-cache --content-type text/plain
+  else
+    echo "::notice::decky/latest stays on $latest, which is newer than $VERSION"
+  fi
   name="Hydra.zip"
   flavor=release
 else
   key="neo-$(date +%s%3N)-Hydra-Decky-$VERSION-${COMMIT:0:9}.zip"
-  upload "$key"
+  upload "$zip" "$key"
   name=${key#neo-*-}
   flavor=production
 fi

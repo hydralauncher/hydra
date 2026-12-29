@@ -65,6 +65,21 @@ impl State {
             .unwrap_or_default()
     }
 
+    /// The running games whose session adds no playtime.
+    pub fn not_counting(&self) -> Vec<String> {
+        self.section("sessions")
+            .map(|sessions| {
+                sessions
+                    .iter()
+                    .filter(|(_, session)| {
+                        session.get("countsPlaytime").and_then(Value::as_bool) == Some(false)
+                    })
+                    .map(|(key, _)| key.clone())
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
     pub fn session(&self, key: &str) -> Option<&Value> {
         self.section("sessions")?.get(key)
     }
