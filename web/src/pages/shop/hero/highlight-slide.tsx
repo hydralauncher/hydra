@@ -1,8 +1,17 @@
-import { useMemo, useState, type ComponentType } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentType,
+} from "react";
 import cn from "classnames";
 import { useTranslation } from "react-i18next";
 import { Button } from "@renderer/components";
-import { CoinIcon } from "@renderer/components/gamification";
+import {
+  CoinIcon,
+  FrameMotionContext,
+} from "@renderer/components/gamification";
 import { useFormat } from "@renderer/hooks";
 import type { ShopHighlight, ShopHighlightStyle } from "@types";
 import {
@@ -125,10 +134,23 @@ function HighlightActions({
   );
 }
 
+interface BackgroundProps {
+  background: NonNullable<ShopHighlight["background"]>;
+  isPlaying: boolean;
+}
+
 function Background({
   background: { url, type },
-}: Readonly<{ background: NonNullable<ShopHighlight["background"]> }>) {
+  isPlaying,
+}: Readonly<BackgroundProps>) {
+  const videoRef = useRef<HTMLVideoElement>(null);
   const [hasFailed, setHasFailed] = useState(false);
+
+  useEffect(() => {
+    if (isPlaying) videoRef.current?.play().catch(() => undefined);
+    else videoRef.current?.pause();
+  }, [isPlaying]);
+
   if (hasFailed) return null;
 
   const media = {
@@ -142,7 +164,7 @@ function Background({
       {type === "VIDEO" ? (
         <video
           {...media}
-          autoPlay
+          ref={videoRef}
           muted
           loop
           playsInline
@@ -177,6 +199,7 @@ export function HighlightSlide({
   const { formatNumber } = useFormat();
   const { style, title, iconUrl, background, action, showPrice } = highlight;
   const Scene = SCENES[style];
+  const isPlaying = isActive && isMoving;
   const total = useMemo(() => totalPrice(items.filter(isForSale)), [items]);
   const withCount = (text: string) =>
     text.replaceAll(COUNT_MARK, formatNumber(items.length));
@@ -190,17 +213,19 @@ export function HighlightSlide({
       inert={!isActive}
     >
       {isMounted && background && (
-        <Background key={background.url} background={background} />
+        <Background
+          key={background.url}
+          background={background}
+          isPlaying={isPlaying}
+        />
       )}
       <div className="shop-hero__pattern" aria-hidden="true" />
       <div className="shop-hero__glow" aria-hidden="true" />
       <div className="shop-hero__art" aria-hidden="true">
         {isMounted && width >= MIN_ART_WIDTH && Scene && (
-          <Scene
-            isActive={isActive && isMoving}
-            width={width}
-            items={sceneItems}
-          />
+          <FrameMotionContext.Provider value={isPlaying}>
+            <Scene isActive={isPlaying} width={width} items={sceneItems} />
+          </FrameMotionContext.Provider>
         )}
       </div>
       <div className="shop-hero__content">

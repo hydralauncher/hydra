@@ -19,7 +19,10 @@ $phone-hero-height: 360px;
   container: shop-hero / inline-size;
 
   @include globals.phone {
-    height: $phone-hero-height;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+    min-height: $phone-hero-height;
   }
 
   &__slide {
@@ -30,6 +33,14 @@ $phone-hero-height: 360px;
     transition:
       opacity 0.45s ease,
       visibility 0s linear 0.45s;
+
+    @include globals.phone {
+      position: relative;
+      inset: auto;
+      display: grid;
+      grid-area: 1 / 1;
+      grid-template-columns: minmax(0, 1fr);
+    }
 
     &--active {
       opacity: 1;
@@ -143,7 +154,13 @@ $phone-hero-height: 360px;
     pointer-events: none;
 
     @include globals.phone {
-      padding-top: 24px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 16px;
+      width: 100%;
+      height: auto;
+      padding-block: 24px 52px;
     }
   }
 
@@ -231,17 +248,20 @@ $phone-hero-height: 360px;
     position: absolute;
     bottom: 76px;
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
     max-width: calc(100% - 64px);
     pointer-events: auto;
 
     .button {
-      white-space: nowrap;
+      min-width: 0;
+      max-width: 100%;
+      overflow-wrap: anywhere;
     }
 
     @include globals.phone {
-      bottom: 52px;
-      max-width: calc(100% - 32px);
+      position: static;
+      max-width: none;
 
       .button {
         padding-inline: 12px;

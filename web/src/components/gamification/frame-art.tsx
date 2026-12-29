@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import type { AvatarFrame } from "@types";
 import "./framed-avatar.scss";
 
 const NEAR_SCREEN = "200px";
+
+export const FrameMotionContext = createContext(true);
 
 export function FrameArt({ frame }: Readonly<{ frame: AvatarFrame }>) {
   const [hasFailed, setHasFailed] = useState(false);
@@ -31,19 +33,18 @@ function FrameVideo({
   onError,
 }: Readonly<{ src: string; onError: () => void }>) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const canMove = useContext(FrameMotionContext);
   const [isNear, setIsNear] = useState(false);
+  const [hasSource, setHasSource] = useState(false);
+  const isPlaying = canMove && isNear;
 
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return undefined;
     const observer = new IntersectionObserver(
       ([entry]) => {
-        if (!entry.isIntersecting) {
-          video.pause();
-          return;
-        }
-        setIsNear(true);
-        video.play().catch(() => undefined);
+        setIsNear(entry.isIntersecting);
+        if (entry.isIntersecting) setHasSource(true);
       },
       { rootMargin: NEAR_SCREEN }
     );
@@ -51,12 +52,18 @@ function FrameVideo({
     return () => observer.disconnect();
   }, []);
 
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !hasSource) return;
+    if (isPlaying) video.play().catch(() => undefined);
+    else video.pause();
+  }, [hasSource, isPlaying]);
+
   return (
     <video
       ref={videoRef}
       className="framed-avatar__art"
-      src={isNear ? src : undefined}
-      autoPlay
+      src={hasSource ? src : undefined}
       muted
       loop
       playsInline
@@ -64,7 +71,7 @@ function FrameVideo({
       aria-hidden="true"
       tabIndex={-1}
       onError={() => {
-        if (isNear) onError();
+        if (hasSource) onError();
       }}
     />
   );
