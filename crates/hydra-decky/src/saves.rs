@@ -148,9 +148,11 @@ fn skipped_file(name: &str) -> bool {
         .is_some_and(|(_, extension)| SKIPPED_EXTENSIONS.contains(&extension))
 }
 
-/// The files under `root` changed between `from` and `to`, newest first.
+/// The files under `root` changed between `from` and `to`. Links aren't
+/// followed, and the folders in `walked_alone` are left to their own walk.
 fn written(
     root: &Path,
+    walked_alone: &[PathBuf],
     from: SystemTime,
     to: SystemTime,
     found: &mut Vec<(SystemTime, PathBuf, u64)>,
@@ -174,8 +176,9 @@ fn written(
                 continue;
             }
             if kind.is_dir() {
-                if depth < MAX_DEPTH && !skipped_dir(&name) {
-                    stack.push((entry.path(), depth + 1));
+                let path = entry.path();
+                if depth < MAX_DEPTH && !skipped_dir(&name) && !walked_alone.contains(&path) {
+                    stack.push((path, depth + 1));
                 }
                 continue;
             }
@@ -234,14 +237,19 @@ pub fn session_files(app: &App, game: &GameRef) -> Res<Value> {
     let from = start.checked_sub(BEFORE_START).unwrap_or(start);
     let to = end + AFTER_END;
     let mut found = Vec::new();
-    // each tree once: a place inside another is walked with it
+    // Each place is walked on its own, so a place that is a link (Proton's
+    // Documents can be one) is reached too, and each folder once.
+    let roots: Vec<PathBuf> = places.iter().map(|place| place.root.clone()).collect();
+    let mut walked: Vec<PathBuf> = Vec::new();
     for place in &places {
-        let inside_other = places
-            .iter()
-            .any(|other| other.root != place.root && place.root.starts_with(&other.root));
-        if !inside_other && place.root.is_dir() {
-            written(&place.root, from, to, &mut found);
+        let Ok(real) = place.root.canonicalize() else {
+            continue;
+        };
+        if !real.is_dir() || walked.contains(&real) {
+            continue;
         }
+        walked.push(real);
+        written(&place.root, &roots, from, to, &mut found);
     }
     found.sort_by_key(|entry| std::cmp::Reverse(entry.0));
     found.dedup_by(|a, b| a.1 == b.1);
@@ -415,8 +423,11 @@ pub fn remove(app: &App, game: &GameRef, raw_path: &str) -> Res<Value> {
 }
 
 /// A chosen location moves: the new one is backed up first, then the old one
-/// is dropped.
+/// is dropped. The old one stays when the backup fails.
 pub fn change(app: &App, game: &GameRef, raw_path: &str, path: &str, kind: &str) -> Res<Value> {
-    add(app, game, path, kind)?;
+    let added = add(app, game, path, kind)?;
+    if added.get("syncError").is_some() {
+        return Ok(added);
+    }
     remove(app, game, raw_path)
 }

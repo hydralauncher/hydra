@@ -24,6 +24,7 @@ import {
   type SaveLocations,
   type SessionFile,
 } from "../backend";
+import { notify } from "../sessions";
 import { useStore } from "../store";
 import { ATTENTION } from "./rows";
 
@@ -39,10 +40,16 @@ const FAILURES: Record<string, string> = {
   game_running: "Quit the game first.",
 };
 
+type Kind = "dir" | "file";
+
+function knownFailure(code: string): string | null {
+  if (FAILURES[code]) return FAILURES[code];
+  if (code.includes("overlap")) return "Hydra already backs up part of that location.";
+  return null;
+}
+
 function failureOf(answer: { error: string; message?: string }): string {
-  if (FAILURES[answer.error]) return FAILURES[answer.error];
-  if (answer.error.includes("overlap")) return "Hydra already backs up part of that location.";
-  return answer.message ?? "Something went wrong.";
+  return knownFailure(answer.error) ?? answer.message ?? "Something went wrong.";
 }
 
 function FolderIcon() {
@@ -103,14 +110,19 @@ function LocationRow({
   );
 }
 
-/** A folder the player picks, starting where the game's saves usually are. */
-async function pickFolder(saves: SaveLocations | undefined, game: Game): Promise<string | null> {
+/** A folder or a file the player picks, starting where the game's saves usually are. */
+async function pickLocation(
+  saves: SaveLocations | undefined,
+  game: Game,
+  kind: Kind
+): Promise<string | null> {
   const start =
     saves?.browseFrom ??
     game.executablePath?.replace(/[\\/][^\\/]*$/, "") ??
     "/home";
+  const select = kind === "file" ? FileSelectionType.FILE : FileSelectionType.FOLDER;
   try {
-    const picked = await openFilePicker(FileSelectionType.FOLDER, start, true, true);
+    const picked = await openFilePicker(select, start, true, true);
     return picked.realpath || picked.path || null;
   } catch {
     // closed without a pick
@@ -118,22 +130,55 @@ async function pickFolder(saves: SaveLocations | undefined, game: Game): Promise
   }
 }
 
-/** Runs a change to the save folders and keeps its answer. */
+/**
+ * Folder or file: a custom game can back up a single file. A Steam game's
+ * saves are folders.
+ */
+function chooseKind(game: Game, then: (kind: Kind) => void) {
+  if (game.shop !== "custom") {
+    then("dir");
+    return;
+  }
+  showContextMenu(
+    <Menu label="Back up" cancelText="Cancel">
+      <MenuItem onSelected={() => then("dir")}>A folder</MenuItem>
+      <MenuItem onSelected={() => then("file")}>A file</MenuItem>
+    </Menu>
+  );
+}
+
+const ADDED_NOT_UPLOADED = "Location added, but its upload failed.";
+const MOVED_NOT_UPLOADED = "The upload failed, so the old location stays too.";
+
+/**
+ * Runs a change to the save folders and keeps its answer. A location is
+ * kept even when its upload fails: the toast says so, since the view may
+ * change with the new location.
+ */
 function useSaveChange(game: Game) {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  const run = async (call: () => Promise<Answer<SaveLocations>>) => {
+  const run = async (call: () => Promise<Answer<SaveLocations>>, uploadFailed = ADDED_NOT_UPLOADED) => {
     setBusy(true);
     setFailure(null);
     useStore.getState().setSyncing(game.key, "upload");
     const answer = await call();
     useStore.getState().setSyncing(game.key, null);
     setBusy(false);
-    if (answer.ok) useStore.getState().setSaves(game.key, answer.data);
-    else setFailure(failureOf(answer));
+    if (!answer.ok) {
+      setFailure(failureOf(answer));
+      return;
+    }
+    useStore.getState().setSaves(game.key, answer.data);
+    const { syncError } = answer.data;
+    if (syncError) {
+      const reason = knownFailure(syncError);
+      notify(reason ? `${uploadFailed} ${reason}` : uploadFailed, game);
+    }
   };
   return { busy, failure, run };
 }
+
 
 function timeOf(iso: string): string {
   const date = new Date(iso);
@@ -159,10 +204,11 @@ export function SaveFolderNeeded({
   const { busy, failure, run } = useSaveChange(game);
   const written = files ?? [];
 
-  const choose = async () => {
-    const path = await pickFolder(saves, game);
-    if (path) await run(() => addSaveLocation(game.key, path, "dir"));
-  };
+  const choose = () =>
+    chooseKind(game, async (kind) => {
+      const path = await pickLocation(saves, game, kind);
+      if (path) await run(() => addSaveLocation(game.key, path, kind), ADDED_NOT_UPLOADED);
+    });
 
   const detail = running
     ? "Hydra can't find the saves of a custom game by itself. Choose its folder after you quit."
@@ -189,12 +235,20 @@ export function SaveFolderNeeded({
                 kind="file"
                 name={file.name}
                 where={[file.where, timeOf(file.modifiedAt)].filter(Boolean).join(" · ")}
-                pick={busy ? undefined : () => void run(() => addSaveLocation(game.key, file.pick.path, file.pick.kind))}
+                pick={
+                  busy
+                    ? undefined
+                    : () =>
+                        void run(
+                          () => addSaveLocation(game.key, file.pick.path, file.pick.kind),
+                          ADDED_NOT_UPLOADED
+                        )
+                }
               />
             </PanelSectionRow>
           ))}
           <PanelSectionRow>
-            <ButtonItem layout="below" disabled={busy} onClick={() => void choose()}>
+            <ButtonItem layout="below" disabled={busy} onClick={choose}>
               Choose another folder
             </ButtonItem>
           </PanelSectionRow>
@@ -203,7 +257,7 @@ export function SaveFolderNeeded({
       {!running && written.length === 0 && (
         <PanelSection>
           <PanelSectionRow>
-            <ButtonItem layout="below" disabled={busy} onClick={() => void choose()}>
+            <ButtonItem layout="below" disabled={busy} onClick={choose}>
               Choose save folder
             </ButtonItem>
           </PanelSectionRow>
@@ -225,15 +279,20 @@ export function SaveFolders({ game, running }: { game: Game; running: boolean })
   if (!saves) return null;
   const locked = busy || running;
 
-  const add = async () => {
-    const path = await pickFolder(saves, game);
-    if (path) await run(() => addSaveLocation(game.key, path, "dir"));
-  };
+  const add = () =>
+    chooseKind(game, async (kind) => {
+      const path = await pickLocation(saves, game, kind);
+      if (path) await run(() => addSaveLocation(game.key, path, kind), ADDED_NOT_UPLOADED);
+    });
 
+  // A location keeps its kind: a file moves to another file.
   const change = async (location: SaveLocation) => {
-    const path = await pickFolder(saves, game);
+    const path = await pickLocation(saves, game, location.kind);
     if (path && location.rawPath) {
-      await run(() => changeSaveLocation(game.key, location.rawPath!, path, "dir"));
+      await run(
+        () => changeSaveLocation(game.key, location.rawPath!, path, location.kind),
+        MOVED_NOT_UPLOADED
+      );
     }
   };
 
@@ -286,7 +345,7 @@ export function SaveFolders({ game, running }: { game: Game; running: boolean })
                 ? "Only if Hydra missed some of this game's saves."
                 : undefined)
           }
-          onClick={() => void add()}
+          onClick={add}
         >
           Add save folder
         </ButtonItem>

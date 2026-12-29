@@ -431,16 +431,22 @@ function patchPlayBar(): boolean {
 
 let retry: number | undefined;
 
+/** The first look for the play bar, after the route renders. */
+const FIRST_TRY_MS = 50;
+/** The next looks, until the page drew its play bar (6 s at most). */
+const RETRY_MS = 150;
+const MAX_TRIES = 40;
+
 /** The page draws its play bar a moment after the route renders. */
 function patchSoon() {
   if (patched) return;
   window.clearTimeout(retry);
   let tries = 0;
   const attempt = () => {
-    if (patchPlayBar() || ++tries >= 40) return;
-    retry = window.setTimeout(attempt, 150);
+    if (patchPlayBar() || ++tries >= MAX_TRIES) return;
+    retry = window.setTimeout(attempt, RETRY_MS);
   };
-  retry = window.setTimeout(attempt, 50);
+  retry = window.setTimeout(attempt, FIRST_TRY_MS);
 }
 
 const APP_ROUTE = "/library/app/:appid";

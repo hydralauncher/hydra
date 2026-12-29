@@ -14,6 +14,8 @@ STATE_DIR = decky.DECKY_PLUGIN_RUNTIME_DIR
 TICK_SECONDS = 60
 # A game's last writes to its save can land after Steam reports it closed.
 SETTLE_SECONDS = 3
+# How often a session's end is tried again while Hydra runs on the desktop.
+END_RETRY_SECONDS = 30
 
 
 def backend_env() -> dict[str, str]:
@@ -33,6 +35,7 @@ class Session:
         # time until now.
         self.started_at = started_at if started_at is not None else time.time()
         self.counted_until = time.monotonic()
+        self.stopped = asyncio.Event()
         self.task: asyncio.Task | None = None
 
 
@@ -40,13 +43,18 @@ class Plugin:
     async def _main(self):
         self.lock = asyncio.Lock()
         self.sessions: dict[str, Session] = {}
+        # Ended sessions the backend didn't take yet (Hydra ran on the
+        # desktop): their last playtime, in milliseconds.
+        self.closing: dict[str, float] = {}
+        self.retries: dict[str, asyncio.Task] = {}
 
     async def _unload(self):
-        for key in list(self.sessions):
-            await self._count(key)
-            session = self.sessions.pop(key)
-            if session.task:
-                session.task.cancel()
+        for key, session in list(self.sessions.items()):
+            await self._stop(session)
+            await self._count(key, session)
+        self.sessions.clear()
+        for task in self.retries.values():
+            task.cancel()
 
     async def _run(self, *args: str) -> dict:
         # One at a time: the launcher's database takes one process.
@@ -173,6 +181,11 @@ class Plugin:
     async def session_start(self, key: str, title: str, shortcut: bool = False):
         if key in self.sessions:
             return {"ok": True, "data": None}
+        if key in self.closing:
+            # the last session ends first: the backend keeps one per game
+            answer = await self._end(key, self.closing[key])
+            if answer.get("error") == "launcher_running":
+                return answer
         args = ["session-start", key, title]
         if shortcut:
             args.append("shortcut")
@@ -190,26 +203,51 @@ class Plugin:
         session = self.sessions.pop(key, None)
         delta = 0.0
         if session:
-            if session.task:
-                session.task.cancel()
+            await self._stop(session)
             delta = (time.monotonic() - session.counted_until) * 1000
         await asyncio.sleep(SETTLE_SECONDS)
-        return await self._run("session-end", key, str(int(delta)))
+        return await self._end(key, delta)
+
+    async def _end(self, key: str, delta: float) -> dict:
+        answer = await self._run("session-end", key, str(int(delta)))
+        if answer.get("error") != "launcher_running":
+            self.closing.pop(key, None)
+            return answer
+        # The session's time and save wait until Hydra on the desktop closes.
+        self.closing[key] = delta
+        if key not in self.retries:
+            task = asyncio.get_running_loop().create_task(self._end_later(key))
+            self.retries[key] = task
+        return answer
+
+    async def _end_later(self, key: str) -> None:
+        try:
+            while key in self.closing:
+                await asyncio.sleep(END_RETRY_SECONDS)
+                if key in self.closing:
+                    await self._end(key, self.closing[key])
+        finally:
+            self.retries.pop(key, None)
 
     def _track(self, key: str, started_at: float | None = None) -> None:
         session = Session(started_at)
         self.sessions[key] = session
-        session.task = asyncio.get_running_loop().create_task(self._tick(key))
+        session.task = asyncio.get_running_loop().create_task(self._tick(key, session))
 
-    async def _tick(self, key: str) -> None:
-        while key in self.sessions:
-            await asyncio.sleep(TICK_SECONDS)
-            await self._count(key)
+    async def _stop(self, session: Session) -> None:
+        session.stopped.set()
+        if session.task:
+            # A tick in flight finishes first, so its time isn't counted twice.
+            await asyncio.gather(session.task, return_exceptions=True)
 
-    async def _count(self, key: str) -> None:
-        session = self.sessions.get(key)
-        if not session:
-            return
+    async def _tick(self, key: str, session: Session) -> None:
+        while not session.stopped.is_set():
+            try:
+                await asyncio.wait_for(session.stopped.wait(), TICK_SECONDS)
+            except asyncio.TimeoutError:
+                await self._count(key, session)
+
+    async def _count(self, key: str, session: Session) -> None:
         now = time.monotonic()
         delta = (now - session.counted_until) * 1000
         answer = await self._run("session-tick", key, str(int(delta)))

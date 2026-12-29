@@ -173,6 +173,10 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
+    # a container job's steps run in sh otherwise
+    defaults:
+      run:
+        shell: bash
     env:
       # The newest glibc the binary may need (today it needs 2.34). Going over
       # means a newer container or a new libc call: check that the SteamOS

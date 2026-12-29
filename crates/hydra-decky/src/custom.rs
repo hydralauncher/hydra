@@ -91,11 +91,14 @@ fn readable(name: &str) -> String {
     out.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+/// How many folders up from the executable the game's folder is looked for.
+const GAME_FOLDER_LEVELS: usize = 4;
+
 /// The folder named after the game: the executable's, above the folders a
 /// game keeps its executable in.
 fn game_folder(executable: &str) -> Option<String> {
     let mut dir = Path::new(executable).parent()?;
-    for _ in 0..4 {
+    for _ in 0..GAME_FOLDER_LEVELS {
         let name = dir.file_name()?.to_string_lossy().into_owned();
         if !NESTED_DIRS.contains(&name.to_lowercase().as_str()) {
             let lower = name.to_lowercase();
@@ -174,8 +177,16 @@ pub fn shortcut(app: &App, shortcut_id: &str, executable: &str, name: &str) -> R
         library::text(game, "executablePath") == Some(executable.as_str())
             && library::game_ref(game).is_some()
     });
-    if let Some(game) = bound {
-        return Ok(json!({ "game": library::view(app, game) }));
+    if let Some((record, game)) =
+        bound.and_then(|record| Some((record, library::game_ref(record)?)))
+    {
+        // Steam makes the prefix on the shortcut's first run with Proton.
+        let prefix = shortcut_prefix(shortcut_id);
+        if prefix.is_some() && library::text(record, "winePrefixPath") != prefix.as_deref() {
+            bind_install(app, &game, shortcut_id, &executable)?;
+        }
+        let record = library::record(app, &game).unwrap_or_else(|| record.clone());
+        return Ok(json!({ "game": library::view(app, &record) }));
     }
     let (title, source, from) = guess_title(&executable, name);
     let same = games.iter().find(|game| {

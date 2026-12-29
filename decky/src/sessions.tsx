@@ -223,7 +223,13 @@ async function gameClosed(key: string) {
   if (uploads) store.setSyncing(key, "upload");
   const ended = await endSession(key);
   if (uploads) useStore.getState().setSyncing(key, null);
-  if (!ended.ok) return;
+  if (!ended.ok) {
+    if (ended.error === "launcher_running") {
+      const game = findGame(useStore.getState(), key);
+      notify("Close Hydra on the desktop to save this session.", game);
+    }
+    return;
+  }
   const { game, cloud } = ended.data;
   if (game) useStore.getState().putGame(game);
   const title = game?.title ?? "Your game";

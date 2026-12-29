@@ -13,8 +13,10 @@
 
 use std::sync::Arc;
 
-use hydra_cloud_save::automatic::{self, Mode, OutcomeStatus};
-use hydra_cloud_save::launch::{self, PreLaunch, PreparedPrefix};
+use hydra_cloud_save::automatic::{self, LaunchGuard, Mode, OutcomeStatus};
+use hydra_cloud_save::context::{self, Overrides};
+use hydra_cloud_save::environment::PrefixIdentityMode;
+use hydra_cloud_save::launch::{self, PreparedPrefix};
 use hydra_cloud_save::model::{
     CloudSaveState, ConflictResolution, SyncAction, SyncResult, SyncTrigger,
 };
@@ -58,20 +60,36 @@ fn ready(app: &App, game: &GameRef) -> Result<Arc<Ctx>, Value> {
 /// The game's save state now (an analysis: the local files are hashed and
 /// the cloud snapshot read), kept for the list.
 fn inspect(app: &App, ctx: &Ctx, game: &GameRef, action: Option<SyncAction>) -> Value {
-    let cloud = match details::overview(ctx, &game.id()) {
-        Ok(overview) => json!({
-            "available": true,
-            "state": overview.state.as_str(),
-            "automatic": overview.is_automatic_sync_enabled,
-            "remoteUpdatedAt": overview.active_remote_snapshot.as_ref().map(|s| s.updated_at.clone()),
-            "localUpdatedAt": overview.local_snapshot_summary.updated_at,
-            "action": action.map(SyncAction::as_str),
-            "checkedAt": now_iso(),
-        }),
-        Err(error) => unavailable(&reason_of(&error)),
+    inspect_with_hash(app, ctx, game, action).0
+}
+
+/// [`inspect`], and the hash of the cloud's save.
+fn inspect_with_hash(
+    app: &App,
+    ctx: &Ctx,
+    game: &GameRef,
+    action: Option<SyncAction>,
+) -> (Value, Option<String>) {
+    let (cloud, remote_hash) = match details::overview(ctx, &game.id()) {
+        Ok(overview) => (
+            json!({
+                "available": true,
+                "state": overview.state.as_str(),
+                "automatic": overview.is_automatic_sync_enabled,
+                "remoteUpdatedAt": overview.active_remote_snapshot.as_ref().map(|s| s.updated_at.clone()),
+                "localUpdatedAt": overview.local_snapshot_summary.updated_at,
+                "action": action.map(SyncAction::as_str),
+                "checkedAt": now_iso(),
+            }),
+            overview
+                .active_remote_snapshot
+                .as_ref()
+                .map(|s| s.aggregate_hash.clone()),
+        ),
+        Err(error) => (unavailable(&reason_of(&error)), None),
     };
     remember(app, game, &cloud);
-    cloud
+    (cloud, remote_hash)
 }
 
 fn remember(app: &App, game: &GameRef, cloud: &Value) {
@@ -93,20 +111,20 @@ pub fn status(app: &App, game: &GameRef) -> Res<Value> {
     })
 }
 
-/// The game is starting. Its save can't be restored any more, so the session
-/// may upload when it ends only if the save is in step with the cloud now:
-/// then the launcher's pre-launch sync runs (it has nothing to restore) and
-/// leaves its launch guard, kept for [`after_session`].
+/// The game is starting. Its save can't be restored any more, so nothing is
+/// synced now: the session may upload when it ends only if the save is in
+/// step with the cloud now. The launch guard that says so is kept for
+/// [`after_session`], with the cloud's save of now as its base.
 pub fn before_session(app: &App, game: &GameRef) -> Value {
     let ctx = match ready(app, game) {
         Ok(ctx) => ctx,
         Err(cloud) => return cloud,
     };
     let id = game.id();
+    let (cloud, remote_hash) = inspect_with_hash(app, &ctx, game, None);
     if !automatic::is_enabled(&ctx, &id) {
-        return inspect(app, &ctx, game, None);
+        return cloud;
     }
-    let cloud = inspect(app, &ctx, game, None);
     let in_step = matches!(
         state_of(&cloud),
         Some("synced" | "local-ahead" | "untracked")
@@ -121,15 +139,27 @@ pub fn before_session(app: &App, game: &GameRef) -> Value {
         Some(prefix) => launch::prepare_steam_prefix(prefix),
         None => PreparedPrefix::default(),
     };
-    let gate = engine::run_with_launch_gate(&id, || {
-        launch::before_launch_prepared(&ctx, &id, &executable, &prepared)
-    });
-    if matches!(gate, Ok(PreLaunch::Proceed))
-        && let Some(guard) = automatic::consume_launch_guard(&id)
-    {
-        app.state.borrow_mut().put_guard(&game.key(), &guard);
-        app.state.borrow().save();
-    }
+    let overrides = Overrides {
+        executable_path: Some(executable),
+        wine_prefix_path: prepared.wine_prefix_path.clone().map(Some),
+        prefix_generation_override: prepared.generation_override.clone(),
+    };
+    let context = match context::game_context(&ctx, &id, Some(&overrides)) {
+        Ok(context) => context,
+        Err(error) => {
+            log::warn!("cloud save environment of {}: {error}", game.db_key());
+            return cloud;
+        }
+    };
+    let guard = LaunchGuard {
+        upload_allowed: prepared.safe_for_upload
+            && context.prefix_identity_mode != PrefixIdentityMode::Session,
+        environment_id: context.environment_id,
+        base_remote_hash: remote_hash,
+        created_at: now_iso(),
+    };
+    app.state.borrow_mut().put_guard(&game.key(), &guard);
+    app.state.borrow().save();
     cloud
 }
 
