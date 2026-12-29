@@ -21,8 +21,7 @@ use crate::errors::{DlError, DlResult};
 const INDEX_URL: &str = "https://hosters.hydra-images.net/hosters/index.json";
 /// The keys that may sign the list, as base64. hydra-hosters' deployment has
 /// the private one. To replace it, ship the new key next to the old one first.
-/// Without a key here, the app loads no scripts.
-const PUBLIC_KEYS: &[&str] = &[];
+const PUBLIC_KEYS: &[&str] = &["J8c5mgWDg7FxMl9uU0hWgQDvQD6g/ek5hQQUcm6TtJo="];
 const SIGNATURE_HEADER: &str = "x-hydra-signature";
 /// The signature, a line break and the list.
 const SAVED_LIST: &str = "index.signed";
