@@ -47,6 +47,12 @@ class Plugin:
         # desktop): their last playtime, in milliseconds.
         self.closing: dict[str, float] = {}
         self.retries: dict[str, asyncio.Task] = {}
+        # A game's starts and ends go in order, waits included: an end must
+        # not close the session of a quick restart.
+        self.game_locks: dict[str, asyncio.Lock] = {}
+
+    def _game_lock(self, key: str) -> asyncio.Lock:
+        return self.game_locks.setdefault(key, asyncio.Lock())
 
     async def _unload(self):
         for key, session in list(self.sessions.items()):
@@ -179,20 +185,21 @@ class Plugin:
         return {key: int(s.started_at * 1000) for key, s in self.sessions.items()}
 
     async def session_start(self, key: str, title: str, shortcut: bool = False):
-        if key in self.sessions:
-            return {"ok": True, "data": None}
-        if key in self.closing:
-            # the last session ends first: the backend keeps one per game
-            answer = await self._end(key, self.closing[key])
-            if answer.get("error") == "launcher_running":
-                return answer
-        args = ["session-start", key, title]
-        if shortcut:
-            args.append("shortcut")
-        answer = await self._run(*args)
-        if answer.get("ok"):
-            self._track(key)
-        return answer
+        async with self._game_lock(key):
+            if key in self.sessions:
+                return {"ok": True, "data": None}
+            if key in self.closing:
+                # the last session ends first: the backend keeps one per game
+                answer = await self._end(key, self.closing[key])
+                if answer.get("error") == "launcher_running":
+                    return answer
+            args = ["session-start", key, title]
+            if shortcut:
+                args.append("shortcut")
+            answer = await self._run(*args)
+            if answer.get("ok"):
+                self._track(key)
+            return answer
 
     async def session_resume(self, key: str):
         """A game that was already running when the plugin loaded."""
@@ -200,13 +207,14 @@ class Plugin:
             self._track(key)
 
     async def session_end(self, key: str):
-        session = self.sessions.pop(key, None)
-        delta = 0.0
-        if session:
-            await self._stop(session)
-            delta = (time.monotonic() - session.counted_until) * 1000
-        await asyncio.sleep(SETTLE_SECONDS)
-        return await self._end(key, delta)
+        async with self._game_lock(key):
+            session = self.sessions.pop(key, None)
+            delta = 0.0
+            if session:
+                await self._stop(session)
+                delta = (time.monotonic() - session.counted_until) * 1000
+            await asyncio.sleep(SETTLE_SECONDS)
+            return await self._end(key, delta)
 
     async def _end(self, key: str, delta: float) -> dict:
         answer = await self._run("session-end", key, str(int(delta)))
@@ -224,8 +232,9 @@ class Plugin:
         try:
             while key in self.closing:
                 await asyncio.sleep(END_RETRY_SECONDS)
-                if key in self.closing:
-                    await self._end(key, self.closing[key])
+                async with self._game_lock(key):
+                    if key in self.closing:
+                        await self._end(key, self.closing[key])
         finally:
             self.retries.pop(key, None)
 

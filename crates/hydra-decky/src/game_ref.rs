@@ -71,12 +71,11 @@ impl GameRef {
         GameId::new(&self.shop, &self.object_id)
     }
 
-    /// [`GameRef::key`] of a cloud save game.
-    pub fn key_of(game: &GameId) -> String {
+    /// The game of a cloud save game.
+    pub fn of(game: &GameId) -> GameRef {
         GameRef {
             shop: game.shop.clone(),
             object_id: game.object_id.clone(),
         }
-        .key()
     }
 }

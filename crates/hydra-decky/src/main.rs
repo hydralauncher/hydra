@@ -30,6 +30,7 @@ mod cloud;
 mod custom;
 mod game_ref;
 mod library;
+mod running;
 mod saves;
 mod session;
 mod state;

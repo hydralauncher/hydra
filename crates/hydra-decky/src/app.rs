@@ -12,7 +12,7 @@ use hydra_core::api::{HydraApi, Options};
 use hydra_db::{Db, keys};
 use serde_json::{Value, json};
 
-use crate::game_ref::GameRef;
+use crate::running;
 use crate::state::State;
 use crate::{Res, fail};
 
@@ -25,6 +25,7 @@ pub struct App {
     pub db: Arc<Db>,
     pub api: Arc<HydraApi>,
     pub user_data: PathBuf,
+    pub state_dir: PathBuf,
     pub state: RefCell<State>,
 }
 
@@ -64,21 +65,24 @@ impl App {
             db,
             api,
             user_data,
+            state_dir: state_dir.to_path_buf(),
             state: RefCell::new(State::load(state_dir)),
         })
     }
 
-    /// The cloud save services' context. `running` are the games (by
-    /// [`GameRef::key`]) the services must leave alone (a sync never touches a
-    /// running game).
-    pub fn cloud_ctx(&self, running: Vec<String>) -> Arc<Ctx> {
+    /// The cloud save services' context. A sync never touches a running
+    /// game; whether one runs is checked each time (the context is made once
+    /// per process, and a session can start or end after).
+    pub fn cloud_ctx(&self) -> Arc<Ctx> {
+        let db = self.db.clone();
+        let state_dir = self.state_dir.clone();
         hydra_cloud_save::init(Ctx {
             db: self.db.clone(),
             api: self.api.clone(),
             user_data: self.user_data.clone(),
             temp_dir: std::env::temp_dir(),
             is_game_running: Box::new(move |game: &GameId| {
-                running.contains(&GameRef::key_of(game))
+                running::is_running(&db, &state_dir, game)
             }),
             emit: Box::new(|_| {}),
         });
@@ -113,7 +117,7 @@ impl App {
                 .and_then(Value::as_str)
                 .map(str::to_string)
         };
-        let ctx = self.cloud_ctx(self.state.borrow().running());
+        let ctx = self.cloud_ctx();
         Ok(json!({
             "displayName": text("displayName"),
             "username": text("username"),

@@ -98,9 +98,7 @@ pub fn sync(app: &App) -> Res<Value> {
 /// The custom games with the account (new ones, playtime, titles). Sending
 /// changes takes Hydra Cloud; an API without the route answers nothing.
 pub fn sync_custom_games(app: &App) {
-    let has_cloud = app
-        .cloud_ctx(app.state.borrow().running())
-        .has_active_subscription();
+    let has_cloud = app.cloud_ctx().has_active_subscription();
     let http = hydra_store::http_client();
     match hydra_core::custom_games_sync::sync(&app.db, &app.api, &http, has_cloud) {
         Ok(report) if report.failed > 0 => log::warn!("custom games sync: {report:?}"),

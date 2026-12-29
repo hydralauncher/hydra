@@ -193,9 +193,7 @@ pub fn shortcut(app: &App, shortcut_id: &str, executable: &str, name: &str) -> R
         library::text(game, "shop") == Some("custom")
             && library::text(game, "title").is_some_and(|other| same_title(other, &title))
     });
-    let has_cloud = app
-        .cloud_ctx(app.state.borrow().running())
-        .has_active_subscription();
+    let has_cloud = app.cloud_ctx().has_active_subscription();
     Ok(json!({
         "game": null,
         "title": title,

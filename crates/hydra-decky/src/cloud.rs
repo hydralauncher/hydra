@@ -47,7 +47,7 @@ pub(crate) fn reason_of(error: &hydra_cloud_save::Error) -> String {
 /// The cloud save context, once the game can sync here: a subscription, an
 /// install on this machine, and its Proton prefix in the record.
 fn ready(app: &App, game: &GameRef) -> Result<Arc<Ctx>, Value> {
-    let ctx = app.cloud_ctx(app.state.borrow().running());
+    let ctx = app.cloud_ctx();
     if !ctx.can_access() {
         return Err(unavailable("no_subscription"));
     }
@@ -237,7 +237,7 @@ pub fn set_automatic(app: &App, game: &GameRef, enabled: bool) -> Res<Value> {
 /// changed or needs the player.
 pub fn sweep(app: &App) -> Res<Value> {
     let running = app.state.borrow().running();
-    let ctx = app.cloud_ctx(running.clone());
+    let ctx = app.cloud_ctx();
     if !ctx.can_access() {
         return Ok(json!([]));
     }

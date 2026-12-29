@@ -197,11 +197,12 @@ pub fn end(app: &App, game: &GameRef, delta: f64) -> Res<Value> {
     let Some(counts) = session_counts(app, game) else {
         return fail("no_session", game.db_key());
     };
+    // Not running any more before anything syncs, or the exit backup skips it.
+    app.state.borrow_mut().end_session(&game.key());
+    app.state.borrow().save();
     if counts {
         count(app, game, delta, true);
     }
-    app.state.borrow_mut().end_session(&game.key());
-    app.state.borrow().save();
     let cloud = cloud::after_session(app, game);
     let record = library::record(app, game)
         .map(|record| library::view(app, &record))
