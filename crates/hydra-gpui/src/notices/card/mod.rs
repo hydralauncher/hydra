@@ -21,7 +21,6 @@ pub const BOX_WIDTH: f32 = 600.0;
 pub const BOX_HEIGHT: f32 = 220.0;
 
 const FRAME_STEP: f32 = 16.0;
-const SLOW_STEP: f32 = 33.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Timing {
@@ -82,8 +81,7 @@ pub fn card_size(notice: &Notice) -> (f32, f32) {
 pub fn next_change(notice: &Notice, t: f32) -> f32 {
     let spec = Spec::of(notice);
     let hold = spec.hold();
-    let stage = stage_span_of(&spec);
-    if t >= hold || stage.is_some_and(|(from, to)| t >= from && t < to) {
+    if t >= hold || spec.tier > 0 || spec.classic {
         return t;
     }
     let whole = Area {
@@ -97,25 +95,14 @@ pub fn next_change(notice: &Notice, t: f32) -> f32 {
     if !now.moves_like(&at(t + 4.0)) || !now.moves_like(&at(t + FRAME_STEP)) {
         return t;
     }
-    let slow = spec.tier > 0 || spec.classic;
-    let mut limit = if slow {
-        (t + SLOW_STEP).min(hold)
-    } else {
-        hold
-    };
-    if let Some((from, _)) = stage
-        && from > t
-    {
-        limit = limit.min(from);
-    }
     let mut probe = t + FRAME_STEP;
-    while probe + FRAME_STEP < limit {
+    while probe + FRAME_STEP < hold {
         if !now.moves_like(&at(probe + FRAME_STEP)) {
             return probe;
         }
         probe += FRAME_STEP;
     }
-    limit
+    hold
 }
 
 fn stage_span_of(spec: &Spec) -> Option<(f32, f32)> {

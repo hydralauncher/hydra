@@ -5,6 +5,7 @@ use std::sync::Arc;
 use gpui::{RenderImage, Window};
 use image::{Rgba, RgbaImage};
 
+use super::draw::blend_rgb as blend;
 use crate::images::render_image;
 
 const NOISE: &[u8] = include_bytes!("../../../assets/notices-art/noise.png");
@@ -125,6 +126,60 @@ pub fn mark(part: Part, fill: Option<u32>, width: u32) -> Arc<RenderImage> {
             width,
             height,
         )
+    })
+}
+
+fn inside(x: f32, y: f32, inset: f32, side: f32, radius: f32) -> f32 {
+    let half = side / 2.0;
+    let reach = half - inset - radius;
+    let (dx, dy) = ((x - half).abs() - reach, (y - half).abs() - reach);
+    let outside = dx.max(0.0).hypot(dy.max(0.0)) + dx.max(dy).min(0.0);
+    radius - outside
+}
+
+pub fn ring(side: f32, scale: f32, degrees: f32, stops: &[(u32, f32)]) -> Arc<RenderImage> {
+    let pixels = (side * scale).round().max(1.0);
+    let key = format!("ring{pixels}-{degrees}-{:?}", stops);
+    let (sin, cos) = degrees.to_radians().sin_cos();
+    cached(key, || {
+        let unit = side / pixels;
+        let length = side * (sin.abs() + cos.abs());
+        self::pixels(pixels as u32, pixels as u32, |x, y| {
+            let (x, y) = (x * unit, y * unit);
+            let cover =
+                |inset, radius| (inside(x, y, inset, side, radius) / unit + 0.5).clamp(0.0, 1.0);
+            let along = ((x - side / 2.0) * sin - (y - side / 2.0) * cos) / length + 0.5;
+            (
+                blend(stops, along),
+                cover(0.0, 8.0) * (1.0 - cover(3.0, 5.0)),
+            )
+        })
+    })
+}
+
+pub fn corner(size: f32, scale: f32, stripes: &[(f32, f32, u32)]) -> Arc<RenderImage> {
+    let pixels = (size * scale).round().max(1.0);
+    cached(format!("corner{pixels}-{stripes:?}"), || {
+        let unit = size / pixels;
+        self::pixels(pixels as u32, pixels as u32, |x, y| {
+            let (x, y) = (x * unit, y * unit);
+            let diagonal = size - x + y;
+            let edge = |distance: f32| {
+                (distance / (unit * std::f32::consts::SQRT_2) + 0.5).clamp(0.0, 1.0)
+            };
+            let (dx, dy) = ((x - (size - 8.0)).max(0.0), (8.0 - y).max(0.0));
+            let round = ((8.0 - dx.hypot(dy)) / unit + 0.5).clamp(0.0, 1.0);
+            stripes
+                .iter()
+                .map(|&(from, to, color)| {
+                    (
+                        color,
+                        edge(diagonal - from).min(edge(to - diagonal)) * round,
+                    )
+                })
+                .max_by(|a, b| a.1.total_cmp(&b.1))
+                .unwrap_or((0, 0.0))
+        })
     })
 }
 
@@ -259,6 +314,122 @@ fn processed(key: String, make: impl FnOnce() -> Option<RgbaImage>) -> Option<Ar
     let image = Arc::new(RenderImage::new(vec![image::Frame::new(make()?)]));
     CACHE.with_borrow_mut(|cache| cache.insert(key, image.clone()));
     Some(image)
+}
+
+pub fn fitted(source: &Arc<RenderImage>, width: f32, height: f32) -> Arc<RenderImage> {
+    let size = source.size(0);
+    let (width, height) = (
+        width.round().max(1.0) as u32,
+        height.round().max(1.0) as u32,
+    );
+    if width >= size.width.0 as u32 || height >= size.height.0 as u32 {
+        return source.clone();
+    }
+    processed(format!("fitted{:?}-{width}-{height}", source.id), || {
+        Some(image::imageops::resize(
+            &bytes_of(source)?,
+            width,
+            height,
+            image::imageops::FilterType::CatmullRom,
+        ))
+    })
+    .unwrap_or_else(|| source.clone())
+}
+
+fn channels(source: &RgbaImage, shift: u32, margin: u32) -> RgbaImage {
+    let (w, h) = source.dimensions();
+    let shift = i64::from(shift);
+    let sample = |x: i64, y: u32| {
+        if x < 0 || x >= i64::from(w) {
+            [0; 4]
+        } else {
+            source.get_pixel(x as u32, y).0
+        }
+    };
+    RgbaImage::from_fn(w + 2 * margin, h, |x, y| {
+        let x = i64::from(x) - i64::from(margin);
+        let (red, cyan) = (sample(x + shift, y), sample(x - shift, y));
+        let alpha = red[3].max(cyan[3]);
+        let level = |value: u8, own: u8| {
+            (u32::from(value) * u32::from(own) / u32::from(alpha.max(1))) as u8
+        };
+        Rgba([
+            level(cyan[0], cyan[3]),
+            level(cyan[1], cyan[3]),
+            level(red[2], red[3]),
+            alpha,
+        ])
+    })
+}
+
+pub struct Cut {
+    pub left: i32,
+    pub top: i32,
+    pub image: (u32, u32),
+    pub shown: (u32, u32),
+    pub radii: [u32; 4],
+}
+
+pub fn split(source: &Arc<RenderImage>, cut: &Cut, shift: u32) -> Option<Arc<RenderImage>> {
+    let Cut {
+        left,
+        top,
+        image,
+        shown,
+        radii,
+    } = *cut;
+    let key = format!(
+        "split{:?}-{left}-{top}-{image:?}-{shown:?}-{radii:?}-{shift}",
+        source.id
+    );
+    processed(key, || {
+        let whole = fitted(source, image.0 as f32, image.1 as f32);
+        let mut whole = bytes_of(&whole)?;
+        if whole.dimensions() != image {
+            whole = image::imageops::resize(
+                &whole,
+                image.0,
+                image.1,
+                image::imageops::FilterType::Triangle,
+            );
+        }
+        let (w, h) = (shown.0 as f32, shown.1 as f32);
+        let out = RgbaImage::from_fn(shown.0, shown.1, |x, y| {
+            let (sx, sy) = (x as i32 + left, y as i32 + top);
+            if sx < 0 || sy < 0 || sx >= image.0 as i32 || sy >= image.1 as i32 {
+                return Rgba([0; 4]);
+            }
+            let mut pixel = *whole.get_pixel(sx as u32, sy as u32);
+            let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
+            let corner = match (px < w / 2.0, py < h / 2.0) {
+                (true, true) => radii[0],
+                (false, true) => radii[1],
+                (false, false) => radii[2],
+                (true, false) => radii[3],
+            } as f32;
+            let (dx, dy) = (
+                (corner - px.min(w - px)).max(0.0),
+                (corner - py.min(h - py)).max(0.0),
+            );
+            if dx > 0.0 && dy > 0.0 {
+                let cover = (corner - dx.hypot(dy) + 0.5).clamp(0.0, 1.0);
+                pixel.0[3] = (f32::from(pixel.0[3]) * cover).round() as u8;
+            }
+            pixel
+        });
+        Some(channels(&out, shift, shift))
+    })
+}
+
+pub fn split_noise(shift: u32) -> Arc<RenderImage> {
+    let plain = noise();
+    if shift == 0 {
+        return plain;
+    }
+    processed(format!("noise-{shift}"), || {
+        Some(channels(&bytes_of(&plain)?, shift, 0))
+    })
+    .unwrap_or(plain)
 }
 
 pub fn revealing(source: &RenderImage, reveal: f32) -> Option<Arc<RenderImage>> {

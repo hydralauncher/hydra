@@ -7,15 +7,54 @@ use super::textures;
 use super::view::{Card, at, full, noise_frame};
 
 const DARK: u32 = 0x0b0c0e;
+const CORNER: f32 = 8.0;
 
-pub fn stripes(b: &mut Brush, f: &Frame) {
+const NOISE_CELL: f32 = 480.0;
+
+fn split_noise(split: f32, width: f32) -> std::sync::Arc<gpui::RenderImage> {
+    let shift = split / width.max(1.0) * NOISE_CELL;
+    textures::split_noise((shift / 2.0).round() as u32 * 2)
+}
+
+pub fn stripes(b: &mut Brush, f: &Frame, split: f32) {
     if f.tray_w <= 0.0 {
+        return;
+    }
+    if f.stripes_settled {
+        let across: Vec<(f32, f32, u32)> = f
+            .stripes
+            .iter()
+            .map(|(points, color)| (f.w - points[0].0, f.w - points[3].0, *color))
+            .collect();
+        let size = across
+            .iter()
+            .fold(0.0_f32, |size, stripe| size.max(stripe.1))
+            .ceil();
+        let image = textures::corner(size, b.scale(), &across);
+        b.split_image((f.tray_w - size, 0.0, size, size), &image, split);
         return;
     }
     let outline = rounded((0.0, 0.0, f.tray_w, f.h), 8.0);
     for (points, color) in &f.stripes {
-        let piece = clip(points, &outline);
-        b.polygon(&piece, col(*color, 1.0));
+        let moved = |right: f32, left: f32| {
+            let [a, b, c, d] = *points;
+            clip(
+                &[
+                    (a.0 + right, a.1),
+                    (b.0 + right, b.1),
+                    (c.0 + left, c.1),
+                    (d.0 + left, d.1),
+                ],
+                &outline,
+            )
+        };
+        if split > 0.3 {
+            b.polygon(&moved(-split, -split), col(color & 0xff0000, 1.0));
+            b.polygon(&moved(split, split), col(color & 0x00ffff, 1.0));
+        }
+        if points[0].0 - points[3].0 > 2.0 * split {
+            b.polygon(&moved(-split, split), col(*color, 1.0));
+        }
     }
 }
 
@@ -48,15 +87,20 @@ pub fn copper(b: &mut Brush, f: &Frame) {
     }
 }
 
-fn bars(b: &mut Brush, bars: &[Bar], outline: &[(f32, f32)]) {
+fn bars(b: &mut Brush, bars: &[Bar], w: f32, h: f32) {
+    let mut rows: Vec<(f32, f32, f32)> = vec![(CORNER, h - 2.0 * CORNER, 0.0)];
+    for row in 0..CORNER as usize {
+        let y = row as f32;
+        let inset = corner_inset(y, h, CORNER);
+        rows.push((y, 1.0, inset));
+        rows.push((h - 1.0 - y, 1.0, inset));
+    }
     for bar in bars {
-        let quad = [
-            (bar.x, bar.y),
-            (bar.x + bar.w, bar.y),
-            (bar.x + bar.w, bar.y + bar.h),
-            (bar.x, bar.y + bar.h),
-        ];
-        b.polygon(&clip(&quad, outline), col(bar.color, 1.0));
+        for &(y, height, inset) in &rows {
+            let (left, right) = (bar.x.max(inset), (bar.x + bar.w).min(w - inset));
+            let (top, bottom) = (bar.y.max(y), (bar.y + bar.h).min(y + height));
+            b.rect((left, top, right - left, bottom - top), col(bar.color, 1.0));
+        }
     }
 }
 
@@ -73,7 +117,7 @@ fn corner_inset(y: f32, h: f32, radius: f32) -> f32 {
 fn scanlines(b: &mut Brush, x: f32, w: f32, h: f32, round_left: bool) {
     let mut y = h - 1.0;
     while y >= 0.0 {
-        let inset = corner_inset(y, h, 8.0);
+        let inset = corner_inset(y, h, CORNER);
         let left = if round_left { inset } else { 0.0 };
         b.rect((x + left, y, w - inset - left, 1.0), col(0x000000, 0.34));
         y -= 3.0;
@@ -100,14 +144,13 @@ pub fn glass(card: &Card) -> Div {
     if !f.bars.is_empty() {
         let frame = f.clone();
         layer = layer.child(full().child(paint(move |b| {
-            let outline = rounded((0.0, 0.0, frame.tray_w, frame.h), 8.0);
-            bars(b, &frame.bars, &outline);
+            bars(b, &frame.bars, frame.tray_w, frame.h);
         })));
     }
     let (sw, w, h) = (f.sw, (f.tray_w - f.sw).max(0.0), f.h);
     if w > 0.0 {
         if f.snow > 0.0 {
-            let noise = textures::noise();
+            let noise = split_noise(card.split, w);
             let step = f.slow.noise;
             layer = layer.child(full().opacity(f.snow.min(1.0)).child(paint(move |b| {
                 noise_frame(b, (sw, 0.0, w, h), [0.0, 8.0, 8.0, 0.0], step, &noise);
@@ -136,11 +179,10 @@ pub fn badge(card: &Card) -> Div {
     }
     let frame = f.clone();
     layer = layer.child(full().child(paint(move |b| {
-        let outline = rounded((0.0, 0.0, frame.sw, frame.h), 8.0);
-        bars(b, &frame.bars, &outline);
+        bars(b, &frame.bars, frame.sw, frame.h);
     })));
     if f.badge_snow > 0.0 {
-        let noise = textures::noise();
+        let noise = split_noise(card.split, f.sw);
         let (sw, h, step) = (f.sw, f.h, f.slow.noise);
         layer = layer.child(full().opacity(f.badge_snow.min(1.0)).child(paint(move |b| {
             noise_frame(b, (0.0, 0.0, sw, h), [8.0; 4], step, &noise);

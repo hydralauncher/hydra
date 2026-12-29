@@ -64,6 +64,10 @@ impl Brush<'_> {
         }
     }
 
+    pub fn scale(&self) -> f32 {
+        self.window.scale_factor()
+    }
+
     pub fn rect(&mut self, r: Rect, color: impl Into<Background>) {
         self.round(r, [0.0; 4], color);
     }
@@ -149,12 +153,53 @@ impl Brush<'_> {
             .paint_image(shown, image, corners(radii), 0.0, data.clone(), 0, false);
     }
 
+    pub fn photo(&mut self, shown: Rect, image: Rect, radii: [f32; 4], data: &Arc<RenderImage>) {
+        let scale = self.window.scale_factor();
+        let data = super::textures::fitted(data, image.2 * scale, image.3 * scale);
+        self.picture(shown, image, radii, &data);
+    }
+
+    pub fn split_photo(
+        &mut self,
+        shown: Rect,
+        image: Rect,
+        radii: [f32; 4],
+        data: &Arc<RenderImage>,
+        split: f32,
+    ) {
+        let scale = self.scale();
+        let shift = (split * scale).round().max(0.0);
+        if shift < 1.0 {
+            return self.photo(shown, image, radii, data);
+        }
+        if shown.2 <= 0.0 || shown.3 <= 0.0 {
+            return;
+        }
+        let side = |value: f32| (value * scale).round().max(1.0) as u32;
+        let cut = super::textures::Cut {
+            left: ((shown.0 - image.0) * scale).round() as i32,
+            top: ((shown.1 - image.1) * scale).round() as i32,
+            image: (side(image.2), side(image.3)),
+            shown: (side(shown.2), side(shown.3)),
+            radii: radii.map(|radius| (radius * scale).round() as u32),
+        };
+        if let Some(texture) = super::textures::split(data, &cut, shift as u32) {
+            let margin = shift / scale;
+            let wide = (shown.0 - margin, shown.1, shown.2 + 2.0 * margin, shown.3);
+            self.image(wide, &texture);
+        }
+    }
+
+    pub fn split_image(&mut self, r: Rect, data: &Arc<RenderImage>, split: f32) {
+        self.split_photo(r, r, [0.0; 4], data, split);
+    }
+
     pub fn image(&mut self, r: Rect, data: &Arc<RenderImage>) {
         self.picture(r, r, [0.0; 4], data);
     }
 
     pub fn cover(&mut self, r: Rect, radius: f32, zoom: f32, data: &Arc<RenderImage>) {
-        self.picture(r, cover_rect(r, zoom, data), [radius; 4], data);
+        self.photo(r, cover_rect(r, zoom, data), [radius; 4], data);
     }
 }
 
@@ -284,6 +329,7 @@ pub fn dashes(
 
 pub fn ring(brush: &mut Brush, side: f32, degrees: f32, stops: &[(u32, f32)]) {
     const BANDS: usize = 48;
+    const OVERLAP: f32 = 1.0;
     let outer = rounded((0.0, 0.0, side, side), 8.0);
     let inner = rounded((3.0, 3.0, side - 6.0, side - 6.0), 5.0);
     let (sin, cos) = degrees.to_radians().sin_cos();
@@ -303,7 +349,7 @@ pub fn ring(brush: &mut Brush, side: f32, degrees: f32, stops: &[(u32, f32)]) {
             .iter()
             .map(|quad| {
                 let above = half(quad, |p| along(p) - low);
-                half(&above, |p| high - along(p))
+                half(&above, |p| high + OVERLAP / length - along(p))
             })
             .filter(|piece| piece.len() > 2)
             .collect();
@@ -312,6 +358,10 @@ pub fn ring(brush: &mut Brush, side: f32, degrees: f32, stops: &[(u32, f32)]) {
 }
 
 fn blend(stops: &[(u32, f32)], t: f32) -> Rgba {
+    col(blend_rgb(stops, t), 1.0)
+}
+
+pub fn blend_rgb(stops: &[(u32, f32)], t: f32) -> u32 {
     let channel = |c: u32, shift: u32| ((c >> shift) & 0xff) as f32;
     let mix = |a: u32, b: u32, k: f32| {
         let v = |shift| (channel(a, shift) + (channel(b, shift) - channel(a, shift)) * k).round();
@@ -326,9 +376,9 @@ fn blend(stops: &[(u32, f32)], t: f32) -> Rgba {
             } else {
                 1.0
             };
-            return col(mix(previous.0, stop.0, k.clamp(0.0, 1.0)), 1.0);
+            return mix(previous.0, stop.0, k.clamp(0.0, 1.0));
         }
         previous = stop;
     }
-    col(previous.0, 1.0)
+    previous.0
 }

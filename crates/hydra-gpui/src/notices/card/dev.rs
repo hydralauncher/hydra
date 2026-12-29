@@ -744,7 +744,11 @@ mod sheet {
         let (w, h, scale) = if shot.screen.is_some() {
             (1_280, 720, 1.0)
         } else {
-            (1_200, 440, 2.0)
+            let scale = std::env::var("HYDRA_DEV_NOTICE_SCALE")
+                .ok()
+                .and_then(|v| v.parse::<f32>().ok())
+                .unwrap_or(2.0);
+            ((600.0 * scale) as i32, (220.0 * scale) as i32, scale)
         };
         (
             Size {

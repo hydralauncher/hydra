@@ -198,6 +198,7 @@ pub struct Frame {
     pub glint_s: f32,
     pub glint_v: f32,
     pub glint_y: f32,
+    pub stripes_settled: bool,
     pub stripes: Vec<([(f32, f32); 4], u32)>,
     pub bars: Vec<Bar>,
     pub copper: Vec<(f32, u32, f32)>,
@@ -909,6 +910,7 @@ pub fn compute(spec: &Spec, t: f32, anchor: f32, area: Area) -> Frame {
     let lim = spec.lim;
 
     let mut stripes = Vec::new();
+    let mut stripes_settled = cls;
     if cls {
         for (i, &color) in STRIPES.iter().enumerate() {
             let fi = i as f32;
@@ -919,6 +921,7 @@ pub fn compute(spec: &Spec, t: f32, anchor: f32, area: Area) -> Frame {
             } else {
                 out_expo(seg(t, at - 140.0, at + 460.0))
             };
+            stripes_settled &= u >= 0.999;
             if u <= 0.0 {
                 continue;
             }
@@ -1261,6 +1264,7 @@ pub fn compute(spec: &Spec, t: f32, anchor: f32, area: Area) -> Frame {
             (0.4 + tier as f32 * 0.2) * gl
         },
         glint_y: 110.0 + if n > 0 { rest } else { 0.0 },
+        stripes_settled: stripes_settled && tray_w >= w,
         stripes,
         bars,
         copper,

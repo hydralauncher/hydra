@@ -42,7 +42,7 @@ use crate::components::select::{Select, SelectOption};
 use crate::components::text_field::{FieldTheme, text_field, text_state};
 use crate::components::{ButtonTheme, ScrollArea, button};
 use crate::nav::NavEvent;
-use crate::services::prefs;
+use crate::services::{achievement_samples, prefs};
 use crate::theme::{self, black, ease, hex, white};
 use crate::ui_thread;
 use logic::pref_bool;
@@ -133,6 +133,7 @@ pub struct SettingsPage {
     diagnostics_position: Select,
     position: Select,
     sound: Select,
+    test_game: Select,
     max_speed: Entity<EditableTextState>,
     manual_trackers: Entity<EditableTextState>,
     trackers_url: Entity<EditableTextState>,
@@ -236,6 +237,7 @@ impl SettingsPage {
             diagnostics_position: Select::default(),
             position: Select::default(),
             sound: Select::default(),
+            test_game: Select::default(),
             max_speed,
             manual_trackers,
             trackers_url,
@@ -1673,6 +1675,35 @@ impl SettingsPage {
                 crate::notices::sound::preview(&value);
             },
         );
+        let games = achievement_samples::games();
+        let test_game = achievement_samples::chosen(&games);
+        let test_games: Vec<SelectOption> = std::iter::once(SelectOption::new(
+            "",
+            tr("settings.test_notification_sample"),
+        ))
+        .chain(
+            games
+                .into_iter()
+                .map(|(key, title)| SelectOption::new(key, title)),
+        )
+        .collect();
+        let test_select = self.test_game.render_with(
+            "settings-notification-test-game",
+            &test_games,
+            &test_game,
+            false,
+            Default::default(),
+            window,
+            cx,
+            |page: &mut SettingsPage| &mut page.test_game,
+            |page: &mut SettingsPage, value, _, cx| {
+                page.set_pref(
+                    achievement_samples::GAME_PREFERENCE,
+                    json!(value.to_string()),
+                    cx,
+                );
+            },
+        );
         let fraction = self.volume as f32 / 100.0;
         let volume_bounds = self.volume_bounds.clone();
         // the thumb grows 1.1 under the pointer, 1.05 pressed, and its
@@ -1814,13 +1845,29 @@ impl SettingsPage {
                             ),
                     ),
             )
-            .child(
-                div().flex().child(
-                    button("settings-test-notification", ButtonTheme::Primary)
-                        .label(tr("settings.test_notification"))
-                        .on_click(|_, _, cx| crate::notices::show_test(cx)),
-                ),
-            );
+            .child(labeled(
+                tr("settings.test_notification_game"),
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(div().w(px(280.)).child(test_select))
+                    .child(
+                        button("settings-test-notification", ButtonTheme::Primary)
+                            .label(tr("settings.test_notification"))
+                            .on_click(|_, _, cx| {
+                                achievement_samples::show(
+                                    |cx| {
+                                        crate::components::toast::error(
+                                            tr("settings.test_notification_empty"),
+                                            cx,
+                                        );
+                                    },
+                                    cx,
+                                );
+                            }),
+                    ),
+            ));
         div()
             .flex()
             .flex_col()

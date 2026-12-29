@@ -267,7 +267,6 @@ impl Card<'_> {
         inner = inner.child(self.words(window));
         inner = self.columns(window, inner);
         inner = inner.child(self.sheen());
-        let edge = f.clone();
         let lead = f.lead_o;
         at(f.seal_x, top, f.tray_w, f.h)
             .opacity(f.seal_o)
@@ -279,11 +278,12 @@ impl Card<'_> {
                     .shadow(vec![shadow(0x000000, 0.46, 10.0, 28.0, 0.0)]),
             )
             .child(full().overflow_hidden().child(inner))
-            .child(full().child(paint(move |b| {
-                let (color, alpha) = edge.edge;
-                let line = rounded((0.5, 0.5, (edge.tray_w - 1.0).max(0.0), edge.h - 1.0), 7.5);
-                b.stroke(&[line], true, 1.0, col(color, alpha));
-            })))
+            .child(
+                full()
+                    .rounded(px(8.0))
+                    .border_1()
+                    .border_color(col(f.edge.0, f.edge.1)),
+            )
             .when(lead > 0.0, |d| {
                 d.child(
                     at(f.tray_w - 3.0, 0.0, 3.0, f.h)
@@ -302,6 +302,7 @@ impl Card<'_> {
             && f.art_o > 0.0
         {
             let height = if self.spec.classic { 191.0 } else { 110.0 };
+            let split = self.split;
             let frame = f.clone();
             layer = layer.child(full().opacity(f.art_o).child(paint(move |b| {
                 let x = frame.w - 340.0;
@@ -310,7 +311,7 @@ impl Card<'_> {
                 let image = cover_rect((x, y, 340.0, height), 1.0, &art);
                 let radius = 8.0;
                 b.masked(shown, 306.0, |b| {
-                    b.picture(shown, image, [0.0, radius, radius, 0.0], &art);
+                    b.split_photo(shown, image, [0.0, radius, radius, 0.0], &art, split);
                 });
             })));
         }
@@ -456,21 +457,20 @@ impl Card<'_> {
         weight: FontWeight,
         color: u32,
     ) -> Div {
-        let mut out = div().relative().flex_none().h(px(line));
+        let write = move |color| label(size, line, weight, color).child(text.clone());
+        self.ghosted(&write)
+            .h(px(line))
+            .child(shaded(self.spec.classic, || write(col(color, 1.0))))
+    }
+
+    fn ghosted(&self, text: impl Fn(gpui::Rgba) -> Div) -> Div {
+        let mut out = div().relative().flex_none();
         if self.split > 0.3 {
             for (dx, tint) in [(-self.split, 0xff0000), (self.split, 0x00ffff)] {
-                out = out.child(
-                    label(size, line, weight, col(tint, 0.6))
-                        .absolute()
-                        .top_0()
-                        .left(px(dx))
-                        .child(text.clone()),
-                );
+                out = out.child(text(col(tint, 0.9)).absolute().top_0().left(px(dx)));
             }
         }
-        out.child(shaded(self.spec.classic, move || {
-            label(size, line, weight, col(color, 1.0)).child(text.clone())
-        }))
+        out
     }
 
     fn columns(&self, window: &mut Window, mut inner: Div) -> Div {
@@ -544,8 +544,9 @@ impl Card<'_> {
             inner = inner.child(end);
         }
         if !f.stripes.is_empty() {
+            let split = self.split;
             let frame = f.clone();
-            inner = inner.child(full().child(paint(move |b| classic::stripes(b, &frame))));
+            inner = inner.child(full().child(paint(move |b| classic::stripes(b, &frame, split))));
         }
         inner
     }
@@ -593,7 +594,7 @@ impl Card<'_> {
     fn roll(&self, _window: &mut Window) -> Div {
         let f = &self.f;
         let size = if self.spec.ach { 30.0 } else { 22.0 };
-        let counter = || {
+        let counter = |color| {
             let mut rows = div()
                 .relative()
                 .top(px(f.roll_y))
@@ -608,25 +609,24 @@ impl Card<'_> {
                 };
                 rows = rows.child(div().h(px(34.0)).child(text));
             }
-            number(size, 34.0, FontWeight::BOLD, col(f.light, 1.0))
+            number(size, 34.0, FontWeight::BOLD, color)
                 .h(px(34.0))
                 .overflow_hidden()
                 .child(rows)
         };
         let raise = if self.spec.tail.is_some() { -2.5 } else { 0.0 };
-        let mut out = div()
-            .flex()
-            .flex_none()
-            .items_start()
-            .gap(px(2.0))
-            .child(shaded(self.spec.classic, counter).top(px(raise)));
+        let mut out = div().flex().flex_none().items_start().gap(px(2.0)).child(
+            self.ghosted(counter)
+                .child(shaded(self.spec.classic, || counter(col(f.light, 1.0))))
+                .top(px(raise)),
+        );
         if let Some(tail) = self.spec.tail {
+            let total =
+                |color| number(15.0, 34.0, FontWeight::SEMIBOLD, color).child(format!("/{tail}"));
             out = out.child(
-                shaded(self.spec.classic, || {
-                    number(15.0, 34.0, FontWeight::SEMIBOLD, col(SOFT, 1.0))
-                        .child(format!("/{tail}"))
-                })
-                .top(px(size * 0.17)),
+                self.ghosted(total)
+                    .child(shaded(self.spec.classic, || total(col(SOFT, 1.0))))
+                    .top(px(size * 0.17)),
             );
         }
         out
@@ -731,6 +731,7 @@ impl Card<'_> {
         };
         let well = (f.done && !classic).then(textures::well);
         let (light, accent, dark) = (tone.light, tone.accent, tone.dark);
+        let (scale, split) = (self.scale, self.split);
         full()
             .transform(ElementTransform::scale(f.shrink))
             .child(paint(move |b| {
@@ -764,7 +765,12 @@ impl Card<'_> {
                         (light, 1.0),
                     ]
                 };
-                ring(b, side, f.slow.metal_angle, stops);
+                if classic {
+                    let image = textures::ring(side, scale, f.slow.metal_angle, stops);
+                    b.split_image((0.0, 0.0, side, side), &image, split);
+                } else {
+                    ring(b, side, f.slow.metal_angle, stops);
+                }
             }))
     }
 
@@ -786,6 +792,7 @@ impl Card<'_> {
             Some(0xffffff)
         };
         let raster = self.device(width);
+        let split = self.split;
         let mut mark = at((f.sw - width) / 2.0, (f.sh - height) / 2.0, width, height);
         if f.mark_rot != 0.0 {
             mark = mark.transform(ElementTransform::identity().then_rotate_degrees(f.mark_rot));
@@ -793,7 +800,7 @@ impl Card<'_> {
         if f.body_o > 0.0 {
             let body = textures::mark(Part::Body, fill, raster);
             mark = mark.child(full().opacity(f.body_o).child(paint(move |b| {
-                b.image((0.0, 0.0, width, height), &body);
+                b.split_image((0.0, 0.0, width, height), &body, split);
             })));
         }
         let unit = width / 55.0;
@@ -804,7 +811,7 @@ impl Card<'_> {
             let image = textures::mark(Part::Head(i), fill, raster);
             let (dx, dy) = (head.dx * unit, head.dy * unit);
             mark = mark.child(full().opacity(head.o).child(paint(move |b| {
-                b.image((dx, dy, width, height), &image);
+                b.split_image((dx, dy, width, height), &image, split);
             })));
         }
         mark
@@ -852,6 +859,7 @@ impl Card<'_> {
         let vignette = classic.then(textures::vignette);
         let frame = f.clone();
         let over = f.clone();
+        let split = self.split;
         let mut pic = full()
             .opacity(f.pic_o)
             .transform(ElementTransform::scale_xy(f.tube_scale.0, f.tube_scale.1))
@@ -893,7 +901,7 @@ impl Card<'_> {
                 {
                     return;
                 }
-                b.picture(clipped, art, radii, &image);
+                b.split_photo(clipped, art, radii, &image, split);
             }));
         if let Some(noise) = noise {
             let step = f.slow.noise;
@@ -953,7 +961,7 @@ impl Card<'_> {
                 .child(paint(move |b| {
                     let whole = (-(column as f32) * PITCH, -(row as f32) * PITCH, 56.0, 56.0);
                     let art = cover_rect(whole, 1.0, &picture);
-                    b.picture((0.0, 0.0, SIDE, SIDE), art, radii, &picture);
+                    b.photo((0.0, 0.0, SIDE, SIDE), art, radii, &picture);
                 })),
             );
         }

@@ -93,6 +93,7 @@ pub(super) fn test() -> Vec<Notice> {
     let mut platinum = achievement(&test_info(false, false, true));
     platinum.roll = vec![55, 56];
     platinum.total = Some(56);
+    platinum.others = vec![sample_picture(); 55];
     vec![
         achievement(&test_info(false, false, false)),
         achievement(&test_info(true, false, false)),

@@ -2,6 +2,7 @@
 //! UI through `ui_thread`.
 
 pub mod achievement_export;
+pub mod achievement_samples;
 pub mod achievement_setup;
 pub mod achievements;
 pub mod analytics;
