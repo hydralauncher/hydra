@@ -517,13 +517,15 @@ static PORTAL: Mutex<Option<hydra_capture::wayland::global_shortcuts::ShortcutBi
 #[cfg(target_os = "linux")]
 static PORTAL_GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 #[cfg(target_os = "linux")]
-static OVERLAY_PORTAL: Mutex<Option<hydra_capture::wayland::global_shortcuts::ShortcutBinding>> =
-    Mutex::new(None);
+static OVERLAY_PORTAL: Mutex<Vec<hydra_capture::wayland::global_shortcuts::ShortcutBinding>> =
+    Mutex::new(Vec::new());
 #[cfg(target_os = "linux")]
 static OVERLAY_PORTAL_GENERATION: std::sync::atomic::AtomicU64 =
     std::sync::atomic::AtomicU64::new(0);
 #[cfg(target_os = "linux")]
 const OVERLAY_ACCELERATOR: &str = "Alt+H";
+#[cfg(target_os = "linux")]
+const METRICS_ACCELERATOR: &str = "Alt+J";
 
 fn register_overlay_portal_shortcut(state: &mut State) {
     if state.overlay_portal {
@@ -539,6 +541,12 @@ fn register_overlay_portal_shortcut(state: &mut State) {
         }
         let generation = OVERLAY_PORTAL_GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
         std::thread::spawn(move || {
+            let keep = |binding| {
+                let mut held = OVERLAY_PORTAL.lock().unwrap_or_else(|e| e.into_inner());
+                if OVERLAY_PORTAL_GENERATION.load(Ordering::SeqCst) == generation {
+                    held.push(binding);
+                }
+            };
             let result = global_shortcuts::bind_as(
                 global_shortcuts::OVERLAY_SHORTCUT_ID,
                 OVERLAY_ACCELERATOR,
@@ -550,17 +558,29 @@ fn register_overlay_portal_shortcut(state: &mut State) {
                 },
             );
             match result {
-                Ok(binding) => {
-                    let mut slot = OVERLAY_PORTAL.lock().unwrap_or_else(|e| e.into_inner());
-                    if OVERLAY_PORTAL_GENERATION.load(Ordering::SeqCst) == generation {
-                        *slot = Some(binding);
-                    }
-                }
+                Ok(binding) => keep(binding),
                 Err(error) => {
                     log::warn!("Overlay portal shortcut was not registered: {error:?}");
                     if OVERLAY_PORTAL_GENERATION.load(Ordering::SeqCst) == generation {
                         with_state(|state| state.overlay_portal = false);
                     }
+                    return;
+                }
+            }
+            let metrics = global_shortcuts::bind_as(
+                global_shortcuts::METRICS_SHORTCUT_ID,
+                METRICS_ACCELERATOR,
+                "Change how much the in-game performance overlay shows",
+                move || {
+                    if with_state(|state| state.listening) {
+                        crate::game_overlay::cycle_metrics();
+                    }
+                },
+            );
+            match metrics {
+                Ok(binding) => keep(binding),
+                Err(error) => {
+                    log::warn!("Metrics portal shortcut was not registered: {error:?}");
                 }
             }
         });
@@ -575,12 +595,10 @@ fn unregister_overlay_portal_shortcut(state: &mut State) {
     #[cfg(target_os = "linux")]
     {
         OVERLAY_PORTAL_GENERATION.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        let binding = OVERLAY_PORTAL
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .take();
-        if let Some(binding) = binding {
-            std::thread::spawn(move || drop(binding));
+        let bindings =
+            std::mem::take(&mut *OVERLAY_PORTAL.lock().unwrap_or_else(|e| e.into_inner()));
+        if !bindings.is_empty() {
+            std::thread::spawn(move || drop(bindings));
         }
     }
 }
@@ -688,6 +706,9 @@ fn handle_native_event(generation: u64, event: ScreenshotInputEvent) {
         if event.kind == "overlay-toggle" {
             return Some(Dispatch::ToggleOverlay);
         }
+        if event.kind == "overlay-metrics" {
+            return Some(Dispatch::CycleMetrics);
+        }
         match event.source.as_str() {
             "keyboard" => Some(Dispatch::Trigger(TriggerSource::Keyboard)),
             "gamepad" => Some(Dispatch::Trigger(TriggerSource::Gamepad)),
@@ -699,6 +720,7 @@ fn handle_native_event(generation: u64, event: ScreenshotInputEvent) {
             trigger(source);
         }
         Some(Dispatch::ToggleOverlay) => crate::game_overlay::toggle(),
+        Some(Dispatch::CycleMetrics) => crate::game_overlay::cycle_metrics(),
         Some(Dispatch::Preview(preview)) => crate::game_overlay::request_preview(preview),
         _ => {}
     }
@@ -707,6 +729,7 @@ fn handle_native_event(generation: u64, event: ScreenshotInputEvent) {
 enum Dispatch {
     Trigger(TriggerSource),
     ToggleOverlay,
+    CycleMetrics,
     Preview(native::OverlayPreview),
 }
 

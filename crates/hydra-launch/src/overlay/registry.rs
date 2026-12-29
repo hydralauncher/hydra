@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use hydra_overlay_host::protocol::{
-    MAX_FRAME_HEIGHT, MAX_FRAME_WIDTH, SessionId, SessionView, session_id,
+    FrameTimes, MAX_FRAME_HEIGHT, MAX_FRAME_WIDTH, SessionId, SessionView, session_id,
 };
 use hydra_overlay_host::{ChannelError, SessionChannel};
 
@@ -146,6 +146,25 @@ impl SessionHandle {
             .map(|(_, slot)| slot.snapshot())
             .filter(|slot| slot.pid != 0)
             .collect()
+    }
+
+    /// The frame times the process in `slot` has recorded since `since`
+    /// (see [`ProcessSlot::frame_times`]); `None` once that slot belongs to
+    /// another process.
+    pub fn frame_times(
+        &self,
+        slot: &super::SlotSnapshot,
+        since: Option<u32>,
+        times: &mut Vec<u32>,
+    ) -> Option<FrameTimes> {
+        self.view()
+            .process_slots()
+            .map(|(_, live)| live)
+            .find(|live| {
+                let current = live.snapshot();
+                current.pid == slot.pid && current.nonce == slot.nonce
+            })
+            .map(|live| live.frame_times(since, times))
     }
 
     pub fn set_visible(&self, visible: bool) {

@@ -14,10 +14,10 @@ use hydra_launch::overlay::SessionHandle;
 use crate::achievement_notification;
 
 use super::{
-    FRAME_INTERVAL, READBACK_RETRY,
+    FRAME_INTERVAL, READBACK_RETRY, hud,
     layout::{Layout, Rect},
     panel,
-    renderer::Offscreen,
+    renderer::{Offscreen, Readback},
     transport,
 };
 
@@ -25,6 +25,7 @@ use super::{
 struct Content {
     layout: Layout,
     panel: Option<panel::Info>,
+    hud: Option<hud::Info>,
 }
 
 struct Canvas(Rc<RefCell<Option<Content>>>);
@@ -44,6 +45,11 @@ impl Render for Canvas {
                 .w(px(rect.width as f32 / layout.scale))
                 .h(px(rect.height as f32 / layout.scale))
         };
+        if let Some(rect) = layout.hud
+            && let Some(info) = content.hud.as_ref()
+        {
+            root = root.child(wrap(rect).child(info.render()));
+        }
         if let Some(rect) = layout.panel
             && let Some(info) = content.panel.as_ref()
         {
@@ -128,6 +134,7 @@ impl Surface {
         now: Instant,
         layout: Layout,
         panel: Option<panel::Info>,
+        hud: Option<hud::Info>,
         refresh: bool,
         cx: &mut App,
     ) -> Result<()> {
@@ -140,7 +147,7 @@ impl Surface {
         });
         let changed = self.layout != Some(layout);
         if changed || refresh {
-            *self.content.borrow_mut() = Some(Content { layout, panel });
+            *self.content.borrow_mut() = Some(Content { layout, panel, hud });
         }
         if changed {
             if !self
@@ -161,6 +168,16 @@ impl Surface {
             self.queued = Some(layout);
         }
         Ok(())
+    }
+
+    /// Hands over the pixels of the frame last drawn, once they are ready
+    /// (dev.rs).
+    pub fn capture(&mut self, read: impl FnOnce(Readback<'_>)) -> Result<bool> {
+        let ready = self.renderer.read_pending(read)?;
+        if ready {
+            self.queued = None;
+        }
+        Ok(ready)
     }
 
     pub fn invalidate(&mut self) {

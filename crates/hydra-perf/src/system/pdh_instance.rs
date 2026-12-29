@@ -1,0 +1,62 @@
+/// The adapter a `GPU Engine` counter instance belongs to, from a name such as
+/// `pid_4_luid_0x00000000_0x0000D1F2_phys_0_eng_0_engtype_3D`.
+pub fn adapter_of(instance: &str) -> Option<u64> {
+    let (_, luid) = instance.split_once("luid_")?;
+    let mut parts = luid.split('_');
+    let mut half = || u32::from_str_radix(parts.next()?.strip_prefix("0x")?, 16).ok();
+    let high = half()?;
+    let low = half()?;
+    Some(u64::from(high) << 32 | u64::from(low))
+}
+
+/// Per-process utilisation summed for each adapter.
+#[derive(Default)]
+pub struct AdapterLoads(Vec<(u64, f64)>);
+
+impl AdapterLoads {
+    pub fn clear(&mut self) {
+        self.0.clear();
+    }
+
+    pub fn add(&mut self, adapter: u64, load: f64) {
+        match self.0.iter_mut().find(|(known, _)| *known == adapter) {
+            Some((_, sum)) => *sum += load,
+            None => self.0.push((adapter, load)),
+        }
+    }
+
+    pub fn busiest(&self) -> Option<f32> {
+        self.0
+            .iter()
+            .map(|(_, sum)| *sum)
+            .reduce(f64::max)
+            .map(|sum| sum.clamp(0.0, 100.0) as f32)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_the_adapter_from_an_instance_name() {
+        let name = "pid_1234_luid_0x00000001_0x0000D1F2_phys_0_eng_0_engtype_3D";
+        assert_eq!(adapter_of(name), Some(0x0000_0001_0000_D1F2));
+        assert_eq!(adapter_of("pid_1234_phys_0"), None);
+        assert_eq!(adapter_of("pid_1_luid_0x0_zz_phys_0"), None);
+    }
+
+    #[test]
+    fn takes_the_busiest_adapter_and_clamps_it() {
+        let mut loads = AdapterLoads::default();
+        assert_eq!(loads.busiest(), None);
+        loads.add(1, 10.0);
+        loads.add(2, 30.0);
+        loads.add(1, 25.0);
+        assert_eq!(loads.busiest(), Some(35.0));
+        loads.add(2, 90.0);
+        assert_eq!(loads.busiest(), Some(100.0));
+        loads.clear();
+        assert_eq!(loads.busiest(), None);
+    }
+}

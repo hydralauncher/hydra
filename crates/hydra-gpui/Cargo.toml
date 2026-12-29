@@ -41,6 +41,7 @@ pulldown-cmark.workspace = true
 # parsing the recompilation README's HTML to sanitize it
 tl = "0.7"
 hydra-launch = { path = "../hydra-launch" }
+hydra-perf = { path = "../hydra-perf" }
 hydra-emulators = { path = "../hydra-emulators" }
 hydra-cloud-save = { path = "../hydra-cloud-save" }
 # the save stats parsers, a library loaded at run time

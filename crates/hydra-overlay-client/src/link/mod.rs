@@ -12,7 +12,7 @@ use hydra_overlay_protocol::{
 };
 use parking_lot::{Mutex, RwLock};
 
-use crate::clock::now_ms;
+use crate::clock::{now_ms, now_us};
 use crate::diag;
 
 #[cfg(unix)]
@@ -102,7 +102,7 @@ impl Link {
 
     pub fn note_present(&self, now: u32) {
         if let Some(slot) = self.slot() {
-            slot.record_present(now);
+            slot.record_present(now, now_us());
         }
     }
 

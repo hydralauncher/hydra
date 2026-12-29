@@ -34,6 +34,7 @@ fn foreground() -> Option<u32> {
 
 pub fn sessions_changed() {
     crate::screenshots::on_overlay_sessions_change();
+    crate::ui_thread::invoke(super::ensure_loop);
     #[cfg(target_os = "linux")]
     linux::wake();
 }

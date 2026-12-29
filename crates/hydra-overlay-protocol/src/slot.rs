@@ -1,7 +1,11 @@
+use alloc::vec::Vec;
 use core::marker::PhantomData;
 use core::sync::atomic::Ordering;
 
-use crate::layout::{PROCESS_SLOT_SIZE, header, process_slot};
+use crate::layout::{
+    FRAME_TIMES, MAX_FRAME_TIME_US, PAGE_SIZE, PROCESS_SLOT_SIZE, TIMING_SLOT_SIZE, header,
+    process_slot, timing_slot,
+};
 use crate::region::Region;
 use crate::session::SessionView;
 use crate::status::{Api, ProcessKind};
@@ -31,10 +35,22 @@ pub struct SlotSnapshot {
     pub error_count: u32,
 }
 
+/// Where a reader of a process's frame times stands.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FrameTimes {
+    /// Pass it back as `since` to read on from here.
+    pub next: u32,
+    /// Frames presented since `since` that had already been overwritten.
+    pub missed: u32,
+}
+
+const READ_ATTEMPTS: usize = 3;
+
 #[derive(Clone, Copy)]
 pub struct ProcessSlot<'view> {
     region: Region,
     base: usize,
+    timing: usize,
     view: PhantomData<&'view SessionView>,
 }
 
@@ -43,6 +59,7 @@ impl ProcessSlot<'_> {
         Self {
             region,
             base: header::PROCESS_TABLE + index * PROCESS_SLOT_SIZE,
+            timing: PAGE_SIZE + index * TIMING_SLOT_SIZE,
             view: PhantomData,
         }
     }
@@ -68,11 +85,18 @@ impl ProcessSlot<'_> {
                 .store(self.at(process_slot::DLL_VERSION), dll_version);
             self.region
                 .store(self.at(process_slot::POINTER_BITS), usize::BITS);
+            self.reset_frame_times();
         }
         claimed
     }
 
+    fn reset_frame_times(&self) {
+        self.region.store(self.timing + timing_slot::LAST_US, 0);
+        self.region.store(self.timing + timing_slot::COUNT, 0);
+    }
+
     pub fn release(&self) {
+        self.reset_frame_times();
         for field in (process_slot::NONCE..=process_slot::POINTER_BITS).step_by(4) {
             self.region.store(self.at(field), 0);
         }
@@ -89,12 +113,64 @@ impl ProcessSlot<'_> {
         self.region.store(self.at(process_slot::SWAPCHAINS), count);
     }
 
-    pub fn record_present(&self, now_ms: u32) {
+    /// `now_us` is a monotonic clock in microseconds, of which only the
+    /// distance to the previous present matters: it may wrap.
+    pub fn record_present(&self, now_ms: u32, now_us: u32) {
         self.region
             .wide(self.at(process_slot::PRESENTS))
             .fetch_add(1, Ordering::AcqRel);
         self.region
             .store(self.at(process_slot::LAST_PRESENT_MS), now_ms);
+        let now_us = now_us.max(1);
+        let last = self
+            .region
+            .word(self.timing + timing_slot::LAST_US)
+            .swap(now_us, Ordering::AcqRel);
+        let interval = now_us.wrapping_sub(last);
+        if last == 0 || interval == 0 || interval > MAX_FRAME_TIME_US {
+            return;
+        }
+        let count = self.region.word(self.timing + timing_slot::COUNT);
+        let index = count.load(Ordering::Acquire) as usize % FRAME_TIMES;
+        self.region
+            .store(self.timing + timing_slot::TIMES + index * 4, interval);
+        count.fetch_add(1, Ordering::AcqRel);
+    }
+
+    /// Appends to `times` the intervals between presents, in microseconds and
+    /// oldest first, recorded after `since`; with no `since`, only tells where
+    /// the process stands. The process keeps the last `FRAME_TIMES` of them.
+    pub fn frame_times(&self, since: Option<u32>, times: &mut Vec<u32>) -> FrameTimes {
+        let count = self.region.word(self.timing + timing_slot::COUNT);
+        let Some(since) = since else {
+            return FrameTimes {
+                next: count.load(Ordering::Acquire),
+                missed: 0,
+            };
+        };
+        let start = times.len();
+        let mut result = FrameTimes::default();
+        for _ in 0..READ_ATTEMPTS {
+            times.truncate(start);
+            let end = count.load(Ordering::Acquire);
+            let pending = end.wrapping_sub(since);
+            let kept = pending.min(FRAME_TIMES as u32);
+            let first = end.wrapping_sub(kept);
+            times.extend((0..kept).map(|offset| {
+                let index = first.wrapping_add(offset) as usize % FRAME_TIMES;
+                self.region
+                    .load(self.timing + timing_slot::TIMES + index * 4)
+            }));
+            result = FrameTimes {
+                next: end,
+                missed: pending - kept,
+            };
+            let written = count.load(Ordering::Acquire).wrapping_sub(first);
+            if written <= FRAME_TIMES as u32 {
+                break;
+            }
+        }
+        result
     }
 
     pub fn record_draw(&self, now_ms: u32, api: Api, width: u32, height: u32, seq: u32) {
@@ -192,5 +268,105 @@ impl ProcessSlot<'_> {
             last_error: load(process_slot::LAST_ERROR),
             error_count: load(process_slot::ERROR_COUNT),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    extern crate std;
+
+    use core::ptr::NonNull;
+    use std::vec;
+    use std::vec::Vec;
+
+    use super::*;
+    use crate::layout::HEADER_SIZE;
+    use crate::status::ProcessKind;
+
+    const PID: u32 = 7;
+    const FRAME_US: u32 = 16_667;
+
+    fn with_slot(test: impl FnOnce(ProcessSlot<'_>)) {
+        let mut header = vec![0u64; HEADER_SIZE / 8];
+        let base = NonNull::new(header.as_mut_ptr().cast::<u8>()).unwrap();
+        let view = unsafe { SessionView::create(base) };
+        let (_, slot) = view
+            .claim_process_slot(PID, 1, ProcessKind::Vulkan, 1)
+            .unwrap();
+        test(slot);
+    }
+
+    fn present(slot: &ProcessSlot<'_>, frames: u32, from_us: u32) {
+        for frame in 0..frames {
+            slot.record_present(0, from_us.wrapping_add(frame * FRAME_US));
+        }
+    }
+
+    #[test]
+    fn the_first_present_has_no_interval() {
+        with_slot(|slot| {
+            present(&slot, 1, 100);
+            assert_eq!(slot.frame_times(None, &mut Vec::new()).next, 0);
+        });
+    }
+
+    #[test]
+    fn intervals_come_back_oldest_first() {
+        with_slot(|slot| {
+            let start = slot.frame_times(None, &mut Vec::new()).next;
+            slot.record_present(0, 1000);
+            slot.record_present(0, 3000);
+            slot.record_present(0, 6000);
+            let mut times = Vec::new();
+            let read = slot.frame_times(Some(start), &mut times);
+            assert_eq!(times, [2000, 3000]);
+            assert_eq!(read, FrameTimes { next: 2, missed: 0 });
+            assert_eq!(slot.frame_times(Some(read.next), &mut times).next, 2);
+            assert_eq!(times.len(), 2);
+        });
+    }
+
+    #[test]
+    fn a_slow_reader_is_told_what_it_missed() {
+        with_slot(|slot| {
+            present(&slot, FRAME_TIMES as u32 + 11, 1);
+            let mut times = Vec::new();
+            let read = slot.frame_times(Some(0), &mut times);
+            assert_eq!(times.len(), FRAME_TIMES);
+            assert_eq!(read.missed, 10);
+            assert!(times.iter().all(|micros| *micros == FRAME_US));
+        });
+    }
+
+    #[test]
+    fn a_pause_is_not_a_frame() {
+        with_slot(|slot| {
+            slot.record_present(0, 1);
+            slot.record_present(0, MAX_FRAME_TIME_US + 2);
+            slot.record_present(0, MAX_FRAME_TIME_US + 2 + FRAME_US);
+            let mut times = Vec::new();
+            slot.frame_times(Some(0), &mut times);
+            assert_eq!(times, [FRAME_US]);
+        });
+    }
+
+    #[test]
+    fn the_clock_may_wrap() {
+        with_slot(|slot| {
+            present(&slot, 3, u32::MAX - FRAME_US);
+            let mut times = Vec::new();
+            slot.frame_times(Some(0), &mut times);
+            assert_eq!(times, [FRAME_US, FRAME_US]);
+        });
+    }
+
+    #[test]
+    fn a_new_process_starts_from_nothing() {
+        with_slot(|slot| {
+            present(&slot, 5, 1);
+            slot.release();
+            assert!(slot.claim(PID, 2, ProcessKind::Vulkan, 1));
+            assert_eq!(slot.frame_times(None, &mut Vec::new()).next, 0);
+        });
     }
 }

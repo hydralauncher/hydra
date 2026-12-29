@@ -1,4 +1,5 @@
 mod dev;
+mod hud;
 mod layout;
 mod panel;
 #[cfg(windows)]
@@ -32,6 +33,13 @@ const MIN_FRAME_YIELD: Duration = Duration::from_millis(1);
 const READBACK_RETRY: Duration = Duration::from_millis(2);
 const ACK_TIMEOUT: Duration = Duration::from_millis(500);
 const PANEL_REFRESH: Duration = Duration::from_millis(500);
+const HUD_REFRESH: Duration = Duration::from_millis(250);
+/// How often the loop runs while the metrics are all that shows: often
+/// enough to take in every frame time of a game at a thousand frames a second.
+const HUD_TICK: Duration = Duration::from_millis(50);
+/// How long the metrics stay away after the game stopped drawing them.
+const HUD_RETRY: Duration = Duration::from_secs(5);
+const HUD_LEVEL_KEY: &str = "overlayMetricsLevel";
 const MAX_RETRY_SECONDS: u64 = 30;
 const MAX_RETRY_EXPONENT: u32 = 5;
 
@@ -39,6 +47,8 @@ const MAX_RETRY_EXPONENT: u32 = 5;
 struct Content {
     card: bool,
     panel: bool,
+    /// The metrics' level of detail, 0 when they are off.
+    hud: u8,
 }
 
 struct Shown {
@@ -62,6 +72,11 @@ struct Controller {
     panel_info: Option<panel::Info>,
     last_panel: Option<Instant>,
     telemetry: telemetry::Telemetry,
+    hud_level: u8,
+    hud_info: Option<hud::Info>,
+    last_hud: Option<Instant>,
+    hud_retry_at: Option<Instant>,
+    meter: hud::Meter,
     running: bool,
     #[cfg(windows)]
     pointer_down: Option<bool>,
@@ -81,7 +96,12 @@ fn guarded<T>(action: impl FnOnce() -> T) -> Result<T> {
 }
 
 pub fn start(cx: &mut App) {
-    cx.set_global(OverlayGlobal(Rc::default()));
+    let controller = Rc::<RefCell<Controller>>::default();
+    controller.borrow_mut().hud_level = crate::app::preferences()
+        .get(HUD_LEVEL_KEY)
+        .and_then(serde_json::Value::as_u64)
+        .map_or(0, |level| level.min(u64::from(hud::LEVELS)) as u8);
+    cx.set_global(OverlayGlobal(controller));
     overlay::on_sessions_change(route::sessions_changed);
     overlay::restore(crate::app::db());
     #[cfg(target_os = "linux")]
@@ -110,6 +130,29 @@ fn toggle_in_app(cx: &mut App) {
         log::error!("Overlay toggle failed: {error}");
     }
     set_overlay_previews_active(false);
+    ensure_loop(cx);
+}
+
+/// Steps the performance metrics to their next level of detail, and off
+/// after the last.
+pub fn cycle_metrics() {
+    crate::ui_thread::invoke(cycle_metrics_in_app);
+}
+
+fn cycle_metrics_in_app(cx: &mut App) {
+    let Some(controller) = controller(cx) else {
+        return;
+    };
+    let level = {
+        let mut state = controller.borrow_mut();
+        state.hud_level = (state.hud_level + 1) % (hud::LEVELS + 1);
+        state.last_hud = None;
+        state.hud_retry_at = None;
+        state.hud_level
+    };
+    let mut patch = serde_json::Map::new();
+    patch.insert(HUD_LEVEL_KEY.into(), level.into());
+    crate::services::prefs::update(patch, cx);
     ensure_loop(cx);
 }
 
@@ -162,8 +205,7 @@ fn ensure_loop(cx: &mut App) {
     };
     {
         let mut state = controller.borrow_mut();
-        if state.running || (state.panel.is_none() && state.card.is_none() && state.shown.is_none())
-        {
+        if state.running || !state.busy() {
             return;
         }
         state.running = true;
@@ -195,9 +237,16 @@ fn ensure_loop(cx: &mut App) {
                     }
                 }
                 let mut state = controller.borrow_mut();
-                if state.card.is_none() && state.panel.is_none() && state.shown.is_none() {
+                if !state.busy() {
                     state.running = false;
                     None
+                } else if state.card.is_none()
+                    && state
+                        .shown
+                        .as_ref()
+                        .is_some_and(|shown| !shown.content.card && !shown.content.panel)
+                {
+                    Some(HUD_TICK)
                 } else {
                     Some(
                         state
@@ -257,6 +306,14 @@ async fn pace(wait: Duration) -> bool {
 }
 
 impl Controller {
+    /// Whether anything shows, or may once a game draws.
+    fn busy(&self) -> bool {
+        self.panel.is_some()
+            || self.card.is_some()
+            || self.shown.is_some()
+            || (self.hud_level > 0 && !overlay::sessions().is_empty())
+    }
+
     fn preview_session(&self) -> Option<&Arc<SessionHandle>> {
         let (Some(shown), Some(panel)) = (&self.shown, &self.panel) else {
             return None;
@@ -353,13 +410,24 @@ impl Controller {
         }
         let card = self.card.as_ref().filter(|_| card_position.is_some());
         let panel = self.panel.as_ref().filter(|session| matches_route(session));
-        let Some(session) = card.or(panel).cloned() else {
+        let hud = candidate
+            .as_ref()
+            .filter(|_| self.hud_level > 0 && self.hud_retry_at.is_none_or(|until| now >= until));
+        let Some(session) = card.or(panel).or(hud).cloned() else {
+            self.meter.rest();
             self.hide();
             return Ok(None);
         };
         let content = Content {
             card: card.is_some(),
             panel: panel.is_some(),
+            hud: if hud.is_some() { self.hud_level } else { 0 },
+        };
+        let hud_slot = if content.hud > 0 {
+            self.meter.follow(&session)
+        } else {
+            self.meter.rest();
+            None
         };
         if self
             .shown
@@ -383,8 +451,10 @@ impl Controller {
                         "Overlay {} shown in game for {} (acked seq {seq})",
                         if content.card {
                             "notification"
-                        } else {
+                        } else if content.panel {
                             "panel"
+                        } else {
+                            "metrics"
                         },
                         session.key()
                     );
@@ -400,6 +470,7 @@ impl Controller {
         if stalled {
             self.hide();
             self.panel = None;
+            self.hud_retry_at = Some(now + HUD_RETRY);
             log::info!("Overlay hook did not confirm drawing for {}", session.key());
             return Ok(self
                 .card
@@ -410,6 +481,7 @@ impl Controller {
             session.canvas_hint(),
             card_position.as_deref(),
             content.panel,
+            (content.hud > 0).then_some(content.hud),
             cx,
         ) else {
             return Ok(None);
@@ -449,7 +521,22 @@ impl Controller {
             self.panel_info = Some(panel::Info::gather(&session, &mut self.telemetry, cx));
             self.last_panel = Some(now);
         }
-        surface.draw(now, layout, self.panel_info.clone(), refresh, cx)?;
+        let hud_refresh = content.hud > 0
+            && self
+                .last_hud
+                .is_none_or(|last| now.duration_since(last) >= HUD_REFRESH);
+        if hud_refresh {
+            self.hud_info = Some(self.meter.info(content.hud, hud_slot.as_ref()));
+            self.last_hud = Some(now);
+        }
+        surface.draw(
+            now,
+            layout,
+            self.panel_info.clone(),
+            self.hud_info.clone().filter(|_| content.hud > 0),
+            refresh || hud_refresh,
+            cx,
+        )?;
         Ok(None)
     }
 }

@@ -3,8 +3,8 @@ use core::ptr::NonNull;
 use core::sync::atomic::{Ordering, fence};
 
 use crate::layout::{
-    BYTES_PER_PIXEL, FORMAT_RGBA8_STRAIGHT, FRAME_SLOTS, MAGIC, MAPPING_SIZE, MAX_FRAME_HEIGHT,
-    MAX_FRAME_WIDTH, PAGE_SIZE, PROCESS_SLOTS, SLOT_SIZE, VERSION, frame_slot, header,
+    BYTES_PER_PIXEL, FORMAT_RGBA8_STRAIGHT, FRAME_SLOTS, HEADER_SIZE, MAGIC, MAPPING_SIZE,
+    MAX_FRAME_HEIGHT, MAX_FRAME_WIDTH, PROCESS_SLOTS, SLOT_SIZE, VERSION, frame_slot, header,
 };
 use crate::region::Region;
 use crate::slot::ProcessSlot;
@@ -95,7 +95,7 @@ impl SessionView {
             region: Region::new(base),
         };
         view.region.store(header::VERSION, VERSION);
-        view.region.store(header::HEADER_SIZE, PAGE_SIZE as u32);
+        view.region.store(header::HEADER_SIZE, HEADER_SIZE as u32);
         view.region.store(header::MAPPING_SIZE, MAPPING_SIZE as u32);
         view.region.store(header::MAGIC, MAGIC);
         view
@@ -203,7 +203,7 @@ impl SessionView {
         }
         for (index, bytes) in pixels.chunks_exact(4).enumerate() {
             self.region
-                .word(PAGE_SIZE + slot * SLOT_SIZE + index * 4)
+                .word(HEADER_SIZE + slot * SLOT_SIZE + index * 4)
                 .store(
                     u32::from_ne_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]),
                     Ordering::Relaxed,
@@ -258,7 +258,7 @@ impl SessionView {
             bytes.copy_from_slice(
                 &self
                     .region
-                    .word(PAGE_SIZE + slot * SLOT_SIZE + index * 4)
+                    .word(HEADER_SIZE + slot * SLOT_SIZE + index * 4)
                     .load(Ordering::Relaxed)
                     .to_ne_bytes(),
             );

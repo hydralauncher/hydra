@@ -48,10 +48,11 @@ Hydra executable.
   libdatachannel and libjuice (MPL-2.0), nlohmann-json and plog (MIT). Text:
   prebuilt/<platform>/THIRD_PARTY_NOTICES.txt (packages:
   licenses/torrent-bridge-THIRD_PARTY_NOTICES.txt).
-- The Noto Sans and Space Grotesk fonts, embedded in the executable
-  (crates/hydra-gpui/assets/fonts/): SIL Open Font License 1.1. Text: OFL.txt
-  and OFL-SpaceGrotesk.txt there (packages: licenses/OFL-NotoSans.txt and
-  OFL-SpaceGrotesk.txt).
+- The Noto Sans, Space Grotesk and Gasoek One fonts, embedded in the
+  executable (crates/hydra-gpui/assets/fonts/): SIL Open Font License 1.1.
+  Gasoek One is cut down to its Latin glyphs. Text: OFL.txt,
+  OFL-SpaceGrotesk.txt and OFL-GasoekOne.txt there (packages:
+  licenses/OFL-NotoSans.txt, OFL-SpaceGrotesk.txt and OFL-GasoekOne.txt).
 - rusty-leveldb 4.0.2 with Hydra's patches (third_party/rusty-leveldb/): MIT.
   Text: third_party/rusty-leveldb/LICENSE (packages: in
   licenses/THIRD-PARTY-RUST.html).

@@ -97,7 +97,7 @@ impl Link {
 
     pub(crate) fn note_present(&self, now: u32) {
         if let Some(slot) = self.slot() {
-            slot.record_present(now);
+            slot.record_present(now, hydra_overlay_client::clock::now_us());
         }
     }
 

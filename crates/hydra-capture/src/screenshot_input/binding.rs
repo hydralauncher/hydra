@@ -298,6 +298,7 @@ impl HotkeyBinding {
 pub struct InputBinding {
     pub hotkey: Option<HotkeyBinding>,
     pub overlay_hotkey: Option<HotkeyBinding>,
+    pub metrics_hotkey: Option<HotkeyBinding>,
     pub gamepad_mask: u32,
 }
 
@@ -752,7 +753,15 @@ fn normalize_windows_scan_code(scan_code: u16) -> u16 {
 }
 
 pub fn overlay_toggle_binding() -> Option<HotkeyBinding> {
-    find_key("KeyH").map(|key| HotkeyBinding {
+    alt_binding("KeyH")
+}
+
+pub fn overlay_metrics_binding() -> Option<HotkeyBinding> {
+    alt_binding("KeyJ")
+}
+
+fn alt_binding(key: &str) -> Option<HotkeyBinding> {
+    find_key(key).map(|key| HotkeyBinding {
         key,
         ctrl: false,
         alt: true,

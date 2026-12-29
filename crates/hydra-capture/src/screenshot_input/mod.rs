@@ -16,7 +16,7 @@ use unsupported as platform;
 use windows as platform;
 
 use binding::{
-    find_key, gamepad, overlay_toggle_binding, Backend, HotkeyBinding, HotkeyMatcher, InputBinding,
+    find_key, gamepad, overlay_metrics_binding, overlay_toggle_binding, Backend, HotkeyBinding, HotkeyMatcher, InputBinding,
     Modifiers, TriggerSource,
 };
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -85,6 +85,7 @@ pub enum EventKind {
     Trigger,
     Stopped,
     OverlayToggle,
+    OverlayMetrics,
     OverlayPreview(OverlayPreview),
 }
 
@@ -94,6 +95,7 @@ impl EventKind {
             EventKind::Trigger => "trigger",
             EventKind::Stopped => "stopped",
             EventKind::OverlayToggle => "overlay-toggle",
+            EventKind::OverlayMetrics => "overlay-metrics",
             EventKind::OverlayPreview(preview) => preview.event(),
         }
     }
@@ -240,6 +242,12 @@ impl Context {
         }
     }
 
+    pub fn emit_overlay_metrics(&self, source: TriggerSource, backend: Backend) {
+        if !self.is_stopped() {
+            (self.emit)(EventKind::OverlayMetrics, source, backend);
+        }
+    }
+
     pub fn report_stopped(&self, source: TriggerSource, backend: Backend) {
         if !self.is_stopped() {
             (self.emit)(EventKind::Stopped, source, backend);
@@ -279,13 +287,18 @@ fn parse_config(config: &ScreenshotInputConfig) -> ParsedConfig {
     });
     let gamepad_mask = gamepad::combo_mask(&config.gamepad_buttons).unwrap_or(0);
     let overlay_hotkey = config.overlay_toggle.then(overlay_toggle_binding).flatten();
-    let keyboard = hotkey.is_some() || overlay_hotkey.is_some();
+    let metrics_hotkey = config
+        .overlay_toggle
+        .then(overlay_metrics_binding)
+        .flatten();
+    let keyboard = hotkey.is_some() || overlay_hotkey.is_some() || metrics_hotkey.is_some();
     let gamepad = config.gamepad_enabled && gamepad_mask != 0;
 
     ParsedConfig {
         binding: InputBinding {
             hotkey,
             overlay_hotkey,
+            metrics_hotkey,
             gamepad_mask,
         },
         options: StartOptions { keyboard, gamepad },

@@ -229,6 +229,7 @@ fn run_raw_input(
         previews: super::OverlayPreviewKeys::default(),
         hotkey: HotkeyMatcher::default(),
         overlay_hotkey: HotkeyMatcher::default(),
+        metrics_hotkey: HotkeyMatcher::default(),
         shift: WindowsShiftTracker::new(key_down(VK_LSHIFT), key_down(VK_RSHIFT)),
         print_screen_down: false,
         modifier_releases: ModifierReleases::default(),
@@ -315,6 +316,7 @@ struct KeyboardState {
     previews: super::OverlayPreviewKeys,
     hotkey: HotkeyMatcher,
     overlay_hotkey: HotkeyMatcher,
+    metrics_hotkey: HotkeyMatcher,
     shift: WindowsShiftTracker,
     print_screen_down: bool,
     modifier_releases: ModifierReleases,
@@ -398,6 +400,15 @@ fn handle_raw_input(context: &Context, state: &mut KeyboardState, lparam: LPARAM
                 .on_key(code, pressed, &overlay, state.current_modifiers())
         {
             context.emit_overlay_toggle(TriggerSource::Keyboard, Backend::WindowsRawInput);
+        }
+    }
+    if let Some(metrics) = bindings.metrics_hotkey {
+        if code == metrics.key.platform_code()
+            && state
+                .metrics_hotkey
+                .on_key(code, pressed, &metrics, state.current_modifiers())
+        {
+            context.emit_overlay_metrics(TriggerSource::Keyboard, Backend::WindowsRawInput);
         }
     }
     let Some(binding) = bindings.hotkey else {

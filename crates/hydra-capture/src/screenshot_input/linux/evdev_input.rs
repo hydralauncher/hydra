@@ -161,6 +161,7 @@ struct Watcher {
     ignored: HashSet<PathBuf>,
     hotkey: HotkeyMatcher,
     overlay_hotkey: HotkeyMatcher,
+    metrics_hotkey: HotkeyMatcher,
     previews: super::super::OverlayPreviewKeys,
     inotify: Option<OwnedFd>,
 }
@@ -174,6 +175,7 @@ impl Watcher {
             ignored: HashSet::new(),
             hotkey: HotkeyMatcher::default(),
             overlay_hotkey: HotkeyMatcher::default(),
+            metrics_hotkey: HotkeyMatcher::default(),
             previews: super::super::OverlayPreviewKeys::default(),
             inotify: watch_input_dir(),
         }
@@ -281,6 +283,15 @@ impl Watcher {
                                     .emit_overlay_toggle(TriggerSource::Keyboard, Backend::Evdev);
                             }
                         }
+                        if let Some(metrics) = binding.metrics_hotkey {
+                            if self
+                                .metrics_hotkey
+                                .on_key(code, value != 0, &metrics, modifiers)
+                            {
+                                self.context
+                                    .emit_overlay_metrics(TriggerSource::Keyboard, Backend::Evdev);
+                            }
+                        }
                         if let Some(hotkey) = binding.hotkey {
                             if self.hotkey.on_key(code, value != 0, &hotkey, modifiers) {
                                 self.context.emit(TriggerSource::Keyboard, Backend::Evdev);
@@ -303,6 +314,7 @@ impl Watcher {
         if removed.keyboard.is_some() {
             self.hotkey.reset();
             self.overlay_hotkey.reset();
+            self.metrics_hotkey.reset();
             self.previews = Default::default();
         }
     }

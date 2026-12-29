@@ -49,6 +49,9 @@ pub static FONTS: &[&[u8]] = &[
     include_bytes!("../assets/fonts/SpaceGrotesk-Medium.ttf"),
     include_bytes!("../assets/fonts/SpaceGrotesk-SemiBold.ttf"),
     include_bytes!("../assets/fonts/SpaceGrotesk-Bold.ttf"),
+    // The frame rate of the in-game metrics (Gasoek One 1.001, cut down to
+    // its Latin glyphs)
+    include_bytes!("../assets/fonts/GasoekOne-Latin.ttf"),
 ];
 
 macro_rules! emulators {

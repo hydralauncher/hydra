@@ -3,7 +3,7 @@ use hydra_launch::overlay::Placement;
 
 use crate::achievement_notification::card;
 
-use super::panel;
+use super::{hud, panel};
 
 const MIN_SCALE: f32 = 0.5;
 const MAX_SCALE: f32 = 4.0;
@@ -35,6 +35,7 @@ pub struct Layout {
     pub bounds: Rect,
     pub card: Option<Rect>,
     pub panel: Option<Rect>,
+    pub hud: Option<Rect>,
     pub scale: f32,
     pub placement: Placement,
 }
@@ -44,6 +45,7 @@ impl Layout {
         (width, height): (u32, u32),
         card: Option<&str>,
         panel: bool,
+        hud: Option<u8>,
         cx: &App,
     ) -> Option<Self> {
         let primary = display_height(cx);
@@ -82,15 +84,27 @@ impl Layout {
                 height: h,
             }
         });
-        let bounds = match (card, panel) {
-            (Some(card), Some(panel)) => card.union(panel),
-            (Some(rect), None) | (None, Some(rect)) => rect,
-            (None, None) => return None,
-        };
+        let hud = hud.map(|level| {
+            let (w, h) = hud::extent(level);
+            let (w, h) = size(w, h);
+            let (margin, _) = size(hud::MARGIN, 0.0);
+            let (x, y) = (margin.min(width - 1), margin.min(height - 1));
+            Rect {
+                x,
+                y,
+                width: w.min(width - x),
+                height: h.min(height - y),
+            }
+        });
+        let bounds = [card, panel, hud]
+            .into_iter()
+            .flatten()
+            .reduce(Rect::union)?;
         Some(Self {
             bounds,
             card,
             panel,
+            hud,
             scale,
             placement: Placement {
                 x: bounds.x,

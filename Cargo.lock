@@ -3927,6 +3927,7 @@ dependencies = [
  "hydra-i18n",
  "hydra-launch",
  "hydra-media",
+ "hydra-perf",
  "hydra-store",
  "hydra-theme",
  "hydra-torrent",
@@ -4092,6 +4093,16 @@ dependencies = [
  "hydra-overlay-client",
  "hydra-overlay-protocol",
  "parking_lot",
+]
+
+[[package]]
+name = "hydra-perf"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "log",
+ "sysinfo 0.40.5",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
