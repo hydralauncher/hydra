@@ -16,6 +16,7 @@ interface TipPoint {
 let content: TipContent | null = null;
 let point: [number, number] | null = null;
 let element: HTMLElement | null = null;
+let hovered: Element | null = null;
 let isWatching = false;
 const listeners = new Set<() => void>();
 
@@ -39,6 +40,8 @@ export function placeTip() {
   let y = py + OFFSET_Y;
   if (x + width > window.innerWidth - EDGE_MARGIN) x = px - width - FLIP_GAP;
   if (y + height > window.innerHeight - EDGE_MARGIN) y = py - height - FLIP_GAP;
+  x = Math.max(x, EDGE_MARGIN);
+  y = Math.max(y, EDGE_MARGIN);
   element.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
   element.style.opacity = "1";
 }
@@ -57,6 +60,7 @@ const watcher = (event: Event) => {
   ) {
     return;
   }
+  if (event.type === "pointermove") leaveTarget();
   hideTip();
 };
 
@@ -77,6 +81,20 @@ function stopWatching() {
   );
   document.removeEventListener("pointerleave", watcher);
 }
+
+export function enterTarget(target: Element) {
+  if (hovered && !hovered.contains(target)) hideTip();
+  hovered = target;
+}
+
+export function leaveTarget() {
+  hovered = null;
+}
+
+export const isMissedEntry = (target: Element, pointed: EventTarget) =>
+  target !== hovered &&
+  pointed instanceof Element &&
+  pointed.closest(`[${TIP_TARGET_ATTRIBUTE}]`) === target;
 
 export function showTip(next: TipContent, at: TipPoint) {
   point = [at.clientX, at.clientY];
