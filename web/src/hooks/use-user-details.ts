@@ -73,6 +73,7 @@ export function useUserDetails() {
         karma: userDetails?.karma || 0,
         allowCloudGifts:
           response.allowCloudGifts ?? userDetails?.allowCloudGifts ?? true,
+        showAdultGames: response.showAdultGames ?? userDetails?.showAdultGames,
       });
     },
     [
@@ -83,6 +84,7 @@ export function useUserDetails() {
       userDetails?.workwondersJwt,
       userDetails?.karma,
       userDetails?.allowCloudGifts,
+      userDetails?.showAdultGames,
     ]
   );
 

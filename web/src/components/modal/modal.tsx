@@ -40,6 +40,7 @@ export function Modal({
   const [isClosing, setIsClosing] = useState(false);
   const [portalTarget, setPortalTarget] = useState<Element | null>(null);
   const modalContentRef = useRef<HTMLDivElement | null>(null);
+  const titleId = useId();
   const descriptionId = useId();
 
   const { t } = useTranslation("modal");
@@ -140,6 +141,7 @@ export function Modal({
           className
         )}
         role="dialog"
+        aria-labelledby={title && !headerContent ? titleId : undefined}
         aria-describedby={description ? descriptionId : undefined}
         ref={modalContentRef}
         data-hydra-dialog
@@ -151,7 +153,7 @@ export function Modal({
         >
           {headerContent ?? (
             <div className="modal__header-title">
-              <h3>{title}</h3>
+              <h3 id={titleId}>{title}</h3>
               {description && <p id={descriptionId}>{description}</p>}
             </div>
           )}

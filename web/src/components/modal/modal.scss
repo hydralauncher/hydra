@@ -5,7 +5,7 @@
     running;
   background-color: globals.$background-color;
   border-radius: 4px;
-  min-width: 400px;
+  min-width: min(400px, 100%);
   max-width: 600px;
   color: globals.$body-color;
   max-height: 100%;
