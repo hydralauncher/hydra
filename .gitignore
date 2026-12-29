@@ -28,3 +28,4 @@ TO-DO.md
 # Node dependencies and package output
 node_modules/
 /dist/
+/decky/dist/

@@ -1,0 +1,282 @@
+import { toaster } from "@decky/api";
+import { Router } from "@decky/ui";
+import type { AppLifetimeNotification } from "@decky/ui/dist/globals/steam-client/GameSessions";
+import {
+  endSession,
+  getRecents,
+  getSaveLocations,
+  getSessionFiles,
+  getSessionsStartedAt,
+  getShortcut,
+  getStatus,
+  resumeSession,
+  startSession,
+  sweep,
+  syncLibrary,
+  type Cloud,
+  type Game,
+  type SessionStart,
+  type ShortcutInfo,
+} from "./backend";
+import { iconUrl } from "./format";
+import { findGame, needsFolder, useStore, type PendingShortcut } from "./store";
+import { isShortcut, shortcutExecutable, steamApp, type SteamApp } from "./steam";
+
+export function notify(body: string, game?: Game | null, title = "Hydra") {
+  const icon = game ? iconUrl(game) : null;
+  toaster.toast({
+    title,
+    body,
+    logo: icon ? <img src={icon} style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : undefined,
+  });
+}
+
+function needsPlayer(cloud: Cloud | null | undefined): boolean {
+  return !!cloud?.available && (cloud.state === "conflict" || cloud.state === "remote-ahead");
+}
+
+/** The plugin can't work any more (the account signed out, …). */
+function blockOn(error: string) {
+  if (error === "signed_out" || error === "launcher_missing") {
+    useStore.getState().setStatus(null, error);
+  }
+}
+
+export async function refreshRecents() {
+  const recents = await getRecents();
+  if (recents.ok) useStore.getState().setRecents(recents.data);
+}
+
+/** A game's save folders, and for a custom game without one, what its last session wrote. */
+export async function loadSaves(key: string) {
+  const answer = await getSaveLocations(key);
+  if (!answer.ok) return answer;
+  useStore.getState().setSaves(key, answer.data);
+  if (needsFolder(useStore.getState(), key)) await loadSessionFiles(key);
+  return answer;
+}
+
+export async function loadSessionFiles(key: string) {
+  const files = await getSessionFiles(key);
+  if (files.ok) useStore.getState().setSessionFiles(key, files.data);
+}
+
+/** What the backend knows of a running shortcut, by its executable in Steam. */
+async function lookUpShortcut(app: SteamApp): Promise<{ executable: string; info: ShortcutInfo } | null> {
+  const executable = await shortcutExecutable(app.appid);
+  if (!executable) return null;
+  const answer = await getShortcut(String(app.appid), executable, app.display_name);
+  if (!answer.ok) {
+    blockOn(answer.error);
+    return null;
+  }
+  useStore.getState().setShortcut(String(app.appid), answer.data.game?.key ?? null);
+  return { executable, info: answer.data };
+}
+
+/** The game behind a Steam app id: the app id itself, or a shortcut's game. */
+export function keyOf(appId: string): string | null {
+  const { shortcuts } = useStore.getState();
+  return appId in shortcuts ? shortcuts[appId] : appId;
+}
+
+/** The account, the library and the saves, when the plugin loads. */
+export async function boot() {
+  const { setStatus } = useStore.getState();
+  const status = await getStatus();
+  if (!status.ok) {
+    setStatus(null, status.error);
+    return;
+  }
+  setStatus(status.data, null);
+  await refreshRecents();
+
+  // Games that were running before the plugin loaded, and sessions whose
+  // game closed while it wasn't.
+  const running = new Map<string, { title: string; shortcut: boolean }>();
+  for (const listed of (Router as unknown as { RunningApps?: SteamApp[] }).RunningApps ?? []) {
+    const app = steamApp(listed.appid);
+    if (!app) continue;
+    if (!isShortcut(app)) {
+      running.set(String(app.appid), { title: app.display_name, shortcut: false });
+      continue;
+    }
+    const found = await lookUpShortcut(app);
+    if (!found) continue;
+    if (found.info.game) {
+      running.set(found.info.game.key, { title: found.info.game.title ?? app.display_name, shortcut: true });
+    } else {
+      offer(app, found.executable, found.info, Date.now());
+    }
+  }
+  const tracked = await getSessionsStartedAt();
+  for (const key of status.data.running) {
+    if (!running.has(key)) await gameClosed(key);
+  }
+  for (const [key, { title, shortcut }] of running) {
+    if (tracked[key]) {
+      trackSession(key, tracked[key]);
+    } else if (status.data.running.includes(key)) {
+      await resumeSession(key);
+      trackSession(key, Date.now());
+    } else {
+      await gameStarted(key, title, shortcut);
+    }
+  }
+
+  await syncLibrary();
+  await refreshRecents();
+  await sweepSaves();
+}
+
+function trackSession(key: string, startedAt: number) {
+  const { recents, startSession: track } = useStore.getState();
+  const game = recents.find((g) => g.key === key);
+  track(key, { startedAt, playTimeAtStart: game?.playTimeInMilliseconds ?? 0 });
+}
+
+/** While no game runs, saves made elsewhere are put in place. */
+async function sweepSaves() {
+  const { sessions, pending } = useStore.getState();
+  if (Object.keys(sessions).length > 0 || Object.keys(pending).length > 0) return;
+  const changes = await sweep();
+  if (!changes.ok) return;
+  for (const { game, cloud } of changes.data) {
+    useStore.getState().putGame(game);
+    const title = game.title ?? "A game";
+    if (cloud.state === "conflict") notify(`${title}: save conflict. Choose the save to keep.`, game);
+    else notify(`${title}: save restored from the cloud.`, game);
+  }
+}
+
+/** A running shortcut that isn't in the library waits in the panel for the player. */
+function offer(app: SteamApp, executable: string, info: ShortcutInfo, startedAt: number) {
+  useStore.getState().setPending(String(app.appid), {
+    shortcutId: String(app.appid),
+    name: app.display_name,
+    executable,
+    startedAt,
+    info,
+  });
+}
+
+async function gameStarted(key: string, title: string, shortcut: boolean) {
+  const started = await startSession(key, title, shortcut);
+  if (!started.ok) {
+    blockOn(started.error);
+    return;
+  }
+  if (!started.data) return;
+  const { game, added, cloud } = started.data;
+  const store = useStore.getState();
+  store.putGame({ ...game, running: true });
+  store.startSession(key, {
+    startedAt: Date.now(),
+    playTimeAtStart: game.playTimeInMilliseconds,
+  });
+  if (added) {
+    notify(`${title} added. Counting playtime.`, game);
+    // its artwork comes with the library
+    syncLibrary().then(refreshRecents);
+  }
+  if (needsPlayer(cloud)) {
+    notify(
+      cloud.state === "conflict"
+        ? `${title}: save conflict. This session won't upload.`
+        : `${title}: the cloud has a newer save. This session won't upload.`,
+      game
+    );
+  }
+}
+
+/**
+ * A running shortcut joined the library (added, or found to be a game of
+ * it): its session counts from when the game started.
+ */
+export function shortcutAdded(pending: PendingShortcut, started: SessionStart, linked: boolean) {
+  const { game } = started;
+  const store = useStore.getState();
+  const elapsed = Math.max(0, Date.now() - pending.startedAt);
+  store.setShortcut(pending.shortcutId, game.key);
+  store.setPending(pending.shortcutId, null);
+  store.putGame({ ...game, running: true });
+  store.startSession(game.key, {
+    startedAt: pending.startedAt,
+    // the backend counted the time played until now
+    playTimeAtStart: Math.max(0, game.playTimeInMilliseconds - elapsed),
+  });
+  const title = game.title ?? pending.name;
+  const choose = game.shop === "custom" && !!pending.info.hasCloud;
+  notify(
+    choose ? "This session counts. Choose its save folder after you quit." : "This session counts.",
+    game,
+    linked ? title : `${title} added to Hydra`
+  );
+}
+
+async function gameClosed(key: string) {
+  const store = useStore.getState();
+  store.endSession(key);
+  // With automatic sync on, the session's save uploads now.
+  const before = findGame(store, key)?.cloud;
+  const uploads = !!before?.available && !!before.automatic;
+  if (uploads) store.setSyncing(key, "upload");
+  const ended = await endSession(key);
+  if (uploads) useStore.getState().setSyncing(key, null);
+  if (!ended.ok) return;
+  const { game, cloud } = ended.data;
+  if (game) useStore.getState().putGame(game);
+  const title = game?.title ?? "Your game";
+  if (cloud.available && cloud.action === "upload") notify(`${title}: save uploaded.`, game);
+  else if (cloud.available && cloud.state === "conflict") {
+    notify(`${title}: save conflict. Choose the save to keep.`, game);
+  }
+  // A custom game's saves are where the player says.
+  if (game?.shop === "custom" && cloud.available) {
+    await loadSaves(key);
+    if (needsFolder(useStore.getState(), key)) notify(`${title}: choose its save folder.`, game);
+  }
+  await refreshRecents();
+  await sweepSaves();
+}
+
+async function appStarted(app: SteamApp) {
+  if (!isShortcut(app)) {
+    await gameStarted(String(app.appid), app.display_name, false);
+    return;
+  }
+  const startedAt = Date.now();
+  const found = await lookUpShortcut(app);
+  if (!found) return;
+  const { executable, info } = found;
+  if (info.game) await gameStarted(info.game.key, info.game.title ?? app.display_name, true);
+  else offer(app, executable, info, startedAt);
+}
+
+function appClosed(appId: string) {
+  const store = useStore.getState();
+  if (store.pending[appId]) {
+    // not added: nothing was counted
+    store.setPending(appId, null);
+    return;
+  }
+  const key = keyOf(appId);
+  if (key) void gameClosed(key);
+}
+
+const active = new Set<string>();
+
+export function onAppLifetime(notification: AppLifetimeNotification) {
+  const app = steamApp(notification.unAppID);
+  if (!app) return;
+  const appId = String(app.appid);
+  if (notification.bRunning) {
+    if (active.has(appId)) return;
+    active.add(appId);
+    void appStarted(app);
+    return;
+  }
+  const store = useStore.getState();
+  const key = keyOf(appId);
+  if (active.delete(appId) || store.pending[appId] || (key && store.sessions[key])) appClosed(appId);
+}
