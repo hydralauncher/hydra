@@ -27,14 +27,19 @@ The plugin zip holds one folder, `Hydra/`, with `dist/index.js`, `main.py`,
 
 1. Bump `version` in `package.json` (Decky shows it).
 2. On `main`, run the **Release (Decky plugin)** workflow from the Actions
-   tab. It builds `Hydra.zip` and publishes the GitHub release
+   tab. It builds `Hydra.zip` and uploads it to the builds bucket as
+   `decky/releases/<version>/Hydra.zip` and `decky/latest/Hydra.zip`, posts
+   it to Discord, and publishes a copy as the GitHub release
    `decky-v<version>`, never marked Latest (Hydra's Latest release is the
    app's).
 
-Pull requests that touch `decky/` or `crates/hydra-decky/` build the zip too
-and keep it as the run's artifact.
+Pull requests and pushes to `main` that touch `decky/` or
+`crates/hydra-decky/` build the zip too: it goes to the builds bucket under
+the expiring `neo-` prefix and to Discord, like the app's builds.
 
 ## Installing a release
 
 In Decky Loader's settings, turn on Developer mode. In its Developer section,
-install a plugin from a URL and paste the release's `Hydra.zip` link.
+install a plugin from a URL and paste
+`https://builds.hydralauncher.gg/decky/latest/Hydra.zip` (the newest release)
+or a release's own link.
