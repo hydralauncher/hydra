@@ -224,6 +224,9 @@ impl SettingsPage {
         if let Some(cards) = integrations::entity(cx) {
             subs.push(cx.observe(&cards, |_, _, cx| cx.notify()));
         }
+        if let Some(testing) = crate::notices::testing(cx) {
+            subs.push(cx.observe(&testing, |_, _, cx| cx.notify()));
+        }
         let mut page = SettingsPage {
             category: "general",
             scroll: ScrollArea::new().with_track_radius(SETTINGS_INNER_RADIUS),
@@ -1817,8 +1820,12 @@ impl SettingsPage {
             .child(
                 div().flex().child(
                     button("settings-test-notification", ButtonTheme::Primary)
-                        .label(tr("settings.test_notification"))
-                        .on_click(|_, _, cx| crate::notices::show_test(cx)),
+                        .label(tr(if crate::notices::is_testing(cx) {
+                            "settings.stop_test_notification"
+                        } else {
+                            "settings.test_notification"
+                        }))
+                        .on_click(|_, _, cx| crate::notices::toggle_test(cx)),
                 ),
             );
         div()

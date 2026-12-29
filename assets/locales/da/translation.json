@@ -936,6 +936,7 @@
     "platinum": "Platinum",
     "hidden": "Hidden",
     "test_notification": "Test notification",
+    "stop_test_notification": "Stop testen",
     "notification_appearance": "Udseende og lyd",
     "notification_position": "Placering af notifikationer",
     "notification_sound": "Notifikationslyd",

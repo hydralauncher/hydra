@@ -947,6 +947,7 @@
     "platinum": "Platinum",
     "hidden": "Hidden",
     "test_notification": "Test notification",
+    "stop_test_notification": "Zastavit test",
     "notification_appearance": "Vzhled a zvuk",
     "notification_position": "Umístění oznámení",
     "notification_sound": "Zvuk oznámení",

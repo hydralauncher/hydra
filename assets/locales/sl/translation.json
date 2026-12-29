@@ -919,6 +919,7 @@
     "platinum": "Platinasto",
     "hidden": "Skrito",
     "test_notification": "Preizkusno obvestilo",
+    "stop_test_notification": "Ustavi preizkus",
     "notification_appearance": "Videz in zvok",
     "notification_position": "Položaj obvestil",
     "notification_sound": "Zvok obvestil",

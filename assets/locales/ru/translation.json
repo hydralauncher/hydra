@@ -1673,6 +1673,7 @@
     "platinum": "Платиновый",
     "hidden": "Скрытый",
     "test_notification": "Тестовое уведомление",
+    "stop_test_notification": "Остановить тест",
     "notification_appearance": "Внешний вид и звук",
     "notification_position": "Расположение уведомлений",
     "notification_sound": "Звук уведомлений",

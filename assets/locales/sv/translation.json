@@ -899,6 +899,7 @@
     "platinum": "Platina",
     "hidden": "Dold",
     "test_notification": "Testa meddelande",
+    "stop_test_notification": "Stoppa testet",
     "notification_appearance": "Utseende och ljud",
     "notification_position": "Aviseringarnas position",
     "notification_sound": "Aviseringsljud",

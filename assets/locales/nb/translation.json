@@ -936,6 +936,7 @@
     "platinum": "Platinum",
     "hidden": "Hidden",
     "test_notification": "Test notification",
+    "stop_test_notification": "Stopp testen",
     "notification_appearance": "Utseende og lyd",
     "notification_position": "Plassering av varsler",
     "notification_sound": "Varsellyd",

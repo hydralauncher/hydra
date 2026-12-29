@@ -928,6 +928,7 @@
     "platinum": "Platinum",
     "hidden": "Hidden",
     "test_notification": "Test notification",
+    "stop_test_notification": "테스트 중지",
     "notification_appearance": "모양 및 소리",
     "notification_position": "알림 위치",
     "notification_sound": "알림음",

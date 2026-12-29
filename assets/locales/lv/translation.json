@@ -904,6 +904,7 @@
     "platinum": "Platīna",
     "hidden": "Slēpts",
     "test_notification": "Testa paziņojums",
+    "stop_test_notification": "Apturēt testu",
     "notification_appearance": "Izskats un skaņa",
     "notification_position": "Paziņojumu novietojums",
     "notification_sound": "Paziņojumu skaņa",

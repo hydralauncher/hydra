@@ -1143,6 +1143,7 @@
     "platinum": "Платинен",
     "hidden": "Скрито",
     "test_notification": "Тестово известие",
+    "stop_test_notification": "Спиране на теста",
     "notification_appearance": "Външен вид и звук",
     "notification_position": "Позиция на известията",
     "notification_sound": "Звук за известия",

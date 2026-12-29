@@ -933,6 +933,7 @@
     "platinum": "Platinum",
     "hidden": "Hidden",
     "test_notification": "Test notification",
+    "stop_test_notification": "Test stoppen",
     "notification_appearance": "Weergave en geluid",
     "notification_position": "Positie van meldingen",
     "notification_sound": "Meldingsgeluid",

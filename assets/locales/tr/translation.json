@@ -899,6 +899,7 @@
     "platinum": "Platin",
     "hidden": "Gizli",
     "test_notification": "Test bildirimi",
+    "stop_test_notification": "Testi durdur",
     "notification_appearance": "Görünüm ve ses",
     "notification_position": "Bildirim konumu",
     "notification_sound": "Bildirim sesi",

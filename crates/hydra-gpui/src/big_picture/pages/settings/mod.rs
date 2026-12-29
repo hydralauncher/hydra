@@ -395,7 +395,9 @@ impl SettingsPage {
                 let build = |window: &mut Window| match shown.as_str() {
                     "general" => general::render(general, content_w, window),
                     "downloads" => downloads::render(downloads, window),
-                    "notifications" => notifications::render(content_w, window),
+                    "notifications" => {
+                        notifications::render(content_w, crate::notices::is_testing(app), window)
+                    }
                     "content" => content::render(subscribed, window),
                     "screenshots" => screenshots::render(content_w, window),
                     "big-picture" => bigpicture::render(content_w, window),

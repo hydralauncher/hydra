@@ -971,6 +971,7 @@
     "platinum": "Platina",
     "hidden": "Rejtett",
     "test_notification": "Értesítés tesztelése",
+    "stop_test_notification": "Teszt leállítása",
     "notification_appearance": "Megjelenés és hang",
     "notification_position": "Értesítések helye",
     "notification_sound": "Értesítési hang",

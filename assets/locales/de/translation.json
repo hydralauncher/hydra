@@ -899,6 +899,7 @@
     "platinum": "Platin",
     "hidden": "Versteckt",
     "test_notification": "Testbenachrichtigung",
+    "stop_test_notification": "Test stoppen",
     "notification_appearance": "Darstellung und Ton",
     "notification_position": "Position der Benachrichtigungen",
     "notification_sound": "Benachrichtigungston",

@@ -1892,6 +1892,7 @@
     "platinum": "Platinum",
     "hidden": "Hidden",
     "test_notification": "Test notification",
+    "stop_test_notification": "Stop test",
     "notification_appearance": "Appearance and sound",
     "notification_position": "Notification position",
     "notification_sound": "Notification sound",

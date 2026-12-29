@@ -91,6 +91,7 @@ pub struct Host {
     surface: Option<Surface>,
     held: bool,
     next_id: u64,
+    test_loading: bool,
     pinned: Option<f32>,
     stepped: Instant,
     wake: UnboundedSender<()>,
@@ -102,6 +103,10 @@ static TEST_TURN: AtomicU64 = AtomicU64::new(0);
 struct HostGlobal(Entity<Host>);
 
 impl Global for HostGlobal {}
+
+struct TestingGlobal(Entity<bool>);
+
+impl Global for TestingGlobal {}
 
 thread_local! {
     static CLICKS: RefCell<HashMap<u64, (Kind, Click)>> = RefCell::new(HashMap::new());
@@ -134,20 +139,25 @@ pub fn install(cx: &mut App) {
         surface: None,
         held: false,
         next_id: 0,
+        test_loading: false,
         pinned,
         stepped: Instant::now(),
         wake,
     });
     cx.set_global(HostGlobal(host));
+    let testing = cx.new(|_| false);
+    cx.set_global(TestingGlobal(testing));
     crate::screenshots::set_toast_presenter(Rc::new(ScreenshotPresenter));
     cx.spawn(async move |cx| {
         loop {
             let wait = cx.update(|cx| {
-                catch_unwind(AssertUnwindSafe(|| step(cx))).unwrap_or_else(|_| {
+                let wait = catch_unwind(AssertUnwindSafe(|| step(cx))).unwrap_or_else(|_| {
                     log::error!(target: "notices", "the notification host panicked");
                     discard(cx);
                     None
-                })
+                });
+                sync_testing(cx);
+                wait
             });
             match wait {
                 Some(wait) => {
@@ -195,8 +205,10 @@ pub fn account_session() -> u64 {
 
 pub fn signed_out(cx: &mut App) {
     ACCOUNT_SESSION.fetch_add(1, Ordering::AcqRel);
+    TEST_TURN.fetch_add(1, Ordering::AcqRel);
     CLICKS.with_borrow_mut(|clicks| clicks.retain(|_, (kind, _)| *kind == Kind::Update));
     let shown = with(cx, |host, _| {
+        host.test_loading = false;
         host.queue.keep_only(Kind::Update);
         host.run
             .as_ref()
@@ -251,32 +263,87 @@ fn enqueue(notice: Notice, preview: bool, cx: &mut App) {
     kick(cx);
 }
 
-fn show_samples(notices: Vec<Notice>, cx: &mut App) {
-    let shown = with(cx, |host, _| {
-        host.rest_until = None;
+pub fn testing(cx: &App) -> Option<Entity<bool>> {
+    cx.try_global::<TestingGlobal>()
+        .map(|global| global.0.clone())
+}
+
+pub fn is_testing(cx: &App) -> bool {
+    testing(cx).is_some_and(|testing| *testing.read(cx))
+}
+
+fn sync_testing(cx: &mut App) {
+    let on = read(cx, |host| {
+        host.test_loading
+            || host.queue.has_samples()
+            || host
+                .run
+                .as_ref()
+                .is_some_and(|run| run.entry.sample && !run.exited)
+    })
+    .unwrap_or(false);
+    if let Some(testing) = testing(cx)
+        && *testing.read(cx) != on
+    {
+        testing.update(cx, |testing, cx| {
+            *testing = on;
+            cx.notify();
+        });
+    }
+}
+
+fn clear_samples(cx: &mut App) {
+    let started = with(cx, |host, _| {
+        host.test_loading = false;
         host.queue.discard_samples();
+        host.run
+            .as_ref()
+            .filter(|run| run.entry.sample && !run.exited)
+            .map(|run| run.started.is_some())
+    });
+    match started.flatten() {
+        Some(true) => leave(cx),
+        Some(false) => finish(cx),
+        None => {}
+    }
+}
+
+fn show_samples(notices: Vec<Notice>, cx: &mut App) {
+    clear_samples(cx);
+    with(cx, |host, _| {
+        host.rest_until = None;
         for notice in notices {
             host.queue.append_sample(notice);
         }
-        host.run
-            .as_ref()
-            .is_some_and(|run| run.entry.sample && run.started.is_some() && !run.exited)
     });
-    if shown == Some(true) {
-        leave(cx);
-    }
+    sync_testing(cx);
     kick(cx);
 }
 
-pub fn show_test(cx: &mut App) {
+fn stop_test(cx: &mut App) {
+    TEST_TURN.fetch_add(1, Ordering::AcqRel);
+    clear_samples(cx);
+    sync_testing(cx);
+    kick(cx);
+}
+
+pub fn toggle_test(cx: &mut App) {
+    if is_testing(cx) {
+        stop_test(cx);
+    } else {
+        show_test(cx);
+    }
+}
+
+fn show_test(cx: &mut App) {
     let turn = TEST_TURN.fetch_add(1, Ordering::AcqRel) + 1;
-    let session = account_session();
+    with(cx, |host, _| host.test_loading = true);
+    sync_testing(cx);
     let games = crate::services::achievement_samples::last_played();
     let deliver = move |games: showcase::Games, cx: &mut App| {
-        if account_session() == session
-            && TEST_TURN
-                .compare_exchange(turn, turn + 1, Ordering::AcqRel, Ordering::Acquire)
-                .is_ok()
+        if TEST_TURN
+            .compare_exchange(turn, turn + 1, Ordering::AcqRel, Ordering::Acquire)
+            .is_ok()
         {
             show_samples(showcase::notices(&games), cx);
         }
@@ -294,11 +361,13 @@ pub fn dispose(cx: &mut App) {
     TEST_TURN.fetch_add(1, Ordering::AcqRel);
     with(cx, |host, _| {
         host.queue.clear();
+        host.test_loading = false;
         host.held = false;
         host.rest_until = None;
         host.env = None;
     });
     discard(cx);
+    sync_testing(cx);
     kick(cx);
 }
 

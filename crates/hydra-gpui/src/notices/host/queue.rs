@@ -147,6 +147,10 @@ impl Queue {
             .retain(|entry| !entry.sample && entry.notice.kind == kind);
     }
 
+    pub fn has_samples(&self) -> bool {
+        self.entries.iter().any(|entry| entry.sample)
+    }
+
     pub fn discard_samples(&mut self) {
         self.entries.retain(|entry| !entry.sample);
     }

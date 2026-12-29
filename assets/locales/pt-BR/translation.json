@@ -1828,6 +1828,7 @@
     "platinum": "Platina",
     "hidden": "Oculta",
     "test_notification": "Testar notificação",
+    "stop_test_notification": "Parar teste",
     "notification_appearance": "Aparência e som",
     "notification_position": "Posição das notificações",
     "notification_sound": "Som das notificações",

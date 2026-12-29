@@ -1406,6 +1406,7 @@
     "platinum": "Platine",
     "hidden": "Caché",
     "test_notification": "Notification de test",
+    "stop_test_notification": "Arrêter le test",
     "notification_appearance": "Apparence et son",
     "notification_position": "Position des notifications",
     "notification_sound": "Son des notifications",

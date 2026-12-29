@@ -949,6 +949,7 @@
     "platinum": "Platinum",
     "hidden": "Hidden",
     "test_notification": "Test notification",
+    "stop_test_notification": "إيقاف الاختبار",
     "notification_appearance": "المظهر والصوت",
     "notification_position": "موضع الإشعارات",
     "notification_sound": "صوت الإشعارات",

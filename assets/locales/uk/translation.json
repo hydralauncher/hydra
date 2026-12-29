@@ -904,6 +904,7 @@
     "platinum": "Платиновий",
     "hidden": "Прихований",
     "test_notification": "Тестове сповіщення",
+    "stop_test_notification": "Зупинити тест",
     "notification_appearance": "Вигляд і звук",
     "notification_position": "Розташування сповіщень",
     "notification_sound": "Звук сповіщень",

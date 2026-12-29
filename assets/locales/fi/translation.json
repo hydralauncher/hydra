@@ -903,6 +903,7 @@
     "platinum": "Platina",
     "hidden": "Piilotettu",
     "test_notification": "Testi-ilmoitus",
+    "stop_test_notification": "Pysäytä testi",
     "notification_appearance": "Ulkoasu ja ääni",
     "notification_position": "Ilmoitusten sijainti",
     "notification_sound": "Ilmoitusääni",

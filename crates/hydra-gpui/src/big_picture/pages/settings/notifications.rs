@@ -131,7 +131,7 @@ fn cell(child: AnyElement) -> AnyElement {
         .into_any_element()
 }
 
-fn appearance_section(prefs: &Value, width: f32, window: &mut Window) -> AnyElement {
+fn appearance_section(prefs: &Value, width: f32, testing: bool, window: &mut Window) -> AnyElement {
     let position = prefs
         .get("achievementCustomNotificationPosition")
         .and_then(Value::as_str)
@@ -260,7 +260,12 @@ fn appearance_section(prefs: &Value, width: f32, window: &mut Window) -> AnyElem
                 item(TEST_BUTTON_ID),
             ))
             .render(window);
-            let test = Button::new(TEST_BUTTON_ID, exact("Test Notification"))
+            let label = if testing {
+                crate::app::tr("settings.stop_test_notification")
+            } else {
+                exact("Test Notification")
+            };
+            let test = Button::new(TEST_BUTTON_ID, label)
                 .variant(Variant::Secondary)
                 .size(Size::Medium)
                 .full_width()
@@ -270,7 +275,7 @@ fn appearance_section(prefs: &Value, width: f32, window: &mut Window) -> AnyElem
                     item(VOLUME_SELECT_ID),
                     FocusOverrideTarget::Block,
                 ))
-                .on_click(Handler::new(|_, cx| crate::notices::show_test(cx)))
+                .on_click(Handler::new(|_, cx| crate::notices::toggle_test(cx)))
                 .render(window);
             vec![volume_select, cell(test)]
         });
@@ -315,7 +320,7 @@ fn achievements_section(flag: &dyn Fn(&str, bool) -> bool) -> AnyElement {
 }
 
 /// The Notifications tab.
-pub fn render(width: f32, window: &mut Window) -> AnyElement {
+pub fn render(width: f32, testing: bool, window: &mut Window) -> AnyElement {
     let prefs = crate::app::preferences();
     let flag =
         |key: &str, default: bool| prefs.get(key).and_then(Value::as_bool).unwrap_or(default);
@@ -324,7 +329,7 @@ pub fn render(width: f32, window: &mut Window) -> AnyElement {
         .flex_col()
         .gap(px(theme::spacing(8.)))
         .w_full()
-        .child(appearance_section(&prefs, width, window))
+        .child(appearance_section(&prefs, width, testing, window))
         .child(library_section(&flag))
         .child(achievements_section(&flag))
         .into_any_element()

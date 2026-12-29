@@ -877,6 +877,7 @@
     "subscription_renew_cancelled": "自动续费已禁用",
     "subscription_renews_on": "您的订阅将于 {{date}} 续费",
     "test_notification": "测试通知",
+    "stop_test_notification": "停止测试",
     "notification_appearance": "外观与声音",
     "notification_position": "通知位置",
     "notification_sound": "通知声音",

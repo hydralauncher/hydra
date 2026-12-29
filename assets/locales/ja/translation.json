@@ -967,6 +967,7 @@
     "platinum": "プラチナ",
     "hidden": "隠し",
     "test_notification": "通知をテスト",
+    "stop_test_notification": "テストを停止",
     "notification_appearance": "外観とサウンド",
     "notification_position": "通知の表示位置",
     "notification_sound": "通知音",
