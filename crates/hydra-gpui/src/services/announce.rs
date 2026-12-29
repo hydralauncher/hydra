@@ -35,11 +35,11 @@ pub fn for_this_account(click: Click, cx: &App) -> Click {
     })
 }
 
-fn count(key: &str, count: usize) -> SharedString {
+pub(crate) fn count(key: &str, count: usize) -> SharedString {
     app::tr_count(key, count as f64, &[("count", (count as i64).into())])
 }
 
-fn progress(unlocked: usize, total: usize, game: &str) -> SharedString {
+pub(crate) fn progress(unlocked: usize, total: usize, game: &str) -> SharedString {
     if total == 0 {
         return game.to_string().into();
     }
@@ -62,6 +62,18 @@ fn unlock_percentage(classic: bool, info: &NotificationInfo, rate: Option<f64>) 
         .map(|points| ((50.0 - (points as f64).sqrt()) * 2.0).max(0.0))
 }
 
+fn tier(percentage: Option<f64>) -> Tier {
+    match percentage {
+        Some(p) if p < ULTRA_BELOW => Tier::Ultra,
+        Some(p) if p < RARE_BELOW => Tier::Rare,
+        _ => Tier::Common,
+    }
+}
+
+pub(crate) fn unlock_tier(classic: bool, info: &NotificationInfo, rate: Option<f64>) -> Tier {
+    tier(unlock_percentage(classic, info, rate))
+}
+
 fn rarity_label(classic: bool, percentage: f64) -> SharedString {
     if classic || percentage < RARE_BELOW {
         format!("{percentage:.1}%").into()
@@ -70,7 +82,7 @@ fn rarity_label(classic: bool, percentage: f64) -> SharedString {
     }
 }
 
-fn headline_key(tier: Tier, hidden: bool) -> &'static str {
+pub(crate) fn headline_key(tier: Tier, hidden: bool) -> &'static str {
     match tier {
         Tier::Ultra => "notices.achievement_ultra",
         Tier::Rare if hidden => "notices.achievement_rare_hidden",
@@ -80,7 +92,7 @@ fn headline_key(tier: Tier, hidden: bool) -> &'static str {
     }
 }
 
-fn achievement(
+pub(crate) fn achievement(
     unlock: &UnlockNotice,
     index: usize,
     unlocked: usize,
@@ -117,11 +129,7 @@ fn achievement(
         notice.art = art.cloned();
         return notice;
     }
-    notice.tier = match percentage {
-        Some(p) if p < ULTRA_BELOW => Tier::Ultra,
-        Some(p) if p < RARE_BELOW => Tier::Rare,
-        _ => Tier::Common,
-    };
+    notice.tier = tier(percentage);
     notice.points = info.points.filter(|points| *points > 0);
     notice.headline = Some(Lines {
         title: app::tr(headline_key(notice.tier, info.hidden)),

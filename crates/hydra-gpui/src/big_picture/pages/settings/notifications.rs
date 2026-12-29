@@ -15,7 +15,6 @@ use crate::big_picture::components::dropdown_select::{DropdownOption, DropdownSe
 use crate::big_picture::components::exact;
 use crate::big_picture::nav::{self, Handler, elements::Group};
 use crate::big_picture::theme;
-use crate::services::achievement_samples;
 
 const DOWNLOAD_NOTIFICATIONS: &str = "download-notifications-enabled";
 const REPACK_NOTIFICATIONS: &str = "repack-updates-notifications-enabled";
@@ -31,11 +30,8 @@ pub const POSITION_SELECT_ID: &str = "notifications-appearance-position-select";
 const SOUND_SELECT_ID: &str = "notifications-appearance-sound-select";
 const PREVIEW_BUTTON_ID: &str = "notifications-appearance-sound-preview";
 const VOLUME_SELECT_ID: &str = "notifications-appearance-volume";
-const TEST_GAME_SELECT_ID: &str = "notifications-appearance-test-game";
 const TEST_BUTTON_ID: &str = "notifications-appearance-test-button";
 const SETTINGS_SIDEBAR_ITEM_ID: &str = "big-picture-sidebar-settings";
-
-const TEST_ROW_REGION_ID: &str = "notifications-appearance-test-region";
 
 const POSITIONS: [&str; 6] = [
     "top-left",
@@ -92,7 +88,7 @@ fn library_section(flag: &dyn Fn(&str, bool) -> bool) -> AnyElement {
         Some(checkbox_list(
             LIBRARY_REGION_ID,
             items,
-            item(TEST_BUTTON_ID),
+            item(VOLUME_SELECT_ID),
             item(ACHIEVEMENT_NOTIFICATIONS),
         )),
     )
@@ -203,7 +199,7 @@ fn appearance_section(prefs: &Value, width: f32, window: &mut Window) -> AnyElem
                 .label(exact("Notification sound"))
                 .navigation_overrides(overrides(
                     header_return(),
-                    item(TEST_GAME_SELECT_ID),
+                    item(TEST_BUTTON_ID),
                     item(POSITION_SELECT_ID),
                     item(PREVIEW_BUTTON_ID),
                 ))
@@ -214,7 +210,7 @@ fn appearance_section(prefs: &Value, width: f32, window: &mut Window) -> AnyElem
                 .size(Size::Medium)
                 .navigation_overrides(overrides(
                     header_return(),
-                    item(TEST_GAME_SELECT_ID),
+                    item(TEST_BUTTON_ID),
                     item(SOUND_SELECT_ID),
                     FocusOverrideTarget::Block,
                 ))
@@ -259,71 +255,24 @@ fn appearance_section(prefs: &Value, width: f32, window: &mut Window) -> AnyElem
             .width(half)
             .navigation_overrides(overrides(
                 item(POSITION_SELECT_ID),
-                item(TEST_BUTTON_ID),
+                item(DOWNLOAD_NOTIFICATIONS),
                 item(SETTINGS_SIDEBAR_ITEM_ID),
-                item(TEST_GAME_SELECT_ID),
-            ))
-            .render(window);
-            let games = achievement_samples::games();
-            let chosen = achievement_samples::chosen(&games);
-            let options: Vec<DropdownOption> = std::iter::once(DropdownOption::new(
-                "",
-                crate::app::tr("settings.test_notification_sample"),
-            ))
-            .chain(
-                games
-                    .into_iter()
-                    .map(|(key, title)| DropdownOption::new(key, title)),
-            )
-            .collect();
-            let game_select = DropdownSelect::new(
-                TEST_GAME_SELECT_ID,
-                chosen.as_str(),
-                options,
-                |value, _, cx| {
-                    update_preference(
-                        achievement_samples::GAME_PREFERENCE,
-                        Value::String(value.to_string()),
-                        cx,
-                    );
-                },
-            )
-            .label(crate::app::tr("settings.test_notification_game"))
-            .width(half)
-            .navigation_overrides(overrides(
-                item(SOUND_SELECT_ID),
                 item(TEST_BUTTON_ID),
-                item(VOLUME_SELECT_ID),
-                FocusOverrideTarget::Block,
             ))
             .render(window);
-            vec![volume_select, game_select]
-        });
-        let test = row(TEST_ROW_REGION_ID, || {
             let test = Button::new(TEST_BUTTON_ID, exact("Test Notification"))
                 .variant(Variant::Secondary)
                 .size(Size::Medium)
                 .full_width()
                 .navigation_overrides(overrides(
-                    item(TEST_GAME_SELECT_ID),
+                    item(SOUND_SELECT_ID),
                     item(DOWNLOAD_NOTIFICATIONS),
-                    item(SETTINGS_SIDEBAR_ITEM_ID),
+                    item(VOLUME_SELECT_ID),
                     FocusOverrideTarget::Block,
                 ))
-                .on_click(Handler::new(|_, cx| {
-                    achievement_samples::show(
-                        |cx| {
-                            crate::big_picture::components::toast::show_error(
-                                crate::app::tr("settings.test_notification_empty").to_string(),
-                                Default::default(),
-                                cx,
-                            );
-                        },
-                        cx,
-                    );
-                }))
+                .on_click(Handler::new(|_, cx| crate::notices::show_test(cx)))
                 .render(window);
-            vec![cell(test)]
+            vec![volume_select, cell(test)]
         });
         div()
             .relative()
@@ -334,7 +283,6 @@ fn appearance_section(prefs: &Value, width: f32, window: &mut Window) -> AnyElem
             .child(nav::elements::region_probe(APPEARANCE_REGION_ID))
             .child(top)
             .child(bottom)
-            .child(test)
             .into_any_element()
     });
     settings_section(

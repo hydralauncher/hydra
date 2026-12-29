@@ -1,5 +1,5 @@
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use gpui::{App, RenderImage};
 use hydra_media::images::{self as media, Source};
@@ -113,21 +113,38 @@ pub fn load(
         ..Default::default()
     };
     let deliver = Arc::new(deliver);
+    let sheet: Arc<OnceLock<Option<image::RgbaImage>>> = Arc::default();
     for (slot, picture, side) in jobs {
         let deliver = deliver.clone();
+        let tiles = sheet.clone();
         app::loader().run(move |http| {
-            let source = match picture {
-                Picture::File(path) => Source::Path(path),
-                Picture::Url(url) => match url.strip_prefix("local:") {
+            let fetched = |source| media::fetch(http, &source).and_then(|b| decode(&b, side));
+            let image = match picture {
+                Picture::File(path) => fetched(Source::Path(path)),
+                Picture::Url(url) => fetched(match url.strip_prefix("local:") {
                     Some(path) => Source::Path(PathBuf::from(path)),
                     None => Source::Url(url),
-                },
+                }),
+                Picture::Embedded(bytes) => decode(bytes, side),
+                Picture::Tile { sheet, cell, index } => tiles
+                    .get_or_init(|| Some(media::open_bytes(sheet)?.into_rgba8()))
+                    .as_ref()
+                    .and_then(|sheet| tile(sheet, cell, index)),
             };
-            let image = media::fetch(http, &source).and_then(|bytes| decode(&bytes, side));
             crate::ui_thread::invoke(move |cx| deliver(slot, image, cx));
         });
     }
     loading
+}
+
+fn tile(sheet: &image::RgbaImage, cell: u32, index: u32) -> Option<Arc<RenderImage>> {
+    let columns = sheet.width() / cell;
+    let (x, y) = (index % columns.max(1) * cell, index / columns.max(1) * cell);
+    let fits = x + cell <= sheet.width() && y + cell <= sheet.height();
+    fits.then(|| {
+        let tile = image::imageops::crop_imm(sheet, x, y, cell, cell).to_image();
+        crate::images::render_image(tile)
+    })
 }
 
 fn decode(bytes: &[u8], side: u32) -> Option<Arc<RenderImage>> {

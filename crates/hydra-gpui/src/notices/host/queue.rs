@@ -16,6 +16,7 @@ const SOCIAL_LIFETIME: Duration = Duration::from_secs(600);
 pub struct Entry {
     pub notice: Notice,
     pub preview: bool,
+    pub sample: bool,
     queued: Instant,
     merged: Option<Merged>,
 }
@@ -90,20 +91,22 @@ impl Queue {
         self.entries.push_back(Entry {
             notice,
             preview,
+            sample: false,
             queued: Instant::now(),
             merged: None,
         });
-        while self.entries.len() > CAPACITY {
+        while self.entries.iter().filter(|entry| !entry.sample).count() > CAPACITY {
             if !self.merge() && !self.drop_one() {
                 break;
             }
         }
     }
 
-    pub fn append(&mut self, notice: Notice) {
+    pub fn append_sample(&mut self, notice: Notice) {
         self.entries.push_back(Entry {
             notice,
             preview: false,
+            sample: true,
             queued: Instant::now(),
             merged: None,
         });
@@ -118,12 +121,18 @@ impl Queue {
         let index = self
             .entries
             .iter()
-            .position(|entry| !quiet || entry.preview || !quiet_kind(entry.notice.kind))?;
+            .position(|entry| {
+                !entry.sample && (!quiet || entry.preview || !quiet_kind(entry.notice.kind))
+            })
+            .or_else(|| self.entries.iter().position(|entry| entry.sample))?;
         self.entries.remove(index)
     }
 
     pub fn expire(&mut self) {
         self.entries.retain(|entry| {
+            if entry.sample {
+                return true;
+            }
             let lifetime = match priority(entry.notice.kind) {
                 0 => PLAYING_LIFETIME,
                 1 => SOCIAL_LIFETIME,
@@ -134,7 +143,12 @@ impl Queue {
     }
 
     pub fn keep_only(&mut self, kind: Kind) {
-        self.entries.retain(|entry| entry.notice.kind == kind);
+        self.entries
+            .retain(|entry| !entry.sample && entry.notice.kind == kind);
+    }
+
+    pub fn discard_samples(&mut self) {
+        self.entries.retain(|entry| !entry.sample);
     }
 
     pub fn discard_previews(&mut self) {
@@ -146,7 +160,7 @@ impl Queue {
             .entries
             .iter()
             .enumerate()
-            .filter(|(_, entry)| !achievement(entry.notice.kind))
+            .filter(|(_, entry)| !entry.sample && !achievement(entry.notice.kind))
             .min_by_key(|(index, entry)| (priority(entry.notice.kind), *index))
             .map(|(index, _)| index);
         lowest
@@ -157,6 +171,7 @@ impl Queue {
     fn merge(&mut self) -> bool {
         let mergeable = |entry: &Entry| {
             !entry.preview
+                && !entry.sample
                 && (entry.merged.is_some()
                     || entry.notice.kind == Kind::Achievement && entry.notice.tier < Tier::Platinum)
         };
@@ -235,6 +250,7 @@ impl Queue {
             Entry {
                 notice,
                 preview: false,
+                sample: false,
                 queued: Instant::now(),
                 merged: Some(merged),
             },

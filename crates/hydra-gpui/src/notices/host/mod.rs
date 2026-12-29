@@ -1,6 +1,7 @@
 mod pictures;
 mod queue;
 mod samples;
+mod showcase;
 mod view;
 mod window;
 
@@ -43,6 +44,7 @@ const POINTER_POLL: Duration = Duration::from_millis(30);
 const ANIMATION_POLL: Duration = Duration::from_millis(50);
 const PLACE_POLL: Duration = Duration::from_millis(500);
 const SLEPT: Duration = Duration::from_secs(5);
+const SAMPLES_TIMEOUT: Duration = Duration::from_secs(6);
 const REDUCED_FADE: f32 = 200.0;
 const REDUCED_SETTLED: f32 = 300.0;
 
@@ -248,19 +250,44 @@ fn enqueue(notice: Notice, preview: bool, cx: &mut App) {
     kick(cx);
 }
 
-fn append(notices: Vec<Notice>, cx: &mut App) {
-    with(cx, |host, _| {
+fn show_samples(notices: Vec<Notice>, cx: &mut App) {
+    let shown = with(cx, |host, _| {
+        host.rest_until = None;
+        host.queue.discard_samples();
         for notice in notices {
-            host.queue.append(notice);
+            host.queue.append_sample(notice);
         }
+        host.run
+            .as_ref()
+            .is_some_and(|run| run.entry.sample && run.started.is_some() && !run.exited)
     });
+    if shown == Some(true) {
+        leave(cx);
+    }
     kick(cx);
 }
 
 pub fn show_test(cx: &mut App) {
-    for notice in samples::test() {
-        push(notice, cx);
-    }
+    static TURN: AtomicU64 = AtomicU64::new(0);
+    let turn = TURN.fetch_add(1, Ordering::AcqRel) + 1;
+    let session = account_session();
+    let games = crate::services::achievement_samples::last_played();
+    let deliver = move |games: showcase::Games, cx: &mut App| {
+        if account_session() == session
+            && TURN
+                .compare_exchange(turn, turn + 1, Ordering::AcqRel, Ordering::Acquire)
+                .is_ok()
+        {
+            show_samples(showcase::notices(&games), cx);
+        }
+    };
+    let timeout = cx.background_executor().timer(SAMPLES_TIMEOUT);
+    cx.spawn(async move |cx| {
+        timeout.await;
+        cx.update(|cx| deliver(showcase::Games::default(), cx));
+    })
+    .detach();
+    crate::ui_thread::spawn_local(cx, move || showcase::Games::load(games), deliver);
 }
 
 pub fn dispose(cx: &mut App) {
@@ -348,15 +375,15 @@ fn fallback(notice: Notice) {
         Some(headline) => (headline.title.clone(), notice.lines.title.clone()),
         None => (notice.lines.title.clone(), notice.lines.body.clone()),
     };
-    let picture =
-        notice
-            .picture
-            .as_ref()
-            .or_else(|| notice.fan.first())
-            .map(|picture| match picture {
-                Picture::Url(url) => url.clone(),
-                Picture::File(path) => format!("local:{}", path.display()),
-            });
+    let picture = notice
+        .picture
+        .as_ref()
+        .or_else(|| notice.fan.first())
+        .and_then(|picture| match picture {
+            Picture::Url(url) => Some(url.clone()),
+            Picture::File(path) => Some(format!("local:{}", path.display())),
+            Picture::Embedded(_) | Picture::Tile { .. } => None,
+        });
     let kind = notice.kind;
     let on_click = notice.on_click.clone().map(|click| {
         let id = NEXT_CLICK.with(|next| {

@@ -51,6 +51,12 @@ pub struct Lines {
 pub enum Picture {
     Url(String),
     File(PathBuf),
+    Embedded(&'static [u8]),
+    Tile {
+        sheet: &'static [u8],
+        cell: u32,
+        index: u32,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]

@@ -145,7 +145,7 @@ fn publish_unlock(notice: UnlockNotice, cx: &mut App) {
     );
 }
 
-fn platinum_art(db: &Db, api: &HydraApi, shop: &str, object_id: &str) -> Option<String> {
+pub(crate) fn platinum_art(db: &Db, api: &HydraApi, shop: &str, object_id: &str) -> Option<String> {
     let url = |value: Option<&Value>| {
         value
             .and_then(Value::as_str)

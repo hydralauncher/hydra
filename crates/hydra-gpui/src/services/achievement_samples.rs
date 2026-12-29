@@ -1,12 +1,9 @@
-use gpui::App;
 use hydra_core::achievement_store::{self, Entry, Memory};
-use hydra_core::achievement_watcher::{UnlockNotice, notification_info, unlock_percentages};
+use hydra_core::library::parse_iso_millis;
 use hydra_db::keys;
 use serde_json::Value;
 
-use crate::{app, ui_thread};
-
-pub const GAME_PREFERENCE: &str = "notificationTestGame";
+use crate::app;
 
 pub fn entry(shop: &str, object_id: &str) -> Entry {
     let known = achievement_store::memory()
@@ -51,74 +48,29 @@ pub fn random(definitions: &[Value]) -> Option<&Value> {
     visible.get(index as usize).copied()
 }
 
-pub fn games() -> Vec<(String, String)> {
-    let mut games: Vec<(String, String)> = app::library()
-        .iter()
-        .map(|group| &group.game)
-        .filter(|game| game.number("achievementCount").unwrap_or(0.0) > 0.0)
-        .filter_map(|game| {
-            Some((
-                keys::game(game.shop(), game.str("objectId")?),
-                game.str("title")?.to_string(),
-            ))
+#[derive(Clone)]
+pub struct Played {
+    pub shop: String,
+    pub object_id: String,
+    pub title: String,
+    pub icon: Option<String>,
+}
+
+pub fn last_played() -> [Option<Played>; 2] {
+    [false, true].map(|classic| {
+        let library = app::library();
+        let game = library
+            .iter()
+            .flat_map(|group| &group.members)
+            .filter(|game| (game.shop() == "launchbox") == classic && game.shop() != "custom")
+            .filter_map(|game| Some((parse_iso_millis(game.str("lastTimePlayed")?)?, game)))
+            .max_by_key(|(played, _)| *played)?
+            .1;
+        Some(Played {
+            shop: game.shop().to_string(),
+            object_id: game.str("objectId")?.to_string(),
+            title: game.str("title")?.to_string(),
+            icon: game.str("iconUrl").map(str::to_string),
         })
-        .collect();
-    games.sort_by_cached_key(|(_, title)| title.to_lowercase());
-    games
-}
-
-pub fn chosen(games: &[(String, String)]) -> String {
-    super::prefs::get()
-        .get(GAME_PREFERENCE)
-        .and_then(Value::as_str)
-        .filter(|key| games.iter().any(|(game, _)| game == key))
-        .unwrap_or_default()
-        .to_string()
-}
-
-pub fn show(failed: impl FnOnce(&mut App) + 'static, cx: &mut App) {
-    let key = chosen(&games());
-    if key.is_empty() {
-        crate::notices::show_test(cx);
-        return;
-    }
-    let session = crate::notices::account_session();
-    ui_thread::spawn_local(
-        cx,
-        move || unlock(&key),
-        move |unlock, cx| {
-            if crate::notices::account_session() != session {
-                return;
-            }
-            match unlock {
-                Some(unlock) => super::announce::achievements(&unlock, None, cx),
-                None => failed(cx),
-            }
-        },
-    );
-}
-
-fn unlock(key: &str) -> Option<UnlockNotice> {
-    let (shop, object_id) = key.split_once(':')?;
-    let game = app::db().get_in::<Value>(keys::GAMES, key)?;
-    let text = |name: &str| {
-        game.get(name)
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_string()
-    };
-    let entry = entry(shop, object_id);
-    let picked = [random(&entry.definitions)?];
-    let total = entry.definitions.len();
-    Some(UnlockNotice {
-        game_title: text("title"),
-        game_icon: Some(text("iconUrl")).filter(|url| !url.is_empty()),
-        achievements: notification_info(&picked, false),
-        unlocked_count: entry.unlocked.len().clamp(1, total),
-        total_count: total,
-        shop: shop.to_string(),
-        object_id: object_id.to_string(),
-        unlock_percentages: unlock_percentages(&picked),
-        other_icons: Vec::new(),
     })
 }
