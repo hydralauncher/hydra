@@ -97,6 +97,7 @@ pub struct Host {
 }
 
 static ACCOUNT_SESSION: AtomicU64 = AtomicU64::new(0);
+static TEST_TURN: AtomicU64 = AtomicU64::new(0);
 
 struct HostGlobal(Entity<Host>);
 
@@ -268,13 +269,12 @@ fn show_samples(notices: Vec<Notice>, cx: &mut App) {
 }
 
 pub fn show_test(cx: &mut App) {
-    static TURN: AtomicU64 = AtomicU64::new(0);
-    let turn = TURN.fetch_add(1, Ordering::AcqRel) + 1;
+    let turn = TEST_TURN.fetch_add(1, Ordering::AcqRel) + 1;
     let session = account_session();
     let games = crate::services::achievement_samples::last_played();
     let deliver = move |games: showcase::Games, cx: &mut App| {
         if account_session() == session
-            && TURN
+            && TEST_TURN
                 .compare_exchange(turn, turn + 1, Ordering::AcqRel, Ordering::Acquire)
                 .is_ok()
         {
@@ -291,6 +291,7 @@ pub fn show_test(cx: &mut App) {
 }
 
 pub fn dispose(cx: &mut App) {
+    TEST_TURN.fetch_add(1, Ordering::AcqRel);
     with(cx, |host, _| {
         host.queue.clear();
         host.held = false;

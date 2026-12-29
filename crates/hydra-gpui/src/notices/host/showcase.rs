@@ -314,7 +314,7 @@ fn silksong() -> Fallback {
 
 fn mario() -> Fallback {
     let tiles = asset!(bytes "mario-icons.webp");
-    let card = |name, tier, picture, title, body, points, rarity, unlocked| Card {
+    let card = |name, tier, picture, (title, body), points, rarity, unlocked| Card {
         name,
         tier,
         hidden: false,
@@ -334,8 +334,7 @@ fn mario() -> Fallback {
                 "classic",
                 Tier::Common,
                 asset!("dragon.png"),
-                "Unleash The Dragon",
-                "Collect 5 Dragon Coins in a level",
+                ("Unleash The Dragon", "Collect 5 Dragon Coins in a level"),
                 2,
                 "84.1%",
                 11,
@@ -344,8 +343,10 @@ fn mario() -> Fallback {
                 "classicRare",
                 Tier::Rare,
                 asset!("yoshi.png"),
-                "Color by Yoshi - Blue",
-                "Riding BLUE YOSHI press the BLUE SWITCH",
+                (
+                    "Color by Yoshi - Blue",
+                    "Riding BLUE YOSHI press the BLUE SWITCH",
+                ),
                 10,
                 "8.4%",
                 54,
@@ -354,8 +355,10 @@ fn mario() -> Fallback {
                 "classicUltra",
                 Tier::Ultra,
                 asset!("mini-mario.png"),
-                "Mini-Mario vs the World SPECIAL",
-                "From Gnarly reach and beat Funky in one Session without using Power-Ups except the P-Balloon",
+                (
+                    "Mini-Mario vs the World SPECIAL",
+                    "From Gnarly reach and beat Funky in one Session without using Power-Ups except the P-Balloon",
+                ),
                 50,
                 "1.9%",
                 87,
