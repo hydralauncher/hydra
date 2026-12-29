@@ -25,6 +25,8 @@
     "test_combined": "Summary",
     "test_screenshot": "Capture",
     "test_error": "Error",
+    "test_rare": "Rare",
+    "test_platinum": "Platinum",
     "launching": "Launching",
     "running": "Running",
     "lingering": "Lingering",

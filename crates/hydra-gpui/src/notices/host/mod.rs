@@ -34,7 +34,7 @@ use pictures::Loading;
 use queue::{Entry, Queue};
 use window::{Request, Surface};
 
-pub use samples::{preview_achievement, preview_combined, preview_screenshot};
+pub use samples::{preview_achievement, preview_combined, preview_screenshot, preview_tier};
 pub use view::{Geometry, Snapshot, box_origin, card_bounds};
 
 const PICTURE_TIMEOUT: Duration = Duration::from_millis(2_000);

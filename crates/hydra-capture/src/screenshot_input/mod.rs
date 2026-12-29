@@ -16,8 +16,8 @@ use unsupported as platform;
 use windows as platform;
 
 use binding::{
-    find_key, gamepad, overlay_metrics_binding, overlay_toggle_binding, Backend, HotkeyBinding, HotkeyMatcher, InputBinding,
-    Modifiers, TriggerSource,
+    Backend, HotkeyBinding, HotkeyMatcher, InputBinding, Modifiers, TriggerSource, find_key,
+    gamepad, overlay_metrics_binding, overlay_toggle_binding,
 };
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
@@ -107,14 +107,18 @@ pub enum OverlayPreview {
     Combined,
     Screenshot,
     ScreenshotError,
+    RareAchievement,
+    Platinum,
 }
 
 impl OverlayPreview {
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 6] = [
         Self::Achievement,
         Self::Combined,
         Self::Screenshot,
         Self::ScreenshotError,
+        Self::RareAchievement,
+        Self::Platinum,
     ];
 
     fn event(self) -> &'static str {
@@ -123,6 +127,8 @@ impl OverlayPreview {
             Self::Combined => "overlay-preview-2",
             Self::Screenshot => "overlay-preview-3",
             Self::ScreenshotError => "overlay-preview-4",
+            Self::RareAchievement => "overlay-preview-5",
+            Self::Platinum => "overlay-preview-6",
         }
     }
 
@@ -138,6 +144,8 @@ impl OverlayPreview {
             Self::Combined => "Digit2",
             Self::Screenshot => "Digit3",
             Self::ScreenshotError => "Digit4",
+            Self::RareAchievement => "Digit5",
+            Self::Platinum => "Digit6",
         }
     }
 

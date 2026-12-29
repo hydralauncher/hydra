@@ -16,6 +16,8 @@ pub(super) fn show(preview: OverlayPreview, key: String, cx: &mut App) {
                 .unwrap_or(key);
             host::preview_screenshot(game, preview == OverlayPreview::ScreenshotError, cx);
         }
+        OverlayPreview::RareAchievement => host::preview_tier(false, cx),
+        OverlayPreview::Platinum => host::preview_tier(true, cx),
         OverlayPreview::Achievement | OverlayPreview::Combined => {
             let requested = key.clone();
             crate::ui_thread::spawn(

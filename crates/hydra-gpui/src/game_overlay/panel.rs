@@ -12,7 +12,7 @@ use crate::app::{self, tr};
 use super::route::{drawing, presenting};
 use super::telemetry::{Charts, Telemetry};
 
-pub const WIDTH: f32 = 548.0;
+pub const WIDTH: f32 = 684.0;
 pub const HEIGHT: f32 = 476.0;
 const PADDING: f32 = 16.0;
 const SECONDS_PER_MINUTE: u64 = 60;
@@ -25,6 +25,8 @@ const BUTTONS: [(&str, f32); OverlayPreview::ALL.len()] = [
     ("test_combined", 69.0),
     ("test_screenshot", 72.0),
     ("test_error", 53.0),
+    ("test_rare", 48.0),
+    ("test_platinum", 72.0),
 ];
 const EMPTY: &str = "—";
 
@@ -331,7 +333,7 @@ impl Info {
                                             .child(tr("overlay_panel.close")),
                                     )
                                     .children((!cfg!(windows)).then(|| {
-                                        div().text_color(rgb(0x969696)).child("Ctrl+Shift+1–4")
+                                        div().text_color(rgb(0x969696)).child("Ctrl+Shift+1–6")
                                     })),
                             )
                             .child(

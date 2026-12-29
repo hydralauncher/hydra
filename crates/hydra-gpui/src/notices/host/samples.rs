@@ -69,6 +69,11 @@ pub fn preview_achievement(info: Option<NotificationInfo>, cx: &mut App) {
     preview(achievement(&info), cx);
 }
 
+/// A made-up rare achievement, or a platinum, to look at the card in a game.
+pub fn preview_tier(platinum: bool, cx: &mut App) {
+    preview(achievement(&test_info(!platinum, false, platinum)), cx);
+}
+
 pub fn preview_combined(count: usize, cx: &mut App) {
     let title = app::tr_count(
         "notices.new_achievements",
