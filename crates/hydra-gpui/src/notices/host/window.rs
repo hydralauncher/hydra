@@ -36,6 +36,7 @@ pub struct Request<'a> {
     pub position: &'a str,
     pub layer: bool,
     pub full: bool,
+    pub reach: f32,
 }
 
 #[cfg(any(windows, target_os = "linux"))]
@@ -69,6 +70,7 @@ fn fixed(request: Request, monitor: platform::Monitor, cx: &App) -> Spec {
         request.position,
         (width as f32 / scale, height as f32 / scale),
         request.full,
+        request.reach,
     );
     if request.full && !request.layer {
         let (work_x, work_y, work_width, work_height) = monitor.work;
@@ -176,13 +178,14 @@ pub fn spec(request: Request, cx: &mut App) -> Option<Spec> {
     } else {
         size(
             px(super::super::card::BOX_WIDTH),
-            px(super::super::card::BOX_HEIGHT),
+            px(super::super::card::BOX_HEIGHT + request.reach),
         )
     };
     Some(Spec {
         frame: Frame::Anchored {
             full: request.full,
             screen,
+            reach: request.reach,
         },
         display: Some(display.id()),
         bounds: Bounds::new(point(px(0.0), px(0.0)), bounds),

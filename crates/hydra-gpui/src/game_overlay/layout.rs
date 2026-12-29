@@ -46,12 +46,12 @@ pub struct Layout {
 impl Layout {
     pub fn new(
         canvas: (u32, u32),
-        card: Option<(&str, bool)>,
+        card: Option<(&str, bool, f32)>,
         panel: bool,
         stage_scale: f32,
         cx: &App,
     ) -> Option<Self> {
-        let stage = card.is_some_and(|(_, stage)| stage);
+        let stage = card.is_some_and(|(_, stage, _)| stage);
         let fit = if stage {
             (MAX_FRAME_WIDTH as f32 / canvas.0.max(1) as f32)
                 .min(MAX_FRAME_HEIGHT as f32 / canvas.1.max(1) as f32)
@@ -67,12 +67,13 @@ impl Layout {
             .clamp(MIN_SCALE * fit.min(1.0), MAX_SCALE);
         let size = |w: f32, h: f32| ((w * scale).ceil() as u32, (h * scale).ceil() as u32);
         let mut card_box = (0.0, 0.0);
-        let card = card.map(|(position, _)| {
+        let card = card.map(|(position, _, reach)| {
             card_box = host::box_origin(position, (width as f32 / scale, height as f32 / scale));
-            let left = (card_box.0 * scale).floor();
-            let top = (card_box.1 * scale).floor();
-            let right = ((card_box.0 + card::BOX_WIDTH) * scale).ceil();
-            let bottom = ((card_box.1 + card::BOX_HEIGHT) * scale).ceil();
+            let bounds = host::card_bounds(position, card_box, reach);
+            let left = (bounds.x * scale).floor();
+            let top = (bounds.y * scale).floor();
+            let right = ((bounds.x + bounds.width) * scale).ceil();
+            let bottom = ((bounds.y + bounds.height) * scale).ceil();
             let x = (left.max(0.0) as u32).min(width.saturating_sub(1));
             let y = (top.max(0.0) as u32).min(height.saturating_sub(1));
             Rect {

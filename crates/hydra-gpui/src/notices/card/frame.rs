@@ -11,7 +11,7 @@ const DIR: [(f32, f32); 6] = [
     (0.9, -0.45),
 ];
 const ROW: f32 = 34.0;
-const STEP: f32 = ROW + 4.0;
+pub const STEP: f32 = ROW + 4.0;
 
 #[derive(Clone, Copy, PartialEq, Default)]
 pub struct Slow {

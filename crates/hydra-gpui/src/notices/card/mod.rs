@@ -78,6 +78,18 @@ pub fn card_size(notice: &Notice) -> (f32, f32) {
     (spec.width(), spec.look().h)
 }
 
+pub fn climb_reach(notice: &Notice) -> f32 {
+    Spec::of(notice).climbs() as f32 * frame::STEP
+}
+
+pub fn climb_rest(notice: &Notice, bottom: bool) -> f32 {
+    if bottom && Spec::of(notice).climbs() > 0 {
+        -frame::STEP
+    } else {
+        0.0
+    }
+}
+
 pub fn next_change(notice: &Notice, t: f32) -> f32 {
     let spec = Spec::of(notice);
     let hold = spec.hold();

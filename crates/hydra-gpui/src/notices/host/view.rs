@@ -68,7 +68,21 @@ pub fn box_origin(position: &str, (width, height): (f32, f32)) -> (f32, f32) {
     (x.round(), y.round())
 }
 
-pub fn geometry(position: &str, area: (f32, f32), full: bool) -> Geometry {
+pub fn card_bounds(position: &str, card_box: (f32, f32), reach: f32) -> Rect {
+    let above = if position.starts_with("bottom") {
+        reach
+    } else {
+        0.0
+    };
+    Rect {
+        x: card_box.0,
+        y: card_box.1 - above,
+        width: card::BOX_WIDTH,
+        height: card::BOX_HEIGHT + reach,
+    }
+}
+
+pub fn geometry(position: &str, area: (f32, f32), full: bool, reach: f32) -> Geometry {
     let card_box = box_origin(position, area);
     let window = if full {
         Rect {
@@ -78,13 +92,7 @@ pub fn geometry(position: &str, area: (f32, f32), full: bool) -> Geometry {
             height: area.1,
         }
     } else {
-        Rect {
-            x: card_box.0,
-            y: card_box.1,
-            width: card::BOX_WIDTH,
-            height: card::BOX_HEIGHT,
-        }
-        .clip(area.0, area.1)
+        card_bounds(position, card_box, reach).clip(area.0, area.1)
     };
     Geometry {
         area,
@@ -97,7 +105,8 @@ pub fn card_rect(notice: &Notice, position: &str, geometry: &Geometry) -> Rect {
     let (width, height) = card::card_size(notice);
     Rect {
         x: geometry.card_box.0 + 40.0 + anchor(position) * (520.0 - width) - geometry.window.x,
-        y: geometry.card_box.1 + 110.0 - height / 2.0 - geometry.window.y,
+        y: geometry.card_box.1 + 110.0 - height / 2.0 - geometry.window.y
+            + card::climb_rest(notice, position.starts_with("bottom")),
         width,
         height,
     }
@@ -219,6 +228,7 @@ pub enum Frame {
     Anchored {
         full: bool,
         screen: (f32, f32),
+        reach: f32,
     },
 }
 
@@ -232,22 +242,19 @@ impl Frame {
                     position,
                     (f32::from(size.width), f32::from(size.height)),
                     true,
+                    0.0,
                 )
             }
             Frame::Anchored {
                 full: false,
                 screen,
+                reach,
             } => {
                 let card_box = box_origin(position, screen);
                 Geometry {
                     area: screen,
                     card_box,
-                    window: Rect {
-                        x: card_box.0,
-                        y: card_box.1,
-                        width: card::BOX_WIDTH,
-                        height: card::BOX_HEIGHT,
-                    },
+                    window: card_bounds(position, card_box, reach),
                 }
             }
         }

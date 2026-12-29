@@ -33,7 +33,7 @@ use queue::{Entry, Queue};
 use window::{Request, Surface};
 
 pub use samples::{preview_achievement, preview_combined, preview_screenshot};
-pub use view::{Geometry, Snapshot, box_origin};
+pub use view::{Geometry, Snapshot, box_origin, card_bounds};
 
 const PICTURE_TIMEOUT: Duration = Duration::from_millis(2_000);
 const PRESENT_TIMEOUT: Duration = Duration::from_secs(3);
@@ -401,6 +401,7 @@ pub fn hold(cx: &mut App) {
             position: &position,
             layer: false,
             full: false,
+            reach: 0.0,
         };
         let surface = entity(cx)
             .zip(window::spec(request, cx))
@@ -696,16 +697,18 @@ fn open_or_fall_back(cx: &mut App) {
 }
 
 fn wanted(cx: &mut App) -> Option<window::Spec> {
-    let (position, layer, full) = read(cx, |host| {
+    let (position, layer, full, reach) = read(cx, |host| {
         let run = host.run.as_ref()?;
         let full = card::stage_span(&run.entry.notice).is_some();
-        Some((run.position.clone(), run.layer, full))
+        let reach = card::climb_reach(&run.entry.notice);
+        Some((run.position.clone(), run.layer, full, reach))
     })??;
     window::spec(
         Request {
             position: &position,
             layer,
             full,
+            reach,
         },
         cx,
     )
@@ -1023,7 +1026,11 @@ fn hovered(cx: &mut App) -> bool {
         let surface = host.surface?;
         let geometry = match surface.spec.frame {
             view::Frame::Fixed(geometry) => geometry,
-            view::Frame::Anchored { full, screen } => view::geometry(&run.position, screen, full),
+            view::Frame::Anchored {
+                full,
+                screen,
+                reach,
+            } => view::geometry(&run.position, screen, full, reach),
         };
         let rect = view::card_rect(&run.entry.notice, &run.position, &geometry);
         Some((surface, (!run.exited).then_some(rect)))
@@ -1135,6 +1142,7 @@ impl Render for Host {
             &snapshot.position,
             (f32::from(size.width), f32::from(size.height)),
             true,
+            0.0,
         );
         div()
             .absolute()
@@ -1150,13 +1158,14 @@ pub fn window_handle(cx: &App) -> Option<AnyWindowHandle> {
     read(cx, |host| host.surface.map(|surface| surface.handle)).flatten()
 }
 
-pub fn in_game_content(cx: &App) -> (bool, Option<(String, bool)>) {
+pub fn in_game_content(cx: &App) -> (bool, Option<(String, bool, f32)>) {
     let snapshot = read(cx, |host| host.snapshot(Route::InGame)).flatten();
     (
         snapshot.is_some(),
         snapshot.map(|s| {
             let stage = view::stage_active(&s.notice, s.t);
-            (s.position, stage)
+            let reach = card::climb_reach(&s.notice);
+            (s.position, stage, reach)
         }),
     )
 }

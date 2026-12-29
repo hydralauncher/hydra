@@ -331,7 +331,7 @@ impl Controller {
         if !has_card {
             self.card = None;
         }
-        let stage = card_content.as_ref().is_some_and(|(_, stage)| *stage);
+        let stage = card_content.as_ref().is_some_and(|(_, stage, _)| *stage);
         if !stage {
             self.stage_scale = None;
         }
@@ -417,7 +417,7 @@ impl Controller {
         let request = card_content
             .as_ref()
             .filter(|_| content.card)
-            .map(|(position, stage)| (position.as_str(), *stage));
+            .map(|(position, stage, reach)| (position.as_str(), *stage, *reach));
         let stage_scale = self
             .stage_scale
             .unwrap_or((STAGE_HEIGHT / session.canvas_hint().1.max(1) as f32).min(1.0));
