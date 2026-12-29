@@ -38,6 +38,16 @@ impl Sysfs {
         &self.performance_flags
     }
 
+    /// The card whose load sysfs gives, or else the first one with a name.
+    pub fn gpu_name(&self) -> Option<String> {
+        let named = |gpu: &drm::Gpu| gpu.name();
+        self.gpus
+            .iter()
+            .filter(|gpu| gpu.has_load())
+            .find_map(named)
+            .or_else(|| self.gpus.iter().find_map(named))
+    }
+
     /// `others` are GPUs that sysfs cannot describe.
     pub fn read(
         &mut self,

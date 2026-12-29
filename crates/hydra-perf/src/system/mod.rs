@@ -7,6 +7,7 @@ mod cores;
 mod gpu;
 #[cfg(target_os = "linux")]
 mod linux;
+mod names;
 #[cfg(not(any(target_os = "linux", windows)))]
 mod other;
 #[cfg(any(windows, test))]
@@ -34,6 +35,9 @@ const INTERVAL: Duration = Duration::from_secs(1);
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Reading {
+    pub cpu_name: Option<String>,
+    /// The graphics card the load is of, where that is known.
+    pub gpu_name: Option<String>,
     /// Whole-CPU load, 0 to 100.
     pub cpu_load: Option<f32>,
     /// Load per logical core, 0 to 100, in the system's core order.

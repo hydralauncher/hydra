@@ -4102,6 +4102,7 @@ dependencies = [
  "libc",
  "log",
  "sysinfo 0.40.5",
+ "windows 0.62.2",
  "windows-sys 0.61.2",
 ]
 

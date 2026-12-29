@@ -1,13 +1,14 @@
 use sysinfo::System;
 
 use super::cores::leading_performance_cores;
-use super::{Reading, Wanted, platform};
+use super::{Reading, Wanted, names, platform};
 
 pub struct Collector {
     /// `None` where `sysinfo` cannot run at all.
     system: Option<System>,
     probe: platform::Probe,
     primed: bool,
+    cpu_name: Option<String>,
 }
 
 impl Collector {
@@ -18,6 +19,7 @@ impl Collector {
                 .ok(),
             probe: platform::Probe::new(),
             primed: false,
+            cpu_name: None,
         }
     }
 
@@ -31,7 +33,14 @@ impl Collector {
                 read_cpu(system, flags, wanted, &mut reading);
             }
             read_memory(system, &mut reading);
+            if self.cpu_name.is_none() {
+                self.cpu_name = system
+                    .cpus()
+                    .first()
+                    .and_then(|cpu| names::processor(cpu.brand()));
+            }
         }
+        reading.cpu_name.clone_from(&self.cpu_name);
         self.probe.read(wanted, &mut reading);
         reading
     }

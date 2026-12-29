@@ -1,14 +1,37 @@
 use std::path::{Path, PathBuf};
 
 use super::super::gpu::GpuSample;
+use super::super::names;
 use super::{attr, hwmon};
 
 pub struct Gpu {
     busy: Option<PathBuf>,
     chip: Option<hwmon::Chip>,
+    /// The PCI vendor and device.
+    id: Option<(u16, u16)>,
+}
+
+/// Where distributions keep the PCI ID database.
+const PCI_IDS: [&str; 2] = ["/usr/share/hwdata/pci.ids", "/usr/share/misc/pci.ids"];
+
+fn hex(path: &Path) -> Option<u16> {
+    attr::with_text(path, |text| {
+        u16::from_str_radix(text.strip_prefix("0x")?, 16).ok()
+    })
 }
 
 impl Gpu {
+    pub fn has_load(&self) -> bool {
+        self.busy.is_some()
+    }
+
+    pub fn name(&self) -> Option<String> {
+        let (vendor, device) = self.id?;
+        PCI_IDS
+            .iter()
+            .find_map(|path| names::graphics(&std::fs::read_to_string(path).ok()?, vendor, device))
+    }
+
     pub fn sample(&self, power: bool) -> GpuSample {
         let chip = self.chip.as_ref();
         GpuSample {
@@ -33,6 +56,7 @@ pub fn discover(root: &Path) -> Vec<Gpu> {
             Gpu {
                 busy: busy.exists().then_some(busy),
                 chip: hwmon::discover(&device.join("hwmon")).into_iter().next(),
+                id: hex(&device.join("vendor")).zip(hex(&device.join("device"))),
             }
         })
         .collect()

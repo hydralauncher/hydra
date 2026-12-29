@@ -80,8 +80,8 @@ pub fn extent(level: u8) -> (f32, f32) {
     match level {
         1 => (160.0, 36.0),
         2 => (900.0, 30.0),
-        3 => (PANEL_WIDTH, 240.0),
-        _ => (FULL_WIDTH, 290.0),
+        3 => (PANEL_WIDTH, 276.0),
+        _ => (FULL_WIDTH, 308.0),
     }
 }
 
@@ -329,6 +329,16 @@ fn row(name: SharedString, figures: [Option<String>; 3]) -> Div {
         .child(cell(third, CELLS[3], WHITE, FontWeight::SEMIBOLD))
 }
 
+/// The name of the part a row is about, cut short where it does not fit.
+fn part(name: &str) -> Div {
+    div()
+        .h(px(LINE))
+        .text_color(rgb(LABEL))
+        .font_weight(FontWeight::SEMIBOLD)
+        .truncate()
+        .child(name.to_string())
+}
+
 fn bar(share: f32) -> Div {
     div()
         .h(px(4.0))
@@ -486,6 +496,8 @@ impl Info {
             }),
             columns,
             reading: Reading {
+                cpu_name: Some("AMD Ryzen 7 7800X3D".into()),
+                gpu_name: Some("NVIDIA GeForce RTX 4070 SUPER".into()),
                 cpu_load: Some(47.0),
                 cores: vec![72.0, 66.0, 78.0, 55.0, 70.0, 49.0, 31.0, 22.0, 16.0, 11.0],
                 performance_cores: Some(6),
@@ -796,9 +808,15 @@ impl Info {
             .child(rule());
         if let Some(figures) = self.gpu() {
             panel = panel.child(row(tr("overlay_metrics.gpu"), figures));
+            if let Some(name) = &self.reading.gpu_name {
+                panel = panel.child(part(name));
+            }
         }
         if let Some(figures) = self.cpu() {
             panel = panel.child(row(tr("overlay_metrics.cpu"), figures));
+            if let Some(name) = &self.reading.cpu_name {
+                panel = panel.child(part(name));
+            }
         }
         if let Some(figures) = self.memory() {
             panel = panel.child(row(tr("overlay_metrics.ram"), figures));
@@ -923,6 +941,9 @@ impl Info {
         let mut left = div().flex_none().w(px(COLUMN_WIDTH));
         if let Some(figures) = self.gpu() {
             left = left.child(row(tr("overlay_metrics.gpu"), figures));
+            if let Some(name) = &self.reading.gpu_name {
+                left = left.child(part(name));
+            }
             if let Some(load) = self.reading.gpu_load {
                 left = left.child(bar(load / 100.0));
             }
@@ -948,6 +969,9 @@ impl Info {
         let mut right = div().flex_none().w(px(COLUMN_WIDTH));
         if let Some(figures) = self.cpu() {
             right = right.child(row(tr("overlay_metrics.cpu"), figures));
+            if let Some(name) = &self.reading.cpu_name {
+                right = right.child(part(name));
+            }
         }
         if let Some(cores) = self.cores() {
             right = right.child(cores);

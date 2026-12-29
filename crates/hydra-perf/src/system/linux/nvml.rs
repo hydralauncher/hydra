@@ -15,6 +15,10 @@ type HandleByIndex = unsafe extern "C" fn(c_uint, *mut Device) -> c_int;
 type UtilizationRates = unsafe extern "C" fn(Device, *mut Utilization) -> c_int;
 type Temperature = unsafe extern "C" fn(Device, c_int, *mut c_uint) -> c_int;
 type PowerUsage = unsafe extern "C" fn(Device, *mut c_uint) -> c_int;
+type Name = unsafe extern "C" fn(Device, *mut c_char, c_uint) -> c_int;
+
+/// NVML's own bound for a device name.
+const NAME_BYTES: usize = 96;
 
 #[repr(C)]
 #[derive(Default)]
@@ -56,6 +60,7 @@ pub struct Nvml {
     utilization: UtilizationRates,
     temperature: Temperature,
     power: PowerUsage,
+    name: Option<Name>,
     shutdown: Init,
     // Last: the functions above point into it.
     _library: Library,
@@ -75,6 +80,8 @@ impl Nvml {
                 library.function::<PowerUsage>(c"nvmlDeviceGetPowerUsage")?,
             )
         };
+        // SAFETY: as above.
+        let name = unsafe { library.function::<Name>(c"nvmlDeviceGetName") };
         // SAFETY: NVML's first call takes nothing.
         if unsafe { init() } != SUCCESS {
             log::warn!("NVML is present but did not initialise");
@@ -92,9 +99,26 @@ impl Nvml {
             utilization,
             temperature,
             power,
+            name,
             shutdown,
             _library: library,
         })
+    }
+
+    /// The first card's name, such as `NVIDIA GeForce RTX 3070`.
+    pub fn name(&self) -> Option<String> {
+        let device = *self.devices.first()?;
+        let mut buffer = [0 as c_char; NAME_BYTES];
+        // SAFETY: the handle came from this NVML, which writes a C string
+        // no longer than the length given.
+        let status = unsafe { (self.name?)(device, buffer.as_mut_ptr(), NAME_BYTES as c_uint) };
+        buffer[NAME_BYTES - 1] = 0;
+        // SAFETY: the buffer ends in a NUL.
+        let name = unsafe { CStr::from_ptr(buffer.as_ptr()) }
+            .to_str()
+            .ok()?
+            .trim();
+        (status == SUCCESS && !name.is_empty()).then(|| name.to_string())
     }
 
     pub fn samples(&self, power: bool) -> impl Iterator<Item = GpuSample> {

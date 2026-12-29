@@ -14,6 +14,7 @@ sysinfo.workspace = true
 libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
+windows = { version = "=0.62.2", features = ["Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common"] }
 windows-sys = { version = "0.61", features = [
     "Win32_System_Performance",
     "Win32_System_Power",

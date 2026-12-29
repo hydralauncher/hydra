@@ -86,6 +86,11 @@ impl GpuEngines {
         self.loads.busiest()
     }
 
+    /// The adapter the last load was of.
+    pub fn busiest(&self) -> Option<u64> {
+        self.loads.busiest_adapter()
+    }
+
     /// Fills the buffer and returns how many items it holds.
     fn fetch(&mut self) -> Option<usize> {
         let mut bytes = 0;

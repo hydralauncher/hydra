@@ -25,6 +25,14 @@ impl AdapterLoads {
         }
     }
 
+    pub fn busiest_adapter(&self) -> Option<u64> {
+        self.0
+            .iter()
+            .copied()
+            .reduce(|busiest, next| if next.1 > busiest.1 { next } else { busiest })
+            .map(|(adapter, _)| adapter)
+    }
+
     pub fn busiest(&self) -> Option<f32> {
         self.0
             .iter()
@@ -54,8 +62,10 @@ mod tests {
         loads.add(2, 30.0);
         loads.add(1, 25.0);
         assert_eq!(loads.busiest(), Some(35.0));
+        assert_eq!(loads.busiest_adapter(), Some(1));
         loads.add(2, 90.0);
         assert_eq!(loads.busiest(), Some(100.0));
+        assert_eq!(loads.busiest_adapter(), Some(2));
         loads.clear();
         assert_eq!(loads.busiest(), None);
     }
