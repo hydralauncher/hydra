@@ -54,7 +54,7 @@ pub struct List {
 impl List {
     pub fn open(folder: PathBuf) -> List {
         let mut url = INDEX_URL.to_string();
-        let mut keys: Vec<String> = PUBLIC_KEYS.iter().map(|key| key.to_string()).collect();
+        let mut keys: Vec<String> = PUBLIC_KEYS.iter().map(ToString::to_string).collect();
         // To test a list that isn't published.
         if cfg!(debug_assertions) {
             if let Ok(other) = std::env::var("HYDRA_HOSTERS_URL") {
@@ -164,7 +164,10 @@ impl List {
 
         for manifest in &published.manifests {
             let path = self.script_path(manifest);
-            if std::fs::read(&path).is_ok_and(|source| hash(&source) == manifest.sha256) {
+            if tokio::fs::read(&path)
+                .await
+                .is_ok_and(|source| hash(&source) == manifest.sha256)
+            {
                 continue;
             }
             let url = reqwest::Url::parse(&self.url)

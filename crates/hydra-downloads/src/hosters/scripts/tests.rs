@@ -117,7 +117,7 @@ async fn a_script_uses_the_whole_context() {
           sha: ctx.sha256("abc").slice(0, 8), decoded: ctx.base64Decode("aGk="),
           parts: [parsed.origin, parsed.host, parsed.port, parsed.pathname, parsed.search, parsed.hash],
           isolated: ctx.runIsolated("x = 20; ({ sum: x + 1, ctx: typeof __ctx, host: typeof __host })"),
-          hidden: [typeof __host, typeof fetch, typeof process],
+          hidden: [typeof __host, typeof __bridge, typeof process],
         };
         "#,
         &format!("{}/echo", server.url),
