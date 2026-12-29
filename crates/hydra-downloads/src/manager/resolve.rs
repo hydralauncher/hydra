@@ -225,7 +225,11 @@ impl Manager {
         let Some(downloader) = downloader_of(download) else {
             return Ok(None);
         };
+        let scripted = self
+            .script_options(downloader, &uri, &path, resuming)
+            .await?;
         let mut options = match downloader {
+            _ if scripted.is_some() => scripted,
             Downloader::Gofile => {
                 let (url, headers) = hosters::gofile::resolve(ctx, &uri).await?;
                 let filename = resolve_filename(resuming, &uri, &url);
@@ -313,6 +317,38 @@ impl Manager {
                 .get_or_insert_with(|| connections::most_for(downloader));
         }
         Ok(options)
+    }
+
+    /// The link from `downloader`'s script, when the app has it.
+    async fn script_options(
+        &self,
+        downloader: Downloader,
+        uri: &str,
+        path: &str,
+        resuming: Option<&str>,
+    ) -> DlResult<Option<JsOptions>> {
+        let ctx = &self.hosters;
+        if !ctx.scripts.has(downloader) {
+            return Ok(None);
+        }
+        match downloader {
+            Downloader::FileKeeper => hosters::assert_multipart_enabled(ctx).await?,
+            // Without the flag, the old way to read the link is used.
+            Downloader::FuckingFast if !hosters::multipart_enabled(ctx).await => return Ok(None),
+            _ => {}
+        }
+        let Some((link, manifest)) = ctx.scripts.unlock(downloader, uri).await? else {
+            return Ok(None);
+        };
+        let filename = match (resuming, &link.filename) {
+            (None, Some(name)) => Some(sanitize_filename(name)),
+            _ => resolve_filename(resuming, uri, &link.url),
+        };
+        let mut options = JsOptions::new(link.url, path, filename);
+        options.headers = link.headers.into_iter().collect();
+        options.parallel_range_size = link.range_size;
+        options.parallel_range_connections = manifest.max_connections();
+        Ok(Some(options))
     }
 
     /// The first file's link.

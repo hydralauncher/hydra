@@ -46,7 +46,7 @@ pub fn set_browser(browser: Arc<dyn Browser>) {
     *browser_slot().write().unwrap_or_else(|e| e.into_inner()) = Some(browser);
 }
 
-fn browser() -> Option<Arc<dyn Browser>> {
+pub(super) fn browser() -> Option<Arc<dyn Browser>> {
     browser_slot()
         .read()
         .unwrap_or_else(|e| e.into_inner())
@@ -54,7 +54,7 @@ fn browser() -> Option<Arc<dyn Browser>> {
 }
 
 /// One hidden page serves every link, so requests run one at a time.
-fn queue() -> &'static tokio::sync::Mutex<()> {
+pub(super) fn queue() -> &'static tokio::sync::Mutex<()> {
     static QUEUE: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
     QUEUE.get_or_init(|| tokio::sync::Mutex::new(()))
 }

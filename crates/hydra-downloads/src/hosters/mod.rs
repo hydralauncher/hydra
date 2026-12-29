@@ -1,6 +1,9 @@
 //! Turn a file hoster's page link into a direct download link (GoFile,
 //! PixelDrain, Datanodes, Mediafire, FuckingFast, VikingFile, Rootz,
 //! FileKeeper).
+//!
+//! [`scripts`] replaces most of these modules: one of them is only used until
+//! the app has the script for its links.
 
 pub mod datanodes;
 pub mod filekeeper;
@@ -9,6 +12,7 @@ pub mod gofile;
 pub mod mediafire;
 pub mod pixeldrain;
 pub mod rootz;
+pub mod scripts;
 pub mod vikingfile;
 
 use std::path::PathBuf;
@@ -29,6 +33,7 @@ pub struct Context {
     pub api: Option<Arc<HydraApi>>,
     /// The app's data folder (gofile-guest-token.json lives there).
     pub user_data: PathBuf,
+    pub scripts: Arc<scripts::Scripts>,
 }
 
 /// An async client that follows redirects, for the hosters' pages and APIs.

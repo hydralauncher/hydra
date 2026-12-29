@@ -3814,6 +3814,7 @@ dependencies = [
  "log",
  "regex",
  "reqwest",
+ "ring",
  "rquickjs",
  "rustls",
  "serde",
