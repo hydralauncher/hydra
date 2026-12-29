@@ -72,7 +72,9 @@ function useJournal(view: HkView) {
     const entries: Entries = new Map(
       journal.entries.map((entry) => [entry.id, entry])
     );
-    const rows = HK_JOURNAL.filter((row) => entries.get(row[2])?.killed);
+    const rows = journal.hasJournal
+      ? HK_JOURNAL.filter((row) => entries.get(row[2])?.killed)
+      : [];
     return { journal, entries, rows };
   }, [view.data]);
 }
