@@ -6,8 +6,8 @@
 use std::time::Instant;
 
 use gpui::{
-    Bounds, IntoElement, PaintQuad, ParentElement, Pixels, Rgba, Styled, canvas, div, prelude::*,
-    px,
+    Bounds, IntoElement, PaintQuad, ParentElement, Pixels, Rgba, Styled, canvas, div, point,
+    prelude::*, px, size,
 };
 
 use crate::theme::{self, hex};
@@ -54,46 +54,61 @@ pub fn paint(
             bounds,
             corners,
             (center - 0.5 * w, center, center + 0.5 * w),
-            base,
             light,
         );
     }
 }
 
-/// A shimmer band over an opaque `base` box: `base` up to `left`, `light`
-/// at `center`, `base` again from `right` (x from the box's left edge).
+/// A shimmer band over a box: `light` fades in from nothing at `left` to
+/// full at `center`, then out again by `right` (x from the box's left edge).
+/// Nothing is painted outside the band, so a translucent box keeps its own
+/// color there.
 ///
-/// The band is two quads the size of the whole box with the box's own
-/// corners, so the rounded corners clip it (a canvas or a div's overflow
-/// only clips square, and a band cut to its own width would draw square
-/// edges over a round box). The first quad fades `light` in up to the
-/// center and stays solid after it; the second fades `base` back in over it
-/// by the right edge. A gradient holds its end colors past its stops, and
-/// each quad keeps one color with only its alpha moving, so the result is
-/// the same in any color space.
+/// Each half of the band is a quad the size of the whole box with the box's
+/// own corners, clipped to its half's strip, so the rounded corners clip the
+/// band at every position (a canvas or a div's overflow only clips square,
+/// and a quad cut to the band's own width would draw square edges over a
+/// round box). The strips share the band's center, where both halves are at
+/// full `light`, and a gradient holds its end colors past its stops. Each
+/// quad keeps one color with only its alpha moving, so the result is the
+/// same in any color space.
 pub fn paint_band(
     window: &mut gpui::Window,
     bounds: Bounds<Pixels>,
     corners: gpui::Corners<Pixels>,
     (left, center, right): (f32, f32, f32),
-    base: Rgba,
     light: Rgba,
 ) {
     let w = f32::from(bounds.size.width);
-    if w <= 0.0 || right <= 0.0 || left >= w || center <= left || right <= center {
+    if w <= 0.0 || center <= left || right <= center {
         return;
     }
-    for (from, to, color) in [(left, center, light), (center, right, base)] {
-        window.paint_quad(
-            PaintQuad::new(bounds).corner_radii(corners).background(
-                gpui::linear_gradient(
-                    90.0,
-                    gpui::linear_color_stop(theme::with_alpha(color, 0.0), from / w),
-                    gpui::linear_color_stop(color, to / w),
-                )
-                .color_space(gpui::ColorSpace::Srgb),
-            ),
-        );
+    let clear = theme::with_alpha(light, 0.0);
+    for (from, to, c0, c1) in [(left, center, clear, light), (center, right, light, clear)] {
+        let (x0, x1) = (from.max(0.0), to.min(w));
+        if x1 <= x0 {
+            continue;
+        }
+        let strip = Bounds {
+            origin: point(bounds.origin.x + px(x0), bounds.origin.y),
+            size: size(px(x1 - x0), bounds.size.height),
+        };
+        let mask = gpui::ContentMask {
+            bounds: strip,
+            ..Default::default()
+        };
+        window.with_content_mask(Some(mask), |window| {
+            window.paint_quad(
+                PaintQuad::new(bounds).corner_radii(corners).background(
+                    gpui::linear_gradient(
+                        90.0,
+                        gpui::linear_color_stop(c0, from / w),
+                        gpui::linear_color_stop(c1, to / w),
+                    )
+                    .color_space(gpui::ColorSpace::Srgb),
+                ),
+            );
+        });
     }
 }
 

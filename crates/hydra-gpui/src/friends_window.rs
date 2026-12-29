@@ -438,7 +438,6 @@ fn paint_shimmer(
         bounds,
         Corners::all(px(radius)),
         (left, left + w, left + 2.0 * w),
-        base,
         hex(0x333333),
     );
 }
