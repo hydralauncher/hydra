@@ -406,13 +406,16 @@ impl Run<'_> {
                 if begun.is_none() {
                     return Ok(());
                 }
-                let answer = self.scope.request(self.api, || {
-                    self.api.put(
-                        &format!("{PATH}/{id}"),
-                        &Value::Object(changes.clone()),
-                        options(),
-                    )
-                })?;
+                let answer = self
+                    .scope
+                    .request(self.api, || {
+                        self.api.put(
+                            &format!("{PATH}/{id}"),
+                            &Value::Object(changes.clone()),
+                            options(),
+                        )
+                    })
+                    .inspect_err(|error| self.check_session(key, id, error))?;
                 if existed {
                     self.report.sent += 1;
                 } else {
@@ -513,6 +516,29 @@ impl Run<'_> {
             self.report.received += 1;
         }
         self.merge_artwork(key, &updated, title, &remote, existed, known.is_some())
+    }
+
+    /// Finds out at once whether a failed request left its session in the
+    /// account, before another computer adds its own. Without an answer the
+    /// next sync has to tell.
+    fn check_session(&self, key: &str, id: &str, error: &ApiError) {
+        let checked = match error {
+            ApiError::NotLoggedIn => return,
+            ApiError::Status {
+                status: 400..500, ..
+            } => self.update(key, |game| {
+                game.remove(PENDING_SESSION);
+            }),
+            _ => self.listing().and_then(|listing| {
+                let Some(remote) = listing.games.get(id) else {
+                    return Ok(None);
+                };
+                self.update(key, |game| settle_session(game, remote))
+            }),
+        };
+        if let Err(error) = checked {
+            log::warn!("[custom-games] {key}: session not checked: {error}");
+        }
     }
 
     fn merge_artwork(
