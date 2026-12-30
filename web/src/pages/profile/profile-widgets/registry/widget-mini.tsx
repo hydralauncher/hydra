@@ -579,6 +579,83 @@ const MINI: Partial<Record<WidgetType, readonly Block[]>> = {
     ["l", 4, 64, 16, 8],
     ...repeat(8, (index) => [["i", 24 + index * 9.4, 10, 8.4, 80]]),
   ],
+  g_cyberpunk_scan: [
+    ["a", 8, 6, 60, 8],
+    ["l", 8, 18, 40, 5],
+    ["b", 8, 28, 40, 26],
+    ["l", 54, 30, 36, 5],
+    ["a", 54, 42, 26, 9],
+    ...repeat(3, (index) => [["c", 8 + index * 17, 62, 13, 13]]),
+    ["b", 8, 82, 84, 8],
+  ],
+  g_cyberpunk_cyberware: [
+    ["i", 36, 8, 28, 86],
+    ...repeat(5, (index) => [
+      ["b", 6, 10 + index * 17, 22, 12],
+      ["b", 72, 10 + index * 17, 22, 12],
+    ]),
+  ],
+  g_cyberpunk_perks: [
+    ["t", 6, 10, 36, 9],
+    ...repeat(5, (index) => [
+      ["c", 6 + index * 18, 28, 15, 44],
+      ["b", 6 + index * 18, 80, 15, 6],
+    ]),
+  ],
+  g_cyberpunk_tarot: [
+    ["i", 5, 18, 20, 72],
+    ...repeat(2, (row) =>
+      repeat(8, (col) => [["i", 29 + col * 8.4, 18 + row * 37, 7, 35]])
+    ),
+  ],
+  g_cyberpunk_weapon: [
+    ["l", 6, 10, 56, 6],
+    ["i", 10, 26, 48, 52],
+    ["a", 6, 84, 30, 8],
+    ...repeat(4, (index) => [["b", 68, 14 + index * 18, 26, 8]]),
+  ],
+  g_cyberpunk_loadout: [
+    ["t", 6, 9, 22, 7],
+    ...repeat(3, (index) => [["b", 6, 22 + index * 24, 46, 21]]),
+    ...repeat(3, (index) => [["b", 58 + index * 12.6, 24, 11, 26]]),
+    ...repeat(2, (index) => [["b", 58 + index * 12.6, 64, 11, 26]]),
+  ],
+  g_cyberpunk_quest: [
+    ["t", 6, 20, 40, 10],
+    ["b", 6, 42, 88, 40],
+    ["c", 10, 52, 10, 20],
+    ["l", 26, 56, 56, 6],
+    ["l", 26, 68, 34, 5],
+  ],
+  g_cyberpunk_stats: [
+    ["a", 8, 8, 44, 10],
+    ...repeat(5, (index) => [
+      ["l", 8, 28 + index * 13, 30, 5],
+      ["b", 44, 29 + index * 13, 48, 3],
+    ]),
+  ],
+  g_cyberpunk_story: [
+    ...repeat(3, (index) => [
+      ["i", 6 + index * 31, 14, 26, 62],
+      ["a", 6 + index * 31, 82, 22, 9],
+    ]),
+  ],
+  g_cyberpunk_status: [
+    ["a", 6, 30, 20, 26],
+    ["b", 32, 36, 30, 6],
+    ["l", 32, 50, 22, 5],
+    ["t", 70, 34, 24, 16],
+  ],
+  g_cyberpunk_playtime: [
+    ["c", 22, 16, 56, 52],
+    ["a", 34, 36, 32, 14],
+    ["l", 24, 80, 52, 7],
+  ],
+  g_cyberpunk_garage: [
+    ["t", 6, 8, 88, 10],
+    ["i", 6, 24, 48, 66],
+    ...repeat(4, (index) => [["l", 60, 28 + index * 16, 34, 6]]),
+  ],
   g_re4_story: withArt([
     ["t", 6, 14, 34, 8],
     ...repeat(3, (index) => [

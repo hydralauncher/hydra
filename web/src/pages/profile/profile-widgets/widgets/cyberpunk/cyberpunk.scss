@@ -1,0 +1,567 @@
+.cyberpunk-fit {
+  &--scan,
+  &--cyberware,
+  &--perks,
+  &--tarot,
+  &--weapon,
+  &--loadout,
+  &--quest,
+  &--stats,
+  &--story,
+  &--status,
+  &--playtime,
+  &--garage {
+    background: #0e0809;
+  }
+}
+
+.cyberpunk-card {
+  :where(button.it, button.cd, button.gz) {
+    appearance: none;
+    margin: 0;
+    border: 0;
+    padding: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .cw::after,
+  .cw .pnl::before,
+  .cw .pnl::after,
+  .cw .hov::before,
+  .cw .hov::after {
+    border-color: transparent;
+  }
+
+  .cp-shrink {
+    position: relative;
+    flex: none;
+    transform-origin: 0 0;
+  }
+
+  .cp-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .cp-col {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .cp-fill {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .cp-center {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .cp-spread {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .cp-head {
+    display: flex;
+    align-items: flex-end;
+    gap: 14px;
+
+    .rl {
+      flex: 1;
+      margin-bottom: 5px;
+    }
+  }
+
+  .cp-total {
+    font-size: 24px;
+    line-height: 1;
+
+    small {
+      color: #ae3b36;
+      font-size: 14px;
+    }
+  }
+
+  .cp-scan-name {
+    overflow: hidden;
+    color: #f1e6e4;
+    line-height: 1.05;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .cp-wanted {
+    position: relative;
+    flex: none;
+    overflow: hidden;
+    padding-top: 6px;
+    border: 1px solid rgba(255, 97, 89, 0.32);
+    background: repeating-linear-gradient(
+      45deg,
+      rgba(255, 97, 88, 0.05) 0 2px,
+      transparent 2px 6px
+    );
+    text-align: center;
+  }
+
+  .cp-tri {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1px;
+
+    svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+  }
+
+  .cp-ability {
+    display: grid;
+    flex: none;
+    width: 30px;
+    height: 30px;
+    place-items: center;
+  }
+
+  .cp-scan-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: auto;
+    padding-top: 6px;
+  }
+
+  .cp-scan-columns {
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr);
+    gap: 18px;
+    height: 100%;
+  }
+
+  .cp-meter {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+
+    &__row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    &__bar {
+      height: 3px;
+    }
+
+    &__share {
+      font-size: 12px;
+      opacity: 0.8;
+    }
+  }
+
+  .cp-ring {
+    position: relative;
+    flex: none;
+
+    &__fill,
+    &__rim,
+    &__text {
+      inset: 0;
+    }
+
+    &__text {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+  }
+
+  .cp-slot-code {
+    color: #7ff3f5;
+    font-size: 11px;
+    text-transform: uppercase;
+  }
+
+  .cp-c2-zoomable {
+    position: absolute;
+    inset: 0;
+
+    .ar {
+      display: flex;
+    }
+  }
+
+  .c2 {
+    .L .ar {
+      align-items: flex-end;
+    }
+
+    .R .ar {
+      align-items: flex-start;
+    }
+
+    &[data-side="L"] .R .ar,
+    &[data-side="R"] .L .ar {
+      opacity: 0.13;
+    }
+
+    &[data-z] .L .ar,
+    &[data-z] .R .ar {
+      visibility: hidden;
+      opacity: 0;
+      pointer-events: none;
+      transition:
+        opacity 0.2s linear,
+        visibility 0s 0.2s;
+    }
+  }
+
+  .cp-c2-stage {
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .cp-zoom-slots {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin: 8px 0;
+  }
+
+  .cp-zoom-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 8px;
+    font-size: 14px;
+  }
+
+  .cw .cp-zoom-back {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: #7ff3f5;
+    font-size: 14px;
+    text-transform: uppercase;
+  }
+
+  .cp-fit {
+    width: 100%;
+    height: auto;
+  }
+
+  .cp-weapon-name {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    padding-bottom: 4px;
+    color: #f1e6e4;
+    font-size: 17px;
+    text-transform: uppercase;
+
+    span {
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
+    span + span {
+      flex: none;
+      color: #ffd66b;
+      font-size: 13px;
+    }
+  }
+
+  .cp-weapon-none {
+    color: #7ff3f5;
+    font-size: 22px;
+    text-align: center;
+  }
+
+  .wx {
+    width: 7px;
+    height: 7px;
+    margin: -3px;
+    background:
+      linear-gradient(rgba(255, 97, 89, 0.65), rgba(255, 97, 89, 0.65)) center /
+        100% 1px no-repeat,
+      linear-gradient(rgba(255, 97, 89, 0.65), rgba(255, 97, 89, 0.65)) center /
+        1px 100% no-repeat;
+  }
+
+  .cp-facts {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .cp-fact {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    border-bottom: 1px solid rgba(255, 97, 89, 0.32);
+    font-size: 13px;
+
+    b {
+      color: #5ef6ff;
+      font-size: 18px;
+    }
+  }
+
+  .cp-mods {
+    display: flex;
+    flex-direction: column;
+    font-size: 13px;
+    line-height: 1.25;
+    text-transform: uppercase;
+
+    span {
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+  }
+
+  .ic {
+    position: relative;
+    display: block;
+    flex: none;
+    background: center / 100% 100% no-repeat;
+
+    img {
+      position: absolute;
+      object-fit: contain;
+    }
+
+    img.cp-ic-wide {
+      top: 12%;
+      left: 24%;
+      width: 56%;
+      height: 60%;
+    }
+
+    img.cp-ic-art {
+      top: 9%;
+      left: 19%;
+      width: 68%;
+      height: 78%;
+    }
+
+    b {
+      position: absolute;
+      color: #7ff3f5;
+      font-weight: 600;
+      line-height: 1;
+    }
+
+    .u {
+      overflow: hidden;
+      padding: 0 4px;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
+    .dt {
+      position: absolute;
+      border-radius: 50%;
+      background: #2f6fd0;
+    }
+  }
+
+  .cp-card-back {
+    background:
+      radial-gradient(
+        circle,
+        transparent 30%,
+        rgba(94, 246, 255, 0.45) 32% 34%,
+        transparent 36%
+      ),
+      repeating-linear-gradient(
+        45deg,
+        rgba(255, 97, 89, 0.18) 0 2px,
+        transparent 2px 7px
+      ),
+      linear-gradient(180deg, #36101a, #12080d) !important;
+  }
+
+  .cp-card-label {
+    display: flex;
+    height: 100%;
+    align-items: center;
+    justify-content: center;
+    padding: 2px;
+    color: #7ff3f5;
+    font-size: calc(var(--cw) * 0.17);
+    text-align: center;
+    text-transform: uppercase;
+  }
+
+  .cp-tarot-body {
+    display: flex;
+    flex: 1;
+    gap: 20px;
+    min-height: 0;
+  }
+
+  .cp-tarot-grid {
+    display: grid;
+    align-content: center;
+    justify-content: center;
+    flex: 1;
+  }
+
+  .cp-card-name {
+    margin-top: 4px;
+    overflow: hidden;
+    font-size: 14px;
+    text-align: center;
+    text-transform: uppercase;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .jq .ex {
+    width: 30px;
+    height: 30px;
+    margin: 0 12px;
+    font-size: 20px;
+  }
+
+  .cp-quest-title {
+    display: -webkit-box;
+    overflow: hidden;
+    color: #ffd66b;
+    line-height: 1.1;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  .cp-quest-kind {
+    color: #c9a033;
+    text-transform: uppercase;
+  }
+
+  .cp-spoiler {
+    position: absolute;
+    inset: 0;
+    z-index: 9;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: rgba(14, 8, 9, 0.96);
+
+    button {
+      color: #5ef6ff;
+      font: inherit;
+      text-align: center;
+      text-transform: uppercase;
+      background: none;
+      border: 1px solid #5ef6ff;
+      padding: 8px 14px;
+      cursor: pointer;
+    }
+  }
+
+  .cp-story {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+
+    &__row {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+
+      b {
+        font-size: 24px;
+      }
+
+      span {
+        overflow: hidden;
+        font-size: 13px;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+      }
+    }
+  }
+
+  .cp-story-short {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+
+    .mqc {
+      flex: none;
+      width: 72px;
+      height: 96px;
+    }
+  }
+
+  .cp-garage {
+    position: absolute;
+    inset: 0;
+  }
+
+  .cp-garage-row {
+    display: flex;
+    flex: 1;
+    gap: 10px;
+    min-height: 0;
+  }
+
+  .cv .vl.cp-garage-grid {
+    display: grid;
+    flex: 1;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    align-content: start;
+  }
+
+  .cp-garage-data {
+    flex: 1;
+    gap: 10px;
+
+    b.u {
+      font-size: 12px;
+    }
+  }
+
+  .cp-garage-none {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    svg {
+      width: 55%;
+      height: auto;
+      color: #ae3b36;
+    }
+  }
+}
