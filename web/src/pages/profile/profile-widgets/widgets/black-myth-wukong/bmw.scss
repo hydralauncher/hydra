@@ -135,13 +135,13 @@ $font: "Crimson Wukong", georgia, serif;
   }
 }
 
-/* The game sets each language in its own typeface; for Chinese, the closest one a system has. */
+/* The game sets each language in its own typeface; for Chinese, the closest open one. */
 .bmw-wk:lang(ru) {
-  font-family: "Serif Wukong", $font;
+  font-family: "PT Wukong", $font;
 }
 
 .bmw-wk:lang(zh) {
-  font-family: "KaiTi", "Kaiti SC", $font;
+  font-family: "Kai Wukong", $font;
 }
 
 .bmw-one {

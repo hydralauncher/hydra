@@ -15,7 +15,10 @@ export interface AssetItem {
 
 interface AssetIndex {
   items: Record<string, AssetItem>;
-  fonts?: Record<string, { family?: string; path: string; weight?: string }>;
+  fonts?: Record<
+    string,
+    { family?: string; path: string; weight?: string; lazy?: boolean }
+  >;
 }
 
 export interface GameArt {
@@ -81,6 +84,11 @@ function loadFonts(base: string, index: AssetIndex) {
     const key = `${family}|${font.weight ?? ""}|${source}`;
     if (fonts.has(key)) continue;
     fonts.add(key);
+    if (font.lazy) {
+      /* Too big for everyone: the browser fetches it once a card's text uses it. */
+      document.fonts.add(new FontFace(family, source, { display: "block" }));
+      continue;
+    }
     loadFont(key, family, source, font.weight, 0);
   }
 }
