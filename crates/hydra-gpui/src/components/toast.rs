@@ -1,4 +1,4 @@
-//! One toast at a time, bottom right (16px in, 44px up), sliding up and
+//! One toast at a time, 16px from the bottom right corner, sliding up and
 //! fading in over 200ms (ease-in-out), the 5px bar running out over its
 //! duration (3000ms by default), then sliding back down.
 //! `toast::success` / `error` / `warning` from anywhere on the UI thread.
@@ -13,6 +13,9 @@ use gpui::{
 
 use crate::assets::icon;
 use crate::theme::{self, Tween, hex};
+
+/// The toast's distance from the window's edges.
+const MARGIN: f32 = 16.;
 
 /// button.toast__close-button's theme slot.
 const CLOSE: &str = crate::custom_theme::slot::TOAST_CLOSE;
@@ -38,8 +41,7 @@ struct Shown {
 
 pub struct Toasts {
     current: Option<Shown>,
-    /// the Friends window's toast: 16px from each side and the bottom, no
-    /// 420px cap
+    /// the Friends window's toast: as wide as the window, no 420px cap
     stretch: bool,
     /// the card's height, measured (the slide is translateY(100%))
     height: std::rc::Rc<std::cell::Cell<f32>>,
@@ -199,16 +201,15 @@ impl Render for Toasts {
         let card_h = self.height.get().max(1.0);
         let opacity = if s.closing { 1.0 } else { t };
         let stretch = self.stretch;
-        let bottom = if stretch { 16. } else { 44. };
         let height_cell = self.height.clone();
         let card = div()
             .id("toast")
             .absolute()
-            .right(px(16.))
-            .bottom(px(bottom - card_h * (1.0 - t)))
+            .right(px(MARGIN))
+            .bottom(px(MARGIN - card_h * (1.0 - t)))
             .map(|d| {
                 if stretch {
-                    d.left(px(16.))
+                    d.left(px(MARGIN))
                 } else {
                     d.max_w(px(420.))
                 }
