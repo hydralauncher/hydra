@@ -24,11 +24,10 @@
   }
 
   &__badge {
-    position: relative;
     display: flex;
     flex-direction: column;
     align-items: center;
-    padding: 20px 14px 16px;
+    padding: 16px 14px;
     border: 1px solid rgba(255, 255, 255, 0.06);
     border-radius: 8px;
     background: $inset-bg;
@@ -36,14 +35,6 @@
 
     @include globals.phone {
       padding-inline: 8px;
-    }
-
-    img {
-      width: 72px;
-      height: 72px;
-      margin-bottom: 14px;
-      object-fit: contain;
-      filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.45));
     }
 
     b,
@@ -79,5 +70,42 @@
       line-height: 16px;
       color: globals.$subtle-color;
     }
+  }
+
+  &__art {
+    position: relative;
+    width: 96px;
+    height: 96px;
+    margin-bottom: 10px;
+    transition:
+      scale 0.4s $slab-ease,
+      filter 0.4s $slab-ease;
+
+    img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.45));
+    }
+  }
+
+  &__art &__shine {
+    position: absolute;
+    inset: 0;
+    filter: brightness(1.5) contrast(0.7) brightness(1.5);
+    mask: linear-gradient(110deg, transparent 40%, #000 50%, transparent 60%)
+      120% 0 / 300% 100% no-repeat;
+    pointer-events: none;
+  }
+
+  &__badge:hover &__art {
+    scale: 1.08;
+    filter: brightness(1.12);
+  }
+
+  &__badge:hover &__shine {
+    mask-position: -20% 0;
+    transition: mask-position 0.9s ease-in-out;
   }
 }
