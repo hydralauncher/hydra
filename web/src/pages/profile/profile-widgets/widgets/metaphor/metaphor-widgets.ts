@@ -39,34 +39,28 @@ export const metaphorWidgets: Record<
   MetaphorWidgetType,
   ComponentType<WidgetProps>
 > = {
-  g_metaphor_camp: widget("g_metaphor_camp", "camp", "3x1", "2x1", "4x1"),
+  g_metaphor_camp: widget("g_metaphor_camp", "camp", "3x1", "2x1"),
   g_metaphor_date: widget("g_metaphor_date", "date", "1x1", "2x1"),
   g_metaphor_virtues: widget("g_metaphor_virtues", "virtues", "3x1", "2x2"),
   g_metaphor_followers: widget(
     "g_metaphor_followers",
     "followers",
     "3x2",
-    "2x2",
-    "4x2"
+    "2x2"
   ),
   g_metaphor_items: widget("g_metaphor_items", "items", "1x1", "2x1"),
-  g_metaphor_party: widget("g_metaphor_party", "party", "4x2", "3x2"),
+  g_metaphor_party: widget("g_metaphor_party", "party", "3x2", "2x2"),
   g_metaphor_calendar: widget("g_metaphor_calendar", "calendar", "2x2"),
   g_metaphor_archetypes: widget(
     "g_metaphor_archetypes",
     "archetypes",
-    "4x1",
+    "3x1",
     "2x2"
   ),
-  g_metaphor_equipment: widget(
-    "g_metaphor_equipment",
-    "equipment",
-    "1x1",
-    "2x1"
-  ),
+  g_metaphor_equipment: widget("g_metaphor_equipment", "equipment", "1x1"),
   g_metaphor_parameters: widget("g_metaphor_parameters", "parameters", "1x1"),
-  g_metaphor_saves: widget("g_metaphor_saves", "saves", "4x2"),
-  g_metaphor_quests: widget("g_metaphor_quests", "quests", "4x2"),
+  g_metaphor_saves: widget("g_metaphor_saves", "saves", "3x2"),
+  g_metaphor_quests: widget("g_metaphor_quests", "quests", "3x2"),
   g_metaphor_ranking: widget("g_metaphor_ranking", "ranking", "2x1", "1x1"),
   g_metaphor_battle: widget("g_metaphor_battle", "battle-stats", "2x1", "2x2"),
 };

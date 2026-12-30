@@ -446,12 +446,25 @@ export function createMetaphorEngine({ page, data: D, language, base }) {
         : ""
     );
   }
-  function wCamp(fz) {
+  const dif9 = () => {
+    const ss = (D.sv.sv[K] || {})[S.slot];
+    return ss ? tx8().df[ss.df] : "";
+  };
+  const cl9 = (v, a, b) => Math.max(a, Math.min(b, v));
+  const HT = { 1: 166, 2: 350 };
+  const tl = (cls, W, r) =>
+    '<div class="tl r' + r + " " + cls + '" style="--w:' + W + 'px"';
+  const sw9 = (k, h) => {
+    const s = D.sp[L !== "en" && D.sp[k + "@" + L] ? k + "@" + L : k];
+    return s ? (s[3] * h) / s[4] : 0;
+  };
+  function wCamp(W, big) {
     const p = S.party[0],
       cur = p.cur,
-      ss = (D.sv.sv[K] || {})[S.slot],
-      df = ss ? D.sv.tx.df[ss.df] : "",
-      fh = fz || 150,
+      df = dif9(),
+      k = big ? cl9(W / 820, 0.74, 1) : cl9(W / 606, 0.72, 1),
+      fh = Math.round(big ? cl9(W * 0.27, 150, 248) : cl9(W * 0.34, 134, 206)),
+      fw = (fh * 490) / 300,
       z = fh / 300,
       E = D.eye.map((v) => (v * z).toFixed(1));
     const eye =
@@ -470,20 +483,26 @@ export function createMetaphorEngine({ page, data: D, language, base }) {
       spr("ey:03", +E[3], "eb eb3") +
       "</span>";
     return (
-      '<div class="tl s31 camp bgp"' +
+      tl("camp bgp", W, 1) +
       tip(tCamp(p)) +
       '><i class="gr"></i>' +
-      boil(SPL, 190, "cbr", 0.13) +
+      boil(SPL, Math.round(cl9(W * 0.3, 190, 250)), "cbr", 0.13) +
       scrib("br:d4", 120, "cs1", 1.2) +
       '<span class="cface">' +
       boil(["top", "fa2", "fa3"], fh, "fbl", 0.15) +
       eye +
       "</span>" +
-      '<div class="cwho"><div class="cnm">' +
+      '<div class="cwho" style="zoom:' +
+      k.toFixed(3) +
+      '"><div class="cnm" style="max-width:' +
+      Math.floor((W - fw * 0.6) / k) +
+      'px">' +
       esc(S.name) +
-      '</div><div class="clv">' +
+      '</div><div class="clv" data-mw="' +
+      Math.floor((W - 30) / k) +
+      '">' +
       spr("l:lv", 14) +
-      dig(p.lv, "rn", 30) +
+      dig(p.lv, "rn", 32) +
       '<span class="cpt"><i>' +
       t("Playtime") +
       "</i><b>" +
@@ -492,12 +511,16 @@ export function createMetaphorEngine({ page, data: D, language, base }) {
       (df
         ? '<span class="cpt"><i>' +
           esc(t("Difficulty")) +
-          '</i><b data-mw="104">' +
+          '</i><b data-mw="' +
+          (big ? 150 : 104) +
+          '">' +
           esc(df) +
           "</b></span>"
         : "") +
       "</div></div>" +
-      '<div class="cmx">' +
+      '<div class="cmx" style="zoom:' +
+      Math.max(0.86, k).toFixed(3) +
+      '">' +
       [
         ["cmon", S.money, t("Money")],
         ["cmag", S.mag, "MAG"],
@@ -514,8 +537,12 @@ export function createMetaphorEngine({ page, data: D, language, base }) {
         )
         .join("") +
       "</div>" +
-      '<div class="hud">' +
-      (cur ? '<span class="hem">' + spr("a:" + cur, 44) + "</span>" : "") +
+      '<div class="hud" style="zoom:' +
+      k.toFixed(3) +
+      ";width:" +
+      Math.round((W - fw * (big ? 0.72 : 0.66)) / k) +
+      'px">' +
+      (cur ? '<span class="hem">' + spr("a:" + cur, 46) + "</span>" : "") +
       '<div class="hb"><b class="hcl">' +
       esc(an(p.curName || "")) +
       "</b>" +
@@ -530,42 +557,100 @@ export function createMetaphorEngine({ page, data: D, language, base }) {
       "</div></div></div></div>"
     );
   }
-  function shiftDay(k) {
-    let m = S.month,
-      d = S.dom - k;
-    while (d < 1) {
-      m = m === 1 ? 12 : m - 1;
-      d += D.days[m - 1] || 30;
-    }
-    while (d > (D.days[m - 1] || 30)) {
-      d -= D.days[m - 1] || 30;
-      m = m === 12 ? 1 : m + 1;
-    }
-    return [m, d, (((S.wday - k) % 5) + 5) % 5];
-  }
-  function wDate() {
-    const s = S;
-    const ix_ = (mm, d) => monthStart(mm) + d - 1,
-      si = ix_(s.month, s.dom),
-      EV = [
+  const dix9 = (mm, d) => monthStart(mm) + d - 1;
+  const evt9 = () => {
+    const si = dix9(S.month, S.dom);
+    return {
+      EV: [
         ...new Set(
           D.cev
-            .filter((e) => e[0] === s.month && e[1] === s.dom)
+            .filter((e) => e[0] === S.month && e[1] === S.dom)
             .map((e) => e[2])
             .concat(
               D.crg
-                .filter((r) => si >= ix_(r[0], r[1]) && si <= ix_(r[2], r[3]))
+                .filter((r) => si >= dix9(r[0], r[1]) && si <= dix9(r[2], r[3]))
                 .map((r) => r[4])
             )
         ),
-      ];
-    const NE = D.cev
-      .filter((e) => ix_(e[0], e[1]) > si && e[0] >= 6)
-      .sort((a, b) => ix_(a[0], a[1]) - ix_(b[0], b[1]))[0];
+      ],
+      NE: D.cev
+        .filter((e) => dix9(e[0], e[1]) > si && e[0] >= 6)
+        .sort((a, b) => dix9(a[0], a[1]) - dix9(b[0], b[1]))[0],
+    };
+  };
+  function hud9(big, sc) {
+    const M = ["en", "ja", "ko", "zh"].includes(L),
+      mo = String(S.month),
+      dd = String(S.dom).padStart(2, "0"),
+      ra = (k) => D.sp[k][3] / D.sp[k][4],
+      dh = big ? 60 : 40,
+      mh = big ? 35 : 23,
+      z = Math.min(
+        1,
+        (big ? 252 : 150) /
+          ([...dd].reduce((a, c) => a + ra("fd:" + c), 0) * dh +
+            ra("fm:" + mo) * mh +
+            (big ? 9 : 5))
+      ),
+      X = tx8(),
+      W = D.wx?.[K],
+      A =
+        '<span class="dbd">' + dig(dd, "fd", +(dh * z).toFixed(1)) + "</span>",
+      B =
+        '<span class="dbm">' +
+        spr("fm:" + mo, +(mh * z).toFixed(1)) +
+        "</span>",
+      C = '<span class="dsl">' + spr("wx:sl", big ? 46 : 30) + "</span>",
+      wi = big ? 42 : 33;
+    return (
+      '<div class="dhd' +
+      (big ? " big" : "") +
+      (W || X.tm[S.phase] ? "" : " nb") +
+      '"' +
+      (sc ? ' style="scale:' + sc.toFixed(3) + '"' : "") +
+      '><span class="dci">' +
+      spr("wx:ci", big ? 138 : 88) +
+      '</span><span class="dvl">' +
+      spr("wx:vl", big ? 212 : 188) +
+      '</span><span class="dhl">' +
+      spr("wx:ln", big ? 13 : 9) +
+      '</span><span class="dhl d2">' +
+      spr("wx:ln", big ? 13 : 9) +
+      "</span>" +
+      '<div class="dbg' +
+      (M ? " m1" : "") +
+      '">' +
+      (M ? B + C + A : A + C + B) +
+      '</div><div class="dpw"><span data-mw="' +
+      (big ? 126 : 80) +
+      '">' +
+      esc(X.wd[S.wday]) +
+      "</span></div>" +
+      (X.tm[S.phase]
+        ? '<div class="dpt"><span data-mw="' +
+          (big ? 116 : 84) +
+          '">' +
+          esc(X.tm[S.phase]) +
+          "</span></div>"
+        : "") +
+      (W
+        ? '<div class="dwt"><span class="dwi">' +
+          sprB("ww:" + W[0], wi, wi) +
+          "</span>" +
+          (W[1] < 0 ? spr("wx:mn", big ? 6 : 4, "dmn") : "") +
+          dig(Math.abs(W[1]), "fd", big ? 21 : 15) +
+          spr("wx:dg", big ? 12 : 9, "ddg") +
+          "</div>"
+        : "") +
+      "</div>"
+    );
+  }
+  function wDate(W) {
+    const { EV, NE } = evt9();
     const tp = k6(
       "kd",
       esc(t("Days in Euchronia")),
-      dig(s.day + 1, "rn", 20),
+      dig(S.day + 1, "rn", 20),
       "",
       EV.map(
         (e) =>
@@ -585,157 +670,968 @@ export function createMetaphorEngine({ page, data: D, language, base }) {
             "</span></div>"
           : "")
     );
-    const M = ["en", "ja", "ko", "zh"].includes(L),
-      mo = String(s.month),
-      dd = String(s.dom).padStart(2, "0"),
-      ra = (k) => D.sp[k][3] / D.sp[k][4],
-      DW = [...dd].reduce((a, c) => a + ra("fd:" + c), 0) * 40,
-      z = Math.min(1, 150 / (DW + ra("fm:" + mo) * 23 + 5)),
-      X = D.sv.tx,
-      W = D.wx?.[K];
-    const A =
-        '<span class="dbd">' + dig(dd, "fd", +(40 * z).toFixed(1)) + "</span>",
-      B =
-        '<span class="dbm">' +
-        spr("fm:" + mo, +(23 * z).toFixed(1)) +
-        "</span>",
-      C = '<span class="dsl">' + spr("wx:sl", 30) + "</span>";
     return (
-      '<div class="tl date bgp"' +
+      tl("date bgp", W, 1) +
       tip(tp) +
-      '><i class="gr"></i><div class="dhd"><span class="dci">' +
-      spr("wx:ci", 88) +
-      '</span><span class="dvl">' +
-      spr("wx:vl", 188) +
-      '</span><span class="dhl">' +
-      spr("wx:ln", 9) +
-      '</span><span class="dhl d2">' +
-      spr("wx:ln", 9) +
-      "</span>" +
-      '<div class="dbg' +
-      (M ? " m1" : "") +
-      '">' +
-      (M ? B + C + A : A + C + B) +
-      '</div><div class="dpw"><span data-mw="80">' +
-      esc(X.wd[s.wday]) +
-      "</span></div>" +
-      (X.tm[s.phase]
-        ? '<div class="dpt"><span data-mw="84">' +
-          esc(X.tm[s.phase]) +
-          "</span></div>"
-        : "") +
-      (W
-        ? '<div class="dwt"><span class="dwi">' +
-          sprB("ww:" + W[0], 33, 33) +
-          "</span>" +
-          (W[1] < 0 ? spr("wx:mn", 4, "dmn") : "") +
-          dig(Math.abs(W[1]), "fd", 15) +
-          spr("wx:dg", 9, "ddg") +
-          "</div>"
-        : "") +
-      "</div></div>"
+      '><i class="gr"></i>' +
+      hud9(
+        W >= 240,
+        W >= 240 ? Math.min(1.02, W / 288) : W < 176 ? W / 176 : 0
+      ) +
+      "</div>"
     );
   }
-  function wVirt() {
-    const cx = 264,
-      cy = 204,
-      rx = 140,
-      ry = 150,
-      base = [74, 58];
-    const A = [160, 125, 90, 55, 20].map((a) => (a * Math.PI) / 180);
-    let rings = "";
-    for (let l = 1; l <= 5; l++) {
-      const r = base[0] + l * 17,
-        q = base[1] + l * 15;
+  function wDay(W) {
+    const { EV, NE } = evt9(),
+      big = W >= 480;
+    return (
+      tl("date bgp two" + (big ? " big2" : ""), W, 1) +
+      '><i class="gr"></i>' +
+      hud9(big) +
+      '<div class="zd0"><div class="zd1"><i data-mw="' +
+      (W - (big ? 430 : 262)) +
+      '">' +
+      esc(t("Days in Euchronia")) +
+      "</i>" +
+      digFit(S.day + 1, "rn", big ? 84 : 46, big ? 36 : 24) +
+      '</div><div class="zd2" data-mh="' +
+      (big ? 94 : 100) +
+      '">' +
+      EV.slice(0, 2)
+        .map(
+          (e) =>
+            '<div class="cev">' +
+            spr("ce:event", big ? 19 : 14) +
+            "<span>" +
+            esc(gx(e)) +
+            "</span></div>"
+        )
+        .join("") +
+      (NE
+        ? '<div class="cev nx">' +
+          spr("ce:event", big ? 19 : 14) +
+          "<span><b>" +
+          md(NE[0], NE[1]) +
+          "</b> " +
+          esc(gx(NE[2])) +
+          "</span></div>"
+        : "") +
+      "</div></div></div>"
+    );
+  }
+  function wVirt(W, two) {
+    const H = two ? 350 : 166,
+      st = two || W < 640,
+      z = two ? cl9(W / 606, 0.72, 1) : 1,
+      cx = W / 2,
+      cy = two ? 356 : 192,
+      mw = Math.round(two ? W * 0.62 : st ? W * 0.5 : W * 0.4),
+      mt = two ? Math.round(350 - (mw * 328) / 380 / 1.32) : st ? 114 : 82,
+      R = mw / 2,
+      Ry = cy - mt,
+      bx = R * 0.5,
+      dx = R * 0.13,
+      by = Ry * 0.6,
+      dy = Ry * 0.12,
+      A = [156, 123, 90, 57, 24].map((a) => (a * Math.PI) / 180),
+      P = two
+        ? [
+            [-0.37, 0.64],
+            [-0.29, 0.27],
+            [0, 0.1],
+            [0.29, 0.27],
+            [0.37, 0.64],
+          ]
+        : st
+          ? [
+              [-0.39, 0.34],
+              [-0.2, 0.19],
+              [0, 0.155],
+              [0.2, 0.19],
+              [0.39, 0.34],
+            ]
+          : [
+              [-0.32, 0.8],
+              [-0.2, 0.44],
+              [0, 0.155],
+              [0.2, 0.44],
+              [0.32, 0.8],
+            ],
+      bw = Math.floor(two ? Math.min(W * 0.26, 158) : W * 0.19),
+      c0 = two ? Math.round(50 * z) : st ? 36 : 42;
+    let rings = "",
+      lines = "",
+      ics = "";
+    for (let l = 1; l <= 5; l++)
       rings +=
         '<ellipse cx="' +
         cx +
         '" cy="' +
         cy +
         '" rx="' +
-        r +
+        (bx + l * dx).toFixed(1) +
         '" ry="' +
-        q +
+        (by + l * dy).toFixed(1) +
         '" class="rg' +
         (l === 5 ? " r5" : "") +
         '"/>';
-    }
     const pts = [];
-    const tips2 = [];
-    let lines = "",
-      ics = "";
     S.virtues.forEach((v, i) => {
       const a = A[i],
         lv = v.lv,
-        tr = base[0] + lv * 17,
-        tq = base[1] + lv * 15;
-      const tx = cx + Math.cos(a) * tr,
-        ty = cy - Math.sin(a) * tq;
-      const a0 = a + (i === 0 ? 0.36 : 0.3),
-        a1 = a - (i === 4 ? 0.36 : 0.3);
+        tx = cx + Math.cos(a) * (bx + lv * dx),
+        ty = cy - Math.sin(a) * (by + lv * dy),
+        a0 = a + (i === 0 ? 0.36 : 0.3),
+        a1 = a - (i === 4 ? 0.36 : 0.3),
+        ix = Math.round(cx + P[i][0] * W),
+        iy = Math.round(P[i][1] * H);
       pts.push(
-        [cx + Math.cos(a0) * base[0], cy - Math.sin(a0) * base[1]],
+        [cx + Math.cos(a0) * bx, cy - Math.sin(a0) * by],
         [tx, ty],
-        [cx + Math.cos(a1) * base[0], cy - Math.sin(a1) * base[1]]
+        [cx + Math.cos(a1) * bx, cy - Math.sin(a1) * by]
       );
-      const ix = cx + Math.cos(a) * rx,
-        iy = cy - Math.sin(a) * (i === 2 ? 179 : ry);
+      const q = c0 / 2 + (st ? (two ? 46 * z : 32) : 0),
+        X = st ? ix : ix + (i < 2 ? c0 / 2 : i > 2 ? -c0 / 2 : 0),
+        Y = i === 2 || st ? iy + q : iy;
+      if (Y < ty - 4)
+        lines +=
+          '<line x1="' +
+          tx.toFixed(1) +
+          '" y1="' +
+          ty.toFixed(1) +
+          '" x2="' +
+          X.toFixed(1) +
+          '" y2="' +
+          Y.toFixed(1) +
+          '" class="vl"/>';
       lines +=
-        '<line x1="' +
-        tx.toFixed(1) +
-        '" y1="' +
-        ty.toFixed(1) +
-        '" x2="' +
-        ix.toFixed(1) +
-        '" y2="' +
-        iy.toFixed(1) +
-        '" class="vl"/><circle cx="' +
+        '<circle cx="' +
         tx.toFixed(1) +
         '" cy="' +
         ty.toFixed(1) +
-        '" r="3" class="vd"/>';
+        '" r="' +
+        (two ? 4 : 3) +
+        '" class="vd"/>';
       const left = i < 2,
-        nm = gx(v.name);
-      const tp = tVirt(v, i);
-      ics +=
-        '<div class="vi' +
-        (left ? " lf" : "") +
-        '" style="left:' +
-        ix.toFixed(0) +
-        "px;top:" +
-        iy.toFixed(0) +
-        'px"' +
-        tip(tp) +
-        '><span class="vc">' +
-        spr("v:base", 30, "vb") +
-        spr("v:" + VICON[v.name], 26, "vic") +
-        '</span><span class="vt" data-mw="' +
-        Math.floor(left ? ix - 34 : 528 - ix - 34) +
-        '">' +
-        dig(lv, "rn", 28) +
-        '<span class="vn"><b>' +
-        esc(nm) +
-        "</b><i>" +
-        esc(gx(v.title)) +
-        "</i></span></span></div>";
+        room = Math.floor(
+          left
+            ? ix - c0 / 2 - 16
+            : i === 2
+              ? W * 0.2 - c0 - 18
+              : W - ix - c0 / 2 - 16
+        ),
+        vc =
+          '<span class="vc" style="width:' +
+          c0 +
+          "px;height:" +
+          c0 +
+          'px">' +
+          spr("v:base", Math.round(c0 * 0.75), "vb") +
+          spr("v:" + VICON[v.name], Math.round(c0 * 0.65), "vic") +
+          "</span>",
+        nm = "<b>" + esc(gx(v.name)) + "</b><i>" + esc(gx(v.title)) + "</i>";
+      ics += st
+        ? '<div class="vi st" style="left:' +
+          (ix - bw / 2).toFixed(0) +
+          "px;top:" +
+          (iy - c0 / 2).toFixed(0) +
+          "px;width:" +
+          bw +
+          'px"' +
+          tip(tVirt(v, i)) +
+          '><span class="vr">' +
+          vc +
+          dig(lv, "rn", Math.round(c0 * 0.72)) +
+          '</span><b data-mw="' +
+          bw +
+          '">' +
+          esc(gx(v.name)) +
+          '</b><i data-mw="' +
+          bw +
+          '">' +
+          esc(gx(v.title)) +
+          "</i></div>"
+        : '<div class="vi' +
+          (left ? " lf" : "") +
+          '" style="' +
+          (left ? "right:" + (W - ix - c0 / 2) : "left:" + (ix - c0 / 2)) +
+          "px;top:" +
+          (iy - c0 / 2) +
+          'px"' +
+          tip(tVirt(v, i)) +
+          ">" +
+          vc +
+          '<span class="vt" data-mw="' +
+          room +
+          '">' +
+          dig(lv, "rn", 32) +
+          '<span class="vn">' +
+          nm +
+          "</span></span></div>";
     });
-    const poly = pts
-      .map((p) => p[0].toFixed(1) + "," + p[1].toFixed(1))
-      .join(" ");
     return (
-      '<div class="tl s31 virt bgd"><i class="gr"></i><span class="moon">' +
-      sprW("moon", 240) +
-      '</span><svg class="vs" width="528" height="168" viewBox="0 0 528 168">' +
+      tl("virt bgd" + (two ? " two" : st ? " sm" : ""), W, two ? 2 : 1) +
+      '><i class="gr"></i><span class="moon" style="left:' +
+      (cx - R).toFixed(0) +
+      "px;top:" +
+      mt +
+      'px">' +
+      sprW("moon", mw) +
+      '</span><svg class="vs" width="' +
+      W +
+      '" height="' +
+      H +
+      '" viewBox="0 0 ' +
+      W +
+      " " +
+      H +
+      '">' +
       rings +
       '<polygon points="' +
-      poly +
+      pts.map((p) => p[0].toFixed(1) + "," + p[1].toFixed(1)).join(" ") +
       '" class="crown"/>' +
       lines +
       "</svg>" +
       ics +
-      '<span class="lb">' +
+      '<span class="lb" data-mw="' +
+      Math.floor(two ? W * 0.32 : st ? W * 0.3 : W * 0.24) +
+      '">' +
       t("Royal Virtues") +
       "</span></div>"
+    );
+  }
+  const ePl = (en, mw) =>
+    '<div class="epl">' +
+    boil(SPL, 46, "epb", 0.13) +
+    '<b data-mw="' +
+    mw +
+    '">' +
+    esc(t(en)) +
+    "</b></div>";
+  const dash9 = (sz) =>
+    '<span class="fb" style="width:' +
+    sz +
+    "px;height:" +
+    sz +
+    'px"></span><span class="fn"><b class="edash"></b></span>';
+  function wFol(W, two) {
+    const F = S.followers,
+      M = F.filter((f) => f.rank > 0).sort(
+        (a, b) => b.rank - a.rank || a.id - b.id
+      ),
+      m = W >= 760 ? 3 : W >= 570 ? 2 : 1,
+      E = !M.length,
+      top = M[0],
+      rest = M.slice(1),
+      N = E ? 6 : Math.max(rest.length, 4),
+      lanes = N > 3 ? 2 : 1,
+      per = Math.ceil(N / lanes),
+      PL = m === 3 ? 312 : m === 2 ? 200 : 0,
+      y0 = m === 1 ? 10 : 14,
+      ah = m === 3 ? 262 : m === 2 ? 276 : 212,
+      rh = Math.min(92, ah / per),
+      sl = m === 1 ? 2 : Math.min(9, 34 / per),
+      gp = m === 1 ? 10 : 18,
+      x0 = PL + 8,
+      lw = (W - x0 - 12 - (per - 1) * sl - (lanes - 1) * gp) / lanes,
+      bd = m < 3 && rh > 46,
+      os = Math.round(cl9(rh * (bd ? 0.44 : 0.62), 24, 48)),
+      tall = rh > 46,
+      fs = cl9(rh * 0.27, 14.5, m === 1 ? 17 : 21),
+      ay = lw > 220 || tall,
+      by = Math.round(rh - 6),
+      wh = m === 3 ? 62 : m === 2 ? 44 : 40,
+      bh = m === 3 ? 212 : m === 2 ? 176 : 122,
+      rs = m === 3 ? 96 : m === 2 ? 78 : 66,
+      sum = F.reduce((a, f) => a + f.rank, 0);
+    const rows = Array.from({ length: N }, (_, i) => {
+      const f = rest[i],
+        ln = Math.floor(i / per),
+        r = i - ln * per,
+        st =
+          'style="left:' +
+          (x0 + ln * (lw + gp) + (per - 1 - r) * sl).toFixed(0) +
+          "px;top:" +
+          (y0 + r * rh).toFixed(0) +
+          "px;width:" +
+          lw.toFixed(0) +
+          "px;height:" +
+          by +
+          "px;--i:" +
+          i +
+          ";--fs:" +
+          fs.toFixed(1) +
+          "px;--ol:" +
+          Math.round((m === 2 ? Math.min(72, by - 4) : by - 4) - os * 0.72) +
+          'px"';
+      return f
+        ? '<div class="fr' +
+            (tall ? " tall" : "") +
+            '" ' +
+            st.replace("--fs:", "--nf:") +
+            tip(tFol(f)) +
+            '><span class="fb">' +
+            spr("b:" + f.bust, Math.round(rh * 2)) +
+            '</span><span class="fn"><b data-fw>' +
+            esc(gx(f.name)) +
+            "</b>" +
+            (ay ? "<i>" + esc(an(f.archName)) + "</i>" : "") +
+            "</span>" +
+            oct(f.rank, os) +
+            "</div>"
+        : '<div class="fr no" ' +
+            st.replace("--fs:", "--nf:") +
+            ">" +
+            dash9(by) +
+            oct(0, os) +
+            "</div>";
+    }).join("");
+    const sel = E
+      ? '<div class="eoc">' +
+        oct(0, m === 3 ? 168 : m === 2 ? 128 : 84) +
+        "<span>" +
+        spr("unk", m === 3 ? 64 : m === 2 ? 48 : 32) +
+        "</span></div>" +
+        ePl("No followers met yet.", m === 1 ? W - 150 : PL - 34)
+      : '<div class="fsel"' +
+        tip(tFol(top)) +
+        ">" +
+        boil(SPL, m === 3 ? 170 : 120, "fsm", 0.13, "") +
+        '<span class="fsb">' +
+        spr("b:" + top.bust, bh) +
+        '</span><span class="fsn"><b data-fw>' +
+        esc(gx(top.name)) +
+        "</b><i>" +
+        esc(an(top.archName)) +
+        '</i></span><span class="fso">' +
+        oct(top.rank, rs) +
+        '<span class="fsr"><u>' +
+        sl9("l:rank", rs * 0.52, rs * 0.115) +
+        "</u>" +
+        spr("gr:" + top.rank, Math.round(rs * 0.37)) +
+        "</span></span></div>";
+    return (
+      tl("fol bgd f" + m + (bd ? " bd" : "") + (E ? " e0" : ""), W, 2) +
+      '><i class="gr"></i><i class="fdiag"></i><i class="fline"></i><span class="fw" data-mw="' +
+      (m === 3 ? W - 190 : W - 24) +
+      '">' +
+      word("follower", wh) +
+      "</span>" +
+      rows +
+      sel +
+      (E
+        ? ""
+        : '<span class="lb">' +
+          M.length +
+          "/14 \u00b7 " +
+          t("Bonds") +
+          " " +
+          sum +
+          "/112</span>") +
+      "</div>"
+    );
+  }
+  const emi9 = (a, h) =>
+    '<div class="eic">' +
+    a
+      .map(
+        (k, i) => '<span style="--i:' + i + '">' + spr("i:" + k, h) + "</span>"
+      )
+      .join("") +
+    "</div>";
+  function wBag(W, two) {
+    const I = S.inv,
+      tot = I.reduce((a, c) => a + c[1], 0),
+      hd =
+        '><i class="gr"></i><span class="bw" data-mw="' +
+        (two ? Math.floor(W * 0.64) : W - 22) +
+        '">' +
+        word("item", 32) +
+        "</span>";
+    if (!tot)
+      return (
+        tl("bag bgd e0" + (two ? " two" : ""), W, 1) +
+        hd +
+        emi9(["medicine", "material", "info", "water"], W < 240 ? 26 : 42) +
+        ePl("The bag is empty.", W - 40) +
+        "</div>"
+      );
+    const A = I.slice(0, two ? 8 : 4),
+      r = two ? Math.max(3, Math.ceil(A.length / 2)) : 4,
+      ih = two && W > 480 ? 22 : 19;
+    return (
+      tl("bag bgd" + (two ? " two" : "") + (W < 240 ? " sm" : ""), W, 1) +
+      hd +
+      '<div class="bl" style="--r:' +
+      r +
+      '">' +
+      A.map(
+        (c) =>
+          '<div class="br"' +
+          tip(tBag(c)) +
+          "><u>" +
+          sprB("i:" + c[0], 29, ih) +
+          "</u><span data-fw>" +
+          esc(t(ICAT_N[c[0]] || c[0])) +
+          "</span><b>" +
+          c[1] +
+          "</b></div>"
+      ).join("") +
+      '</div><div class="bt"' +
+      (two ? ' data-mw="' + Math.floor(W * 0.3) + '"' : "") +
+      ">" +
+      n(tot) +
+      " " +
+      t("carried") +
+      "</div></div>"
+    );
+  }
+  function wGear(W) {
+    const e = S.equip,
+      ic = [S.wicon || "ssword", "clothes", "glove", "ring"],
+      lb = [t("Weapon"), t("Armour"), t("Gear"), t("Accessory")],
+      hd =
+        '><i class="gr"></i><span class="gw" data-mw="' +
+        (W - 22) +
+        '">' +
+        word("equip", 24) +
+        "</span>";
+    if (!e.some((x) => x && gx(x)))
+      return (
+        tl("gear bgp e0", W, 1) +
+        hd +
+        emi9(ic, W < 240 ? 26 : 40) +
+        ePl("Nothing equipped.", W - 40) +
+        "</div>"
+      );
+    return (
+      tl("gear bgp" + (W < 240 ? " sm" : ""), W, 1) +
+      hd +
+      '<div class="gl">' +
+      e
+        .map(
+          (x, i) =>
+            '<div class="gi"' +
+            (x && gx(x) ? tip(tGear(x, i, lb[i])) : HB) +
+            "><u>" +
+            sprB("i:" + ic[i], 28, 23) +
+            '</u><span data-mh="29">' +
+            esc(gx(x) || "\u2014") +
+            "</span></div>"
+        )
+        .join("") +
+      "</div></div>"
+    );
+  }
+  function wStats(W) {
+    const st = S.stats,
+      N = ["St", "Ma", "En", "Ag", "Lu"],
+      F = [t("Strength"), t("Magic"), t("Endurance"), t("Agility"), t("Luck")],
+      mx = Math.max(20, ...st);
+    return (
+      tl("stat bgd", W, 1) +
+      '><i class="gr"></i><span class="lb2" data-mw="' +
+      (W - 24) +
+      '">' +
+      t("Parameters") +
+      '</span><div class="sl">' +
+      st
+        .map(
+          (v, i) =>
+            '<div class="si"' +
+            tip(tStat(i, F[i], v)) +
+            "><i>" +
+            N[i] +
+            "</i><b>" +
+            v +
+            '</b><span class="sb"><i style="width:' +
+            ((v / mx) * 100).toFixed(1) +
+            '%"></i></span></div>'
+        )
+        .join("") +
+      "</div></div>"
+    );
+  }
+  function wArch(W, two) {
+    const A = S.arch.filter((a) => !ROYAL.includes(a[0])),
+      cur = S.party[0].cur,
+      have = {};
+    A.forEach((a) => (have[a[0]] = a));
+    const ids = Object.keys(D.arch)
+        .map(Number)
+        .filter((i) => !ROYAL.includes(i))
+        .sort((a, b) => a - b),
+      N = A.length,
+      mx = A.filter((a) => a[2] >= 20).length,
+      c = two ? (W < 480 ? 8 : 10) : W < 700 ? 14 : 20,
+      r = Math.ceil(ids.length / c),
+      gh = (two ? 350 - 62 : 166 - 46) / r,
+      gw = (W - 20) / c,
+      nh = two ? 17 : r > 2 ? 11 : 15,
+      ih = Math.floor(Math.min(gh - nh - 3, gw * 0.86, 50));
+    const ic = ids
+      .map((id) => {
+        const a = have[id];
+        if (!a)
+          return (
+            '<span class="ai lk"' +
+            tip(tArch(id)) +
+            ">" +
+            spr("unk", Math.round(ih * 0.66)) +
+            "</span>"
+          );
+        return (
+          '<span class="ai' +
+          (id === cur ? " cur" : "") +
+          (a[2] >= 20 ? " mx" : "") +
+          '"' +
+          tip(tArch(id, a, cur)) +
+          ">" +
+          (id === cur ? spr("br:d3", Math.round(ih * 1.35), "abr") : "") +
+          sprB("a:" + id, gw - 2, ih) +
+          "<b>" +
+          (a[2] >= 20 ? "MAX" : a[2]) +
+          "</b></span>"
+        );
+      })
+      .join("");
+    return (
+      tl(
+        "arch bgp" +
+          (two ? " two" : "") +
+          (r > 2 && !two ? " sm" : "") +
+          (N ? "" : " e0"),
+        W,
+        two ? 2 : 1
+      ) +
+      '><i class="gr"></i><div class="ah" data-mw="' +
+      (W - 28) +
+      '"><b>' +
+      N +
+      "</b><i>/ " +
+      ids.length +
+      "</i><span>" +
+      t("Archetypes awakened") +
+      "</span>" +
+      (mx ? "<em>" + mx + " " + t("mastered") + "</em>" : "") +
+      (cur
+        ? "<em>" + t("Equipped") + ": " + esc(an(D.arch[cur])) + "</em>"
+        : "") +
+      '</div><div class="ag" style="--c:' +
+      c +
+      ";--r:" +
+      r +
+      '">' +
+      ic +
+      "</div>" +
+      (N ? "" : ePl("No archetypes awakened yet.", W - 90)) +
+      "</div>"
+    );
+  }
+  function wRnk(W, one) {
+    const R0 = D.qs.rr[K] || [],
+      R = !R0[0] && R0[1] ? [R0[1], ...R0.slice(1)] : R0,
+      E = !R[0],
+      up = !E && R[1] > R[0],
+      kh = one ? (W < 240 ? 88 : 112) : W < 380 ? 118 : W < 480 ? 140 : 160,
+      nh = one ? (W < 240 ? 34 : 46) : W < 480 ? 56 : 86,
+      nw = one ? W - 26 : W < 480 ? W * 0.52 : W - 256,
+      no = one ? (W < 240 ? 13 : 19) : W < 480 ? 18 : 26;
+    const tp = E
+      ? ""
+      : tip(
+          k6(
+            "kr9",
+            esc(qx("pop")),
+            "",
+            boil(KF9, 96, "", 0.16),
+            '<div class="k6i">' +
+              RL9.map((a, i) => [a, R[2 + i]])
+                .filter((a) => a[1])
+                .map(
+                  (a) =>
+                    '<div class="r8"><span><b>' +
+                    esc(t(a[0])) +
+                    "</b></span><em>" +
+                    a[1][0] +
+                    "<small>/" +
+                    a[1][1] +
+                    "</small></em></div>"
+                )
+                .join("") +
+              "</div>"
+          )
+        );
+    return (
+      tl(
+        "rnk bgp" +
+          (one ? " one" : W < 480 ? " nr" : "") +
+          (W < 240 ? " sm" : "") +
+          (E ? " e0" : ""),
+        W,
+        1
+      ) +
+      tp +
+      ' role="img" aria-label="' +
+      esc(
+        qx("pop") +
+          (E
+            ? ": " + t("Not ranked yet.")
+            : " " +
+              n(R[0]) +
+              (up ? ", " + t("Previous rank") + " " + n(R[1]) : ""))
+      ) +
+      '"><i class="gr"></i><span class="kc9">' +
+      spr("q:kc", Math.round(kh * 1.3)) +
+      '</span><span class="kc9 b">' +
+      spr("q:kc", Math.round(kh * 1.75)) +
+      '</span><span class="kf9">' +
+      boil(KF9, kh, "", 0.16) +
+      "</span>" +
+      '<span class="kl9">' +
+      spr("q:brush", one ? 24 : 28) +
+      '<b data-mw="' +
+      Math.floor(one ? W * 0.42 : W * 0.4) +
+      '">' +
+      esc(qx("pop")) +
+      "</b></span>" +
+      (E
+        ? ePl("Not ranked yet.", one ? W - 40 : 200)
+        : '<div class="kn9"><span class="nr9">' +
+          spr("l:no", no) +
+          "</span>" +
+          digFit(R[0], "rn", nw - sw9("l:no", no) - 6, nh) +
+          "</div>" +
+          (up
+            ? '<div class="kp9"><i></i>' +
+              dig(R[1], "rn", one ? 17 : W < 480 ? 20 : 26) +
+              "</div>"
+            : "")) +
+      "</div>"
+    );
+  }
+  const CH0 = { 1: 175, 2: 190, 3: 185, 4: 435, 5: 170, 6: 203, 8: 210 };
+  function wPty(W) {
+    const P = S.party.slice(0, 4),
+      N = P.length,
+      nav = NAV0(),
+      rows = N + (nav ? 1 : 0),
+      m = W >= 760 ? 3 : W >= 460 ? 2 : 1,
+      z = W / 606,
+      lz =
+        m === 3
+          ? 1.14
+          : m === 2
+            ? cl9(0.84 * z, 0.74, 0.84)
+            : Math.min(
+                1,
+                (W - 30) / 290,
+                (rows > 4 ? 162 : 150) / (43 * Math.max(rows, 2))
+              ),
+      lx = m === 3 ? 27 : 15,
+      pr = lx + (N > 3 ? 287 : 273) * lz + (m === 1 ? 6 : 12),
+      yb = m === 1 ? 334 - (43 * rows + 7) * lz : 0,
+      f =
+        m === 3
+          ? 1.24
+          : m === 2
+            ? (N > 2 ? 0.84 : 0.96) * cl9(z, 0.83, 1)
+            : (yb - 56) / 200,
+      hh = (p) => ((D.sp["pc:" + p.id]?.[4] || 0) / 2) * f,
+      dy = (p) => (PF0[p.id]?.[0] || 0) * f,
+      T0 =
+        m === 3
+          ? -10
+          : Math.max(0, 350 - Math.min(...P.map((p) => dy(p) + hh(p)))),
+      top0 = (p) => (m === 1 ? yb - 12 - (CH0[p.id] || 190) * f : T0 + dy(p)),
+      x0 = m === 1 ? 14 : pr,
+      bh = Math.min(...P.slice(-2).map((p) => top0(p) + hh(p))) - yb,
+      X = PX0[N] || PX0[1],
+      hw = 204 * f,
+      room = W - x0 - hw - (m === 1 ? 10 : 0),
+      last = P[N - 1],
+      s0 = last && D.sp["pc:" + last.id],
+      lw = s0 ? (s0[3] / 2 - (PF0[last.id]?.[1] || 0)) * f : 0,
+      sp =
+        m === 3 && N > 1
+          ? cl9((W - x0 - lw + 14) / (X[N - 1] - X[0]), 0.5 * f, 1.5 * f)
+          : 0,
+      step = N > 1 ? Math.min(room / (N - 1), 170 * f) : 0,
+      ox =
+        m === 3
+          ? N > 1
+            ? 0
+            : Math.max(0, (W - x0 - lw) / 2)
+          : Math.max(0, (room - step * (N - 1)) / 2),
+      at = (i) => x0 + ox + (m === 3 ? (X[i] - X[0]) * sp : i * step);
+    const F = P.map((p, i) => {
+      const c = PF0[p.id],
+        s = D.sp["pc:" + p.id];
+      if (!c || !s) return "";
+      return (
+        '<span class="f0 q' +
+        i +
+        " c" +
+        p.id +
+        '" style="--i:' +
+        i +
+        ";left:" +
+        (at(i) - c[1] * f).toFixed(1) +
+        "px;top:" +
+        top0(p).toFixed(1) +
+        'px">' +
+        spr("pc:" + p.id, +hh(p).toFixed(1)) +
+        "</span>"
+      );
+    }).join("");
+    const lab = m === 3 || N < 2 ? 64 : cl9(step - 8, 30, 64);
+    let tn = -99;
+    const T = P.map((p, i) => {
+      tn =
+        m === 3
+          ? Math.min(
+              Math.max(tn + 100, at(i) + (N > 1 ? 30 : 60) * f),
+              W - 74 - 100 * (N - 1 - i)
+            )
+          : at(i) +
+            (N > 1
+              ? Math.max(4, Math.min(step, hw) / 2 - lab / 2)
+              : hw / 2 - 32);
+      return (
+        '<span class="t0" style="--i:' +
+        i +
+        ";left:" +
+        tn.toFixed(0) +
+        'px"><u></u>' +
+        spr("pl:fp", 40, "fp0") +
+        sl9(i > 2 ? "w:back" : "w:front", lab, 15) +
+        "</span>"
+      );
+    }).join("");
+    return (
+      tl("party bgp p" + m + (N < 2 ? " e0 lone" : ""), W, 2) +
+      '><i class="gr"></i><span class="pw">' +
+      sl9(
+        "w:party",
+        Math.min(W * (m === 1 ? 0.72 : 0.66), 600),
+        m === 3 ? 66 : m === 2 ? 54 : 34
+      ) +
+      '</span><i class="ln0"></i><div class="fs0" style="--x:' +
+      Math.round(m === 1 ? -6 : x0 - 16) +
+      "px;--yb:" +
+      yb.toFixed(0) +
+      'px"><div class="fi0"' +
+      (m === 1
+        ? ' style="' +
+          ["-webkit-mask", "mask"]
+            .map(
+              (k) =>
+                k +
+                ":linear-gradient(#000,#000) 0 0/100% " +
+                yb.toFixed(0) +
+                "px no-repeat,radial-gradient(100% 100% at 100% 0,#000 35%,transparent) " +
+                pr.toFixed(0) +
+                "px " +
+                yb.toFixed(0) +
+                "px/" +
+                (W - pr).toFixed(0) +
+                "px " +
+                bh.toFixed(0) +
+                "px no-repeat"
+            )
+            .join(";") +
+          '"'
+        : "") +
+      ">" +
+      F +
+      '</div><span class="sh0"></span>' +
+      '<span class="fl0">' +
+      sprW("pl:fl", 440).repeat(2) +
+      '</span><div class="fi0">' +
+      T +
+      "</div>" +
+      (m === 1
+        ? ""
+        : '<span class="mb0">' +
+          sl9("w:member", Math.min(300, W - x0 - 20), m === 3 ? 27 : 23) +
+          "</span>") +
+      '</div><div class="ls0" style="zoom:' +
+      lz.toFixed(3) +
+      ";left:" +
+      (lx / lz).toFixed(1) +
+      'px">' +
+      P.map((p, i) => row0(p, i)).join("") +
+      (nav ? row0(null, N, nav) : "") +
+      "</div>" +
+      (N < 2
+        ? ePl(
+            "No one else has joined yet.",
+            m === 1 ? 190 : m === 3 ? 330 : 210
+          )
+        : "") +
+      "</div>"
+    );
+  }
+  function wBat(W, two) {
+    const B = D.bt[K],
+      E = !B || !B.r[0],
+      r = E ? [0, 0, 0, 0] : B.r.slice(0, 4),
+      top = E ? null : B.e[0],
+      sm = W < 480,
+      row = !two && !sm,
+      x0 = sm ? (two ? 84 : 76) : row ? 104 : 128,
+      c2 = W - (two ? 14 : 8),
+      c1 = x0 + (c2 - x0) * 0.47,
+      cw = Math.floor(two ? (c2 - x0) / 2 - 10 : (c2 - x0) / (row ? 4 : 2) - 8),
+      cx = (i) =>
+        two ? (i % 2 ? c2 : c1) - cw : x0 + 4 + (row ? i : i % 2) * (cw + 8),
+      nz = Math.min(
+        ...r.map(
+          (v) =>
+            (60 * (cw - 8)) /
+            [...String(v)].reduce(
+              (a, c, i) =>
+                a +
+                (D.sp["nr:" + c][3] / D.sp["nr:" + c][4]) * (i ? 0.7 : 1) * 60 -
+                (i ? 3 : 0),
+              0
+            )
+        )
+      ),
+      nh = sm ? (two ? 31 : 36) : two ? 42 : Math.min(60, nz * 1.25),
+      gy = row ? 0 : sm ? 54 : 64,
+      sh = Math.round((Math.max(W * 1.04, two ? 620 : 0) * 347) / 719);
+    const tp =
+      E || two
+        ? ""
+        : tip(
+            k6(
+              "kb0",
+              esc(t("Most defeated")),
+              "",
+              "",
+              '<div class="k6i">' +
+                B.e
+                  .slice(1, 5)
+                  .map(
+                    (x) =>
+                      '<div class="r8"><span><b>' +
+                      esc(lx(x[1])) +
+                      "</b></span><em>\u00d7" +
+                      x[0] +
+                      "</em></div>"
+                  )
+                  .join("") +
+                '</div><div class="k6i x0">' +
+                BX0.map(
+                  (a) =>
+                    '<div class="r8"><span><b>' +
+                    esc(t(a[0])) +
+                    "</b></span><em>" +
+                    n(a[1] < 0 ? B.n : B.r[a[1]]) +
+                    "</em></div>"
+                ).join("") +
+                "</div>"
+            )
+          );
+    const al = E
+      ? t("No battles fought yet.")
+      : BL0.map((a, i) => t(a) + " " + n(r[i])).join(", ") +
+        ", " +
+        t("Most defeated") +
+        " " +
+        lx(top[1]) +
+        " " +
+        top[0];
+    const Q = two
+      ? '<div class="zb2">' +
+        BX0.map(
+          (a) =>
+            '<div><b data-mh="29">' +
+            esc(t(a[0])) +
+            "</b>" +
+            digFit(E ? 0 : a[1] < 0 ? B.n : B.r[a[1]], "rn", 56, 17) +
+            "</div>"
+        ).join("") +
+        "</div>"
+      : "";
+    return (
+      tl(
+        "bat bgp" +
+          (two ? " two" : row ? " row" : " grd") +
+          (sm ? " sm" : "") +
+          (E ? " e0" : ""),
+        W,
+        two ? 2 : 1
+      ) +
+      tp +
+      ' role="img" aria-label="' +
+      esc(al) +
+      '"><i class="gr"></i><span class="sw0" style="top:' +
+      (two ? -30 : -Math.round((sh - 166) * 0.48)) +
+      'px">' +
+      spr("rs:sw", sh) +
+      '</span><span class="ik0">' +
+      spr("rs:ink", Math.round((W * (two ? 0.98 : 0.72) * 407) / 579)) +
+      '</span><span class="rs0">' +
+      sl9("w:result", sm ? 150 : 172, sm ? 38 : 44) +
+      "</span>" +
+      r
+        .map(
+          (v, i) =>
+            '<div class="st0 p' +
+            i +
+            '" style="--i:' +
+            i +
+            ";width:" +
+            cw +
+            "px;left:" +
+            cx(i).toFixed(0) +
+            "px;top:" +
+            ((row ? 14 : 6) + (i > 1 ? gy : 0)) +
+            'px">' +
+            spr("rs:ac", 84, "ac0") +
+            num0(v, nh, cw - 8) +
+            "<b " +
+            (row ? 'data-mh="32"' : 'data-mw="' + (cw - 2) + '"') +
+            ">" +
+            esc(t(BL0[i])) +
+            "</b></div>"
+        )
+        .join("") +
+      (E
+        ? ePl("No battles fought yet.", W - 80)
+        : two
+          ? '<div class="zb1"><i>' +
+            esc(t("Most defeated")) +
+            "</i>" +
+            B.e
+              .slice(0, 5)
+              .map(
+                (x) =>
+                  '<div><b data-mw="' +
+                  (W - 130) +
+                  '">' +
+                  esc(lx(x[1])) +
+                  "</b><em>\u00d7</em>" +
+                  dig(x[0], "rn", 15) +
+                  "</div>"
+              )
+              .join("") +
+            "</div>"
+          : '<div class="sp0"><i data-mw="' +
+            Math.floor(W * (row ? 0.27 : 0.5)) +
+            '">' +
+            esc(t("Most defeated")) +
+            '</i><span><b data-mw="' +
+            Math.floor(W * (sm ? 0.6 : 0.44)) +
+            '">' +
+            esc(lx(top[1])) +
+            "</b><em>\u00d7</em>" +
+            dig(top[0], "rn", row ? 22 : 17) +
+            "</span></div>") +
+      Q +
+      "</div>"
     );
   }
   function oct(rank, sz) {
@@ -782,160 +1678,11 @@ export function createMetaphorEngine({ page, data: D, language, base }) {
       "</span>"
     );
   }
-  const ePl = (en, mw) =>
-    '<div class="epl">' +
-    boil(SPL, 46, "epb", 0.13) +
-    '<b data-mw="' +
-    mw +
-    '">' +
-    esc(t(en)) +
-    "</b></div>";
-  function emFol() {
-    return (
-      '<div class="tl s32 fol bgd e0"><i class="gr"></i><i class="fdiag"></i><i class="fline"></i><span class="fw">' +
-      word("follower", 62) +
-      "</span>" +
-      [0, 1, 2, 3, 4, 5]
-        .map(
-          (i) =>
-            '<div class="fr" style="left:' +
-            (206 + (5 - i) * 10) +
-            "px;top:" +
-            (10 + i * 29) +
-            "px;width:262px;height:25px;--i:" +
-            i +
-            '"><span class="fb"></span><span class="fn"><b class="edash"></b></span>' +
-            oct(0, 24) +
-            "</div>"
-        )
-        .join("") +
-      '<div class="eoc">' +
-      oct(0, 104) +
-      "<span>" +
-      spr("unk", 40) +
-      "</span></div>" +
-      ePl("No followers met yet.", 250) +
-      "</div>"
-    );
-  }
-  function emBag() {
-    return (
-      '<div class="tl bag bgd e0"><i class="gr"></i><span class="bw">' +
-      word("item", 30) +
-      '</span><div class="eic">' +
-      ["medicine", "material", "info", "water"]
-        .map(
-          (k, i) =>
-            '<span style="--i:' + i + '">' + spr("i:" + k, 28) + "</span>"
-        )
-        .join("") +
-      "</div>" +
-      ePl("The bag is empty.", 140) +
-      "</div>"
-    );
-  }
-  function emGear() {
-    return (
-      '<div class="tl gear bgp e0"><i class="gr"></i><span class="gw">' +
-      word("equip", 17) +
-      '</span><div class="eic">' +
-      [S.wicon || "ssword", "clothes", "glove", "ring"]
-        .map(
-          (k, i) =>
-            '<span style="--i:' + i + '">' + spr("i:" + k, 26) + "</span>"
-        )
-        .join("") +
-      "</div>" +
-      ePl("Nothing equipped.", 140) +
-      "</div>"
-    );
-  }
-  function wFol() {
-    const F = S.followers,
-      M = F.filter((f) => f.rank > 0).sort(
-        (a, b) => b.rank - a.rank || a.id - b.id
-      );
-    const met = M.length,
-      sum = F.reduce((a, f) => a + f.rank, 0);
-    if (!met) return emFol();
-    const top = M[0],
-      rest = M.slice(1),
-      lanes = rest.length > 6 ? 2 : 1,
-      per = Math.ceil(rest.length / lanes) || 1,
-      rh = Math.min(36, 176 / per),
-      lw = lanes === 2 ? 138 : 262,
-      sl = lanes === 2 ? 5 : 10;
-    const rows = rest
-      .map((f, i) => {
-        const ln = lanes === 2 ? Math.floor(i / per) : 0,
-          r = i - ln * per,
-          x = (lanes === 2 ? 206 + ln * 150 : 206) + (per - 1 - r) * sl,
-          y = 10 + r * rh;
-        return (
-          '<div class="fr" style="left:' +
-          x.toFixed(0) +
-          "px;top:" +
-          y.toFixed(0) +
-          "px;width:" +
-          lw +
-          "px;height:" +
-          (rh - 4).toFixed(0) +
-          "px;--i:" +
-          i +
-          '"' +
-          tip(tFol(f)) +
-          '><span class="fb">' +
-          spr("b:" + f.bust, Math.round(rh * 2.2)) +
-          '</span><span class="fn"><b data-fw>' +
-          esc(gx(f.name)) +
-          "</b><i>" +
-          esc(an(f.archName)) +
-          "</i></span>" +
-          oct(f.rank, Math.round(Math.min(32, rh - 6))) +
-          "</div>"
-        );
-      })
-      .join("");
-    const sel =
-      '<div class="fsel"' +
-      tip(tFol(top)) +
-      ">" +
-      boil(SPL, 120, "fsm", 0.13, "") +
-      '<span class="fsb">' +
-      spr("b:" + top.bust, 150) +
-      '</span><span class="fsn"><b data-fw>' +
-      esc(gx(top.name)) +
-      "</b><i>" +
-      esc(an(top.archName)) +
-      '</i></span><span class="fso">' +
-      oct(top.rank, 70) +
-      '<span class="fsr"><u>' +
-      sl9("l:rank", 36, 8) +
-      "</u>" +
-      spr("gr:" + top.rank, 26) +
-      "</span></span></div>";
-    return (
-      '<div class="tl s32 fol bgd' +
-      (lanes === 2 ? " two" : "") +
-      '"><i class="gr"></i><i class="fdiag"></i><i class="fline"></i><span class="fw">' +
-      word("follower", 62) +
-      "</span>" +
-      rows +
-      sel +
-      '<span class="lb">' +
-      met +
-      "/14 · " +
-      t("Bonds") +
-      " " +
-      sum +
-      "/112</span></div>"
-    );
-  }
   function fitT() {
     page.queryAll(".pf [data-fw]").forEach((e) => {
       e.style.fontSize = "";
       let f = parseFloat(getComputedStyle(e).fontSize);
-      while (e.scrollWidth > e.clientWidth + 1 && f > 8) {
+      while (e.scrollWidth > e.clientWidth && f > 8) {
         f -= 0.5;
         e.style.fontSize = f + "px";
       }
@@ -955,27 +1702,12 @@ export function createMetaphorEngine({ page, data: D, language, base }) {
         w = e.scrollWidth;
       if (w > mw) e.style.scale = (mw / w).toFixed(3);
     });
-    page.queryAll(".fw,.pw,.ct,.bw,.gw,.aw").forEach((e) => {
-      const tl = e.closest(".tl");
-      if (!tl) return;
-      e.style.scale = "";
-      const W = tl.clientWidth - 16,
-        w = e.scrollWidth;
-      if (w > W) {
-        e.style.transformOrigin = e.classList.contains("aw")
-          ? "100% 100%"
-          : e.classList.contains("fw")
-            ? "0 100%"
-            : "0 0";
-        e.style.scale = (W / w).toFixed(3);
-      }
-    });
   }
   let CMx = null,
     CKx = null;
   const MOx = [6, 7, 8, 9, 10, 11, 12];
   let CAN = 0;
-  function wCal() {
+  function wCal(W) {
     if (CKx !== K) {
       CKx = K;
       CMx = S.month;
@@ -1065,25 +1797,37 @@ export function createMetaphorEngine({ page, data: D, language, base }) {
         spr("ce:event", 13) +
         "<b>" +
         md(String(nx[0]).padStart(2, "0"), String(nx[1]).padStart(2, "0")) +
-        '</b></span><span class="cnn" data-mh="30">' +
+        '</b></span><span class="cnn"><u data-mw="' +
+        Math.floor(
+          W - (W < 480 ? Math.max(W * 0.5, 194) : Math.max(W * 0.34, 210)) - 16
+        ) +
+        '">' +
         esc(gx(nx[2])) +
-        "</span></div>"
+        "</u></span></div>"
       : "";
     const hdr = WDS.map(
       (w, i) =>
         "<span" +
         (i === 4 ? ' class="id"' : "") +
-        '><em data-mw="58">' +
+        '><em data-mw="' +
+        Math.floor((W - 24) / 5 - 8) +
+        '">' +
         esc(gx(w)) +
         "</em></span>"
     ).join("");
-    const an_ = CAN ? ' cin" style="--dx:' + CAN : "";
     return (
-      '<div class="tl s22 cal bgd' +
-      an_ +
+      '<div class="tl r2 cal bgd' +
+      (W < 480 ? " nw" : "") +
+      (CAN ? " cin" : "") +
+      '" style="--w:' +
+      W +
+      "px" +
+      (CAN ? ";--dx:" + CAN : "") +
       '"><i class="gr"></i>' +
       (CAN ? '<span class="cbr">' + spr("br:m2", 120) + "</span>" : "") +
-      '<span class="ct">' +
+      '<span class="ct" data-mw="' +
+      (W - 24) +
+      '">' +
       spr("l:calt", 58) +
       '</span><div class="cm">' +
       t("Month") +
@@ -1116,66 +1860,6 @@ export function createMetaphorEngine({ page, data: D, language, base }) {
     );
   }
   const ROYAL = [12, 18, 33, 49, 53, 57];
-  function wArch() {
-    const A = S.arch.filter((a) => !ROYAL.includes(a[0])),
-      cur = S.party[0].cur,
-      have = {};
-    A.forEach((a) => (have[a[0]] = a));
-    const ids = Object.keys(D.arch)
-      .map(Number)
-      .filter((i) => !ROYAL.includes(i))
-      .sort((a, b) => a - b);
-    const N = A.length,
-      T = ids.length,
-      mx = A.filter((a) => a[2] >= 20).length;
-    const ic = ids
-      .map((id) => {
-        const a = have[id];
-        if (!a)
-          return (
-            '<span class="ai lk"' +
-            tip(tArch(id)) +
-            ">" +
-            spr("unk", 22) +
-            "<b>&nbsp;</b></span>"
-          );
-        const tp = tArch(a[0], a, cur);
-        return (
-          '<span class="ai' +
-          (a[0] === cur ? " cur" : "") +
-          (a[2] >= 20 ? " mx" : "") +
-          '"' +
-          tip(tp) +
-          ">" +
-          (a[0] === cur ? spr("br:d3", 40, "abr") : "") +
-          spr("a:" + a[0], 30) +
-          "<b>" +
-          (a[2] >= 20 ? "MAX" : a[2]) +
-          "</b></span>"
-        );
-      })
-      .join("");
-    return (
-      '<div class="tl s41 arch bgp' +
-      (N ? "" : " e0") +
-      '"><i class="gr"></i><div class="ah"><b>' +
-      N +
-      "</b><i>/ " +
-      T +
-      "</i><span>" +
-      t("Archetypes awakened") +
-      "</span>" +
-      (mx ? "<em>" + mx + " " + t("mastered") + "</em>" : "") +
-      (cur
-        ? "<em>" + t("Equipped") + ": " + esc(an(D.arch[cur])) + "</em>"
-        : "") +
-      '</div><div class="ag">' +
-      ic +
-      "</div>" +
-      (N ? "" : ePl("No archetypes awakened yet.", 330)) +
-      "</div>"
-    );
-  }
   const ICAT_N = {
     medicine: "Medicine",
     water: "Holy water",
@@ -1195,86 +1879,6 @@ export function createMetaphorEngine({ page, data: D, language, base }) {
     cooking: "Dishes",
     tool: "Other",
   };
-  function wBag() {
-    const I = S.inv,
-      tot = I.reduce((a, c) => a + c[1], 0);
-    if (!tot) return emBag();
-    const rows = I.slice(0, 4)
-      .map(
-        (c) =>
-          '<div class="br"' +
-          tip(tBag(c)) +
-          ">" +
-          spr("i:" + c[0], 20) +
-          "<span data-fw>" +
-          esc(t(ICAT_N[c[0]] || c[0])) +
-          "</span><b>" +
-          c[1] +
-          "</b></div>"
-      )
-      .join("");
-    return (
-      '<div class="tl bag bgd"><i class="gr"></i><span class="bw">' +
-      word("item", 30) +
-      '</span><div class="bl">' +
-      rows +
-      '</div><div class="bt">' +
-      n(tot) +
-      " " +
-      t("carried") +
-      "</div></div>"
-    );
-  }
-  function wGear() {
-    const e = S.equip;
-    if (!e.some((x) => x && gx(x))) return emGear();
-    const ic = [S.wicon || "ssword", "clothes", "glove", "ring"],
-      lb = [t("Weapon"), t("Armour"), t("Gear"), t("Accessory")];
-    return (
-      '<div class="tl gear bgp"><i class="gr"></i><span class="gw">' +
-      word("equip", 17) +
-      '</span><div class="gl">' +
-      e
-        .map(
-          (x, i) =>
-            '<div class="gi"' +
-            (x && gx(x) ? tip(tGear(x, i, lb[i])) : HB) +
-            ">" +
-            spr("i:" + ic[i], 22) +
-            "<span>" +
-            esc(gx(x) || "—") +
-            "</span></div>"
-        )
-        .join("") +
-      "</div></div>"
-    );
-  }
-  function wStats() {
-    const st = S.stats,
-      N = ["St", "Ma", "En", "Ag", "Lu"],
-      F = [t("Strength"), t("Magic"), t("Endurance"), t("Agility"), t("Luck")],
-      mx = Math.max(20, ...st);
-    return (
-      '<div class="tl stat bgd"><i class="gr"></i><span class="lb2">' +
-      t("Parameters") +
-      '</span><div class="sl">' +
-      st
-        .map(
-          (v, i) =>
-            '<div class="si"' +
-            tip(tStat(i, F[i], v)) +
-            "><i>" +
-            N[i] +
-            "</i><b>" +
-            v +
-            '</b><span class="sb"><i style="width:' +
-            ((v / mx) * 100).toFixed(1) +
-            '%"></i></span></div>'
-        )
-        .join("") +
-      "</div></div>"
-    );
-  }
   let hbEl = null;
   function hbOff() {
     if (hbEl) {
@@ -1395,7 +1999,12 @@ export function createMetaphorEngine({ page, data: D, language, base }) {
     x.restore();
     return w * f;
   }
-  const G = { x: 523, w: 1262 };
+  let SW = 918;
+  const cm8 = () => SW < 640,
+    wd8 = () => (cm8() ? 1200 : 1920),
+    ht8 = () => (350 * wd8()) / SW,
+    LY8 = () =>
+      cm8() ? { x: 14, w: 1140, ph: 1 } : { x: 523, w: 1262, ph: 0 };
   const CU8 = () => {
       const m =
         IM8.cu ||
@@ -1405,15 +2014,27 @@ export function createMetaphorEngine({ page, data: D, language, base }) {
         }));
       return m.complete && m.naturalWidth ? m : null;
     },
-    cu8 = (x, i, Y) => {
+    cu8 = (x, i, Y, G) => {
       const m = CU8(),
         q = D.sv.cu;
-      if (m) x.drawImage(m, 0, i * (q.h + 1), q.w, q.h, 340, Y - 45, 1578, 200);
+      if (m)
+        x.drawImage(
+          m,
+          0,
+          i * (q.h + 1),
+          q.w,
+          q.h,
+          G.ph ? G.x - 126 : 340,
+          Y - 45,
+          G.ph ? 1330 : 1578,
+          200
+        );
     };
-  function row8(x, k, sel) {
+  function row8(x, k, G, sel) {
     const s = sl8(k),
       W = "#ffffff",
       I = "#4d4b4a",
+      ph = G.ph,
       R = G.w,
       N8 = Math.round(R * 0.65);
     if (sel < 1) {
@@ -1438,11 +2059,11 @@ export function createMetaphorEngine({ page, data: D, language, base }) {
     }
     if (!s) {
       im(x, "ld", "rgba(255,255,255,.4)", 168, 52, R - 200, 1.5);
-      im(x, "nn", "rgba(255,255,255,.42)", 268, 76, 214, 38);
+      im(x, "nn", "rgba(255,255,255,.42)", ph ? 300 : 268, 76, 214, 38);
       return;
     }
-    im(x, "ln", "rgba(255,255,255,.85)", 169, 52, 652, 2);
-    tt8(x, D.sv.pl[s.p] || s.p || "", W, 169, 45, 27.5, 636);
+    im(x, "ln", "rgba(255,255,255,.85)", 169, 52, ph ? 560 : 652, 2);
+    tt8(x, D.sv.pl[s.p] || s.p || "", W, 169, 45, 27.5, ph ? 560 : 636);
     const dy = 62;
     if (s.m) {
       ds8(
@@ -1477,22 +2098,40 @@ export function createMetaphorEngine({ page, data: D, language, base }) {
           x.quadraticCurveTo(e + 6, y + 11, e, y);
         }
         x.fill();
-        if (!i) tw8 = tt8(x, tx8().tm[s.z], W, 602, dy + 31, 25, 200);
+        if (!i)
+          tw8 = tt8(x, tx8().tm[s.z], W, 602, dy + 31, 25, ph ? 130 : 200);
       });
     }
-    im(x, "df", W, N8 - 9, 3, 417 * 1, 24);
-    tt8(x, tx8().df[s.df], "#2c2a29", N8 + 7, 22, 23, 270);
+    im(x, "df", W, N8 - 9, 3, ph ? 354 : 417, 24);
+    tt8(x, tx8().df[s.df], "#2c2a29", N8 + 7, 22, 23, ph ? 230 : 270);
     const pr = R - 45;
-    im(x, "ln", "rgba(255,255,255,.8)", R - 338, 52, 290, 2);
+    im(
+      x,
+      "ln",
+      "rgba(255,255,255,.8)",
+      ph ? R - 270 : R - 338,
+      52,
+      ph ? 222 : 290,
+      2
+    );
     const w = ds8(x, pt2(s.s), W, pr, 27, 25, 1);
-    tt8(x, tx8().pt, W, pr - w - 7, 52, 20.5, 120, "r");
-    im(x, "hn", W, N8 + 9, dy + 1, 246, 49);
-    tt8(x, s.n, "#6b6867", N8 + 9 + 125, dy + 35, 27, 226, "c");
+    if (!ph) tt8(x, tx8().pt, W, pr - w - 7, 52, 20.5, 120, "r");
+    im(x, "hn", W, N8 + 9, dy + 1, ph ? 200 : 246, 49);
+    tt8(
+      x,
+      s.n,
+      "#6b6867",
+      N8 + 9 + (ph ? 100 : 125),
+      dy + 35,
+      27,
+      ph ? 178 : 226,
+      "c"
+    );
     const lw = ds8(x, String(s.lv).padStart(2, "0"), W, pr, dy + 6, 40, 1);
-    im(x, "lv", W, N8 + 261, dy + 34, 32, 12);
+    im(x, "lv", W, ph ? pr - lw - 36 : N8 + 261, dy + 34, 32, 12);
   }
   let tw8 = 0;
-  const vis8 = () => 4;
+  const vis8 = () => Math.max(1, Math.floor((ht8() - 190) / 167.5));
   function dr8(z) {
     const a = page.query("#pf .sv8:not(.e8) .cv8"),
       b = !z && page.query("#pf .e8 .cv8"),
@@ -1510,9 +2149,10 @@ export function createMetaphorEngine({ page, data: D, language, base }) {
     }
   }
   function pn8(c, o) {
-    const H = 944,
-      Wd = 1920,
-      z = 0.36875 * Math.min(2, Math.max(1, devicePixelRatio || 1)),
+    const Wd = wd8(),
+      H = ht8(),
+      G = LY8(),
+      z = (SW / Wd) * Math.min(2, Math.max(1, devicePixelRatio || 1)),
       w = Math.round(Wd * z),
       hh = Math.round(H * z);
     if (c.width !== w || c.height !== hh) {
@@ -1538,21 +2178,21 @@ export function createMetaphorEngine({ page, data: D, language, base }) {
           if (f >= 1 || v.k === P) return false;
           const y = yk(v.k);
           if (y < 150 || y > H) return false;
-          const e = 560 + f * f * 1500,
-            l = 340,
-            r = 1918;
+          const l = G.ph ? G.x - 126 : 340,
+            e = l + 220 + f * f * (G.ph ? 900 : 1500),
+            r = G.ph ? 1250 : 1918;
           x.save();
           x.beginPath();
           x.rect(l, y - 45, e - l, 200);
           x.clip();
           x.globalAlpha = 0.5 * (1 - f);
-          cu8(x, q.e, y);
+          cu8(x, q.e, y, G);
           x.restore();
           x.save();
           x.beginPath();
           x.rect(e, y - 45, r - e, 200);
           x.clip();
-          cu8(x, q.e, y);
+          cu8(x, q.e, y, G);
           x.restore();
           return true;
         });
@@ -1568,7 +2208,7 @@ export function createMetaphorEngine({ page, data: D, language, base }) {
                   ? 2
                   : q.e + (Math.floor((a - 92) / 100) % q.n),
           y = yk(P);
-        if (y > 120 && y < H) cu8(x, i, y);
+        if (y > 120 && y < H) cu8(x, i, y, G);
       }
     }
     for (
@@ -1582,7 +2222,7 @@ export function createMetaphorEngine({ page, data: D, language, base }) {
       x.save();
       x.globalAlpha = a;
       x.translate(G.x, y);
-      row8(x, k, k === P ? 1 : 0);
+      row8(x, k, G, k === P ? 1 : 0);
       x.restore();
     }
   }
@@ -1691,8 +2331,9 @@ export function createMetaphorEngine({ page, data: D, language, base }) {
     const c = page.query("#pf .cv8");
     if (!c) return -1;
     const r = c.getBoundingClientRect(),
-      x = ((e.clientX - r.left) / r.width) * 1920,
-      y = ((e.clientY - r.top) / r.height) * 944,
+      x = ((e.clientX - r.left) / r.width) * wd8(),
+      y = ((e.clientY - r.top) / r.height) * ht8(),
+      G = LY8(),
       s = PQ8[K].s;
     if (x < G.x || x > G.x + G.w || y < 190) return -1;
     const f = (y - 194) / 167.5 + s,
@@ -1726,7 +2367,8 @@ export function createMetaphorEngine({ page, data: D, language, base }) {
         .join(", ")
     );
   }
-  function sv8(em) {
+  function sv8(W, em) {
+    SW = W;
     if (!em && IX8[K] == null) IX8[K] = S.slot;
     if (!em) {
       const i = IX8[K];
@@ -1742,13 +2384,34 @@ export function createMetaphorEngine({ page, data: D, language, base }) {
       };
     }
     const i = em ? 0 : IX8[K],
-      l = ld8();
+      l = ld8(),
+      z = SW / wd8(),
+      H = ht8(),
+      cm = cm8() ? " cm" : "",
+      tx = cm8() ? 1176 : 1844,
+      th = H - 262 - 96,
+      kh = Math.round(th * 0.27),
+      vs = ' style="--w:' + W + 'px"',
+      ab = (y) =>
+        ' style="left:' +
+        Math.min(W - 21, tx * z - 9).toFixed(1) +
+        "px;top:" +
+        y.toFixed(1) +
+        'px"';
     return (
       (em
-        ? '<div class="tl sv8 e8" role="img" aria-label="' +
+        ? '<div class="tl r2 sv8 e8' +
+          cm +
+          '"' +
+          vs +
+          ' role="img" aria-label="' +
           esc(t("No saves yet.")) +
           '">'
-        : '<div class="tl sv8" tabindex="0" role="slider" aria-orientation="vertical" aria-valuemin="1" aria-valuemax="' +
+        : '<div class="tl r2 sv8' +
+          cm +
+          '"' +
+          vs +
+          ' tabindex="0" role="slider" aria-orientation="vertical" aria-valuemin="1" aria-valuemax="' +
           NS +
           '" aria-valuenow="' +
           (i + 1) +
@@ -1757,7 +2420,9 @@ export function createMetaphorEngine({ page, data: D, language, base }) {
           '" aria-label="' +
           esc(t("Saves")) +
           '">') +
-      '<canvas class="cv8"></canvas><div class="ld8"><i class="lt8" style="--k:' +
+      '<canvas class="cv8"></canvas><div class="ld8" style="transform:scale(' +
+      z.toFixed(5) +
+      ')"><i class="lt8" style="--k:' +
       Math.min(1, 1168 / l[1]) +
       ";width:" +
       l[1] +
@@ -1767,21 +2432,32 @@ export function createMetaphorEngine({ page, data: D, language, base }) {
       asset(l[0]) +
       ')"></i><span class="qm8">' +
       esc(tx8().q) +
-      '</span><span class="tr8"><i class="tk8" style="--i8:' +
+      '</span><span class="tr8" style="left:' +
+      tx +
+      "px;height:" +
+      th.toFixed(0) +
+      "px;--th:" +
+      kh +
+      "px;--tt:" +
+      (th - kh).toFixed(0) +
+      'px"><i class="tk8" style="--i8:' +
       (em ? 0 : PQ8[K].s / (NS - vis8())) +
       '"></i></span></div>' +
       (em
         ? ePl("No saves yet.", 420)
-        : '<button class="ab8 up" data-v8="-1" tabindex="-1" aria-label="' +
+        : '<button class="ab8 up"' +
+          ab(262 * z - 24) +
+          ' data-v8="-1" tabindex="-1" aria-label="' +
           esc(t("Previous")) +
-          '"></button><button class="ab8 dn" data-v8="1" tabindex="-1" aria-label="' +
+          '"></button><button class="ab8 dn"' +
+          ab((262 + th) * z + 4) +
+          ' data-v8="1" tabindex="-1" aria-label="' +
           esc(t("Next")) +
           '"></button>') +
       "</div>"
     );
   }
 
-  page.onResize(() => dr8());
   page.listen("click", (e) => {
     const c = e.target.closest(".sv8:not(.e8)");
     if (!c) return;
@@ -1805,11 +2481,24 @@ export function createMetaphorEngine({ page, data: D, language, base }) {
       go8(e.key === "Home" ? 0 : NS - 1);
     }
   });
-  let FK9 = -1;
+  let FK9 = -1,
+    QG = { m: 3 };
+  const qg9 = (W) => {
+    const m = W >= 700 ? 3 : W >= 480 ? 2 : 1,
+      dw = Math.round(W * (m === 3 ? 0.66 : m === 2 ? 0.615 : 1)),
+      qz = m === 3 ? 1 : m === 2 ? cl9((dw - 16) / 388, 0.72, 1) : 0.78;
+    return {
+      W,
+      m,
+      dw,
+      lw: m === 1 ? W - 40 : W - dw - (m === 3 ? 42 : 30),
+      qz,
+    };
+  };
   const QI9 = {},
     QT9 = {},
-    QN9 = () => 8,
-    QR9 = () => 36;
+    QN9 = () => (QG.m === 1 ? 3 : 8),
+    QR9 = () => (QG.m === 1 ? 32 : 36);
   const qx = (k) => lx(D.qs.s[k]);
   const qL9 = () => {
     const l = D.qs.sv[K] || [],
@@ -1946,17 +2635,21 @@ export function createMetaphorEngine({ page, data: D, language, base }) {
       dl = q.d && !cl ? left9(q.d[0], q.d[1]) : -1;
     return (
       '<div class="tb9">' +
-      spr("q:brush", 24, "br9") +
-      spr(q.c === 5 ? "q:cats" : "q:cat", 24, "ct9") +
-      '<span class="cn9"><b data-mw="62">' +
+      spr("q:brush", QG.m === 3 ? 28 : 24, "br9") +
+      spr(q.c === 5 ? "q:cats" : "q:cat", QG.m === 3 ? 28 : 24, "ct9") +
+      '<span class="cn9"><b data-mw="' +
+      (QG.m === 3 ? 78 : 62) +
+      '">' +
       esc(lx(D.qs.s.cat[q.c])) +
       '</b></span><b class="tn9" data-mw="' +
-      190 +
+      Math.floor(
+        QG.m === 3 ? QG.dw - 156 - 146 : QG.dw - (QG.m === 2 ? 116 : 130)
+      ) +
       '">' +
       esc(lx(q.n)) +
       "</b></div>" +
       '<div class="bd9" data-mh="' +
-      (cl ? 96 : 80) +
+      (QG.m === 3 ? (cl ? 112 : 92) : QG.m === 2 ? (cl ? 110 : 88) : 62) +
       '">' +
       rt9(lx(q.t[x[2]])) +
       "</div>" +
@@ -2009,7 +2702,15 @@ export function createMetaphorEngine({ page, data: D, language, base }) {
     (() => {
       const k = c ? "q:clear" : "q:start",
         s = D.sp[L !== "en" && D.sp[k + "@" + L] ? k + "@" + L : k],
-        w = Math.min(352, s[3] / 2);
+        w = Math.min(
+          QG.m === 3
+            ? 440
+            : QG.m === 2
+              ? QG.dw - 30
+              : Math.min(232, QG.W - 180),
+          s[3] * 0.63,
+          ((QG.m === 1 ? 40 : 74) * s[3]) / s[4]
+        );
       return spr(k, +((s[4] * w) / s[3]).toFixed(1));
     })() +
     "</span>";
@@ -2026,7 +2727,7 @@ export function createMetaphorEngine({ page, data: D, language, base }) {
       esc(lx(q.n) + ", " + qSt(x[1])) +
       '"><span class="ik9">' +
       spr("q:" + QK9[x[1]], 14) +
-      '</span><span class="nm9" data-mh="30">' +
+      '</span><span class="nm9" data-mh="33">' +
       esc(lx(q.n)) +
       "</span></button>"
     );
@@ -2036,7 +2737,9 @@ export function createMetaphorEngine({ page, data: D, language, base }) {
       b = Math.max(18, (QN9() / N) * h);
     return [b, ((h - b) * QT9[K]) / Math.max(1, N - QN9())];
   };
-  function wQst() {
+  function wQst(W) {
+    QG = qg9(W);
+    if (!qL9().length) QG.dw = W;
     const l = qL9(),
       N = l.length,
       E = !N;
@@ -2050,9 +2753,22 @@ export function createMetaphorEngine({ page, data: D, language, base }) {
     if (!E) QT9[K] = Math.max(0, Math.min(Math.max(0, N - QN9()), QT9[K]));
     const n9 = (s) => l.filter((x) => x[1] === s).length;
     return (
-      '<div class="tl s42 qs9' +
+      '<div class="tl r2 qs9 q' +
+      QG.m +
       (cl ? " clr" : "") +
       (E ? " e9" : "") +
+      '" style="--w:' +
+      W +
+      "px;--dw:" +
+      QG.dw +
+      "px;--lw:" +
+      QG.lw +
+      "px;--rn:" +
+      QN9() +
+      ";--rh:" +
+      QR9() +
+      "px;--qz:" +
+      QG.qz.toFixed(3) +
       '"' +
       (E
         ? ' role="img" aria-label="' + esc(qx("none")) + '"'
@@ -2061,26 +2777,32 @@ export function createMetaphorEngine({ page, data: D, language, base }) {
           '"') +
       '><i class="gr"></i><i class="sh9"></i>' +
       '<div class="ar9"><span class="k0">' +
-      spr("q:ink0", 311.5) +
+      spr("q:ink0", QG.m === 3 ? 400 : 311) +
       '</span><span class="k1">' +
-      spr("q:ink1", 311.5) +
+      spr("q:ink1", QG.m === 3 ? 400 : 311) +
       '</span><span class="cc9">' +
-      spr("q:circ", 255) +
+      spr("q:circ", QG.m === 3 ? 310 : 255) +
       '</span></div><i class="sl9"></i><i class="hl9"></i><span class="ac9">' +
       spr("q:arc", 416) +
       "</span>" +
       '<div class="wd9">' +
-      (E ? '<span class="wk9 q">' + word("quest", 52) + "</span>" : wd9(cl)) +
+      (E
+        ? '<span class="wk9 q">' +
+          word("quest", QG.m === 3 ? 66 : QG.m === 2 ? 50 : 34) +
+          "</span>"
+        : wd9(cl)) +
       "</div>" +
       (E
         ? '<div class="epl">' +
           boil(SPL, 46, "epb", 0.13) +
-          '<b data-mw="300">' +
+          '<b data-mw="' +
+          Math.min(420, W - 80) +
+          '">' +
           esc(qx("none")) +
           "</b></div>"
         : '<span class="sp9">' +
-          spr("q:plate", 15) +
-          '<b data-mw="84">' +
+          spr("q:plate", QG.m === 3 ? 17 : 15) +
+          '<b data-mw="96">' +
           esc(qSt(l[c][1])) +
           '</b></span><div class="dt9" aria-live="polite">' +
           det9(l[c]) +
@@ -2107,11 +2829,14 @@ export function createMetaphorEngine({ page, data: D, language, base }) {
           'px)">' +
           boil(
             SPL,
-            50,
+            QG.m === 1 ? 44 : 50,
             "cb9",
             0.13,
             "--sx:" +
-              (218 / ((D.sp[SPL[0]][3] * 50) / D.sp[SPL[0]][4])).toFixed(2)
+              (
+                (QG.lw + 26) /
+                ((D.sp[SPL[0]][3] * 50) / D.sp[SPL[0]][4])
+              ).toFixed(2)
           ) +
           "</span>" +
           l.map((x, i) => row9(x, i, c)).join("") +
@@ -2222,85 +2947,6 @@ export function createMetaphorEngine({ page, data: D, language, base }) {
 
   const KF9 = ["q:kf1", "q:kf2", "q:kf3", "q:kf4"];
   const RL9 = ["Debates won", "Duels won", "Coliseum ranks", "Relics found"];
-  function wRnk(z9) {
-    const R0 = D.qs.rr[K] || [],
-      R = !R0[0] && R0[1] ? [R0[1], ...R0.slice(1)] : R0,
-      E = !R[0],
-      up = !E && R[1] > R[0];
-    const tp = E
-      ? ""
-      : tip(
-          k6(
-            "kr9",
-            esc(qx("pop")),
-            "",
-            boil(KF9, 96, "", 0.16),
-            '<div class="k6i">' +
-              RL9.map((a, i) => [a, R[2 + i]])
-                .filter((a) => a[1])
-                .map(
-                  (a) =>
-                    '<div class="r8"><span><b>' +
-                    esc(t(a[0])) +
-                    "</b></span><em>" +
-                    a[1][0] +
-                    "<small>/" +
-                    a[1][1] +
-                    "</small></em></div>"
-                )
-                .join("") +
-              "</div>"
-          )
-        );
-    return (
-      '<div class="tl s21 rnk bgp' +
-      (E ? " e0" : "") +
-      '"' +
-      tp +
-      ' role="img"' +
-      ' aria-label="' +
-      esc(
-        qx("pop") +
-          (E
-            ? ": " + t("Not ranked yet.")
-            : " " +
-              n(R[0]) +
-              (up ? ", " + t("Previous rank") + " " + n(R[1]) : ""))
-      ) +
-      '"><i class="gr"></i><span class="kc9">' +
-      spr("q:kc", 180) +
-      '</span><span class="kc9 b">' +
-      spr("q:kc", 250) +
-      '</span><span class="kf9">' +
-      boil(KF9, 171, "", 0.16) +
-      "</span>" +
-      '<span class="kl9">' +
-      spr("q:brush", 22) +
-      '<b data-mw="168">' +
-      esc(qx("pop")) +
-      "</b></span>" +
-      (E
-        ? ePl("Not ranked yet.", 150)
-        : '<div class="kn9"><span class="nr9">' +
-          spr("l:no", 18) +
-          "</span>" +
-          digFit(
-            R[0],
-            "rn",
-            z9
-              ? Math.floor(142 - (14.4 * D.sp["l:no"][3]) / D.sp["l:no"][4])
-              : R[0] > 999
-                ? 152
-                : 120,
-            z9 ? 36 : 58
-          ) +
-          "</div>" +
-          (up
-            ? '<div class="kp9"><i></i>' + dig(R[1], "rn", 18) + "</div>"
-            : "")) +
-      "</div>"
-    );
-  }
   const PX0 = {
       1: [400],
       2: [312, 448],
@@ -2391,70 +3037,6 @@ export function createMetaphorEngine({ page, data: D, language, base }) {
       "</div>"
     );
   }
-  function wParty() {
-    const P = S.party.slice(0, 4),
-      N = P.length,
-      X = PX0[N] || PX0[1],
-      nav = NAV0();
-    const F = P.map((p, i) => {
-      const c = PF0[p.id],
-        s = D.sp["pc:" + p.id];
-      if (!c || !s) return "";
-      return (
-        '<span class="f0 q' +
-        i +
-        " c" +
-        p.id +
-        '" style="--i:' +
-        i +
-        ";left:" +
-        (X[i] - c[1]) +
-        "px;top:" +
-        c[0] +
-        'px">' +
-        spr("pc:" + p.id, s[4] / 2) +
-        "</span>"
-      );
-    }).join("");
-    const T = P.map(
-      (p, i) =>
-        '<span class="t0" style="--i:' +
-        i +
-        ";left:" +
-        (N === 4
-          ? [300, 392, 484, 592]
-          : N === 3
-            ? [312, 406, 506]
-            : N === 2
-              ? [336, 470]
-              : [420])[i] +
-        'px"><u></u>' +
-        spr("pl:fp", 40, "fp0") +
-        sl9(i > 2 ? "w:back" : "w:front", 54, 13) +
-        "</span>"
-    ).join("");
-    return (
-      '<div class="tl s42 party bgp' +
-      (N < 2 ? " e0 lone" : "") +
-      '"><i class="gr"></i><span class="pw">' +
-      sl9("w:party", 560, 62) +
-      '</span><i class="ln0"></i><div class="fs0"><div class="fi0">' +
-      F +
-      '</div><span class="sh0"></span><span class="fl0">' +
-      sprW("pl:fl", 440).repeat(3) +
-      '</span><div class="fi0">' +
-      T +
-      '</div><span class="mb0">' +
-      spr("w:member", 23) +
-      "</span></div>" +
-      '<div class="ls0">' +
-      P.map((p, i) => row0(p, i)).join("") +
-      (nav ? row0(null, N, nav) : "") +
-      "</div>" +
-      (N < 2 ? ePl("No one else has joined yet.", 190) : "") +
-      "</div>"
-    );
-  }
   const BL0 = [
     "Enemies defeated",
     "Weaknesses exploited",
@@ -2481,95 +3063,6 @@ export function createMetaphorEngine({ page, data: D, language, base }) {
         .map((c, i) => spr("nr:" + c, +(z * (i ? 0.7 : 1)).toFixed(1)))
         .join("") +
       "</span>"
-    );
-  }
-  function wBat() {
-    const B = D.bt[K],
-      E = !B || !B.r[0],
-      r = E ? [0, 0, 0, 0] : B.r.slice(0, 4),
-      top = E ? null : B.e[0];
-    const tp = E
-      ? ""
-      : tip(
-          k6(
-            "kb0",
-            esc(t("Most defeated")),
-            "",
-            "",
-            '<div class="k6i">' +
-              B.e
-                .slice(1, 5)
-                .map(
-                  (x) =>
-                    '<div class="r8"><span><b>' +
-                    esc(lx(x[1])) +
-                    "</b></span><em>×" +
-                    x[0] +
-                    "</em></div>"
-                )
-                .join("") +
-              '</div><div class="k6i x0">' +
-              BX0.map(
-                (a) =>
-                  '<div class="r8"><span><b>' +
-                  esc(t(a[0])) +
-                  "</b></span><em>" +
-                  n(a[1] < 0 ? B.n : B.r[a[1]]) +
-                  "</em></div>"
-              ).join("") +
-              "</div>"
-          )
-        );
-    const al = E
-      ? t("No battles fought yet.")
-      : BL0.map((a, i) => t(a) + " " + n(r[i])).join(", ") +
-        ", " +
-        t("Most defeated", "Mais derrotado") +
-        " " +
-        lx(top[1]) +
-        " " +
-        top[0];
-    return (
-      '<div class="tl s21 bat bgp' +
-      (E ? " e0" : "") +
-      '"' +
-      tp +
-      ' role="img" aria-label="' +
-      esc(al) +
-      '"><i class="gr"></i><span class="sw0">' +
-      spr("rs:sw", 186) +
-      '</span><span class="ik0">' +
-      spr("rs:ink", 160) +
-      '</span><span class="rs0">' +
-      sl9("w:result", 150, 38) +
-      "</span>" +
-      r
-        .map(
-          (v, i) =>
-            '<div class="st0 p' +
-            i +
-            '" style="--i:' +
-            i +
-            '">' +
-            spr("rs:ac", 74, "ac0") +
-            num0(v, 32, i % 2 ? 104 : 112) +
-            '<b data-mw="' +
-            (i % 2 ? 112 : 116) +
-            '">' +
-            esc(t(BL0[i])) +
-            "</b></div>"
-        )
-        .join("") +
-      (E
-        ? ePl("No battles fought yet.", 170)
-        : '<div class="sp0"><i data-mw="118">' +
-          esc(t("Most defeated", "Mais derrotado")) +
-          '</i><span><b data-mw="176">' +
-          esc(lx(top[1])) +
-          "</b><em>×</em>" +
-          dig(top[0], "rn", 13) +
-          "</span></div>") +
-      "</div>"
     );
   }
   function txt9(e) {
@@ -2633,318 +3126,6 @@ export function createMetaphorEngine({ page, data: D, language, base }) {
       set: (i) => foc8(i),
     },
   ];
-  const zS = (h, a, b) => h.replace(a, b),
-    zNt = (h) =>
-      h
-        .replace(/ data-tip="[^"]*"/, "")
-        .replace(/^(<div class="[^"]*")([^>]*?) tabindex="0"/, "$1$2");
-  const zCamp = (z) =>
-    zS(
-      wCamp(z === "2x1" ? 126 : 152),
-      "tl s31 camp",
-      "tl s" + z.replace("x", "") + " camp"
-    );
-  function zDate() {
-    const s = S,
-      ix = (m, d) => monthStart(m) + d - 1,
-      si = ix(s.month, s.dom);
-    const EV = [
-      ...new Set(
-        D.cev
-          .filter((e) => e[0] === s.month && e[1] === s.dom)
-          .map((e) => e[2])
-          .concat(
-            D.crg
-              .filter((r) => si >= ix(r[0], r[1]) && si <= ix(r[2], r[3]))
-              .map((r) => r[4])
-          )
-      ),
-    ].slice(0, 2);
-    const NE = D.cev
-      .filter((e) => ix(e[0], e[1]) > si && e[0] >= 6)
-      .sort((a, b) => ix(a[0], a[1]) - ix(b[0], b[1]))[0];
-    const p =
-      '<div class="zd0"><div class="zd1"><i data-mw="96">' +
-      esc(t("Days in Euchronia")) +
-      "</i>" +
-      digFit(s.day + 1, "rn", 46, 24) +
-      '</div><div class="zd2" data-mh="98">' +
-      EV.map(
-        (e) =>
-          '<div class="cev">' +
-          spr("ce:event", 14) +
-          "<span>" +
-          esc(gx(e)) +
-          "</span></div>"
-      ).join("") +
-      (NE
-        ? '<div class="cev nx">' +
-          spr("ce:event", 14) +
-          "<span><b>" +
-          md(NE[0], NE[1]) +
-          "</b> " +
-          esc(gx(NE[2])) +
-          "</span></div>"
-        : "") +
-      "</div></div>";
-    return zNt(zS(wDate(), "tl date", "tl s21 date"))
-      .replace('<i class="gr"></i>', '<i class="gr"></i><div class="zd3">')
-      .replace(/<\/div>$/, "</div>" + p + "</div>");
-  }
-  function zVirt() {
-    const h = wVirt(),
-      R = S.virtues
-        .map(
-          (v, i) =>
-            '<div class="zv1" style="--i:' +
-            i +
-            '"' +
-            tip(tVirt(v, i)) +
-            '><span class="zvi">' +
-            spr("v:" + VICON[v.name], 22) +
-            "</span>" +
-            dig(v.lv, "rn", 24) +
-            '<b data-mw="116">' +
-            esc(gx(v.name)) +
-            '</b><i data-mw="112">' +
-            esc(gx(v.title)) +
-            "</i></div>"
-        )
-        .join("");
-    return zS(h, "tl s31 virt", "tl s22 virt")
-      .replace(
-        /<span class="vt"[\s\S]*?<\/i><\/span><\/span><\/div>/g,
-        "</div>"
-      )
-      .replace(/<\/div>$/, '<div class="zv0">' + R + "</div></div>");
-  }
-  function zFol(z) {
-    const F = S.followers,
-      M = F.filter((f) => f.rank > 0).sort(
-        (a, b) => b.rank - a.rank || a.id - b.id
-      ),
-      w4 = z === "4x2",
-      c = w4 ? "42" : "22";
-    if (!M.length)
-      return zS(
-        zS(emFol(), "tl s32 fol", "tl s" + c + " fol"),
-        'data-mw="250"',
-        'data-mw="' + (w4 ? 250 : 192) + '"'
-      );
-    const sum = F.reduce((a, f) => a + f.rank, 0),
-      top = M[0],
-      rest = M.slice(1),
-      lanes = rest.length > 6 ? 2 : 1,
-      per = Math.ceil(rest.length / lanes) || 1,
-      rh = Math.min(36, (w4 ? (lanes > 1 ? 232 : 220) : 176) / per),
-      sl = lanes > 1 ? 2 : w4 ? 12 : 8,
-      lw = w4 ? (lanes > 1 ? 186 : 336) : lanes > 1 ? 152 : 270,
-      x0 = w4 ? 302 : 8,
-      dx = w4 ? 202 : 166;
-    const rows = rest
-      .map((f, i) => {
-        const ln = lanes > 1 ? Math.floor(i / per) : 0,
-          r = i - ln * per,
-          x = x0 + ln * dx + (per - 1 - r) * sl;
-        return (
-          '<div class="fr" style="left:' +
-          x.toFixed(0) +
-          "px;top:" +
-          (10 + r * rh).toFixed(0) +
-          "px;width:" +
-          lw +
-          "px;height:" +
-          (rh - 4).toFixed(0) +
-          "px;--i:" +
-          i +
-          '"' +
-          tip(tFol(f)) +
-          '><span class="fb">' +
-          spr("b:" + f.bust, Math.round(rh * 2.2)) +
-          '</span><span class="fn"><b data-fw>' +
-          esc(gx(f.name)) +
-          "</b><i>" +
-          esc(an(f.archName)) +
-          "</i></span>" +
-          oct(f.rank, Math.round(Math.min(32, rh - 6))) +
-          "</div>"
-        );
-      })
-      .join("");
-    const sel =
-      '<div class="fsel"' +
-      tip(tFol(top)) +
-      ">" +
-      boil(SPL, 120, "fsm", 0.13, "") +
-      '<span class="fsb">' +
-      spr("b:" + top.bust, 150) +
-      '</span><span class="fsn"><b data-fw>' +
-      esc(gx(top.name)) +
-      "</b><i>" +
-      esc(an(top.archName)) +
-      '</i></span><span class="fso">' +
-      oct(top.rank, 70) +
-      '<span class="fsr"><u>' +
-      sl9("l:rank", 36, 8) +
-      "</u>" +
-      spr("gr:" + top.rank, 26) +
-      "</span></span></div>";
-    return (
-      '<div class="tl s' +
-      c +
-      " fol bgd" +
-      (lanes > 1 && !w4 ? " two" : "") +
-      '"><i class="gr"></i><i class="fdiag"></i><i class="fline"></i><span class="fw">' +
-      word("follower", w4 ? 52 : 42) +
-      "</span>" +
-      rows +
-      sel +
-      '<span class="lb">' +
-      M.length +
-      "/14 \u00b7 " +
-      t("Bonds") +
-      " " +
-      sum +
-      "/112</span></div>"
-    );
-  }
-  function zBag() {
-    const I = S.inv,
-      tot = I.reduce((a, c) => a + c[1], 0);
-    if (!tot) return zS(emBag(), "tl bag", "tl s21 bag");
-    const A = I.slice(0, 8),
-      r = Math.max(1, Math.ceil(A.length / 2));
-    return (
-      '<div class="tl s21 bag bgd"><i class="gr"></i><span class="bw">' +
-      word("item", 30) +
-      '</span><div class="bl" style="--r:' +
-      r +
-      '">' +
-      A.map(
-        (c) =>
-          '<div class="br"' +
-          tip(tBag(c)) +
-          ">" +
-          spr("i:" + c[0], 20) +
-          "<span data-fw>" +
-          esc(t(ICAT_N[c[0]] || c[0])) +
-          "</span><b>" +
-          c[1] +
-          "</b></div>"
-      ).join("") +
-      '</div><div class="bt">' +
-      n(tot) +
-      " " +
-      t("carried") +
-      "</div></div>"
-    );
-  }
-  function zGear() {
-    const e = S.equip;
-    if (!e.some((x) => x && gx(x)))
-      return zS(emGear(), "tl gear", "tl s21 gear");
-    const lb = [t("Weapon"), t("Armour"), t("Gear"), t("Accessory")];
-    let i = 0;
-    return zS(wGear(), "tl gear", "tl s21 gear").replace(
-      /(<div class="gi"[^>]*>[\s\S]*?)<span>([\s\S]*?)<\/span><\/div>/g,
-      (m, a, b) =>
-        a + "<span><i>" + esc(lb[i++]) + "</i><b>" + b + "</b></span></div>"
-    );
-  }
-  function zParty() {
-    const P = S.party.slice(0, 4),
-      N = P.length,
-      X = [[], [470], [418, 540], [378, 458, 548], [362, 432, 498, 548]][N] || [
-        470,
-      ],
-      f = 0.92;
-    let a = 0,
-      b = 0;
-    return zS(wParty(), "tl s42 party", "tl s32 party")
-      .replace(
-        /(<span class="f0 q\d c(\d+)" style="--i:\d;)left:[^;]+;top:[^"]+(">)<i class="sp [\s\S]*?<\/i>/g,
-        (m, h, c, e) => {
-          const p = PF0[c],
-            q = D.sp["pc:" + c];
-          return (
-            h +
-            "left:" +
-            (X[a++] - p[1] * f).toFixed(1) +
-            "px;top:" +
-            (348 - (348 - p[0]) * f).toFixed(1) +
-            "px" +
-            e +
-            spr("pc:" + c, (q[4] / 2) * f)
-          );
-        }
-      )
-      .replace(
-        /(<span class="t0" style="--i:\d;)left:[^"]+/g,
-        (m, h) =>
-          h +
-          "left:" +
-          (N === 4 ? [362, 434, 506, 588] : X.map((x) => x + 20))[b++] +
-          "px"
-      );
-  }
-  const zArch = () => zS(wArch(), "tl s41 arch", "tl s22 arch");
-
-  const zRnk = () => zS(wRnk(1), "tl s21 rnk", "tl rnk");
-  function zBat() {
-    const B = D.bt[K],
-      E = !B || !B.r[0],
-      m =
-        /^(<div class=")tl s21 bat([^>]*>)<i class="gr"><\/i>([\s\S]*)<\/div>$/.exec(
-          zNt(wBat())
-        );
-    if (!m) return "";
-    const Q = E
-        ? '<div class="zb2">' +
-          BX0.map(
-            (a) =>
-              '<div><b data-mh="29">' +
-              esc(t(a[0])) +
-              "</b>" +
-              digFit(0, "rn", 50, 15) +
-              "</div>"
-          ).join("") +
-          "</div>"
-        : "",
-      X = E
-        ? Q
-        : '<div class="zb1">' +
-          B.e
-            .slice(0, 5)
-            .map(
-              (x) =>
-                '<div><b data-mw="236">' +
-                esc(lx(x[1])) +
-                "</b><em>\u00d7</em>" +
-                dig(x[0], "rn", 13) +
-                "</div>"
-            )
-            .join("") +
-          '</div><div class="zb2">' +
-          BX0.map(
-            (a) =>
-              '<div><b data-mh="29">' +
-              esc(t(a[0])) +
-              "</b>" +
-              digFit(a[1] < 0 ? B.n : B.r[a[1]], "rn", 50, 15) +
-              "</div>"
-          ).join("") +
-          "</div>";
-    return (
-      m[1] +
-      "tl s22 bat" +
-      m[2] +
-      '<i class="gr"></i><div class="zb0">' +
-      m[3] +
-      "</div>" +
-      X +
-      "</div>"
-    );
-  }
 
   page.listen("mouseover", (e) => {
     const hz = e.target.closest("[data-tip],[data-hb]");
@@ -2959,7 +3140,8 @@ export function createMetaphorEngine({ page, data: D, language, base }) {
     if (j < 0 || j >= MOx.length) return;
     CMx = MOx[j];
     CAN = +mm.dataset.mm;
-    mm.closest(".cal").outerHTML = wCal();
+    const old = mm.closest(".cal");
+    old.outerHTML = wCal(parseInt(old.style.getPropertyValue("--w")));
     CAN = 0;
     const nt = page.query("#pf .cal");
     nt.style.animation = "none";
@@ -2990,6 +3172,42 @@ export function createMetaphorEngine({ page, data: D, language, base }) {
     clearInterval(redraw);
     cancelAnimationFrame(RF8);
   });
+  let shown = null;
+  const widthOf = (size) => {
+      const { clientWidth, clientHeight } = page.element,
+        rows = +size[2];
+      return clientWidth && clientHeight
+        ? Math.floor((clientWidth * HT[rows]) / clientHeight)
+        : size[0] * 312 - 18;
+    },
+    paint = (size, draw) => {
+      const width = widthOf(size);
+      shown = { size, draw, width };
+      return draw(width);
+    },
+    tileSizes = (draws) =>
+      Object.fromEntries(
+        Object.entries(draws).map(([size, draw]) => [
+          size,
+          () => paint(size, draw),
+        ])
+      );
+  page.onResize(() => {
+    if (
+      !shown ||
+      !page.element.clientWidth ||
+      widthOf(shown.size) === shown.width
+    )
+      return;
+    const hadFocus = page.board.contains(
+      page.element.getRootNode().activeElement
+    );
+    hbOff();
+    tips.clear();
+    page.board.innerHTML = paint(shown.size, shown.draw);
+    fitText();
+    if (hadFocus) page.query(".tl[tabindex], .tl [tabindex]")?.focus();
+  });
   const tiles = {
     camp: {
       mode: "fill",
@@ -3004,11 +3222,7 @@ export function createMetaphorEngine({ page, data: D, language, base }) {
         ", " +
         n(S.mag) +
         " MAG",
-      sizes: {
-        "2x1": () => zCamp("2x1"),
-        "3x1": () => wCamp(),
-        "4x1": () => zCamp("4x1"),
-      },
+      sizes: tileSizes({ "2x1": (W) => wCamp(W), "3x1": (W) => wCamp(W, 1) }),
       base: "3x1",
     },
     date: {
@@ -3020,94 +3234,89 @@ export function createMetaphorEngine({ page, data: D, language, base }) {
         ", " +
         (D.sv.tx.tm[S.phase] || "") +
         (D.wx?.[K] ? ", " + D.wx?.[K][1] + " °C" : ""),
-      sizes: { "1x1": wDate, "2x1": zDate },
+      sizes: tileSizes({ "1x1": (W) => wDate(W), "2x1": (W) => wDay(W) }),
       base: "1x1",
     },
     virtues: {
       mode: "fill",
       summary: () => txt9(page.query("#pf .virt")),
-      sizes: { "2x2": zVirt, "3x1": wVirt },
+      sizes: tileSizes({ "2x2": (W) => wVirt(W, 1), "3x1": (W) => wVirt(W) }),
       base: "3x1",
     },
     followers: {
       mode: "fill",
       summary: () => txt9(page.query("#pf .fol")),
-      sizes: {
-        "2x2": () => zFol("2x2"),
-        "3x2": wFol,
-        "4x2": () => zFol("4x2"),
-      },
+      sizes: tileSizes({ "2x2": (W) => wFol(W, 1), "3x2": (W) => wFol(W) }),
       base: "3x2",
     },
     items: {
       mode: "fill",
       summary: () => txt9(page.query("#pf .bag")),
-      sizes: { "1x1": wBag, "2x1": zBag },
+      sizes: tileSizes({ "1x1": (W) => wBag(W), "2x1": (W) => wBag(W, 1) }),
       base: "1x1",
     },
     party: {
       mode: "fill",
       summary: () => txt9(page.query("#pf .party")),
-      sizes: { "3x2": zParty, "4x2": wParty },
-      base: "4x2",
+      sizes: tileSizes({ "2x2": (W) => wPty(W), "3x2": (W) => wPty(W) }),
+      base: "3x2",
     },
     calendar: {
       mode: "fill",
       summary: () => md(S.month, S.dom),
-      sizes: { "2x2": wCal },
+      sizes: tileSizes({ "2x2": (W) => wCal(W) }),
       base: "2x2",
     },
     archetypes: {
       mode: "fill",
       summary: () => txt9(page.query("#pf .arch")),
-      sizes: { "2x2": zArch, "4x1": wArch },
-      base: "4x1",
+      sizes: tileSizes({ "2x2": (W) => wArch(W, 1), "3x1": (W) => wArch(W) }),
+      base: "3x1",
     },
     equipment: {
       mode: "fill",
       summary: () => txt9(page.query("#pf .gear")),
-      sizes: { "1x1": wGear, "2x1": zGear },
+      sizes: tileSizes({ "1x1": (W) => wGear(W) }),
       base: "1x1",
     },
     parameters: {
       mode: "fill",
       summary: () => txt9(page.query("#pf .stat")),
-      sizes: { "1x1": wStats },
+      sizes: tileSizes({ "1x1": (W) => wStats(W) }),
       base: "1x1",
     },
     saves: {
-      mode: "center",
+      mode: "fill",
       summary: () => txt9(page.query("#pf .sv8")),
-      sizes: { "4x2": () => sv8(Object.keys(D.sv.sv[K]).length ? 0 : 1) },
-      base: "4x2",
+      sizes: tileSizes({
+        "3x2": (W) => sv8(W, !Object.keys(D.sv.sv[K]).length),
+      }),
+      base: "3x2",
     },
     quests: {
-      mode: "center",
+      mode: "fill",
       summary: () =>
         txt9(page.query("#pf .qs9 .hd9")) +
         " " +
         txt9(page.query("#pf .qs9 .tn9")),
-      sizes: { "4x2": wQst },
-      base: "4x2",
+      sizes: tileSizes({ "3x2": (W) => wQst(W) }),
+      base: "3x2",
     },
     ranking: {
       mode: "fill",
       summary: () => n((D.qs.rr[K] || [0])[0]),
-      sizes: { "1x1": zRnk, "2x1": () => wRnk() },
+      sizes: tileSizes({ "1x1": (W) => wRnk(W, 1), "2x1": (W) => wRnk(W) }),
       base: "2x1",
     },
     "battle-stats": {
       mode: "fill",
       summary: () => page.query("#pf .bat").getAttribute("aria-label"),
-      sizes: { "2x1": () => wBat(), "2x2": zBat },
+      sizes: tileSizes({ "2x1": (W) => wBat(W), "2x2": (W) => wBat(W, 1) }),
       base: "2x1",
     },
   };
   const fitText = () => {
     fitT();
-    const w = page.query("#pf .gear.szt .gw");
-    if (w && w.offsetWidth * 1.3 > 324)
-      w.style.transform = "scale(" + (324 / w.offsetWidth).toFixed(3) + ")";
     dr8();
   };
   return {
