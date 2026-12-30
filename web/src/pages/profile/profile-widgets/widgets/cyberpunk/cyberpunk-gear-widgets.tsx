@@ -14,6 +14,8 @@ import { cyberpunkWidget, type CyberpunkView } from "./cyberpunk-widget";
 const GLITCH = ["r", "c", "s1", "s2", "b"];
 const CROSS_COLUMNS = 6;
 
+const MAX_VISIBLE_MODS = 6;
+
 export const pickWeapon = (weapons: Weapon[], chosen: unknown) =>
   weapons.find((weapon) => weapon.id === chosen) ?? weapons[0];
 
@@ -120,7 +122,7 @@ function WeaponBody({
           )}
           {fact(t("widget_cyberpunk_mods"), weapon.mods.length)}
           <div className="cn cp-mods">
-            {weapon.mods.slice(0, 6).map((mod, index) => (
+            {weapon.mods.slice(0, MAX_VISIBLE_MODS).map((mod, index) => (
               <span key={index}>{mod}</span>
             ))}
           </div>
@@ -137,8 +139,10 @@ export const CyberpunkWeaponWidget = cyberpunkWidget<Weapon[]>({
     const weapons = readWeapons(data.weapons);
     return weapons.length > 0 ? weapons : null;
   },
-  summary: (weapons, { t }) =>
-    t("widget_cyberpunk_weapon_summary", { name: weapons[0].name }),
+  summary: (weapons, { t }, settings) =>
+    t("widget_cyberpunk_weapon_summary", {
+      name: pickWeapon(weapons, settings.weapon).name,
+    }),
   render: (weapons, view) => <WeaponBody view={view} weapons={weapons} />,
 });
 

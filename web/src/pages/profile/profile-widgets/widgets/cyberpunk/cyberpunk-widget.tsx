@@ -23,7 +23,14 @@ export const CyberpunkCell = createContext<Pick<
   "size" | "settings"
 > | null>(null);
 
-type CyberpunkSpec<T> = Parameters<typeof statsWidget<T>>[0] & {
+type StatsSpec<T> = Parameters<typeof statsWidget<T>>[0];
+
+type CyberpunkSpec<T> = Omit<StatsSpec<T>, "summary"> & {
+  summary: (
+    value: T,
+    text: Parameters<StatsSpec<T>["summary"]>[1],
+    settings: WidgetProps["settings"]
+  ) => string;
   minWidth?: (size: WidgetProps["size"]) => number;
 };
 
@@ -46,17 +53,21 @@ function fitted<T>(spec: CyberpunkSpec<T>, size: WidgetProps["size"]) {
 
 export const cyberpunkWidget = <T,>(spec: CyberpunkSpec<T>) => {
   const cards = new Map<string, ReturnType<typeof statsWidget<T>>>();
-  const cardFor = (size: WidgetProps["size"]) => {
-    const key = `${size.w}x${size.h}`;
+  const cardFor = ({ size, settings }: WidgetProps) => {
+    const key = `${size.w}x${size.h}:${JSON.stringify(settings)}`;
     let card = cards.get(key);
     if (!card) {
-      card = statsWidget({ ...spec, render: fitted(spec, size) });
+      card = statsWidget<T>({
+        ...spec,
+        summary: (value, text) => spec.summary(value, text, settings),
+        render: fitted(spec, size),
+      });
       cards.set(key, card);
     }
     return card;
   };
   return function CyberpunkWidget(props: Readonly<WidgetProps>) {
-    const Card = cardFor(props.size);
+    const Card = cardFor(props);
     return (
       <CyberpunkCell.Provider value={props}>
         <Card {...props} />

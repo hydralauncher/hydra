@@ -16,6 +16,18 @@
 }
 
 .cyberpunk-card {
+  :where(button.it, button.cd, button.gz) {
+    appearance: none;
+    margin: 0;
+    border: 0;
+    padding: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
   .cw::after,
   .cw .pnl::before,
   .cw .pnl::after,

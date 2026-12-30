@@ -65,15 +65,38 @@ function Card({
   const name = t(`widget_cyberpunk_tarot_${TAROT[index]}`);
   let title = t("widget_cyberpunk_tarot_missing");
   if (found) title = complete ? name : t("widget_cyberpunk_tarot_scanned");
+  const className = cn("cd", {
+    no: !found,
+    "cp-card-back": found && !complete,
+  });
+  const style = {
+    width,
+    "--cw": `${width}px`,
+    flex: "none",
+  } as CSSProperties;
+  const face = found && complete && (
+    <CardFace view={view} index={index} name={name} />
+  );
+  if (!onPick || !found) {
+    return (
+      <span className={className} title={title} style={style}>
+        {face}
+      </span>
+    );
+  }
   return (
-    <span
-      className={cn("cd", { no: !found, "cp-card-back": found && !complete })}
+    <button
+      type="button"
+      className={className}
       title={title}
-      style={{ width, "--cw": `${width}px`, flex: "none" } as CSSProperties}
-      onPointerEnter={onPick && found ? () => onPick(index) : undefined}
+      aria-label={title}
+      style={style}
+      onPointerEnter={() => onPick(index)}
+      onFocus={() => onPick(index)}
+      onClick={() => onPick(index)}
     >
-      {found && complete && <CardFace view={view} index={index} name={name} />}
-    </span>
+      {face}
+    </button>
   );
 }
 
@@ -228,6 +251,7 @@ function QuestBody({
     <Frame view={view} kind="v2 cq">
       <div
         className="pad"
+        aria-hidden={(!isMe && !revealed) || undefined}
         style={{
           padding: `14px ${one ? 18 : 30}px 14px 18px`,
           gap: one ? 8 : 14,
@@ -510,7 +534,8 @@ function GarageBody({
     ],
   ];
   const item = (vehicle: Vehicle, height: number, size: number) => (
-    <div
+    <button
+      type="button"
       key={vehicle.id}
       className={cn("it", {
         on: vehicle === main,
@@ -518,12 +543,14 @@ function GarageBody({
       })}
       style={{ height, fontSize: size }}
       onPointerEnter={() => setPreview(vehicle.id)}
+      onFocus={() => setPreview(vehicle.id)}
+      onClick={() => setPreview(vehicle.id)}
     >
       <Glyph isBike={vehicle.isBike} />
       <span>{vehicle.name}</span>
-    </div>
+    </button>
   );
-  const scrub = (event: PointerEvent<HTMLDivElement>) => {
+  const scrub = (event: PointerEvent<HTMLElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
     const index = Math.floor(
       ((event.clientX - rect.left) / rect.width) * order.length
@@ -532,11 +559,17 @@ function GarageBody({
   };
   const zones = order.length > 1 && (
     <>
-      <div
+      <button
+        type="button"
         className="gz"
-        aria-hidden="true"
+        aria-label={shown.name}
         onPointerMove={scrub}
         onPointerDown={scrub}
+        onClick={(event) => {
+          if (event.detail !== 0) return;
+          const next = (order.indexOf(shown) + 1) % order.length;
+          setPreview(order[next].id);
+        }}
       />
       <div className="gt" aria-hidden="true">
         {order.map((vehicle) => (
