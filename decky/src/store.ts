@@ -124,7 +124,17 @@ export const useStore = create<Store>((set) => ({
   sessionFiles: {},
   route: { name: "home" },
   setStatus: (status, blocked) => set({ status, blocked }),
-  setRecents: (recents) => set({ recents }),
+  setRecents: (recents) =>
+    set((state) => {
+      // A running game stays listed: one whose session counts no playtime
+      // (Steam's own time) keeps its old last played date.
+      const listed = new Set(recents.map((game) => game.key));
+      const running = Object.keys(state.sessions)
+        .filter((key) => !listed.has(key))
+        .map((key) => findGame(state, key))
+        .filter((game): game is Game => !!game);
+      return { recents: [...running, ...recents] };
+    }),
   putGame: (game) =>
     set((state) => {
       const next = withGame(state, game);

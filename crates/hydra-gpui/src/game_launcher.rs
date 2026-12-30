@@ -36,6 +36,9 @@ use crate::theme::{self, hex};
 
 const WIDTH: f32 = 550.;
 const HEIGHT: f32 = 320.;
+/// The cover's box: the window's height less its padding, 180px wide at most.
+const COVER_HEIGHT: f32 = HEIGHT - 48.;
+const COVER_MAX_WIDTH: f32 = 180.;
 /// The background is composed at 2x for HiDPI screens.
 const SCALE: u32 = 2;
 /// Below this many minutes the playtime shows in minutes, else in hours.
@@ -189,8 +192,30 @@ struct Data {
     play_time: f64,
     achievements: (u64, u64),
     proton: Option<String>,
-    cover: Option<Arc<RenderImage>>,
+    cover: Option<RgbaImage>,
     background: Arc<RenderImage>,
+}
+
+/// The cover at the size it is drawn on a screen of this scale. GPUI samples
+/// a picture without mipmaps, so a 600x900 cover drawn as is comes out jagged.
+struct Cover {
+    image: Arc<RenderImage>,
+    width: f32,
+    scale: f32,
+}
+
+impl Cover {
+    fn new(source: &RgbaImage, scale: f32) -> Self {
+        let aspect = source.width() as f32 / source.height().max(1) as f32;
+        let width = (COVER_HEIGHT * aspect).min(COVER_MAX_WIDTH);
+        let [w, h] = [width, width / aspect].map(|side| (side * scale).round().max(1.) as u32);
+        let fitted = hydra_anim::resize::resize_rgba(source, w, h, FilterType::CatmullRom);
+        Cover {
+            image: crate::images::render_image(fitted),
+            width,
+            scale,
+        }
+    }
 }
 
 /// The cover to show: the custom cover, the shop's cover or library art,
@@ -593,7 +618,7 @@ pub fn open(shop: &str, object_id: &str, cx: &mut App) {
             play_time: stats.map_or(0.0, |g| g.displayed_play_time()),
             achievements,
             proton,
-            cover: cover.map(crate::images::render_image),
+            cover,
             background: crate::images::render_image(background),
         };
         crate::ui_thread::invoke(move |cx| show(key, data, cx));
@@ -642,6 +667,7 @@ fn show(key: String, data: Data, cx: &mut App) {
 
 pub struct GameLauncher {
     data: Data,
+    cover: Option<Cover>,
     main_window_open: bool,
     shown: Instant,
     /// When the auto close fires (set while it may close).
@@ -672,10 +698,24 @@ impl GameLauncher {
         });
         GameLauncher {
             data,
+            cover: None,
             main_window_open,
             shown: Instant::now(),
             close_at: None,
             _ticker: ticker,
+        }
+    }
+
+    /// The cover for this screen's scale, drawn again when the window moves to
+    /// a screen with another one.
+    fn fit_cover(&mut self, window: &mut Window) {
+        let scale = window.scale_factor();
+        if self.cover.as_ref().is_some_and(|c| c.scale == scale) {
+            return;
+        }
+        let fitted = self.data.cover.as_ref().map(|c| Cover::new(c, scale));
+        if let Some(old) = std::mem::replace(&mut self.cover, fitted) {
+            let _ = window.drop_image(old.image);
         }
     }
 
@@ -744,7 +784,8 @@ fn play_time(ms: f64) -> SharedString {
 }
 
 impl Render for GameLauncher {
-    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        self.fit_cover(window);
         let now = Instant::now();
         let s = STATUSES.with(|s| s.borrow().clone());
         let preflight_done = matches!(
@@ -776,34 +817,21 @@ impl Render for GameLauncher {
         // the dots: four steps over 1.5 s
         let dots = ["", ".", "..", "..."][((app::now_ms() % 1500) / 375) as usize];
         let d = &self.data;
-        let cover_h = HEIGHT - 48.;
         // the info column's width: the window less the padding, the gap and the cover
-        let cover_w = d
-            .cover
-            .as_ref()
-            .map(|image| {
-                let size = image.size(0);
-                ((HEIGHT - 48.) * size.width.0 as f32 / size.height.0.max(1) as f32).min(180.)
-            })
-            .unwrap_or(180.);
+        let cover_w = self.cover.as_ref().map_or(COVER_MAX_WIDTH, |c| c.width);
         let info_w = WIDTH - 48. - 16. - cover_w;
-        let cover: gpui::AnyElement = match d.cover.clone() {
-            Some(image) => {
-                let size = image.size(0);
-                let aspect = size.width.0 as f32 / size.height.0.max(1) as f32;
-                let w = (cover_h * aspect).min(180.);
-                img(image)
-                    .w(px(w))
-                    .h(px(cover_h))
-                    .flex_none()
-                    .rounded(px(8.))
-                    .bg(hex(theme::DARK_BACKGROUND))
-                    .object_fit(ObjectFit::Contain)
-                    .into_any_element()
-            }
+        let cover: gpui::AnyElement = match &self.cover {
+            Some(cover) => img(cover.image.clone())
+                .w(px(cover.width))
+                .h(px(COVER_HEIGHT))
+                .flex_none()
+                .rounded(px(8.))
+                .bg(hex(theme::DARK_BACKGROUND))
+                .object_fit(ObjectFit::Contain)
+                .into_any_element(),
             None => div()
-                .w(px(180.))
-                .h(px(cover_h))
+                .w(px(COVER_MAX_WIDTH))
+                .h(px(COVER_HEIGHT))
                 .flex_none()
                 .rounded(px(8.))
                 .bg(hex(theme::DARK_BACKGROUND))

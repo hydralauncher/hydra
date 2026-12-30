@@ -137,7 +137,10 @@ fn run(args: &[String]) -> Res<Value> {
             &game(args, 2)?,
             argument(args, 3, "title")?,
             optional(args, 4) == Some("shortcut"),
-            None,
+            match optional(args, 5) {
+                Some(_) => Some(millis(args, 5)?),
+                None => None,
+            },
         ),
         "session-tick" => session::tick(&app, &game(args, 2)?, millis(args, 3)?),
         "session-end" => session::end(&app, &game(args, 2)?, millis(args, 3)?),

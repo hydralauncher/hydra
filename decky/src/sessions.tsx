@@ -3,12 +3,14 @@ import { Router } from "@decky/ui";
 import type { AppLifetimeNotification } from "@decky/ui/dist/globals/steam-client/GameSessions";
 import {
   endSession,
+  getGame,
   getRecents,
   getSaveLocations,
   getSessionFiles,
   getSessionsStartedAt,
   getShortcut,
   getStatus,
+  logProblem,
   resumeSession,
   startSession,
   sweep,
@@ -20,7 +22,7 @@ import {
 } from "./backend";
 import { iconUrl } from "./format";
 import { findGame, needsFolder, useStore, type PendingShortcut } from "./store";
-import { isShortcut, shortcutExecutable, steamApp, type SteamApp } from "./steam";
+import { isShortcut, launchedAt, shortcutExecutable, steamApp, type SteamApp } from "./steam";
 import { toasted, type Toast } from "./usage";
 
 /** `kind` names the toast in the usage data. */
@@ -64,13 +66,24 @@ export async function loadSessionFiles(key: string) {
   if (files.ok) useStore.getState().setSessionFiles(key, files.data);
 }
 
+/** A problem with a running game, for the plugin's log. */
+function report(name: string, id: string | number, problem: string, message?: string) {
+  const line = [`${name} (${id})`, problem, message].filter(Boolean).join(": ");
+  console.error("Hydra:", line);
+  void logProblem(line).catch(() => undefined);
+}
+
 /** What the backend knows of a running shortcut, by its executable in Steam. */
 async function lookUpShortcut(app: SteamApp): Promise<{ executable: string; info: ShortcutInfo } | null> {
   const executable = await shortcutExecutable(app.appid);
-  if (!executable) return null;
+  if (!executable) {
+    report(app.display_name, app.appid, "Steam gave no executable for the shortcut");
+    return null;
+  }
   const answer = await getShortcut(String(app.appid), executable, app.display_name);
   if (!answer.ok) {
     blockOn(answer.error);
+    report(app.display_name, app.appid, `shortcut lookup failed (${answer.error})`, answer.message);
     return null;
   }
   useStore.getState().setShortcut(String(app.appid), answer.data.game?.key ?? null);
@@ -82,6 +95,21 @@ export function keyOf(appId: string): string | null {
   const { shortcuts } = useStore.getState();
   return appId in shortcuts ? shortcuts[appId] : appId;
 }
+
+/** The games Steam runs now, Steam games and shortcuts. */
+function runningApps(): SteamApp[] {
+  const listed = (Router as unknown as { RunningApps?: SteamApp[] }).RunningApps ?? [];
+  return listed.map((app) => steamApp(app.appid)).filter((app): app is SteamApp => !!app);
+}
+
+/** Until the plugin's first look at the running games is done. */
+let booting = true;
+
+/**
+ * Saved sessions of a game that may still run: a running shortcut's lookup
+ * failed, so its game isn't known. The game's next start claims its session.
+ */
+const unclaimed = new Set<string>();
 
 /** The account, the library and the saves, when the plugin loads. */
 export async function boot() {
@@ -96,53 +124,81 @@ export async function boot() {
 
   // Games that were running before the plugin loaded, and sessions whose
   // game closed while it wasn't.
-  const running = new Map<string, { title: string; shortcut: boolean }>();
-  for (const listed of (Router as unknown as { RunningApps?: SteamApp[] }).RunningApps ?? []) {
-    const app = steamApp(listed.appid);
-    if (!app) continue;
+  const running = new Map<string, { title: string; shortcut: boolean; launched: number | null }>();
+  let lookupFailed = false;
+  for (const app of runningApps()) {
+    const launched = launchedAt(app);
     if (!isShortcut(app)) {
-      running.set(String(app.appid), { title: app.display_name, shortcut: false });
+      running.set(String(app.appid), { title: app.display_name, shortcut: false, launched });
       continue;
     }
     const found = await lookUpShortcut(app);
-    if (!found) continue;
+    if (!found) {
+      lookupFailed = true;
+      continue;
+    }
     if (found.info.game) {
-      running.set(found.info.game.key, { title: found.info.game.title ?? app.display_name, shortcut: true });
+      const title = found.info.game.title ?? app.display_name;
+      running.set(found.info.game.key, { title, shortcut: true, launched });
     } else {
-      offer(app, found.executable, found.info, Date.now());
+      offer(app, found.executable, found.info, launched ?? Date.now());
     }
   }
   const tracked = await getSessionsStartedAt();
   for (const key of status.data.running) {
-    if (!running.has(key)) await gameClosed(key);
+    if (running.has(key)) continue;
+    if (!lookupFailed) {
+      await gameClosed(key);
+      continue;
+    }
+    unclaimed.add(key);
+    if (tracked[key]) await trackSession(key, tracked[key], !status.data.notCounting.includes(key));
   }
-  for (const [key, { title, shortcut }] of running) {
+  for (const [key, { title, shortcut, launched }] of running) {
     const counts = !status.data.notCounting.includes(key);
     if (tracked[key]) {
-      trackSession(key, tracked[key], counts);
+      await trackSession(key, tracked[key], counts);
     } else if (status.data.running.includes(key)) {
       await resumeSession(key);
-      trackSession(key, Date.now(), counts);
+      await trackSession(key, Date.now(), counts);
     } else {
-      await gameStarted(key, title, shortcut);
+      await gameStarted(key, title, shortcut, launched);
     }
   }
+  booting = false;
+  // the unknown game can have closed meanwhile
+  closeUnclaimed();
 
   await syncLibrary();
   await refreshRecents();
   await sweepSaves();
 }
 
-function trackSession(key: string, startedAt: number, counts: boolean) {
-  const { recents, startSession: track } = useStore.getState();
-  const game = recents.find((g) => g.key === key);
-  track(key, { startedAt, playTimeAtStart: game?.playTimeInMilliseconds ?? 0, counts });
+/** Shows a session the backend already has. */
+async function trackSession(key: string, startedAt: number, counts: boolean) {
+  const store = useStore.getState();
+  let game = findGame(store, key);
+  if (!game) {
+    // not among the recents: a session that counts no playtime leaves the last played date
+    const answer = await getGame(key);
+    if (answer.ok) {
+      game = answer.data;
+      store.putGame({ ...game, running: true });
+    }
+  }
+  // the playtime has the session's time until now
+  const elapsed = counts ? Math.max(0, Date.now() - startedAt) : 0;
+  store.startSession(key, {
+    startedAt,
+    playTimeAtStart: Math.max(0, (game?.playTimeInMilliseconds ?? 0) - elapsed),
+    counts,
+  });
 }
 
 /** While no game runs, saves made elsewhere are put in place. */
 async function sweepSaves() {
   const { sessions, pending } = useStore.getState();
-  if (Object.keys(sessions).length > 0 || Object.keys(pending).length > 0) return;
+  if (Object.keys(sessions).length > 0 || Object.keys(pending).length > 0 || unclaimed.size > 0) return;
   const changes = await sweep();
   if (!changes.ok) return;
   for (const { game, cloud } of changes.data) {
@@ -164,19 +220,25 @@ function offer(app: SteamApp, executable: string, info: ShortcutInfo, startedAt:
   });
 }
 
-async function gameStarted(key: string, title: string, shortcut: boolean) {
-  const started = await startSession(key, title, shortcut);
+/** `launched`: when the game started, if before now (it ran before the plugin followed it). */
+async function gameStarted(key: string, title: string, shortcut: boolean, launched: number | null = null) {
+  const started = await startSession(key, title, shortcut, launched ?? 0);
   if (!started.ok) {
     blockOn(started.error);
+    report(title, key, `session start failed (${started.error})`, started.message);
     return;
   }
+  unclaimed.delete(key);
   if (!started.data) return;
   const { game, added, cloud, countsPlaytime } = started.data;
   const store = useStore.getState();
+  const now = Date.now();
+  // the backend counted the time played until now
+  const elapsed = countsPlaytime && launched ? Math.max(0, now - launched) : 0;
   store.putGame({ ...game, running: true });
   store.startSession(key, {
-    startedAt: Date.now(),
-    playTimeAtStart: game.playTimeInMilliseconds,
+    startedAt: launched ?? now,
+    playTimeAtStart: Math.max(0, game.playTimeInMilliseconds - elapsed),
     counts: countsPlaytime,
   });
   if (added) {
@@ -223,6 +285,7 @@ export function shortcutAdded(pending: PendingShortcut, started: SessionStart, l
 }
 
 async function gameClosed(key: string) {
+  unclaimed.delete(key);
   const store = useStore.getState();
   store.endSession(key);
   // With automatic sync on, the session's save uploads now.
@@ -254,16 +317,17 @@ async function gameClosed(key: string) {
   await sweepSaves();
 }
 
-async function appStarted(app: SteamApp) {
+/** `launched`: when the app started, if before now. */
+async function appStarted(app: SteamApp, launched: number | null = null) {
   if (!isShortcut(app)) {
-    await gameStarted(String(app.appid), app.display_name, false);
+    await gameStarted(String(app.appid), app.display_name, false, launched);
     return;
   }
-  const startedAt = Date.now();
+  const startedAt = launched ?? Date.now();
   const found = await lookUpShortcut(app);
   if (!found) return;
   const { executable, info } = found;
-  if (info.game) await gameStarted(info.game.key, info.game.title ?? app.display_name, true);
+  if (info.game) await gameStarted(info.game.key, info.game.title ?? app.display_name, true, launched);
   else offer(app, executable, info, startedAt);
 }
 
@@ -276,6 +340,12 @@ function appClosed(appId: string) {
   }
   const key = keyOf(appId);
   if (key) void gameClosed(key);
+}
+
+/** The last game closed: so did the unidentified ones. */
+function closeUnclaimed(closing?: SteamApp) {
+  if (runningApps().some((app) => app.appid !== closing?.appid)) return;
+  for (const key of [...unclaimed]) void gameClosed(key);
 }
 
 const active = new Set<string>();
@@ -297,6 +367,24 @@ function inOrder(appId: string, work: () => Promise<void> | void) {
   });
 }
 
+/**
+ * Running games the panel doesn't follow yet: their start failed (Steam
+ * slow to give a shortcut's executable, the backend busy or failing), or
+ * Steam never told it. Tried again each time the panel opens.
+ */
+export function catchUp() {
+  const store = useStore.getState();
+  if (booting || !store.status || store.blocked) return;
+  for (const app of runningApps()) {
+    const appId = String(app.appid);
+    if (queues.has(appId) || store.pending[appId]) continue;
+    const key = keyOf(appId);
+    if (key && store.sessions[key]) continue;
+    active.add(appId);
+    inOrder(appId, () => appStarted(app, launchedAt(app)));
+  }
+}
+
 export function onAppLifetime(notification: AppLifetimeNotification) {
   const app = steamApp(notification.unAppID);
   if (!app) return;
@@ -312,5 +400,6 @@ export function onAppLifetime(notification: AppLifetimeNotification) {
     const store = useStore.getState();
     const key = keyOf(appId);
     if (started || store.pending[appId] || (key && store.sessions[key])) appClosed(appId);
+    closeUnclaimed(app);
   });
 }

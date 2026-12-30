@@ -6,7 +6,7 @@
 
 use hydra_analytics::Event;
 use hydra_core::api::{ApiError, Options};
-use hydra_core::library_actions;
+use hydra_core::{library_actions, library_sync};
 use hydra_launch::watcher::{self, PlaytimeScope};
 use serde_json::{Value, json};
 
@@ -100,12 +100,13 @@ pub fn start(
         chrono::DateTime::from_timestamp_millis(at as i64)
             .map(|at| at.to_rfc3339_opts(chrono::SecondsFormat::Millis, true))
     });
+    let played = earlier.map(|at| (now_ms - uncounted_since(&record, at)).max(0.0));
     let facts = usage::wanted().then(|| {
         json!({
             "shortcut": shortcut,
             "added": added,
             "cloud": usage::cloud_state(&cloud),
-            "playedMs": earlier.map_or(0.0, |at| now_ms - at),
+            "playedMs": played.unwrap_or(0.0),
             "user": usage::user(),
         })
     });
@@ -114,9 +115,9 @@ pub fn start(
         .start_session(&key, counts, started_at, facts);
     app.state.borrow().save();
     if counts {
-        match earlier {
+        match played {
             // the time already played joins the playtime now
-            Some(at) => count(app, game, now_ms - at, false),
+            Some(played) => count(app, game, played, false),
             None => {
                 let now = library_actions::now_iso();
                 let scope = PlaytimeScope::capture(Some(&app.api), &game.db_key());
@@ -140,6 +141,14 @@ pub fn start(
         "cloud": cloud,
         "game": library::view(app, &record),
     }))
+}
+
+/// From when a run of the game that started at `started_at_ms` isn't counted
+/// yet. A session of the same run may have counted a part before the plugin
+/// lost sight of it; every count sets `lastTimePlayed`.
+fn uncounted_since(record: &Obj, started_at_ms: f64) -> f64 {
+    let counted_until = record.get("lastTimePlayed").and_then(library_sync::date_ms);
+    counted_until.map_or(started_at_ms, |until| started_at_ms.max(until as f64))
 }
 
 /// Adds `delta` to the game's playtime, and sends what is waiting when it is
@@ -259,4 +268,21 @@ pub fn end(app: &App, game: &GameRef, delta: f64) -> Res<Value> {
         .map(|record| library::view(app, &record))
         .unwrap_or(Value::Null);
     Ok(json!({ "cloud": cloud, "game": record }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn counts_a_run_once() {
+        let launch = 1_798_588_800_000.0; // 2026-12-30
+        let since = |last_played: Value| {
+            let record = json!({ "lastTimePlayed": last_played });
+            uncounted_since(record.as_object().expect("a record"), launch)
+        };
+        assert_eq!(since(Value::Null), launch);
+        assert_eq!(since(json!("2026-12-29T00:00:00.000Z")), launch);
+        assert_eq!(since(json!("2026-12-30T00:10:00.000Z")), launch + 600_000.0);
+    }
 }
