@@ -14,7 +14,6 @@ $hover-duration: 0.2s;
   border: 1px solid $field-border;
   border-radius: 8px;
   background-color: $field-bg;
-  backdrop-filter: blur(18px);
   font-family: inherit;
   animation: profile-field-in 0.25s ease-out;
   transition:
@@ -35,7 +34,6 @@ $hover-duration: 0.2s;
   from {
     border-color: transparent;
     background-color: transparent;
-    backdrop-filter: blur(0);
   }
 }
 
@@ -148,11 +146,11 @@ $hover-duration: 0.2s;
     cursor: pointer;
     transition: background-color ease $hover-duration;
     animation: profile-chip-in 0.25s ease-out;
-    @include glass(0.5);
+    @include glass;
 
     &:hover,
     &[aria-expanded="true"] {
-      background-color: rgba(60, 60, 60, 0.6);
+      background-color: rgba(60, 60, 60, 0.8);
     }
 
     &--avatar {
