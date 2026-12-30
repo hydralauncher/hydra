@@ -1,10 +1,11 @@
 import { definePlugin } from "@decky/api";
-import { PanelSection, PanelSectionRow, Spinner, staticClasses } from "@decky/ui";
+import { PanelSection, PanelSectionRow, Spinner, staticClasses, useQuickAccessVisible } from "@decky/ui";
 import { useEffect } from "react";
 import { HydraLogo } from "./components/hydra-logo";
 import { installPlayBarButton } from "./playbar";
 import { boot, onAppLifetime } from "./sessions";
 import { findGame, useStore } from "./store";
+import { showScreen, type Screen } from "./usage";
 import { Blocked } from "./views/blocked";
 import { GamePage } from "./views/game";
 import { Home } from "./views/home";
@@ -22,10 +23,29 @@ function Title() {
   );
 }
 
+function blockedScreen(reason: string): Screen {
+  switch (reason) {
+    case "launcher_running":
+      return "blocked_launcher_running";
+    case "launcher_missing":
+      return "blocked_launcher_missing";
+    case "signed_out":
+      return "blocked_signed_out";
+    default:
+      return "blocked_other";
+  }
+}
+
 function Content() {
   const status = useStore((state) => state.status);
   const blocked = useStore((state) => state.blocked);
   const route = useStore((state) => state.route);
+  const visible = useQuickAccessVisible();
+
+  const screen = blocked ? blockedScreen(blocked) : status ? route.name : "loading";
+  const gameKey = route.name === "game" ? route.key : null;
+  // Another game is another view. Which one isn't told.
+  useEffect(() => (visible ? showScreen(screen) : undefined), [visible, screen, gameKey]);
 
   // Decky's own back button leaves the plugin. The next visit starts at the list.
   useEffect(() => () => useStore.getState().setRoute({ name: "home" }), []);

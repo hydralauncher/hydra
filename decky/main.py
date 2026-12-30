@@ -16,6 +16,15 @@ TICK_SECONDS = 60
 SETTLE_SECONDS = 3
 # How often a session's end is tried again while Hydra runs on the desktop.
 END_RETRY_SECONDS = 30
+# The usage data goes this long after the plugin loads, then this often when
+# there is some.
+USAGE_FIRST_SECONDS = 30
+USAGE_EVERY_SECONDS = 5 * 60
+# The launcher holds the database, or Hydra never ran here.
+USAGE_RETRY_SECONDS = 30 * 60
+# Entries held while Hydra runs on the desktop, the newest.
+USAGE_MAX_ENTRIES = 500
+DAY_SECONDS = 24 * 60 * 60
 
 
 def backend_env() -> dict[str, str]:
@@ -25,6 +34,8 @@ def backend_env() -> dict[str, str]:
     env["HOME"] = decky.DECKY_USER_HOME
     # The backend's log goes to files in the state folder.
     env["HYDRA_LOG_QUIET"] = "1"
+    env["HYDRA_DECKY_VERSION"] = decky.DECKY_PLUGIN_VERSION
+    env["HYDRA_DECKY_LOADER_VERSION"] = decky.DECKY_VERSION
     return env
 
 
@@ -39,9 +50,77 @@ class Session:
         self.task: asyncio.Task | None = None
 
 
+class Usage:
+    """
+    The usage data that waits to be sent (crates/hydra-decky, usage.rs): the
+    backend's own events and what the player did in the panel. The switch is
+    the launcher's "Share usage data"; off, nothing is held.
+    """
+
+    def __init__(self) -> None:
+        # The switch as the backend read it last, None until it did.
+        self.on: bool | None = None
+        self.entries: list[dict] = []
+        # Failures already told: one that repeats counts once a day.
+        self.told: set[str] = set()
+        self.day: int | None = None
+        # When to run again though nothing new happened (time.monotonic).
+        self.again: float | None = None
+
+    def switch(self, on: bool) -> None:
+        if self.on and not on:
+            # one more run: the backend deletes what it kept
+            self.again = time.monotonic()
+        self.on = on
+        if not on:
+            self.entries.clear()
+
+    def collect(self, event: dict) -> None:
+        once = event.pop("once", None)
+        if once is not None:
+            if once in self.told:
+                return
+            self.told.add(once)
+        self._add({"collected": event})
+
+    def act(self, action: dict) -> None:
+        self._add({"panel": {**action, "at": int(time.time() * 1000)}})
+
+    def _add(self, entry: dict) -> None:
+        if self.on is not False:
+            self.entries.append(entry)
+            del self.entries[:-USAGE_MAX_ENTRIES]
+
+    def take(self) -> list[dict]:
+        entries, self.entries = self.entries, []
+        return entries
+
+    def put_back(self, entries: list[dict]) -> None:
+        if self.on is not False:
+            self.entries = (entries + self.entries)[-USAGE_MAX_ENTRIES:]
+
+    def is_due(self) -> bool:
+        again = self.again is not None and time.monotonic() >= self.again
+        return bool(self.entries) or again or self.day != self.today()
+
+    def sent(self, answer: dict) -> None:
+        self.switch(answer["on"])
+        again = answer["again"]
+        self.again = None if again is None else time.monotonic() + again
+        if self.day != self.today():
+            self.day = self.today()
+            self.told.clear()
+
+    @staticmethod
+    def today() -> int:
+        return int(time.time() // DAY_SECONDS)
+
+
 class Plugin:
     async def _main(self):
         self.lock = asyncio.Lock()
+        self.usage = Usage()
+        self.usage_task = asyncio.get_running_loop().create_task(self._send_usage())
         self.sessions: dict[str, Session] = {}
         # Ended sessions the backend didn't take yet (Hydra ran on the
         # desktop): their last playtime, in milliseconds.
@@ -61,23 +140,41 @@ class Plugin:
         self.sessions.clear()
         for task in self.retries.values():
             task.cancel()
+        self.usage_task.cancel()
+        await asyncio.gather(self.usage_task, return_exceptions=True)
+        if self.usage.on and self.usage.entries:
+            await self._execute("usage-keep", entries=self.usage.take())
 
     async def _run(self, *args: str) -> dict:
         # One at a time: the launcher's database takes one process.
         async with self.lock:
-            try:
-                process = await asyncio.create_subprocess_exec(
-                    BACKEND_PATH,
-                    STATE_DIR,
-                    *args,
-                    stdout=asyncio.subprocess.PIPE,
-                    stderr=asyncio.subprocess.PIPE,
-                    env=backend_env(),
-                )
-                stdout, stderr = await process.communicate()
-            except OSError as error:
-                decky.logger.error(f"backend {args[0]}: {error}")
-                return {"ok": False, "error": "backend_missing", "message": str(error)}
+            answer = await self._execute(*args)
+        # these two are not the panel's
+        on = answer.pop("usage", None)
+        events = answer.pop("events", [])
+        if on is not None:
+            self.usage.switch(on)
+        for event in events:
+            self.usage.collect(event)
+        return answer
+
+    async def _execute(self, *args: str, entries: list[dict] | None = None) -> dict:
+        """Runs the backend, with the usage `entries` on its stdin."""
+        given = None if entries is None else json.dumps(entries).encode()
+        try:
+            process = await asyncio.create_subprocess_exec(
+                BACKEND_PATH,
+                STATE_DIR,
+                *args,
+                stdin=asyncio.subprocess.DEVNULL if given is None else asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+                env=backend_env(),
+            )
+            stdout, stderr = await process.communicate(given)
+        except OSError as error:
+            decky.logger.error(f"backend {args[0]}: {error}")
+            return {"ok": False, "error": "backend_missing", "message": str(error)}
         lines = stdout.decode("utf-8", "replace").strip().splitlines()
         try:
             answer = json.loads(lines[-1])
@@ -88,6 +185,28 @@ class Plugin:
         if not answer.get("ok"):
             decky.logger.warning(f"backend {args[0]}: {answer.get('error')}: {answer.get('message')}")
         return answer
+
+    # ---- usage data
+
+    async def record(self, action: dict):
+        """A screen, a button or a toast of the panel (src/usage.ts)."""
+        self.usage.act(action)
+
+    async def _send_usage(self) -> None:
+        await asyncio.sleep(USAGE_FIRST_SECONDS)
+        while True:
+            pause = USAGE_EVERY_SECONDS
+            if self.usage.is_due():
+                # Outside the lock: the network can be slow, and this run gives
+                # the database back before it sends.
+                entries = self.usage.take()
+                answer = await self._execute("usage", entries=entries)
+                if answer.get("ok"):
+                    self.usage.sent(answer["data"])
+                else:
+                    self.usage.put_back(entries)
+                    pause = USAGE_RETRY_SECONDS
+            await asyncio.sleep(pause)
 
     # ---- the account and its games
 

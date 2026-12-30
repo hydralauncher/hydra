@@ -5,6 +5,7 @@ import { formatPlaytime, titleOf } from "../format";
 import { useNow } from "../hooks";
 import { notify, shortcutAdded } from "../sessions";
 import type { PendingShortcut } from "../store";
+import { click } from "../usage";
 import { openAddGame } from "./add-game";
 
 const MUTED = "#b8bcbf";
@@ -21,11 +22,12 @@ export function PendingShortcutSection({ pending }: { pending: PendingShortcut }
 
   const link = async () => {
     if (!same) return;
+    click("link_game");
     setBusy(true);
     const answer = await bindShortcut(pending.shortcutId, pending.executable, pending.startedAt, same.key);
     setBusy(false);
     if (answer.ok) shortcutAdded(pending, answer.data, true);
-    else notify("Couldn't add the game.");
+    else notify("add_failed", "Couldn't add the game.");
   };
 
   return (
@@ -64,7 +66,14 @@ export function PendingShortcutSection({ pending }: { pending: PendingShortcut }
         </PanelSectionRow>
       )}
       <PanelSectionRow>
-        <ButtonItem layout="below" disabled={busy} onClick={() => openAddGame(pending)}>
+        <ButtonItem
+          layout="below"
+          disabled={busy}
+          onClick={() => {
+            click(same ? "add_as_new_game" : "add_to_hydra");
+            openAddGame(pending);
+          }}
+        >
           {same ? "Add as a new game" : "Add to Hydra"}
         </ButtonItem>
       </PanelSectionRow>

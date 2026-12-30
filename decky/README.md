@@ -23,6 +23,33 @@ cargo build --release -p hydra-decky   # on Linux, from the repository root
 The plugin zip holds one folder, `Hydra/`, with `dist/index.js`, `main.py`,
 `plugin.json`, `package.json`, `LICENSE` and `bin/hydra-decky`.
 
+## Usage data
+
+The plugin sends usage and error events to Hydra's PostHog, with `app` =
+`decky`. It has no switch of its own: **Share usage data** in Hydra's settings
+on the desktop turns it off here too, and deletes what waits to be sent.
+
+- `plugin_active`, once a day: signed in or not, Hydra Cloud or not, how many
+  games, Decky Loader's version, the device.
+- `game_session`, `game_added`, `save_location` and `cloud_save` (the event the
+  launcher sends too: `action` = `restore` and `result` = `ok` is a restored
+  save).
+- `ui_summary`, an hour after the first of them: how often each screen was
+  shown, each button pressed (`screen:button`) and each toast shown. The share
+  with detail (`detailPercent`) sends every screen and click as well.
+- `command_failed` and `$exception`.
+
+No event has a game's name or id, a title someone typed, or a path. The names
+of screens, buttons and toasts are the lists in `src/usage.ts`: a new button
+needs an entry there and a `click` call.
+
+The backend collects a request's events and returns them with its answer;
+`main.py` holds them and hands them to a run of their own every few minutes
+(`crates/hydra-decky/src/usage.rs`, `crates/hydra-analytics/src/once.rs`). The
+**Analytics control** workflow sets the plugin's share. Only builds of `main`
+and releases send anything; `HYDRA_ANALYTICS_DEBUG=1` prints the events
+instead.
+
 ## Releasing
 
 1. Bump `version` in `package.json` (Decky shows it).

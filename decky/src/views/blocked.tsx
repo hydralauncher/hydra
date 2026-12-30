@@ -1,13 +1,20 @@
 import { ButtonItem, Field, Navigation, PanelSection, PanelSectionRow } from "@decky/ui";
 import { QRCodeSVG } from "qrcode.react";
 import { boot } from "../sessions";
+import { click } from "../usage";
 
 const GUIDE_URL = "https://hydra.la/decky-guide";
 
 function Retry() {
   return (
     <PanelSectionRow>
-      <ButtonItem layout="below" onClick={() => void boot()}>
+      <ButtonItem
+        layout="below"
+        onClick={() => {
+          click("try_again");
+          void boot();
+        }}
+      >
         Try again
       </ButtonItem>
     </PanelSectionRow>
@@ -56,6 +63,7 @@ export function Blocked({ reason }: { reason: string }) {
           <ButtonItem
             layout="below"
             onClick={() => {
+              click("open_guide");
               Navigation.CloseSideMenus();
               Navigation.NavigateToExternalWeb(GUIDE_URL);
             }}
