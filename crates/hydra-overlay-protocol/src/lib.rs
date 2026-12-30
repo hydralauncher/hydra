@@ -27,7 +27,7 @@ pub use layout::{
     MAX_FRAME_WIDTH, PAGE_SIZE, PROCESS_SLOT_SIZE, PROCESS_SLOTS, RELEASE, SLOT_SIZE, VERSION,
 };
 pub use session::{Frame, Placement, SessionView, TargetRect, ViewError};
-pub use slot::{FrameTimes, ProcessSlot, SlotSnapshot};
+pub use slot::{FrameTimes, ProcessSlot, SlotSnapshot, present_source};
 pub use status::{Api, ProcessKind, evidence, hooks, reason};
 pub use ticket::{
     MAX_ENTRIES, MAX_MODULES, MODULE_PATH_UNITS, ModuleStamp, TICKET_MAGIC, TICKET_SIZE,

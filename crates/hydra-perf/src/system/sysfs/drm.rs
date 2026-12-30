@@ -7,8 +7,7 @@ use super::{attr, hwmon};
 pub struct Gpu {
     busy: Option<PathBuf>,
     chip: Option<hwmon::Chip>,
-    /// The PCI vendor and device.
-    id: Option<(u16, u16)>,
+    name: Option<String>,
 }
 
 /// Where distributions keep the PCI ID database.
@@ -21,20 +20,10 @@ fn hex(path: &Path) -> Option<u16> {
 }
 
 impl Gpu {
-    pub fn has_load(&self) -> bool {
-        self.busy.is_some()
-    }
-
-    pub fn name(&self) -> Option<String> {
-        let (vendor, device) = self.id?;
-        PCI_IDS
-            .iter()
-            .find_map(|path| names::graphics(&std::fs::read_to_string(path).ok()?, vendor, device))
-    }
-
-    pub fn sample(&self, power: bool) -> GpuSample {
+    pub fn sample(&self, power: bool) -> GpuSample<'_> {
         let chip = self.chip.as_ref();
         GpuSample {
+            name: self.name.as_deref(),
             load: self
                 .busy
                 .as_deref()
@@ -48,6 +37,10 @@ impl Gpu {
 
 /// Connectors (`card0-eDP-1`) do not match: their suffix is not a number.
 pub fn discover(root: &Path) -> Vec<Gpu> {
+    let ids = PCI_IDS
+        .iter()
+        .find_map(|path| std::fs::read_to_string(path).ok())
+        .unwrap_or_default();
     attr::numbered(root, "card")
         .iter()
         .map(|card| {
@@ -56,7 +49,9 @@ pub fn discover(root: &Path) -> Vec<Gpu> {
             Gpu {
                 busy: busy.exists().then_some(busy),
                 chip: hwmon::discover(&device.join("hwmon")).into_iter().next(),
-                id: hex(&device.join("vendor")).zip(hex(&device.join("device"))),
+                name: hex(&device.join("vendor"))
+                    .zip(hex(&device.join("device")))
+                    .and_then(|(vendor, device)| names::graphics(&ids, vendor, device)),
             }
         })
         .collect()
@@ -79,6 +74,7 @@ mod tests {
         let gpus = discover(tree.root());
         assert_eq!(gpus.len(), 1);
         let expected = GpuSample {
+            name: None,
             load: Some(64.0),
             temperature: Some(61.0),
             power: Some(15.5),

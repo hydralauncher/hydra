@@ -56,11 +56,10 @@ impl Drop for Library {
 }
 
 pub struct Nvml {
-    devices: Vec<Device>,
+    devices: Vec<(Device, Option<String>)>,
     utilization: UtilizationRates,
     temperature: Temperature,
     power: PowerUsage,
-    name: Option<Name>,
     shutdown: Init,
     // Last: the functions above point into it.
     _library: Library,
@@ -91,7 +90,8 @@ impl Nvml {
             .map_while(|index| {
                 let mut device = std::ptr::null_mut();
                 // SAFETY: NVML is initialised and writes one handle.
-                (unsafe { handle(index, &mut device) } == SUCCESS).then_some(device)
+                (unsafe { handle(index, &mut device) } == SUCCESS)
+                    .then(|| (device, name.and_then(|name| name_of(name, device))))
             })
             .collect();
         Some(Self {
@@ -99,35 +99,18 @@ impl Nvml {
             utilization,
             temperature,
             power,
-            name,
             shutdown,
             _library: library,
         })
     }
 
-    /// The first card's name, such as `NVIDIA GeForce RTX 3070`.
-    pub fn name(&self) -> Option<String> {
-        let device = *self.devices.first()?;
-        let mut buffer = [0 as c_char; NAME_BYTES];
-        // SAFETY: the handle came from this NVML, which writes a C string
-        // no longer than the length given.
-        let status = unsafe { (self.name?)(device, buffer.as_mut_ptr(), NAME_BYTES as c_uint) };
-        buffer[NAME_BYTES - 1] = 0;
-        // SAFETY: the buffer ends in a NUL.
-        let name = unsafe { CStr::from_ptr(buffer.as_ptr()) }
-            .to_str()
-            .ok()?
-            .trim();
-        (status == SUCCESS && !name.is_empty()).then(|| name.to_string())
-    }
-
-    pub fn samples(&self, power: bool) -> impl Iterator<Item = GpuSample> {
+    pub fn samples(&self, power: bool) -> impl Iterator<Item = GpuSample<'_>> {
         self.devices
             .iter()
-            .map(move |&device| self.sample(device, power))
+            .map(move |(device, name)| self.sample(*device, name.as_deref(), power))
     }
 
-    fn sample(&self, device: Device, power: bool) -> GpuSample {
+    fn sample<'a>(&self, device: Device, name: Option<&'a str>, power: bool) -> GpuSample<'a> {
         let mut rates = Utilization::default();
         let mut degrees = 0;
         let mut milliwatts = 0;
@@ -135,6 +118,7 @@ impl Nvml {
         // the value it is given.
         unsafe {
             GpuSample {
+                name,
                 load: ((self.utilization)(device, &mut rates) == SUCCESS)
                     .then(|| rates.gpu.min(100) as f32),
                 temperature: ((self.temperature)(device, TEMPERATURE_GPU, &mut degrees) == SUCCESS)
@@ -144,6 +128,19 @@ impl Nvml {
             }
         }
     }
+}
+
+/// A card's name, such as `NVIDIA GeForce RTX 3070`.
+fn name_of(name: Name, device: Device) -> Option<String> {
+    let mut buffer = [0 as c_char; NAME_BYTES];
+    // SAFETY: the handle came from an initialised NVML, which writes a C
+    // string no longer than the length given.
+    let status = unsafe { name(device, buffer.as_mut_ptr(), NAME_BYTES as c_uint) };
+    buffer[NAME_BYTES - 1] = 0;
+    // SAFETY: the buffer ends in a NUL.
+    let text = unsafe { CStr::from_ptr(buffer.as_ptr()) };
+    let text = text.to_str().ok()?.trim();
+    (status == SUCCESS && !text.is_empty()).then(|| text.to_string())
 }
 
 impl Drop for Nvml {

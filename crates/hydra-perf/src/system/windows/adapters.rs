@@ -41,11 +41,12 @@ impl Adapters {
         Self(found)
     }
 
-    /// The name of `adapter`, or of the first card when it is not known.
+    /// The name of `adapter`; a machine's only card needs no match.
     pub fn name(&self, adapter: Option<u64>) -> Option<String> {
-        adapter
-            .and_then(|adapter| self.0.iter().find(|(luid, _)| *luid == adapter))
-            .or_else(|| self.0.first())
-            .map(|(_, name)| name.clone())
+        let found = match self.0.as_slice() {
+            [only] => Some(only),
+            cards => cards.iter().find(|(luid, _)| Some(*luid) == adapter),
+        };
+        found.map(|(_, name)| name.clone())
     }
 }

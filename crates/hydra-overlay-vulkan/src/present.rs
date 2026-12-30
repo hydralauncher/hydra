@@ -2,7 +2,7 @@ use std::mem;
 use std::slice;
 use std::sync::atomic::Ordering;
 
-use ash::vk;
+use ash::vk::{self, Handle};
 use hydra_overlay_protocol::{ProcessKind, reason};
 
 use crate::device::{DeviceEntry, DeviceOverlay};
@@ -22,11 +22,14 @@ impl DeviceOverlay {
     ) -> Option<vk::Semaphore> {
         let now = now_ms();
         let link = link::current(ProcessKind::Vulkan)?;
-        link.note_present(now);
-        if info.swapchain_count != 1 {
+        if info.swapchain_count == 0 {
             return None;
         }
         let swapchain = unsafe { *info.p_swapchains };
+        link.note_present(now, swapchain.as_raw());
+        if info.swapchain_count != 1 {
+            return None;
+        }
         let record = self.swapchains.lock().get(&swapchain)?.clone();
         if !link.yields_to_gl(now) {
             link.note_extent(record.extent.width, record.extent.height);

@@ -45,6 +45,14 @@ pub struct FrameTimes {
 }
 
 const READ_ATTEMPTS: usize = 3;
+/// Presents of other sources in a row after which the counted one is gone.
+const RIVAL_PRESENTS: u32 = 8;
+
+/// Names what a process presents with (a swap chain, a window) for
+/// `record_present`, from its handle or address.
+pub fn present_source(raw: u64) -> u32 {
+    ((raw ^ (raw >> 32)) as u32).max(1)
+}
 
 #[derive(Clone, Copy)]
 pub struct ProcessSlot<'view> {
@@ -93,6 +101,34 @@ impl ProcessSlot<'_> {
     fn reset_frame_times(&self) {
         self.region.store(self.timing + timing_slot::LAST_US, 0);
         self.region.store(self.timing + timing_slot::COUNT, 0);
+        self.region.store(self.timing + timing_slot::SOURCE, 0);
+        self.region.store(self.timing + timing_slot::RIVALS, 0);
+    }
+
+    /// Whether presents of `source` are the process's frames. One frame can
+    /// pass through several presents: OpenGL and Vulkan drivers may present
+    /// through DXGI, and each layer's library shares this slot. So only one
+    /// source counts, until it stops presenting while another goes on.
+    fn counts(&self, source: u32) -> bool {
+        let counted = self.region.word(self.timing + timing_slot::SOURCE);
+        let rivals = self.region.word(self.timing + timing_slot::RIVALS);
+        let current = counted.load(Ordering::Acquire);
+        if current == source {
+            rivals.store(0, Ordering::Release);
+            return true;
+        }
+        if current != 0 && rivals.fetch_add(1, Ordering::AcqRel) + 1 < RIVAL_PRESENTS {
+            return false;
+        }
+        let taken = counted
+            .compare_exchange(current, source, Ordering::AcqRel, Ordering::Acquire)
+            .is_ok();
+        if taken {
+            rivals.store(0, Ordering::Release);
+            // The time since the old source's last present is no frame.
+            self.region.store(self.timing + timing_slot::LAST_US, 0);
+        }
+        taken
     }
 
     pub fn release(&self) {
@@ -114,13 +150,17 @@ impl ProcessSlot<'_> {
     }
 
     /// `now_us` is a monotonic clock in microseconds, of which only the
-    /// distance to the previous present matters: it may wrap.
-    pub fn record_present(&self, now_ms: u32, now_us: u32) {
+    /// distance to the previous present matters: it may wrap. `source` comes
+    /// from `present_source`.
+    pub fn record_present(&self, now_ms: u32, now_us: u32, source: u32) {
+        self.region
+            .store(self.at(process_slot::LAST_PRESENT_MS), now_ms);
+        if !self.counts(source) {
+            return;
+        }
         self.region
             .wide(self.at(process_slot::PRESENTS))
             .fetch_add(1, Ordering::AcqRel);
-        self.region
-            .store(self.at(process_slot::LAST_PRESENT_MS), now_ms);
         let now_us = now_us.max(1);
         let last = self
             .region
@@ -285,6 +325,8 @@ mod tests {
 
     const PID: u32 = 7;
     const FRAME_US: u32 = 16_667;
+    const GAME: u32 = 1;
+    const DRIVER: u32 = 2;
 
     fn with_slot(test: impl FnOnce(ProcessSlot<'_>)) {
         let mut header = vec![0u64; HEADER_SIZE / 8];
@@ -298,7 +340,7 @@ mod tests {
 
     fn present(slot: &ProcessSlot<'_>, frames: u32, from_us: u32) {
         for frame in 0..frames {
-            slot.record_present(0, from_us.wrapping_add(frame * FRAME_US));
+            slot.record_present(0, from_us.wrapping_add(frame * FRAME_US), GAME);
         }
     }
 
@@ -314,9 +356,9 @@ mod tests {
     fn intervals_come_back_oldest_first() {
         with_slot(|slot| {
             let start = slot.frame_times(None, &mut Vec::new()).next;
-            slot.record_present(0, 1000);
-            slot.record_present(0, 3000);
-            slot.record_present(0, 6000);
+            slot.record_present(0, 1000, GAME);
+            slot.record_present(0, 3000, GAME);
+            slot.record_present(0, 6000, GAME);
             let mut times = Vec::new();
             let read = slot.frame_times(Some(start), &mut times);
             assert_eq!(times, [2000, 3000]);
@@ -341,9 +383,9 @@ mod tests {
     #[test]
     fn a_pause_is_not_a_frame() {
         with_slot(|slot| {
-            slot.record_present(0, 1);
-            slot.record_present(0, MAX_FRAME_TIME_US + 2);
-            slot.record_present(0, MAX_FRAME_TIME_US + 2 + FRAME_US);
+            slot.record_present(0, 1, GAME);
+            slot.record_present(0, MAX_FRAME_TIME_US + 2, GAME);
+            slot.record_present(0, MAX_FRAME_TIME_US + 2 + FRAME_US, GAME);
             let mut times = Vec::new();
             slot.frame_times(Some(0), &mut times);
             assert_eq!(times, [FRAME_US]);
@@ -358,6 +400,43 @@ mod tests {
             slot.frame_times(Some(0), &mut times);
             assert_eq!(times, [FRAME_US, FRAME_US]);
         });
+    }
+
+    #[test]
+    fn a_frame_presented_twice_counts_once() {
+        with_slot(|slot| {
+            for frame in 0..5 {
+                let at = 1 + frame * FRAME_US;
+                slot.record_present(frame, at, GAME);
+                slot.record_present(frame, at + 200, DRIVER);
+            }
+            let mut times = Vec::new();
+            slot.frame_times(Some(0), &mut times);
+            assert_eq!(times, [FRAME_US; 4]);
+            assert_eq!(slot.snapshot().presents, 5);
+        });
+    }
+
+    #[test]
+    fn a_new_source_takes_over_once_the_old_one_stops() {
+        with_slot(|slot| {
+            present(&slot, 3, 1);
+            let later = 1_000_000;
+            for frame in 0..RIVAL_PRESENTS + 2 {
+                slot.record_present(9, later + frame * FRAME_US, DRIVER);
+            }
+            let mut times = Vec::new();
+            slot.frame_times(Some(0), &mut times);
+            assert_eq!(times, [FRAME_US; 4]);
+            assert_eq!(slot.snapshot().last_present_ms, 9);
+        });
+    }
+
+    #[test]
+    fn a_source_is_never_the_empty_one() {
+        assert_eq!(present_source(0), 1);
+        assert_eq!(present_source(0x1_0000_0001), 1);
+        assert_ne!(present_source(0x7ff0_1000), present_source(0x7ff0_2000));
     }
 
     #[test]

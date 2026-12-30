@@ -13,6 +13,26 @@ pub fn drawing(slot: &SlotSnapshot, now: u32) -> bool {
     slot.draws != 0 && now.wrapping_sub(slot.last_draw_ms) <= DRAW_FRESH_MS
 }
 
+/// The process whose frames the metrics are about: one that draws the overlay
+/// before one that only presents, then the one `held` so far, then the last to
+/// present.
+pub fn leading(
+    slots: Vec<SlotSnapshot>,
+    held: Option<(u32, u32)>,
+    now: u32,
+) -> Option<SlotSnapshot> {
+    slots
+        .into_iter()
+        .filter(|slot| presenting(slot, now))
+        .min_by_key(|slot| {
+            (
+                !drawing(slot, now),
+                held != Some((slot.pid, slot.nonce)),
+                now.wrapping_sub(slot.last_present_ms),
+            )
+        })
+}
+
 pub fn current() -> Option<Arc<SessionHandle>> {
     let active = sessions();
     if active.is_empty() {

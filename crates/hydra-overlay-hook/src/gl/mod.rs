@@ -120,7 +120,8 @@ pub(crate) fn before_swap(hdc: usize) {
         return;
     }
     let now = now_ms();
-    link.note_present(now);
+    // Not the device context: a game may take a new one for every frame.
+    link.note_present(now, context);
     if !same_drawable(hdc, wgl.device_context()) {
         return;
     }

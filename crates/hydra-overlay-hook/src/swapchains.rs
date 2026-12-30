@@ -124,7 +124,17 @@ impl Entry {
             color_space_of(swap_chain.as_raw() as usize),
         );
         if self.snapshot != Some(snapshot) {
+            // The game sets its source size once: new colours leave it be.
+            let source = self.source.filter(|_| {
+                self.snapshot.is_some_and(|old| {
+                    Snapshot {
+                        color_space: snapshot.color_space,
+                        ..old
+                    } == snapshot
+                })
+            });
             self.reset();
+            self.source = source;
             self.snapshot = Some(snapshot);
             self.kind = Kind::detect(swap_chain);
             link.note_api(self.kind.api(), snapshot.width, snapshot.height);
@@ -356,7 +366,7 @@ pub(crate) fn before_present(this: *mut c_void, flags: u32) {
     if flags & DXGI_PRESENT_TEST.0 != 0 {
         return;
     }
-    link.note_present(now);
+    link.note_present(now, this as usize);
     let Some(swap_chain) = borrowed(&this) else {
         return;
     };

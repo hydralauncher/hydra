@@ -5,9 +5,11 @@ use std::collections::VecDeque;
 const MICROS_PER_SECOND: u64 = 1_000_000;
 const MICROS_PER_MILLI: f32 = 1000.0;
 const MILLIS_PER_SECOND: f32 = 1000.0;
-/// How much of the game's past the figures and the graph cover.
-pub const WINDOW_SECONDS: u64 = 10;
-const WINDOW_US: u64 = WINDOW_SECONDS * MICROS_PER_SECOND;
+/// How much of the game's past the range and the spikes cover.
+const WINDOW_US: u64 = 10 * MICROS_PER_SECOND;
+/// How much of it the lows cover: enough for the slowest 0.1% at 30 fps to
+/// be a frame.
+const LOWS_US: u64 = 60 * MICROS_PER_SECOND;
 /// The frame rate shown is the mean over this much.
 const RATE_US: u64 = MICROS_PER_SECOND;
 /// A frame this many times longer than the window's median is a spike.
@@ -23,9 +25,9 @@ pub struct Summary {
     pub fps: f32,
     /// Mean frame time over the last second, in milliseconds.
     pub frame_ms: f32,
-    /// The mean frame rate of the slowest 1% of the window's frames.
+    /// The mean frame rate of the slowest 1% of the last minute's frames.
     pub low_1: Option<f32>,
-    /// The mean frame rate of the slowest 0.1% of the window's frames.
+    /// The mean frame rate of the slowest 0.1% of the last minute's frames.
     pub low_01: Option<f32>,
     pub min_ms: f32,
     pub max_ms: f32,
@@ -50,7 +52,7 @@ impl Pacing {
     pub fn push(&mut self, micros: u32) {
         self.frames.push_back(micros);
         self.total_us += u64::from(micros);
-        while self.total_us > WINDOW_US && self.frames.len() > 1 {
+        while self.total_us > LOWS_US && self.frames.len() > 1 {
             if let Some(oldest) = self.frames.pop_front() {
                 self.total_us -= u64::from(oldest);
             }
@@ -73,18 +75,25 @@ impl Pacing {
         if recent_us == 0 {
             return None;
         }
-        let mut sorted: Vec<u32> = self.frames.iter().copied().collect();
+        let mut all: Vec<u32> = self.frames.iter().copied().collect();
+        let mut window_us = 0;
+        let window = all
+            .iter()
+            .rev()
+            .take_while(|micros| {
+                window_us += u64::from(**micros);
+                window_us <= WINDOW_US
+            })
+            .count()
+            .max(1);
+        let mut sorted = all[all.len() - window..].to_vec();
         sorted.sort_unstable();
+        all.sort_unstable();
         let millis = |micros: u32| micros as f32 / MICROS_PER_MILLI;
         let slowest = |share: usize, needed: usize| {
-            (sorted.len() >= needed).then(|| {
-                let frames = (sorted.len() / share).max(1);
-                let micros: u64 = sorted
-                    .iter()
-                    .rev()
-                    .take(frames)
-                    .map(|t| u64::from(*t))
-                    .sum();
+            (all.len() >= needed).then(|| {
+                let frames = (all.len() / share).max(1);
+                let micros: u64 = all.iter().rev().take(frames).map(|t| u64::from(*t)).sum();
                 MILLIS_PER_SECOND * MICROS_PER_MILLI * frames as f32 / micros as f32
             })
         };
@@ -117,25 +126,6 @@ impl Pacing {
                 .map(|micros| Some(*micros as f32 / MICROS_PER_MILLI)),
         );
         recent
-    }
-
-    /// The window cut into `count` equal spans of time, oldest first: the
-    /// longest frame time, in milliseconds, of the frames that ended in each
-    /// span, so a single slow frame still shows. `None` where no frame ended.
-    pub fn columns(&self, count: usize) -> Vec<Option<f32>> {
-        let mut columns = vec![None; count];
-        let mut age_us = 0u64;
-        for micros in self.frames.iter().rev() {
-            if age_us >= WINDOW_US || count == 0 {
-                break;
-            }
-            let index = count - 1 - (age_us * count as u64 / WINDOW_US) as usize;
-            let value = *micros as f32 / MICROS_PER_MILLI;
-            let column: &mut Option<f32> = &mut columns[index];
-            *column = Some(column.map_or(value, |held| held.max(value)));
-            age_us += u64::from(*micros);
-        }
-        columns
     }
 }
 
@@ -196,27 +186,32 @@ mod tests {
         }
         let summary = pacing.summary().unwrap();
         assert!(summary.max_ms < 17.0, "{}", summary.max_ms);
-        assert!(pacing.total_us <= WINDOW_US);
+        assert_eq!(summary.spikes, 0);
+    }
+
+    #[test]
+    fn the_lows_remember_a_minute() {
+        let mut pacing = steady(1, 50_000);
+        for _ in 0..2000 {
+            pacing.push(FRAME_60);
+        }
+        let summary = pacing.summary().unwrap();
+        assert!(summary.max_ms < 17.0, "{}", summary.max_ms);
+        assert!((summary.low_01.unwrap() - 30.0).abs() < 0.5);
+        for _ in 0..2000 {
+            pacing.push(FRAME_60);
+        }
+        assert!((pacing.summary().unwrap().low_01.unwrap() - 60.0).abs() < 0.1);
+        assert!(pacing.total_us <= LOWS_US);
     }
 
     #[test]
     fn one_frame_longer_than_the_window_stays() {
         let mut pacing = Pacing::default();
-        pacing.push(4_000_000);
-        pacing.push(4_000_000);
-        pacing.push(4_000_000);
-        assert_eq!(pacing.frames.len(), 2);
-    }
-
-    #[test]
-    fn columns_keep_the_slowest_frame_of_each_span() {
-        let mut pacing = steady(600, FRAME_60);
-        pacing.push(40_000);
         pacing.push(FRAME_60);
-        let columns = pacing.columns(20);
-        assert_eq!(columns.len(), 20);
-        assert_eq!(columns[19], Some(40.0));
-        assert!(columns[10].is_some_and(|value| (value - 16.667).abs() < 0.01));
+        pacing.push(11_000_000);
+        let summary = pacing.summary().unwrap();
+        assert_eq!((summary.min_ms, summary.max_ms), (11_000.0, 11_000.0));
     }
 
     #[test]
@@ -229,12 +224,5 @@ mod tests {
         assert_eq!(recent[5], Some(40.0));
         assert_eq!(pacing.recent(2).len(), 2);
         assert_eq!(pacing.recent(2)[1], Some(40.0));
-    }
-
-    #[test]
-    fn columns_leave_the_unseen_past_empty() {
-        let columns = steady(60, FRAME_60).columns(10);
-        assert!(columns[0].is_none());
-        assert!(columns[9].is_some());
     }
 }

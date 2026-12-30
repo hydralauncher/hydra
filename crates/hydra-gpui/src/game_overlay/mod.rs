@@ -39,6 +39,10 @@ const HUD_REFRESH: Duration = Duration::from_millis(250);
 /// How often the loop runs while the metrics are all that shows: often
 /// enough for the graph to move with the game's frames.
 const HUD_TICK: Duration = Duration::from_millis(16);
+/// The largest frame the graph alone redraws. A card or the panel across the
+/// screen makes one frame of everything between: the graph then moves with
+/// the figures.
+const SMOOTH_PIXELS: u32 = 1_000_000;
 /// How long the metrics stay away after the game stopped drawing them.
 const HUD_RETRY: Duration = Duration::from_secs(5);
 const HUD_LEVEL_KEY: &str = "overlayMetricsLevel";
@@ -149,6 +153,10 @@ fn cycle_metrics_in_app(cx: &mut App) {
     let Some(controller) = controller(cx) else {
         return;
     };
+    // Without a game in front to show it, the change would go unseen.
+    if route::current().is_none() {
+        return;
+    }
     let level = {
         let mut state = controller.borrow_mut();
         state.hud_level = (state.hud_level + 1) % (hud::LEVELS + 1);
@@ -550,8 +558,10 @@ impl Controller {
             self.hud_info = Some(self.meter.info(content.hud, hud_slot.as_ref()));
             self.last_hud = Some(now);
         }
+        let alone = !content.card && !content.panel;
         let graph_moved = content.hud > 0
             && !hud_refresh
+            && (alone || layout.bounds.pixels() <= SMOOTH_PIXELS)
             && self
                 .hud_info
                 .as_mut()

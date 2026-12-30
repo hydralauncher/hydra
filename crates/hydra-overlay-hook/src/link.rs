@@ -3,7 +3,7 @@ use std::sync::{Mutex, OnceLock};
 
 use hydra_overlay_protocol::{
     Api, HostWatch, MAPPING_SIZE, MODULE_PATH_UNITS, ProcessKind, ProcessSlot, SessionId,
-    SessionView, TICKET_SIZE, TargetEntry, TicketView, session_name, ticket_name,
+    SessionView, TICKET_SIZE, TargetEntry, TicketView, present_source, session_name, ticket_name,
 };
 use hydra_overlay_targets::ModuleIdentity;
 use windows::Win32::Foundation::{CloseHandle, HANDLE};
@@ -95,9 +95,14 @@ impl Link {
         }
     }
 
-    pub(crate) fn note_present(&self, now: u32) {
+    /// `target` is the handle or address of what is presented.
+    pub(crate) fn note_present(&self, now: u32, target: usize) {
         if let Some(slot) = self.slot() {
-            slot.record_present(now, hydra_overlay_client::clock::now_us());
+            slot.record_present(
+                now,
+                hydra_overlay_client::clock::now_us(),
+                present_source(target as u64),
+            );
         }
     }
 

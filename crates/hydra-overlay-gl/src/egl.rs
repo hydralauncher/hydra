@@ -69,7 +69,7 @@ fn surface(display: *mut c_void, target: *mut c_void) -> Option<Surface> {
 pub unsafe extern "C" fn eglSwapBuffers(display: *mut c_void, target: *mut c_void) -> c_uint {
     let swapping = Swapping::enter();
     if swapping.is_some() {
-        before_swap(|| surface(display, target));
+        before_swap(target as u64, || surface(display, target));
     }
     match unsafe { SWAP.get::<Swap>() } {
         Some(next) => unsafe { next(display, target) },
@@ -85,7 +85,7 @@ unsafe fn swap_with_damage(
     count: c_int,
 ) -> c_uint {
     let swapping = Swapping::enter();
-    let watched = swapping.is_some() && before_swap(|| surface(display, target));
+    let watched = swapping.is_some() && before_swap(target as u64, || surface(display, target));
     match unsafe { symbol.get::<SwapDamage>() } {
         Some(next) if watched => unsafe { next(display, target, std::ptr::null(), 0) },
         Some(next) => unsafe { next(display, target, rects, count) },

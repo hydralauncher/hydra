@@ -16,8 +16,8 @@ use unsupported as platform;
 use windows as platform;
 
 use binding::{
-    Backend, HotkeyBinding, HotkeyMatcher, InputBinding, Modifiers, TriggerSource, find_key,
-    gamepad, overlay_metrics_binding, overlay_toggle_binding,
+    find_key, gamepad, overlay_metrics_binding, overlay_toggle_binding, Backend, HotkeyBinding,
+    HotkeyMatcher, InputBinding, Modifiers, TriggerSource,
 };
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
@@ -294,11 +294,18 @@ fn parse_config(config: &ScreenshotInputConfig) -> ParsedConfig {
         shift: config.shift,
     });
     let gamepad_mask = gamepad::combo_mask(&config.gamepad_buttons).unwrap_or(0);
-    let overlay_hotkey = config.overlay_toggle.then(overlay_toggle_binding).flatten();
+    // A combination the user gave to screenshots does only that.
+    let free = |binding: &HotkeyBinding| hotkey.as_ref() != Some(binding);
+    let overlay_hotkey = config
+        .overlay_toggle
+        .then(overlay_toggle_binding)
+        .flatten()
+        .filter(free);
     let metrics_hotkey = config
         .overlay_toggle
         .then(overlay_metrics_binding)
-        .flatten();
+        .flatten()
+        .filter(free);
     let keyboard = hotkey.is_some() || overlay_hotkey.is_some() || metrics_hotkey.is_some();
     let gamepad = config.gamepad_enabled && gamepad_mask != 0;
 

@@ -1,5 +1,5 @@
-pub const MAGIC: u32 = u32::from_le_bytes(*b"HOV5");
-pub const VERSION: u32 = 5;
+pub const MAGIC: u32 = u32::from_le_bytes(*b"HOV6");
+pub const VERSION: u32 = 6;
 pub const RELEASE: &str = env!("CARGO_PKG_VERSION");
 pub(crate) const FRAME_GENERATION_MASK: u32 = 0x7fff_ffff;
 pub const PAGE_SIZE: usize = 4096;
@@ -11,11 +11,11 @@ pub const SLOT_SIZE: usize = MAX_FRAME_WIDTH as usize * MAX_FRAME_HEIGHT as usiz
 pub const PROCESS_SLOTS: usize = 32;
 pub const PROCESS_SLOT_SIZE: usize = 96;
 /// Frame intervals each process keeps for the host, newest over oldest.
-pub const FRAME_TIMES: usize = 62;
+pub const FRAME_TIMES: usize = 60;
 /// An interval longer than this is a pause (a loading screen, a minimized
 /// window), not a frame.
 pub const MAX_FRAME_TIME_US: u32 = 5_000_000;
-pub(crate) const TIMING_SLOT_SIZE: usize = (FRAME_TIMES + 2) * 4;
+pub(crate) const TIMING_SLOT_SIZE: usize = timing_slot::TIMES + FRAME_TIMES * 4;
 pub const HEADER_SIZE: usize = PAGE_SIZE + PROCESS_SLOTS * TIMING_SLOT_SIZE;
 pub const MAPPING_SIZE: usize = HEADER_SIZE + FRAME_SLOTS * SLOT_SIZE;
 pub const HEARTBEAT_TIMEOUT_MS: u32 = 2500;
@@ -76,7 +76,9 @@ pub(crate) mod process_slot {
 pub(crate) mod timing_slot {
     pub const COUNT: usize = 0;
     pub const LAST_US: usize = 4;
-    pub const TIMES: usize = 8;
+    pub const SOURCE: usize = 8;
+    pub const RIVALS: usize = 12;
+    pub const TIMES: usize = 16;
 }
 
 const _: () = {

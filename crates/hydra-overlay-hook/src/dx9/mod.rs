@@ -150,7 +150,8 @@ fn before_present(device: *mut c_void, swap_chain: Option<&IDirect3DSwapChain9>)
         return;
     };
     let now = now_ms();
-    link.note_present(now);
+    let target = swap_chain.map_or(device, Interface::as_raw);
+    link.note_present(now, target as usize);
     let Some(borrowed) = (unsafe { IDirect3DDevice9::from_raw_borrowed(&device) }) else {
         return;
     };

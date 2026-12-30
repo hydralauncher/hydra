@@ -17,7 +17,7 @@ use hydra_perf::{
 use crate::app::{tr, tr_count, tr_with};
 use crate::theme;
 
-use super::route::presenting;
+use super::route::leading;
 
 pub const LEVELS: u8 = 4;
 /// The gap between the metrics and the corner of the game they sit in.
@@ -117,12 +117,11 @@ impl Meter {
     /// often than the game fills its record of them.
     pub fn follow(&mut self, session: &SessionHandle) -> Option<SlotSnapshot> {
         let now = tick_ms();
-        let slot = session
-            .slots()
-            .into_iter()
-            .filter(|slot| presenting(slot, now))
-            .min_by_key(|slot| now.wrapping_sub(slot.last_present_ms));
-        let Some(slot) = slot else {
+        let held = self
+            .cursor
+            .as_ref()
+            .map(|cursor| (cursor.pid, cursor.nonce));
+        let Some(slot) = leading(session.slots(), held, now) else {
             self.forget();
             return None;
         };
@@ -162,10 +161,12 @@ impl Meter {
     }
 
     /// Moves the graph of `info` on to the latest frames and leaves its
-    /// figures as they are. `false` when the level has no graph.
+    /// figures as they are. `false` when that changes nothing.
     pub fn advance(&self, info: &mut Info) -> bool {
-        info.columns = self.pacing.recent(graph_points(info.level));
-        !info.columns.is_empty()
+        let columns = self.pacing.recent(graph_points(info.level));
+        let moved = columns != info.columns;
+        info.columns = columns;
+        moved
     }
 
     pub fn info(&mut self, level: u8, slot: Option<&SlotSnapshot>) -> Info {

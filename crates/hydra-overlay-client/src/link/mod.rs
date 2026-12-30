@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use hydra_overlay_protocol::{
-    Api, HostWatch, ProcessKind, ProcessSlot, SessionView, VERSION, reason,
+    Api, HostWatch, ProcessKind, ProcessSlot, SessionView, VERSION, present_source, reason,
 };
 use parking_lot::{Mutex, RwLock};
 
@@ -100,9 +100,10 @@ impl Link {
         }
     }
 
-    pub fn note_present(&self, now: u32) {
+    /// `target` is the handle or address of what is presented.
+    pub fn note_present(&self, now: u32, target: u64) {
         if let Some(slot) = self.slot() {
-            slot.record_present(now, now_us());
+            slot.record_present(now, now_us(), present_source(target));
         }
     }
 

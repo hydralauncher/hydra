@@ -81,11 +81,12 @@ pub(crate) struct Surface {
     pub(crate) resolve: fn(&CStr) -> Option<usize>,
 }
 
-pub(crate) fn before_swap(surface: impl FnOnce() -> Option<Surface>) -> bool {
+/// `target` is the window or surface being swapped.
+pub(crate) fn before_swap(target: u64, surface: impl FnOnce() -> Option<Surface>) -> bool {
     guarded(|| {
         let link = link::current(ProcessKind::Gl)?;
         let now = now_ms();
-        link.note_present(now);
+        link.note_present(now, target);
         if let Some(surface) = surface() {
             paint(&link, now, &surface);
         }

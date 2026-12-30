@@ -38,21 +38,11 @@ impl Sysfs {
         &self.performance_flags
     }
 
-    /// The card whose load sysfs gives, or else the first one with a name.
-    pub fn gpu_name(&self) -> Option<String> {
-        let named = |gpu: &drm::Gpu| gpu.name();
-        self.gpus
-            .iter()
-            .filter(|gpu| gpu.has_load())
-            .find_map(named)
-            .or_else(|| self.gpus.iter().find_map(named))
-    }
-
     /// `others` are GPUs that sysfs cannot describe.
-    pub fn read(
-        &mut self,
+    pub fn read<'a>(
+        &'a mut self,
         wanted: Wanted,
-        others: impl Iterator<Item = GpuSample>,
+        others: impl Iterator<Item = GpuSample<'a>>,
         reading: &mut Reading,
     ) {
         reading.cpu_temperature = self.chips.iter().find_map(hwmon::Chip::cpu_temperature);
@@ -70,6 +60,7 @@ impl Sysfs {
             .map(|gpu| gpu.sample(wanted.power))
             .chain(others)
             .fold(GpuSample::default(), busier);
+        reading.gpu_name = gpu.name.map(str::to_string);
         reading.gpu_load = gpu.load;
         reading.gpu_temperature = gpu.temperature;
         reading.gpu_power = gpu.power;

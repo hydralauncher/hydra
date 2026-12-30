@@ -63,7 +63,7 @@
     "battery": "BAT",
     "time_left": "Time left",
     "fan": "Fan",
-    "window": "Last 10 s, ms",
+    "window": "Range over last 10 s, ms",
     "min": "min {{value}}",
     "max": "max {{value}}",
     "spikes_one": "{{count}} spike over {{value}}",

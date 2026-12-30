@@ -10,6 +10,8 @@ const MAX_FRAME_HEIGHT: u32 = 2160;
 const MIN_SCALE: f32 = 0.5;
 const MAX_SCALE: f32 = 4.0;
 const DEFAULT_DISPLAY_HEIGHT: f32 = 1080.0;
+/// The empty room a card's box leaves at its left.
+const CARD_INSET: f32 = 40.0;
 
 #[derive(Clone, Copy, PartialEq)]
 pub struct Rect {
@@ -20,6 +22,10 @@ pub struct Rect {
 }
 
 impl Rect {
+    pub fn pixels(self) -> u32 {
+        self.width.saturating_mul(self.height)
+    }
+
     fn union(self, other: Self) -> Self {
         let x = self.x.min(other.x);
         let y = self.y.min(other.y);
@@ -71,6 +77,9 @@ impl Layout {
         let mut card_box = (0.0, 0.0);
         let card = card.map(|(position, _, reach)| {
             card_box = host::box_origin(position, (width as f32 / scale, height as f32 / scale));
+            if !position.starts_with("bottom") {
+                card_box.1 += hud.map_or(0.0, |level| below_metrics(level, card_box.0));
+            }
             let bounds = host::card_bounds(position, card_box, reach);
             let left = (bounds.x * scale).floor();
             let top = (bounds.y * scale).floor();
@@ -135,6 +144,17 @@ impl Layout {
                 canvas_height: height,
             },
         })
+    }
+}
+
+/// How far a card at the top of the screen, its box at `x`, moves down to
+/// stay clear of the metrics.
+fn below_metrics(level: u8, x: f32) -> f32 {
+    let (width, height) = hud::extent(level);
+    if x + CARD_INSET < hud::MARGIN + width {
+        height
+    } else {
+        0.0
     }
 }
 
