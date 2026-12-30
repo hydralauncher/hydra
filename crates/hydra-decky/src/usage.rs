@@ -35,6 +35,7 @@ use crate::{Fail, Res, app, fail};
 const SEND_ATTEMPTS: u32 = 8;
 /// The entries `main.py` hands over are far smaller.
 const MAX_INPUT: u64 = 1024 * 1024;
+const BYTES_PER_KILOBYTE: u64 = 1024;
 
 /// The commands, as the names of `command_failed`.
 const COMMANDS: &[&str] = &[
@@ -381,6 +382,6 @@ fn pc_specs() -> PcSpecs {
             product("sys_vendor"),
             product("product_name")
         )),
-        memory_bytes: kilobytes.unwrap_or(0) * 1024,
+        memory_bytes: kilobytes.unwrap_or(0) * BYTES_PER_KILOBYTE,
     }
 }

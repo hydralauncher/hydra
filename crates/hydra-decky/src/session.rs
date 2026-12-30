@@ -15,6 +15,7 @@ use crate::game_ref::GameRef;
 use crate::library::{self, Obj};
 use crate::{Res, cloud, fail, usage};
 
+const MS_PER_SECOND: f64 = 1000.0;
 /// Playtime kept locally is sent once this much is waiting (the launcher's
 /// interval).
 const UPLOAD_EVERY_MS: f64 = 3.0 * 60.0 * 1000.0;
@@ -243,7 +244,7 @@ fn track(game: &GameRef, session: &Value, delta: f64, cloud: &Value) {
         shortcut: is(facts.get("shortcut")),
         added: is(facts.get("added")),
         counted: is(session.get("countsPlaytime")),
-        seconds: ((played.unwrap_or(0.0) + delta) / 1000.0) as u32,
+        seconds: ((played.unwrap_or(0.0) + delta) / MS_PER_SECOND) as u32,
         cloud_before: usage::cloud_word(facts.get("cloud").and_then(Value::as_str)),
         cloud_after: usage::cloud_state(cloud),
         action: usage::cloud_action(cloud),

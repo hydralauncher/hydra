@@ -454,9 +454,13 @@ pub fn forget(dir: PathBuf) {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use super::*;
 
     const AT: i64 = 1_700_000_000_000;
+    /// Long enough for a wipe that doesn't wait to be over.
+    const WIPE_TIME: Duration = Duration::from_millis(100);
 
     fn panel(action: Value) -> Value {
         let mut entry = action;
@@ -562,7 +566,7 @@ mod tests {
             let dir = dir.clone();
             move || forget(dir)
         });
-        std::thread::sleep(std::time::Duration::from_millis(100));
+        std::thread::sleep(WIPE_TIME);
         assert!(files.has_kept() && !wipe.is_finished());
         drop(held);
         wipe.join().unwrap();
