@@ -262,89 +262,35 @@ export function createP3REngine({ page, data: D, language, base }) {
   const kt = (c, h, x) =>
     '<div class="k4 ' + c + '">' + shd(x || 5, c.length + 3) + h + "</div>";
   const DFN = D.dfw;
+
   function wHero() {
     const d = S.diff,
       nm = esc(hero());
-    return (
-      '<div class="tl s31 hero hero3' +
-      (S.ax ? " ax3" : "") +
-      '"><video class="mvW" muted loop playsinline preload="auto"></video>' +
-      '<span class="mk"><video class="mvS" muted playsinline preload="auto"></video><video class="mvL" muted loop playsinline preload="auto"></video></span>' +
-      '<div class="hm4"><div class="hw4 hn4"><span data-mw="206"><b>' +
-      nm +
-      "</b><i><b>" +
-      nm +
-      "</b></i></span></div>" +
-      '<div class="hr4 ha4"><div class="hw4 hl4"><em>' +
-      esc(lvT()) +
-      "</em>" +
-      dig(S.lv, "bl", 44) +
-      "</div>" +
-      '<div class="hw4 hd4"><em data-mw="176">' +
-      esc(lx(DFN[d]) || dif(d)) +
-      "</em></div></div>" +
-      '<div class="hr4 hb4" data-mw="' +
-      338 +
-      '"><div class="hw4 hc4" role="img" aria-label="' +
-      esc(t("Money") + " \u00a5" + n(S.money)) +
-      '"><em>\u00a5</em>' +
-      dig(n(S.money), "bl", 27) +
-      "</div>" +
-      '<div class="hw4 hp4" role="img" aria-label="' +
-      esc(t("Play time") + " " + pt2(S.seconds)) +
-      '">' +
-      dig(pt2(S.seconds), "bl", 27) +
-      "</div></div></div></div>"
-    );
+    return `<div class="tl hero hero3${S.ax ? " ax3" : ""}"><video class="mvW" muted loop playsinline preload="auto"></video><span class="mk"><video class="mvS" muted playsinline preload="auto"></video><video class="mvL" muted loop playsinline preload="auto"></video></span><div class="hm4"><div class="hi4 fb" data-max="1.32"><div class="hx4"><div class="hw4 hn4"><span data-mw="206"><b>${nm}</b><i><b>${nm}</b></i></span></div><div class="hr4 ha4"><div class="hw4 hl4"><em>${esc(lvT())}</em>${dig(S.lv, "bl", 44)}</div><div class="hw4 hd4"><em data-mw="176">${esc(lx(DFN[d]) || dif(d))}</em></div></div></div><div class="hr4 hb4"><div class="hw4 hc4" role="img" aria-label="${esc(t("Money") + " ¥" + n(S.money))}"><em>¥</em>${dig(n(S.money), "bl", 30)}</div><div class="hw4 hp4" role="img" aria-label="${esc(t("Play time") + " " + pt2(S.seconds))}">${dig(pt2(S.seconds), "bl", 30)}</div></div></div></div></div>`;
   }
-  function wComp() {
+
+  function wComp(z) {
     const c = S.comp,
       T = S.compTotal,
       p = c / T,
       seg = 22,
-      on = Math.round(p * seg);
-    const ar = c
-      ? [...new Set(S.arcana)].slice(0, 3).map((a) => D.arc.indexOf(a))
-      : ["b", "b", "b"];
-    const cards = ar
-      .map((k, i) =>
-        D.sp["tc:" + k]
-          ? '<span class="ccd" style="--i:' +
-            i +
-            ";--n:" +
-            ar.length +
-            '">' +
-            spr("tc:" + k, 118) +
-            "</span>"
-          : ""
-      )
-      .join("");
-    return (
-      '<div class="tl comp comp2' +
-      (c ? "" : " e0") +
-      '"><i class="vbg"></i><div class="ccs">' +
-      cards +
-      '</div><span class="clb">' +
-      esc(t("Compendium")) +
-      '</span><div class="cv">' +
-      dig(c, "wn", c > 99 ? 34 : 40) +
-      "<i>/" +
-      T +
-      "</i></div>" +
-      (c
-        ? '<div class="cbar">' +
-          Array.from(
-            { length: seg },
-            (_, i) => '<i class="' + (i < on ? "on" : "") + '"></i>'
-          ).join("") +
-          '</div><span class="cpc">' +
-          Math.round(p * 100) +
-          "%</span>"
-        : '<div class="cem" data-mw="148">' +
-          esc(t("None registered yet")) +
-          "</div>") +
-      "</div>"
-    );
+      on = Math.round(p * seg),
+      max = z === "2x1" ? 7 : 3,
+      ar = c
+        ? [...new Set(S.arcana)].slice(0, max).map((a) => D.arc.indexOf(a))
+        : Array(max === 7 ? 5 : 3).fill("b"),
+      cards = ar
+        .map((k, i) =>
+          D.sp["tc:" + k]
+            ? `<span class="ccd" style="--i:${i}">${spr("tc:" + k, 150)}</span>`
+            : ""
+        )
+        .join("");
+    return `<div class="tl comp comp2${c ? "" : " e0"}"><i class="vbg"></i><div class="ccs" style="--n:${Math.max(1, ar.length - 1)}">${cards}</div><span class="clb"><span data-mw>${esc(t("Compendium"))}</span></span><div class="cv">${dig(c, "wn", 56)}<i>/${T}</i></div>${
+      c
+        ? `<div class="cft"><div class="cbar">${Array.from({ length: seg }, (_, i) => `<i class="${i < on ? "on" : ""}"></i>`).join("")}</div><span class="cpc">${Math.round(p * 100)}%</span></div>`
+        : `<div class="cem"><span data-mw>${esc(t("None registered yet"))}</span></div>`
+    }</div>`;
   }
   const ICAT = {
     Items: ["Items", "Itens"],
@@ -361,85 +307,50 @@ export function createP3REngine({ page, data: D, language, base }) {
     "Skill Cards": ["Skill cards", "Cartas de skill"],
   };
   const icat = (c) => (ICAT[c] ? t(...ICAT[c]) : c);
-  function wItems() {
+
+  function wItems(z) {
     const I = S.inv,
-      tot = I.reduce((a, c) => a + c[1], 0);
+      tot = I.reduce((a, c) => a + c[1], 0),
+      icon = (c, h) => (D.sp["ic:" + c] ? spr("ic:" + c, h) : ""),
+      title = `<span class="ih">${spr("h:item", 26)}</span>`;
     if (!tot)
-      return (
-        '<div class="tl items items2 e0"><i class="ibg"></i><span class="ih">' +
-        spr("h:item", 24) +
-        '</span><div class="ie">' +
-        ["Items", "Accessories", "Materials"]
-          .map(
-            (k, i) =>
-              '<span style="--i:' + i + '">' + spr("ic:" + k, 30) + "</span>"
-          )
-          .join("") +
-        '</div><span class="ien">' +
-        spr("no:none", 26) +
-        '</span><div class="iet" data-mw="148">' +
-        esc(t("The bag is empty.")) +
-        "</div></div>"
-      );
+      return `<div class="tl items items2 e0"><i class="ibg"></i>${title}<div class="ie">${[
+        "Items",
+        "Accessories",
+        "Materials",
+      ]
+        .map((k) => `<span>${spr("ic:" + k, 40)}</span>`)
+        .join(
+          ""
+        )}</div><span class="ien">${spr("no:none", 40)}</span><div class="iet"><span data-mw>${esc(t("The bag is empty."))}</span></div></div>`;
     const tt = (c) => {
       const M = new Map();
       c[2].forEach((x) => {
         const k = g(x[0]);
         M.set(k, (M.get(k) || 0) + x[1]);
       });
-      const Q = [...M];
       return kt(
         "ki4",
-        slb(
-          (D.sp["ic:" + c[0]] ? spr("ic:" + c[0], 20) : "") + esc(icat(c[0])),
-          dig(n(c[1]), "pn", 17),
-          165
-        ) +
-          '<div class="k4l">' +
-          Q.slice(0, 8)
+        slb(icon(c[0], 20) + esc(icat(c[0])), dig(n(c[1]), "pn", 17), 165) +
+          `<div class="k4l">${[...M]
+            .slice(0, 8)
             .map(
               (x) =>
-                "<span>" +
-                (D.sp["ic:" + c[0]] ? spr("ic:" + c[0], 13) : "") +
-                "<b>" +
-                esc(x[0]) +
-                "</b><em>×" +
-                x[1] +
-                "</em></span>"
+                `<span>${icon(c[0], 13)}<b>${esc(x[0])}</b><em>×${x[1]}</em></span>`
             )
-            .join("") +
-          (c[3] > 8
-            ? '<span class="mr"><b>+' + (c[3] - 8) + "</b></span>"
-            : "") +
-          "</div>",
+            .join("")}${
+            c[3] > 8 ? `<span class="mr"><b>+${c[3] - 8}</b></span>` : ""
+          }</div>`,
         3
       );
     };
-    const rows = I.slice(0, 4)
+    const list = I.slice(0, z === "2x1" ? 8 : 4);
+    return `<div class="tl items items2"><i class="ibg"></i>${title}<div class="it"><b>${n(tot)}</b> ${esc(t("owned"))}</div><div class="il${list.length > 4 ? " i2" : ""}">${list
       .map(
         (c, i) =>
-          '<div class="ir" style="--i:' +
-          i +
-          '"' +
-          tip(tt(c)) +
-          '><span class="iic">' +
-          (D.sp["ic:" + c[0]] ? spr("ic:" + c[0], 22) : "") +
-          "</span><b>" +
-          n(c[1]) +
-          "</b></div>"
+          `<div class="ir" style="--i:${i}"${tip(tt(c))}><span class="iic">${icon(c[0], 27)}</span><em data-mw>${esc(icat(c[0]))}</em><b>${n(c[1])}</b></div>`
       )
-      .join("");
-    return (
-      '<div class="tl items items2"><i class="ibg"></i><span class="ih">' +
-      spr("h:item", 24) +
-      '</span><div class="il">' +
-      rows +
-      '</div><div class="it"><b>' +
-      n(tot) +
-      "</b> " +
-      esc(t("owned")) +
-      "</div></div>"
-    );
+      .join("")}</div></div>`;
   }
   const PCO = {
     1: "#1b6fd0",
@@ -553,30 +464,15 @@ export function createP3REngine({ page, data: D, language, base }) {
       "</div>"
     );
   }
-  function ptr(id, cx, ey, hh, gx) {
-    const q = D.pt[id],
-      H = hh / q[3],
-      W = H * q[0],
-      x = cx - q[1] * W,
-      y = ey - q[2] * H,
-      b = (c, dx, dy) =>
-        '<i class="' +
-        c +
-        '" style="left:' +
-        (x + dx).toFixed(1) +
-        "px;top:" +
-        (y + dy).toFixed(1) +
-        "px;width:" +
-        W.toFixed(1) +
-        "px;height:" +
-        H.toFixed(1) +
-        "px;--p:var(--pt" +
-        id +
-        ')"></i>';
-    return (
-      b("pgh", -gx, gx * 0.16) +
-      b("pim", 0, 0).replace("<i ", '<i data-p="' + id + '" ')
-    );
+
+  function ptr(id) {
+    const q = D.pt[id];
+    return ["pgh", "pim"]
+      .map(
+        (c) =>
+          `<i class="${c}"${c === "pim" ? ` data-p="${id}"` : ""} style="--p:var(--pt${id});--q0:${q[0]};--q1:${q[1]};--q2:${q[2]};--q3:${q[3]}"></i>`
+      )
+      .join("");
   }
   const EYE = {
     1: [
@@ -770,8 +666,8 @@ p=lid(p,e0,g.x);p=lid(p,e1,g.y);vec2 v=vec2(p.x/A,p.y);if(v.x<0.||v.x>1.||v.y<0.
     const dp = Math.min(2, devicePixelRatio || 1),
       Q = [...page.queryAll(".party3 .pim[data-p]")].map((el, i) => {
         const v = document.createElement("canvas"),
-          w = parseFloat(el.style.width),
-          h = parseFloat(el.style.height);
+          w = el.offsetWidth,
+          h = el.offsetHeight;
         v.width = Math.round(w * dp);
         v.height = Math.round(h * dp);
         const q = {
@@ -839,131 +735,32 @@ p=lid(p,e0,g.x);p=lid(p,e1,g.y);vec2 v=vec2(p.x/A,p.y);if(v.x<0.||v.x>1.||v.y<0.
       );
     }
   }
-  function wParty() {
+
+  function wParty(z) {
     const P = S.party.slice(0, 5),
-      N = P.length;
-    const hs = (p, h) =>
-      p.hp == null
-        ? ""
-        : '<span class="q-hp">' +
-          spr("lb:hp", h * 0.55) +
-          dig(p.hp, "wn", h) +
-          '<u></u></span><span class="q-sp">' +
-          spr("lb:sp", h * 0.55) +
-          dig(p.sp, "wn", h) +
-          "<u></u></span>";
+      N = P.length,
+      hs = (p) =>
+        p.hp == null
+          ? ""
+          : `<span class="q-hp">${spr("lb:hp", 9)}${dig(p.hp, "wn", 16)}<u></u></span><span class="q-sp">${spr("lb:sp", 9)}${dig(p.sp, "wn", 16)}<u></u></span>`,
+      lv = (v, set, h) =>
+        `<span class="slv"><em>${esc(lvT())}</em>${dig(v, set, h)}</span>`;
     if (N === 1) {
       const p = P[0];
-      return (
-        '<div class="tl s22 party party3 solo" style="--c:' +
-        PCO[p.id] +
-        '"' +
-        tip(memTip(p, 1)) +
-        '><i class="pbg"></i><i class="wtr"></i>' +
-        shd(6, 3) +
-        '<i class="pgs"></i><div class="spt">' +
-        ptr(p.id, 232, 104, 170, 52) +
-        '</div><span class="stg">' +
-        spr("tg:leader", 26) +
-        "</span>" +
-        '<div class="ssl"><i></i><div class="s1"><b data-mw="120">' +
-        esc(pname(p)) +
-        '</b><span class="slv"><em>' +
-        esc(lvT()) +
-        "</em>" +
-        dig(p.lv, "wn", 20) +
-        "</span>" +
-        hs(p, 18) +
-        "</div>" +
-        (p.p
-          ? '<div class="s2"><b data-mw="150">' +
-            esc(an(p.a)) +
-            '</b><span data-mw="150">' +
-            esc(g(p.p)) +
-            '</span><span class="s2l"><em>' +
-            esc(lvT()) +
-            "</em>" +
-            dig(p.pl, "pn", 17) +
-            "</span></div>"
-          : '<div class="s2"><span data-mw="310">' +
-            esc(t("No Personas in stock yet.")) +
-            "</span></div>") +
-        '</div><div class="saf">' +
-        (p.p && !p.af ? "" : affR(p.af || "---------", 28)) +
-        "</div></div>"
-      );
+      return `<div class="tl party party3 solo" style="--c:${PCO[p.id]}"${tip(memTip(p, 1))}><i class="pbg"></i><i class="wtr"></i>${shd(6, 3)}<i class="pgs"></i><div class="spt">${ptr(p.id)}</div><span class="stg">${spr("tg:leader", 26)}</span><div class="ssl"><i></i><div class="s1"><b data-mw="150">${esc(pname(p))}</b>${lv(p.lv, "wn", 20)}${hs(p)}</div>${
+        p.p
+          ? `<div class="s2"><b data-mw="150">${esc(an(p.a))}</b><span data-mw="150">${esc(g(p.p))}</span>${lv(p.pl, "pn", 17)}</div>`
+          : `<div class="s2"><span data-mw="310">${esc(t("No Personas in stock yet."))}</span></div>`
+      }</div><div class="saf">${p.p && !p.af ? "" : affR(p.af || "---------", 28)}</div></div>`;
     }
-    const y0 = 30,
-      h = (348 - y0) / N,
-      z = N > 3 ? 1 : N === 3 ? 1.08 : 1.24,
-      pw = N === 2 ? 240 : 214,
-      hh =
-        N > 4 ? h * 1.42 : N === 4 ? h * 1.34 : N === 3 ? h * 1.24 : h * 1.06,
-      cx = N > 2 ? 92 : 104;
-    const rows = P.map((p, i) => {
-      const ld = p.role === "leader";
-      return (
-        '<div class="pr3 r-' +
-        p.role +
-        '" style="top:' +
-        (y0 + i * h).toFixed(1) +
-        "px;height:" +
-        h.toFixed(1) +
-        "px;z-index:" +
-        (i + 1) +
-        ";--i:" +
-        i +
-        ";--w:" +
-        pw +
-        "px;--c:" +
-        PCO[p.id] +
-        '"' +
-        tip(memTip(p)) +
-        '><i class="pbk3"></i><div class="pwi"><div>' +
-        ptr(p.id, cx, (h - 3) * 0.46 - cx * 0.0875, hh, N > 3 ? 34 : 46) +
-        '</div></div><i class="ppl"></i>' +
-        '<div class="pin" style="--z:' +
-        z +
-        '"><div class="l1"><b data-mw="108">' +
-        esc(pname(p)) +
-        '</b><i></i><span class="plv">' +
-        spr("lb:lv", 9) +
-        dig(p.lv, "wn", 17) +
-        "</span></div>" +
-        '<div class="l2" data-mw="178">' +
-        spr("tg:" + p.role, 15) +
-        (p.hp != null
-          ? hs(p, 16)
-          : p.p
-            ? '<span class="ppn" data-mw="104">' + esc(g(p.p)) + "</span>"
-            : "") +
-        "</div>" +
-        (N < 5 && p.p
-          ? '<div class="l3">' +
-            (p.hp != null
-              ? '<span class="ppn" data-mw="96">' + esc(g(p.p)) + "</span>"
-              : "") +
-            weakI(p.af, 17) +
-            "</div>"
-          : "") +
-        (N < 4 && p.p
-          ? '<div class="l4" data-mw="' +
-            (N === 2 ? 166 : 158) +
-            '">' +
-            stR(p.st, 9) +
-            "</div>"
-          : "") +
-        "</div></div>"
-      );
-    }).join("");
-    return (
-      '<div class="tl s22 party party3 n' +
-      N +
-      '"><i class="pbg"></i><i class="wtr"></i>' +
-      shd(5, 3) +
-      rows +
-      "</div>"
-    );
+    return `<div class="tl party party3 n${N}${z === "3x2" ? " pwd" : ""}" style="--n:${N}"><i class="pbg"></i><i class="wtr"></i>${shd(8, 3)}${P.map(
+      (p, i) =>
+        `<div class="pr3 r-${p.role}" style="--i:${i};--c:${PCO[p.id]}"${tip(memTip(p))}><i class="pbk3"></i><div class="pwi"><div>${ptr(p.id)}</div></div><i class="ppl"></i><div class="pin"><div class="pi1"><div class="l1"><b data-mw="118">${esc(pname(p))}</b><i></i><span class="plv">${spr("lb:lv", 9)}${dig(p.lv, "wn", 17)}</span></div><div class="l2">${spr("tg:" + p.role, 15)}${hs(p)}</div></div>${
+          p.p
+            ? `<div class="pi2"><span class="ppn" data-mw="128">${esc(g(p.p))}</span>${weakI(p.af, 17)}</div>${N < 4 ? `<div class="l4">${stR(p.st, 9)}</div>` : ""}`
+            : ""
+        }</div></div>`
+    ).join("")}</div>`;
   }
   function shd(k, sd) {
     const C = ["#ff3ec8", "#ff8a1e", "#46e4ff", "#2b5bff", "#e8132a"];
@@ -1019,39 +816,19 @@ p=lid(p,e0,g.x);p=lid(p,e1,g.y);vec2 v=vec2(p.x/A,p.y);if(v.x<0.||v.x>1.||v.y<0.
         )
       : "";
   }
+
   function pInfo(p) {
     const sk = p.skills || [],
       cell = (i) =>
         sk[i]
-          ? '<span class="on"' +
-            tip(tSkill(sk[i], (p.sk || [])[i])) +
-            ">" +
-            spr("sk:" + (p.sk || [])[i], 14) +
-            '<b data-mw="103">' +
-            esc(gk(sk[i])) +
-            "</b></span>"
-          : "<span><u></u>" + spr("no:none", 9) + "<u></u></span>";
-    return (
-      '<div class="p4f">' +
-      (p.af ? affR(p.af, 27) : "") +
-      '</div><div class="p4k">' +
-      [0, 1, 2, 3, 4, 5, 6, 7].map(cell).join("") +
-      '</div><div class="p4s">' +
-      p.stats
-        .map(
-          (v, j) =>
-            '<div style="--v:' +
-            v +
-            ";--i:" +
-            j +
-            '">' +
-            spr("ps:" + j, 13) +
-            dig(v, "pn", 14) +
-            "<u></u></div>"
-        )
-        .join("") +
-      "</div>"
-    );
+          ? `<span class="on"${tip(tSkill(sk[i], (p.sk || [])[i]))}>${spr("sk:" + (p.sk || [])[i], 14)}<b data-mw>${esc(gk(sk[i]))}</b></span>`
+          : `<span><u></u>${spr("no:none", 9)}<u></u></span>`;
+    return `<div class="p4f">${p.af ? affR(p.af, 27) : ""}</div><div class="p4k">${[0, 1, 2, 3, 4, 5, 6, 7].map(cell).join("")}</div><div class="p4s">${p.stats
+      .map(
+        (v, j) =>
+          `<div style="--v:${v};--i:${j}">${spr("ps:" + j, 13)}${dig(v, "pn", 14)}<u></u></div>`
+      )
+      .join("")}</div>`;
   }
   function pFig(p) {
     const v = PV[p.name];
@@ -1138,72 +915,31 @@ p=lid(p,e0,g.x);p=lid(p,e1,g.y);vec2 v=vec2(p.x/A,p.y);if(v.x<0.||v.x>1.||v.y<0.
       pSel(+b.dataset.i + (e.key === "ArrowDown" ? 1 : -1), 1);
     }
   });
+
   function wPersona() {
     const st = pOrd().slice(0, 12),
       N = st.length,
-      bg =
-        '<i class="p4a"></i><i class="p4c"></i><i class="p4d"></i>' +
-        shd(9, 17) +
-        '<span class="p4h">' +
-        spr("pwd", 45) +
-        "</span>";
+      bg = `<i class="p4a"></i><i class="p4c"></i><i class="p4d"></i>${shd(9, 17)}<span class="p4h">${spr("pwd", 45)}</span>`;
     if (!N)
-      return (
-        '<div class="tl s23 pers4 e0">' +
-        bg +
-        '<div class="p4e">' +
-        [0, 1, 2, 3, 4, 5, 6]
-          .map((i) => '<i style="--i:' + i + '"></i>')
-          .join("") +
-        '</div><span class="p4q">' +
-        spr("tc:b", 190) +
-        '</span><div class="p4i"><div class="p4k">' +
-        Array(8)
-          .fill("<span><u></u>" + spr("no:none", 9) + "<u></u></span>")
-          .join("") +
-        "</div></div>" +
-        ePl(t("No Personas in stock yet."), 300) +
-        "</div>"
-      );
-    const i0 = Math.min(PI[K] || 0, N - 1),
-      h = N > 10 ? 20 : N > 7 ? 22 : 25;
+      return `<div class="tl pers4 e0">${bg}<div class="p4e">${[0, 1, 2, 3, 4, 5, 6].map((i) => `<i style="--i:${i}"></i>`).join("")}</div><span class="p4q">${spr("tc:b", 190)}</span><div class="p4i"><div class="p4k">${Array(
+        8
+      )
+        .fill(`<span><u></u>${spr("no:none", 9)}<u></u></span>`)
+        .join(
+          ""
+        )}</div></div>${ePl(t("No Personas in stock yet."), 300)}</div>`;
+    const i0 = Math.min(PI[K] || 0, N - 1);
     PI[K] = i0;
-    return (
-      '<div class="tl s23 pers4" style="--h:' +
-      h +
-      'px">' +
-      bg +
-      '<div class="p4g">' +
-      pFig(st[i0]) +
-      '</div><div class="p4l">' +
-      st
-        .map(
-          (p, i) =>
-            '<button type="button" data-i="' +
-            i +
-            '"' +
-            (i === i0
+    return `<div class="tl pers4" style="--n:${N}">${bg}<div class="p4g">${pFig(st[i0])}</div><div class="p4l">${st
+      .map(
+        (p, i) =>
+          `<button type="button" data-i="${i}"${
+            i === i0
               ? ' class="on" aria-pressed="true"'
-              : ' aria-pressed="false" tabindex="-1"') +
-            ' style="--i:' +
-            i +
-            '"' +
-            tip(tPers(p)).replace(' tabindex="0"', "") +
-            '><span class="p4x"><span data-mw="54">' +
-            spr("pa:" + p.arcana, 12) +
-            "</span></span><em>" +
-            esc(lvT()) +
-            "</em>" +
-            dig(p.lv, "pd", 17) +
-            '<b data-mw="96">' +
-            esc(g(p.name)) +
-            "</b></button>"
-        )
-        .join("") +
-      '</div><div class="p4i">' +
-      pInfo(st[i0]) +
-      "</div></div>"
-    );
+              : ' aria-pressed="false" tabindex="-1"'
+          } style="--i:${i}"${tip(tPers(p)).replace(' tabindex="0"', "")}><span class="p4x"><span data-mw="54">${spr("pa:" + p.arcana, 12)}</span></span><em>${esc(lvT())}</em>${dig(p.lv, "pd", 17)}<b data-mw="96">${esc(g(p.name))}</b></button>`
+      )
+      .join("")}</div><div class="p4i">${pInfo(st[i0])}</div></div>`;
   }
   function ePl(x, mw) {
     return '<div class="epl"><b data-mw="' + mw + '">' + esc(x) + "</b></div>";
@@ -1253,53 +989,41 @@ p=lid(p,e0,g.x);p=lid(p,e1,g.y);vec2 v=vec2(p.x/A,p.y);if(v.x<0.||v.x>1.||v.y<0.
         row(t("Moon age"), S.age + " / 29")
     );
   }
-  function wFull() {
-    const nf = nextFull(),
-      ti =
-        '<b class="ft4"><span data-mw="150">' +
-        esc(t("Next full moon")) +
-        "</span></b>";
+
+  function wFull(z) {
+    const nf = nextFull();
     if (nf == null)
-      return (
-        '<div class="tl full full2 e0"><i class="fbg"></i><span class="fmn">' +
-        spr("mn:" + moonIdx(0), 96) +
-        '</span><div class="fet" data-mw="148">' +
-        esc(t("No full moon ahead.")) +
-        "</div></div>"
-      );
-    return (
-      '<div class="tl full full2"' +
-      tip(tMoon()) +
-      '><i class="fbg"></i>' +
-      ti +
-      '<span class="fmn">' +
-      spr("mg:" + moonIdx(15), 110) +
-      "</span>" +
-      '<div class="fl4">' +
-      (nf === 0
-        ? '<b data-mw="140">' + esc(t("Tonight")) + "</b>"
-        : dig(nf, "ly", 58) +
-          "<em>" +
-          esc(t(nf === 1 ? "day" : "days", nf === 1 ? "dia" : "dias")) +
-          "</em>") +
-      "</div></div>"
-    );
+      return `<div class="tl full full2 e0"><i class="fbg"></i><span class="fmn">${spr("mg:" + moonIdx(0), 200)}</span><div class="fet"><span data-mw>${esc(t("No full moon ahead."))}</span></div></div>`;
+    return `<div class="tl full full2"${tip(tMoon())}><i class="fbg"></i><b class="ft4"><span data-mw>${esc(t("Next full moon"))}</span></b><span class="fmn">${spr("mg:" + moonIdx(15), 200)}</span><div class="fl4"><div class="fb" data-max="1">${
+      nf === 0
+        ? `<b data-mw="150">${esc(t("Tonight"))}</b>`
+        : `${dig(nf, "ly", 82)}<em>${esc(t(nf === 1 ? "day" : "days"))}</em>`
+    }</div></div>${z === "2x1" ? `<div class="zm4">${phases(nf)}</div>` : ""}</div>`;
   }
   function fitW(q) {
     q.forEach((el) => {
       el.style.transform = "";
-      const mw = +el.dataset.mw,
+      const mw = +el.dataset.mw || el.clientWidth,
         w = el.scrollWidth;
-      if (w > mw) el.style.transform = "scale(" + (mw / w).toFixed(3) + ")";
+      if (mw && w > mw + 1)
+        el.style.transform = "scale(" + (mw / w).toFixed(3) + ")";
     });
   }
+
   function fitAll() {
+    fitW(page.queryAll(".pf .fb [data-mw]"));
+    page.queryAll(".pf .fb").forEach(fitBox);
     fitW(page.queryAll(".pf [data-mw]"));
+    page.queryAll(".pf .lcs").forEach(fitCards);
     page.queryAll(".pf [data-mh]").forEach((el) => {
-      el.style.transform = "";
-      const mh = +el.dataset.mh,
-        h = el.scrollHeight;
-      if (h > mh) el.style.transform = "scale(" + (mh / h).toFixed(3) + ")";
+      const mh = el.parentElement.clientHeight;
+      let z = 1;
+      el.style.transform = el.style.width = "";
+      while (el.scrollHeight * z > mh && z > 0.4) {
+        z -= 0.03;
+        el.style.width = (100 / z).toFixed(1) + "%";
+        el.style.transform = "scale(" + z.toFixed(2) + ")";
+      }
     });
     page.queryAll(".pf .fit").forEach((el) => {
       el.style.fontSize = "";
@@ -1318,8 +1042,7 @@ p=lid(p,e0,g.x);p=lid(p,e1,g.y);vec2 v=vec2(p.x/A,p.y);if(v.x<0.||v.x>1.||v.y<0.
       L1 = q("mvL"),
       W1 = q("mvW");
     if (!S1 || !L1 || !W1 || !MX.vS) return;
-    const w4 = S1.closest(".v41"),
-      uS = S.ax ? (w4 ? MX.vSw : MX.vSx) : w4 ? MX.vSm : MX.vS,
+    const uS = S.ax ? MX.vSw : MX.vSm,
       uL = S.ax ? MX.vLx : MX.vL,
       uW = S.ax ? MX.vWx : MX.vW,
       nd = [uS, uL, uW].filter((u) => !u.startsWith("data:") && !VB[u]);
@@ -1448,6 +1171,7 @@ p=lid(p,e0,g.x);p=lid(p,e1,g.y);vec2 v=vec2(p.x/A,p.y);if(v.x<0.||v.x>1.||v.y<0.
     fq: ["First quarter", "Quarto crescente"],
     lq: ["Last quarter", "Quarto minguante"],
   };
+
   function wDate() {
     const s = S,
       ci = s.ax ? null : cInfo(s.month, s.day),
@@ -1486,60 +1210,24 @@ p=lid(p,e0,g.x);p=lid(p,e1,g.y);vec2 v=vec2(p.x/A,p.y);if(v.x<0.||v.x>1.||v.y<0.
     const wv = (c, y0, a, y1) => {
       let d = "M0 " + y0;
       for (let i = 0; i < 12; i++) d += " q43.5 " + (i % 2 ? a : -a) + " 87 0";
-      return (
-        '<svg class="' +
-        c +
-        '" viewBox="0 0 1044 168" preserveAspectRatio="none"><path d="' +
-        d +
-        " V" +
-        y1 +
-        ' H0 Z"/></svg>'
-      );
+      return `<svg class="${c}" viewBox="0 0 1044 168" preserveAspectRatio="none"><path d="${d} V${y1} H0 Z"/></svg>`;
     };
     const D1 = dig(String(s.day), "ld", 50),
-      M1 = spr("ms:" + s.month, 50);
-    return (
-      '<div class="tl s21 date4' +
-      (dh ? " dh" : nt ? " nt" : "") +
-      (s.ax ? " ax4" : "") +
-      '"' +
-      tip(tp) +
-      '><span class="dw4">' +
-      sprW("dw:" + (dh ? "darkhour" : kind), 332) +
-      "</span>" +
-      wv("w4a", 52, 22, 168) +
-      wv("w4b", 72, -20, 118) +
-      '<i class="d4f"></i>' +
-      '<div class="d4d"><div class="d4m" data-mw="' +
-      (s.week ? 118 : 160) +
-      '">' +
-      (DFL.includes(L) ? D1 + M1 : M1 + D1) +
-      "</div>" +
-      (s.week
-        ? '<div class="d4w' +
-          (rd ? " rd" : "") +
-          '"><i></i>' +
-          spr("fw:" + s.week, 52) +
-          "</div>"
-        : "") +
-      "</div>" +
-      (s.tz
-        ? '<div class="d4t"><span data-mw="166">' +
-          spr("tz:" + s.tz, 22) +
-          "</span></div>"
-        : "") +
-      (nf != null
-        ? '<span class="d4l">' +
-          spr("lim", 14) +
-          '</span><span class="d4n">' +
-          (nf === 0 ? spr("mw:full", 22) : dig(nf, "ld", 34)) +
-          "</span>"
-        : "") +
-      (mi != null
-        ? '<span class="d4o">' + spr("mg:" + mi, 133) + "</span>"
-        : "") +
-      "</div>"
-    );
+      M1 = spr("ms:" + s.month, 50),
+      look = (dh ? " dh" : nt ? " nt" : "") + (s.ax ? " ax4" : "");
+    return `<div class="tl date4${look}"${tip(tp)}><span class="dw4">${sprW("dw:" + (dh ? "darkhour" : kind), 332)}</span>${wv("w4a", 52, 22, 168)}${wv("w4b", 72, -20, 118)}<i class="d4f"></i><div class="d4c"><div class="d4d"><div class="d4m"><span data-mw="${s.week ? 118 : 160}">${DFL.includes(L) ? D1 + M1 : M1 + D1}</span></div>${
+      s.week
+        ? `<div class="d4w${rd ? " rd" : ""}"><i></i>${spr("fw:" + s.week, 52)}</div>`
+        : ""
+    }</div>${s.tz ? `<div class="d4t"><span data-mw="166">${spr("tz:" + s.tz, 22)}</span></div>` : ""}</div>${
+      mi != null
+        ? `<div class="d4r"><span class="d4o">${spr("mg:" + mi, 133)}</span>${
+            nf != null
+              ? `<span class="d4l">${spr("lim", 14)}</span><span class="d4n">${nf === 0 ? spr("mw:full", 22) : dig(nf, "ld", 40)}</span>`
+              : ""
+          }</div>`
+        : ""
+    }</div>`;
   }
 
   const h9 = (x) => lx(x).split("{h}").join(hero());
@@ -1612,85 +1300,26 @@ p=lid(p,e0,g.x);p=lid(p,e1,g.y);vec2 v=vec2(p.x/A,p.y);if(v.x<0.||v.x>1.||v.y<0.
       "</div>"
     );
   }
+
   function wLinks() {
     const F = S.links.filter((l) => l.rank > 0),
-      nn = F.length,
-      maxed = F.filter((l) => l.rank >= 10).length,
-      mx = Math.max(0, ...F.map((l) => l.rank)),
+      bg = `<i class="spl"></i><i class="sw"></i><span class="lt">${spr("sl:title", 46)}</span>`;
+    if (!F.length)
+      return `<div class="tl links bl e0">${bg}<span class="lb"><b>0</b>/22</span><div class="lfn">${[
+        -3, -2, -1, 0, 1, 2, 3,
+      ]
+        .map(
+          (k) =>
+            `<span style="--k:${k};--m:${Math.abs(k)}">${spr("tc:b", 170)}</span>`
+        )
+        .join("")}</div>${ePl(t("No links formed yet."), 300)}</div>`;
+    const maxed = F.filter((l) => l.rank >= 10).length,
+      mx = Math.max(...F.map((l) => l.rank)),
       one = F.filter((l) => l.rank === mx).length === 1 && mx < 10;
-    const W = 508,
-      H = 262;
-    let best = { r: 1, c: 1, h: 150 };
-    if (nn) {
-      best = null;
-      for (let r = 1; r <= 3; r++) {
-        const c = Math.ceil(nn / r),
-          h = Math.min(
-            (H - (r - 1) * 12) / r,
-            (W - (c - 1) * 8) / c / 0.709,
-            170
-          );
-        if (!best || h > best.h + 0.5) best = { r, c, h };
-      }
-    }
-    if (!nn)
-      return (
-        '<div class="tl s32 links bl e0"><i class="spl"></i><i class="sw"></i><span class="lt">' +
-        spr("sl:title", 46) +
-        '</span><span class="lb">0/22</span><div class="lfn">' +
-        [-3, -2, -1, 0, 1, 2, 3]
-          .map(
-            (k) =>
-              '<span style="--k:' +
-              k +
-              ";--m:" +
-              Math.abs(k) +
-              '">' +
-              spr("tc:b", 170) +
-              "</span>"
-          )
-          .join("") +
-        "</div>" +
-        ePl(t("No links formed yet."), 420) +
-        "</div>"
-      );
-    const ch = Math.floor(best.h),
-      cw = Math.round(ch * 0.709);
-    const cards = F.map((l, i) => {
-      const tp = tLink(l);
-      return (
-        '<div class="lc' +
-        (one && l.rank === mx ? " top" : "") +
-        (l.rank >= 10 ? " mx" : "") +
-        '" style="--i:' +
-        i +
-        ";width:" +
-        cw +
-        "px;height:" +
-        ch +
-        'px"' +
-        tip(tp) +
-        '><span class="lci">' +
-        spr("tc:" + l.num, ch) +
-        '<i class="lsh"></i></span></div>'
-      );
-    }).join("");
-    return (
-      '<div class="tl s32 links bl"><i class="spl"></i><i class="sw"></i><span class="lt">' +
-      spr("sl:title", 46) +
-      '</span><span class="lb">' +
-      nn +
-      "/22 · MAX " +
-      maxed +
-      '</span><div class="lcs" style="grid-template-columns:repeat(' +
-      best.c +
-      "," +
-      cw +
-      'px)">' +
-      cards +
-      "</div>" +
-      "</div>"
-    );
+    return `<div class="tl links bl">${bg}<span class="lb"><b>${F.length}</b>/22<em>MAX ${maxed}</em></span><div class="lbx"><div class="lcs">${F.map(
+      (l, i) =>
+        `<div class="lc${one && l.rank === mx ? " top" : ""}${l.rank >= 10 ? " mx" : ""}" style="--i:${i}"${tip(tLink(l))}><span class="lci">${spr("tc:" + l.num, 170)}</span></div>`
+    ).join("")}</div></div></div>`;
   }
   let CM = null,
     CK = null;
@@ -1710,6 +1339,7 @@ p=lid(p,e0,g.x);p=lid(p,e1,g.y);vec2 v=vec2(p.x/A,p.y);if(v.x<0.||v.x>1.||v.y<0.
       new Date(m >= 4 ? 2009 : 2010, m - 1, 1)
     );
   const mOrd = (m) => (m >= 4 ? m - 4 : m + 8);
+
   function wCal() {
     if (CK !== K) {
       CK = K;
@@ -1720,101 +1350,53 @@ p=lid(p,e0,g.x);p=lid(p,e1,g.y);vec2 v=vec2(p.x/A,p.y);if(v.x<0.||v.x>1.||v.y<0.
       len = new Date(yr, m, 0).getDate(),
       off = new Date(yr, m - 1, 1).getDay(),
       now = cOrd(S.month, S.day),
-      cur = m === S.month;
-    const rows = Math.ceil((off + len) / 7),
-      X0 = 10,
-      CW = (348 - 20) / 7,
-      Y0 = 104,
-      RH = Math.min(34, (348 - Y0 - 48) / rows);
-    const pos = (d) => {
-      const k = off + d - 1;
-      return [X0 + (k % 7) * CW, Y0 + Math.floor(k / 7) * RH];
-    };
+      cur = m === S.month,
+      rows = Math.ceil((off + len) / 7),
+      row = (d) => Math.floor((off + d - 1) / 7),
+      col = (d) => (off + d - 1) % 7;
     let cells = "",
       lines = "";
     for (let d = 1; d <= len; d++) {
-      const [x, y] = pos(d),
-        wd = (off + d - 1) % 7,
+      const wd = col(d),
         ci = cInfo(m, d) || {},
         ev = cEvents(m, d),
         mk = moonKind(ci.age),
         today = cur && d === S.day,
-        past = cOrd(m, d) < now;
-      const red = wd === 0 || ci.red || ci.pub,
+        past = cOrd(m, d) < now,
+        red = wd === 0 || ci.red || ci.pub,
         sat = wd === 6 && !red,
-        single = ev.filter((e) => e[0] === e[2] && e[1] === e[3]);
+        single = ev.some((e) => e[0] === e[2] && e[1] === e[3]);
       const tp =
         !mk && !ev.length
           ? ""
           : kt(
               "kc4",
               (ci.age != null
-                ? '<span class="k4o">' +
-                  spr("mg:" + moonIdx(ci.age), 74) +
-                  "</span>"
+                ? `<span class="k4o">${spr("mg:" + moonIdx(ci.age), 74)}</span>`
                 : "") +
                 slb(md(m, d), esc(wkName(WKS[wd])), 90) +
                 (mk ? "<p>" + esc(t(...MOONN[mk])) + "</p>" : "") +
                 evL(ev),
               3
             );
-      cells +=
-        '<span class="cc2' +
-        (red ? " rd" : sat ? " sa" : "") +
-        (past ? " ps" : "") +
-        (today ? " td" : "") +
-        (mk ? " m-" + mk : "") +
-        '" style="--r:' +
-        Math.floor((off + d - 1) / 7) +
-        ";left:" +
-        x.toFixed(1) +
-        "px;top:" +
-        y.toFixed(1) +
-        "px;width:" +
-        CW.toFixed(1) +
-        "px;height:" +
-        RH.toFixed(1) +
-        'px"' +
-        tip(tp) +
-        ">" +
-        (mk ? '<i class="cmk"></i>' : "") +
-        (today
-          ? '<i class="ctri"></i><em class="ctdl">' + t("TODAY") + "</em>"
-          : "") +
-        "<b>" +
-        d +
-        "</b>" +
-        (single.length ? '<i class="cdot"></i>' : "") +
-        "</span>";
+      cells += `<span class="cc2${red ? " rd" : sat ? " sa" : ""}${past ? " ps" : ""}${today ? " td" : ""}${mk ? " m-" + mk : ""}" style="--r:${row(d)};grid-area:${row(d) + 2}/${wd + 1}"${tip(tp)}>${mk ? '<i class="cmk"></i>' : ""}${
+        today ? `<i class="ctri"></i><em class="ctdl">${t("TODAY")}</em>` : ""
+      }<b>${d}</b>${single ? '<i class="cdot"></i>' : ""}</span>`;
     }
     (D.cev || [])
       .filter((e) => e[0] !== e[2] || e[1] !== e[3])
       .forEach((e) => {
-        let a = e[0] === m ? e[1] : cOrd(e[0], e[1]) < cOrd(m, 1) ? 1 : 0,
+        const a = e[0] === m ? e[1] : cOrd(e[0], e[1]) < cOrd(m, 1) ? 1 : 0,
           b = e[2] === m ? e[3] : cOrd(e[2], e[3]) > cOrd(m, len) ? len : 0;
         if (!a || !b || a > b) return;
         for (let d = a; d <= b;) {
-          const k = off + d - 1,
-            rowEnd = Math.min(b, d + (6 - (k % 7)));
-          const [x1, y] = pos(d),
-            [x2] = pos(rowEnd);
-          lines +=
-            '<i class="crg' +
-            (cOrd(m, rowEnd) < now ? " ps" : "") +
-            '" style="left:' +
-            (x1 + CW * 0.5).toFixed(1) +
-            "px;width:" +
-            (x2 - x1).toFixed(1) +
-            "px;top:" +
-            (y + RH - 5).toFixed(1) +
-            'px"' +
-            "></i>";
-          d = rowEnd + 1;
+          const end = Math.min(b, d + 6 - col(d));
+          lines += `<i class="crg${cOrd(m, end) < now ? " ps" : ""}" style="--r:${row(d)};--s:${end - d + 1};grid-area:${row(d) + 2}/${col(d) + 1}/auto/span ${end - d + 1}"></i>`;
+          d = end + 1;
         }
       });
-    const m0 = cOrd(m, 1),
-      m1 = cOrd(m, len),
-      from = cur ? now : m0,
+    const m1 = cOrd(m, len),
+      from = cur ? now : cOrd(m, 1),
       up = (D.cev || [])
         .filter((e) => cOrd(e[2], e[3]) >= from && cOrd(e[0], e[1]) <= m1)
         .sort(
@@ -1822,11 +1404,9 @@ p=lid(p,e0,g.x);p=lid(p,e1,g.y);vec2 v=vec2(p.x/A,p.y);if(v.x<0.||v.x>1.||v.y<0.
             Math.max(cOrd(p[0], p[1]), from) -
               Math.max(cOrd(q[0], q[1]), from) ||
             cOrd(p[0], p[1]) - cOrd(q[0], q[1])
-        )[0];
-    const pm = m === 1 ? 12 : m - 1,
-      nm = m === 12 ? 1 : m + 1,
-      hasP = mOrd(m) > 0,
-      hasN = mOrd(m) < 11;
+        )[0],
+      pm = m === 1 ? 12 : m - 1,
+      nm = m === 12 ? 1 : m + 1;
     const wh = (i) =>
       L === "en" || L === "pt-BR"
         ? t(
@@ -1837,52 +1417,22 @@ p=lid(p,e0,g.x);p=lid(p,e1,g.y);vec2 v=vec2(p.x/A,p.y);if(v.x<0.||v.x>1.||v.y<0.
             .format(new Date(2024, 0, 7 + i))
             .replace(".", "")
             .toUpperCase();
-    return (
-      '<div class="tl s22 cal cal2 bl' +
-      (cur ? "" : " oth") +
-      '"><i class="spl"></i><span class="cbig" aria-live="polite">' +
-      m +
-      "</span>" +
-      (hasP
-        ? '<button class="cpm" data-cm="-1" aria-label="' +
-          esc(mName(pm)) +
-          '">' +
-          pm +
-          "<i>‹</i></button>"
-        : "") +
-      (hasN
-        ? '<button class="cnm" data-cm="1" aria-label="' +
-          esc(mName(nm)) +
-          '"><i>›</i>' +
-          nm +
-          "</button>"
-        : "") +
-      '<span class="ct">' +
-      spr("c:title", 30) +
-      "<em>" +
-      yr +
-      "</em></span>" +
-      '<div class="ch2">' +
-      WKS.map(
-        (w, i) =>
-          '<span class="' +
-          (i === 0 ? "su" : i === 6 ? "sa" : "") +
-          '">' +
-          esc(wh(i)) +
-          "</span>"
-      ).join("") +
-      "</div>" +
-      lines +
-      cells +
-      (up
-        ? '<div class="cnx"><span>' +
-          esc(evd(up)) +
-          '</span><b class="fit">' +
-          esc(evn(up)) +
-          "</b></div>"
-        : "") +
-      "</div>"
-    );
+    return `<div class="tl cal cal2 bl${cur ? "" : " oth"}${m > 9 ? " cw2" : ""}"><i class="spl"></i><span class="cbig" aria-live="polite">${m}</span>${
+      mOrd(m) > 0
+        ? `<button class="cpm" data-cm="-1" aria-label="${esc(mName(pm))}">${pm}<i>‹</i></button>`
+        : ""
+    }${
+      mOrd(m) < 11
+        ? `<button class="cnm" data-cm="1" aria-label="${esc(mName(nm))}"><i>›</i>${nm}</button>`
+        : ""
+    }<span class="ct">${spr("c:title", 30)}<em>${yr}</em></span><div class="cgd" style="--n:${rows}">${WKS.map(
+      (w, i) =>
+        `<span class="ch2${i === 0 ? " su" : i === 6 ? " sa" : ""}">${esc(wh(i))}</span>`
+    ).join("")}${lines}${cells}</div>${
+      up
+        ? `<div class="cnx"><span>${esc(evd(up))}</span><b data-mw>${esc(evn(up))}</b></div>`
+        : ""
+    }</div>`;
   }
   function sprFit(k, h, mw, cls) {
     const s = SPK(k);
@@ -1890,143 +1440,51 @@ p=lid(p,e0,g.x);p=lid(p,e1,g.y);vec2 v=vec2(p.x/A,p.y);if(v.x<0.||v.x>1.||v.y<0.
     return (s[3] * h) / s[4] > mw ? sprW(k, mw, cls) : spr(k, h, cls);
   }
   const SRN = D.srn;
-  function wSocial() {
-    const P = { Charm: [214, 130], Courage: [124, 228], Academics: [252, 246] };
+
+  function wSocial(z) {
     const cs = S.social
       .map((s, i) => {
-        const [x, y] = P[s.name] || [174, 174],
-          r = Math.round(52 + s.lv * 7),
-          nm = g(s.name),
-          mx = s.lv >= 6;
         if (S.ax)
-          return (
-            '<div class="vc n-' +
-            s.name +
-            '" style="left:' +
-            (x - 82) +
-            "px;top:" +
-            (y - 82) +
-            "px;width:164px;height:164px;--i:" +
-            i +
-            '"><i class="vrp"></i><i class="vrp v2"></i><span><i></i></span></div>'
-          );
+          return `<div class="vc n-${s.name}" style="--l:4;--i:${i}"><i class="vrp"></i><i class="vrp v2"></i><span><i></i></span></div>`;
         const TH = {
             Academics: [0, 20, 55, 100, 155, 230],
             Charm: [0, 15, 30, 45, 70, 100],
             Courage: [0, 15, 30, 45, 60, 80],
           }[s.name],
           a = TH[s.lv - 1],
-          z = TH[s.lv],
+          b = TH[s.lv],
           nx =
-            z != null
+            b != null
               ? rk({ name: s.name, lv: s.lv + 1, rank: SRN[s.name][s.lv] })
               : "";
         const tp = kt(
           "kv4",
-          slb(spr("sb:" + s.name, 20) + esc(nm), dig(n(s.pts), "pn", 18), 170) +
-            (z != null
-              ? '<div class="k4u"><i style="width:' +
-                Math.max(
-                  4,
-                  Math.min(100, ((s.pts - a) / (z - a)) * 100)
-                ).toFixed(0) +
-                '%"></i></div><p><em>' +
-                esc(t("Next rank")) +
-                "</em> <b>" +
-                esc(nx) +
-                "</b><u>+" +
-                (z - s.pts) +
-                "</u></p>"
+          slb(
+            spr("sb:" + s.name, 20) + esc(g(s.name)),
+            dig(n(s.pts), "pn", 18),
+            170
+          ) +
+            (b != null
+              ? `<div class="k4u"><i style="width:${Math.max(4, Math.min(100, ((s.pts - a) / (b - a)) * 100)).toFixed(0)}%"></i></div><p><em>${esc(t("Next rank"))}</em> <b>${esc(nx)}</b><u>+${b - s.pts}</u></p>`
               : ""),
           4
         );
-        return (
-          '<div class="vc n-' +
-          s.name +
-          (mx ? " mx" : "") +
-          '" style="left:' +
-          (x - r) +
-          "px;top:" +
-          (y - r) +
-          "px;width:" +
-          2 * r +
-          "px;height:" +
-          2 * r +
-          "px;--i:" +
-          i +
-          '"' +
-          tip(tp) +
-          '><i class="vrp"></i><i class="vrp v2"></i><span><i></i></span></div>'
-        );
+        return `<div class="vc n-${s.name}${s.lv >= 6 ? " mx" : ""}" style="--l:${s.lv};--i:${i}"${tip(tp)}><i class="vrp"></i><i class="vrp v2"></i><span><i></i></span></div>`;
       })
       .join("");
-    const C = S.social.map((s) => P[s.name] || [174, 174]),
-      cx = C.reduce((a, c) => a + c[0], 0) / C.length,
-      cy = C.reduce((a, c) => a + c[1], 0) / C.length;
-    const tri = C.map(
-      (c) =>
-        (cx + (c[0] - cx) * 0.3).toFixed(1) +
-        "," +
-        (cy + (c[1] - cy) * 0.3).toFixed(1)
-    ).join(" ");
-    const G = {
-      Charm: [152, 55, 190, 0],
-      Courage: [4, 160, 196, 1],
-      Academics: [150, 232, 198, 0],
-    };
     const lb = S.social
-      .map((s, i) => {
-        const mx = s.lv >= 6,
-          [gx, gy, gw, rt] = G[s.name] || [10, 10, 180, 0],
-          num = S.ax
-            ? ""
-            : '<span class="vnum">' + spr("sn:" + s.lv, 48) + "</span>",
-          name = spr("sx:" + s.name, 30);
-        const st =
-          '<span class="vst">' +
-          (mx ? '<i class="vmx">' + spr("sx:max", 9) + "</i>" : "") +
-          name +
-          "</span>";
-        return (
-          '<div class="vg g-' +
-          s.name +
-          (rt ? " rt" : "") +
-          '" style="left:' +
-          gx +
-          "px;top:" +
-          gy +
-          "px;width:" +
-          gw +
-          "px;--i:" +
-          i +
-          '"><div class="vl" data-mw="' +
-          gw +
-          '">' +
-          (rt ? st + num : num + st) +
-          '</div><div class="vr">' +
-          spr("sb:" + s.name, 22) +
-          '<b class="fit">' +
-          esc(S.ax ? lx(D.z.ab.so[s.name]) : rk(s)) +
-          "</b></div></div>"
-        );
-      })
+      .map(
+        (s, i) =>
+          `<div class="vg n-${s.name}" style="--i:${i}"><div class="vl" data-mw="198">${
+            S.ax ? "" : `<span class="vnum">${spr("sn:" + s.lv, 48)}</span>`
+          }<span class="vst">${s.lv >= 6 ? `<i class="vmx">${spr("sx:max", 9)}</i>` : ""}${spr("sx:" + s.name, 30)}</span></div><div class="vr">${spr("sb:" + s.name, 22)}<b class="fit">${esc(S.ax ? lx(D.z.ab.so[s.name]) : rk(s))}</b></div></div>`
+      )
       .join("");
-    return (
-      '<div class="tl s22 soc soc2"><i class="vcw"></i><div class="vsea"><i></i><i class="s2"></i></div><i class="vln"></i>' +
-      shd(14, 11) +
-      '<span class="vtt"><small>' +
-      esc(hero()) +
-      "</small><span>" +
-      (L === "en" ? spr("h:social", 22) : "") +
-      spr("h:stats", 22) +
-      '</span></span><div class="vw">' +
-      cs +
-      '</div><svg class="vtri" width="352" height="352"><polygon points="' +
-      tri +
-      '"/></svg>' +
-      lb +
-      "</div>"
-    );
+    const tri = (c, pts) =>
+      `<svg class="vtri ${c}" viewBox="0 0 100 100" preserveAspectRatio="none"><polygon points="${pts}"/></svg>`;
+    return `<div class="tl soc soc2${S.ax ? " vax" : ""}${z === "2x1" ? " vlo" : ""}"><i class="vcw"></i><div class="vsea"><i></i><i class="s2"></i></div><i class="vln"></i>${shd(14, 11)}<span class="vtt"><small>${esc(hero())}</small><span>${
+      L === "en" ? spr("h:social", 22) : ""
+    }${spr("h:stats", 22)}</span></span><div class="vw">${cs}</div>${tri("vt1", "54.4,49.7 48,58.7 60.2,60.1")}${tri("vt2", "57.1,50.1 49.4,58.7 60.4,60.2")}${lb}</div>`;
   }
   const NS = 20,
     IX8 = {},
@@ -2182,6 +1640,7 @@ p=lid(p,e0,g.x);p=lid(p,e1,g.y);vec2 v=vec2(p.x/A,p.y);if(v.x<0.||v.x>1.||v.y<0.
     });
     tx8(x, s.n, tc, p + 22 * z, y + 31 * z, 39 * z, mw - (p + 22 * z - a), 1);
   }
+
   const GD8 = (x, s, G) => {
     if (!s.g) return;
     if (s.x) {
@@ -2255,7 +1714,7 @@ p=lid(p,e0,g.x);p=lid(p,e1,g.y);vec2 v=vec2(p.x/A,p.y);if(v.x<0.||v.x>1.||v.y<0.
       im(x, 10 + +v, c, (q.length > 1 ? 6 : 16) + i * 19, 3, z)
     );
   }
-  const LY8 = () => ({ x0: 198, rw: 1400, sx: 138, sw: 1400, bw: 738 });
+
   function rowA(x, k, G, pk) {
     const s = sl8(k),
       Z = pk ? "#d8045a" : "#2b3170",
@@ -2272,12 +1731,11 @@ p=lid(p,e0,g.x);p=lid(p,e1,g.y);vec2 v=vec2(p.x/A,p.y);if(v.x<0.||v.x>1.||v.y<0.
     }
     if (s.c) {
       im(x, 1, B, 68, 22);
+      if (G.slim) return;
       const c = tn8(1, B),
-        a = 68 + (c ? c.width : 600) * 0.98 + 30;
-      {
-        lv8(x, s, Math.max(a, 760), 42, 0.9, B, B, 1110 - Math.max(a, 760));
-        pt8(x, s.s, 1372, 42, 0.95, B, Z);
-      }
+        a = Math.max(68 + (c ? c.width : 600) * 0.98 + 30, 760),
+        p = pt8(x, s.s, G.rw - 28, 42, 0.95, B, Z);
+      if (p - a > 160) lv8(x, s, a, 42, 0.9, B, B, p - a - 30);
       return;
     }
     dt8(x, s, s.m > 9 || s.d > 9 ? 149 : 133, 62, 0.8, B);
@@ -2285,10 +1743,12 @@ p=lid(p,e0,g.x);p=lid(p,e1,g.y);vec2 v=vec2(p.x/A,p.y);if(v.x<0.||v.x>1.||v.y<0.
     im(x, 31 + s.w, N, 277, 56, 0.54, "c");
     im(x, s.z, B, 381, 62, 0.94, "c");
     if (!s.x) im(x, 70 + s.a, B, 488, 61, 0.6, "c");
-    tx8(x, placeName(s), B, 584, 71, 41, 480);
-    lv8(x, { lv: s.lv, n: "" }, 1080, 45, 1, B, B, 130);
-    pt8(x, s.s, 1369, 45, 1.04, B, Z);
+    const l = G.rw - (G.slim ? 140 : 320);
+    tx8(x, placeName(s), B, 584, 71, 41, Math.min(480, l - 604));
+    lv8(x, { lv: s.lv, n: "" }, l, 45, 1, B, B, 130);
+    if (!G.slim) pt8(x, s.s, G.rw - 31, 45, 1.04, B, Z);
   }
+
   function rowB(x, k, G, al) {
     const s = sl8(k),
       W = "#ffffff",
@@ -2300,13 +1760,13 @@ p=lid(p,e0,g.x);p=lid(p,e1,g.y);vec2 v=vec2(p.x/A,p.y);if(v.x<0.||v.x>1.||v.y<0.
       x.restore();
       return;
     }
+    const time = (y, lb, z) => {
+      const p = pt8(x, s.s, G.sw - 22, y, 1, "#060606", "#999") - 10;
+      return G.slim ? p : p - im(x, 7, "#a8a8a8", p, y + lb, z, "r");
+    };
     if (s.c) {
       im(x, 3, null, 0, 0);
-      {
-        lv8(x, s, 690, 113, 1, "#060606", "#060606", 405);
-        const p = pt8(x, s.s, 1378, 113, 1, "#060606", "#999");
-        im(x, 7, "#a8a8a8", p - 10, 122, 0.86, "r");
-      }
+      lv8(x, s, 690, 113, 1, "#060606", "#060606", time(113, 9, 0.86) - 710);
       x.restore();
       return;
     }
@@ -2314,30 +1774,22 @@ p=lid(p,e0,g.x);p=lid(p,e1,g.y);vec2 v=vec2(p.x/A,p.y);if(v.x<0.||v.x>1.||v.y<0.
       GF8(x, s, G);
       af8();
     }
-    if (s.x) {
-      dt8(x, s, 186, 81, 1, W);
-      im(x, 38, W, 340, 86, 1, "c");
-      im(x, 31 + s.w, U, 340, 73, 0.8, "c");
-      im(x, s.z, W, 439, 82, 1, "c");
-    } else {
-      dt8(x, s, 178, 81, 1, W);
-      im(x, 38, W, 336, 86, 1, "c");
-      im(x, 31 + s.w, U, 336, 73, 0.8, "c");
-      im(x, s.z, W, 435, 82, 1, "c");
-      mn8(x, s, 548, 83, 1);
-    }
+    dt8(x, s, s.x ? 186 : 178, 81, 1, W);
+    const c = s.x ? 340 : 336;
+    im(x, 38, W, c, 86, 1, "c");
+    im(x, 31 + s.w, U, c, 73, 0.8, "c");
+    im(x, s.z, W, c + 99, 82, 1, "c");
+    if (!s.x) mn8(x, s, 548, 83, 1);
     x.fillStyle = "#060606";
     x.fillRect(626, 31, G.bw, 50);
     tx8(x, placeName(s), W, 643, 69, 38, G.bw - 34);
-    im(x, s.x && s.df > 3 ? "x125" : 121 + s.df, null, G.sw - 156, 77);
-    lv8(x, s, 644, 97, 1, "#060606", "#060606", G.bw - 200 + -90);
-    {
-      const p = pt8(x, s.s, 1378, 95, 1, "#060606", "#999");
-      im(x, 7, "#a8a8a8", p - 10, 101, 0.96, "r");
-    }
+    if (!G.slim)
+      im(x, s.x && s.df > 3 ? "x125" : 121 + s.df, null, G.sw - 156, 77);
+    lv8(x, s, 644, 97, 1, "#060606", "#060606", time(95, 6, 0.96) - 660);
     x.restore();
   }
-  const vis8 = () => 6;
+
+  const vis8 = () => geo8().V;
   function dr8(z) {
     const a = page.query("#pf .sv8:not(.e8) .cv8"),
       b = !z && page.query("#pf .e8 .cv8");
@@ -2351,46 +1803,48 @@ p=lid(p,e0,g.x);p=lid(p,e1,g.y);vec2 v=vec2(p.x/A,p.y);if(v.x<0.||v.x>1.||v.y<0.
       }
     }
   }
+
   function pn8(c, o) {
-    const H = 944,
-      Wd = 1920,
-      z = 0.36875 * Math.min(2, Math.max(1, devicePixelRatio || 1)),
-      w = Math.round(Wd * z),
-      hh = Math.round(H * z);
+    const G = geo8(),
+      z = G.k * Math.min(2, Math.max(1, devicePixelRatio || 1)),
+      w = Math.round(G.W * z),
+      hh = Math.round(G.H * z);
     if (c.width !== w || c.height !== hh) {
       c.width = w;
       c.height = hh;
     }
+    c.parentElement.style.setProperty(
+      "--tx",
+      ((G.x0 + G.rw + 38) * G.k).toFixed(1) + "px"
+    );
     const x = c.getContext("2d");
     x.setTransform(z, 0, 0, z, 0, 0);
-    x.clearRect(0, 0, Wd, H);
+    x.clearRect(0, 0, G.W, G.H);
     x.imageSmoothingQuality = "high";
     x.textBaseline = "alphabetic";
     const P = Math.round(o.p),
-      S = Math.max(0, Math.min(NS - vis8(), Math.round(o.s))),
+      S = Math.max(0, Math.min(NS - G.V, Math.round(o.s))),
       g = o.g == null ? P : o.g,
-      G = LY8(),
-      y0 = 144,
-      Y = y0 + (P - S) * 130 - 25,
-      R = y0 + (g - S) * 130 - 35;
+      at = (i) => 36 + (i - S) * G.pt,
+      Y = at(P) - 25,
+      R = at(g) - 25;
     const rows = (pk) => {
-      for (let k = Math.max(0, S - 1); k < Math.min(NS, S + vis8()); k++) {
-        const y = y0 + (k - S) * 130;
-        if (k === P || y < 100 || y > H) continue;
+      for (let k = S; k < Math.min(NS, S + G.V); k++) {
+        if (k === P) continue;
         x.save();
-        x.translate(G.x0, y);
+        x.translate(G.x0, at(k));
         rowA(x, k, G, pk);
         x.restore();
       }
     };
     rows(0);
-    if (P < 0) return;
+    if (P < S || P >= S + G.V) return;
     x.save();
     x.beginPath();
-    x.rect(G.sx + 10, R, G.sw, 170);
+    x.rect(G.sx + 10, R - 10, G.sw, 170);
     x.clip();
     x.fillStyle = "#fd005b";
-    x.fillRect(G.sx + 10, R, G.sw, 170);
+    x.fillRect(G.sx + 10, R - 10, G.sw, 170);
     if (g !== P) rows(1);
     x.restore();
     x.save();
@@ -2412,10 +1866,12 @@ p=lid(p,e0,g.x);p=lid(p,e1,g.y);vec2 v=vec2(p.x/A,p.y);if(v.x<0.||v.x>1.||v.y<0.
     nb8(x, P, "#055bff");
     x.restore();
   }
+
   function sy8() {
-    const e = page.query("#pf .sv8");
+    const e = page.query("#pf .sv8:not(.e8)");
     if (e) {
       const i = IX8[K];
+      PQ8[K].s = Math.min(PQ8[K].s, NS - vis8());
       e.setAttribute("aria-valuenow", i + 1);
       e.setAttribute("aria-valuetext", ar8(i));
       e.querySelector(".tk8").style.setProperty(
@@ -2491,20 +1947,21 @@ p=lid(p,e0,g.x);p=lid(p,e1,g.y);vec2 v=vec2(p.x/A,p.y);if(v.x<0.||v.x>1.||v.y<0.
       dr8();
     }
   }
+
   function hit8(e) {
     const c = page.query("#pf .cv8");
     if (!c) return -1;
     const r = c.getBoundingClientRect(),
-      x = ((e.clientX - r.left) / r.width) * 1920,
-      y = ((e.clientY - r.top) / r.height) * 944,
-      G = LY8(),
+      G = geo8(),
+      x = ((e.clientX - r.left) / r.width) * G.W,
+      y = ((e.clientY - r.top) / r.height) * G.H - 36,
       { p, s } = PQ8[K],
-      Y = 119 + (p - s) * 130;
+      Y = (p - s) * G.pt - 25;
     if (p >= 0 && x >= G.sx && x <= G.sx + G.sw && y >= Y && y <= Y + 170)
       return p;
-    if (x < G.x0 || x > G.x0 + G.rw || y < 104) return -1;
-    const k = Math.floor((y - 144) / 130 + s);
-    return k >= s && k < NS && k < s + vis8() ? k : -1;
+    if (x < G.x0 || x > G.x0 + G.rw || y < 0) return -1;
+    const k = Math.floor(y / G.pt + s);
+    return k >= s && k < NS && k < s + G.V ? k : -1;
   }
   function ar8(i) {
     const s = sl8(i),
@@ -2527,6 +1984,7 @@ p=lid(p,e0,g.x);p=lid(p,e1,g.y);vec2 v=vec2(p.x/A,p.y);if(v.x<0.||v.x>1.||v.y<0.
       pt2(s.s)
     );
   }
+
   function sv8(em) {
     if (!em && IX8[K] == null) {
       let b = 0;
@@ -2535,9 +1993,8 @@ p=lid(p,e0,g.x);p=lid(p,e1,g.y);vec2 v=vec2(p.x/A,p.y);if(v.x<0.||v.x>1.||v.y<0.
       IX8[K] = b;
     }
     if (!em) {
-      const i = IX8[K],
-        s = Math.max(0, Math.min(NS - vis8(), i - 1));
-      const o = PQ8[K];
+      const s = Math.max(0, Math.min(NS - vis8(), IX8[K] - 1)),
+        o = PQ8[K];
       TO8 = null;
       FK8 = -1;
       PQ8[K] = { p: -1, s: o ? Math.min(NS - vis8(), o.s) : s };
@@ -2545,40 +2002,17 @@ p=lid(p,e0,g.x);p=lid(p,e1,g.y);vec2 v=vec2(p.x/A,p.y);if(v.x<0.||v.x>1.||v.y<0.
     const k = L === "ko" || L === "zh" ? "ja" : L,
       i = em ? 0 : IX8[K],
       d = D.sv.ld[k];
-    return (
-      (em
-        ? '<div class="tl sv8 e8" role="img" aria-label="' +
-          esc(t("No saves yet.")) +
-          '">'
-        : '<div class="tl sv8' +
-          (D.saves[K].ax ? " ax8" : "") +
-          '" tabindex="0" role="slider" aria-orientation="vertical" aria-valuemin="1" aria-valuemax="' +
-          NS +
-          '" aria-valuenow="' +
-          (i + 1) +
-          '" aria-valuetext="' +
-          esc(ar8(i)) +
-          '" aria-label="' +
-          esc(t("Saves")) +
-          '">') +
-      '<div class="ld8"><svg class="bs8" viewBox="0 0 1920 1200"><path fill="#fff" d="M0 0H1920V585L0 21Z"/><path fill="#030d68" d="M1520 0H1920V117Z"/><g class="lg8" fill-rule="evenodd"><path transform="translate(1362 224) rotate(16.5)" fill="#d8d7da" d="' +
-      d +
-      '"/><path transform="translate(1362 180) rotate(16.5)" fill="none" stroke="#d2d2d2" stroke-width="7" d="' +
-      d +
-      '"/></g></svg><span class="tr8"><i class="tk8" style="--i8:' +
-      (em ? 0 : PQ8[K].s / (NS - vis8())) +
-      '"></i></span></div><canvas class="cv8"></canvas><span class="pm8">' +
-      pm8() +
-      "</span>" +
-      (em
-        ? ePl(t("No saves yet."), 520)
-        : '<button class="ab8 up" data-v8="-1" tabindex="-1" aria-label="' +
-          esc(t("Previous")) +
-          '"></button><button class="ab8 dn" data-v8="1" tabindex="-1" aria-label="' +
-          esc(t("Next")) +
-          '"></button>') +
-      "</div>"
-    );
+    return `${
+      em
+        ? `<div class="tl sv8 e8" role="img" aria-label="${esc(t("No saves yet."))}">`
+        : `<div class="tl sv8${D.saves[K].ax ? " ax8" : ""}" tabindex="0" role="slider" aria-orientation="vertical" aria-valuemin="1" aria-valuemax="${NS}" aria-valuenow="${i + 1}" aria-valuetext="${esc(ar8(i))}" aria-label="${esc(t("Saves"))}">`
+    }<svg class="bs8" viewBox="0 0 1920 944" aria-hidden="true"><path fill="#fff" d="M-2600 -793L1920 585V-60H-2600Z"/><path fill="#030d68" d="M1520 0H1920V117Z"/><g fill-rule="evenodd"><path transform="translate(1362 224) rotate(16.5)" fill="#d8d7da" d="${d}"/><path transform="translate(1362 180) rotate(16.5)" fill="none" stroke="#d2d2d2" stroke-width="7" d="${d}"/></g></svg><canvas class="cv8"></canvas><span class="tr8"><i class="tk8" style="--i8:${
+      em ? 0 : PQ8[K].s / (NS - vis8())
+    }"></i></span><span class="pm8">${pm8()}</span>${
+      em
+        ? ePl(t("No saves yet."), 300)
+        : `<button class="ab8 up" data-v8="-1" tabindex="-1" aria-label="${esc(t("Previous"))}"></button><button class="ab8 dn" data-v8="1" tabindex="-1" aria-label="${esc(t("Next"))}"></button>`
+    }</div>`;
   }
   function pm8() {
     const [u, q] = D.sv.at[L],
@@ -2602,7 +2036,7 @@ p=lid(p,e0,g.x);p=lid(p,e1,g.y);vec2 v=vec2(p.x/A,p.y);if(v.x<0.||v.x>1.||v.y<0.
       'px"></i>'
     );
   }
-  page.onResize(() => dr8());
+  page.onResize(() => fitText());
   page.listen("click", (e) => {
     const c = e.target.closest(".sv8:not(.e8)");
     if (!c) return;
@@ -2628,7 +2062,6 @@ p=lid(p,e0,g.x);p=lid(p,e1,g.y);vec2 v=vec2(p.x/A,p.y);if(v.x<0.||v.x>1.||v.y<0.
   });
   const RI = {},
     RT = {},
-    VR = 6,
     RH = 25;
   let FK6 = -1;
   const ELZ = () =>
@@ -2683,40 +2116,27 @@ p=lid(p,e0,g.x);p=lid(p,e1,g.y);vec2 v=vec2(p.x/A,p.y);if(v.x<0.||v.x>1.||v.y<0.
           : "")
     );
   }
+
   function talk6(q) {
-    return '<p data-mh="' + 68 + '">' + esc(q) + "</p>";
+    return "<p data-mh>" + esc(q) + "</p>";
   }
+
   function row6(x, i, c) {
     const q = zQ()[x[0]];
-    return (
-      '<button class="r6 ' +
-      x[1] +
-      '" role="option" tabindex="-1" aria-selected="' +
-      (i === c) +
-      '" data-r6="' +
-      i +
-      '" aria-label="' +
-      esc(x[0] + ". " + lx(q.t) + ", " + stN(x[1])) +
-      '"' +
-      tip(tReq(q, x[1])).replace(' tabindex="0"', "") +
-      '><span class="n6">' +
-      [...String(x[0])].map((c) => spr("qd:" + c, 17)).join("") +
-      '</span><b><span data-mw="' +
-      292 +
-      '">' +
-      esc(lx(q.t)) +
-      '</span></b><span class="d6">' +
-      (q.e ? md(q.e[0], q.e[1]) : "<i></i>") +
-      '</span><span class="p6">' +
-      sprFit("qx:" + x[1], 13, 68) +
-      "</span></button>"
-    );
+    return `<button class="r6 ${x[1]}" role="option" tabindex="-1" aria-selected="${i === c}" data-r6="${i}" aria-label="${esc(x[0] + ". " + lx(q.t) + ", " + stN(x[1]))}"${tip(tReq(q, x[1])).replace(' tabindex="0"', "")}><span class="n6">${[
+      ...String(x[0]),
+    ]
+      .map((c) => spr("qd:" + c, 17))
+      .join(
+        ""
+      )}</span><b data-mw>${esc(lx(q.t))}</b><span class="d6">${q.e ? md(q.e[0], q.e[1]) : "<i></i>"}</span><span class="p6">${sprFit("qx:" + x[1], 13, 68)}</span></button>`;
   }
+
   function wReq(em) {
     const Q = zS(),
       E = em || !Q.l.length,
       l = E ? [] : rqL(),
-      N = l.length;
+      u = em ? "e" : "";
     if (!E && RI[K] == null) {
       RI[K] = 0;
       RT[K] = 0;
@@ -2725,110 +2145,41 @@ p=lid(p,e0,g.x);p=lid(p,e1,g.y);vec2 v=vec2(p.x/A,p.y);if(v.x<0.||v.x>1.||v.y<0.
     const c = E ? 0 : RI[K],
       w = D.z.rq[L],
       z = Math.min(0.27, 206 / w[0], 42 / w[1]);
-    return (
-      '<div class="tl s42 req6' +
-      (E ? " e6" : "") +
-      '"' +
-      (E
-        ? ' role="img" aria-label="' + esc(t("No requests yet.")) + '"'
-        : ' tabindex="0" role="listbox" aria-label="' +
-          esc(ELZ() + ", " + t("Requests") + ", " + Q.c + "/" + Q.t) +
-          '"') +
-      ">" +
-      '<svg class="bd6" viewBox="0 0 708 348" aria-hidden="true"><defs><clipPath id="cw6' +
-      (em ? "e" : "") +
-      '"><path d="M138 30L320 0H540L166 62Z"/></clipPath><clipPath id="cp6' +
-      (em ? "e" : "") +
-      '"><path d="M166 62L540 0H648L764 560H288Z"/></clipPath></defs>' +
-      '<path d="M130 31L317 0H540L166 62L288 560H274L116 58Z" fill="#fff"/><path d="M648 0H676L792 560H764Z" fill="#0a12a0" opacity=".75"/><path d="M166 62L540 0H648L764 560H288Z" fill="#14186c"/>' +
-      '<g clip-path="url(#cp6' +
-      (em ? "e" : "") +
-      ')"><g transform="translate(182 -76) rotate(-9.4) scale(.42)" fill="#0a0c46">' +
-      svgP(D.z.grid) +
-      "</g></g>" +
-      ["w", "p"]
-        .map(
-          (k) =>
-            '<g clip-path="url(#c' +
-            k +
-            "6" +
-            (em ? "e" : "") +
-            ')"><g transform="translate(' +
-            174 +
-            " " +
-            (68 - w[1] * z).toFixed(1) +
-            ") rotate(-9.4) scale(" +
-            z.toFixed(3) +
-            ')" fill="' +
-            (k === "w" ? "#b3b4ba" : "#0d1058") +
-            '">' +
-            svgP(w) +
-            "</g></g>"
-        )
-        .join("") +
-      "</svg>" +
-      '<div class="ez6" aria-hidden="true">' +
-      spr("el:b", 232, "eb6") +
-      spr("el:h", 232, "eh6") +
-      spr("el:c", 232, "ec6") +
-      "</div>" +
-      (E
-        ? ePl(t("No requests yet."), 330)
-        : '<div class="ct6"' +
-          tip("") +
-          "><b>" +
-          [...String(Q.c)].map((c) => spr("qd:" + c, 27)).join("") +
-          "</b><i></i><span>" +
-          [...String(Q.t)].map((c) => spr("qd:" + c, 17)).join("") +
-          "</span></div>" +
-          '<div class="hd6" aria-hidden="true"><span>' +
-          sprFit("qx:no", 10, 32) +
-          "</span><span>" +
-          sprFit("qx:quest", 12, 120) +
-          "</span><span>" +
-          sprFit("qx:dl", 10.5, 66) +
-          "</span><span>" +
-          sprFit("qx:st", 10.5, 74) +
-          "</span></div>" +
-          '<div class="vw6"><div class="ls6" style="transform:translateY(' +
-          -RT[K] * RH +
-          'px)">' +
-          l.map((x, i) => row6(x, i, c)).join("") +
-          "</div></div>" +
-          (N > VR
-            ? '<span class="sb6"><i style="height:' +
-              Math.max(16, (VR / N) * VR * RH).toFixed(1) +
-              "px;top:" +
-              sbT(N) +
-              'px"></i></span><button class="ar6 up" data-a6="-1" tabindex="-1" aria-label="' +
-              esc(t("Previous")) +
-              '"></button><button class="ar6 dn" data-a6="1" tabindex="-1" aria-label="' +
-              esc(t("Next")) +
-              '"></button>'
-            : "") +
-          '<div class="tb6"><i class="tk6"></i><div class="nm6"><b data-mw="66">' +
-          ELZ() +
-          '</b></div><div class="tx6" aria-live="polite">' +
-          talk6(lx(zQ()[l[c][0]].h)) +
-          '</div><i class="nx6"></i></div>') +
-      "</div>"
-    );
+    return `<div class="tl req6${E ? " e6" : ""}"${
+      E
+        ? ` role="img" aria-label="${esc(t("No requests yet."))}"`
+        : ` tabindex="0" role="listbox" aria-label="${esc(ELZ() + ", " + t("Requests") + ", " + Q.c + "/" + Q.t)}"`
+    }><svg class="bd6" width="1400" height="356" viewBox="0 0 1400 356" aria-hidden="true"><defs><clipPath id="cw6${u}"><path d="M138 30L320 0H540L166 62Z"/></clipPath><clipPath id="cp6${u}"><path d="M166 62L540 0H1400V560H288Z"/></clipPath></defs><path d="M130 31L317 0H540L166 62L288 560H274L116 58Z" fill="#fff"/><path d="M166 62L540 0H1400V560H288Z" fill="#14186c"/><g clip-path="url(#cp6${u})"><g transform="translate(182 -76) rotate(-9.4) scale(.6)" fill="#0a0c46">${svgP(D.z.grid)}</g></g>${[
+      "w",
+      "p",
+    ]
+      .map(
+        (k) =>
+          `<g clip-path="url(#c${k}6${u})"><g class="wd6"><g transform="translate(174 ${(68 - w[1] * z).toFixed(1)}) rotate(-9.4) scale(${z.toFixed(3)})" fill="${k === "w" ? "#b3b4ba" : "#0d1058"}">${svgP(w)}</g></g></g>`
+      )
+      .join(
+        ""
+      )}</svg><div class="ez6" aria-hidden="true">${spr("el:b", 232, "eb6")}${spr("el:h", 232, "eh6")}${spr("el:c", 232, "ec6")}</div>${
+      E
+        ? ePl(t("No requests yet."), 300)
+        : `<div class="ct6"${tip("")}><b>${[...String(Q.c)].map((c) => spr("qd:" + c, 27)).join("")}</b><i></i><span>${[...String(Q.t)].map((c) => spr("qd:" + c, 17)).join("")}</span></div><div class="hd6" aria-hidden="true"><span>${sprFit("qx:no", 10, 32)}</span><span>${sprFit("qx:quest", 12, 120)}</span><span class="dd6">${sprFit("qx:dl", 10.5, 62)}</span><span>${sprFit("qx:st", 10.5, 74)}</span></div><div class="vw6"><div class="ls6" style="transform:translateY(${-RT[K] * RH}px)">${l.map((x, i) => row6(x, i, c)).join("")}</div></div><span class="sb6"><i></i></span><button class="ar6 up" data-a6="-1" tabindex="-1" aria-label="${esc(t("Previous"))}"></button><button class="ar6 dn" data-a6="1" tabindex="-1" aria-label="${esc(t("Next"))}"></button><div class="tb6"><i class="tk6"></i><div class="nm6"><b data-mw="66">${ELZ()}</b></div><div class="tx6" aria-live="polite">${talk6(lx(zQ()[l[c][0]].h))}</div><i class="nx6"></i></div>`
+    }</div>`;
   }
+
   const sbT = (N) => {
-    const h = VR * RH,
-      b = Math.max(16, (VR / N) * h);
-    return (((h - b) * RT[K]) / Math.max(1, N - VR)).toFixed(1);
+    const v = vr6(),
+      h = v * RH,
+      b = Math.max(16, (v / N) * h);
+    return [b.toFixed(1), (((h - b) * RT[K]) / Math.max(1, N - v)).toFixed(1)];
   };
+
   function scr6(s) {
-    const e = page.query("#pf .req6"),
-      N = rqL().length;
-    if (!e || !N) return;
-    s = Math.max(0, Math.min(Math.max(0, N - VR), s));
+    const N = rqL().length;
+    if (!page.query("#pf .req6") || !N) return;
+    s = Math.max(0, Math.min(N - vr6(), s));
     if (s === RT[K]) return;
     RT[K] = s;
-    e.querySelector(".ls6").style.transform = "translateY(" + -s * RH + "px)";
-    const b = e.querySelector(".sb6 i");
-    if (b) b.style.top = sbT(N) + "px";
+    sy6();
   }
   function foc6(i) {
     FK6 = i;
@@ -2838,6 +2189,7 @@ p=lid(p,e0,g.x);p=lid(p,e1,g.y);vec2 v=vec2(p.x/A,p.y);if(v.x<0.||v.x>1.||v.y<0.
         r.classList.toggle("on", k === i)
       );
   }
+
   function go6(i, k) {
     const e = page.query("#pf .req6"),
       l = rqL(),
@@ -2845,8 +2197,9 @@ p=lid(p,e0,g.x);p=lid(p,e1,g.y);vec2 v=vec2(p.x/A,p.y);if(v.x<0.||v.x>1.||v.y<0.
     if (!e || !N) return;
     i = Math.max(0, Math.min(N - 1, i));
     if (k) {
-      const s = RT[K];
-      scr6(i > s + VR - 1 ? i - VR + 1 : Math.min(i, s));
+      const s = RT[K],
+        v = vr6();
+      scr6(i > s + v - 1 ? i - v + 1 : Math.min(i, s));
       foc6(i);
     }
     if (i === RI[K]) return;
@@ -2873,7 +2226,9 @@ p=lid(p,e0,g.x);p=lid(p,e1,g.y);vec2 v=vec2(p.x/A,p.y);if(v.x<0.||v.x>1.||v.y<0.
   page.listen("keydown", (e) => {
     const c = e.target.closest("#pf .req6:not(.e6)");
     if (!c) return;
-    const v = { ArrowDown: 1, ArrowUp: -1, PageDown: VR, PageUp: -VR }[e.key];
+    const v = { ArrowDown: 1, ArrowUp: -1, PageDown: vr6(), PageUp: -vr6() }[
+      e.key
+    ];
     if (v) {
       e.preventDefault();
       go6(FK6 < 0 ? RI[K] : RI[K] + v, 1);
@@ -2944,81 +2299,36 @@ p=lid(p,e0,g.x);p=lid(p,e1,g.y);vec2 v=vec2(p.x/A,p.y);if(v.x<0.||v.x>1.||v.y<0.
       ", "
     );
   }
+
   function wAby(em) {
     const r = em ? [] : zS().r,
       E = !r.some((v) => v > 0),
       A = E ? { i: 0, m: 1 } : abA(r[0]),
       W = D.z.ab.tw[L] || D.z.ab.tw.en,
       rows = r.map((v, i) => [v, i]).filter((x) => x[0] > 0 && x[1]),
-      z = 0.4,
       C = ABC[A.i];
-    return (
-      '<div class="tl s42 tar7 ab7' +
-      (E ? " e7" : "") +
-      '" style="--a1:' +
-      C[0] +
-      ";--a2:" +
-      C[1] +
-      '" role="img" aria-label="' +
-      esc(t("Abyss of Time") + ": " + tarText(r)) +
-      '">' +
-      '<i class="ca7"></i><svg class="dg7" viewBox="0 0 708 348" preserveAspectRatio="none" aria-hidden="true"><path d="M336 0H756L545 348H125Z"/></svg>' +
-      '<svg class="wd7" width="' +
-      W[0] +
-      '" height="' +
-      W[1] +
-      '" viewBox="0 0 ' +
-      W[0] +
-      " " +
-      W[1] +
-      '" aria-hidden="true"><path d="' +
-      W[2] +
-      '"/></svg>' +
-      (E
+    return `<div class="tl tar7 ab7${E ? " e7" : ""}" style="--a1:${C[0]};--a2:${C[1]}" role="img" aria-label="${esc(t("Abyss of Time") + ": " + tarText(r))}"><i class="ca7"></i><svg class="dg7" viewBox="0 0 708 348" preserveAspectRatio="none" aria-hidden="true"><path d="M336 0H756L545 348H125Z"/></svg><svg class="wd7" width="${W[0]}" height="${W[1]}" viewBox="0 0 ${W[0]} ${W[1]}" aria-hidden="true"><path d="${W[2]}"/></svg>${
+      E
         ? ""
-        : '<div class="mp7">' +
-          spr("mp:" + A.m, 216) +
-          '<i class="mk7 st7"></i>' +
-          spr("mi:dwn", 12, "mk7 dw7") +
-          spr("mi:arw", 17, "mk7 aw7") +
-          "</div>") +
-      (E
+        : `<div class="mp7">${spr("mp:" + A.m, 216)}<i class="mk7 st7"></i>${spr("mi:dwn", 12, "mk7 dw7")}${spr("mi:arw", 17, "mk7 aw7")}</div>`
+    }<div class="pa7"><div class="ti7">${spr("mi:pin", 78, "pi7")}<b data-mw>${esc(t("Abyss of Time"))}</b></div>${
+      E
         ? ""
-        : '<div class="pa7"><i></i>' +
-          rows
+        : `${rows
             .map(
               (x) =>
-                '<div class="rw7"><span data-mw="150">' +
-                esc(t(...TR7[x[1]])) +
-                "</span><b>" +
-                [...String(x[0])].map((c) => spr("mb:" + c, 19)).join("") +
-                "</b></div>"
+                `<div class="rw7"><span data-mw>${esc(t(...TR7[x[1]]))}</span><b>${[...String(x[0])].map((c) => spr("mb:" + c, 19)).join("")}</b></div>`
             )
-            .join("") +
-          "</div>") +
-      spr("mi:pin", 78, "pi7") +
-      '<div class="ti7"><b data-mw="250">' +
-      esc(t("Abyss of Time")) +
-      "</b></div>" +
-      (E
-        ? ePl(t("Not explored yet."), 420)
-        : '<div class="ba7"><small data-mw="96">' +
-          esc(t("Deepest floor")) +
-          '</small><b data-mw="' +
-          (A.b ? 110 : 160) +
-          '">' +
-          esc(A.nm) +
-          "</b>" +
-          (A.b
-            ? "<span>" +
-              spr("mb:B", 14) +
-              [...String(A.b)].map((c) => spr("mb:" + c, 26)).join("") +
-              "</span>"
-            : "") +
-          "</div>") +
-      "</div>"
-    );
+            .join(
+              ""
+            )}<div class="ba7"><small data-mw>${esc(t("Deepest floor"))}</small><b data-mw="150">${esc(A.nm)}</b>${
+            A.b
+              ? `<span>${spr("mb:B", 14)}${[...String(A.b)].map((c) => spr("mb:" + c, 26)).join("")}</span>`
+              : ""
+          }</div>`
+    }</div>${E ? ePl(t("Not explored yet."), 300) : ""}</div>`;
   }
+
   function wTar(em) {
     if (S.ax) return wAby(em);
     const r = em ? [0, 0, 0, 0, 0, 0] : zS().r,
@@ -3027,98 +2337,26 @@ p=lid(p,e0,g.x);p=lid(p,e1,g.y);vec2 v=vec2(p.x/A,p.y);if(v.x<0.||v.x>1.||v.y<0.
       W = D.z.tw[L],
       vn = W[6 + b],
       on = b ? W[b - 1] : null,
-      rows = r.map((v, i) => [v, i]).filter((x) => x[0] > 0);
-    const ds = (v, h) => [...String(v)].map((c) => spr("tf:" + c, h)).join("");
-    const vz = 348 / vn[1];
-    return (
-      '<div class="tl s42 tar7' +
-      (E ? " e7" : "") +
-      '" role="img" aria-label="' +
-      esc(TNM() + ": " + tarText(r)) +
-      '">' +
-      '<i class="sk7"></i><i class="mn7">' +
-      spr("tw:moon", 250) +
-      '</i><i class="c7 a">' +
-      spr("tw:cb0", 104) +
-      '</i><i class="c7 b">' +
-      spr("tw:cb1", 96) +
-      '</i><i class="fl7">' +
-      spr("tw:fl", 300) +
-      "</i>" +
-      (b < 2 ? '<i class="tn7">' + spr("tw:town", 44) + "</i>" : "") +
-      '<div class="tv7"><div class="tw7" style="--y:' +
-      -TWY[b] +
-      'px">' +
-      spr("tw:s", 2549 * 0.6) +
-      "</div>" +
-      (b < 6 ? '<i class="fg7"></i>' : "") +
-      "</div>" +
-      '<svg class="vn7" viewBox="0 0 ' +
-      vn[0] +
-      " " +
-      vn[1] +
-      '" preserveAspectRatio="none"><path d="' +
-      vn[2] +
-      '"/></svg>' +
-      (E
-        ? ""
-        : '<div class="pn7"><div class="pr7">' +
-          rows
-            .map(
-              (x, i) =>
-                '<div class="rw7"><span data-mw="124">' +
-                esc(t(...TR7[x[1]])) +
-                "</span><b>" +
-                ds(x[0], 22) +
-                (x[1] ? "" : spr("tm:F", 14, "f7")) +
-                "</b></div>"
-            )
-            .join("") +
-          "</div></div>") +
-      '<div class="tt7">' +
-      spr("tm:icon", 76) +
-      '<b data-mw="176">' +
-      TNM() +
-      "</b></div>" +
-      '<div class="bk7">' +
-      (on
-        ? '<svg class="or7 o1" viewBox="0 0 ' +
-          on[0] +
-          " " +
-          on[1] +
-          '"><path d="' +
-          on[2] +
-          '"/></svg>' +
-          '<span class="bl7' +
-          (DUP().includes(L) ? " up" : "") +
-          '" style="--l:' +
-          (20 + (on[0] * 78) / on[1]).toFixed(0) +
-          'px">' +
-          sprFit("tm:block", 26, 118) +
-          "</span>"
-        : "") +
-      '<div class="br7">' +
-      (on
-        ? '<svg class="or7 o2" viewBox="0 0 ' +
-          on[0] +
-          " " +
-          on[1] +
-          '"><path d="' +
-          on[2] +
-          '"/></svg>'
-        : "") +
-      '<svg class="vn7 v2" viewBox="0 0 ' +
-      vn[0] +
-      " " +
-      vn[1] +
-      '" preserveAspectRatio="none"><path d="' +
-      vn[2] +
-      '"/></svg><span>' +
-      sprFit(b ? "tb:" + b : "tb:ent", 31, 142) +
-      "</span></div></div>" +
-      (E ? ePl(t("Not explored yet."), 420) : "") +
-      "</div>"
-    );
+      rows = r.map((v, i) => [v, i]).filter((x) => x[0] > 0),
+      ds = (v, h) => [...String(v)].map((c) => spr("tf:" + c, h)).join(""),
+      svg = (c, p) =>
+        `<svg class="${c}" viewBox="0 0 ${p[0]} ${p[1]}" preserveAspectRatio="${/^vn7/.test(c) ? "none" : "xMidYMid"}"><path d="${p[2]}"/></svg>`;
+    return `<div class="tl tar7${E ? " e7" : ""}" role="img" aria-label="${esc(TNM() + ": " + tarText(r))}"><i class="sk7"></i><i class="mn7">${spr("tw:moon", 250)}</i><i class="c7 a">${spr("tw:cb0", 104)}</i><i class="c7 b">${spr("tw:cb1", 96)}</i><i class="fl7">${spr("tw:fl", 300)}</i>${
+      b < 2 ? `<i class="tn7">${spr("tw:town", 44)}</i>` : ""
+    }<div class="tv7"><div class="tw7" style="--y:${TWY[b]}px">${spr("tw:s", 2549 * 0.6)}</div>${
+      b < 6 ? '<i class="fg7"></i>' : ""
+    }</div>${svg("vn7", vn)}<div class="pn7"><div class="tt7">${spr("tm:icon", 76)}<b data-mw>${TNM()}</b></div>${rows
+      .map(
+        (x) =>
+          `<div class="rw7"><span data-mw>${esc(t(...TR7[x[1]]))}</span><b>${ds(x[0], 22)}${x[1] ? "" : spr("tm:F", 14, "f7")}</b></div>`
+      )
+      .join("")}</div><div class="bk7">${
+      on
+        ? `${svg("or7 o1", on)}<span class="bl7${DUP().includes(L) ? " up" : ""}" style="--l:${(20 + (on[0] * 78) / on[1]).toFixed(0)}px">${sprFit("tm:block", 26, 118)}</span>`
+        : ""
+    }<div class="br7">${on ? svg("or7 o2", on) : ""}${svg("vn7 v2", vn)}<span>${sprFit(b ? "tb:" + b : "tb:ent", 31, 142)}</span></div></div>${
+      E ? ePl(t("Not explored yet."), 300) : ""
+    }</div>`;
   }
   function txt9(e) {
     return e ? e.innerText.replace(/\s+/g, " ").trim() : "";
@@ -3136,10 +2374,11 @@ p=lid(p,e0,g.x);p=lid(p,e1,g.y);vec2 v=vec2(p.x/A,p.y);if(v.x<0.||v.x>1.||v.y<0.
       w: Math.max(T.width, R.width) / 2 + 5,
     };
   };
+
   const drags = [
     {
       selector: ".sv8:not(.e8)",
-      track: (e) => vertBar(e, ".tr8", ".tk8", 3 / 361),
+      track: (e) => vertBar(e, ".tr8", ".tk8", 0),
       value: () => PQ8[K].s / (NS - vis8()),
       go: (f) => scr8(Math.round(f * (NS - vis8()))),
       set: (e, f) => e.querySelector(".tk8").style.setProperty("--i8", f),
@@ -3147,13 +2386,13 @@ p=lid(p,e0,g.x);p=lid(p,e1,g.y);vec2 v=vec2(p.x/A,p.y);if(v.x<0.||v.x>1.||v.y<0.
     {
       selector: ".req6:not(.e6)",
       track: (e) =>
-        e.querySelector(".sb6") ? vertBar(e, ".sb6", ".sb6 i", 0) : null,
-      value: () => RT[K] / Math.max(1, rqL().length - VR),
-      go: (f) => scr6(Math.round(f * (rqL().length - VR))),
+        rqL().length > vr6() ? vertBar(e, ".sb6", ".sb6 i", 0) : null,
+      value: () => RT[K] / Math.max(1, rqL().length - vr6()),
+      go: (f) => scr6(Math.round(f * (rqL().length - vr6()))),
       set: (e, f) => {
         const i = e.querySelector(".sb6 i");
         i.style.top =
-          ((VR * RH - parseFloat(i.style.height)) * f).toFixed(1) + "px";
+          ((vr6() * RH - parseFloat(i.style.height)) * f).toFixed(1) + "px";
       },
     },
   ];
@@ -3181,297 +2420,96 @@ p=lid(p,e0,g.x);p=lid(p,e1,g.y);vec2 v=vec2(p.x/A,p.y);if(v.x<0.||v.x>1.||v.y<0.
       set: (i) => foc8(i),
     },
   ];
-  const zR = (h, a, b) => h.replace(a, b);
-  const zHero = (z) =>
-    zR(
-      zR(wHero(), "tl s31 hero", "tl s" + z.replace("x", "") + " hero"),
-      /(hb4") data-mw="\d+"/,
-      "$1"
+
+  function fitBox(el) {
+    const box = el.parentElement;
+    el.style.zoom = "";
+    const k = Math.min(
+      box.clientWidth / el.offsetWidth,
+      box.clientHeight / el.offsetHeight,
+      +el.dataset.max || 1
     );
-  const zToday = () => zR(wDate(), "tl s21 date4", "tl date4");
-  const zMoon = () => {
-    const nf = nextFull(),
-      h = wFull();
-    if (nf == null) return zR(h, "tl full", "tl s21 full");
-    const a = S.age != null ? S.age : (cInfo(S.month, S.day) || {}).age;
-    let q = "";
-    if (a != null && nf > 1) {
-      const k = Math.min(6, nf + 1);
-      for (let i = 0; i < k; i++) {
-        const d = Math.round((i * nf) / (k - 1));
-        q +=
-          '<span style="--k:' +
-          i +
-          '"' +
-          (i === k - 1 ? ' class="on"' : "") +
-          ">" +
-          spr("mg:" + moonIdx((a + d) % 30), 24) +
-          "</span>";
-      }
-    }
-    return zR(h, "tl full", "tl s21 full").replace(
-      /<\/div>$/,
-      (q ? '<div class="zm4">' + q + "</div>" : "") + "</div>"
-    );
-  };
-  function zLinks(z) {
-    const F = S.links.filter((l) => l.rank > 0),
-      nn = F.length;
-    if (!nn)
-      return zR(
-        wLinks(),
-        "tl s32 links",
-        "tl s" + z.replace("x", "") + " links"
-      );
-    const w4 = z === "4x2",
-      W = w4 ? 688 : 328,
-      H = w4 ? 270 : 276,
-      gx = w4 ? 10 : 6,
-      gy = w4 ? 12 : 8,
-      maxed = F.filter((l) => l.rank >= 10).length,
-      mx = Math.max(0, ...F.map((l) => l.rank)),
-      one = F.filter((l) => l.rank === mx).length === 1 && mx < 10;
-    let B = null;
-    for (let r = 1; r <= (w4 ? 3 : 4); r++) {
-      const c = Math.ceil(nn / r),
-        h = Math.min(
-          (H - (r - 1) * gy) / r,
-          (W - (c - 1) * gx) / c / 0.709,
-          w4 ? 190 : 160
-        );
-      if (!B || h > B.h * 1.06) B = { r, c, h };
-    }
-    const ch = Math.floor(B.h),
-      cw = Math.round(ch * 0.709);
-    return (
-      '<div class="tl s' +
-      (w4 ? 42 : 22) +
-      ' links bl"><i class="spl"></i><i class="sw"></i><span class="lt">' +
-      spr("sl:title", w4 ? 46 : 32) +
-      '</span><span class="lb">' +
-      nn +
-      "/22 · MAX " +
-      maxed +
-      '</span><div class="lcs" style="gap:' +
-      gy +
-      "px " +
-      gx +
-      "px;grid-template-columns:repeat(" +
-      B.c +
-      "," +
-      cw +
-      'px)">' +
-      F.map(
-        (l, i) =>
-          '<div class="lc' +
-          (one && l.rank === mx ? " top" : "") +
-          (l.rank >= 10 ? " mx" : "") +
-          '" style="--i:' +
-          i +
-          ";width:" +
-          cw +
-          "px;height:" +
-          ch +
-          'px"' +
-          tip(tLink(l)) +
-          '><span class="lci">' +
-          spr("tc:" + l.num, ch) +
-          '<i class="lsh"></i></span></div>'
-      ).join("") +
-      "</div></div>"
-    );
-  }
-  function zSoc() {
-    let h = zR(wSocial(), "tl s22 soc", "tl s31 soc");
-    const P = { Academics: [130, 102], Charm: [288, 98], Courage: [446, 102] };
-    S.social.forEach((s) => {
-      const [x, y] = P[s.name],
-        r = S.ax ? 62 : Math.round(40 + s.lv * 4.5);
-      h = h
-        .replace(
-          new RegExp('(class="vc n-' + s.name + '[^"]*" style=")[^"]*?(--i)'),
-          "$1left:" +
-            (x - r) +
-            "px;top:" +
-            (y - r) +
-            "px;width:" +
-            2 * r +
-            "px;height:" +
-            2 * r +
-            "px;$2"
-        )
-        .replace(
-          new RegExp('(class="vg g-' + s.name + ')[^"]*(" style=")[^"]*?(--i)'),
-          "$1$2left:" +
-            ((x - 78) / 0.86).toFixed(1) +
-            "px;top:" +
-            ((y - 30) / 0.86).toFixed(1) +
-            "px;width:190px;$3"
-        );
-    });
-    h = h
-      .replace(
-        /<div class="vl"([^>]*)>(<span class="vst">[\s\S]*?)(<span class="vnum">[\s\S]*?<\/i><\/span>)<\/div>/g,
-        '<div class="vl"$1>$3$2</div>'
-      )
-      .replace(/data-mw="\d+">(?=<span class="vnum">)/g, 'data-mw="186">');
-    return h.replace(/<svg class="vtri"[\s\S]*?<\/svg>/, "");
-  }
-  function zParty() {
-    const P = S.party.slice(0, 5),
-      N = P.length;
-    if (N === 1)
-      return zR(
-        wParty(),
-        "tl s22 party party3 solo",
-        "tl s32 party party3 solo"
-      ).replace(
-        /<div class="spt">[\s\S]*?<\/div>/,
-        '<div class="spt">' + ptr(P[0].id, 372, 104, 170, 52) + "</div>"
-      );
-    const y0 = 50,
-      h = (348 - y0) / N,
-      z = N > 3 ? 1 : N === 3 ? 1.12 : 1.3,
-      pw = N > 3 ? 330 : 316,
-      hh =
-        N > 4 ? h * 1.42 : N === 4 ? h * 1.34 : N === 3 ? h * 1.24 : h * 1.06,
-      cx = N > 2 ? 132 : 140;
-    const hs = (p, q) =>
-      p.hp == null
-        ? ""
-        : '<span class="q-hp">' +
-          spr("lb:hp", q * 0.55) +
-          dig(p.hp, "wn", q) +
-          '<u></u></span><span class="q-sp">' +
-          spr("lb:sp", q * 0.55) +
-          dig(p.sp, "wn", q) +
-          "<u></u></span>";
-    return (
-      '<div class="tl s32 party party3 n' +
-      N +
-      '"><i class="pbg"></i><i class="wtr"></i>' +
-      shd(8, 3) +
-      P.map(
-        (p, i) =>
-          '<div class="pr3 r-' +
-          p.role +
-          '" style="top:' +
-          (y0 + i * h).toFixed(1) +
-          "px;height:" +
-          h.toFixed(1) +
-          "px;z-index:" +
-          (i + 1) +
-          ";--i:" +
-          i +
-          ";--w:" +
-          pw +
-          "px;--c:" +
-          PCO[p.id] +
-          '"' +
-          tip(memTip(p)) +
-          '><i class="pbk3"></i><div class="pwi"><div>' +
-          ptr(p.id, cx, (h - 3) * 0.46 - cx * 0.0875, hh, N > 3 ? 34 : 46) +
-          '</div></div><i class="ppl"></i>' +
-          '<div class="pin" style="--z:' +
-          z +
-          '"><div class="l1"><b data-mw="118">' +
-          esc(pname(p)) +
-          '</b><i></i><span class="plv">' +
-          spr("lb:lv", 9) +
-          dig(p.lv, "wn", 17) +
-          "</span>" +
-          (p.p
-            ? '<span class="ppn" data-mw="108">' + esc(g(p.p)) + "</span>"
-            : "") +
-          "</div>" +
-          '<div class="l2">' +
-          spr("tg:" + p.role, 15) +
-          hs(p, 16) +
-          (p.p ? weakI(p.af, 17) : "") +
-          "</div>" +
-          (N < 4 && p.p
-            ? '<div class="l4" data-mw="200">' + stR(p.st, 10) + "</div>"
-            : "") +
-          "</div></div>"
-      ).join("") +
-      "</div>"
-    );
-  }
-  const zPers = () => zR(wPersona(), "tl s23 pers4", "tl s42 pers4");
-  function zItems() {
-    const I = S.inv,
-      h = wItems();
-    if (!I.reduce((a, c) => a + c[1], 0))
-      return zR(h, "tl items", "tl s21 items");
-    const M = Math.min(8, I.length);
-    let i = 0;
-    const all = I.slice(0, M);
-    S.inv = all;
-    const k = wItems();
-    S.inv = I;
-    let o = zR(k, "tl items", "tl s21 items");
-    if (M > 4) {
-      const sv = S.inv;
-      S.inv = I.slice(4, M)
-        .concat(I.slice(0, 4))
-        .slice(0, M - 4);
-      const m = /<div class="il">([\s\S]*?)<\/div><div class="it">/.exec(
-        wItems()
-      );
-      S.inv = sv;
-      o = o.replace('</div><div class="it">', m[1] + '</div><div class="it">');
-    }
-    const tb = /<div class="it">[\s\S]*$/.exec(h);
-    o = o.replace(/<div class="it">[\s\S]*$/, () => tb[0]);
-    return o
-      .replace(
-        /(<span class="iic">[\s\S]*?<\/span>)(<b>)/g,
-        (m, a, b) =>
-          a +
-          '<em class="zi4" data-mw="' +
-          (all[i][1] > 9999
-            ? 35
-            : all[i][1] > 999
-              ? 47
-              : all[i][1] > 99
-                ? 58
-                : 66) +
-          '">' +
-          esc(icat(all[i++][0])) +
-          "</em>" +
-          b
-      )
-      .replace(
-        '<div class="il">',
-        '<div class="il" style="--r:' + Math.ceil(M / 2) + '">'
-      );
-  }
-  function zComp() {
-    const c = S.comp,
-      h = zR(wComp(), "tl comp", "tl s21 comp"),
-      ar = c
-        ? [...new Set(S.arcana)].slice(0, 7).map((a) => D.arc.indexOf(a))
-        : ["b", "b", "b", "b", "b"];
-    return h.replace(
-      /<div class="ccs">[\s\S]*?<\/div>/,
-      '<div class="ccs">' +
-        ar
-          .map((k, i) =>
-            D.sp["tc:" + k]
-              ? '<span class="ccd" style="--i:' +
-                i +
-                ";--n:" +
-                ar.length +
-                '">' +
-                spr("tc:" + k, 118) +
-                "</span>"
-              : ""
-          )
-          .join("") +
-        "</div>"
-    );
+    if (k > 0) el.style.zoom = k.toFixed(3);
   }
 
+  function phases(nf) {
+    const from = nf > 1 ? 0 : nf - 5,
+      k = Math.min(6, nf - from + 1);
+    return Array.from({ length: k }, (_, i) => {
+      const d = Math.round(from + (i * (nf - from)) / (k - 1));
+      return `<span${i === k - 1 ? ' class="on"' : ""}>${spr("mg:" + moonIdx((S.age + d + 30) % 30), 46)}</span>`;
+    }).join("");
+  }
+
+  function wSaves() {
+    return sv8(Object.keys(D.sv.sv[K]).length ? 0 : 1);
+  }
+
+  function fitCards(el) {
+    const box = el.parentElement,
+      W = box.clientWidth,
+      H = box.clientHeight,
+      nn = el.childElementCount,
+      gap = 12;
+    let best = { k: 0 };
+    for (let r = 1; r <= 5; r++) {
+      const c = Math.ceil(nn / r),
+        k = Math.min(
+          W / (c * (120 + gap) - gap),
+          H / (r * (170 + gap) - gap),
+          1.2
+        );
+      if (k > best.k * 1.02) best = { c, k };
+    }
+    el.style.gridTemplateColumns = `repeat(${best.c},120px)`;
+    el.style.zoom = best.k.toFixed(3);
+  }
+
+  const geo8 = () => {
+    const e = page.query("#pf .sv8"),
+      w = e?.clientWidth || 918,
+      h = e?.clientHeight || 350,
+      k = Math.min(h / 844, w / 1200),
+      W = w / k,
+      H = h / k,
+      side = W > 1800,
+      x0 = side ? 108 : 66,
+      rw = Math.min(1400, W - x0 - 66),
+      V = Math.floor((H - 52) / 130);
+    return {
+      k,
+      W,
+      H,
+      V,
+      x0,
+      rw,
+      sx: x0 - 46,
+      sw: rw + (side ? 0 : 34),
+      bw: rw - 662 + (side ? 0 : 34),
+      pt: (H - 52) / V,
+      slim: rw < 1200,
+    };
+  };
+
+  function vr6() {
+    const v = page.query("#pf .vw6");
+    return v ? Math.max(1, Math.round(v.clientHeight / RH)) : 6;
+  }
+
+  function sy6() {
+    const e = page.query("#pf .req6:not(.e6)");
+    if (!e) return;
+    const N = rqL().length,
+      v = vr6(),
+      [h, y] = sbT(N),
+      b = e.querySelector(".sb6 i");
+    e.classList.toggle("ns6", N <= v);
+    RT[K] = Math.max(0, Math.min(N - v, RT[K]));
+    e.querySelector(".ls6").style.transform =
+      "translateY(" + -RT[K] * RH + "px)";
+    b.style.height = h + "px";
+    b.style.top = y + "px";
+  }
   const tiles = {
     hero: {
       mode: "fill",
@@ -3485,34 +2523,26 @@ p=lid(p,e0,g.x);p=lid(p,e1,g.y);vec2 v=vec2(p.x/A,p.y);if(v.x<0.||v.x>1.||v.y<0.
         n(S.money) +
         ", " +
         pt2(S.seconds),
-      sizes: {
-        "2x1": () => zHero("2x1"),
-        "3x1": wHero,
-        "4x1": () => zHero("4x1"),
-      },
-      base: "3x1",
+      sizes: { "2x1": wHero, "3x1": wHero },
+      base: "2x1",
     },
     today: {
       mode: "fill",
       summary: () => md(S.month, S.day),
-      sizes: { "1x1": zToday, "2x1": wDate },
-      base: "2x1",
+      sizes: { "1x1": wDate, "2x1": wDate },
+      base: "1x1",
     },
     "full-moon": {
       mode: "fill",
       summary: () => nextFull() + " " + t("days"),
-      sizes: { "1x1": wFull, "2x1": zMoon },
+      sizes: { "1x1": () => wFull("1x1"), "2x1": () => wFull("2x1") },
       base: "1x1",
     },
     "social-links": {
       mode: "fill",
       summary: () => S.links.filter((l) => l.rank > 0).length + "/22",
-      sizes: {
-        "2x2": () => zLinks("2x2"),
-        "3x2": wLinks,
-        "4x2": () => zLinks("4x2"),
-      },
-      base: "3x2",
+      sizes: { "2x2": wLinks, "3x2": wLinks },
+      base: "2x2",
     },
     "social-stats": {
       mode: "fill",
@@ -3524,26 +2554,26 @@ p=lid(p,e0,g.x);p=lid(p,e1,g.y);vec2 v=vec2(p.x/A,p.y);if(v.x<0.||v.x>1.||v.y<0.
               : g(x.name) + " " + x.lv + " " + rk(x)
           )
           .join(", "),
-      sizes: { "2x2": wSocial, "3x1": zSoc },
+      sizes: { "2x2": () => wSocial("2x2"), "2x1": () => wSocial("2x1") },
       base: "2x2",
     },
     party: {
       mode: "fill",
       summary: () =>
         S.party.map((p) => (p.name || hero()) + " Lv " + p.lv).join(", "),
-      sizes: { "2x2": wParty, "3x2": zParty },
+      sizes: { "2x2": () => wParty("2x2"), "3x2": () => wParty("3x2") },
       base: "2x2",
     },
     persona: {
       mode: "fill",
       summary: () => S.stock.map((p) => g(p.name) + " Lv " + p.lv).join(", "),
-      sizes: { "2x3": wPersona, "4x2": zPers },
+      sizes: { "2x3": wPersona, "3x2": wPersona },
       base: "2x3",
     },
     compendium: {
       mode: "fill",
       summary: () => S.comp + "/" + S.compTotal,
-      sizes: { "1x1": wComp, "2x1": zComp },
+      sizes: { "1x1": () => wComp("1x1"), "2x1": () => wComp("2x1") },
       base: "1x1",
     },
     items: {
@@ -3552,58 +2582,40 @@ p=lid(p,e0,g.x);p=lid(p,e1,g.y);vec2 v=vec2(p.x/A,p.y);if(v.x<0.||v.x>1.||v.y<0.
         S.inv
           .map((q) => g(q[0]) + " " + (typeof q[1] === "number" ? q[1] : q[2]))
           .join(", "),
-      sizes: { "1x1": wItems, "2x1": zItems },
+      sizes: { "1x1": () => wItems("1x1"), "2x1": () => wItems("2x1") },
       base: "1x1",
     },
     calendar: {
       mode: "fill",
       summary: () => mName(CM),
-      sizes: { "2x2": wCal },
+      sizes: { "2x2": wCal, "1x2": wCal },
       base: "2x2",
     },
     saves: {
-      mode: "center",
+      mode: "fill",
       summary: () => txt9(page.query("#pf .sv8")),
-      sizes: { "4x2": () => sv8(Object.keys(D.sv.sv[K]).length ? 0 : 1) },
-      base: "4x2",
+      sizes: { "3x2": wSaves, "2x2": wSaves },
+      base: "3x2",
     },
     requests: {
-      mode: "center",
+      mode: "fill",
       summary: () => ELZ() + ", " + zS().c + "/" + zS().t,
-      sizes: { "4x2": () => wReq() },
-      base: "4x2",
+      sizes: { "3x2": () => wReq(), "2x2": () => wReq() },
+      base: "3x2",
     },
     tartarus: {
-      mode: "center",
+      mode: "fill",
       summary: () => tarText(zS().r),
-      sizes: { "4x2": () => wTar() },
-      base: "4x2",
+      sizes: { "3x2": () => wTar(), "2x2": () => wTar() },
+      base: "3x2",
     },
   };
-  const fitHero = (e) => {
-    const parts = [...e.querySelectorAll(".ha4,.hb4")];
-    if (e.matches(".v21.ax3"))
-      parts.forEach((x) => {
-        x.style.top = x.style.scale = "";
-        const w = x.offsetLeft + x.offsetWidth - 172;
-        if (w <= 282) return;
-        const k = (282 - x.offsetLeft + 172) / x.offsetWidth;
-        x.style.scale = k.toFixed(3);
-        if (x.matches(".hb4"))
-          x.style.top =
-            x.offsetTop - Math.round(x.offsetHeight * (1 - k) * 0.6) + "px";
-        else x.style.transformOrigin = "0 100%";
-      });
-    else if (e.matches(".v21")) {
-      const h = e.querySelector(".hm4"),
-        w = Math.max(...parts.map((x) => x.offsetLeft + x.offsetWidth - 172));
-      h.style.scale = w > 262 ? ((0.82 * 262) / w).toFixed(3) : "";
-    }
-  };
+
   const fitText = () => {
     fitAll();
-    page.board.querySelectorAll(".hero").forEach(fitHero);
+    sy8();
     dr8();
+    sy6();
   };
   return {
     tiles,

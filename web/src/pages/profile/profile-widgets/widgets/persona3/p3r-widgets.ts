@@ -40,17 +40,17 @@ const widget = (type: P3RWidgetType, tile: string, ...sizes: string[]) =>
   createEngineWidget(game, { type, tile, sizes });
 
 export const p3rWidgets: Record<P3RWidgetType, ComponentType<WidgetProps>> = {
-  g_p3r_hero: widget("g_p3r_hero", "hero", "3x1", "2x1", "4x1"),
-  g_p3r_today: widget("g_p3r_today", "today", "2x1", "1x1"),
+  g_p3r_hero: widget("g_p3r_hero", "hero", "2x1", "3x1"),
+  g_p3r_today: widget("g_p3r_today", "today", "1x1", "2x1"),
   g_p3r_moon: widget("g_p3r_moon", "full-moon", "1x1", "2x1"),
-  g_p3r_links: widget("g_p3r_links", "social-links", "3x2", "2x2", "4x2"),
-  g_p3r_social: widget("g_p3r_social", "social-stats", "2x2", "3x1"),
+  g_p3r_links: widget("g_p3r_links", "social-links", "2x2", "3x2"),
+  g_p3r_social: widget("g_p3r_social", "social-stats", "2x2", "2x1"),
   g_p3r_party: widget("g_p3r_party", "party", "2x2", "3x2"),
-  g_p3r_persona: widget("g_p3r_persona", "persona", "2x3", "4x2"),
+  g_p3r_persona: widget("g_p3r_persona", "persona", "2x3", "3x2"),
   g_p3r_compendium: widget("g_p3r_compendium", "compendium", "1x1", "2x1"),
   g_p3r_items: widget("g_p3r_items", "items", "1x1", "2x1"),
-  g_p3r_calendar: widget("g_p3r_calendar", "calendar", "2x2"),
-  g_p3r_saves: widget("g_p3r_saves", "saves", "4x2"),
-  g_p3r_requests: widget("g_p3r_requests", "requests", "4x2"),
-  g_p3r_tartarus: widget("g_p3r_tartarus", "tartarus", "4x2"),
+  g_p3r_calendar: widget("g_p3r_calendar", "calendar", "2x2", "1x2"),
+  g_p3r_saves: widget("g_p3r_saves", "saves", "3x2", "2x2"),
+  g_p3r_requests: widget("g_p3r_requests", "requests", "3x2", "2x2"),
+  g_p3r_tartarus: widget("g_p3r_tartarus", "tartarus", "3x2", "2x2"),
 };
