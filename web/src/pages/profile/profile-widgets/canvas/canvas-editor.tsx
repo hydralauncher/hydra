@@ -7,7 +7,7 @@ import {
 import { useTranslation } from "react-i18next";
 import cn from "classnames";
 import { EditProfileMedia } from "../../edit-profile-modal/edit-profile-media";
-import { readingOrder, type OverlapMap } from "../layout/grid-model";
+import { readingOrder } from "../layout/grid-model";
 import type { WidgetType } from "../layout/layout-document";
 import type { useProfileLayout } from "../layout/use-profile-layout";
 import type { StatsGame } from "../registry/widget-registry";
@@ -36,7 +36,6 @@ interface CanvasEditorProps {
   content: TrayContent;
   tray: ReturnType<typeof useTrayPlacement>;
   usedRows: number;
-  overlaps: OverlapMap;
   target: CellTarget | null;
   onAdd: (type: WidgetType, source: HTMLElement | null) => void;
   popover: EditBarPopover;
@@ -59,7 +58,6 @@ export function CanvasEditor({
   content,
   tray,
   usedRows,
-  overlaps,
   target,
   onAdd,
   popover,
@@ -134,10 +132,6 @@ export function CanvasEditor({
       <WidgetSettingsPanel
         key={single.id}
         widget={single}
-        overlapsWith={[...(overlaps[single.id] ?? [])].map((id) => {
-          const other = widgets.find((w) => w.id === id);
-          return other ? actions.nameOf(other.type) : id;
-        })}
         onBack={
           narrow
             ? closeTray
@@ -151,7 +145,6 @@ export function CanvasEditor({
         onChange={(patch) => actions.updateSettings(single.id, patch)}
         onSay={actions.say}
         onResize={(size) => actions.resizeTo(single.id, size)}
-        onMoveToFree={() => actions.moveToFree(single.id)}
         order={
           narrow
             ? {
@@ -239,7 +232,6 @@ export function CanvasEditor({
           canRedo={layout.canRedo}
           usedRows={usedRows}
           widgetCount={widgets.length}
-          overlapCount={Object.keys(overlaps).length}
           highlightColor={layout.highlightColor}
           popover={popover}
           isLibraryOpen={isLibrary}
@@ -253,7 +245,6 @@ export function CanvasEditor({
             onHideToast();
             layout.redo();
           }}
-          onFix={actions.fixAll}
           onHighlight={layout.commitHighlight}
           onClearAll={() => {
             actions.clearAll();

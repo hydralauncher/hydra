@@ -13,6 +13,7 @@ import { buildProfilePath } from "@shared";
 import { focusIfLost } from "../focus-if-lost";
 import { ProfileGiftButton } from "../profile-hero/profile-gift-button";
 import { useFriendActions } from "../profile-hero/use-friend-actions";
+import { preloadEditSounds } from "../profile-widgets/canvas/edit-sound-player";
 import { ProfileMoreActions } from "./profile-more-actions";
 import { ProfileVisitorActions } from "./profile-visitor-actions";
 import { useStoreLink } from "./use-store-link";
@@ -84,6 +85,7 @@ export function ProfileHeroActions({
         data-track="profile_edit"
         data-widgets-toggle=""
         theme="outline"
+        onPointerEnter={preloadEditSounds}
         onClick={onEdit}
         className="profile-showcase-actions__button"
         title={isPhone ? t("edit_profile") : undefined}

@@ -15,7 +15,6 @@ import cn from "classnames";
 import {
   GRID_COLUMNS,
   offeredRows,
-  overlaps,
   sizeLabel,
   usedRows,
   type GridRect,
@@ -51,6 +50,8 @@ import type { DotField } from "./dot-field";
 import { DotGrid } from "./dot-grid";
 import { endSwell, playSettle, playSwell } from "./edit-wave";
 import { EditLayer } from "./edit-layer";
+import type { LandingSound } from "./edit-sounds";
+import { preloadEditSounds } from "./edit-sound-player";
 import { LayoutLoadError } from "./layout-load-error";
 import { CanvasToast } from "./canvas-toast";
 import {
@@ -103,7 +104,7 @@ const CHANGE_OF: Record<DragKind, RoomChange> = {
 };
 
 const NEW_MS = 700;
-const MAKE_ROOM_MS = 90;
+const MAKE_ROOM_MS = 120;
 const CLICK_BLOCK_MS = 80;
 
 const TOAST_BOTTOM = 64;
@@ -306,19 +307,31 @@ export function WidgetCanvas({
   };
 
   const handledShift = useRef<string | null>(null);
-  const { drag, ghost, chipRef, draggedRef, startDrag, consumeFlip } =
+  const landingSound = useRef<LandingSound>("drop");
+  const pendingResize = useRef<PendingFlip | null>(null);
+  const { drag, ghost, refused, chipRef, draggedRef, startDrag, consumeFlip } =
     useCanvasDrag({
       gridRef,
       enabled: canArrange,
       placed,
+      canResize: (id, rect) => actions.planFor(id, rect, "resize") !== null,
+      onSnap: (id) => {
+        pendingResize.current = {
+          id,
+          from: gridRef.current ? rectOf(gridRef.current, id) : null,
+        };
+      },
       onMove: (id, rect) => {
         if (actions.place(id, rect, "move")) handledShift.current = id;
+        else landingSound.current = "deny";
       },
       onResize: (id, rect) => {
+        landingSound.current = "resize";
         if (actions.place(id, rect, "resize")) handledShift.current = id;
       },
       onDrop: (type, rect) => {
         const id = actions.add(type, rect);
+        landingSound.current = "add";
         if (id) {
           setNewId(id);
           openSettings.expect(id);
@@ -330,6 +343,7 @@ export function WidgetCanvas({
         openSettings.cancel();
         arrivals.makeWay(info.id);
         setNewId(null);
+        landingSound.current = info.kind === "resize" ? "resize" : "drop";
         if (info.kind === "new" || !info.id) return;
         if (gridRef.current) endSwell(gridRef.current, info.id);
         if (!selection.ids.includes(info.id)) selection.setIds([info.id]);
@@ -372,7 +386,9 @@ export function WidgetCanvas({
   useLayoutEffect(() => {
     if (drag) return;
     const flip = consumeFlip();
-    if (flip && gridRef.current) playDrop(gridRef.current, flip);
+    if (flip && gridRef.current) {
+      playDrop(gridRef.current, { ...flip, landing: landingSound.current });
+    }
   });
 
   const { openAfter } = openSettings;
@@ -421,7 +437,10 @@ export function WidgetCanvas({
     return () => playSettle(grid);
   }, [canEdit]);
 
-  const pendingResize = useRef<PendingFlip | null>(null);
+  useEffect(() => {
+    if (canArrange) preloadEditSounds();
+  }, [canArrange]);
+
   const { resizeTo } = actions;
   const editorActions = {
     ...actions,
@@ -433,12 +452,6 @@ export function WidgetCanvas({
       return true;
     },
   };
-
-  useLayoutEffect(() => {
-    const resize = pendingResize.current;
-    pendingResize.current = null;
-    if (resize && gridRef.current) playResize(gridRef.current, resize);
-  }, [widgets]);
 
   useCanvasKeys({
     enabled: canArrange && !tour,
@@ -548,7 +561,11 @@ export function WidgetCanvas({
   );
   const settledGhost = useSettled(ghost, MAKE_ROOM_MS);
   const plan = useMemo(() => planAt(ghost), [planAt, ghost]);
-  const preview = useMemo(() => planAt(settledGhost), [planAt, settledGhost]);
+  const isResizing = drag?.kind === "resize";
+  const preview = useMemo(
+    () => (isResizing ? plan : planAt(settledGhost)),
+    [isResizing, plan, planAt, settledGhost]
+  );
 
   const shown = useMemo(
     () =>
@@ -576,27 +593,37 @@ export function WidgetCanvas({
         shown.reduce((sum, w) => sum + w.size.h, 0)
       )
     : Math.max(1, canEdit ? offeredRows(placed, maxRows()) : used);
-  const bad = canEdit ? overlaps(placed) : {};
   const dragWidget =
     drag && drag.kind !== "new"
       ? placed.find((p) => p.id === drag.id)
       : undefined;
-  const badShown =
-    canEdit && drag?.kind === "new" && ghost && !plan
-      ? overlaps([...placed, { ...ghost, id: "", type: drag.type ?? "" }])
-      : bad;
-  const ghostValid = !ghost || plan !== null;
-  const landing = plan?.rect ?? ghost;
+  const ghostValid = plan !== null || ghost !== settledGhost || !ghost;
+  const landing = isResizing ? null : (plan?.rect ?? ghost);
 
   const tourStep = tour?.steps[tour.index];
   const tourWidgetId =
     tour && tourStep !== "color" && tourStep !== "add" ? tour.widgetId : null;
 
   const arranged = useMemo(
-    () => (preview ? arrange(list, preview.moved) : list),
-    [list, preview]
+    () =>
+      preview
+        ? arrange(
+            list,
+            isResizing && drag?.id
+              ? new Map([...preview.moved, [drag.id, preview.rect]])
+              : preview.moved
+          )
+        : list,
+    [list, preview, isResizing, drag]
   );
   const frames = canArrange ? arranged : shown;
+
+  useLayoutEffect(() => {
+    const resize = pendingResize.current;
+    pendingResize.current = null;
+    if (resize && gridRef.current) playResize(gridRef.current, resize);
+  }, [widgets, frames]);
+
   useWidgetShift({
     gridRef,
     enabled: canArrange,
@@ -606,7 +633,7 @@ export function WidgetCanvas({
   const isBare = canEdit && frames.length === 0;
 
   let footprintLabel = "";
-  if (ghost && !(dragWidget && drag?.kind === "resize")) {
+  if (ghost && !isResizing) {
     const size = sizeLabel(ghost.w, ghost.h);
     const head = ghostValid ? "" : `${t("widget_no_space")} · `;
     footprintLabel = dragWidget
@@ -690,8 +717,8 @@ export function WidgetCanvas({
         "widget-canvas--tray": isTrayOpen,
         "widget-canvas--narrow": narrow,
         "widget-canvas--bare": isBare,
-        "widget-canvas--dragging": Boolean(drag) && drag?.kind !== "resize",
-        "widget-canvas--resizing": drag?.kind === "resize",
+        "widget-canvas--dragging": Boolean(drag) && !isResizing,
+        "widget-canvas--resizing": isResizing,
       })}
       data-loaded={layout.isLoaded}
     >
@@ -709,7 +736,7 @@ export function WidgetCanvas({
               {canArrange && (
                 <CanvasCells
                   placed={
-                    leavingIds.size || preview?.moved.size
+                    leavingIds.size || preview?.moved.size || isResizing
                       ? arranged.map(toPlaced)
                       : placed
                   }
@@ -744,19 +771,21 @@ export function WidgetCanvas({
                 <WidgetFrame
                   key={widget.id}
                   widget={widget}
-                  savedWidth={savedWidths.get(widget.id) ?? widget.size.w}
+                  savedWidth={
+                    (canArrange ? undefined : savedWidths.get(widget.id)) ??
+                    widget.size.w
+                  }
                   isEditing={canEdit}
                   isSelected={canEdit && selection.ids.includes(widget.id)}
                   isDragging={drag?.kind === "move" && drag.id === widget.id}
-                  isResizing={drag?.kind === "resize" && drag.id === widget.id}
-                  isBad={
-                    Boolean(badShown[widget.id]) ||
-                    (!ghostValid && drag?.id === widget.id)
-                  }
+                  isResizing={isResizing && drag?.id === widget.id}
+                  isBad={!ghostValid && drag?.id === widget.id}
                   isNew={widget.id === newId}
                   isLeaving={leavingIds.has(widget.id)}
                   isTour={widget.id === tourWidgetId}
-                  ghost={drag?.id === widget.id ? ghost : null}
+                  refused={
+                    isResizing && drag?.id === widget.id ? refused : null
+                  }
                   onPointerDown={startMove}
                   onResizePointerDown={startResize}
                   onSelect={handleSelect}
@@ -811,7 +840,6 @@ export function WidgetCanvas({
                 content={content}
                 tray={tray}
                 usedRows={used}
-                overlaps={bad}
                 target={target}
                 onAdd={addFromList}
                 popover={popover}

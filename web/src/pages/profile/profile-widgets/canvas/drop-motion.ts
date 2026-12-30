@@ -1,8 +1,13 @@
-import { knock } from "./knock";
+import {
+  playLandSound,
+  playResizeSound,
+  type LandingSound,
+} from "./edit-sounds";
 
 export interface PendingFlip {
   id: string;
   from: DOMRect | null;
+  landing?: LandingSound;
   lean?: { angle: number; x: number; y: number };
 }
 
@@ -107,10 +112,26 @@ export function dust(grid: HTMLElement, el: HTMLElement) {
   }
 }
 
-export function thud(grid: HTMLElement, id: string, delay: number) {
+export function thud(
+  grid: HTMLElement,
+  id: string,
+  delay: number,
+  landing: LandingSound = "drop",
+  glideFrom?: number
+) {
   if (prefersReducedMotion() || !grid.animate) return;
+  const slot = widgetEl(grid, id);
+  if (slot) {
+    const { left, top } = grid.getBoundingClientRect();
+    const rect = new DOMRect(
+      left + slot.offsetLeft,
+      top + slot.offsetTop,
+      slot.offsetWidth,
+      slot.offsetHeight
+    );
+    playLandSound(landing, rect, delay, glideFrom);
+  }
   window.setTimeout(() => {
-    void knock();
     const me = widgetEl(grid, id);
     if (!me?.animate) return;
     const r = me.getBoundingClientRect();
@@ -158,10 +179,11 @@ function straighten(
 ) {
   if (!lean || Math.abs(lean.angle) < MIN_LEAN) return;
   const transformOrigin = `${lean.x + dx}px ${lean.y + dy}px`;
+  const filter = "opacity(1)";
   el.animate(
     [
-      { rotate: `${lean.angle}deg`, transformOrigin },
-      { rotate: "0deg", transformOrigin },
+      { rotate: `${lean.angle}deg`, transformOrigin, filter },
+      { rotate: "0deg", transformOrigin, filter },
     ],
     { duration: LEAN_DURATION, easing: LEAN_EASE }
   );
@@ -184,12 +206,18 @@ export function playDrop(grid: HTMLElement, flip: PendingFlip) {
       window.setTimeout(() => {
         el.style.transition = "";
       }, GLIDE_CLEANUP_MS);
-      thud(grid, flip.id, GLIDE_THUD_DELAY);
+      thud(
+        grid,
+        flip.id,
+        GLIDE_THUD_DELAY,
+        flip.landing,
+        flip.from.left + flip.from.width / 2
+      );
       return;
     }
   }
   slam(el);
-  thud(grid, flip.id, SLAM_THUD_DELAY);
+  thud(grid, flip.id, SLAM_THUD_DELAY, flip.landing);
 }
 
 export function playShift(el: HTMLElement, dx: number, dy: number) {
@@ -212,6 +240,11 @@ export function playShift(el: HTMLElement, dx: number, dy: number) {
 export const rectOf = (grid: HTMLElement, id: string) =>
   widgetEl(grid, id)?.getBoundingClientRect() ?? null;
 
+function sizeOf(part: Element) {
+  const { width, height } = getComputedStyle(part);
+  return { width, height };
+}
+
 export function playResize(grid: HTMLElement, { id, from }: PendingFlip) {
   const el = widgetEl(grid, id);
   if (!el?.animate || !from || prefersReducedMotion()) return;
@@ -222,12 +255,16 @@ export function playResize(grid: HTMLElement, { id, from }: PendingFlip) {
     }
   }
   const to = el.getBoundingClientRect();
+  const contents = [...el.children]
+    .filter((part) => !part.matches(FRAME_CONTROLS))
+    .map((part) => ({ part, ...sizeOf(part) }));
   if (
     Math.abs(from.width - to.width) < 1 &&
     Math.abs(from.height - to.height) < 1
   ) {
     return;
   }
+  playResizeSound(to);
   const timing = {
     id: RESIZE_ID,
     duration: RESIZE_DURATION,
@@ -249,8 +286,20 @@ export function playResize(grid: HTMLElement, { id, from }: PendingFlip) {
     timing
   );
   // The content switches to its new layout at once, so it fades in.
-  for (const part of el.children) {
-    if (part.matches(FRAME_CONTROLS)) continue;
-    part.animate([{ opacity: 0 }, { opacity: 1 }], timing);
+  for (const { part, width, height } of contents) {
+    const still = {
+      width,
+      height,
+      flexGrow: 0,
+      flexShrink: 0,
+      flexBasis: height,
+    };
+    part.animate(
+      [
+        { ...still, opacity: 0 },
+        { ...still, opacity: 1 },
+      ],
+      timing
+    );
   }
 }

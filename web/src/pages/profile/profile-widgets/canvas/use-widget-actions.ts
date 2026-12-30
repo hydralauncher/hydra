@@ -2,7 +2,6 @@ import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import {
   GRID_COLUMNS,
-  nearestFree,
   packInOrder,
   readingOrder,
   sizeLabel,
@@ -100,12 +99,6 @@ export function useWidgetActions({
     [commitWidgets, nameOf, onAdded, placed, planFor, say, t, widgets]
   );
 
-  const updateRect = useCallback(
-    (id: string, rect: GridRect) =>
-      commitWidgets(widgets.map((w) => (w.id === id ? withRect(w, rect) : w))),
-    [commitWidgets, widgets]
-  );
-
   const place = useCallback(
     (id: string, rect: GridRect, change: RoomChange) => {
       const plan = planFor(id, rect, change);
@@ -162,11 +155,8 @@ export function useWidgetActions({
         maxRows() - widget.size.h + 1
       );
       if (col === widget.pos.col && row === widget.pos.row) return false;
-      return place(
-        id,
-        { col, row, w: widget.size.w, h: widget.size.h },
-        "move"
-      );
+      const rect = { col, row, w: widget.size.w, h: widget.size.h };
+      return place(id, rect, "move");
     },
     [place, widgets]
   );
@@ -206,21 +196,6 @@ export function useWidgetActions({
     [place, say, t, widgets]
   );
 
-  const moveToFree = useCallback(
-    (id: string) => {
-      const widget = placed.find((p) => p.id === id);
-      if (!widget) return;
-      const others = placed.filter((p) => p.id !== id);
-      const spot = nearestFree(others, widget, maxRows());
-      if (!spot) {
-        say(t("widgets_no_free_spot", { size: sizeLabel(widget.w, widget.h) }));
-        return;
-      }
-      updateRect(id, { ...spot, w: widget.w, h: widget.h });
-    },
-    [placed, say, t, updateRect]
-  );
-
   const resolve = useCallback(() => {
     const result = repairLayout(widgets);
     if (!result) {
@@ -238,12 +213,6 @@ export function useWidgetActions({
     return result;
   }, [commitWidgets, say, t, widgets]);
 
-  const fixAll = useCallback(() => {
-    const resolved = resolve();
-    if (resolved?.moved)
-      say(t("widgets_fixed", { count: resolved.moved }), true);
-  }, [resolve, say, t]);
-
   return {
     placed,
     nameOf,
@@ -257,8 +226,6 @@ export function useWidgetActions({
     nudge,
     shiftOrder,
     resizeTo,
-    moveToFree,
     resolve,
-    fixAll,
   };
 }

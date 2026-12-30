@@ -8,7 +8,7 @@ import {
 import cn from "classnames";
 import { useTranslation } from "react-i18next";
 import { PencilIcon, TrashIcon } from "@primer/octicons-react";
-import { sizeLabel, type GridRect } from "../layout/grid-model";
+import { sizeLabel, type WidgetSize } from "../layout/grid-model";
 import type { LayoutWidget } from "../layout/layout-document";
 import { widgetSpec } from "../registry/widget-registry";
 import { usePreviewedWidget } from "../widgets/use-previewed-widget";
@@ -27,7 +27,7 @@ interface WidgetFrameProps {
   isNew: boolean;
   isLeaving: boolean;
   isTour: boolean;
-  ghost: GridRect | null;
+  refused: WidgetSize | null;
   onPointerDown: (event: ReactPointerEvent, widget: LayoutWidget) => void;
   onResizePointerDown: (event: ReactPointerEvent, widget: LayoutWidget) => void;
   onSelect: (widget: LayoutWidget, additive: boolean) => void;
@@ -59,7 +59,7 @@ export const WidgetFrame = memo(function WidgetFrame({
   isNew,
   isLeaving,
   isTour,
-  ghost,
+  refused,
   onPointerDown,
   onResizePointerDown,
   onSelect,
@@ -78,7 +78,6 @@ export const WidgetFrame = memo(function WidgetFrame({
     gridRow: `${widget.pos.row} / span ${widget.size.h}`,
   };
   const Component = spec.Component;
-  const shownSize = isResizing && ghost ? ghost : widget.size;
 
   const handleKeyDown = (event: ReactKeyboardEvent) => {
     if (event.target !== event.currentTarget) return;
@@ -175,17 +174,18 @@ export const WidgetFrame = memo(function WidgetFrame({
               </button>
             </div>
             {isBad && (
-              <span className="widget-frame__bad">
-                {t(
-                  isDragging || isResizing
-                    ? "widget_no_space"
-                    : "widget_overlaps"
-                )}
-              </span>
+              <span className="widget-frame__bad">{t("widget_no_space")}</span>
             )}
             {isResizing && (
-              <span className="widget-frame__size">
-                {sizeLabel(shownSize.w, shownSize.h)}
+              <span
+                key={sizeLabel(...(refused ?? [widget.size.w, widget.size.h]))}
+                className={cn("widget-frame__size", {
+                  "widget-frame__size--refused": refused,
+                })}
+              >
+                {refused
+                  ? `${t("widget_no_space")} · ${sizeLabel(...refused)}`
+                  : sizeLabel(widget.size.w, widget.size.h)}
               </span>
             )}
             {spec.sizes.length > 1 && (

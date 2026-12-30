@@ -59,7 +59,8 @@ $bar-shown: ":is(.widget-frame--editing#{$hovered}, .widget-frame--editing:focus
     transition:
       translate 0.3s $slab-ease,
       box-shadow 0.3s $slab-ease,
-      border-color 0.15s ease;
+      border-color 0.15s ease,
+      opacity 0.2s ease;
 
     &#{$hovered} {
       --ol: #{globals.$muted-color};
@@ -94,7 +95,7 @@ $bar-shown: ":is(.widget-frame--editing#{$hovered}, .widget-frame--editing:focus
   }
 
   // The resting lift must match REST_PX in edit-wave.ts.
-  &--editing:not(.widget-frame--lift):not(.widget-frame--sizing) {
+  &--editing:not(.widget-frame--lift) {
     translate: 0 -3px;
     box-shadow:
       0 0 0 1px var(--ol),
@@ -102,9 +103,9 @@ $bar-shown: ":is(.widget-frame--editing#{$hovered}, .widget-frame--editing:focus
       0 12px 18px -8px rgba(0, 0, 0, 0.6);
   }
 
-  &--editing#{$hovered}:not(.widget-frame--lift):not(.widget-frame--sizing),
-  &--editing:focus-visible:not(.widget-frame--lift):not(.widget-frame--sizing),
-  &--selected:not(.widget-frame--lift):not(.widget-frame--sizing) {
+  &--editing#{$hovered}:not(.widget-frame--lift),
+  &--editing:focus-visible:not(.widget-frame--lift),
+  &--selected:not(.widget-frame--lift) {
     translate: 0 -6px;
     box-shadow:
       0 0 0 1px var(--ol),
@@ -137,6 +138,7 @@ $bar-shown: ":is(.widget-frame--editing#{$hovered}, .widget-frame--editing:focus
       rotate(var(--tilt, 0deg));
     transform-origin: var(--ox, 50%) var(--oy, 50%);
     translate: 0 -10px;
+    filter: opacity(1);
     border-color: var(--ol);
     box-shadow:
       0 0 0 1px var(--ol),
@@ -147,19 +149,13 @@ $bar-shown: ":is(.widget-frame--editing#{$hovered}, .widget-frame--editing:focus
   &.widget-frame--sizing {
     --ol: #{globals.$muted-color};
     z-index: 7;
-    width: var(--rw);
-    height: var(--rh);
-    justify-self: start;
-    align-self: start;
-    border-color: var(--ol);
-    box-shadow:
-      0 0 0 1px transparent,
-      0 0 0 1px transparent,
-      0 0 0 -8px transparent;
+
+    &:has(.widget-frame__size--refused) {
+      --ol: #{$overlap-red};
+    }
   }
 
-  &--bad.widget-frame--lift,
-  &--bad.widget-frame--sizing {
+  &--bad.widget-frame--lift {
     --ol: #{$overlap-red};
   }
 
@@ -471,6 +467,17 @@ $bar-shown: ":is(.widget-frame--editing#{$hovered}, .widget-frame--editing:focus
     display: flex;
     align-items: center;
     pointer-events: none;
+    transform-origin: 100% 100%;
+    animation: widget-size-pop 0.24s $slab-ease;
+
+    &--refused {
+      background: $overlap-red;
+      color: #fff;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      animation: none;
+    }
   }
 
   &__resize {
@@ -491,13 +498,31 @@ $bar-shown: ":is(.widget-frame--editing#{$hovered}, .widget-frame--editing:focus
 
     &::before {
       content: "";
-      width: 11px;
-      height: 11px;
+      flex: none;
+      box-sizing: border-box;
+      width: 13px;
+      height: 13px;
       border-right: 2px solid globals.$muted-color;
       border-bottom: 2px solid globals.$muted-color;
       border-radius: 0 0 3px 0;
       filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.9));
+      transition:
+        width 0.2s $slab-ease,
+        height 0.2s $slab-ease,
+        border-color 0.15s ease;
     }
+
+    &:hover::before {
+      width: 15px;
+      height: 15px;
+    }
+  }
+
+  &--sizing &__resize::before,
+  &--sizing &__resize:hover::before {
+    width: 19px;
+    height: 19px;
+    border-color: var(--ol);
   }
 
   &--editing#{$hovered} &__resize,
@@ -507,6 +532,12 @@ $bar-shown: ":is(.widget-frame--editing#{$hovered}, .widget-frame--editing:focus
   &--sizing &__resize,
   &--tour &__resize {
     opacity: 1;
+  }
+}
+
+@keyframes widget-size-pop {
+  from {
+    transform: scale(1.35);
   }
 }
 

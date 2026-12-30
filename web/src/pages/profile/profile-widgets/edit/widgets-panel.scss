@@ -600,10 +600,6 @@ $pill-slide: 0.32s $slab-ease;
     gap: 0;
   }
 
-  &--inner-scroll &__warn {
-    margin-bottom: 16px;
-  }
-
   &--inner-scroll &__field:has(> &__moves) {
     margin: 0 -16px;
     padding: 12px 16px;
@@ -629,32 +625,6 @@ $pill-slide: 0.32s $slab-ease;
     line-height: 18px;
     font-weight: 600;
     color: globals.$muted-color;
-  }
-
-  &__warn {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 10px 12px;
-    border-radius: 8px;
-    background: rgba(229, 72, 77, 0.12);
-    border: 1px solid rgba(229, 72, 77, 0.3);
-    font-size: globals.$hint-font-size;
-    line-height: 18px;
-    color: #ffb3b5;
-
-    b {
-      color: $overlap-text;
-      font-weight: 600;
-    }
-
-    .button {
-      align-self: flex-start;
-      height: 30px;
-      min-height: 30px;
-      padding: 0 12px;
-      font-size: globals.$hint-font-size;
-    }
   }
 }
 

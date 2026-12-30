@@ -235,6 +235,16 @@ $cell-outline: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'
     cursor: nwse-resize !important;
     user-select: none !important;
   }
+
+  &--resizing &__cell,
+  &--resizing .widget-frame__hold,
+  &--resizing .widget-frame:not(.widget-frame--sizing) {
+    pointer-events: none;
+  }
+
+  &--resizing .widget-frame:not(.widget-frame--sizing) {
+    opacity: 0.4;
+  }
 }
 
 .app-shell:has(.widget-canvas--editing) {

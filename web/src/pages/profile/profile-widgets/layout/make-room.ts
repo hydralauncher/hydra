@@ -1,12 +1,10 @@
 import {
   GRID_COLUMNS,
-  offeredRows,
   usedRows,
   type GridRect,
   type PlacedWidget,
 } from "./grid-model";
 
-const SEARCH_STEPS = 4000;
 const MAX_SNAP = 2;
 
 export interface RoomPlan {
@@ -16,6 +14,9 @@ export interface RoomPlan {
 
 export type RoomChange = "move" | "resize" | "add";
 
+type Way = "up" | "down" | "left" | "right";
+type Moves = Map<string, GridRect>;
+
 interface RoomRequest {
   placed: readonly PlacedWidget[];
   id: string | null;
@@ -23,6 +24,20 @@ interface RoomRequest {
   change: RoomChange;
   maxRows: number;
 }
+
+const BACK: Record<Way, Way> = {
+  up: "down",
+  down: "up",
+  left: "right",
+  right: "left",
+};
+
+const ASIDE: Record<Way, readonly Way[]> = {
+  up: ["right", "left"],
+  down: ["right", "left"],
+  left: ["down", "up"],
+  right: ["down", "up"],
+};
 
 const touches = (a: GridRect, b: GridRect) =>
   a.col < b.col + b.w &&
@@ -46,85 +61,69 @@ const rectAt = ({ w, h }: GridRect, col: number, row: number): GridRect => ({
   h,
 });
 
-const isCovered = (rect: GridRect, areas: readonly GridRect[]) => {
-  for (let col = rect.col; col < rect.col + rect.w; col++) {
-    for (let row = rect.row; row < rect.row + rect.h; row++) {
-      const cell = { col, row, w: 1, h: 1 };
-      if (!areas.some((area) => touches(area, cell))) return false;
-    }
-  }
-  return true;
-};
-
-function rehome(
-  blockers: readonly PlacedWidget[],
-  taken: readonly GridRect[],
-  rows: number,
-  isAllowed: (rect: GridRect) => boolean
-) {
-  const queue = blockers
-    .map((widget) => {
-      const spots: GridRect[] = [];
-      for (let row = 1; row <= rows - widget.h + 1; row++) {
-        for (let col = 1; col <= GRID_COLUMNS - widget.w + 1; col++) {
-          const spot = rectAt(widget, col, row);
-          if (isAllowed(spot) && !taken.some((rect) => touches(rect, spot))) {
-            spots.push(spot);
-          }
-        }
-      }
-      spots.sort((a, b) => distance(a, widget) - distance(b, widget));
-      return { widget, spots };
-    })
-    .sort(
-      (a, b) =>
-        b.widget.w * b.widget.h - a.widget.w * a.widget.h ||
-        a.widget.row - b.widget.row ||
-        a.widget.col - b.widget.col
-    );
-
-  let steps = 0;
-  let best: Map<string, GridRect> | null = null;
-  let bestTravel = Number.POSITIVE_INFINITY;
-  const chosen: GridRect[] = [];
-
-  const visit = (index: number, travel: number) => {
-    if (travel >= bestTravel) return;
-    if (index === queue.length) {
-      bestTravel = travel;
-      best = new Map(queue.map(({ widget }, i) => [widget.id, chosen[i]]));
-      return;
-    }
-    const { widget, spots } = queue[index];
-    for (const spot of spots) {
-      if (steps++ > SEARCH_STEPS) return;
-      if (chosen.some((rect) => touches(rect, spot))) continue;
-      chosen.push(spot);
-      visit(index + 1, travel + distance(spot, widget));
-      chosen.pop();
-    }
+function boundsOf(rects: readonly GridRect[]): GridRect {
+  const col = Math.min(...rects.map((rect) => rect.col));
+  const row = Math.min(...rects.map((rect) => rect.row));
+  return {
+    col,
+    row,
+    w: Math.max(...rects.map((rect) => rect.col + rect.w)) - col,
+    h: Math.max(...rects.map((rect) => rect.row + rect.h)) - row,
   };
-  visit(0, 0);
-  return best as Map<string, GridRect> | null;
 }
 
-function slide(
+function wayFrom(origin: GridRect, group: GridRect, rect: GridRect): Way {
+  const isBeside =
+    group.col >= origin.col + origin.w || origin.col >= group.col + group.w;
+  const isStacked =
+    group.row >= origin.row + origin.h || origin.row >= group.row + group.h;
+  const to = isBeside || isStacked ? group : rect;
+  const right = to.col + to.w / 2 - origin.col - origin.w / 2;
+  const down = to.row + to.h / 2 - origin.row - origin.h / 2;
+  const isSideways =
+    isBeside === isStacked ? Math.abs(right) > Math.abs(down) : isBeside;
+  if (isSideways) return right > 0 ? "right" : "left";
+  return down > 0 ? "down" : "up";
+}
+
+function clearOf(pusher: GridRect, rect: GridRect, way: Way): GridRect {
+  switch (way) {
+    case "down":
+      return rectAt(rect, rect.col, pusher.row + pusher.h);
+    case "up":
+      return rectAt(rect, rect.col, pusher.row - rect.h);
+    case "right":
+      return rectAt(rect, pusher.col + pusher.w, rect.row);
+    case "left":
+      return rectAt(rect, pusher.col - rect.w, rect.row);
+  }
+}
+
+const nearestFirst: Record<Way, (a: GridRect, b: GridRect) => number> = {
+  down: (a, b) => a.row - b.row || a.col - b.col,
+  up: (a, b) => b.row + b.h - a.row - a.h || a.col - b.col,
+  right: (a, b) => a.col - b.col || a.row - b.row,
+  left: (a, b) => b.col + b.w - a.col - a.w || a.row - b.row,
+};
+
+function push(
   others: readonly PlacedWidget[],
   rect: GridRect,
+  way: Way,
   rows: number,
-  direction: "up" | "down"
-) {
-  const moved = new Map<string, GridRect>();
+  isChained: boolean
+): Moves | null {
+  const moved: Moves = new Map();
+  const inOrder = [...others].sort(nearestFirst[way]);
   const queue: { id: string | null; rect: GridRect }[] = [{ id: null, rect }];
   for (let next = queue.shift(); next; next = queue.shift()) {
     const { id, rect: pusher } = next;
     if (id !== null && moved.get(id) !== pusher) continue;
-    for (const widget of others) {
+    for (const widget of inOrder) {
       const current = moved.get(widget.id) ?? widget;
       if (widget.id === id || !touches(current, pusher)) continue;
-      const row =
-        direction === "down" ? pusher.row + pusher.h : pusher.row - current.h;
-      const pushed = rectAt(current, current.col, row);
+      if (!isChained && !touches(widget, rect)) return null;
+      const pushed = clearOf(pusher, current, way);
       if (!isInside(pushed, rows)) return null;
       moved.set(widget.id, pushed);
       queue.push({ id: widget.id, rect: pushed });
@@ -133,35 +132,32 @@ function slide(
   return moved;
 }
 
-function gentlest(
+function trade(
   others: readonly PlacedWidget[],
-  options: readonly (Map<string, GridRect> | null)[]
-) {
-  const byId = new Map(others.map((widget) => [widget.id, widget]));
-  let best: Map<string, GridRect> | null = null;
-  let bestCost: number[] = [];
-  for (const moved of options) {
-    if (!moved) continue;
-    const travels = [...moved].map(([id, rect]) =>
-      distance(rect, byId.get(id) ?? rect)
+  rect: GridRect,
+  origin: GridRect,
+  rows: number
+): Moves | null {
+  const group = others.filter((widget) => touches(widget, rect));
+  const still = others.filter((widget) => !touches(widget, rect));
+  const bounds = boundsOf(group);
+  const moved: Moves = new Map();
+  for (const widget of group) {
+    const next = rectAt(
+      widget,
+      widget.col + origin.col - bounds.col,
+      widget.row + origin.row - bounds.row
     );
-    const cost = [
-      usedRows(others.map((w) => ({ ...w, ...moved.get(w.id) }))),
-      Math.max(...travels),
-      travels.reduce((sum, travel) => sum + travel, 0),
-    ];
-    const lead = cost.findIndex((value, i) => value !== bestCost[i]);
-    if (!best || (lead >= 0 && cost[lead] < bestCost[lead])) {
-      best = moved;
-      bestCost = cost;
-    }
+    if (!isInside(next, rows) || touches(next, rect)) return null;
+    if (still.some((other) => touches(other, next))) return null;
+    moved.set(widget.id, next);
   }
-  return best;
+  return moved;
 }
 
-function snapsTo(
+function snapsOf(
   rect: GridRect,
-  origin: GridRect | null,
+  origin: GridRect,
   blockers: readonly GridRect[],
   rows: number
 ) {
@@ -174,15 +170,26 @@ function snapsTo(
         const snap = rectAt(rect, col, row);
         const shift = distance(snap, rect);
         if (shift === 0 || shift > MAX_SNAP || !isInside(snap, rows)) continue;
-        if (!touches(snap, blocker)) continue;
-        if (origin && distance(snap, origin) === 0) continue;
+        if (!touches(snap, blocker) || distance(snap, origin) === 0) continue;
         snaps.set(`${col},${row}`, snap);
       }
     }
   }
   return [...snaps.values()].sort(
-    (a, b) => distance(a, rect) - distance(b, rect)
+    (a, b) =>
+      distance(a, rect) - distance(b, rect) || a.row - b.row || a.col - b.col
   );
+}
+
+function firstPlan(
+  spots: readonly GridRect[],
+  movesAt: (spot: GridRect) => Moves | null
+): RoomPlan | null {
+  for (const rect of spots) {
+    const moved = movesAt(rect);
+    if (moved) return { rect, moved };
+  }
+  return null;
 }
 
 export function makeRoom({
@@ -195,44 +202,38 @@ export function makeRoom({
   if (!isInside(rect, maxRows)) return null;
   const origin = placed.find((widget) => widget.id === id) ?? null;
   const others = placed.filter((widget) => widget.id !== id);
-  const blockersOf = (spot: GridRect) =>
-    others.filter((widget) => touches(widget, spot));
-
-  const blockers = blockersOf(rect);
+  const blockers = others.filter((widget) => touches(widget, rect));
   if (blockers.length === 0) return { rect, moved: new Map() };
 
-  const rows = Math.min(
-    maxRows,
-    Math.max(
-      change === "move" ? usedRows(placed) : offeredRows(placed, maxRows),
-      rect.row + rect.h - 1
-    )
-  );
-  const spots = [
-    rect,
-    ...(change === "resize" ? [] : snapsTo(rect, origin, blockers, rows)),
-  ];
-
-  if (origin) {
-    for (const spot of spots) {
-      const inTheWay = blockersOf(spot);
-      const still = others.filter((widget) => !inTheWay.includes(widget));
-      const moved = rehome(inTheWay, [spot, ...still], rows, (next) =>
-        isCovered(next, [origin, ...inTheWay])
-      );
-      if (moved) return { rect: spot, moved };
+  if (change === "resize" && origin) {
+    const isOnlyWider = rect.w > origin.w && rect.h <= origin.h;
+    const ways: Way[] = isOnlyWider ? ["right", "down"] : ["down"];
+    for (const way of ways) {
+      const moved = push(others, rect, way, maxRows, true);
+      if (moved) return { rect, moved };
     }
+    return null;
   }
 
-  for (const spot of spots) {
-    const inTheWay = blockersOf(spot);
-    const still = others.filter((widget) => !inTheWay.includes(widget));
-    const moved = gentlest(others, [
-      slide(others, spot, rows, "down"),
-      slide(others, spot, rows, "up"),
-      rehome(inTheWay, [spot, ...still], rows, () => true),
-    ]);
-    if (moved) return { rect: spot, moved };
+  const rows = Math.max(usedRows(placed), rect.row + rect.h - 1);
+  const way = origin ? wayFrom(origin, boundsOf(blockers), rect) : "down";
+  const pushTo = (spot: GridRect, to: Way) =>
+    push(others, spot, to, origin ? rows : maxRows, false);
+
+  const ahead = pushTo(rect, way);
+  if (ahead) return { rect, moved: ahead };
+
+  if (origin) {
+    const spots = [rect, ...snapsOf(rect, origin, blockers, rows)];
+    const past =
+      firstPlan(spots, (spot) => pushTo(spot, BACK[way])) ??
+      firstPlan(spots, (spot) => trade(others, spot, origin, rows));
+    if (past) return past;
+  }
+
+  for (const side of ASIDE[way]) {
+    const moved = pushTo(rect, side);
+    if (moved) return { rect, moved };
   }
   return null;
 }

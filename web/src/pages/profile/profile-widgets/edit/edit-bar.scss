@@ -11,12 +11,9 @@
 }
 
 $fit-levels: (
-  1: "meter-track",
-  3: "clear-text",
-  4: "label",
-  5: "rows",
-  6: "add-text",
-  7: "conflict-text",
+  1: "rows",
+  2: "add-text",
+  3: "cancel-text",
 );
 
 $bar-text: #e6e7ec;
@@ -36,28 +33,26 @@ $hidden-below: 106px;
   }
 }
 
-.edit-bar {
+@mixin island {
   position: relative;
   isolation: isolate;
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px;
+  gap: 4px;
+  padding: 7px;
   border-radius: 12px;
-  border: 1px solid $float-border;
   box-shadow: $float-shadow;
-  white-space: nowrap;
-  animation: edit-bar-rise 0.8s linear 0.1s backwards;
+  pointer-events: auto;
 
   // A layer of its own, so that the popovers inside the bar stay independent
   // of the blur.
   &::before {
     content: "";
     position: absolute;
-    // Reaches under the border, which would else show the art unblurred.
-    inset: -1px;
+    inset: 0;
     z-index: -1;
     border-radius: 12px;
+    border: 1px solid $float-border;
     background-color: rgba(13, 13, 13, 0.8);
     backdrop-filter: blur($glass-blur) saturate($glass-saturation);
     pointer-events: none;
@@ -67,13 +62,37 @@ $hidden-below: 106px;
       backdrop-filter: none;
     }
   }
+}
+
+.edit-bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 12px;
+  width: 100%;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: edit-bar-rise 0.8s linear 0.1s backwards;
 
   @media (prefers-reduced-motion: reduce) {
     animation: none;
   }
 
+  &__island {
+    @include island;
+    justify-self: start;
+
+    &:last-child {
+      justify-self: end;
+    }
+
+    &:only-child {
+      grid-column: 2;
+    }
+  }
+
   .button {
     height: 40px;
+    padding: 0 12px;
     font-size: globals.$body-font-size;
     white-space: nowrap;
 
@@ -87,6 +106,20 @@ $hidden-below: 106px;
     }
   }
 
+  .button--outline {
+    border-color: transparent;
+    color: $bar-text;
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.08);
+      color: globals.$muted-color;
+    }
+  }
+
+  .button--primary {
+    padding: 0 16px;
+  }
+
   &__icon.button {
     width: 40px;
     min-width: 40px;
@@ -95,17 +128,7 @@ $hidden-below: 106px;
 
   &__on.button {
     background: rgba(255, 255, 255, 0.1);
-    border-color: rgba(240, 241, 247, 0.35);
-  }
-
-  &__ghost.button {
-    border-color: transparent;
-    color: $bar-text;
-
-    &:hover {
-      background: rgba(255, 255, 255, 0.06);
-      color: globals.$muted-color;
-    }
+    color: globals.$muted-color;
   }
 
   &__history {
@@ -122,69 +145,33 @@ $hidden-below: 106px;
     }
   }
 
-  &__sep {
-    width: 1px;
-    height: 24px;
-    margin: 0 2px;
-    background: rgba(255, 255, 255, 0.1);
-    flex: none;
-  }
-
   &__meter {
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 0 8px;
+    padding: 0 10px;
     font-size: globals.$hint-font-size;
-    font-weight: 500;
-    color: $bar-text;
+    color: $soft-text;
   }
 
-  &__meter-track {
-    width: 64px;
-    height: 4px;
-    border-radius: 2px;
-    background: rgba(255, 255, 255, 0.12);
-    overflow: hidden;
+  &__ring {
+    width: 18px;
+    height: 18px;
+    flex: none;
+    fill: none;
+    stroke: rgba(255, 255, 255, 0.14);
+    stroke-width: 2.5;
+
+    circle + circle {
+      stroke: globals.$muted-color;
+      stroke-linecap: round;
+      transition: stroke-dasharray 0.3s $slab-ease;
+    }
   }
 
   &__rows-short,
-  &__conflict-short {
+  &__cancel-icon {
     display: none;
-  }
-
-  &__meter-fill {
-    height: 100%;
-    background: globals.$muted-color;
-  }
-
-  &__conflict {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    height: 36px;
-    padding: 0 4px 0 10px;
-    border-radius: 8px;
-    background: rgba(229, 72, 77, 0.14);
-    color: $overlap-text;
-    font-size: globals.$hint-font-size;
-    font-weight: 600;
-
-    button {
-      height: 28px;
-      padding: 0 10px;
-      border: 0;
-      border-radius: 6px;
-      background: $overlap-red;
-      color: #fff;
-      font-size: globals.$small-font-size;
-      font-weight: 600;
-      cursor: pointer;
-
-      &:hover {
-        background: #d13b40;
-      }
-    }
   }
 
   &__anchor {
@@ -193,8 +180,8 @@ $hidden-below: 106px;
   }
 
   &__dot {
-    width: 14px;
-    height: 14px;
+    width: 16px;
+    height: 16px;
     border-radius: 50%;
     flex: none;
     box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25);
@@ -228,7 +215,7 @@ $hidden-below: 106px;
   &::after {
     content: "";
     position: absolute;
-    left: calc(40px - var(--shift, 0px));
+    left: calc(15px - var(--shift, 0px));
     bottom: -6px;
     width: 10px;
     height: 10px;
@@ -260,36 +247,30 @@ $hidden-below: 106px;
 }
 
 .edit-bar--compact {
-  width: 100%;
-  gap: 4px;
+  @include island;
 
-  .button {
-    padding: 0 10px;
+  .edit-bar__island {
+    display: contents;
+
+    &::before {
+      content: none;
+    }
   }
 
-  .edit-bar__sep {
-    display: none;
-  }
-
-  .edit-bar__label {
-    display: none;
-  }
-
-  .edit-bar__spacer {
-    flex: 1;
+  .edit-bar__cancel {
+    margin-left: auto;
   }
 }
 
 @each $level, $part in $fit-levels {
-  @for $fit from $level through 7 {
+  @for $fit from $level through 3 {
     .edit-bar[data-fit="#{$fit}"] .edit-bar__#{$part} {
       @include sr-only;
     }
   }
 }
 
-.edit-bar:is([data-fit="5"], [data-fit="6"], [data-fit="7"])
-  .edit-bar__rows-short,
-.edit-bar[data-fit="7"] .edit-bar__conflict-short {
+.edit-bar:not([data-fit="0"]) .edit-bar__rows-short,
+.edit-bar[data-fit="3"] .edit-bar__cancel-icon {
   display: inline;
 }

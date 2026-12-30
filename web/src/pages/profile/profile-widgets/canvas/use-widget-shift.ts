@@ -3,6 +3,7 @@ import { GRID_COLUMNS } from "../layout/grid-model";
 import type { LayoutWidget } from "../layout/layout-document";
 import { ROW_GAP, ROW_HEIGHT } from "./canvas-constants";
 import { playShift, widgetEl } from "./drop-motion";
+import { playShiftSound, type ShiftMove } from "./edit-sounds";
 
 interface WidgetShiftOptions {
   gridRef: RefObject<HTMLDivElement | null>;
@@ -28,13 +29,18 @@ export function useWidgetShift({
     if (!enabled || !grid) return;
     const stepX = (grid.clientWidth + ROW_GAP) / GRID_COLUMNS;
     const stepY = ROW_HEIGHT + ROW_GAP;
+    const moves: ShiftMove[] = [];
     for (const { id, pos } of widgets) {
       const from = last.get(id);
       if (!from || id === handled) continue;
       if (from.col === pos.col && from.row === pos.row) continue;
       const el = widgetEl(grid, id);
       if (!el) continue;
-      playShift(el, (from.col - pos.col) * stepX, (from.row - pos.row) * stepY);
+      const dx = (pos.col - from.col) * stepX;
+      const dy = (pos.row - from.row) * stepY;
+      playShift(el, -dx, -dy);
+      moves.push({ rect: el.getBoundingClientRect(), dx, dy });
     }
+    playShiftSound(moves);
   }, [enabled, gridRef, handledRef, widgets]);
 }
