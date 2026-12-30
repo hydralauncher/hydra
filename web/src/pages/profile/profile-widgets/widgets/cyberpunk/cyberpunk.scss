@@ -16,6 +16,14 @@
 }
 
 .cyberpunk-card {
+  .cw::after,
+  .cw .pnl::before,
+  .cw .pnl::after,
+  .cw .hov::before,
+  .cw .hov::after {
+    border-color: transparent;
+  }
+
   .cp-shrink {
     position: relative;
     flex: none;

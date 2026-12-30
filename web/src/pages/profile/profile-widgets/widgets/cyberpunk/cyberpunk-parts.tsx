@@ -46,11 +46,15 @@ export function Img({
   if (!src) return null;
   return (
     <img
+      key={src}
       className={className}
       src={src}
       alt={alt}
       draggable={false}
       style={style}
+      onError={(event) => {
+        event.currentTarget.style.visibility = "hidden";
+      }}
     />
   );
 }
