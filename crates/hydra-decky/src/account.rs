@@ -130,7 +130,10 @@ mod tests {
         let soon = "2027-01-05T00:00:00.000Z";
         assert!(cloud_renews(&user("active", soon), NOW));
         assert!(!cloud_renews(&user("cancelled", soon), NOW));
-        assert!(!cloud_renews(&user("active", "2026-11-05T00:00:00.000Z"), NOW));
+        assert!(!cloud_renews(
+            &user("active", "2026-11-05T00:00:00.000Z"),
+            NOW
+        ));
         assert!(!cloud_renews(&json!({ "subscription": null }), NOW));
     }
 }

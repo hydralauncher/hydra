@@ -475,7 +475,10 @@ const LISTED: usize = 400;
 
 /// A place the picker offers to start from: its label, its group (`game`,
 /// `windows` for the folders of the Proton prefix, `device`) and its folder.
-fn picker_places(game_root: Option<&Path>, prefix: Option<&Path>) -> Vec<(&'static str, &'static str, PathBuf)> {
+fn picker_places(
+    game_root: Option<&Path>,
+    prefix: Option<&Path>,
+) -> Vec<(&'static str, &'static str, PathBuf)> {
     let mut places = Vec::new();
     if let Some(root) = game_root {
         places.push(("Game folder", "game", root.to_path_buf()));
@@ -489,11 +492,17 @@ fn picker_places(game_root: Option<&Path>, prefix: Option<&Path>) -> Vec<(&'stat
             ("AppData / Local", "AppData/Local"),
             ("AppData / LocalLow", "AppData/LocalLow"),
         ] {
-            let root = relative.split('/').fold(user.clone(), |p, part| p.join(part));
+            let root = relative
+                .split('/')
+                .fold(user.clone(), |p, part| p.join(part));
             places.push((label, "windows", root));
         }
     }
-    places.push(("Home", "device", PathBuf::from(hydra_cloud_save::paths::home_dir())));
+    places.push((
+        "Home",
+        "device",
+        PathBuf::from(hydra_cloud_save::paths::home_dir()),
+    ));
     places.retain(|(_, _, root)| root.is_dir());
     places
 }
@@ -540,7 +549,12 @@ pub fn browse(app: &App, game: &GameRef, path: Option<&str>) -> Res<Value> {
         .borrow()
         .last_session(&game.key())
         .and_then(|(start, end)| Some((system_time(&start)?, system_time(&end)?)))
-        .map(|(start, end)| (start.checked_sub(BEFORE_START).unwrap_or(start), end + AFTER_END));
+        .map(|(start, end)| {
+            (
+                start.checked_sub(BEFORE_START).unwrap_or(start),
+                end + AFTER_END,
+            )
+        });
     // (changed, is a file, name in lower case) sorts the list
     let mut entries: Vec<((bool, bool, String), Value)> = Vec::new();
     for entry in listing.flatten() {
@@ -613,7 +627,10 @@ mod picker_tests {
             shown_path(Some(prefix), &inside),
             "C:\\users\\steamuser\\AppData\\Roaming"
         );
-        assert_eq!(shown_path(Some(prefix), Path::new("/home/deck/Games")), "/home/deck/Games");
+        assert_eq!(
+            shown_path(Some(prefix), Path::new("/home/deck/Games")),
+            "/home/deck/Games"
+        );
         assert_eq!(shown_path(None, &inside), inside.to_string_lossy());
     }
 }

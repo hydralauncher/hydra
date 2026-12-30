@@ -318,7 +318,10 @@ fn track_added(game: &GameRef, via: &'static str, igdb: bool) {
 pub fn rename(app: &App, game: &GameRef, title: &str, igdb_id: Option<i64>) -> Res<Value> {
     let title = title.trim();
     if game.shop != "custom" {
-        return fail("bad_request", "only a custom game has a title of the player's");
+        return fail(
+            "bad_request",
+            "only a custom game has a title of the player's",
+        );
     }
     if title.is_empty() {
         return fail("bad_request", "a title is needed");
