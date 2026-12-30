@@ -35,9 +35,7 @@ export function BadgesDialog({ onClose }: Readonly<{ onClose: () => void }>) {
             const date = earnedAt.get(badge.name);
             return (
               <li key={badge.name} className="badges-dialog__badge">
-                <span className="badges-dialog__art">
-                  <img src={badge.badge.url} alt="" loading="lazy" />
-                </span>
+                <img src={badge.badge.url} alt="" loading="lazy" />
                 <b title={badge.title}>{badge.title}</b>
                 <p title={badge.description}>{badge.description}</p>
                 {date && (
