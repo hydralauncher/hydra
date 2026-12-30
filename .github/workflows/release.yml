@@ -341,12 +341,10 @@ jobs:
             if [ -n "$previous" ]; then
               gh release download "$previous" -R "$GITHUB_REPOSITORY" -p latest.yml -D previous
               PERCENTAGE=$(sed -n 's/^stagingPercentage: //p' previous/latest.yml)
-            else
-              PERCENTAGE=5
             fi
           fi
           python3 "$GITHUB_WORKSPACE/tools/release/electron_update.py" --version "$VERSION" \
-            --percentage "$PERCENTAGE" < hydra-installer.exe > latest.yml
+            --percentage "${PERCENTAGE:-5}" < hydra-installer.exe > latest.yml
           cat latest.yml
 
       - name: Write the signing key
