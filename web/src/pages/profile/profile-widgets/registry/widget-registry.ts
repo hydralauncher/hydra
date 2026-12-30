@@ -220,6 +220,29 @@ import { HxFavoriteGodWidget as Hx2FavoriteGodWidget } from "../widgets/hades2/h
 import { HxGatheringWidget as Hx2GatheringWidget } from "../widgets/hades2/hx2-gathering-widget";
 import { HxRecordsWidget as Hx2RecordsWidget } from "../widgets/hades2/hx2-records-widget";
 import { HxRankWidget as Hx2RankWidget } from "../widgets/hades2/hx2-rank-widget";
+import {
+  CyberpunkGarageWidget,
+  CyberpunkQuestWidget,
+  CyberpunkStoryWidget,
+  CyberpunkTarotWidget,
+} from "../widgets/cyberpunk/cyberpunk-world-widgets";
+import {
+  CyberpunkPerksWidget,
+  CyberpunkPlaytimeWidget,
+  CyberpunkScanWidget,
+  CyberpunkStatsWidget,
+  CyberpunkStatusWidget,
+} from "../widgets/cyberpunk/cyberpunk-owner-widgets";
+import {
+  CyberpunkLoadoutWidget,
+  CyberpunkWeaponWidget,
+} from "../widgets/cyberpunk/cyberpunk-gear-widgets";
+import { CyberpunkCyberwareWidget } from "../widgets/cyberpunk/cyberpunk-cyberware";
+import type { CyberpunkWidgetType } from "../widgets/cyberpunk/cyberpunk-types";
+import {
+  CyberpunkGarageSettings,
+  CyberpunkWeaponSettings,
+} from "../settings/cyberpunk-settings";
 
 export type WidgetCategory = "profile" | "stats" | "games";
 
@@ -232,7 +255,8 @@ export type StatsGame =
   | "resident-evil-7"
   | "hades"
   | "hades2"
-  | "nine-sols";
+  | "nine-sols"
+  | "cyberpunk-2077";
 
 export interface WidgetSpec extends WidgetShape {
   id: WidgetType;
@@ -361,6 +385,18 @@ const nineSols = (
   Component: ComponentType<WidgetProps>
 ): WidgetPresentation =>
   spec(id, "games", { flush: true, statsGame: "nine-sols", Component });
+
+const cyberpunk = (
+  id: CyberpunkWidgetType,
+  Component: ComponentType<WidgetProps>,
+  Settings?: WidgetPresentation["Settings"]
+): WidgetPresentation =>
+  spec(id, "games", {
+    flush: true,
+    statsGame: "cyberpunk-2077",
+    Component,
+    ...(Settings && { Settings }),
+  });
 
 export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
   spec("now", "profile", {
@@ -602,6 +638,26 @@ export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
   nineSols("g_nine_sols_database", NineSolsDatabaseWidget),
   nineSols("g_nine_sols_heals", NineSolsHealsWidget),
   nineSols("g_nine_sols_qi", NineSolsQiWidget),
+  cyberpunk("g_cyberpunk_scan", CyberpunkScanWidget),
+  cyberpunk("g_cyberpunk_cyberware", CyberpunkCyberwareWidget),
+  cyberpunk("g_cyberpunk_perks", CyberpunkPerksWidget),
+  cyberpunk("g_cyberpunk_tarot", CyberpunkTarotWidget),
+  cyberpunk(
+    "g_cyberpunk_weapon",
+    CyberpunkWeaponWidget,
+    CyberpunkWeaponSettings
+  ),
+  cyberpunk("g_cyberpunk_loadout", CyberpunkLoadoutWidget),
+  cyberpunk("g_cyberpunk_quest", CyberpunkQuestWidget),
+  cyberpunk("g_cyberpunk_stats", CyberpunkStatsWidget),
+  cyberpunk("g_cyberpunk_story", CyberpunkStoryWidget),
+  cyberpunk("g_cyberpunk_status", CyberpunkStatusWidget),
+  cyberpunk("g_cyberpunk_playtime", CyberpunkPlaytimeWidget),
+  cyberpunk(
+    "g_cyberpunk_garage",
+    CyberpunkGarageWidget,
+    CyberpunkGarageSettings
+  ),
 ];
 
 const BY_ID = new Map(WIDGET_REGISTRY.map((item) => [item.id, item]));
