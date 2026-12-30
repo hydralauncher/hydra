@@ -1,6 +1,5 @@
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext } from "react";
 import type { TFunction } from "i18next";
-import { safeAssetBase } from "../slot-game/asset-base";
 import { isRecord } from "../slot-game/slot-section";
 import type { BmwTables, Item, Pair } from "./bmw-types";
 
@@ -72,42 +71,3 @@ export const languageFile = (name: string, language: string) => {
   const own = /^(ru|es|zh)/.exec(language);
   return own ? `${name}-${own[0]}.json` : `${name}.json`;
 };
-
-const files = new Map<string, Promise<unknown>>();
-
-export function useBmwFile<T>(
-  base: string,
-  name: string
-): T | null | undefined {
-  const safe = safeAssetBase(base);
-  const url = safe ? `${safe}/${name}` : "";
-  const [state, setState] = useState<{ url: string; value: T | null } | null>(
-    null
-  );
-
-  useEffect(() => {
-    if (!url) return;
-    let cancelled = false;
-    let pending = files.get(url);
-    if (!pending) {
-      pending = fetch(url)
-        .then((response) => {
-          if (!response.ok) throw new Error(String(response.status));
-          return response.json();
-        })
-        .catch(() => {
-          files.delete(url);
-          return null;
-        });
-      files.set(url, pending);
-    }
-    void pending.then((value) => {
-      if (!cancelled) setState({ url, value: (value as T) || null });
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [url]);
-
-  return state?.url === url ? state.value : undefined;
-}

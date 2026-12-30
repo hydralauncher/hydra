@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import cn from "classnames";
 import { Mid } from "./bmw-parts";
-import { paragraphsOf, useBmw, useBmwFile } from "./bmw-view";
+import { paragraphsOf, useBmw } from "./bmw-view";
+import { createGameText } from "../slot-game/game-text";
+import { isRecord } from "../slot-game/slot-section";
 import { useBleed } from "./bmw-widget";
 import { startSmoke, type SmokeSource } from "./bmw-smoke";
 import type { TalentModel } from "./bmw-talent-model";
@@ -14,7 +16,10 @@ export type Hub = [
   sides: [number, number, number, number, number][],
 ];
 
-const SPELL_KIND = [0, 0, 51, 52, 53, 50];
+const useSmokeSource = createGameText<SmokeSource | null>(
+  null,
+  (value): value is SmokeSource => isRecord(value)
+);
 
 function Smoke({
   x,
@@ -23,7 +28,7 @@ function Smoke({
   h,
 }: Readonly<{ x: number; y: number; w: number; h: number }>) {
   const view = useBmw();
-  const source = useBmwFile<SmokeSource>(view.base, "line.json");
+  const source = useSmokeSource(view.base, "line.json");
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     if (!source || !ref.current) return;
@@ -59,15 +64,8 @@ export function TalentHub({
   const [K, sx, sy, sides] = hub;
   const q = (n: number) => n * K;
   const { T, tables } = view;
-  const known = [...model.known];
-  const mine = (i: number) =>
-    known.filter(
-      (id) => Math.floor(id / 100) === SPELL_KIND[i] && view.has(`hu${id}`)
-    );
-  const worn = (i: number) =>
-    model.equipped.find(
-      (id) => Math.floor(id / 100) === SPELL_KIND[i] && view.has(`hu${id}`)
-    );
+  const mine = (i: number) => model.spellsOf(i, model.known);
+  const worn = (i: number) => model.spellsOf(i, model.equipped)[0];
   const text = tables.hub;
   const group = aimed > 1 ? 1 : 0;
   const on = model.points > 0 ? 1 : 0;

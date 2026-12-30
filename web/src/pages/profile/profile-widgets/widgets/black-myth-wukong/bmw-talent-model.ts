@@ -66,6 +66,8 @@ export interface NodeState {
   can: boolean;
 }
 
+const SPELL_KIND = [0, 0, 51, 52, 53, 50];
+
 export function talentModel(tables: BmwTables, data: Record<string, unknown>) {
   const has = new Map(
     list<{ id: number; level?: number }>(data.talents).map((talent) => [
@@ -79,6 +81,15 @@ export function talentModel(tables: BmwTables, data: Record<string, unknown>) {
   const unlocks = record(data.unlocks);
   const trees = treesOf(tables);
   const equipped = list<number>(record(data.loadout).spells);
+
+  const taught = new Set([
+    ...Object.values(tables.tx.t).map((node) => node[4]),
+    ...trees.flatMap((tree) => tree.cols.map((column) => column.id)),
+  ]);
+  const spellsOf = (tab: number, ids: Iterable<number>) =>
+    [...ids].filter(
+      (id) => Math.floor(id / 100) === SPELL_KIND[tab] && taught.has(id)
+    );
 
   const idsOf = (tree: Tree) =>
     tree.cols.flatMap((column) => column.nodes.map(([id]) => id));
@@ -187,6 +198,7 @@ export function talentModel(tables: BmwTables, data: Record<string, unknown>) {
     level,
     equipped,
     idsOf,
+    spellsOf,
     learned,
     state,
     columns,

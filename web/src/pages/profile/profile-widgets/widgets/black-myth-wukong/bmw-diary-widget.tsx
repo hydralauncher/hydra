@@ -20,8 +20,9 @@ import {
   paragraphsOf,
   record,
   useBmw,
-  useBmwFile,
 } from "./bmw-view";
+import { createGameText } from "../slot-game/game-text";
+import { isRecord } from "../slot-game/slot-section";
 import { JournalPage } from "./bmw-page";
 import type { BmwJournal, JournalCard } from "./bmw-types";
 
@@ -291,13 +292,16 @@ function DiaryBody({
   );
 }
 
+const useJournal = createGameText(
+  { cards: {} } as BmwJournal,
+  (value): value is BmwJournal => isRecord(value) && isRecord(value.cards)
+);
+
 function DiaryCard(props: Readonly<CardProps<DiaryDesign>>) {
   const view = useBmw();
-  const journal = useBmwFile<BmwJournal>(
-    view.base,
-    languageFile("journal", view.language)
-  );
-  if (journal === null) {
+  const journal = useJournal(view.base, languageFile("journal", view.language));
+  if (!journal) return <Background n="bg_notes" />;
+  if (!Object.keys(journal.cards).length) {
     return (
       <EmptyCard
         icon="guai"
@@ -309,7 +313,6 @@ function DiaryCard(props: Readonly<CardProps<DiaryDesign>>) {
       />
     );
   }
-  if (!journal) return <Background n="bg_notes" />;
   return <DiaryBody {...props} journal={journal} />;
 }
 

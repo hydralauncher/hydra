@@ -143,7 +143,7 @@ function SaveCard({ data, v }: Readonly<CardProps<SaveDesign>>) {
             {row(1, view.w("level"), view.nf(data.level))}
             {row(
               2,
-              view.t("widget_bmw_cooldown"),
+              view.t("widget_bmw_playtime"),
               clockLabel(data.playtimeSeconds)
             )}
             <Txt

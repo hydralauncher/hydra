@@ -18,8 +18,6 @@ interface TalentDesign {
   count?: number;
 }
 
-const SPELL_KIND = [0, 0, 51, 52, 53, 50];
-
 function CountCard({
   model,
   v,
@@ -98,10 +96,7 @@ function TreeScreen({
     );
   const key = kept ? node.key : first;
   const popped = kept ? node.popped : null;
-  const known = (i: number) =>
-    [...model.known].some(
-      (id) => Math.floor(id / 100) === SPELL_KIND[i] && view.has(`hu${id}`)
-    );
+  const known = (i: number) => model.spellsOf(i, model.known).length > 0;
 
   return (
     <Pane>
