@@ -335,18 +335,18 @@ jobs:
           gh release download "$INSTALLER_TAG" -R hydralauncher/hydra-installer -p hydra-installer.exe
           gh attestation verify hydra-installer.exe --repo hydralauncher/hydra-installer \
             --source-ref "refs/tags/$INSTALLER_TAG"
-          args=(--version "$VERSION" --installer hydra-installer.exe --out latest.yml)
-          if [ -n "$PERCENTAGE" ]; then
-            args+=(--percentage "$PERCENTAGE")
-          else
+          if [ -z "$PERCENTAGE" ]; then
             previous=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" \
               --jq '.tag_name as $tag | .assets[] | select(.name == "latest.yml") | $tag')
             if [ -n "$previous" ]; then
               gh release download "$previous" -R "$GITHUB_REPOSITORY" -p latest.yml -D previous
-              args+=(--previous previous/latest.yml)
+              PERCENTAGE=$(sed -n 's/^stagingPercentage: //p' previous/latest.yml)
+            else
+              PERCENTAGE=5
             fi
           fi
-          python3 "$GITHUB_WORKSPACE/tools/release/electron_update.py" "${args[@]}"
+          python3 "$GITHUB_WORKSPACE/tools/release/electron_update.py" --version "$VERSION" \
+            --percentage "$PERCENTAGE" < hydra-installer.exe > latest.yml
           cat latest.yml
 
       - name: Write the signing key

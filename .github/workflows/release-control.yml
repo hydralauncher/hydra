@@ -85,7 +85,8 @@ jobs:
           mkdir "$RUNNER_TEMP/electron" && cd "$RUNNER_TEMP/electron"
           gh release download "v$VERSION" -R "$GITHUB_REPOSITORY" -p latest.yml -p hydra-installer.exe
           python3 "$GITHUB_WORKSPACE/tools/release/electron_update.py" --version "$VERSION" \
-            --installer hydra-installer.exe --percentage "$PERCENTAGE" --out latest.yml
+            --percentage "$PERCENTAGE" < hydra-installer.exe > updated.yml
+          mv updated.yml latest.yml
           gh release upload "v$VERSION" latest.yml -R "$GITHUB_REPOSITORY" --clobber
 
       - name: Write the signing key
