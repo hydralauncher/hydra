@@ -2046,3 +2046,23 @@ $font: "Crimson Wukong", georgia, serif;
     color: #e3be76;
   }
 }
+
+/* Every animation ends on the resting look, so they can simply be left out. */
+@media (prefers-reduced-motion: reduce) {
+  .bmw-wk *,
+  .bmw-wk button.pk,
+  .bmw-wk button.bmw-row.pk,
+  .bmw-wk button.bmw-cat.pk,
+  .bmw-wk button.bmw-md.pk,
+  .bmw-wk button.bmw-nd.pk,
+  .bmw-k-equip .bmw-sl.pk > .bmw-off + .bmw-on,
+  .bmw-wk .bmw-open.in,
+  .bmw-tree.in,
+  .bmw-nd.pk > .bmw-fr,
+  .bmw-nd.pk > .bmw-rp,
+  .bmw-td,
+  .bmw-rd-box.in .bmw-rd > * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
