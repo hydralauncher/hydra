@@ -620,6 +620,7 @@ impl FriendsWindow {
             cx.notify();
             return;
         }
+        crate::services::analytics::searched("friends", &value);
         self.field_text = value;
         // the debounced /profile/friends/search (300ms)
         self.search_request += 1;

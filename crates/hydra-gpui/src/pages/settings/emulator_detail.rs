@@ -598,6 +598,7 @@ impl SettingsPage {
         let search = text_state(cx);
         let sub = cx.subscribe(&search, |page: &mut Self, state, _: &TextChanged, cx| {
             let query = state.read(cx).as_str().to_string();
+            crate::services::analytics::searched("emulator_roms", &query);
             if let Some(d) = page.emulation.detail.as_mut() {
                 d.query = query;
                 d.page = 0;

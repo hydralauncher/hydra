@@ -9,6 +9,7 @@ use gpui::{
     prelude::*, px, radians, svg,
 };
 use gpui_elements::editable_text::{EditableTextState, TextChanged};
+use hydra_analytics::{ErrorCode, Event, SourceAddResult};
 use hydra_core::download_sources::{self, AddError};
 use serde_json::Value;
 
@@ -21,6 +22,11 @@ use crate::components::{ButtonTheme, button, toast};
 use crate::nav::NavEvent;
 use crate::theme::{self, hex, white};
 use crate::ui_thread;
+
+/// Analytics: how adding a source ended, never which one.
+fn source_add(result: SourceAddResult) {
+    hydra_analytics::track(Event::SourceAdd { result });
+}
 
 pub struct AddSource {
     pub anim: ModalAnim,
@@ -178,6 +184,7 @@ impl SettingsPage {
             return;
         }
         if !valid_url(&url) {
+            source_add(SourceAddResult::Invalid);
             a.error = Some(tr("settings.must_be_valid_url"));
             cx.notify();
             return;
@@ -189,6 +196,13 @@ impl SettingsPage {
             "sources-add",
             move || download_sources::add(&db, &api, &url),
             move |result, cx| {
+                source_add(match &result {
+                    Ok(()) => SourceAddResult::Ok,
+                    Err(AddError::AlreadyAdded) => SourceAddResult::AlreadyAdded,
+                    Err(AddError::Failed(error)) => {
+                        SourceAddResult::Failed(ErrorCode::of_text(error))
+                    }
+                });
                 let _ = weak.update(cx, |page, cx| {
                     if let Some(a) = page.add_source.as_mut() {
                         a.busy = false;
