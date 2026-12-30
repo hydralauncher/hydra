@@ -776,14 +776,16 @@ export function createPersona5RoyalEngine({
     'px">' +
     esc(X7(k)) +
     "</b></div>";
-  function emConf() {
+  function emConf(z) {
     return (
-      '<div class="tl s32 conf e7">' +
-      starsF(528, 348, { cls: "est7" }) +
+      '<div class="tl ' +
+      (z || "s32") +
+      ' conf e7">' +
+      starsF(920, 360, { cls: "est7", z: 0.8 }) +
       '<i class="ew7"></i><div class="hd">' +
-      sprW("confw", 126) +
+      sprW("confw", 150) +
       '</div><div class="ec7">' +
-      [0, 1, 2, 3, 4]
+      [0, 1, 2, 3, 4, 5, 6]
         .map((i) => '<span style="--i:' + i + '"><i>?</i></span>')
         .join("") +
       "</div>" +
@@ -792,11 +794,14 @@ export function createPersona5RoyalEngine({
       "</div>"
     );
   }
-  function soloP(p) {
+  function soloP(p, z) {
     const mh = Math.max(1, p.hp || 1),
-      ps = p.persona;
+      ps = p.persona,
+      wd = z === "s22";
     return (
-      '<div class="tl s12 party5 solo7"' +
+      '<div class="tl ' +
+      (z || "s12") +
+      ' party5 solo7"' +
       (ps ? tip(tpParty(p)) : "") +
       '><i class="sw5"></i><i class="sr7"></i>' +
       sprB("wanted", 250, 168, "wj7") +
@@ -817,7 +822,13 @@ export function createPersona5RoyalEngine({
       '<u style="--c:' +
       SPC +
       '"></u></div></div><div class="sh8">' +
-      ["Ryuji", "Morgana", "Ann", "Yusuke"]
+      [
+        "Ryuji",
+        "Morgana",
+        "Ann",
+        "Yusuke",
+        ...(wd ? ["Makoto", "Haru", "Futaba"] : []),
+      ]
         .map(
           (k, i) =>
             '<span style="--i:' +
@@ -832,9 +843,11 @@ export function createPersona5RoyalEngine({
       "</div>"
     );
   }
-  function emPers() {
+  function emPers(z) {
     return (
-      '<div class="tl s31 pers pers5 hasart e7">' +
+      '<div class="tl ' +
+      (z || "s31") +
+      ' pers pers5 hasart e7">' +
       sprB("pose:skill", 220, 176, "ep7") +
       '<span class="lb">' +
       t("Persona") +
@@ -845,9 +858,11 @@ export function createPersona5RoyalEngine({
       "</div>"
     );
   }
-  function emBag() {
+  function emBag(z) {
     return (
-      '<div class="tl bag dots e7">' +
+      '<div class="tl ' +
+      (z ? z + " " : "") +
+      'bag dots e7">' +
       sprB("pose:item", 160, 146, "ep7") +
       '<span class="lb">' +
       t("Item") +
@@ -890,25 +905,27 @@ export function createPersona5RoyalEngine({
       "</div>"
     );
   }
-  function wCard() {
+  function wCard(z) {
     const s = S,
       h = Math.floor(s.seconds / 3600),
       m = String(Math.floor((s.seconds % 3600) / 60)).padStart(2, "0"),
       mn = n(s.money),
-      z = mn.length > 8 ? 17 : mn.length > 6 ? 20 : 23;
+      q = mn.length > 8 ? 17 : mn.length > 6 ? 20 : 23;
     const jk =
       '<div class="jk go" role="img" aria-label="' +
       esc(t("Joker's camp-menu pose")) +
       '">' +
       '<i class="jkF"></i><span class="jkA"><i class="jkB"></i><span class="jkL"><i></i></span><span class="jkR"><i></i></span></span></div>';
     return (
-      '<div class="tl s31 card dots" tabindex="0">' +
+      '<div class="tl ' +
+      (z || "s31") +
+      ' card dots" tabindex="0">' +
       '<i class="band"></i><i class="shard">' +
-      stars() +
+      starsB() +
       "</i>" +
       jk +
       '<div class="who"><div class="nm">' +
-      rn(s.name, fitSize(s.name, 190, 24), "nm") +
+      rn(s.name, fitSize(s.name, 210, 27), "nm") +
       '</div><div class="grp">' +
       esc(s.group || t("The Phantom Thieves")) +
       "</div></div>" +
@@ -918,11 +935,11 @@ export function createPersona5RoyalEngine({
       digits(m, "dg", 30) +
       "<i>m</i></span></div>" +
       '<div class="mo8">' +
-      spr("yen", z + 9, "yn8") +
+      spr("yen", q + 9, "yn8") +
       '<span class="dc8">' +
       [...mn]
         .map((c) =>
-          /\d/.test(c) ? spr("pd:" + c, z) : "<b>" + esc(c) + "</b>"
+          /\d/.test(c) ? spr("pd:" + c, q) : "<b>" + esc(c) + "</b>"
         )
         .join("") +
       "</span></div></div>" +
@@ -973,26 +990,15 @@ export function createPersona5RoyalEngine({
       "</div>"
     );
   }
-  function wConf() {
+  function wConf(z) {
     const cs = [...S.confidants].sort(
-      (a, b) => b.rank - a.rank || b.points - a.points
-    );
-    if (!cs.length) return emConf();
-    const N = cs.length,
-      W = 490,
-      H = 244;
-    let B = { cw: 0, per: 1, step: 0 };
-    for (let r = 1; r <= 4; r++) {
-      const per = Math.ceil(N / r);
-      let cw = Math.min(80, (H - (r - 1) * 12) / r / 2);
-      cw = Math.min(cw, W / (1 + 0.5 * Math.max(0, per - 1)));
-      const step = per > 1 ? Math.min(cw + 8, (W - cw) / (per - 1)) : cw;
-      if (cw > B.cw + 0.5) B = { cw, per, step };
-    }
-    const cw = Math.floor(B.cw),
-      ov = B.step < cw;
+        (a, b) => b.rank - a.rank || b.points - a.points
+      ),
+      N = cs.length;
+    if (!N) return emConf(z);
     const mx = cs.filter((c) => c.rank >= 10).length,
-      lov = cs.filter((c) => c.romance).length;
+      lov = cs.filter((c) => c.romance).length,
+      rot = (i) => (((i * 7) % 5) - 2) * 1.2 + "deg";
     const cards =
       cs
         .map((c, i) => {
@@ -1000,38 +1006,40 @@ export function createPersona5RoyalEngine({
             nm = NL(
               c.sumire ? "Sumire Yoshizawa" : D.who[c.arcana] || c.arcana
             );
-          const an = arc(c.arcana),
-            tp = tpConf(c, who, nm, an);
           return (
-            (i % B.per === 0
-              ? (i ? "</div>" : "") + '<div class="crow">'
-              : "") +
-            '<div class="cd" style="margin-left:' +
-            (i % B.per ? Math.round(B.step - cw) : 0) +
-            "px;--d:" +
+            '<div class="cd" style="--d:' +
             i +
             ";--rot:" +
-            (((i * 7) % 5) - 2) * 1.2 +
-            'deg"' +
-            tip(tp) +
+            rot(i) +
+            '"' +
+            tip(tpConf(c, who, nm, arc(c.arcana))) +
             ">" +
-            sprB("card:" + c.arcana, cw, cw * 2, "cv") +
+            sprB("card:" + c.arcana, 96, 192, "cv") +
             '<span class="rk">' +
             (c.rank >= 10
-              ? sprB("max", cw * 0.75, cw * 0.45)
-              : sprB("rk:" + c.rank, cw * 0.5, cw * 0.5)) +
+              ? sprB("max", 72, 43)
+              : sprB("rk:" + c.rank, 48, 48)) +
             "</span>" +
             (c.romance ? '<span class="hrt">♥</span>' : "") +
             "</div>"
           );
         })
-        .join("") + (N ? "</div>" : "");
+        .join("") +
+      Array.from(
+        { length: Math.max(0, 6 - N) },
+        (_, k) =>
+          '<div class="cd no7" aria-hidden="true" style="--d:' +
+          (N + k) +
+          ";--rot:" +
+          rot(N + k) +
+          '"><i>?</i></div>'
+      ).join("");
     return (
-      '<div class="tl s32 conf"><div class="hd">' +
-      sprW("confw", 126) +
-      '</div><div class="grid' +
-      (ov ? " ov" : "") +
-      '">' +
+      '<div class="tl ' +
+      (z || "s32") +
+      ' conf"><div class="hd">' +
+      sprW("confw", 150) +
+      '</div><div class="grid">' +
       cards +
       "</div>" +
       '<div class="ft"><span>' +
@@ -1131,7 +1139,10 @@ export function createPersona5RoyalEngine({
   let X9 = null,
     RC9 = null;
   const AT9 = {},
-    TN9 = new Map();
+    TN9 = new Map(),
+    MV9 = { ph9: [-75, 21], pl9: [-306, 2], lv9: [-640, 186] },
+    NO9 = { ph9: 2, nm9: 1, pb9: 1, lb9: 1 };
+  let NR9 = 0;
   const at9 = (a) => {
     if (AT9[a]) return AT9[a];
     const e = document.createElement("i");
@@ -1177,6 +1188,14 @@ export function createPersona5RoyalEngine({
       h = (s[4] / n) * (z || 0.5),
       w = (s[3] / n) * (z || 0.5);
     if (X9) {
+      if (NR9) {
+        if (NR9 >= NO9[x2]) return "";
+        const m = MV9[x2];
+        if (m) {
+          x += m[0];
+          y += m[1];
+        }
+      }
       if (RC9) {
         RC9.push({ k, x, y, r, c, h, w, cl: x2 });
         return "";
@@ -1216,6 +1235,14 @@ export function createPersona5RoyalEngine({
   };
   const G9 = (str, x, y, r, h, c, cl, al) => {
     if (!X9) return gd9(str, x, y, r, h, c, cl, al);
+    if (NR9) {
+      if (NR9 >= NO9[cl]) return "";
+      const m = MV9[cl];
+      if (m) {
+        x += m[0];
+        y += m[1];
+      }
+    }
     if (RC9) {
       RC9.push({ g: str, x, y, r, c, h, cl });
       return "";
@@ -1446,7 +1473,8 @@ export function createPersona5RoyalEngine({
     );
   }
   function pgB9(s, i) {
-    const N = Q9("sN:" + (i + 1), -196, 27, 16, "#0f0f0f", 0.4);
+    const N = Q9("sN:" + (i + 1), -196, 27, 16, "#0f0f0f", 0.4),
+      u = i < Math.round(PQ9[K] || 0) ? 25 : 0;
     if (!s) return N + Q9("sNone", 338, 2, 0, "#4b4b4b", 0.5);
     const [m, d, w, tm, loc, lv, sec, df, cy] = s;
     let o = cy ? Q9("sHat", -86, -6, 8, "#bdbdbd", 0.165) : "";
@@ -1461,9 +1489,10 @@ export function createPersona5RoyalEngine({
       Q9("st:" + w, tx, 0, 0, RD9) +
       Q9("sT:" + tm, tx + 32 + W9("sT:" + tm, 0.4) / 2, 7, 0, RD9, 0.4) +
       G9(NL(loc), 497, 8, 0, 45, "#0f0f0f", "pb9") +
-      R9("slv", 776, 13, 0, "#0f0f0f", 0.5, LV9[1], "lb9");
+      R9("slv", 776, 13 + u, 0, "#0f0f0f", 0.5, LV9[1], "lb9");
     [...String(lv)].forEach(
-      (c, j) => (o += Q9("sm:" + c, 815 + 35 * j, 4, 0, "#0f0f0f", 0.56, "lb9"))
+      (c, j) =>
+        (o += Q9("sm:" + c, 815 + 35 * j, 4 + u, 0, "#0f0f0f", 0.56, "lb9"))
     );
     return o + (cy ? Q9("s*", -252, -9, 16, "#0f0f0f", 0.42) : "") + N;
   }
@@ -1609,8 +1638,8 @@ export function createPersona5RoyalEngine({
   }
   function pn9(c, q, Z) {
     const dp = Math.min(3, devicePixelRatio || 1),
-      sc = 0.36875 * dp,
-      sh = 1080,
+      sc = (+c.dataset.z || 0.32) * dp,
+      sh = 1180,
       W = Math.round(1920 * sc),
       H = Math.round(sh * sc);
     if (c.width !== W || c.height !== H) {
@@ -1623,6 +1652,7 @@ export function createPersona5RoyalEngine({
     x.setTransform(W / 1920, 0, 0, H / sh, 0, 0);
     x.imageSmoothingQuality = "high";
     X9 = x;
+    NR9 = +c.dataset.nr || 0;
     for (const k of od9(q)) {
       const d = k - q,
         [p, b] = ps9(d),
@@ -1674,7 +1704,7 @@ export function createPersona5RoyalEngine({
     if (!c) return -1;
     const r = c.getBoundingClientRect(),
       x = ((e.clientX - r.left) / r.width) * 1920,
-      y = ((e.clientY - r.top) / r.height) * 1080;
+      y = ((e.clientY - r.top) / r.height) * 1180;
     for (const k of od9(PQ9[K]).reverse()) {
       const p = ps9(k - PQ9[K])[0];
       let n = false;
@@ -1729,9 +1759,8 @@ export function createPersona5RoyalEngine({
       Q9("sL:r", L === "pt" ? 375 : 323, L === "pt" ? 142 : 138, 0, RD9) +
       "</div>" +
       G9(D.pr9[L], 713, 137, -3, 44, "#fff", "qm9", "l") +
-      "</div>" +
       (em
-        ? eb7("No saves yet", 560)
+        ? ""
         : '<button class="ab9 up" data-v9="-1" aria-label="' +
           esc(t("Previous slot")) +
           '"' +
@@ -1741,6 +1770,8 @@ export function createPersona5RoyalEngine({
           '"' +
           (i > 14 ? " disabled" : "") +
           "></button>") +
+      "</div>" +
+      (em ? eb7("No saves yet", 400) : "") +
       "</div>"
     );
   }
@@ -1869,9 +1900,9 @@ export function createPersona5RoyalEngine({
     de: { consumable: "Verbrauch", key: "Wichtiges" },
     es: { skillcard: "Cartas de hab." },
   };
-  function wBag() {
+  function wBag(z) {
     const inv = S.inv;
-    if (!Object.values(inv).some((v) => v[1])) return emBag();
+    if (!Object.values(inv).some((v) => v[1])) return emBag(z);
     const cats = [
       ["consumable", "Consumables", "Consumíveis"],
       ["skillcard", "Skill cards", "Cartas de hab."],
@@ -1898,7 +1929,9 @@ export function createPersona5RoyalEngine({
       })
       .join("");
     return (
-      '<div class="tl bag dots"><span class="lb">' +
+      '<div class="tl ' +
+      (z ? z + " " : "") +
+      'bag dots"><span class="lb">' +
       t("Item") +
       '</span><div class="lst">' +
       rows +
@@ -1920,7 +1953,7 @@ export function createPersona5RoyalEngine({
       '</div><div class="ng">' +
       (c ? "<small>NG+</small>" + c : "<small>" + t("RUN") + "</small>1") +
       '</div><div class="dfc">' +
-      sprB("diff:" + s.diff, 104, 26, "", "filter:invert(1)") +
+      sprB("diff:" + s.diff, 104, 26) +
       "</div>" +
       spr("done", 70, "dn") +
       "</div>"
@@ -1954,8 +1987,215 @@ export function createPersona5RoyalEngine({
       'px" aria-hidden="true"></canvas>'
     );
   }
-  function stars() {
-    return starsF(528, 168, { w: 278, h: 216, x: 274, y: -24 });
+  function starsB() {
+    return starsF(560, 168, { w: 470, h: 216, x: 90, y: -24 });
+  }
+  function lyConf(e) {
+    const g = e.querySelector(".grid"),
+      h = e.querySelector(".hd");
+    if (!g || !h) return;
+    const W = g.clientWidth,
+      H = g.clientHeight,
+      hw = h.offsetWidth + 8,
+      hh = h.offsetHeight - 22,
+      A = [...g.children],
+      n = A.filter((c) => !c.classList.contains("no7")).length,
+      N = Math.min(A.length, Math.max(n, Math.floor(W / ((H - hh) / 2 + 6))));
+    let B = null;
+    const put = (b, q) => {
+      const s = b.cw * Math.sqrt(q);
+      if (!B || s > B.s * 1.004) B = { ...b, s };
+    };
+    for (let r = 1; r <= 5; r++) {
+      const T = 2.16 * r - 0.02;
+      for (const up of r > 1 ? [0, 1] : [0])
+        for (let p0 = 1; p0 <= N; p0++) {
+          const per = r > 1 ? Math.ceil((N - p0) / (r - 1)) : 0;
+          if (r > 1 ? per < 1 || N - p0 <= (r - 2) * per : p0 < N) continue;
+          const x = up ? hw : 0,
+            y = up ? 0 : hh,
+            V = H - y,
+            cw = Math.min(
+              V / T,
+              (W - x) / (1 + (p0 - 1) * 1.03),
+              per ? W / (1 + (per - 1) * 1.03) : 1e3
+            );
+          if (!up || cw * 2.16 >= hh)
+            put(
+              { r, p0, per, x, y, V, cw, T },
+              r > 1
+                ? 1 -
+                    (0.12 * Math.abs((p0 - 1) / (W - x) - (per - 1) / W) * W) /
+                      per
+                : 1
+            );
+        }
+      for (let C = r > 1 ? N + 1 : N; C > 1 && C <= N; C++) {
+        const skip = C * r - N;
+        if (skip >= C || (r < 2 && skip)) break;
+        let cw = Math.min(W / (1 + (C - 1) * 0.6), H / (T + 0.58)),
+          y = 0;
+        for (; cw > 14; cw -= 0.5) {
+          const st = (W - cw) / (C - 1);
+          let need = 0;
+          for (let j = skip; j < C && j * st < hw - 14; j++)
+            need = Math.max(
+              need,
+              j % 2
+                ? hh * (j * st + cw / 2 < hw - 20 ? 1 : 0.75)
+                : hh - 0.58 * cw
+            );
+          y = r > 1 && need > 0 ? 1e4 : need;
+          if (y + cw * (T + 0.58) <= H) break;
+        }
+        if (cw <= 14) continue;
+        const st = (W - cw) / (C - 1),
+          f = Math.min(1, (2 * st) / cw - 1);
+        put(
+          { r, C, skip, y, V: H - y, cw, T: T + 0.58, st },
+          0.645 + 0.355 * f
+        );
+      }
+    }
+    const { r, p0, per, C, skip, x, y, V, cw, T, st } = B,
+      k = cw / 96,
+      sp = (V - T * cw) / ((C ? 1 : r) + 1),
+      y0 = y + sp;
+    A.forEach((c, i) => {
+      const on = i < N;
+      c.style.display = on ? "" : "none";
+      if (!on) return;
+      let X, Y, z;
+      if (C) {
+        const s = i + skip,
+          q = Math.floor(s / C),
+          j = s % C,
+          d = j % 2 ? 0 : 1;
+        X = j * st;
+        Y = y0 + q * 2.16 * cw + d * 0.58 * cw;
+        z = 60 - 2 * q - d;
+      } else {
+        const q = i < p0 ? 0 : 1 + Math.floor((i - p0) / per),
+          a = q ? p0 + (q - 1) * per : 0,
+          m = q ? Math.min(per, N - a) : p0,
+          x0 = q ? 0 : x,
+          t = m > 1 ? Math.min((W - x0 - cw) / (m - 1), cw * 1.4) : 0;
+        X = x0 + (W - x0 - cw - (m - 1) * t) / 2 + (i - a) * t;
+        Y = y0 + q * (2.16 * cw + sp);
+        z = 60 - i;
+      }
+      c.style.setProperty("--z", k.toFixed(4));
+      c.style.setProperty("--zi", z);
+      c.style.left = (X / k).toFixed(1) + "px";
+      c.style.top = (Y / k).toFixed(1) + "px";
+    });
+  }
+  function lyCall(e) {
+    const x = e.querySelector(".txt"),
+      b = e.querySelector(".body"),
+      o = e.querySelector(".to"),
+      s = e.querySelector(".sig") || b;
+    if (!x || !b) return;
+    b.style.fontSize = o.style.zoom = "";
+    let z = parseFloat(getComputedStyle(b).fontSize),
+      k = +getComputedStyle(o).zoom || 1;
+    while (s.offsetTop + s.offsetHeight > x.clientHeight + 1 && z > 9) {
+      z -= 0.5;
+      b.style.fontSize = z + "px";
+      if (k > 1.05) {
+        k -= 0.04;
+        o.style.zoom = k.toFixed(2);
+      }
+    }
+  }
+  function lyParty(e) {
+    const G = [...e.querySelectorAll(".sh9")],
+      P = [...e.querySelectorAll(".pr8")],
+      N = P.length;
+    if (!N) return;
+    const W = e.clientWidth,
+      H = e.clientHeight,
+      C = W >= 500 || (W >= 330 && N > 5) ? 2 : 1,
+      T0 = N > 6 && C < 2 ? 27 : 34,
+      F = Math.ceil(N / C),
+      cw = (W - 6) / C;
+    P.forEach((p, i) => {
+      const c = i < F ? 0 : 1,
+        m = c ? N - F : F,
+        ch = (H - T0 - 6) / m,
+        h = ch * (ch > 44 ? 0.88 : 0.94),
+        hs = Math.min(ch * 1.3, cw * 0.46, 150),
+        ln = ch < 44 && cw >= 170,
+        md = !ln && cw >= 250 && (ch < 72 || (cw - hs * 0.8 - 24) / 172 >= 1.4),
+        av = cw - hs * (md ? 0.8 : 0.64) - 24,
+        k = md
+          ? Math.min(h / 49, av / 172, 2.2)
+          : ln
+            ? Math.min(h / 25, av / 225, 1.5)
+            : Math.min(h / 47, av / 120, 1.9);
+      for (const x of [G[i], p]) {
+        x.style.left = (2 + c * cw).toFixed(1) + "px";
+        x.style.top = (T0 + (c ? i - F : i) * ch).toFixed(1) + "px";
+        x.style.width = (cw - 7).toFixed(1) + "px";
+        x.style.height = h.toFixed(1) + "px";
+        x.style.setProperty("--hs", hs.toFixed(1) + "px");
+        x.style.setProperty("--hz", (hs / 100).toFixed(4));
+        x.style.setProperty("--k", k.toFixed(3));
+      }
+      p.classList.toggle("ln8", ln);
+      p.classList.toggle("md8", md);
+    });
+  }
+  function lySaves(e) {
+    const W = e.clientWidth,
+      H = e.clientHeight,
+      c = e.querySelector(".cv9");
+    if (!W || !H || !c) return;
+    const z = Math.max(H / 1180, W / 1920),
+      nr = W / z < 1600;
+    e.style.setProperty("--z9", z.toFixed(5));
+    e.style.setProperty(
+      "--x9",
+      (nr ? -70 : -(1920 - W / z) * 0.62).toFixed(1) + "px"
+    );
+    c.dataset.z = z.toFixed(5);
+    c.dataset.nr = W / z < 1300 ? 2 : nr ? 1 : "";
+    e.classList.toggle("nr9", nr);
+  }
+  function lyAwards(e) {
+    const W = e.clientWidth,
+      H = e.clientHeight;
+    if (!W || !H) return;
+    const nr = W < 500,
+      z = Math.min(H / 700, W / (nr ? 960 : 1290)),
+      U = W / z,
+      V = H / z,
+      p = {
+        "--z": z.toFixed(5),
+        "--uw": U.toFixed(1) + "px",
+        "--uh": V.toFixed(1) + "px",
+      };
+    for (const k in p) e.style.setProperty(k, p[k]);
+    e.classList.toggle("nr10", nr);
+  }
+  function fit5(e) {
+    const i = e.style;
+    if (e.dataset.fs == null) e.dataset.fs = i.fontSize;
+    else i.fontSize = e.dataset.fs;
+  }
+  function layout(e) {
+    if (!e || !e.isConnected) return;
+    const c = e.classList;
+    if (c.contains("conf")) lyConf(e);
+    else if (c.contains("call")) lyCall(e);
+    else if (c.contains("party8")) lyParty(e);
+    else if (c.contains("sv9x")) {
+      lySaves(e);
+      dr9();
+    } else if (c.contains("aw10x")) lyAwards(e);
+  }
+  function zDate() {
+    return wDate().replace("tl date5", "tl s21 date5");
   }
   function stfDraw(c, T) {
     const G = c._g || (c._g = c.dataset.g.split(",").map(Number)),
@@ -2246,7 +2486,7 @@ export function createPersona5RoyalEngine({
       T = LH ? [131 - (tw * te) / 2, 168] : HTX[tm] || [76, 168];
     const om = U.p["m" + m],
       od = (c) => U.p["d" + c],
-      ow = LH ? LH["w" + wd] : U.p["w" + wd];
+      ow = (LH ? LH["w" + wd] : U.p["w" + wd]) || "";
     const dig = String(Math.max(0, left)).split(""),
       nm = t(...(DLW[p[0]] || ["Deadline", "Prazo"])),
       d1 =
@@ -2331,10 +2571,10 @@ export function createPersona5RoyalEngine({
       );
     return sprS("soc:" + k, +w.toFixed(1), h);
   };
-  function wSocial() {
+  function wSocial(z) {
     const s = S.social,
       cx = 112,
-      cy = 74,
+      cy = 80,
       R = 42;
     const pt = (i, r) => {
       const a = -Math.PI / 2 + (i * 2 * Math.PI) / 5;
@@ -2429,17 +2669,19 @@ export function createPersona5RoyalEngine({
       );
     }).join("");
     return (
-      '<div class="tl s31 soc soc5">' +
-      starsF(528, 168, { w: 262, h: 168, x: 20, y: -40, cls: "sst" }) +
+      '<div class="tl ' +
+      (z || "s21") +
+      ' soc soc5">' +
+      starsF(420, 370, { cls: "sst" }) +
       '<span class="lb">' +
       t("Social stats") +
-      '</span><svg class="pent" width="224" height="168" viewBox="0 0 224 168">' +
+      '</span><div class="pt5"><svg class="pent" width="224" height="168" viewBox="0 0 224 168">' +
       grid +
       val +
       ax +
       "</svg>" +
       ic +
-      '<div class="rows">' +
+      '</div><div class="rows">' +
       rows +
       "</div></div>"
     );
@@ -2509,7 +2751,7 @@ export function createPersona5RoyalEngine({
       .join("")
       .trim() +
     ")";
-  function wParty() {
+  function wParty(z) {
     const ps = S.party,
       ord = [
         "Joker",
@@ -2523,41 +2765,19 @@ export function createPersona5RoyalEngine({
         "Akechi",
         "Kasumi",
       ],
-      th = ps.filter((p) => p.joined).length;
+      th = ps.filter((p) => p.joined).length,
+      wd = z === "s22";
     const J = ord
-        .map((nm) => ps.find((x) => x.name === nm))
-        .filter((p) => p && p.joined),
-      N = Math.max(1, J.length);
-    if (J.length < 2 && J[0]) return soloP(J[0]);
-    const N0 = J.length,
-      T0 = N0 > 6 ? 27 : 34,
-      pt = Math.min(76, (348 - T0 - 6) / N),
-      rh = pt * (N > 6 ? 0.94 : 0.86),
-      hs = Math.round(Math.min(pt * 1.3, 82)),
-      big = pt > 44,
-      zl = big ? 24 : Math.round(pt * 0.56),
-      zd = big ? 13 : +(pt * (N0 > 6 ? 0.28 : 0.33)).toFixed(1),
-      zn = big ? 16 : Math.min(12, +(pt * (N0 > 6 ? 0.32 : 0.4)).toFixed(1)),
-      x0 = Math.round(hs * 0.64);
-    const top = (i) => (T0 + i * pt).toFixed(1),
-      jx = (i) => [0, 5, -3, 3][i % 4] * (big ? 1 : 0.6);
+      .map((nm) => ps.find((x) => x.name === nm))
+      .filter((p) => p && p.joined);
+    if (J.length < 2 && J[0]) return soloP(J[0], z);
     const hd = (nm, c) =>
-      sprB((c ? "mask:" : "head:") + nm, hs, hs, c ? "mk8" : "hh8");
-    const box = (i) =>
-      "top:" +
-      top(i) +
-      "px;height:" +
-      rh.toFixed(1) +
-      "px;--x:" +
-      jx(i) +
-      "px;--hs:" +
-      hs +
-      "px;--d:" +
-      i;
+        sprB((c ? "mask:" : "head:") + nm, 100, 100, c ? "mk8" : "hh8"),
+      jx = (i) => "--d:" + i + ";--x:" + [0, 5, -3, 3][i % 4] + "px";
     const shp = J.map(
       (p, i) =>
         '<div class="sh9" style="' +
-        box(i) +
+        jx(i) +
         '"><i style="clip-path:' +
         ply(i) +
         '"></i>' +
@@ -2566,52 +2786,43 @@ export function createPersona5RoyalEngine({
     ).join("");
     const rows = J.map((p, i) => {
       const nm = p.name,
-        cn = NL(CODE[nm]),
-        fz = big ? Math.min(16, Math.floor(100 / Math.max(6.2, wl(cn)))) : zn,
-        mk = SP["mask:" + nm];
+        cn = NL(CODE[nm]);
       return (
-        '<div class="pr8' +
-        (big ? " big" : "") +
-        '" style="' +
-        box(i) +
+        '<div class="pr8" style="' +
+        jx(i) +
         ";--zn:" +
-        fz +
-        "px;--x0:" +
-        x0 +
+        Math.min(16, Math.floor(100 / Math.max(6.2, wl(cn)))) +
         'px"' +
         (p.persona ? tip(tpParty(p)) : "") +
         ">" +
         '<div class="hv8"><u></u><i style="clip-path:' +
         ply(i) +
         '"></i>' +
-        hd(nm, mk) +
+        hd(nm, SP["mask:" + nm]) +
         "</div>" +
-        (big ? "" : '<span class="lv8">' + dgC(p.lv, zl, "#fff") + "</span>") +
-        '<span class="tx8"><span class="nl8">' +
-        (big
-          ? '<span class="lv9">' +
-            sprM("pl:lv", 9, "#fff") +
-            dgC(p.lv, 17, "#fff") +
-            "</span>"
-          : "") +
-        "<b>" +
+        '<span class="tx8"><span class="nl8"><span class="lv9">' +
+        sprM("pl:lv", 9, "#fff") +
+        dgC(p.lv, 17, "#fff") +
+        "</span><b>" +
         esc(cn) +
         '</b></span><span class="vl8"><span class="v8" style="--c:' +
         HPC +
         '">' +
-        sprM("pl:hp", Math.round(zd * 0.78), HPC) +
-        dgC(p.hp, zd, HPC) +
+        sprM("pl:hp", 10, HPC) +
+        dgC(p.hp, 13, HPC) +
         '</span><span class="v8" style="--c:' +
         SPC +
         '">' +
-        sprM("pl:sp", Math.round(zd * 0.78), SPC) +
-        dgC(p.sp, zd, SPC) +
+        sprM("pl:sp", 10, SPC) +
+        dgC(p.sp, 13, SPC) +
         "</span></span></span></div>"
       );
     }).join("");
     return (
-      '<div class="tl s12 party5 party8">' +
-      starsF(168, 348, { cls: "pst8", z: 1.15 }) +
+      '<div class="tl ' +
+      (z || "s12") +
+      ' party5 party8">' +
+      starsF(wd ? 620 : 420, 370, { cls: "pst8", z: 1.15 }) +
       '<div class="ly8">' +
       shp +
       "</div>" +
@@ -2651,45 +2862,55 @@ export function createPersona5RoyalEngine({
       ' no-repeat"></i>'
     );
   }
-  function wPersona() {
+  function wPersona(z) {
     const st = S.stock || [],
-      p = st[0];
-    if (!p) return emPers();
-    const lab = stL();
-    const sk = p.skills
-      .map(
-        (k) =>
-          '<div class="k"' +
-          (HD(k.name) ? tip(tpSkill(k)) : "") +
-          ">" +
-          sprB("ic:" + el(k.el), 36, 12) +
-          "<span>" +
-          esc(NL(k.name)) +
-          "</span></div>"
-      )
-      .join("");
+      p = st[0],
+      s0 = z || "s31";
+    if (!p) return emPers(z);
+    const lab = stL(),
+      no = (n, c) =>
+        Array.from(
+          { length: Math.max(0, n) },
+          () => '<div class="' + c + ' no" aria-hidden="true"></div>'
+        ).join("");
+    const sk =
+      p.skills
+        .map(
+          (k) =>
+            '<div class="k"' +
+            (HD(k.name) ? tip(tpSkill(k)) : "") +
+            ">" +
+            sprB("ic:" + el(k.el), 36, 12) +
+            "<span>" +
+            esc(NL(k.name)) +
+            "</span></div>"
+        )
+        .join("") + no(8 - p.skills.length, "k");
     const art = pzA(p.id, "pzr") + pzA(p.id, "pzi");
-    const stk = st
-      .slice(1)
-      .map(
-        (x, i) =>
-          '<div class="sx" style="--k:' +
-          i +
-          '"' +
-          tip(tpPers(x)) +
-          "><span>" +
-          esc(NL(x.name)) +
-          "</span><b><small>" +
-          lvS() +
-          "</small>" +
-          x.lv +
-          "</b></div>"
-      )
-      .join("");
+    const stk =
+      st
+        .slice(1)
+        .map(
+          (x, i) =>
+            '<div class="sx" style="--k:' +
+            i +
+            '"' +
+            tip(tpPers(x)) +
+            "><span>" +
+            esc(NL(x.name)) +
+            "</span><b><small>" +
+            lvS() +
+            "</small>" +
+            x.lv +
+            "</b></div>"
+        )
+        .join("") + no(12 - Math.max(1, st.length), "sx");
     const pnm = NL(p.name),
       fs = wl(pnm) > 18 ? 13 : wl(pnm) > 12 ? 15 : 18;
     return (
-      '<div class="tl s31 pers pers5 hasart">' +
+      '<div class="tl ' +
+      s0 +
+      ' pers pers5 hasart">' +
       (art ? '<div class="pza">' + art + "</div>" : "") +
       '<span class="lb">' +
       t("Persona") +
@@ -2728,9 +2949,9 @@ export function createPersona5RoyalEngine({
       t("Stock") +
       "</span>" +
       hud(st.length, 14) +
-      '<em>/12</em></div><div class="sxl">' +
-      (stk || '<div class="sx"><span>—</span></div>') +
-      "</div></div></div>"
+      "<em>/12</em></div>" +
+      stk +
+      "</div></div>"
     );
   }
   const CWD = [
@@ -3846,6 +4067,7 @@ export function createPersona5RoyalEngine({
     [".pr8 .tx8 b", 8],
   ];
   function fitOne(el, mw, min) {
+    fit5(el);
     let z = parseFloat(getComputedStyle(el).fontSize),
       g = 0;
     while (
@@ -3859,6 +4081,7 @@ export function createPersona5RoyalEngine({
   }
   function fitW(q, mw, min) {
     page.queryAll(".pf " + q).forEach((el) => {
+      fit5(el);
       let z = parseFloat(getComputedStyle(el).fontSize),
         g = 0;
       while (el.offsetWidth > mw && z > min && g++ < 60) {
@@ -3868,10 +4091,6 @@ export function createPersona5RoyalEngine({
     });
   }
   function fitAll() {
-    if (L === "en") {
-      page.queryAll("#pf .bag .it span").forEach((el) => fitOne(el, 0, 6.5));
-      return;
-    }
     FIT.forEach(([q, m]) =>
       page
         .queryAll(".pf " + q.replace(".pf ", ""))
@@ -4095,368 +4314,6 @@ export function createPersona5RoyalEngine({
     },
   ];
   const rc5 = (h, a, b) => h.replace(a, b);
-  function zCard(z) {
-    const W = z === "4x1" ? 708 : 348,
-      h = wCard();
-    return rc5(
-      rc5(h, "tl s31 card", "tl s" + z.replace("x", "") + " card"),
-      stars(),
-      starsF(
-        W,
-        168,
-        W > 400
-          ? { w: 420, h: 216, x: 300, y: -24 }
-          : { w: 240, h: 216, x: 128, y: -24 }
-      )
-    );
-  }
-  function zDate() {
-    return rc5(wDate(), "tl date5", "tl s21 date5");
-  }
-  function zSoc() {
-    const s = S.social,
-      cx = 174,
-      cy = 104,
-      R = 58,
-      pt = (i, r) => {
-        const a = -Math.PI / 2 + (i * 2 * Math.PI) / 5;
-        return [cx + Math.cos(a) * r, cy + Math.sin(a) * r];
-      };
-    let grid =
-      '<circle class="orb" cx="' +
-      cx +
-      '" cy="' +
-      cy +
-      '" r="' +
-      (R + 33) +
-      '"/>';
-    for (let k = 1; k <= 5; k++)
-      grid +=
-        '<polygon points="' +
-        SOC.map((_, i) => pt(i, (R * k) / 5).join(",")).join(" ") +
-        '" fill="' +
-        (k === 5 ? "#000" : "none") +
-        '" stroke="' +
-        (k === 5 ? "#000" : "#555") +
-        '" stroke-width="' +
-        (k === 5 ? 3 : 1) +
-        '"/>';
-    const val =
-      '<polygon class="val" points="' +
-      SOC.map((k, i) => pt(i, (R * s[k].rank) / 5).join(",")).join(" ") +
-      '" fill="rgba(229,25,28,.9)" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/>';
-    const ax = SOC.map((k, i) => {
-      const p = pt(i, R);
-      return (
-        '<line class="ax-' +
-        k +
-        '" x1="' +
-        cx +
-        '" y1="' +
-        cy +
-        '" x2="' +
-        p[0] +
-        '" y2="' +
-        p[1] +
-        '" stroke="#ffd400" stroke-width="3.5" opacity="0"/>'
-      );
-    }).join("");
-    const ic = SOC.map((k, i) => {
-      const p = pt(i, R + 21);
-      return (
-        '<span class="si5 v-' +
-        k +
-        '" style="left:' +
-        (p[0] - 27).toFixed(1) +
-        "px;top:" +
-        (p[1] - 17.5).toFixed(1) +
-        "px;--k:" +
-        i +
-        ";--r:" +
-        [-4, 6, -5, 5, -6][i] +
-        'deg"' +
-        tip(tpSoc(k, s[k], s[k].next == null ? null : s[k].next - s[k].pts)) +
-        ">" +
-        sprB("sbig:" + k, 38, 25, "inv") +
-        "</span>"
-      );
-    }).join("");
-    const rows = SOC.map((k, ri) => {
-      const v = s[k],
-        nm = NL(SOC_N[k][v.rank - 1]),
-        nx = v.next == null ? null : v.next - v.pts;
-      return (
-        '<div class="r" data-s="' +
-        k +
-        '" style="--row:' +
-        ri +
-        '"' +
-        tip(tpSoc(k, v, nx)) +
-        '><span class="lbl5">' +
-        soc9(k) +
-        '</span><span class="t5">' +
-        esc(nm) +
-        '</span><span class="pp">' +
-        [1, 2, 3, 4, 5]
-          .map(
-            (i) =>
-              '<i style="--k:' +
-              i +
-              '" class="' +
-              (i <= v.rank ? (v.rank === 5 ? "mx" : "on") : "") +
-              '"></i>'
-          )
-          .join("") +
-        "</span></div>"
-      );
-    }).join("");
-    return (
-      '<div class="tl s22 soc soc5">' +
-      starsF(348, 348, { w: 348, h: 250, x: 0, y: -20, cls: "sst" }) +
-      '<span class="lb">' +
-      t("Social stats") +
-      '</span><svg class="pent" width="348" height="210" viewBox="0 0 348 210">' +
-      grid +
-      val +
-      ax +
-      "</svg>" +
-      ic +
-      '<div class="rows">' +
-      rows +
-      "</div></div>"
-    );
-  }
-  function zConf(z) {
-    const w4 = z === "4x2",
-      cs = [...S.confidants].sort(
-        (a, b) => b.rank - a.rank || b.points - a.points
-      ),
-      N = cs.length,
-      W = w4 ? 672 : 318,
-      H = w4 ? 232 : 236;
-    let B = { cw: 0, per: 1, step: 0, v: 0 };
-    if (!N)
-      return rc5(emConf(), "tl s32 conf", "tl s" + (w4 ? 42 : 22) + " conf");
-    for (let r = 1; r <= (w4 ? 3 : 5); r++) {
-      const per = Math.ceil(N / r),
-        q = (H - (r - 1) * (w4 ? 14 : 9)) / r / 2;
-      let cw = Math.min(w4 ? 104 : 80, q);
-      cw = Math.min(cw, W / (1 + 0.5 * Math.max(0, per - 1)));
-      const step =
-        per > 1 ? Math.min(cw + (w4 ? 12 : 8), (W - cw) / (per - 1)) : cw;
-      const v = Math.min(step, cw) * cw * (step >= cw ? 1.2 : 1);
-      if (v > B.v * 1.02) B = { cw, per, step, v };
-    }
-    const cw = Math.floor(B.cw),
-      ov = B.step < cw,
-      mx = cs.filter((c) => c.rank >= 10).length,
-      lov = cs.filter((c) => c.romance).length;
-    const cards =
-      cs
-        .map((c, i) => {
-          const who = c.sumire ? "Sumire" : c.arcana,
-            nm = NL(
-              c.sumire ? "Sumire Yoshizawa" : D.who[c.arcana] || c.arcana
-            );
-          return (
-            (i % B.per === 0
-              ? (i ? "</div>" : "") + '<div class="crow">'
-              : "") +
-            '<div class="cd" style="margin-left:' +
-            (i % B.per ? Math.round(B.step - cw) : 0) +
-            "px;--d:" +
-            i +
-            ";--rot:" +
-            (((i * 7) % 5) - 2) * 1.2 +
-            'deg"' +
-            tip(tpConf(c, who, nm, arc(c.arcana))) +
-            ">" +
-            sprB("card:" + c.arcana, cw, cw * 2, "cv") +
-            '<span class="rk">' +
-            (c.rank >= 10
-              ? sprB("max", cw * 0.75, cw * 0.45)
-              : sprB("rk:" + c.rank, cw * 0.5, cw * 0.5)) +
-            "</span>" +
-            (c.romance ? '<span class="hrt">♥</span>' : "") +
-            "</div>"
-          );
-        })
-        .join("") + "</div>";
-    return (
-      '<div class="tl s' +
-      (w4 ? 42 : 22) +
-      ' conf"><div class="hd">' +
-      sprW("confw", w4 ? 150 : 112) +
-      '</div><div class="grid' +
-      (ov ? " ov" : "") +
-      '">' +
-      cards +
-      '</div><div class="ft"><span>' +
-      N +
-      " " +
-      t("BONDS") +
-      "</span><span>" +
-      mx +
-      " " +
-      mxT() +
-      (lov ? " · " + lov + " ♥" : "") +
-      "</span></div></div>"
-    );
-  }
-  function zParty() {
-    const ps = S.party,
-      ord = [
-        "Joker",
-        "Ryuji",
-        "Morgana",
-        "Ann",
-        "Yusuke",
-        "Makoto",
-        "Haru",
-        "Futaba",
-        "Akechi",
-        "Kasumi",
-      ],
-      th = ps.filter((p) => p.joined).length,
-      J = ord
-        .map((nm) => ps.find((x) => x.name === nm))
-        .filter((p) => p && p.joined),
-      N = J.length,
-      two = N > 5,
-      R = two ? Math.ceil(N / 2) : Math.max(3, N),
-      T0 = 34,
-      pt = (348 - T0 - 6) / R,
-      rh = pt * 0.88,
-      hs = Math.round(Math.min(pt * 1.32, two ? 82 : 104)),
-      x0 = Math.round(hs * 0.64);
-    if (N === 1)
-      return rc5(
-        rc5(soloP(J[0]), "tl s12 ", "tl s22 "),
-        /(<div class="sh8">[\s\S]*?)<\/div>/,
-        (m, a) =>
-          a +
-          ["Makoto", "Haru", "Futaba"]
-            .map(
-              (k, i) =>
-                '<span style="--i:' +
-                (i + 4) +
-                '">' +
-                sprB("head:" + k, 34, 34) +
-                "</span>"
-            )
-            .join("") +
-          "</div>"
-      );
-    const box = (i) => {
-      const c = two ? Math.floor(i / R) : 0,
-        r = two ? i % R : i;
-      return (
-        "top:" +
-        (T0 + r * pt).toFixed(1) +
-        "px;height:" +
-        rh.toFixed(1) +
-        "px;" +
-        (two
-          ? "left:" + (2 + c * 173) + "px;width:164px;right:auto;"
-          : "left:4px;right:10px;") +
-        "--x:" +
-        [0, 5, -3, 3][(r + c) % 4] +
-        "px;--hs:" +
-        hs +
-        "px;--d:" +
-        i
-      );
-    };
-    const hd = (nm, c) =>
-      sprB((c ? "mask:" : "head:") + nm, hs, hs, c ? "mk8" : "hh8");
-    const shp = J.map(
-      (p, i) =>
-        '<div class="sh9" style="' +
-        box(i) +
-        '"><i style="clip-path:' +
-        ply(i) +
-        '"></i>' +
-        hd(p.name) +
-        "</div>"
-    ).join("");
-    const rows = J.map((p, i) => {
-      const nm = p.name,
-        cn = NL(CODE[nm]),
-        fz = two
-          ? Math.min(16, Math.floor(100 / Math.max(6.2, wl(cn))))
-          : Math.min(25, Math.floor(160 / Math.max(6.2, wl(cn)))),
-        d = two ? 13 : 19,
-        ps = p.persona;
-      return (
-        '<div class="pr8 big' +
-        (two ? "" : " xl8") +
-        '" style="' +
-        box(i) +
-        ";--zn:" +
-        fz +
-        "px;--x0:" +
-        x0 +
-        'px"' +
-        (ps ? tip(tpParty(p)) : "") +
-        '><div class="hv8"><u></u><i style="clip-path:' +
-        ply(i) +
-        '"></i>' +
-        hd(nm, SP["mask:" + nm]) +
-        '</div><span class="tx8"><span class="nl8"><span class="lv9">' +
-        sprM("pl:lv", two ? 9 : 13, "#fff") +
-        dgC(p.lv, two ? 17 : 26, "#fff") +
-        "</span><b>" +
-        esc(cn) +
-        '</b></span><span class="vl8"><span class="v8" style="--c:' +
-        HPC +
-        '">' +
-        sprM("pl:hp", Math.round(d * 0.78), HPC) +
-        dgC(p.hp, d, HPC) +
-        '</span><span class="v8" style="--c:' +
-        SPC +
-        '">' +
-        sprM("pl:sp", Math.round(d * 0.78), SPC) +
-        dgC(p.sp, d, SPC) +
-        "</span></span></span></div>"
-      );
-    }).join("");
-    return (
-      '<div class="tl s22 party5 party8">' +
-      starsF(348, 348, { cls: "pst8", z: 1.15 }) +
-      '<div class="ly8">' +
-      shp +
-      "</div>" +
-      rows +
-      '<span class="lb">' +
-      th +
-      "/10 " +
-      t("Thieves") +
-      "</span></div>"
-    );
-  }
-  function zPers(z) {
-    return rc5(
-      wPersona(),
-      "tl s31 pers",
-      "tl s" + z.replace("x", "") + " pers"
-    );
-  }
-  function zComp() {
-    return rc5(
-      rc5(wComp(), "tl comp c9", "tl s21 comp c9"),
-      sprB("port:Lavenza", 104, 104, "lav"),
-      sprB("port:Lavenza", 150, 150, "lav")
-    );
-  }
-  function zBag() {
-    return rc5(wBag(), "tl bag", "tl s21 bag").replace(
-      /<div class="it"/g,
-      '<div class="it"'
-    );
-  }
-  function zJr(z) {
-    return rc5(wJourney(), "tl s31 jr2", "tl s" + z.replace("x", "") + " jr2");
-  }
 
   const summary = {
     card: () =>
@@ -4510,11 +4367,7 @@ export function createPersona5RoyalEngine({
     "phantom-card": {
       mode: "fill",
       summary: summary.card,
-      sizes: {
-        "2x1": () => zCard("2x1"),
-        "3x1": wCard,
-        "4x1": () => zCard("4x1"),
-      },
+      sizes: { "2x1": () => wCard("s21"), "3x1": () => wCard() },
       base: "3x1",
     },
     date: {
@@ -4532,39 +4385,31 @@ export function createPersona5RoyalEngine({
     "social-stats": {
       mode: "fill",
       summary: summary.stats,
-      sizes: { "2x2": zSoc, "3x1": wSocial },
-      base: "3x1",
+      sizes: { "2x1": () => wSocial(), "2x2": () => wSocial("s22") },
+      base: "2x1",
     },
     confidants: {
       mode: "fill",
       summary: summary.bonds,
-      sizes: {
-        "2x2": () => zConf("2x2"),
-        "3x2": () => (S.confidants.length ? wConf() : emConf()),
-        "4x2": () => zConf("4x2"),
-      },
+      sizes: { "2x2": () => wConf("s22"), "3x2": () => wConf() },
       base: "3x2",
     },
     "phantom-thieves": {
       mode: "fill",
       summary: summary.party,
-      sizes: { "1x2": wParty, "2x2": zParty },
+      sizes: { "1x2": () => wParty(), "2x2": () => wParty("s22") },
       base: "1x2",
     },
     persona: {
       mode: "fill",
       summary: summary.text,
-      sizes: {
-        "2x2": () => zPers("2x2"),
-        "3x1": wPersona,
-        "4x1": () => zPers("4x1"),
-      },
+      sizes: { "2x2": () => wPersona("s22"), "3x1": () => wPersona() },
       base: "3x1",
     },
     "velvet-room": {
       mode: "fill",
       summary: () => S.comp + "/" + D.compTot,
-      sizes: { "1x1": wComp, "2x1": zComp },
+      sizes: { "1x1": wComp },
       base: "1x1",
     },
     calendar: {
@@ -4588,28 +4433,42 @@ export function createPersona5RoyalEngine({
     items: {
       mode: "fill",
       summary: summary.text,
-      sizes: { "1x1": wBag, "2x1": zBag },
+      sizes: { "1x1": () => wBag(), "2x1": () => wBag("s21") },
       base: "1x1",
     },
     journey: {
       mode: "fill",
       summary: summary.text,
-      sizes: { "3x1": wJourney, "4x1": () => zJr("4x1") },
+      sizes: { "3x1": wJourney },
       base: "3x1",
     },
     saves: {
-      mode: "center",
+      mode: "fill",
       summary: summary.text,
-      sizes: { "4x2": () => sv9((D.slots[K] || []).some(Boolean) ? 0 : 1) },
-      base: "4x2",
+      sizes: { "2x2": () => sv9((D.slots[K] || []).some(Boolean) ? 0 : 1) },
+      base: "2x2",
     },
     awards: {
-      mode: "center",
+      mode: "fill",
       summary: summary.awards,
-      sizes: { "4x2": () => wAwards(D.aw.p[K] ? 0 : 1) },
-      base: "4x2",
+      sizes: { "2x2": () => wAwards(D.aw.p[K] ? 0 : 1) },
+      base: "2x2",
     },
   };
+  const boxes = new ResizeObserver((entries) => {
+    for (const e of entries) layout(e.target);
+    fitAll();
+  });
+  const watchTile = () => {
+    boxes.disconnect();
+    const tile = page.board.firstElementChild;
+    if (tile) boxes.observe(tile);
+  };
+  const swaps = new MutationObserver(watchTile);
+  page.signal.addEventListener("abort", () => {
+    boxes.disconnect();
+    swaps.disconnect();
+  });
   requestAnimationFrame(sfTick);
   const tornPaper = (el) => {
     const r = el.querySelector(".t7");
@@ -4619,6 +4478,78 @@ export function createPersona5RoyalEngine({
         jag7(r.offsetWidth, r.offsetHeight, "t", r.dataset.k)
       );
   };
+  let TB = {};
+  function tipBox(tip) {
+    const n = tip.firstChild,
+      k = innerWidth;
+    if (TB.n === n && TB.k === k) return TB;
+    const c = tip.cloneNode(true);
+    c.classList.add("on");
+    c.style.cssText = "left:0;top:0;visibility:hidden;transition:none";
+    tip.after(c);
+    c.getAnimations({ subtree: true }).forEach((a) => {
+      try {
+        a.finish();
+      } catch {
+        a.cancel();
+      }
+    });
+    const b = { n, k, l: 1e4, t: 1e4, r: -1e4, b: -1e4 },
+      add = (l, t, w, h) => {
+        if (w > 0 && h > 0) {
+          b.l = Math.min(b.l, l - 3);
+          b.t = Math.min(b.t, t - 3);
+          b.r = Math.max(b.r, l + w + 3);
+          b.b = Math.max(b.b, t + h + 3);
+        }
+      };
+    const walk = (e) => {
+      const s = getComputedStyle(e);
+      if (s.display === "none") return;
+      const q = e.getBoundingClientRect();
+      if (+s.opacity) add(q.left, q.top, q.width, q.height);
+      if (s.clipPath !== "none" || s.overflow !== "visible") return;
+      for (const p of ["::before", "::after"]) {
+        const v = getComputedStyle(e, p);
+        if (
+          v.content === "none" ||
+          v.position !== "absolute" ||
+          v.display === "none" ||
+          !+v.opacity
+        )
+          continue;
+        add(
+          q.left + parseFloat(v.left),
+          q.top + parseFloat(v.top),
+          parseFloat(v.width),
+          parseFloat(v.height)
+        );
+      }
+      for (const x of e.children) walk(x);
+    };
+    walk(c);
+    c.remove();
+    return (TB = b);
+  }
+  function placeTip({ tip, x, y }) {
+    const b = tipBox(tip),
+      e = 8,
+      W = innerWidth,
+      H = innerHeight,
+      z = Math.min(1, (W - 2 * e) / (b.r - b.l), (H - 2 * e) / (b.b - b.t)),
+      w = (b.r - b.l) * z,
+      h = (b.b - b.t) * z;
+    let l = x + 14,
+      t = y + 14;
+    if (l + w > W - e) l = x - 14 - w;
+    if (t + h > H - e) t = y - 14 - h;
+    l = Math.max(e, Math.min(l, W - e - w)) / z - b.l;
+    t = Math.max(e, Math.min(t, H - e - h)) / z - b.t;
+    tip.style.zoom = z.toFixed(4);
+    tip.style.left = l.toFixed(1) + "px";
+    tip.style.top = t.toFixed(1) + "px";
+    tip.style.marginRight = (W / z - l - W).toFixed(1) + "px";
+  }
   return {
     tiles,
     tips,
@@ -4626,6 +4557,8 @@ export function createPersona5RoyalEngine({
     hovers,
     fitText: fitAll,
     onMount: () => {
+      watchTile();
+      swaps.observe(page.board, { childList: true });
       requestAnimationFrame(() => {
         dr9();
         pt10();
@@ -4633,6 +4566,6 @@ export function createPersona5RoyalEngine({
       arm();
     },
     decorateTip: tornPaper,
-    tipMargin: (el) => (el.querySelector(".ct7,.pt7") ? 42 : 14),
+    placeTip,
   };
 }

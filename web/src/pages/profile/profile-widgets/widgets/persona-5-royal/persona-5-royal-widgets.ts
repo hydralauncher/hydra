@@ -50,8 +50,7 @@ export const persona5RoyalWidgets: Record<
     "g_persona_5_royal_card",
     "phantom-card",
     "3x1",
-    "2x1",
-    "4x1"
+    "2x1"
   ),
   g_persona_5_royal_date: widget(
     "g_persona_5_royal_date",
@@ -67,15 +66,14 @@ export const persona5RoyalWidgets: Record<
   g_persona_5_royal_social: widget(
     "g_persona_5_royal_social",
     "social-stats",
-    "3x1",
+    "2x1",
     "2x2"
   ),
   g_persona_5_royal_confidants: widget(
     "g_persona_5_royal_confidants",
     "confidants",
     "3x2",
-    "2x2",
-    "4x2"
+    "2x2"
   ),
   g_persona_5_royal_thieves: widget(
     "g_persona_5_royal_thieves",
@@ -87,14 +85,12 @@ export const persona5RoyalWidgets: Record<
     "g_persona_5_royal_persona",
     "persona",
     "3x1",
-    "2x2",
-    "4x1"
+    "2x2"
   ),
   g_persona_5_royal_velvet: widget(
     "g_persona_5_royal_velvet",
     "velvet-room",
-    "1x1",
-    "2x1"
+    "1x1"
   ),
   g_persona_5_royal_calendar: widget(
     "g_persona_5_royal_calendar",
@@ -116,9 +112,8 @@ export const persona5RoyalWidgets: Record<
   g_persona_5_royal_journey: widget(
     "g_persona_5_royal_journey",
     "journey",
-    "3x1",
-    "4x1"
+    "3x1"
   ),
-  g_persona_5_royal_saves: widget("g_persona_5_royal_saves", "saves", "4x2"),
-  g_persona_5_royal_awards: widget("g_persona_5_royal_awards", "awards", "4x2"),
+  g_persona_5_royal_saves: widget("g_persona_5_royal_saves", "saves", "2x2"),
+  g_persona_5_royal_awards: widget("g_persona_5_royal_awards", "awards", "2x2"),
 };
