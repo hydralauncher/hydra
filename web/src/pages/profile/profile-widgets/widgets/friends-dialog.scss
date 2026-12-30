@@ -128,9 +128,24 @@
     flex: none;
     padding: 12px 16px 20px;
     border-top: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  &__add-field {
+    display: flex;
+    gap: 8px;
+    margin: 0 8px;
 
     .friends-dialog__search {
-      margin: 0 8px;
+      flex: 1;
+      min-width: 0;
+      margin: 0;
+    }
+
+    .button {
+      height: 40px;
+      min-height: 40px;
+      border-radius: 8px;
+      white-space: nowrap;
     }
   }
 

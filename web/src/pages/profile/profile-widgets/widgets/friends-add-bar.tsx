@@ -58,48 +58,45 @@ export function AddFriendBar({
           <p className="friends-dialog__add-note">{t("try_again")}</p>
         )}
         {lookup.status === "found" && (
-          <div className="friends-dialog__request">
-            <Link
-              to={buildProfilePath(friendCode)}
-              className="friends-row"
-              draggable={false}
-              data-track="friend_profile"
-              onClick={onVisit}
-            >
-              <FriendAvatar
-                friend={{ ...lookup.person, isOnline: false }}
-                hasStatus={false}
-              />
-              <span className="friends-row__text">
-                <b>{lookup.person.displayName}</b>
-                {reason && <span className="friends-row__line">{reason}</span>}
-              </span>
-            </Link>
-            {!reason && (
-              <Button
-                type="submit"
-                size="small"
-                data-track="friend_request_send"
-                disabled={isSending}
-              >
-                {isSending ? t("sending") : t("add")}
-              </Button>
-            )}
-          </div>
+          <Link
+            to={buildProfilePath(friendCode)}
+            className="friends-row"
+            draggable={false}
+            data-track="friend_profile"
+            onClick={onVisit}
+          >
+            <FriendAvatar
+              friend={{ ...lookup.person, isOnline: false }}
+              hasStatus={false}
+            />
+            <span className="friends-row__text">
+              <b>{lookup.person.displayName}</b>
+              {reason && <span className="friends-row__line">{reason}</span>}
+            </span>
+          </Link>
         )}
       </div>
-      <label className="friends-dialog__search">
-        <PersonAddIcon size={16} />
-        <input
-          type="text"
-          autoComplete="off"
-          spellCheck={false}
-          value={friendCode}
-          placeholder={t("widget_friends_add")}
-          aria-label={t("widget_friends_add")}
-          onChange={(event) => changeFriendCode(event.target.value)}
-        />
-      </label>
+      <div className="friends-dialog__add-field">
+        <label className="friends-dialog__search">
+          <PersonAddIcon size={16} />
+          <input
+            type="text"
+            autoComplete="off"
+            spellCheck={false}
+            value={friendCode}
+            placeholder={t("friend_code")}
+            aria-label={t("friend_code")}
+            onChange={(event) => changeFriendCode(event.target.value)}
+          />
+        </label>
+        <Button
+          type="submit"
+          data-track="friend_request_send"
+          disabled={isSending}
+        >
+          {isSending ? t("sending") : t("add")}
+        </Button>
+      </div>
     </form>
   );
 }
