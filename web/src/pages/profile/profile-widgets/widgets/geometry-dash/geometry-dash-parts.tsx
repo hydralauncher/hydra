@@ -1,13 +1,12 @@
 import {
-  useId,
   useLayoutEffect,
   useRef,
   type CSSProperties,
+  type KeyboardEvent,
   type ReactNode,
 } from "react";
 import cn from "classnames";
 import type { FontData, SheetData } from "./geometry-dash-names";
-import type { IconColors, IconKind } from "./geometry-dash-data";
 import type { GeometryDashView } from "./geometry-dash-widget";
 
 const SAFE_TOP_PX = 40;
@@ -15,10 +14,6 @@ const MAX_SCALE = 1.6;
 const ENTER_MS = 420;
 const ENTER_STEP_MS = 40;
 const ENTER_STEPS = 10;
-const SILHOUETTE = 36;
-const OUTLINE = 8;
-const OWNED_GREY = 175;
-const DARK_LUMA = 40;
 
 export const round = (value: number) => Math.round(value * 100) / 100;
 
@@ -55,6 +50,14 @@ function useEntrance() {
   }, []);
   return ref;
 }
+
+export const arrowKeys =
+  (onArrow: (step: number) => void) => (event: KeyboardEvent) => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    event.stopPropagation();
+    onArrow(event.key === "ArrowLeft" ? -1 : 1);
+  };
 
 export function Stage({
   view,
@@ -101,11 +104,7 @@ export function Stage({
       }}
       onKeyDown={(event) => {
         if (event.key === "Escape") onEscape?.();
-        if (!onArrow) return;
-        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-        event.preventDefault();
-        event.stopPropagation();
-        onArrow(event.key === "ArrowLeft" ? -1 : 1);
+        if (onArrow) arrowKeys(onArrow)(event);
       }}
     >
       {background}
@@ -373,114 +372,5 @@ export function Bar({
         </Text>
       </div>
     </div>
-  );
-}
-
-type Rgb = [number, number, number];
-
-const luma = ([r, g, b]: Rgb) => 0.299 * r + 0.587 * g + 0.114 * b;
-
-function Tint({
-  id,
-  fill,
-  outline,
-}: Readonly<{ id: string; fill: Rgb; outline: Rgb }>) {
-  const channel = (index: number) => {
-    const slope = (fill[index] - outline[index]) / (SILHOUETTE - OUTLINE);
-    return { slope, intercept: (outline[index] - OUTLINE * slope) / 255 };
-  };
-  return (
-    <svg className="gd-defs" aria-hidden="true">
-      <filter id={id} colorInterpolationFilters="sRGB">
-        <feComponentTransfer>
-          <feFuncR type="linear" {...channel(0)} />
-          <feFuncG type="linear" {...channel(1)} />
-          <feFuncB type="linear" {...channel(2)} />
-        </feComponentTransfer>
-      </filter>
-    </svg>
-  );
-}
-
-export interface IconLook {
-  filter: string;
-  defs: ReactNode;
-}
-
-const rgbOf = (view: GeometryDashView, index: number): Rgb =>
-  view.names.colors[index] ?? [255, 255, 255];
-
-export function useIconLooks(
-  view: GeometryDashView,
-  colors: IconColors
-): { player: IconLook; owned: IconLook } {
-  const id = useId().replace(/[^a-zA-Z0-9]/g, "");
-  const primary = rgbOf(view, colors.color1);
-  const secondary = rgbOf(view, colors.color2);
-  const dark: Rgb = [OUTLINE, OUTLINE, OUTLINE];
-  const glow = rgbOf(
-    view,
-    colors.glowColor >= 0 ? colors.glowColor : colors.color2
-  );
-  const shadow = colors.glow
-    ? ` drop-shadow(0 0 1px rgb(${glow.join(",")})) drop-shadow(0 0 1px rgb(${glow.join(",")}))`
-    : "";
-  return {
-    player: {
-      filter: `url(#gd-player-${id})${shadow}`,
-      defs: (
-        <Tint
-          id={`gd-player-${id}`}
-          fill={primary}
-          outline={luma(primary) < DARK_LUMA ? secondary : dark}
-        />
-      ),
-    },
-    owned: {
-      filter: `url(#gd-owned-${id})`,
-      defs: (
-        <Tint
-          id={`gd-owned-${id}`}
-          fill={[OWNED_GREY, OWNED_GREY, OWNED_GREY]}
-          outline={dark}
-        />
-      ),
-    },
-  };
-}
-
-export function Icon({
-  view,
-  kind,
-  id,
-  size,
-  look,
-  label,
-}: Readonly<{
-  view: GeometryDashView;
-  kind: IconKind;
-  id: number;
-  size: number;
-  look?: IconLook;
-  label?: string;
-}>) {
-  const { columns, kinds } = view.names.icons;
-  const total = kinds[kind]?.count ?? columns;
-  const index = Math.min(Math.max(id, 1), total) - 1;
-  const rows = Math.ceil(total / columns);
-  return (
-    <span
-      className="gd-sprite"
-      role={label ? "img" : undefined}
-      aria-label={label}
-      style={{
-        width: size,
-        height: size,
-        backgroundImage: `url(${view.art.src(`iconkit_sil_${kind}`)})`,
-        backgroundPosition: `${-(index % columns) * size}px ${-Math.floor(index / columns) * size}px`,
-        backgroundSize: `${columns * size}px ${rows * size}px`,
-        filter: look?.filter,
-      }}
-    />
   );
 }

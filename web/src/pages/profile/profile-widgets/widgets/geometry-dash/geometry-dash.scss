@@ -1,3 +1,10 @@
+$gd-backdrop-fade: 0.3s;
+$gd-press-time: 0.08s;
+
+.gd-keys {
+  display: contents;
+}
+
 %gd-row {
   display: flex;
   align-items: center;
@@ -19,7 +26,7 @@
 .gd-ground {
   position: absolute;
   background-blend-mode: multiply;
-  transition: background-color 0.3s;
+  transition: background-color $gd-backdrop-fade;
 }
 
 .gd-backdrop {
@@ -40,6 +47,25 @@
   display: block;
   flex: none;
   background-repeat: no-repeat;
+}
+
+.gd-icon {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+
+  > span:not(.gd-text) {
+    position: absolute;
+    inset: 0;
+  }
+
+  &--missing {
+    box-sizing: border-box;
+    border-radius: 22%;
+    background: rgba(0, 0, 0, 0.28);
+  }
 }
 
 .gd-text {
@@ -65,8 +91,8 @@
   display: block;
   cursor: pointer;
   transition:
-    scale 0.08s,
-    filter 0.08s;
+    scale $gd-press-time,
+    filter $gd-press-time;
 
   &:hover {
     filter: brightness(1.15);

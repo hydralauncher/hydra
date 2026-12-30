@@ -10,6 +10,7 @@ import {
   Button,
   Sprite,
   Stage,
+  arrowKeys,
   Text,
   spriteSize,
 } from "./geometry-dash-parts";
@@ -73,13 +74,12 @@ function Card({
   ] as const;
 
   return (
-    <>
+    <div className="gd-keys" onKeyDown={arrowKeys(turn)}>
       <Stage
         view={view}
         width={378}
         height={300}
         anchor="bottom"
-        onArrow={turn}
         background={
           <>
             <Backdrop view={view} image="gradient" color={rgb(color, 1)} />
@@ -192,7 +192,7 @@ function Card({
       >
         <Sprite view={view} name="arrow" height={34} />
       </Button>
-    </>
+    </div>
   );
 }
 

@@ -10,14 +10,8 @@ import {
   readColors,
   type IconColors,
 } from "./geometry-dash-data";
-import {
-  Backdrop,
-  Icon,
-  Sprite,
-  Stage,
-  Text,
-  useIconLooks,
-} from "./geometry-dash-parts";
+import { Backdrop, Sprite, Stage, Text } from "./geometry-dash-parts";
+import { Icon } from "./geometry-dash-icons";
 
 const STATS = [
   ["stars", "star"],
@@ -93,7 +87,6 @@ function Card({
   view,
 }: Readonly<{ profile: Profile; view: GeometryDashView }>) {
   const { t, number } = view.text;
-  const { player } = useIconLooks(view, profile.colors);
 
   return (
     <Stage
@@ -108,7 +101,6 @@ function Card({
         className="gd-profile"
         style={{ backgroundImage: `url(${view.art.src("profile_panel")})` }}
       >
-        {player.defs}
         <div className="gd-profile__stats">
           {STATS.map(([key, icon], index) => (
             <div
@@ -132,7 +124,8 @@ function Card({
               kind={kind}
               id={profile.icons[index]}
               size={32}
-              look={player}
+              colors={profile.colors}
+              variant="player"
               label={t(`widget_geometry_dash_${kind}`)}
             />
           ))}

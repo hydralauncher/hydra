@@ -10,15 +10,8 @@ import {
   records,
   type IconColors,
 } from "./geometry-dash-data";
-import {
-  Backdrop,
-  Button,
-  Icon,
-  Sprite,
-  Stage,
-  Text,
-  useIconLooks,
-} from "./geometry-dash-parts";
+import { Backdrop, Button, Sprite, Stage, Text } from "./geometry-dash-parts";
+import { Icon } from "./geometry-dash-icons";
 
 const PER_PAGE = 36;
 const DEFAULT_CUBES = [1, 2, 3, 4];
@@ -55,7 +48,6 @@ function Card({
   view,
 }: Readonly<{ kit: IconKit; view: GeometryDashView }>) {
   const { t, number } = view.text;
-  const { player, owned } = useIconLooks(view, kit.colors);
   const pageOf = (kind: number) =>
     Math.floor((kit.kinds[kind].selected - 1) / PER_PAGE);
   const [shown, setShown] = useState<{ kind: number; page: number } | null>(
@@ -86,8 +78,6 @@ function Card({
         <Backdrop view={view} image="gradient" color="rgb(147, 147, 147)" />
       }
     >
-      {player.defs}
-      {owned.defs}
       <div className="gd-center" style={{ top: 18 }}>
         <Text view={view} px={18}>
           {name}
@@ -99,7 +89,8 @@ function Card({
           kind={ICON_KINDS[kind]}
           id={current.selected}
           size={36}
-          look={player}
+          colors={kit.colors}
+          variant="player"
           label={t("widget_geometry_dash_your_icon", {
             kind: name,
             id: current.selected,
@@ -150,7 +141,8 @@ function Card({
                 kind={ICON_KINDS[kind]}
                 id={id}
                 size={17}
-                look={has ? owned : undefined}
+                colors={kit.colors}
+                variant={has ? "owned" : "locked"}
               />
               {!has && (
                 <span
@@ -210,17 +202,18 @@ export const GeometryDashIconKitWidget = geometryDashWidget<IconKit>({
       colors: readColors(data.colors),
       kinds: ICON_KINDS.map((kind, index) => {
         const own = saved[index] ?? {};
-        const selected = Math.max(1, count(own.selected));
+        const selected = Math.min(
+          Math.max(1, count(own.selected)),
+          names.icons.kinds[kind]?.count ?? 1
+        );
         const owned = new Set(
           Array.isArray(own.owned) ? own.owned.map(count).filter(Boolean) : []
         );
         for (const id of kind === "cube" ? DEFAULT_CUBES : [1]) owned.add(id);
         owned.add(selected);
+        const known = names.icons.kinds[kind]?.count ?? 0;
         return {
-          total: Math.max(
-            count(own.total) || (names.icons.kinds[kind]?.count ?? 0),
-            selected
-          ),
+          total: Math.min(Math.max(count(own.total) || known, selected), known),
           owned,
           selected,
           bought: count(own.bought),
