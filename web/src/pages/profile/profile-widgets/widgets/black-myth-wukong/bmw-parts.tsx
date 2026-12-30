@@ -4,6 +4,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type ComponentProps,
   type CSSProperties,
   type KeyboardEvent,
   type ReactNode,
@@ -98,6 +99,40 @@ export function Txt({
     >
       {children}
     </div>
+  );
+}
+
+const MIN_NAME_PX = 12;
+
+/* One line of text, set smaller when it is too long for its width. */
+export function Line({
+  children,
+  ...box
+}: Readonly<ComponentProps<typeof Txt>>) {
+  const { w, z } = box;
+  const ref = useRef<HTMLSpanElement>(null);
+  const [scale, setScale] = useState(1);
+
+  useLayoutEffect(() => {
+    const text = ref.current;
+    if (!text) return;
+    const fit = () => setScale(Math.min(1, w / text.offsetWidth));
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(text);
+    return () => observer.disconnect();
+  }, [w]);
+
+  return (
+    <Txt {...box}>
+      <span
+        ref={ref}
+        className="bmw-one"
+        style={{ maxWidth: (w * z) / MIN_NAME_PX, scale: String(scale) }}
+      >
+        {children}
+      </span>
+    </Txt>
   );
 }
 
@@ -566,7 +601,7 @@ export function Detail({
   const effect = described?.[0] ? described : item.fx;
   const blank = "--";
   const amount = (value: number | undefined, unit: string) =>
-    value ? `${value} ${unit}` : blank;
+    value ? `${value}${unit}` : blank;
   const heading = (key: string, text: Item["fx"]) =>
     text ? (
       <>
@@ -621,11 +656,11 @@ export function Detail({
           <div className="bmw-mt">
             <span>
               <img src={view.url("tcd")} alt={view.t("widget_bmw_cooldown")} />
-              {amount(cost[0], "s")}
+              {amount(cost[0], view.w("secs"))}
             </span>
             <span>
               <img src={view.url("tmp")} alt="" />
-              {amount(cost[1], "pts")}
+              {amount(cost[1], view.w("pts"))}
             </span>
           </div>
         )}

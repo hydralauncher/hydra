@@ -1,6 +1,6 @@
 import cn from "classnames";
 import { createBmwWidget, Pane, type CardProps } from "./bmw-widget";
-import { Pic, Txt, bg } from "./bmw-parts";
+import { Line, Pic, Txt, bg } from "./bmw-parts";
 import {
   chapterId,
   list,
@@ -47,7 +47,7 @@ function JourneyCard({ data, v }: Readonly<CardProps<JourneyDesign>>) {
   const stats = (n: number): [string, string][] => {
     const all = tables.seen.filter((id) => tables.shr[id]?.c === n);
     const rows: [string, string][] = [
-      [view.t("widget_bmw_time"), playtimeLabel(times.get(n), view.nf)],
+      [view.t("widget_bmw_time"), playtimeLabel(times.get(n), view)],
       [view.t("widget_bmw_deaths"), view.nf(deaths.get(n))],
       [
         view.t("widget_bmw_shrines"),
@@ -79,9 +79,9 @@ function JourneyCard({ data, v }: Readonly<CardProps<JourneyDesign>>) {
           <Txt x={24} y={y} w={330} z={16} className="bmw-gold">
             {part(current)}
           </Txt>
-          <Txt x={24} y={y + 20} w={v.w - 150} z={z}>
+          <Line x={24} y={y + 20} w={v.w - 150} z={z}>
             {T(tables.chap[current].n)}
-          </Txt>
+          </Line>
           <dl
             className="bmw-st3"
             style={{ left: 24, top: y + 30 + z * 1.3, width: v.w - 170 }}

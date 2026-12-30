@@ -76,6 +76,10 @@ function TreeScreen({
 }>) {
   const view = useBmw();
   const { x = 14, fz = 15, tw = 600, th = 480, det = [636, 54, 210, 466] } = v;
+  const russian = view.language.startsWith("ru");
+  const narrow = russian && Boolean(v.hz);
+  let tabSize = fz;
+  if (russian) tabSize = narrow ? 13 : 15.5;
   const tabs = usePicks<number>(initial);
   const tab = tabs.selected;
   const columns = model.columns(tab);
@@ -102,8 +106,8 @@ function TreeScreen({
   return (
     <Pane>
       <div
-        className="bmw-tabs"
-        style={{ left: x, top: 9, width: v.w - 2 * x, fontSize: fz }}
+        className={cn("bmw-tabs", { "bmw-tight": narrow })}
+        style={{ left: x, top: 9, width: v.w - 2 * x, fontSize: tabSize }}
       >
         <button
           type="button"

@@ -19,7 +19,7 @@ import { pickSizeKey } from "../slot-game/size-key";
 import { WidgetEmpty } from "../widget-empty";
 import type { WidgetProps } from "../widget-props";
 import { EmptyCard } from "./bmw-parts";
-import { BmwContext, useBmw, type BmwView } from "./bmw-view";
+import { BmwContext, languageFile, useBmw, type BmwView } from "./bmw-view";
 import { hasTables, useBmwSection, useBmwTables } from "./use-bmw";
 import type { BmwTables, BmwWidgetType } from "./bmw-types";
 import "../widget-text.scss";
@@ -130,9 +130,9 @@ function useView(base: string, art: GameArt, tables: BmwTables): BmwView {
   const { t, i18n } = useTranslation("user_profile");
   const language = i18n.language;
   return useMemo(() => {
-    const side = language.startsWith("pt") ? 1 : 0;
+    const side = /^(pt|ru|es|zh)/.test(language) ? 1 : 0;
     const format = new Intl.NumberFormat(language);
-    const T: BmwView["T"] = (pair) => pair?.[side] ?? "";
+    const T: BmwView["T"] = (pair) => pair?.[side] || pair?.[0] || "";
     return {
       base: safeAssetBase(base),
       tables,
@@ -219,6 +219,7 @@ function CardRoot<V>({
       ref={ref}
       className={cn("bmw-wk", `bmw-k-${card}`, { live, "is-off": off })}
       aria-label={view.t(`widget_${spec.type}_name`)}
+      lang={view.language}
       inert={isEditing}
       style={{ ...vars, width, height, transform: `scale(${k})` }}
     >
@@ -255,9 +256,12 @@ function BmwCard<V>({
   size: WidgetProps["size"];
   isEditing: boolean;
 }>) {
-  const { t } = useTranslation("user_profile");
+  const { t, i18n } = useTranslation("user_profile");
   const art = useGameArt(assetsBaseUrl);
-  const tables = useBmwTables(assetsBaseUrl);
+  const tables = useBmwTables(
+    assetsBaseUrl,
+    languageFile("text", i18n.language)
+  );
   const [outer, setOuter] = useState<HTMLDivElement | null>(null);
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
 

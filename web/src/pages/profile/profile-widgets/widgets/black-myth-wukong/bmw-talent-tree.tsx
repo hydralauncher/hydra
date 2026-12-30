@@ -398,7 +398,7 @@ export function TalentInfo({
   const picture = !isColumn && (s!.spell === 5913 || tab === FORMS_TAB);
   const pictureName = view.has(`tf${s?.spell}`) ? `tf${s?.spell}` : "tpic";
   const amount = (value: number | undefined, unit: string) =>
-    value ? `${value} ${unit}` : "--";
+    value ? `${value}${unit}` : "--";
   const status = () => {
     if (got) return view.cw("awk");
     if (s?.can) return view.t("widget_bmw_ready");
@@ -431,12 +431,12 @@ export function TalentInfo({
           <i />
           <span>
             <img src={view.url("tcd")} alt={view.t("widget_bmw_cooldown")} />
-            {amount(cost?.[0], "s")}
+            {amount(cost?.[0], view.w("secs"))}
           </span>
           <i />
           <span>
             <img src={view.url("tmp")} alt="" />
-            {amount(cost?.[1], "pts")}
+            {amount(cost?.[1], view.w("pts"))}
           </span>
         </div>
       )}

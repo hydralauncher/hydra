@@ -31,8 +31,21 @@ export const list = <T>(value: unknown): T[] =>
 export const record = (value: unknown): Record<string, unknown> =>
   isRecord(value) ? value : {};
 
-export const playtimeLabel = (seconds: unknown, nf: BmwView["nf"]) => {
+export const playtimeLabel = (seconds: unknown, { language, nf }: BmwView) => {
   const minutes = Math.floor(num(seconds) / 60);
+  if (!/^(en|pt)/.test(language)) {
+    const unit = (value: number, name: "hour" | "minute") =>
+      new Intl.NumberFormat(language, {
+        style: "unit",
+        unit: name,
+        unitDisplay: "narrow",
+      }).format(value);
+    if (minutes < 60) return unit(minutes, "minute");
+    return [
+      unit(Math.floor(minutes / 60), "hour"),
+      unit(minutes % 60, "minute"),
+    ].join(language.startsWith("zh") ? "" : " ");
+  }
   return minutes >= 60
     ? `${nf(Math.floor(minutes / 60))}h ${String(minutes % 60).padStart(2, "0")}m`
     : `${minutes}m`;
@@ -53,6 +66,12 @@ export const chapterId = (chapter: unknown) => {
 
 export const paragraphsOf = (texts: string[]) =>
   texts.join("\n").replaceAll(/\n+/g, "\n");
+
+/* The plain file holds English and Portuguese, the others English and their own language. */
+export const languageFile = (name: string, language: string) => {
+  const own = /^(ru|es|zh)/.exec(language);
+  return own ? `${name}-${own[0]}.json` : `${name}.json`;
+};
 
 const files = new Map<string, Promise<unknown>>();
 

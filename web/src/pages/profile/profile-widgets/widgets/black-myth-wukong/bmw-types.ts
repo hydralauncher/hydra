@@ -25,7 +25,7 @@ export interface BmwSlot {
   savedAt: number | null;
 }
 
-export type Pair = readonly [en: string, pt: string];
+export type Pair = readonly [en: string, local: string];
 
 export interface Item {
   k: string;

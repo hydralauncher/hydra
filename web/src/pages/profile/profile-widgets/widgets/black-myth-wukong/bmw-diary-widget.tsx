@@ -14,6 +14,7 @@ import {
 } from "./bmw-parts";
 import {
   chapterId,
+  languageFile,
   list,
   num,
   paragraphsOf,
@@ -292,7 +293,10 @@ function DiaryBody({
 
 function DiaryCard(props: Readonly<CardProps<DiaryDesign>>) {
   const view = useBmw();
-  const journal = useBmwFile<BmwJournal>(view.base, "journal.json");
+  const journal = useBmwFile<BmwJournal>(
+    view.base,
+    languageFile("journal", view.language)
+  );
   if (journal === null) {
     return (
       <EmptyCard

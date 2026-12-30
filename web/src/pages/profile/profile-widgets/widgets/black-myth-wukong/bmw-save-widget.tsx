@@ -1,5 +1,5 @@
 import { createBmwWidget, Pane, type CardProps } from "./bmw-widget";
-import { Fit, Pic, Txt, bg } from "./bmw-parts";
+import { Fit, Line, Pic, Txt, bg } from "./bmw-parts";
 import { clockLabel, num, useBmw } from "./bmw-view";
 import { isCompleted, placeOf } from "./bmw-places";
 
@@ -34,7 +34,9 @@ function SaveCard({ data, v }: Readonly<CardProps<SaveDesign>>) {
         })
         .replaceAll(".", "")
     : "";
-  const { r, x, y, z, nz, pr, vx = 0, cx = 0 } = v;
+  const { r, x, y, z, nz, pr, cx = 0 } = v;
+  const longLabel = view.language.startsWith("ru") && v.vx === 54;
+  const vx = (v.vx ?? 0) + (longLabel ? 14 : 0);
   const width = v.w - x - pr;
   const gold = [
     done && view.t("widget_bmw_completed"),
@@ -116,9 +118,9 @@ function SaveCard({ data, v }: Readonly<CardProps<SaveDesign>>) {
           </>
         ) : (
           <>
-            <Txt x={x} y={y[0]} w={width} z={nz} className="bmw-one">
+            <Line x={x} y={y[0]} w={width} z={nz}>
               {place.name}
-            </Txt>
+            </Line>
             <Pic
               n="line"
               x={x}
@@ -128,15 +130,15 @@ function SaveCard({ data, v }: Readonly<CardProps<SaveDesign>>) {
               className="bmw-soft"
             />
             {gold && (
-              <Txt
+              <Line
                 x={x}
                 y={y[0] + nz * 1.32 + 7}
                 w={width}
                 z={z - 1.5}
-                className="bmw-gold bmw-one"
+                className="bmw-gold"
               >
                 {gold}
-              </Txt>
+              </Line>
             )}
             {row(1, view.w("level"), view.nf(data.level))}
             {row(
