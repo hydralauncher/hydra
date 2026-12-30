@@ -781,7 +781,7 @@ const ROOMS: Record<string, (arg: string) => Room> = {
       .blk("leaf", n - 3, 0, n + M - 1, 0)
       .blk("lwood", n - 1, 1, n + M - 1, fl - 1)
       .blk("beam", o, 0, o, fl - 1)
-      .blk("vine", 0, b ? 1 : 1, 0, b ? 2 : 1)
+      .blk("vine", 0, 1, 0, b ? 2 : 1)
       .blk("vine", o + 1, 0, o + 1, b ? 1 : 0)
       .blk("vine", n - 3, 1, n - 3, b ? 2 : 1);
     return r
