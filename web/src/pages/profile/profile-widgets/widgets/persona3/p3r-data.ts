@@ -325,8 +325,7 @@ export function readP3R(data: Raw, files: GameFiles): P3RData {
           l: mapRecords(data.requests, (request) => {
             const number = readNum(request, "number");
             const board = (isEpisode ? tables.z.qx : tables.z.q) as
-              | Record<string, unknown>
-              | undefined;
+              Record<string, unknown> | undefined;
             if (!board?.[number]) return null;
             const isDone = readText(request, "status") === "completed";
             return [number, isDone ? "c" : "i"];
