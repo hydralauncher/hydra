@@ -221,6 +221,24 @@ import { HxGatheringWidget as Hx2GatheringWidget } from "../widgets/hades2/hx2-g
 import { HxRecordsWidget as Hx2RecordsWidget } from "../widgets/hades2/hx2-records-widget";
 import { HxRankWidget as Hx2RankWidget } from "../widgets/hades2/hx2-rank-widget";
 
+import { LisJournalWidget } from "../widgets/life-is-strange/lis-journal";
+import { LisPhotosWidget } from "../widgets/life-is-strange/lis-photos";
+import { LisChoicesWidget } from "../widgets/life-is-strange/lis-choices";
+import { LisRewindsWidget } from "../widgets/life-is-strange/lis-rewinds";
+import {
+  LisCharactersWidget,
+  LisMessagesWidget,
+} from "../widgets/life-is-strange/lis-people";
+import {
+  LisEpisodesWidget,
+  LisScenesWidget,
+} from "../widgets/life-is-strange/lis-story";
+import {
+  LisAlyssaWidget,
+  LisLisaWidget,
+} from "../widgets/life-is-strange/lis-extras";
+import type { LisWidgetType } from "../widgets/life-is-strange/lis-types";
+
 export type WidgetCategory = "profile" | "stats" | "games";
 
 export type StatsGame =
@@ -232,7 +250,8 @@ export type StatsGame =
   | "resident-evil-7"
   | "hades"
   | "hades2"
-  | "nine-sols";
+  | "nine-sols"
+  | "life-is-strange-remastered";
 
 export interface WidgetSpec extends WidgetShape {
   id: WidgetType;
@@ -361,6 +380,16 @@ const nineSols = (
   Component: ComponentType<WidgetProps>
 ): WidgetPresentation =>
   spec(id, "games", { flush: true, statsGame: "nine-sols", Component });
+
+const lis = (
+  id: LisWidgetType,
+  Component: ComponentType<WidgetProps>
+): WidgetPresentation =>
+  spec(id, "games", {
+    flush: true,
+    statsGame: "life-is-strange-remastered",
+    Component,
+  });
 
 export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
   spec("now", "profile", {
@@ -602,6 +631,16 @@ export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
   nineSols("g_nine_sols_database", NineSolsDatabaseWidget),
   nineSols("g_nine_sols_heals", NineSolsHealsWidget),
   nineSols("g_nine_sols_qi", NineSolsQiWidget),
+  lis("g_lis_journal", LisJournalWidget),
+  lis("g_lis_photos", LisPhotosWidget),
+  lis("g_lis_choices", LisChoicesWidget),
+  lis("g_lis_rewinds", LisRewindsWidget),
+  lis("g_lis_characters", LisCharactersWidget),
+  lis("g_lis_messages", LisMessagesWidget),
+  lis("g_lis_scenes", LisScenesWidget),
+  lis("g_lis_episodes", LisEpisodesWidget),
+  lis("g_lis_alyssa", LisAlyssaWidget),
+  lis("g_lis_lisa", LisLisaWidget),
 ];
 
 const BY_ID = new Map(WIDGET_REGISTRY.map((item) => [item.id, item]));
