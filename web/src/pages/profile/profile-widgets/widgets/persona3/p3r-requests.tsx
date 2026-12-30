@@ -1,4 +1,9 @@
-import { useState, type KeyboardEvent } from "react";
+import {
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type TransitionEvent,
+} from "react";
 import cn from "classnames";
 import { mapRecords, readNum } from "../slot-game/raw-read";
 import { readText, shortDate } from "./p3r-data";
@@ -133,6 +138,7 @@ export function RequestsCard({
   const view = useP3R();
   const [selected, setSelected] = useState(0);
   const [first, setFirst] = useState(0);
+  const pending = useRef<HTMLElement | null>(null);
   const table = view.text.requests[aigis ? "aigis" : "main"];
   const list = mapRecords<Request>(data.requests, (item) => {
     const number = readNum(item, "number");
@@ -169,12 +175,15 @@ export function RequestsCard({
   }
 
   const last = Math.max(0, list.length - VISIBLE);
-  const scrollTo = (next: number) =>
-    setFirst(Math.max(0, Math.min(last, next)));
+  const scrollTo = (next: number) => {
+    const top = Math.max(0, Math.min(last, next));
+    setFirst(top);
+    return top;
+  };
   const choose = (next: number) => {
     const index = Math.max(0, Math.min(list.length - 1, next));
     setSelected(index);
-    scrollTo(
+    return scrollTo(
       index > first + VISIBLE - 1 ? index - VISIBLE + 1 : Math.min(index, first)
     );
   };
@@ -190,10 +199,16 @@ export function RequestsCard({
     if (!(event.key in moves)) return;
     event.preventDefault();
     const index = Math.max(0, Math.min(list.length - 1, moves[event.key]));
-    choose(index);
-    event.currentTarget
-      .querySelectorAll<HTMLElement>(".r6")
-      [index]?.focus({ preventScroll: true });
+    const row = event.currentTarget.querySelectorAll<HTMLElement>(".r6")[index];
+    const scrolls = choose(index) !== first;
+    pending.current = scrolls ? row : null;
+    const target = scrolls ? (event.currentTarget as HTMLElement) : row;
+    target?.focus({ preventScroll: true });
+  };
+  const onListSettled = (event: TransitionEvent) => {
+    if (event.target !== event.currentTarget) return;
+    pending.current?.focus({ preventScroll: true });
+    pending.current = null;
   };
   const thumb = Math.max(16, (VISIBLE / list.length) * VISIBLE * ROW);
   const thumbTop =
@@ -239,6 +254,7 @@ export function RequestsCard({
           role="listbox"
           aria-label={title}
           style={{ transform: `translateY(${-first * ROW}px)` }}
+          onTransitionEnd={onListSettled}
         >
           {list.map((request, index) => {
             const info = table[request.number];
