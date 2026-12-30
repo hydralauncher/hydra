@@ -13,6 +13,8 @@ pub struct PcSpecs {
     pub os_version: Option<String>,
     /// The processor's name.
     pub cpu: Option<String>,
+    /// The handheld's maker and model (`Valve Galileo`).
+    pub device: Option<String>,
     pub memory_bytes: u64,
 }
 
@@ -37,6 +39,7 @@ impl PcSpecs {
         map.insert("$os".into(), json!(os));
         text(&mut map, "$os_version", self.os_version.as_deref());
         text(&mut map, "cpu", self.cpu.as_deref());
+        text(&mut map, "device", self.device.as_deref());
         if let Ok(threads) = std::thread::available_parallelism() {
             map.insert("cpu_threads".into(), json!(threads.get()));
         }

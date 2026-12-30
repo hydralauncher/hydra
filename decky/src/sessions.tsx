@@ -24,8 +24,11 @@ import {
 import { iconUrl } from "./format";
 import { findGame, needsFolder, useStore, type PendingShortcut } from "./store";
 import { isShortcut, launchedAt, shortcutExecutable, steamApp, type SteamApp } from "./steam";
+import { toasted, type Toast } from "./usage";
 
-export function notify(body: string, game?: Game | null, title = "Hydra") {
+/** `kind` names the toast in the usage data. */
+export function notify(kind: Toast, body: string, game?: Game | null, title = "Hydra") {
+  toasted(kind);
   const icon = game ? iconUrl(game) : null;
   toaster.toast({
     title,
@@ -220,8 +223,8 @@ async function sweepSaves() {
   for (const { game, cloud } of changes.data) {
     useStore.getState().putGame(game);
     const title = game.title ?? "A game";
-    if (cloud.state === "conflict") notify(`${title}: save conflict. Choose the save to keep.`, game);
-    else notify(`${title}: save restored from the cloud.`, game);
+    if (cloud.state === "conflict") notify("save_conflict", `${title}: save conflict. Choose the save to keep.`, game);
+    else notify("save_restored", `${title}: save restored from the cloud.`, game);
   }
 }
 
@@ -258,12 +261,13 @@ async function gameStarted(key: string, title: string, shortcut: boolean, launch
     counts: countsPlaytime,
   });
   if (added) {
-    notify(`${title} added. Counting playtime.`, game);
+    notify("game_added", `${title} added. Counting playtime.`, game);
     // its artwork comes with the library
     syncLibrary().then(refreshRecents);
   }
   if (needsPlayer(cloud)) {
     notify(
+      cloud.state === "conflict" ? "save_conflict" : "save_behind",
       cloud.state === "conflict"
         ? `${title}: save conflict. This session won't upload.`
         : `${title}: the cloud has a newer save. This session won't upload.`,
@@ -292,6 +296,7 @@ export function shortcutAdded(pending: PendingShortcut, started: SessionStart, l
   const title = game.title ?? pending.name;
   const choose = game.shop === "custom" && !!pending.info.hasCloud;
   notify(
+    "session_counts",
     choose ? "This session counts. Choose its save folder after you quit." : "This session counts.",
     game,
     linked ? title : `${title} added to Hydra`
@@ -311,21 +316,21 @@ async function gameClosed(key: string) {
   if (!ended.ok) {
     if (ended.error === "launcher_running") {
       const game = findGame(useStore.getState(), key);
-      notify("Close Hydra on the desktop to save this session.", game);
+      notify("close_launcher", "Close Hydra on the desktop to save this session.", game);
     }
     return;
   }
   const { game, cloud } = ended.data;
   if (game) useStore.getState().putGame(game);
   const title = game?.title ?? "Your game";
-  if (cloud.available && cloud.action === "upload") notify(`${title}: save uploaded.`, game);
+  if (cloud.available && cloud.action === "upload") notify("save_uploaded", `${title}: save uploaded.`, game);
   else if (cloud.available && cloud.state === "conflict") {
-    notify(`${title}: save conflict. Choose the save to keep.`, game);
+    notify("save_conflict", `${title}: save conflict. Choose the save to keep.`, game);
   }
   // A custom game's saves are where the player says.
   if (game?.shop === "custom" && cloud.available) {
     await loadSaves(key);
-    if (needsFolder(useStore.getState(), key)) notify(`${title}: choose its save folder.`, game);
+    if (needsFolder(useStore.getState(), key)) notify("choose_folder", `${title}: choose its save folder.`, game);
   }
   await refreshRecents();
   await sweepSaves();

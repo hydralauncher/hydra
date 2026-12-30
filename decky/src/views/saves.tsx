@@ -26,6 +26,7 @@ import {
 } from "../backend";
 import { notify } from "../sessions";
 import { useStore } from "../store";
+import { click, useDialogUsage } from "../usage";
 import { ATTENTION } from "./rows";
 
 const MUTED = "#b8bcbf";
@@ -123,9 +124,11 @@ async function pickLocation(
   const select = kind === "file" ? FileSelectionType.FILE : FileSelectionType.FOLDER;
   try {
     const picked = await openFilePicker(select, start, true, true);
+    click("picker_picked");
     return picked.realpath || picked.path || null;
   } catch {
     // closed without a pick
+    click("picker_closed");
     return null;
   }
 }
@@ -140,9 +143,23 @@ function chooseKind(game: Game, then: (kind: Kind) => void) {
     return;
   }
   showContextMenu(
-    <Menu label="Back up" cancelText="Cancel">
-      <MenuItem onSelected={() => then("dir")}>A folder</MenuItem>
-      <MenuItem onSelected={() => then("file")}>A file</MenuItem>
+    <Menu label="Back up" cancelText="Cancel" onCancel={() => click("menu_closed")}>
+      <MenuItem
+        onSelected={() => {
+          click("back_up_folder");
+          then("dir");
+        }}
+      >
+        A folder
+      </MenuItem>
+      <MenuItem
+        onSelected={() => {
+          click("back_up_file");
+          then("file");
+        }}
+      >
+        A file
+      </MenuItem>
     </Menu>
   );
 }
@@ -173,7 +190,7 @@ function useSaveChange(game: Game) {
     const { syncError } = answer.data;
     if (syncError) {
       const reason = knownFailure(syncError);
-      notify(reason ? `${uploadFailed} ${reason}` : uploadFailed, game);
+      notify("upload_failed", reason ? `${uploadFailed} ${reason}` : uploadFailed, game);
     }
   };
   return { busy, failure, run };
@@ -204,11 +221,13 @@ export function SaveFolderNeeded({
   const { busy, failure, run } = useSaveChange(game);
   const written = files ?? [];
 
-  const choose = () =>
+  const choose = () => {
+    click(written.length > 0 ? "choose_other_folder" : "choose_save_folder");
     chooseKind(game, async (kind) => {
       const path = await pickLocation(saves, game, kind);
       if (path) await run(() => addSaveLocation(game.key, path, kind), ADDED_NOT_UPLOADED);
     });
+  };
 
   const detail = running
     ? "Hydra can't find the saves of a custom game by itself. Choose its folder after you quit."
@@ -238,11 +257,13 @@ export function SaveFolderNeeded({
                 pick={
                   busy
                     ? undefined
-                    : () =>
+                    : () => {
+                        click("pick_written_file");
                         void run(
                           () => addSaveLocation(game.key, file.pick.path, file.pick.kind),
                           ADDED_NOT_UPLOADED
-                        )
+                        );
+                      }
                 }
               />
             </PanelSectionRow>
@@ -272,6 +293,32 @@ function whereOf(location: SaveLocation): string {
   return location.where ? `${location.where} · chosen by you` : "Chosen by you";
 }
 
+function RemoveLocationModal({
+  location,
+  onRemove,
+  closeModal,
+}: {
+  location: SaveLocation;
+  onRemove: () => void;
+  closeModal?: () => void;
+}) {
+  const confirmed = useDialogUsage("remove_location");
+  return (
+    <ConfirmModal
+      strTitle={`Stop backing up ${location.name}?`}
+      strDescription={`Hydra stops tracking it on every device. The ${location.kind === "file" ? "file" : "folder"} itself stays where it is.`}
+      strOKButtonText="Remove"
+      strCancelButtonText="Cancel"
+      bDestructiveWarning
+      closeModal={closeModal}
+      onOK={() => {
+        confirmed();
+        onRemove();
+      }}
+    />
+  );
+}
+
 /** The save folders section of a game whose saves sync. */
 export function SaveFolders({ game, running }: { game: Game; running: boolean }) {
   const saves = useStore((state) => state.saves[game.key]);
@@ -279,14 +326,17 @@ export function SaveFolders({ game, running }: { game: Game; running: boolean })
   if (!saves) return null;
   const locked = busy || running;
 
-  const add = () =>
+  const add = () => {
+    click("add_save_folder");
     chooseKind(game, async (kind) => {
       const path = await pickLocation(saves, game, kind);
       if (path) await run(() => addSaveLocation(game.key, path, kind), ADDED_NOT_UPLOADED);
     });
+  };
 
   // A location keeps its kind: a file moves to another file.
   const change = async (location: SaveLocation) => {
+    click("change_location");
     const path = await pickLocation(saves, game, location.kind);
     if (path && location.rawPath) {
       await run(
@@ -297,29 +347,28 @@ export function SaveFolders({ game, running }: { game: Game; running: boolean })
   };
 
   const remove = (location: SaveLocation) => {
+    click("remove_location");
     showModal(
-      <ConfirmModal
-        strTitle={`Stop backing up ${location.name}?`}
-        strDescription={`Hydra stops tracking it on every device. The ${location.kind === "file" ? "file" : "folder"} itself stays where it is.`}
-        strOKButtonText="Remove"
-        strCancelButtonText="Cancel"
-        bDestructiveWarning
-        onOK={() => {
+      <RemoveLocationModal
+        location={location}
+        onRemove={() => {
           if (location.rawPath) void run(() => removeSaveLocation(game.key, location.rawPath!));
         }}
       />
     );
   };
 
-  const menu = (location: SaveLocation) => () =>
+  const menu = (location: SaveLocation) => () => {
+    click("location_menu");
     showContextMenu(
-      <Menu label={location.name} cancelText="Cancel">
+      <Menu label={location.name} cancelText="Cancel" onCancel={() => click("menu_closed")}>
         <MenuItem onSelected={() => void change(location)}>Change location</MenuItem>
         <MenuItem tone="destructive" onSelected={() => remove(location)}>
           Remove
         </MenuItem>
       </Menu>
     );
+  };
 
   return (
     <PanelSection title="Save folders">

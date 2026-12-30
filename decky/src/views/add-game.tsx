@@ -21,6 +21,7 @@ import {
 import { notify, shortcutAdded } from "../sessions";
 import { renameShortcut } from "../steam";
 import type { PendingShortcut } from "../store";
+import { click, useDialogUsage } from "../usage";
 
 /** Two-line rows: four fit the Deck's screen with the buttons in view. */
 const SUGGESTIONS = 4;
@@ -81,6 +82,7 @@ function AddGameModal({ closeModal, pending }: { closeModal?: () => void; pendin
   const [titles, setTitles] = useState<IgdbTitle[]>([]);
   const [catalogue, setCatalogue] = useState<CatalogueMatch | null>(null);
   const asked = useRef(0);
+  const confirmed = useDialogUsage("add_game");
 
   // IGDB's titles for what the player typed (a pick fills the title without searching again).
   useEffect(() => {
@@ -115,7 +117,7 @@ function AddGameModal({ closeModal, pending }: { closeModal?: () => void; pendin
       ? await addCatalogue(pending.shortcutId, pending.executable, pending.startedAt, catalogue!.objectId, catalogue!.title)
       : await addCustom(pending.shortcutId, pending.executable, pending.startedAt, name, ticked?.id ?? null);
     if (!answer.ok) {
-      notify(FAILURES[answer.error] ?? "Couldn't add the game.");
+      notify("add_failed", FAILURES[answer.error] ?? "Couldn't add the game.");
       return;
     }
     if (renames) renameShortcut(pending.shortcutId, name);
@@ -129,7 +131,10 @@ function AddGameModal({ closeModal, pending }: { closeModal?: () => void; pendin
       strCancelButtonText="Cancel"
       bOKDisabled={!name}
       closeModal={closeModal}
-      onOK={() => void add()}
+      onOK={() => {
+        confirmed();
+        void add();
+      }}
       strDescription={
         <div style={{ display: "flex", flexDirection: "column" }}>
           <div style={{ marginBottom: 12 }}>
@@ -159,7 +164,10 @@ function AddGameModal({ closeModal, pending }: { closeModal?: () => void; pendin
               label="Use this title in Steam"
               description={`Renames the shortcut ${pending.name}`}
               checked={rename}
-              onChange={setRename}
+              onChange={(on) => {
+                click(on ? "rename_on" : "rename_off");
+                setRename(on);
+              }}
               bottomSeparator="none"
             />
           ) : null}
@@ -179,6 +187,7 @@ function AddGameModal({ closeModal, pending }: { closeModal?: () => void; pendin
                     padding="compact"
                     onActivate={() => {
                       const off = ticked?.id === game.id;
+                      click(off ? "suggestion_cleared" : "suggestion_picked");
                       setTicked(off ? null : game);
                       if (!off) setTitle(game.title);
                     }}

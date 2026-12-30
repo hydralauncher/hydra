@@ -11,6 +11,7 @@ import {
 import { FAILURES, cloudLine, formatDay, formatPlaytime, heroUrl } from "../format";
 import { loadSaves } from "../sessions";
 import { findGame, needsFolder, useStore, type SyncKind } from "../store";
+import { click, type Button } from "../usage";
 import { ATTENTION } from "./rows";
 import { SaveFolderNeeded, SaveFolders } from "./saves";
 
@@ -61,7 +62,8 @@ export function GamePage({ gameKey }: { gameKey: string }) {
   const hero = heroUrl(game);
 
   // `kind`: what the call moves, for the button on Steam's game page.
-  const run = async (call: () => Promise<Answer<Cloud>>, kind?: SyncKind) => {
+  const run = async (button: Button, call: () => Promise<Answer<Cloud>>, kind?: SyncKind) => {
+    click(button);
     setBusy(true);
     setFailure(null);
     if (kind) setSyncing(gameKey, kind);
@@ -76,7 +78,12 @@ export function GamePage({ gameKey }: { gameKey: string }) {
   };
 
   return (
-    <Focusable onCancelButton={() => setRoute({ name: "home" })}>
+    <Focusable
+      onCancelButton={() => {
+        click("back");
+        setRoute({ name: "home" });
+      }}
+    >
       <PanelSection>
         {hero && (
           <PanelSectionRow>
@@ -121,12 +128,12 @@ export function GamePage({ gameKey }: { gameKey: string }) {
         {cloud?.available && cloud.state === "conflict" && (
           <>
             <PanelSectionRow>
-              <ButtonItem layout="below" disabled={busy || running} onClick={() => run(() => resolveCloud(gameKey, "local"), "upload")}>
+              <ButtonItem layout="below" disabled={busy || running} onClick={() => run("keep_local_save", () => resolveCloud(gameKey, "local"), "upload")}>
                 Keep this device's save
               </ButtonItem>
             </PanelSectionRow>
             <PanelSectionRow>
-              <ButtonItem layout="below" disabled={busy || running} onClick={() => run(() => resolveCloud(gameKey, "cloud"), "restore")}>
+              <ButtonItem layout="below" disabled={busy || running} onClick={() => run("keep_cloud_save", () => resolveCloud(gameKey, "cloud"), "restore")}>
                 Keep the cloud save
               </ButtonItem>
             </PanelSectionRow>
@@ -138,7 +145,7 @@ export function GamePage({ gameKey }: { gameKey: string }) {
               layout="below"
               disabled={busy || running}
               description={running ? "Quit the game to sync" : undefined}
-              onClick={() => run(() => syncCloud(gameKey), syncKind(cloud.state))}
+              onClick={() => run("sync_now", () => syncCloud(gameKey), syncKind(cloud.state))}
             >
               {busy ? "Syncing…" : "Sync now"}
             </ButtonItem>
@@ -152,7 +159,9 @@ export function GamePage({ gameKey }: { gameKey: string }) {
               checked={cloud.automatic ?? false}
               disabled={busy}
               bottomSeparator="none"
-              onChange={(on) => run(() => setCloudAutomatic(gameKey, on))}
+              onChange={(on) =>
+                run(on ? "automatic_sync_on" : "automatic_sync_off", () => setCloudAutomatic(gameKey, on))
+              }
             />
           </PanelSectionRow>
         )}

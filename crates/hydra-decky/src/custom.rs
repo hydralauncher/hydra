@@ -6,6 +6,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use hydra_analytics::Event;
 use hydra_core::api::{ApiError, Options};
 use hydra_core::library_actions;
 use hydra_core::scan::{self, CustomGameError};
@@ -16,7 +17,7 @@ use serde_json::{Value, json};
 use crate::app::App;
 use crate::game_ref::GameRef;
 use crate::library::{self, Obj};
-use crate::{Res, fail, session};
+use crate::{Res, fail, session, usage};
 
 const IGDB_TIMEOUT: Duration = Duration::from_secs(10);
 /// The API answers no IGDB title for a shorter text.
@@ -251,6 +252,7 @@ pub fn add_custom(
             record.insert("igdbId".into(), json!(id));
         });
     }
+    track_added(&game, "custom", igdb_id.is_some());
     let started = session::start(app, &game, title, true, Some(started_at_ms))?;
     library::sync_custom_games(app);
     Ok(with_game(app, &game, started))
@@ -276,6 +278,7 @@ pub fn add_catalogue(
         return fail("add_failed", format!("{error:?}"));
     }
     bind_install(app, &game, shortcut_id, &executable)?;
+    track_added(&game, "catalogue", true);
     let started = session::start(app, &game, title, true, Some(started_at_ms))?;
     Ok(with_game(app, &game, started))
 }
@@ -297,8 +300,17 @@ pub fn bind(
         .unwrap_or_default()
         .to_string();
     bind_install(app, game, shortcut_id, &executable)?;
+    track_added(game, "linked", false);
     let started = session::start(app, game, &title, true, Some(started_at_ms))?;
     Ok(with_game(app, game, started))
+}
+
+fn track_added(game: &GameRef, via: &'static str, igdb: bool) {
+    hydra_analytics::track(Event::GameAdded {
+        shop: usage::shop_of(game),
+        via,
+        igdb,
+    });
 }
 
 /// The session's answer, with the game as it is now.

@@ -87,5 +87,6 @@ pub mod support;
 pub mod system_power;
 pub mod test_mode;
 pub mod uplay_setup;
+pub mod usage_switch;
 pub mod wine;
 mod work_pace;

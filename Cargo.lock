@@ -3805,6 +3805,7 @@ name = "hydra-decky"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "hydra-analytics",
  "hydra-cloud-save",
  "hydra-core",
  "hydra-db",

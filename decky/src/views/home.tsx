@@ -3,6 +3,7 @@ import type { Game } from "../backend";
 import { formatPlaytime, heroUrl, titleOf } from "../format";
 import { useNow } from "../hooks";
 import { needsFolder, playTimeNow, useStore, type RunningSession } from "../store";
+import { click } from "../usage";
 import { CloudStatus, GameRow } from "./rows";
 import { PendingShortcutSection } from "./shortcut";
 
@@ -17,7 +18,10 @@ function formatTimer(milliseconds: number): string {
 function Playing({ game, session }: { game: Game; session: RunningSession }) {
   const now = useNow();
   const elapsed = now - session.startedAt;
-  const open = () => useStore.getState().setRoute({ name: "game", key: game.key });
+  const open = () => {
+    click("playing_game");
+    useStore.getState().setRoute({ name: "game", key: game.key });
+  };
   const hero = heroUrl(game);
   return (
     <PanelSectionRow>
@@ -100,7 +104,10 @@ export function Home() {
               game={game}
               last={index === rest.length - 1}
               attention={asksFolder(game.key) ? "Save folder needed" : null}
-              onOpen={() => setRoute({ name: "game", key: game.key })}
+              onOpen={() => {
+                click("recent_game");
+                setRoute({ name: "game", key: game.key });
+              }}
             />
           </PanelSectionRow>
         ))}

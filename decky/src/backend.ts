@@ -1,4 +1,5 @@
 import { callable } from "@decky/api";
+import type { UsageAction } from "./usage";
 
 /** One answer of the backend (crates/hydra-decky in this repository). */
 export type Answer<T> =
@@ -84,6 +85,9 @@ export interface SweepChange {
   game: Game;
   cloud: Cloud;
 }
+
+/** Through `usage.ts` only. */
+export const recordUsage = callable<[UsageAction], void>("record");
 
 export const getStatus = callable<[], Answer<Status>>("status");
 export const getAccount = callable<[], Answer<Account>>("account");

@@ -12,6 +12,7 @@ import { getCheckout, type Account } from "../backend";
 import { FAILURES, formatDate, formatMonth, formatTotalPlaytime } from "../format";
 import { refreshAccount } from "../sessions";
 import { useStore } from "../store";
+import { click } from "../usage";
 import { ATTENTION } from "./rows";
 
 const nameOf = (account: Account) => account.displayName ?? account.username ?? "Account";
@@ -35,7 +36,10 @@ export function AccountButton() {
   return (
     <Focusable autoFocus={back} style={{ flexShrink: 0 }}>
       <DialogButton
-        onClick={() => useStore.getState().setRoute({ name: "account" })}
+        onClick={() => {
+          click("account");
+          useStore.getState().setRoute({ name: "account" });
+        }}
         onOKActionDescription="Account"
         style={{
           display: "flex",
@@ -117,6 +121,8 @@ export function AccountPage() {
   const { profileUrl } = account;
 
   const checkout = async () => {
+    // it never had an end: there is nothing to renew
+    click(account.cloudEndsAt ? "renew_cloud" : "get_cloud");
     setBusy(true);
     setFailure(null);
     const answer = await getCheckout();
@@ -127,7 +133,13 @@ export function AccountPage() {
 
   return (
     // the button that opened the page is gone with its focus
-    <Focusable autoFocus onCancelButton={() => setRoute({ name: "home", from: "account" })}>
+    <Focusable
+      autoFocus
+      onCancelButton={() => {
+        click("back");
+        setRoute({ name: "home", from: "account" });
+      }}
+    >
       <PanelSection>
         <PanelSectionRow>
           <div style={{ display: "flex", alignItems: "center", gap: 14, paddingBottom: 14 }}>
@@ -185,7 +197,14 @@ export function AccountPage() {
         )}
         {profileUrl && (
           <PanelSectionRow>
-            <ButtonItem layout="below" bottomSeparator="none" onClick={() => openInBrowser(profileUrl)}>
+            <ButtonItem
+              layout="below"
+              bottomSeparator="none"
+              onClick={() => {
+                click("see_profile");
+                openInBrowser(profileUrl);
+              }}
+            >
               See profile
             </ButtonItem>
           </PanelSectionRow>

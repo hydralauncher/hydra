@@ -4,6 +4,7 @@
 //! shortcut) is in the library already: the player added it
 //! ([`crate::custom`]).
 
+use hydra_analytics::Event;
 use hydra_core::api::{ApiError, Options};
 use hydra_core::{library_actions, library_sync};
 use hydra_launch::watcher::{self, PlaytimeScope};
@@ -12,8 +13,9 @@ use serde_json::{Value, json};
 use crate::app::App;
 use crate::game_ref::GameRef;
 use crate::library::{self, Obj};
-use crate::{Res, cloud, fail};
+use crate::{Res, cloud, fail, usage};
 
+const MS_PER_SECOND: f64 = 1000.0;
 /// Playtime kept locally is sent once this much is waiting (the launcher's
 /// interval).
 const UPLOAD_EVERY_MS: f64 = 3.0 * 60.0 * 1000.0;
@@ -78,6 +80,11 @@ pub fn start(
             return fail("add_failed", format!("{error:?}"));
         }
         added = true;
+        hydra_analytics::track(Event::GameAdded {
+            shop: usage::shop_of(game),
+            via: "played",
+            igdb: false,
+        });
     }
     let Some(record) = library::record(app, game) else {
         return fail(
@@ -94,17 +101,24 @@ pub fn start(
         chrono::DateTime::from_timestamp_millis(at as i64)
             .map(|at| at.to_rfc3339_opts(chrono::SecondsFormat::Millis, true))
     });
+    let played = earlier.map(|at| (now_ms - uncounted_since(&record, at)).max(0.0));
+    let facts = usage::wanted().then(|| {
+        json!({
+            "shortcut": shortcut,
+            "added": added,
+            "cloud": usage::cloud_state(&cloud),
+            "playedMs": played.unwrap_or(0.0),
+            "user": usage::user(),
+        })
+    });
     app.state
         .borrow_mut()
-        .start_session(&key, counts, started_at);
+        .start_session(&key, counts, started_at, facts);
     app.state.borrow().save();
     if counts {
-        match earlier {
+        match played {
             // the time already played joins the playtime now
-            Some(at) => {
-                let played = now_ms - uncounted_since(&record, at);
-                count(app, game, played.max(0.0), false);
-            }
+            Some(played) => count(app, game, played, false),
             None => {
                 let now = library_actions::now_iso();
                 let scope = PlaytimeScope::capture(Some(&app.api), &game.db_key());
@@ -201,7 +215,35 @@ pub fn tick(app: &App, game: &GameRef, delta: f64) -> Res<Value> {
         Some(true) => count(app, game, delta, false),
         Some(false) => {}
     }
+    let mut state = app.state.borrow_mut();
+    if state.add_played(&game.key(), delta) {
+        state.save();
+    }
     Ok(json!({}))
+}
+
+/// The session as one event, once it is over. One that started while the usage
+/// data was switched off isn't told, nor one of another account: the launcher
+/// can hold the end up until someone else signed in.
+fn track(game: &GameRef, session: &Value, delta: f64, cloud: &Value) {
+    let Some(facts) = session.get("facts") else {
+        return;
+    };
+    if facts.get("user").and_then(Value::as_str) != usage::user() {
+        return;
+    }
+    let is = |value: Option<&Value>| value.and_then(Value::as_bool) == Some(true);
+    let played = facts.get("playedMs").and_then(Value::as_f64);
+    hydra_analytics::track(Event::GameSession {
+        shop: usage::shop_of(game),
+        shortcut: is(facts.get("shortcut")),
+        added: is(facts.get("added")),
+        counted: is(session.get("countsPlaytime")),
+        seconds: ((played.unwrap_or(0.0) + delta) / MS_PER_SECOND) as u32,
+        cloud_before: usage::cloud_word(facts.get("cloud").and_then(Value::as_str)),
+        cloud_after: usage::cloud_state(cloud),
+        action: usage::cloud_action(cloud),
+    });
 }
 
 pub fn end(app: &App, game: &GameRef, delta: f64) -> Res<Value> {
@@ -209,12 +251,15 @@ pub fn end(app: &App, game: &GameRef, delta: f64) -> Res<Value> {
         return fail("no_session", game.db_key());
     };
     // Not running any more before anything syncs, or the exit backup skips it.
-    app.state.borrow_mut().end_session(&game.key());
+    let session = app.state.borrow_mut().end_session(&game.key());
     app.state.borrow().save();
     if counts {
         count(app, game, delta, true);
     }
     let cloud = cloud::after_session(app, game);
+    if let Some(session) = &session {
+        track(game, session, delta, &cloud);
+    }
     let record = library::record(app, game)
         .map(|record| library::view(app, &record))
         .unwrap_or(Value::Null);

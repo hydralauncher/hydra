@@ -31,6 +31,8 @@ import { useNow } from "./hooks";
 import { loadSaves } from "./sessions";
 import { APP_TYPE_GAME, APP_TYPE_SHORTCUT, shortcutExecutable } from "./steam";
 import { findGame, needsFolder, playTimeNow, useStore, type RunningSession } from "./store";
+import { click, sawPlayBarButton } from "./usage";
+
 /** React's fiber tag of a class component. */
 const CLASS_COMPONENT = 1;
 /** React's fiber tag of a `forwardRef` component. */
@@ -143,12 +145,20 @@ function HydraButton({ appId, shortcut, name }: { appId: string; shortcut: boole
     else if (shortcut && key === undefined) void loadShortcut(appId, name);
   }, [appId, key, shortcut, name, connected]);
 
+  const drawn = connected && !!key && !!game;
+  useEffect(() => {
+    if (drawn) sawPlayBarButton();
+  }, [appId, drawn]);
+
   if (!connected || !key || !game) return null;
   const { glyph, label } =
     folderNeeded && !syncing
       ? { glyph: "warning" as GlyphName, label: "Choose save folder" }
       : buttonStatus(game.cloud, checking, syncing);
-  const open = () => openPanel(key);
+  const open = () => {
+    click("hydra_button", "steam_game_page");
+    openPanel(key);
+  };
 
   // Steam's own play bar buttons are this Focusable with the same class;
   // focus turns them white with dark contents.
