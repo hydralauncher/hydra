@@ -1,65 +1,71 @@
-import { mapRecords, readNum, type Raw } from "../slot-game/raw-read";
+import type { GameFiles } from "../game-engine/game-files";
+import { readText, titleCase } from "../game-engine/save-text";
+import {
+  mapRecords,
+  readNum,
+  readOptionalNum,
+  readRecords,
+  type Raw,
+} from "../slot-game/raw-read";
 import { isRecord } from "../slot-game/slot-section";
+import type {
+  MetaphorData,
+  MetaphorTables,
+  QuestInfo,
+  SaveRow,
+} from "./metaphor-types";
 
-export const readText = (source: Raw, key: string): string => {
-  const value = source[key];
-  return typeof value === "string" ? value : "";
-};
-
-export const readRecord = (source: Raw, key: string): Raw | null => {
-  const value = source[key];
-  return isRecord(value) ? value : null;
-};
-
-export const amount = (source: Raw, key: string): number =>
-  Math.max(0, Math.round(readNum(source, key)));
-
-export interface Equipped {
-  id: number;
-  rank: number;
-}
-
-export const readArchetype = (value: unknown): Equipped | null =>
-  isRecord(value) && amount(value, "id") > 0
-    ? { id: amount(value, "id"), rank: amount(value, "rank") }
-    : null;
-
-export interface Vitals {
-  level: number;
-  hp: number;
-  maxHp: number;
-  mp: number;
-  maxMp: number;
-}
-
-export const readVitals = (source: Raw): Vitals => ({
-  level: amount(source, "level"),
-  hp: amount(source, "hp"),
-  maxHp: amount(source, "maxHp"),
-  mp: amount(source, "mp"),
-  maxMp: amount(source, "maxMp"),
-});
-
-export const STAT_KEYS = [
-  "strength",
-  "magic",
-  "endurance",
-  "agility",
-  "luck",
+const SAVE_SLOTS = 21;
+const MAX_VIRTUE_RANK = 5;
+const MAX_BOND_RANK = 8;
+const CLEAR_DATA_PLACE = "clear";
+const EMBLEMS = 58;
+const WEEKDAYS = [
+  "flamesday",
+  "watersday",
+  "arboursday",
+  "metalsday",
+  "idlesday",
+];
+const TIMES = [
+  "daybreak",
+  "early_morning",
+  "morning",
+  "afternoon",
+  "evening",
+  "night",
+  "late_night",
+];
+const DIFFICULTIES = ["storyteller", "easy", "normal", "hard", "regicide"];
+const NORMAL = DIFFICULTIES.indexOf("normal");
+const VIRTUES = ["courage", "wisdom", "tolerance", "eloquence", "imagination"];
+const STATS = ["strength", "magic", "endurance", "agility", "luck"] as const;
+const EQUIPMENT = ["weapon", "armor", "subArmor", "accessory"] as const;
+const QUEST_STATUSES = [
+  "in_progress",
+  "ready_to_report",
+  "completed",
+  "skipped",
+];
+const MILESTONES = [
+  "debatesWon",
+  "gauntletDuelsWon",
+  "coliseumRanks",
+  "relicsFound",
 ] as const;
-export const STAT_SHORT = ["St", "Ma", "En", "Ag", "Lu"];
+const COUNTS = [
+  "enemiesDefeated",
+  "weaknessesExploited",
+  "oneTurnKills",
+  "ailmentsInflicted",
+  "bountiesDefeated",
+  "elementaDefeated",
+  "synthesisSkillsUsed",
+  "pinchesOvercome",
+  "knockoutsSuffered",
+] as const;
 
-export const readStats = (value: unknown): number[] | null =>
-  isRecord(value) ? STAT_KEYS.map((key) => amount(value, key)) : null;
-
-export const GEAR_KEYS = ["weapon", "armor", "subArmor", "accessory"] as const;
-
-export const readGear = (value: unknown): string[] => {
-  const source = isRecord(value) ? value : {};
-  return GEAR_KEYS.map((key) => readText(source, key));
-};
-
-export const MEMBERS: Record<string, { id: number; name: string }> = {
+const MEMBERS: Record<string, { id: number; name: string }> = {
   protagonist: { id: 1, name: "Protagonist" },
   strohl: { id: 2, name: "Strohl" },
   hulkenberg: { id: 3, name: "Hulkenberg" },
@@ -69,57 +75,273 @@ export const MEMBERS: Record<string, { id: number; name: string }> = {
   basilio: { id: 8, name: "Basilio" },
 };
 
-export interface SaveDay {
-  dayIndex: number;
-  month: number;
-  day: number;
-  weekday: string;
-  timeOfDay: string;
-}
+const CLEAR_DATE = { month: 10, dom: 26, wday: 1, day: 146 };
 
-export const readDay = (data: Raw): SaveDay => ({
-  dayIndex: amount(data, "dayIndex"),
-  month: amount(data, "month"),
-  day: amount(data, "day"),
-  weekday: readText(data, "weekday"),
-  timeOfDay: readText(data, "timeOfDay"),
-});
+const NAVIGATOR = "Gallica";
 
-export interface Virtue {
-  virtue: string;
-  points: number;
-  rank: number;
-  title: string;
-  nextRankAt: number;
-}
+const asRecord = (value: unknown): Raw => (isRecord(value) ? value : {});
 
-export const VIRTUES = [
-  "courage",
-  "wisdom",
-  "tolerance",
-  "eloquence",
-  "imagination",
-];
-export const VIRTUE_ICONS = ["courage", "knowledge", "people", "talk", "moral"];
+const clamp = (value: number, low: number, high: number) =>
+  Math.max(low, Math.min(high, value));
 
-export const readVirtues = (data: Raw): Virtue[] => {
-  const known = new Map(
-    mapRecords(data.virtues, (item): Virtue | null => ({
-      virtue: readText(item, "virtue"),
-      points: amount(item, "points"),
-      rank: Math.min(5, Math.max(1, amount(item, "rank"))),
-      title: readText(item, "title"),
-      nextRankAt: amount(item, "nextRankAt"),
-    })).map((virtue) => [virtue.virtue, virtue])
-  );
-  return VIRTUES.map(
-    (virtue) =>
-      known.get(virtue) ?? {
-        virtue,
-        points: 0,
-        rank: 1,
-        title: "",
-        nextRankAt: 0,
-      }
-  );
+const readDate = (source: Raw) => {
+  const month = readOptionalNum(source, "month");
+  if (month === null) return { ...CLEAR_DATE, phase: -1, isClear: true };
+  return {
+    month: clamp(month, 1, 12),
+    dom: clamp(readNum(source, "day", 1), 1, 31),
+    wday: Math.max(0, WEEKDAYS.indexOf(readText(source, "weekday"))),
+    day: readNum(source, "dayIndex"),
+    phase: TIMES.indexOf(readText(source, "timeOfDay")),
+    isClear: false,
+  };
 };
+
+const readDifficulty = (source: Raw) => {
+  const difficulty = DIFFICULTIES.indexOf(readText(source, "difficulty"));
+  return difficulty < 0 ? NORMAL : difficulty;
+};
+
+const readStats = (value: unknown) =>
+  STATS.map((stat) => readNum(asRecord(value), stat));
+
+const readArchetype = (value: unknown, tables: MetaphorTables) => {
+  const id = readNum(asRecord(value), "id");
+  const isKnown = id >= 1 && id <= EMBLEMS && Boolean(tables.arch[id]);
+  return isKnown ? id : 0;
+};
+
+const readMember = (member: Raw, tables: MetaphorTables) => {
+  const person = MEMBERS[readText(member, "member")];
+  if (!person) return null;
+  const current = readArchetype(member.archetype, tables);
+  const equipment = asRecord(member.equipment);
+  return {
+    ...person,
+    lv: readNum(member, "level", 1),
+    hp: readNum(member, "hp"),
+    hpMax: readNum(member, "maxHp"),
+    mp: readNum(member, "mp"),
+    mpMax: readNum(member, "maxMp"),
+    cur: current,
+    curName: tables.arch[current] ?? null,
+    arch: current
+      ? [[current, readNum(asRecord(member.archetype), "rank")]]
+      : [],
+    equip: EQUIPMENT.map((slot) => readText(equipment, slot) || null),
+    stats: isRecord(member.stats) ? readStats(member.stats) : null,
+  };
+};
+
+const heroRow = (data: Raw): Raw => {
+  const equipped = readNum(data, "equipped");
+  const archetype =
+    data.archetype ??
+    readRecords(data.archetypes).find((row) => readNum(row, "id") === equipped);
+  return { ...data, member: "protagonist", archetype, equipment: data };
+};
+
+const readPartyRows = (data: Raw) =>
+  Array.isArray(data.members) ? data.members : [heroRow(data)];
+
+const readVirtues = (value: unknown, tables: MetaphorTables) => {
+  const rows = new Map(
+    readRecords(value).map((row) => [readText(row, "virtue"), row])
+  );
+  return VIRTUES.map((virtue, index) => {
+    const row = rows.get(virtue) ?? {};
+    const level = clamp(readNum(row, "rank", 1), 1, MAX_VIRTUE_RANK);
+    return {
+      name: titleCase(virtue),
+      pts: readNum(row, "points"),
+      lv: level,
+      title: readText(row, "title"),
+      next:
+        readOptionalNum(row, "nextRankAt") ?? tables.thr[index][level] ?? null,
+    };
+  });
+};
+
+const readFollowers = (value: unknown, tables: MetaphorTables) => {
+  const ranks = new Map(
+    readRecords(value).map((row) => [
+      readText(row, "name"),
+      readNum(row, "rank"),
+    ])
+  );
+  return tables.followers.map((follower) => ({
+    ...follower,
+    rank: clamp(ranks.get(follower.name) ?? 0, 0, MAX_BOND_RANK),
+  }));
+};
+
+const readBag = (value: unknown) =>
+  mapRecords(value, (row) => {
+    const category = readText(row, "category");
+    const total = readNum(row, "total");
+    if (!category || !total) return null;
+    const items = mapRecords(row.items, (item) => {
+      const name = readText(item, "name");
+      return name ? [name, readNum(item, "count")] : null;
+    });
+    return [category, total, items, readNum(row, "distinct")];
+  });
+
+const readSaveRow = (slot: Raw): SaveRow => {
+  const { month, dom, wday, phase, isClear } = readDate(slot);
+  return {
+    m: isClear ? 0 : month,
+    d: dom,
+    w: wday,
+    z: Math.max(0, phase),
+    s: readNum(slot, "playTimeSeconds"),
+    n: readText(slot, "name"),
+    lv: readNum(slot, "level", 1),
+    df: readDifficulty(slot),
+    p: isClear ? CLEAR_DATA_PLACE : readText(slot, "location"),
+  };
+};
+
+const readSaveRows = (value: unknown) =>
+  Object.fromEntries(
+    readRecords(value).flatMap((slot) => {
+      const index = readNum(slot, "slot");
+      return index >= 0 && index < SAVE_SLOTS
+        ? [[index, readSaveRow(slot)]]
+        : [];
+    })
+  );
+
+const questEntry = (quest: QuestInfo, status: number, step: number) => {
+  const entries = Object.keys(quest.t).map(Number);
+  const failure = quest.f ? entries.pop() : undefined;
+  const last = entries.at(-1) ?? 0;
+  if (QUEST_STATUSES[status] === "completed") return last;
+  if (QUEST_STATUSES[status] === "skipped" && failure !== undefined) {
+    return failure;
+  }
+  if (QUEST_STATUSES[status] === "ready_to_report") {
+    return entries.at(-2) ?? last;
+  }
+  return entries.findLast((entry) => entry <= step) ?? entries[0] ?? last;
+};
+
+const readQuests = (value: unknown, quests: Record<string, QuestInfo>) =>
+  mapRecords(value, (row) => {
+    const id = readNum(row, "id");
+    const status = QUEST_STATUSES.indexOf(readText(row, "status"));
+    const quest = quests[id];
+    if (!quest || status < 0) return null;
+    return [
+      id,
+      status,
+      questEntry(quest, status, readNum(row, "step")),
+      readNum(row, "acceptedMonth"),
+      readNum(row, "acceptedDay"),
+    ];
+  });
+
+const readMilestone = (value: unknown) =>
+  isRecord(value) ? [readNum(value, "done"), readNum(value, "total")] : null;
+
+export function readMetaphor(data: Raw, files: GameFiles): MetaphorData {
+  const parts = Object.entries(files);
+  const file = (name: string) =>
+    asRecord(parts.find(([key]) => key.startsWith(`${name}/`))?.[1]);
+  const tables = files.tables as MetaphorTables;
+  const words = file("words");
+  const equipment = file("equipment");
+  const items = file("items");
+  const quests = file("quests");
+  const enemies = file("enemies");
+  const party = mapRecords(readPartyRows(data), (member) =>
+    readMember(member, tables)
+  );
+  const hero = party.find(({ id }) => id === MEMBERS.protagonist.id);
+  const weapon = hero?.equip[0] ?? "";
+  const slot = readNum(data, "current");
+  const slots = readSaveRows(data.slots);
+  const save = {
+    ...readDate(data),
+    name: readText(data, "name"),
+    lv: hero?.lv ?? 1,
+    seconds: readNum(data, "playTimeSeconds"),
+    money: readNum(data, "money"),
+    mag: readNum(data, "mag"),
+    slot,
+    virtues: readVirtues(data.virtues, tables),
+    followers: readFollowers(
+      data.navigator === true ? [{ name: NAVIGATOR, rank: 1 }] : data.followers,
+      tables
+    ),
+    party,
+    arch: mapRecords(data.archetypes, (archetype) => {
+      const id = readArchetype(archetype, tables);
+      if (!id) return null;
+      const { arch } = tables;
+      return [
+        id,
+        arch[id],
+        readNum(archetype, "rank"),
+        readNum(archetype, "experience"),
+      ];
+    }),
+    inv: readBag(data.categories),
+    equip: hero?.equip ?? [],
+    wicon: tables.wt[weapon],
+    stats: hero?.stats ?? STATS.map(() => 0),
+  };
+  return {
+    ...tables,
+    ...words,
+    gs: {
+      ...asRecord(words.gs),
+      ...asRecord(equipment.gs),
+      ...asRecord(items.gs),
+    },
+    ih: { ...asRecord(equipment.ih), ...asRecord(items.ih) },
+    ef: asRecord(equipment.ef),
+    ah: file("archetypes"),
+    ...file("followers"),
+    saves: { save },
+    sv: {
+      ...tables.sv,
+      tx: words.tx,
+      pl: file("places"),
+      sv: {
+        save:
+          "slots" in data ? slots : { [slot]: { df: readDifficulty(data) } },
+      },
+    },
+    qs: {
+      s: words.s,
+      q: quests.q,
+      it: quests.it,
+      sv: {
+        save: readQuests(
+          data.quests,
+          asRecord(quests.q) as Record<string, QuestInfo>
+        ),
+      },
+      rr: {
+        save: [
+          readNum(data, "rank"),
+          readNum(data, "previousRank"),
+          ...MILESTONES.map((name) => readMilestone(data[name])),
+        ],
+      },
+    },
+    bt: {
+      save: {
+        r: COUNTS.map((count) => readNum(data, count)),
+        e: mapRecords(data.enemies, (enemy) => {
+          const name =
+            readText(enemies, String(readNum(enemy, "id"))) ||
+            readText(enemy, "name");
+          return name ? [readNum(enemy, "count"), [name]] : null;
+        }),
+        n: readNum(data, "enemyTypes"),
+      },
+    },
+  } as MetaphorData;
+}

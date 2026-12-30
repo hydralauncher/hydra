@@ -19,3 +19,40 @@ export type MetaphorWidgetType = (typeof METAPHOR_WIDGET_TYPES)[number];
 
 export const isMetaphorType = (type: string): type is MetaphorWidgetType =>
   (METAPHOR_WIDGET_TYPES as readonly string[]).includes(type);
+
+export interface FollowerInfo {
+  id: number;
+  name: string;
+  arch: number;
+  archName: string;
+  bust: string;
+}
+
+export interface QuestInfo {
+  t: Record<string, string[]>;
+  f?: number;
+}
+
+export interface MetaphorTables {
+  arch: Record<string, string>;
+  thr: number[][];
+  wt: Record<string, string>;
+  followers: FollowerInfo[];
+  sv: Record<string, unknown>;
+}
+
+export interface SaveRow {
+  m: number;
+  d: number;
+  w: number;
+  z: number;
+  s: number;
+  n: string;
+  lv: number;
+  df: number;
+  p: string;
+}
+
+export interface MetaphorData extends MetaphorTables {
+  saves: { save: object };
+}
