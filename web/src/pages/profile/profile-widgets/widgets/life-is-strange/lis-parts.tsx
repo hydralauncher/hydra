@@ -20,7 +20,10 @@ export function ragged(
   [t, r, b, l]: [number, number, number, number]
 ): CSSProperties {
   let q = seed * 7919 + 17;
-  const random = () => (q = (q * 16807) % 2147483647) / 2147483647;
+  const random = () => {
+    q = (q * 16807) % 2147483647;
+    return q / 2147483647;
+  };
   const points: [number, number][] = [];
   const run = (length: number, add: (p: number, v: number) => void) => {
     let p = 0;
@@ -207,8 +210,9 @@ export function Tip({
 }>) {
   const { art } = useLisView();
   const { i18n } = useTranslation();
+  const selection = (i: number) => art.src(`sel${i}`);
   const vars = Object.fromEntries(
-    [1, 2, 3].map((i) => [`--lis-sel${i}`, `url("${art.src(`sel${i}`)}")`])
+    [1, 2, 3].map((i) => [`--lis-sel${i}`, `url("${selection(i)}")`])
   ) as CSSProperties;
   return (
     <span className="lis-tip">

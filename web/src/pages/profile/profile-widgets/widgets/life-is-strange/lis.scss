@@ -290,19 +290,9 @@
   }
 }
 
-.lis-s1x1 {
-  width: 168px;
-  height: 168px;
-}
-
 .lis-s2x1 {
   width: 348px;
   height: 168px;
-}
-
-.lis-s2x2 {
-  width: 348px;
-  height: 348px;
 }
 
 .lis-s4x1 {
@@ -435,6 +425,9 @@
 }
 
 .lis-s1x1 {
+  width: 168px;
+  height: 168px;
+
   .lis-sp {
     border-width: 34px 42px;
   }
@@ -898,6 +891,9 @@
 }
 
 .lis-s2x2 {
+  width: 348px;
+  height: 348px;
+
   .lis-plab {
     left: 50%;
     translate: -50% 0;
@@ -1384,7 +1380,30 @@
   width: 108px;
 }
 
+.lis-wind {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: inherit;
+}
+
+.lis-sr {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
 .lis-rwn {
+  display: block;
   position: absolute;
   z-index: 4;
   bottom: 13px;
@@ -1428,11 +1447,15 @@
   gap: 8px;
   width: 156px;
 
-  > div {
+  > button {
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: flex-end;
+    padding: 0;
+    border: 0;
+    color: inherit;
+    cursor: inherit;
     gap: 4px;
     font: 400 16px/1 var(--lis-d);
     text-shadow: -1px 1px 0 #000a;
@@ -1451,7 +1474,7 @@
     );
   }
 
-  > div:is(:hover, :focus-visible) i {
+  > button:is(:hover, :focus-visible) i {
     background: repeating-linear-gradient(
       -58deg,
       #fff 0 2.4px,

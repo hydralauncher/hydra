@@ -60,7 +60,7 @@ function Scenes({ value, view }: Readonly<{ value: Scenes; view: LisView }>) {
       <>
         <Scratch kind={2} />
         <div className="lis-s5 lis-rov">
-          {longest.slice(0, 5).map(polaroid)}
+          {longest.slice(0, 5).map((scene, i) => polaroid(scene, i))}
         </div>
       </>
     );
@@ -75,7 +75,7 @@ function Scenes({ value, view }: Readonly<{ value: Scenes; view: LisView }>) {
           </span>
         </div>
         <div className="lis-s4 lis-rov">
-          {longest.slice(0, 4).map(polaroid)}
+          {longest.slice(0, 4).map((scene, i) => polaroid(scene, i))}
         </div>
       </>
     );

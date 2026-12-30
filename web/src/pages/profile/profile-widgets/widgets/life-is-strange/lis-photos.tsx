@@ -54,7 +54,7 @@ function takenSlots(data: LisData, value: Photos): string[] {
     if (slot && data.slots[slot]) taken.add(slot);
     else unplaced.push(photo);
   }
-  const free = Object.keys(data.slots).sort();
+  const free = Object.keys(data.slots).sort((a, b) => a.localeCompare(b));
   for (const photo of unplaced) {
     const open = free.filter(
       (slot) => Number(slot[0]) === photo.episode && !taken.has(slot)
@@ -68,7 +68,9 @@ function takenSlots(data: LisData, value: Photos): string[] {
 
 function Pile({ taken }: Readonly<{ taken: string[] }>) {
   const { t } = useLisView();
-  const short = taken.filter((slot) => !LONG.has(slot)).sort();
+  const short = taken
+    .filter((slot) => !LONG.has(slot))
+    .sort((a, b) => a.localeCompare(b));
   const [turn, setTurn] = useState(3);
   const picture = (offset: number) =>
     short.length
@@ -122,7 +124,7 @@ function Strip({ taken }: Readonly<{ taken: string[] }>) {
         {EPISODES.map((episode, at) => {
           const mine = taken
             .filter((slot) => Number(slot[0]) === episode)
-            .sort();
+            .sort((a, b) => a.localeCompare(b));
           const missing = Array.from(
             { length: PER_EPISODE },
             (_, i) => `${episode}${i}`

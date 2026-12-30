@@ -150,7 +150,9 @@ function Episodes({ choices }: Readonly<{ choices: Choice[] }>) {
   const { z, t, data, text } = useLisView();
   const art = useChoiceArt();
   const others = useOthers();
-  const episodes = [...new Set(choices.map((choice) => choice.episode))].sort();
+  const episodes = [...new Set(choices.map((choice) => choice.episode))].sort(
+    (a, b) => a - b
+  );
   const [index, go] = usePage(episodes.length - 1, episodes.length);
   const episode = episodes[index];
   const mine = choices.filter((choice) => choice.episode === episode);
@@ -227,7 +229,7 @@ function ChoicesCard({
 }: Readonly<{ value: Choices; view: LisView }>) {
   const { z, t, data, text } = view;
   const choices = value.choices.filter((choice) => data.cho[choice.id]);
-  const lastMajor = choices.filter((choice) => choice.kind === "major").at(-1);
+  const lastMajor = choices.findLast((choice) => choice.kind === "major");
   const short = z === "2x1" || z === "1x1";
   if (!choices.length || (short && !lastMajor)) return <Empty />;
 

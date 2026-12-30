@@ -1,10 +1,11 @@
 import {
   createContext,
   useContext,
+  useEffect,
   useMemo,
   useRef,
   type CSSProperties,
-  type KeyboardEvent,
+  type RefObject,
   type ReactNode,
 } from "react";
 import cn from "classnames";
@@ -99,7 +100,15 @@ export const artVars = (art: GameArt): CSSProperties =>
     })
   ) as CSSProperties;
 
-function rove(event: KeyboardEvent<HTMLElement>) {
+function useRovingFocus(ref: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const root = ref.current;
+    root?.addEventListener("keydown", rove);
+    return () => root?.removeEventListener("keydown", rove);
+  }, [ref]);
+}
+
+function rove(event: KeyboardEvent) {
   if (!event.key.startsWith("Arrow")) return;
   const active = event.target as HTMLElement;
   const group = active.closest(".lis-rov");
@@ -138,6 +147,7 @@ function LisStage({
   );
   const card = useRef<HTMLDivElement>(null);
   useLisFit(card);
+  useRovingFocus(card);
   const tip = useGameTip(card, isEditing, {
     host: "lis-host",
     tip: "lis-tip",
@@ -149,9 +159,8 @@ function LisStage({
 
   return (
     <div ref={outer} className="lis">
-      <div
+      <section
         ref={card}
-        role="group"
         aria-label={label}
         inert={isEditing}
         lang={lang}
@@ -164,11 +173,10 @@ function LisStage({
             ? `translate(${(fit.w - width * fit.k) / 2}px, ${(fit.h - height * fit.k) / 2}px) scale(${fit.k})`
             : undefined,
         }}
-        onKeyDown={rove}
         {...tip.handlers}
       >
         {children}
-      </div>
+      </section>
       {tip.layer}
     </div>
   );
@@ -208,41 +216,45 @@ export function lisWidget<T>(spec: LisSpec<T>) {
     const value = useMemo(() => spec.read(data), [data]);
     const label = t(`widget_${spec.type}_name`);
 
-    if (!art || !tables || !text) return <div className="lis" />;
+    const view = useMemo<LisView | null>(() => {
+      if (!art || !tables || !text) return null;
+      return {
+        art,
+        data: tables,
+        text,
+        z,
+        t,
+        n: (amount) => format.format(amount),
+        short: (amount) =>
+          amount < COMPACT_FROM
+            ? format.format(amount)
+            : new Intl.NumberFormat(i18n.language, {
+                notation: "compact",
+                maximumFractionDigits: 0,
+              }).format(amount),
+        time: (seconds) => {
+          const hours = Math.floor(seconds / 3600);
+          const minutes = Math.floor((seconds % 3600) / 60);
+          if (hours) {
+            return t("widget_lis_time_hours", {
+              hours,
+              minutes: String(minutes).padStart(2, "0"),
+            });
+          }
+          return t("widget_lis_time_minutes", {
+            minutes: minutes || seconds < 1 ? minutes : "<1",
+            interpolation: { escapeValue: false },
+          });
+        },
+      };
+    }, [art, tables, text, z, t, format, i18n.language]);
+
+    if (!view || !tables || !text) return <div className="lis" />;
     if (!tables.scn.length || !text.ept.length) {
       return (
         <WidgetEmpty label={label} text={t("widget_lis_empty_not_loaded")} />
       );
     }
-    const view: LisView = {
-      art,
-      data: tables,
-      text,
-      z,
-      t,
-      n: (amount) => format.format(amount),
-      short: (amount) =>
-        amount < COMPACT_FROM
-          ? format.format(amount)
-          : new Intl.NumberFormat(i18n.language, {
-              notation: "compact",
-              maximumFractionDigits: 0,
-            }).format(amount),
-      time: (seconds) => {
-        const hours = Math.floor(seconds / 3600);
-        const minutes = Math.floor((seconds % 3600) / 60);
-        if (hours) {
-          return t("widget_lis_time_hours", {
-            hours,
-            minutes: String(minutes).padStart(2, "0"),
-          });
-        }
-        return t("widget_lis_time_minutes", {
-          minutes: minutes || seconds < 1 ? minutes : "<1",
-          interpolation: { escapeValue: false },
-        });
-      },
-    };
     if (value === null) {
       return <WidgetEmpty label={label} text={t("widget_lis_empty_record")} />;
     }

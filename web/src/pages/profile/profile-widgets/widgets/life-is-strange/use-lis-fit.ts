@@ -10,108 +10,173 @@ const tight = (element: HTMLElement) => {
   return range.getBoundingClientRect();
 };
 
+const FONT_STEP_PX = 0.3;
+const MIN_PAGE_FONT_PX = 4;
+const LAST_RESORT_FONT_RATIO = 0.88;
+const MAX_LIFT_PX = 46;
+const TOP_MARGIN_PX = 20;
+const BOTTOM_MARGIN_PX = 6;
+const COVER_EDGE_PX = 8;
+const COVER_GAP_PX = 3;
+const SQUEEZE_MIN = 0.56;
+const SQUEEZE_STEP = 0.04;
+const SQUEEZE_LAST_RESORT = 0.6;
+const SAME_LINE_PX = 7;
+const OVERLAP_PX = 6;
+const LINE_GAP_PX = 1;
+const DEFAULT_FIT_MIN_PX = 12;
+const FIT_STEP_PX = 0.5;
+const OVERFLOW_TOLERANCE_PX = 0.5;
+const MIN_OPTION_FONT_PX = 12;
+
+interface Box {
+  t: number;
+  b: number;
+  l: number;
+  r: number;
+  m: number;
+}
+
+interface Page {
+  page: HTMLElement;
+  texts: HTMLElement[];
+  base: number[];
+  order: number[];
+}
+
+const fontSize = (element: Element) =>
+  Number.parseFloat(getComputedStyle(element).fontSize);
+
+const showing = (element: Element) => !element.closest(".lis-in[inert]");
+
+function measure(texts: HTMLElement[], paper: HTMLElement): Box[] {
+  const scope = paper.closest(".lis-in") ?? paper.parentElement ?? paper;
+  const paperRect = paper.getBoundingClientRect();
+  const k = paperRect.width / paper.offsetWidth || 1;
+  const covers = all(scope, ".lis-pn, .lis-cbar").map((element) =>
+    element.getBoundingClientRect()
+  );
+  const floor = paper.offsetHeight - BOTTOM_MARGIN_PX;
+  return texts.map(tight).map((box) => {
+    const covered = covers.some(
+      (cover) =>
+        box.right > cover.left + COVER_EDGE_PX * k &&
+        box.left < cover.right - COVER_EDGE_PX * k
+    );
+    return {
+      t: (box.top - paperRect.top) / k,
+      b: (box.bottom - paperRect.top) / k,
+      l: box.left / k,
+      r: box.right / k,
+      m: covered ? (covers[0].top - paperRect.top) / k + COVER_GAP_PX : floor,
+    };
+  });
+}
+
+function stack(boxes: Box[], order: number[], top: number, squeeze: number) {
+  const placed: number[] = [];
+  let need = 0;
+  for (const i of order) {
+    let y = top + (boxes[i].t - top) * squeeze;
+    for (const j of order.slice(0, order.indexOf(i))) {
+      const overlap =
+        Math.min(boxes[i].r, boxes[j].r) - Math.max(boxes[i].l, boxes[j].l);
+      if (boxes[i].t > boxes[j].t + SAME_LINE_PX && overlap > OVERLAP_PX) {
+        y = Math.max(y, placed[j] + boxes[j].b - boxes[j].t + LINE_GAP_PX);
+      }
+    }
+    placed[i] = y;
+    need = Math.max(need, y + boxes[i].b - boxes[i].t - boxes[i].m);
+  }
+  return { placed, need };
+}
+
+function place(
+  { page, texts, base, order }: Page,
+  paper: HTMLElement,
+  lastResort: boolean
+) {
+  page.style.translate = "0 0";
+  texts.forEach((text, i) => (text.style.top = `${base[i]}px`));
+  const boxes = measure(texts, paper);
+  const top = Math.min(...boxes.map((box) => box.t));
+  const room = Math.min(MAX_LIFT_PX, Math.max(0, top - TOP_MARGIN_PX));
+  for (let squeeze = 1; squeeze >= SQUEEZE_MIN; squeeze -= SQUEEZE_STEP) {
+    const { placed, need } = stack(boxes, order, top, squeeze);
+    const forced = lastResort && squeeze < SQUEEZE_LAST_RESORT;
+    if (need > room && !forced) continue;
+    texts.forEach((text, i) => {
+      text.style.top = `${(base[i] + placed[i] - boxes[i].t).toFixed(1)}px`;
+    });
+    page.style.translate = `0 ${(-Math.min(need, room)).toFixed(1)}px`;
+    return true;
+  }
+  return false;
+}
+
 function fitPage(root: HTMLElement) {
-  const page = root.querySelector<HTMLElement>(".lis-sh");
-  const paper = root.querySelector<HTMLElement>(".lis-pg");
-  if (!page || !paper) return;
+  const paper = all(root, ".lis-pg").find(showing);
+  const page = paper?.querySelector<HTMLElement>(".lis-sh");
+  if (!paper || !page) return;
   const texts = all(page, ".lis-jt");
   if (!texts.length) return;
   for (const text of texts) {
     text.style.fontSize = "";
     text.style.lineHeight = "";
   }
-  const paperRect = paper.getBoundingClientRect();
-  const k = paperRect.width / paper.offsetWidth || 1;
-  const height = paper.offsetHeight;
-  const covers = all(root, ".lis-pn, .lis-cbar").map((element) =>
-    element.getBoundingClientRect()
-  );
   const base = texts.map((text) => Number(text.dataset.top));
-  const first = parseFloat(getComputedStyle(texts[0]).fontSize);
-  const ratio = parseFloat(getComputedStyle(texts[0]).lineHeight) / first;
   const order = texts.map((_, i) => i).sort((a, b) => base[a] - base[b]);
+  const first = fontSize(texts[0]);
+  const ratio =
+    Number.parseFloat(getComputedStyle(texts[0]).lineHeight) / first;
 
-  for (let size = first; size > 4; size -= 0.3) {
+  for (let size = first; size > MIN_PAGE_FONT_PX; size -= FONT_STEP_PX) {
     if (size < first) {
       for (const text of texts) {
         text.style.fontSize = `${size}px`;
         text.style.lineHeight = String(ratio);
       }
     }
-    page.style.translate = "0 0";
-    texts.forEach((text, i) => (text.style.top = `${base[i]}px`));
-    const boxes = texts.map(tight).map((box) => ({
-      t: (box.top - paperRect.top) / k,
-      b: (box.bottom - paperRect.top) / k,
-      l: box.left,
-      r: box.right,
-      m: covers.some(
-        (cover) =>
-          box.right > cover.left + 8 * k && box.left < cover.right - 8 * k
-      )
-        ? (covers[0].top - paperRect.top) / k + 3
-        : height - 6,
-    }));
-    const top = Math.min(...boxes.map((box) => box.t));
-    const room = Math.min(46, Math.max(0, top - 20));
-    const last = size <= first * 0.88;
-    for (let squeeze = 1; squeeze >= 0.56; squeeze -= 0.04) {
-      const placed: number[] = [];
-      let need = 0;
-      for (const i of order) {
-        let y = top + (boxes[i].t - top) * squeeze;
-        for (const j of order) {
-          if (j === i) break;
-          const overlap =
-            Math.min(boxes[i].r, boxes[j].r) - Math.max(boxes[i].l, boxes[j].l);
-          if (boxes[i].t > boxes[j].t + 7 && overlap > 6 * k) {
-            y = Math.max(y, placed[j] + boxes[j].b - boxes[j].t + 1);
-          }
-        }
-        placed[i] = y;
-        need = Math.max(need, y + boxes[i].b - boxes[i].t - boxes[i].m);
-      }
-      if (need > room && !(last && squeeze < 0.6)) continue;
-      texts.forEach((text, i) => {
-        text.style.top = `${(base[i] + placed[i] - boxes[i].t).toFixed(1)}px`;
-      });
-      page.style.translate = `0 ${(-Math.min(need, room)).toFixed(1)}px`;
-      return;
-    }
+    const lastResort = size <= first * LAST_RESORT_FONT_RATIO;
+    if (place({ page, texts, base, order }, paper, lastResort)) return;
+  }
+}
+
+const overflows = (element: HTMLElement) =>
+  element.scrollWidth > element.clientWidth + OVERFLOW_TOLERANCE_PX;
+
+function fitLine(element: HTMLElement) {
+  element.style.fontSize = "";
+  element.style.whiteSpace = "";
+  const min = Number(element.dataset.fit) || DEFAULT_FIT_MIN_PX;
+  let size = fontSize(element);
+  while (size > min && overflows(element)) {
+    size -= FIT_STEP_PX;
+    element.style.fontSize = `${size}px`;
+  }
+  if (overflows(element)) element.style.whiteSpace = "normal";
+}
+
+function fitOptions(list: HTMLElement) {
+  list.style.fontSize = "";
+  const parent = list.closest<HTMLElement>(
+    ".lis-maj, .lis-last, .lis-fin > div"
+  );
+  if (!parent) return;
+  const spills = () =>
+    parent.scrollHeight > parent.clientHeight + 1 ||
+    list.offsetHeight > parent.clientHeight;
+  let size = fontSize(list);
+  while (size > MIN_OPTION_FONT_PX && spills()) {
+    size -= FIT_STEP_PX;
+    list.style.fontSize = `${size}px`;
   }
 }
 
 function fit(root: HTMLElement) {
-  for (const element of all(root, "[data-fit]")) {
-    element.style.fontSize = "";
-    element.style.whiteSpace = "";
-    const min = Number(element.dataset.fit) || 12;
-    let size = parseFloat(getComputedStyle(element).fontSize);
-    while (size > min && element.scrollWidth > element.clientWidth + 0.5) {
-      size -= 0.5;
-      element.style.fontSize = `${size}px`;
-    }
-    if (element.scrollWidth > element.clientWidth + 0.5) {
-      element.style.whiteSpace = "normal";
-    }
-  }
+  all(root, "[data-fit]").forEach(fitLine);
   fitPage(root);
-  for (const list of all(root, ".lis-opts")) {
-    list.style.fontSize = "";
-    const parent = list.closest<HTMLElement>(
-      ".lis-maj, .lis-last, .lis-fin > div"
-    );
-    if (!parent) continue;
-    let size = parseFloat(getComputedStyle(list).fontSize);
-    while (
-      size > 12 &&
-      (parent.scrollHeight > parent.clientHeight + 1 ||
-        list.offsetHeight > parent.clientHeight)
-    ) {
-      size -= 0.5;
-      list.style.fontSize = `${size}px`;
-    }
-  }
+  all(root, ".lis-opts").forEach(fitOptions);
 }
 
 export function useLisFit(ref: RefObject<HTMLElement | null>) {

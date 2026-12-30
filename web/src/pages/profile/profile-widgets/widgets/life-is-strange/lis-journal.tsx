@@ -130,7 +130,8 @@ function PageNumber({
     <div className="lis-pn lis-pj">
       <span>{t("widget_lis_page", { page, pages })}</span>
       {side !== undefined && (
-        <i className="lis-hb" role="img" aria-label={`${side + 1}/2`}>
+        <i className="lis-hb">
+          <span className="lis-sr">{`${side + 1}/2`}</span>
           <i className={side ? undefined : "lis-y"} />
           <i className={side ? "lis-y" : undefined} />
         </i>

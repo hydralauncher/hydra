@@ -1,16 +1,9 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import cn from "classnames";
 import { readRewinds } from "./lis-data";
 import { sceneIndex } from "./lis-lookup";
 import { lisWidget, type LisView } from "./lis-widget";
-import {
-  SceneArt,
-  Selection,
-  Tip,
-  ragged,
-  spoken,
-  tipProps,
-} from "./lis-parts";
+import { SceneArt, Selection, Tip, ragged, spoken } from "./lis-parts";
 
 type Rewinds = NonNullable<ReturnType<typeof readRewinds>>;
 
@@ -128,17 +121,8 @@ function RewindsCard({
     value.total * Math.max(0, (wind.progress - LOW) / (1 - LOW))
   );
   const most = Math.max(...value.episodes.map((item) => item.rewinds), 1);
-  const onKey = (event: KeyboardEvent) => {
-    if (event.key !== "Enter" && event.key !== " ") return;
-    event.preventDefault();
-    wind.wind();
-  };
-
   return (
-    <div
-      className={cn("lis-rewind", { "lis-rw": wind.back })}
-      onClick={wind.wind}
-    >
+    <div className={cn("lis-rewind", { "lis-rw": wind.back })}>
       <div
         className="lis-cutb"
         style={ragged(wide ? 356 : 176, 176, 8, [3, 3, 3, 3])}
@@ -151,38 +135,39 @@ function RewindsCard({
       <Selection />
       <Vortex view={view} wind={wind} />
       <i className="lis-qr" />
-      <div
-        className="lis-rwn lis-wob"
-        tabIndex={0}
-        role="button"
+      <button
+        type="button"
+        className="lis-wind"
         aria-label={`${t("widget_lis_rewinds")} ${n(value.total)}`}
-        onKeyDown={onKey}
+        onClick={wind.wind}
       >
-        <b>{n(shown)}</b>
-        <span className="lis-lab">{t("widget_lis_rewinds")}</span>
-      </div>
+        <span className="lis-rwn lis-wob">
+          <b>{n(shown)}</b>
+          <span className="lis-lab">{t("widget_lis_rewinds")}</span>
+        </span>
+      </button>
       {wide && (
         <div className="lis-bars lis-rov">
           {value.episodes.map((episode, i) => {
             const top = episode.top;
-            const rows: [string, string][] =
-              top && top.rewinds
-                ? [[text.sc[sceneIndex(data, top)] ?? "", n(top.rewinds)]]
-                : [];
+            const rows: [string, string][] = top?.rewinds
+              ? [[text.sc[sceneIndex(data, top)] ?? "", n(top.rewinds)]]
+              : [];
             const notes = top ? [] : [t("widget_lis_not_reached")];
             const title = text.ept[i] ?? "";
+            const heading = t("widget_lis_episode", { number: i + 1 });
             return (
-              <div
-                key={i}
+              <button
+                type="button"
+                key={title}
                 className="lis-host"
-                {...tipProps(
-                  spoken(
-                    `${t("widget_lis_episode", { number: i + 1 })} ${n(episode.rewinds)}, ${title}`,
-                    rows,
-                    notes
-                  ),
-                  i
+                tabIndex={i ? -1 : 0}
+                aria-label={spoken(
+                  `${heading} ${n(episode.rewinds)}, ${title}`,
+                  rows,
+                  notes
                 )}
+                onClick={wind.wind}
               >
                 <span>{short(episode.rewinds)}</span>
                 <i
@@ -192,7 +177,7 @@ function RewindsCard({
                 />
                 <small>{i + 1}</small>
                 <Tip title={title} rows={rows} notes={notes} />
-              </div>
+              </button>
             );
           })}
         </div>
