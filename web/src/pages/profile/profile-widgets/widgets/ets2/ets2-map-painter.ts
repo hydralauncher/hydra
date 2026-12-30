@@ -15,6 +15,15 @@ const MAJOR_CITIES_ZOOM = 260;
 const LARGE_CITIES_ZOOM = 130;
 const TOWNS_ZOOM = 70;
 const PREFAB_MAX_ZOOM = 160;
+const ROAD_REFERENCE_ZOOM = 150;
+const ROAD_ZOOM_CURVE = 0.35;
+const ROAD_MIN_SCALE = 0.55;
+const ROAD_MAX_SCALE = 1.5;
+const ROAD_WIDTHS = [1, 1.6, 2.5];
+const LARGE_LABEL_RANK = 2;
+const MEDIUM_LABEL_RANK = 4;
+const SMALL_TOWN_RANK = 6;
+const MAJOR_CITY_RANK = 3;
 
 export const clamp = (value: number, low: number, high: number) =>
   Math.min(Math.max(value, low), high);
@@ -78,8 +87,8 @@ interface PlacedLabel {
 type Box = [x: number, y: number, w: number, h: number];
 
 const labelSize = (rank: number) => {
-  if (rank <= 2) return 14;
-  return rank <= 4 ? 13 : 12;
+  if (rank <= LARGE_LABEL_RANK) return 14;
+  return rank <= MEDIUM_LABEL_RANK ? 13 : 12;
 };
 
 function polyPath(flat: number[], close: boolean) {
@@ -101,10 +110,13 @@ function polyPath(flat: number[], close: boolean) {
 }
 
 const shownFrom = (place: MapPlace, gu: number) => {
-  if (gu > CAPITALS_ONLY_ZOOM) return place.kind === 2 && place.rank <= 3;
-  if (gu > MAJOR_CITIES_ZOOM) return place.kind === 2 || place.rank <= 2;
-  if (gu > LARGE_CITIES_ZOOM) return place.kind === 2 || place.rank <= 4;
-  if (gu > TOWNS_ZOOM) return place.kind >= 1 || place.rank <= 6;
+  if (gu > CAPITALS_ONLY_ZOOM)
+    return place.kind === 2 && place.rank <= MAJOR_CITY_RANK;
+  if (gu > MAJOR_CITIES_ZOOM)
+    return place.kind === 2 || place.rank <= LARGE_LABEL_RANK;
+  if (gu > LARGE_CITIES_ZOOM)
+    return place.kind === 2 || place.rank <= MEDIUM_LABEL_RANK;
+  if (gu > TOWNS_ZOOM) return place.kind >= 1 || place.rank <= SMALL_TOWN_RANK;
   return true;
 };
 
@@ -234,7 +246,11 @@ export class MapPainter {
     if (!ctx) return;
     const { cell, roads, prefabs, ferries } = this.geometry;
     const gu = layer.u * 10;
-    const f = clamp(Math.pow(150 / gu, 0.35), 0.55, 1.5);
+    const f = clamp(
+      Math.pow(ROAD_REFERENCE_ZOOM / gu, ROAD_ZOOM_CURVE),
+      ROAD_MIN_SCALE,
+      ROAD_MAX_SCALE
+    );
     const k = layer.dpr / layer.u;
     const px = layer.u * 2;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -268,7 +284,7 @@ export class MapPainter {
         }
       }
     }
-    const widths = [1 * f, 1.6 * f, 2.5 * f];
+    const widths = ROAD_WIDTHS.map((width) => width * f);
     widths.forEach((width, index) => {
       ctx.lineWidth = width * px;
       for (const key of cells) {

@@ -38,6 +38,20 @@ const FLAG_HEIGHT = 17;
 const COLUMN_PX = 190;
 const PAN_STEP = 0.25;
 const FAR_ZOOM = 300;
+const FIT_PADDING_X = 112;
+const FIT_PADDING_Y = 76;
+const FIT_MIN_UNITS = 6;
+const FIT_OFFSET_Y = 5;
+const MIN_PIXEL_RATIO = 2;
+const MAX_PIXEL_RATIO = 3;
+const TIP_MAX_WIDTH = 220;
+const TIP_MARGIN = 24;
+const PIN_VIEW_MARGIN = 8;
+const JOB_VIEW_MARGIN = 40;
+const COUNTRY_MAX_COLUMNS = 4;
+const COUNTRY_PADDING = 48;
+const LOGO_WIDTH_FAR = 44;
+const LOGO_WIDTH_NEAR = 64;
 
 interface City {
   id: string;
@@ -176,8 +190,12 @@ function exploredView(
   const [x0, y0, x1, y1] = all.length
     ? [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]
     : BOUNDS;
-  const u = Math.max((x1 - x0) / (w - 112), (y1 - y0) / (h - 76), 6);
-  return { u, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 - 5 * u };
+  const u = Math.max(
+    (x1 - x0) / (w - FIT_PADDING_X),
+    (y1 - y0) / (h - FIT_PADDING_Y),
+    FIT_MIN_UNITS
+  );
+  return { u, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 - FIT_OFFSET_Y * u };
 }
 
 function fitView(next: MapView, w: number, h: number): MapView {
@@ -308,8 +326,8 @@ function WorldMapCard({
     const frame = requestAnimationFrame(() => {
       const dpr = clamp(
         (window.devicePixelRatio || 1) * shownScale(rootRef.current),
-        2,
-        3
+        MIN_PIXEL_RATIO,
+        MAX_PIXEL_RATIO
       );
       painter.paint(canvas, at, { w, h, dpr }, repaint);
     });
@@ -423,9 +441,9 @@ function WorldMapCard({
       : null;
   const jobName = known?.[0] ?? (company || scene.job?.name || "");
   const jobLogo = known ? art.src(known[1]) : undefined;
-  const logoWidth = far ? 44 : 64;
+  const logoWidth = far ? LOGO_WIDTH_FAR : LOGO_WIDTH_NEAR;
 
-  const tipWidth = Math.min(220, w - 24);
+  const tipWidth = Math.min(TIP_MAX_WIDTH, w - TIP_MARGIN);
   const tipStyle = (x: number, y: number) => {
     const half = tipWidth / 2 + 4;
     const up = y > h * 0.5;
@@ -524,7 +542,11 @@ function WorldMapCard({
     }))
     .filter((country) => country.seen)
     .sort((a, b) => b.seen - a.seen || a.name.localeCompare(b.name));
-  const columns = clamp(Math.floor((w - 48) / COLUMN_PX), 1, 4);
+  const columns = clamp(
+    Math.floor((w - COUNTRY_PADDING) / COLUMN_PX),
+    1,
+    COUNTRY_MAX_COLUMNS
+  );
   const flags = art.src("flags");
   const explored =
     map.explored === null
@@ -569,7 +591,7 @@ function WorldMapCard({
           scene.stops.map((stop, index) => {
             const x = sx(stop.place.x);
             const y = sy(stop.place.y);
-            if (!inView(x, y, 8)) return null;
+            if (!inView(x, y, PIN_VIEW_MARGIN)) return null;
             let kind = "";
             if (stop.hq && stop.city.garage) {
               kind = `garage_${stop.city.garage.size}`;
@@ -605,7 +627,7 @@ function WorldMapCard({
             );
           })}
 
-        {geometry && jobAt && inView(jobAt.x, jobAt.y, 40) && (
+        {geometry && jobAt && inView(jobAt.x, jobAt.y, JOB_VIEW_MARGIN) && (
           <button
             type="button"
             className="ets2-map__job"
