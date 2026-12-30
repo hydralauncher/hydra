@@ -3,19 +3,20 @@
 
 $field-bg: rgba(13, 13, 13, 0.5);
 $field-pad: 8px;
+$bio-pad: 4px;
 $field-border: rgba(255, 255, 255, 0.26);
-$bio-width: 480px;
 $hover-duration: 0.2s;
 
 @mixin field {
   box-sizing: border-box;
   max-width: 100%;
-  padding: 4px $field-pad;
+  padding: 0 $field-pad;
   border: 1px solid $field-border;
   border-radius: 8px;
   background-color: $field-bg;
   backdrop-filter: blur(18px);
   font-family: inherit;
+  animation: profile-field-in 0.25s ease-out;
   transition:
     border-color ease $hover-duration,
     background-color ease $hover-duration;
@@ -30,11 +31,26 @@ $hover-duration: 0.2s;
   }
 }
 
+@keyframes profile-field-in {
+  from {
+    border-color: transparent;
+    background-color: transparent;
+    backdrop-filter: blur(0);
+  }
+}
+
+@keyframes profile-chip-in {
+  from {
+    opacity: 0;
+  }
+}
+
 .profile-edit {
   &__name {
     @include field;
-    width: 320px;
-    margin-left: -#{$field-pad + 1px};
+    min-width: min(320px, 100%);
+    field-sizing: content;
+    margin: -1px 0 -1px (-$field-pad - 1px);
     font-size: 32px;
     line-height: 40px;
     font-weight: 800;
@@ -47,28 +63,50 @@ $hover-duration: 0.2s;
 
     @include globals.phone {
       width: 100%;
-      margin-left: 0;
+      margin: 0;
+      padding-block: 4px;
       font-size: 22px;
       line-height: 28px;
     }
   }
 
+  &__bio-place {
+    position: relative;
+    width: $profile-bio-width;
+    max-width: 100%;
+
+    @include globals.phone {
+      width: auto;
+      align-self: stretch;
+      margin: ($bio-pad + 1px) ($field-pad + 1px);
+    }
+
+    > p {
+      visibility: hidden;
+    }
+  }
+
   &__bio {
     @include field;
-    width: $bio-width;
-    margin-left: -#{$field-pad + 1px};
-    padding-block: 6px;
+    position: absolute;
+    top: -#{$bio-pad + 1px};
+    left: -#{$field-pad + 1px};
+    width: calc(100% + #{2 * ($field-pad + 1px)});
+    max-width: none;
+    padding-block: $bio-pad;
     field-sizing: content;
-    min-height: 54px;
-    max-height: 114px;
+    min-height: calc(100% + #{2 * ($bio-pad + 1px)});
+    max-height: calc(100% + #{2 * ($bio-pad + 1px)});
+    overflow: hidden;
     resize: none;
     font-size: globals.$body-font-size;
     line-height: 20px;
     color: globals.$body-color;
 
-    @include globals.phone {
-      width: 100%;
-      margin-left: 0;
+    &:focus {
+      z-index: 1;
+      max-height: 6 * 20px + 2 * ($bio-pad + 1px);
+      overflow-y: auto;
     }
   }
 
@@ -109,11 +147,12 @@ $hover-duration: 0.2s;
     font-weight: 600;
     cursor: pointer;
     transition: background-color ease $hover-duration;
-    @include glass;
+    animation: profile-chip-in 0.25s ease-out;
+    @include glass(0.5);
 
     &:hover,
     &[aria-expanded="true"] {
-      background-color: rgba(60, 60, 60, 0.8);
+      background-color: rgba(60, 60, 60, 0.6);
     }
 
     &--avatar {

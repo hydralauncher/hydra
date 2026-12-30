@@ -196,7 +196,7 @@ function ProfileShowcaseHeroContent({
             <ProfileBio text={userProfile.bio} />
           )}
 
-          {!isEditing && currentGame && (
+          {currentGame && (
             <div className="profile-showcase-hero__playing">
               {currentGameIcon && (
                 <img

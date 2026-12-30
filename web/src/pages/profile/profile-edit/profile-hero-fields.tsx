@@ -8,6 +8,7 @@ export function ProfileHeroFields() {
   const { t } = useTranslation("user_profile");
   const { name, bio, nameError, isSaving, change } = useProfileDraft();
   const errorId = useId();
+  const bioPlaceholder = t("edit_profile_bio_placeholder");
 
   return (
     <>
@@ -28,16 +29,21 @@ export function ProfileHeroFields() {
           {nameError}
         </p>
       )}
-      <textarea
-        className="profile-edit__bio"
-        value={bio}
-        rows={2}
-        maxLength={BIO_MAX}
-        placeholder={t("edit_profile_bio_placeholder")}
-        aria-label={t("edit_profile_bio")}
-        disabled={isSaving}
-        onChange={(event) => change({ bio: flattenBio(event.target.value) })}
-      />
+      <div className="profile-edit__bio-place">
+        <p className="profile-showcase-hero__bio" aria-hidden>
+          {bio || bioPlaceholder}
+        </p>
+        <textarea
+          className="profile-edit__bio"
+          value={bio}
+          rows={1}
+          maxLength={BIO_MAX}
+          placeholder={bioPlaceholder}
+          aria-label={t("edit_profile_bio")}
+          disabled={isSaving}
+          onChange={(event) => change({ bio: flattenBio(event.target.value) })}
+        />
+      </div>
     </>
   );
 }

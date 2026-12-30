@@ -1,11 +1,11 @@
 @use "sass:list";
 @use "sass:math";
 @use "../../../scss/globals.scss";
+@use "../profile-widgets/edit/edit-tokens" as edit;
 
 // The banner runs on behind the tab row below the hero, and a little past it.
 $tab-row-height: 52px;
 $banner-overhang: 16px;
-$profile-showcase-bio-max-width: 560px;
 $profile-overview-min-height: 480px;
 $profile-showcase-inline-padding: max(
   globals.$page-gutter,
@@ -215,21 +215,21 @@ $dots-fade-height: 180px;
 
       .profile-showcase-hero__text {
         flex-basis: 100%;
+        gap: globals.$spacing-unit;
       }
     }
 
-    .profile-showcase-hero__text {
-      gap: globals.$spacing-unit;
-    }
-
-    .profile-showcase-hero__text > .profile-gamification-pills {
-      margin-top: 0;
-      margin-left: -9px;
+    .profile-showcase-hero__playing,
+    .profile-gamification-pills {
       opacity: 0.5;
       pointer-events: none;
+    }
+
+    .profile-gamification-pills {
+      translate: -9px 0;
 
       @include globals.phone {
-        margin-left: 0;
+        translate: none;
       }
     }
   }
@@ -296,8 +296,12 @@ $dots-fade-height: 180px;
     flex: 1 1 0;
     flex-direction: column;
     align-items: flex-start;
-    gap: 4px;
+    gap: 12px;
     min-width: 0;
+
+    @include globals.phone {
+      gap: 4px;
+    }
   }
 
   &__name-row {
@@ -349,7 +353,7 @@ $dots-fade-height: 180px;
 
   &__bio {
     display: -webkit-box;
-    max-width: $profile-showcase-bio-max-width;
+    max-width: edit.$profile-bio-width;
     margin: 0;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
@@ -358,7 +362,6 @@ $dots-fade-height: 180px;
     line-height: 20px;
     color: globals.$body-color;
     white-space: pre-line;
-    text-wrap: pretty;
   }
 
   &__playing {
@@ -387,7 +390,14 @@ $dots-fade-height: 180px;
   .profile-gamification-pills {
     gap: globals.$spacing-unit;
     max-width: 100%;
-    margin-top: globals.$spacing-unit;
+    margin-top: 0;
+    transition:
+      translate 0.3s edit.$slab-ease,
+      opacity 0.2s ease;
+
+    @include globals.phone {
+      margin-top: globals.$spacing-unit;
+    }
 
     &__pill {
       gap: calc(globals.$spacing-unit * 1.25);

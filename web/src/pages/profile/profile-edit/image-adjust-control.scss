@@ -12,7 +12,7 @@ $fade-duration: 0.15s;
   color: globals.$muted-color;
   font-size: globals.$hint-font-size;
   transition: opacity $fade-duration;
-  @include glass;
+  @include glass(0.5);
 
   &__move {
     display: inline-flex;
