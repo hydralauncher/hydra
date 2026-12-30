@@ -7,90 +7,10 @@
   }
 }
 
-@keyframes friends-dialog-backdrop-in {
-  from {
-    background-color: rgba(0, 0, 0, 0);
-  }
-}
-
-@keyframes friends-dialog-backdrop-out {
-  from {
-    background-color: rgba(0, 0, 0, 0.6);
-  }
-}
-
-.backdrop.friends-dialog-backdrop {
-  background-color: rgba(0, 0, 0, 0.6);
-  backdrop-filter: none;
-  animation-name: friends-dialog-backdrop-in;
-
-  &.backdrop--closing {
-    background-color: rgba(0, 0, 0, 0);
-    animation-name: friends-dialog-backdrop-out;
-  }
-}
-
 .modal.friends-dialog {
   --friends-avatar: 36px;
-  --friends-surface: #151515;
-  width: min(520px, 100%);
-  min-width: 0;
-  max-width: none;
+  --friends-surface: #131313;
   height: min(640px, 100%);
-  border-color: rgba(255, 255, 255, 0.12);
-  border-radius: 8px;
-  background: #151515;
-  box-shadow: 0 32px 64px -16px #000;
-
-  .modal__header {
-    padding: 16px 12px 12px 24px;
-    border-bottom: 0;
-    align-items: center;
-  }
-
-  .modal__header-title h3 {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-    margin: 0;
-    font-size: 20px;
-    line-height: 28px;
-    color: globals.$muted-color;
-  }
-
-  .modal__close-button {
-    flex: none;
-    align-self: center;
-    display: grid;
-    place-items: center;
-    width: 40px;
-    height: 40px;
-    border-radius: 8px;
-    color: globals.$soft-color;
-
-    &:hover {
-      background: rgba(255, 255, 255, 0.06);
-      color: globals.$muted-color;
-      opacity: 1;
-    }
-
-    &:focus-visible {
-      outline: 2px solid globals.$muted-color;
-      outline-offset: 1px;
-    }
-  }
-
-  .modal__close-button-icon {
-    width: 16px;
-    height: 16px;
-    color: inherit;
-  }
-
-  .modal__content {
-    flex: 1;
-    min-height: 0;
-    overflow: hidden;
-  }
 
   .friends-row {
     height: 52px;
@@ -100,19 +20,6 @@
 }
 
 .friends-dialog {
-  &__count {
-    font-size: globals.$body-font-size;
-    font-style: normal;
-    font-weight: 400;
-    color: globals.$subtle-color;
-  }
-
-  &__body {
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-  }
-
   &__search {
     flex: none;
     display: flex;
@@ -123,7 +30,7 @@
     padding: 0 10px;
     border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 8px;
-    background: globals.$dark-background-color;
+    background: $inset-bg;
     color: globals.$subtle-color;
     transition: border-color 0.2s ease;
 
@@ -159,20 +66,11 @@
   &__list {
     flex: 1;
     min-height: 0;
-    overflow: auto;
-    overscroll-behavior: contain;
     padding: 0 16px 16px;
-    scrollbar-width: thin;
-    scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
   }
 
   &__group {
-    margin: 0;
     padding: 12px 8px 6px;
-    font-size: globals.$small-font-size;
-    line-height: 16px;
-    font-weight: 600;
-    color: globals.$subtle-color;
   }
 
   &__more {
@@ -215,12 +113,87 @@
     }
   }
 
-  &__empty {
+  &__request {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-right: 8px;
+
+    .friends-row {
+      flex: 1;
+    }
+  }
+
+  &__add {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 16px 24px 20px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  &__add-form {
+    display: flex;
+    gap: 8px;
+
+    @include globals.phone {
+      flex-wrap: wrap;
+    }
+
+    .button {
+      height: 40px;
+      min-height: 40px;
+      border-radius: 8px;
+      white-space: nowrap;
+
+      @include globals.phone {
+        flex: 1;
+      }
+    }
+  }
+
+  &__code-field {
+    flex: 1;
     margin: 0;
-    padding: 48px 24px;
-    text-align: center;
-    font-size: globals.$body-font-size;
-    line-height: 20px;
-    color: $soft-text;
+
+    @include globals.phone {
+      flex: 1 0 100%;
+    }
+  }
+
+  &__my-code {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    font-size: globals.$hint-font-size;
+    line-height: 24px;
+    color: globals.$subtle-color;
+
+    b {
+      font-weight: 600;
+      color: globals.$muted-color;
+      user-select: all;
+    }
+
+    button {
+      display: grid;
+      place-items: center;
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      color: globals.$soft-color;
+      cursor: pointer;
+
+      &:hover {
+        background: rgba(255, 255, 255, 0.08);
+        color: globals.$muted-color;
+      }
+
+      &:focus-visible {
+        outline: 2px solid globals.$muted-color;
+      }
+    }
   }
 }

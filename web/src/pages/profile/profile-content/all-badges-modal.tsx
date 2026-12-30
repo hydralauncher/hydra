@@ -1,5 +1,6 @@
-import { useContext } from "react";
+import { useContext, useId } from "react";
 import { useTranslation } from "react-i18next";
+import { Tooltip } from "react-tooltip";
 import { Modal } from "@renderer/components";
 import { userProfileContext } from "@renderer/context";
 import { useDate } from "@renderer/hooks";
@@ -16,6 +17,7 @@ export function AllBadgesModal({
 }: Readonly<AllBadgesModalProps>) {
   const { t } = useTranslation("user_profile");
   const { formatDate } = useDate();
+  const tooltipId = useId();
   const { userProfile, badges } = useContext(userProfileContext);
 
   const unlockDates = new Map(
@@ -41,7 +43,7 @@ export function AllBadgesModal({
         <div className="all-badges-modal__list">
           {userBadges?.map((badge) => {
             const unlockedAt = unlockDates.get(badge.name);
-            const unlockedText = unlockedAt
+            const tooltipContent = unlockedAt
               ? t("badge_unlocked_on", { date: formatDate(unlockedAt) })
               : undefined;
 
@@ -49,7 +51,9 @@ export function AllBadgesModal({
               <div key={badge.name} className="all-badges-modal__item">
                 <div
                   className="all-badges-modal__item-icon"
-                  title={unlockedText}
+                  data-tooltip-id={tooltipId}
+                  data-tooltip-place="top"
+                  data-tooltip-content={tooltipContent}
                 >
                   <img
                     src={badge.badge.url}
@@ -70,6 +74,7 @@ export function AllBadgesModal({
             );
           })}
         </div>
+        <Tooltip id={tooltipId} />
       </div>
     </Modal>
   );
