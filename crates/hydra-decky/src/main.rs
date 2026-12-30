@@ -28,6 +28,7 @@
 //! An answer also carries `"usage"` and `"events"`, for `main.py` alone: the
 //! usage data ([`usage`]).
 
+mod account;
 mod app;
 mod cloud;
 mod custom;
@@ -129,6 +130,8 @@ fn run(args: &[String]) -> Res<Value> {
     let app = app::App::open(&state_dir)?;
     match command {
         "status" => app.status(),
+        "account" => Ok(account::with_totals(&app)),
+        "checkout" => account::checkout(&app),
         "sync-library" => library::sync(&app),
         "recents" => library::recents(&app),
         "game" => library::game(&app, &game(args, 2)?),

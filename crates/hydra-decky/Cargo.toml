@@ -18,4 +18,5 @@ hydra-launch = { path = "../hydra-launch" }
 hydra-store = { path = "../hydra-store" }
 chrono.workspace = true
 log.workspace = true
+reqwest.workspace = true
 serde_json.workspace = true

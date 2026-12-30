@@ -40,6 +40,8 @@ const BYTES_PER_KILOBYTE: u64 = 1024;
 /// The commands, as the names of `command_failed`.
 const COMMANDS: &[&str] = &[
     "status",
+    "account",
+    "checkout",
     "sync_library",
     "recents",
     "game",
@@ -69,6 +71,7 @@ const COMMANDS: &[&str] = &[
 const FAILURES: &[&str] = &[
     "add_failed",
     "bad_request",
+    "checkout_failed",
     "database",
     "duplicate",
     "igdb_unavailable",

@@ -9,6 +9,7 @@ import { recordUsage } from "./backend";
 export type Screen =
   | "loading"
   | "home"
+  | "account"
   | "game"
   | "add_game"
   | "remove_location"
@@ -22,13 +23,19 @@ export type Screen =
 
 export type Button =
   // home
+  | "account"
   | "recent_game"
   | "playing_game"
   | "add_to_hydra"
   | "add_as_new_game"
   | "link_game"
-  // game
+  // account
+  | "get_cloud"
+  | "renew_cloud"
+  | "see_profile"
+  // game, account
   | "back"
+  // game
   | "sync_now"
   | "keep_local_save"
   | "keep_cloud_save"

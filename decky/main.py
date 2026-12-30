@@ -280,6 +280,12 @@ class Plugin:
     async def status(self):
         return await self._run("status")
 
+    async def account(self):
+        return await self._run("account")
+
+    async def checkout(self):
+        return await self._run("checkout")
+
     async def sync_library(self):
         return await self._run("sync-library")
 

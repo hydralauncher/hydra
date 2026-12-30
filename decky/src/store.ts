@@ -1,8 +1,12 @@
 import { create } from "zustand";
-import type { Cloud, Game, SaveLocations, SessionFile, ShortcutInfo, Status } from "./backend";
+import type { Account, Cloud, Game, SaveLocations, SessionFile, ShortcutInfo, Status } from "./backend";
 
 /** Games are named by their key: the Steam app id, or `custom:<object id>`. */
-export type Route = { name: "home" } | { name: "game"; key: string };
+export type Route =
+  // `from`: the page the player comes back from
+  | { name: "home"; from?: "account" }
+  | { name: "account" }
+  | { name: "game"; key: string };
 
 export interface RunningSession {
   startedAt: number;
@@ -57,6 +61,9 @@ interface Store {
   sessionFiles: Record<string, SessionFile[]>;
   route: Route;
   setStatus: (status: Status | null, blocked: string | null) => void;
+  setAccount: (account: Account) => void;
+  /** Another account signed in: forgets this one and its games. */
+  clearAccount: () => void;
   setRecents: (recents: Game[]) => void;
   /** A game that was just played: updated, or put first in the recents. */
   putGame: (game: Game) => void;
@@ -110,9 +117,8 @@ function without<T>(record: Record<string, T>, key: string): Record<string, T> {
   return copy;
 }
 
-export const useStore = create<Store>((set) => ({
-  status: null,
-  blocked: null,
+/** What the store knows of one account's games. */
+const EMPTY_LIBRARY = {
   recents: [],
   pageGames: {},
   shortcuts: {},
@@ -122,8 +128,17 @@ export const useStore = create<Store>((set) => ({
   sessions: {},
   saves: {},
   sessionFiles: {},
+};
+
+export const useStore = create<Store>((set) => ({
+  status: null,
+  blocked: null,
+  ...EMPTY_LIBRARY,
   route: { name: "home" },
   setStatus: (status, blocked) => set({ status, blocked }),
+  setAccount: (account) =>
+    set((state) => (state.status ? { status: { ...state.status, ...account } } : {})),
+  clearAccount: () => set({ status: null, blocked: null, ...EMPTY_LIBRARY }),
   setRecents: (recents) =>
     set((state) => {
       // A running game stays listed: one whose session counts no playtime

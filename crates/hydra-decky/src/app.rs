@@ -12,9 +12,8 @@ use hydra_core::api::{HydraApi, Options};
 use hydra_db::{Db, keys};
 use serde_json::{Value, json};
 
-use crate::running;
 use crate::state::State;
-use crate::{Res, fail, usage};
+use crate::{Res, account, fail, running, usage};
 
 /// How long a command waits for another command's (or a closing launcher's)
 /// hold on the database.
@@ -115,23 +114,12 @@ impl App {
         }
     }
 
+    /// The account, and the games the backend holds a session for.
     pub fn status(&self) -> Res<Value> {
-        self.refresh_user();
-        let user: Option<Value> = self.db.get(keys::USER);
-        let text = |name: &str| {
-            user.as_ref()
-                .and_then(|u| u.get(name))
-                .and_then(Value::as_str)
-                .map(str::to_string)
-        };
-        let ctx = self.cloud_ctx();
-        Ok(json!({
-            "displayName": text("displayName"),
-            "username": text("username"),
-            "profileImageUrl": text("profileImageUrl"),
-            "hasCloud": ctx.has_active_subscription(),
-            "running": self.state.borrow().running(),
-            "notCounting": self.state.borrow().not_counting(),
-        }))
+        let mut status = account::view(self);
+        let state = self.state.borrow();
+        status["running"] = json!(state.running());
+        status["notCounting"] = json!(state.not_counting());
+        Ok(status)
     }
 }

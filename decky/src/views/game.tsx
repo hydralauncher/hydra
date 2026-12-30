@@ -8,18 +8,12 @@ import {
   type Answer,
   type Cloud,
 } from "../backend";
-import { cloudLine, formatDay, formatPlaytime, heroUrl } from "../format";
+import { FAILURES, cloudLine, formatDay, formatPlaytime, heroUrl } from "../format";
 import { loadSaves } from "../sessions";
 import { findGame, needsFolder, useStore, type SyncKind } from "../store";
 import { click, type Button } from "../usage";
 import { ATTENTION } from "./rows";
 import { SaveFolderNeeded, SaveFolders } from "./saves";
-
-const FAILURES: Record<string, string> = {
-  launcher_running: "Close Hydra on the desktop, then try again.",
-  offline: "No connection. Try again later.",
-  game_running: "Quit the game first.",
-};
 
 function syncKind(state: Cloud["state"]): SyncKind {
   if (state === "local-ahead" || state === "untracked") return "upload";
