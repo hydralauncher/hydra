@@ -331,6 +331,7 @@ function ScanBody({
 
 export const CyberpunkScanWidget = cyberpunkWidget<Scan>({
   type: "g_cyberpunk_scan",
+  minWidth: (size) => (size.w === 1 ? 200 : 520),
   read: (data) => {
     const attributes = readAttributes(data.attributes);
     const level = num(data.level);
@@ -510,6 +511,7 @@ function StatsBody({
 
 export const CyberpunkStatsWidget = cyberpunkWidget<Stats>({
   type: "g_cyberpunk_stats",
+  minWidth: (size) => (size.w === 2 ? 540 : 0),
   read: (data) => {
     const attributes = readAttributes(data.attributes);
     const level = num(data.level);
@@ -687,6 +689,7 @@ function PerksBody({
 
 export const CyberpunkPerksWidget = cyberpunkWidget<Tree[]>({
   type: "g_cyberpunk_perks",
+  minWidth: (size) => (size.w === 2 && size.h === 1 ? 560 : 0),
   read: (data) => {
     const found = data.trees;
     if (!isRecord(found)) return null;
@@ -802,6 +805,7 @@ function PlaytimeBody({
 
 export const CyberpunkPlaytimeWidget = cyberpunkWidget<number>({
   type: "g_cyberpunk_playtime",
+  minWidth: (size) => (size.w === 1 ? 185 : 0),
   read: (data) => num(data.playTimeSeconds),
   summary: (seconds, { t }) =>
     t("widget_cyberpunk_play_time_summary", hoursOf(seconds)),
@@ -912,6 +916,7 @@ function StatusBody({
 
 export const CyberpunkStatusWidget = cyberpunkWidget<Status>({
   type: "g_cyberpunk_status",
+  minWidth: (size) => (size.w === 3 ? 600 : 440),
   read: (data) => {
     const status = {
       level: num(data.level),

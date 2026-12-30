@@ -192,6 +192,7 @@ function TarotBody({
 
 export const CyberpunkTarotWidget = cyberpunkWidget<number>({
   type: "g_cyberpunk_tarot",
+  minWidth: (size) => (size.h === 1 ? 0 : 500),
   hasControls: true,
   read: (data) => num(data.scanned),
   summary: (scanned, { t }) =>
@@ -361,6 +362,7 @@ function StoryBody({
 
 export const CyberpunkStoryWidget = cyberpunkWidget<Story>({
   type: "g_cyberpunk_story",
+  minWidth: () => 520,
   read: (data) => {
     const story = {
       main: num(data.mainJobsDone),
@@ -681,6 +683,7 @@ function GarageBody({
 
 export const CyberpunkGarageWidget = cyberpunkWidget<Vehicle[]>({
   type: "g_cyberpunk_garage",
+  minWidth: (size) => (size.w === 2 && size.h === 1 ? 450 : 0),
   hasControls: true,
   read: (data) => {
     const vehicles = Array.isArray(data.vehicles)

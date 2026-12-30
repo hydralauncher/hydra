@@ -374,6 +374,7 @@ function CyberwareBody({
 
 export const CyberpunkCyberwareWidget = cyberpunkWidget<Loadout>({
   type: "g_cyberpunk_cyberware",
+  minWidth: (size) => (size.h === 3 ? 600 : 520),
   hasControls: true,
   read: (data) => {
     const loadout: Loadout = {};

@@ -16,6 +16,12 @@
 }
 
 .cyberpunk-card {
+  .cp-shrink {
+    position: relative;
+    flex: none;
+    transform-origin: 0 0;
+  }
+
   .cp-row {
     display: flex;
     align-items: center;

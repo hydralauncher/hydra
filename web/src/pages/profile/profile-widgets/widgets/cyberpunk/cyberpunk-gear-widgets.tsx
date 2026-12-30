@@ -132,6 +132,7 @@ function WeaponBody({
 
 export const CyberpunkWeaponWidget = cyberpunkWidget<Weapon[]>({
   type: "g_cyberpunk_weapon",
+  minWidth: (size) => (size.w === 3 ? 620 : 0),
   read: (data) => {
     const weapons = readWeapons(data.weapons);
     return weapons.length > 0 ? weapons : null;
@@ -343,6 +344,7 @@ function LoadoutBody({
 
 export const CyberpunkLoadoutWidget = cyberpunkWidget<Kit>({
   type: "g_cyberpunk_loadout",
+  minWidth: (size) => (size.w === 3 ? 820 : 540),
   read: (data) => {
     const kit = {
       weapons: readGearList(data.weapons),
