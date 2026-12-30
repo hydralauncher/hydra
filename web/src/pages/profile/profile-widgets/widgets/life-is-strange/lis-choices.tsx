@@ -1,15 +1,18 @@
+import type { CSSProperties } from "react";
+import cn from "classnames";
 import {
   readChoices,
   type Choice,
   FINAL_EPISODE,
   FIT_TITLE_PX,
-  WIDE_BOOK,
 } from "./lis-data";
 import { choiceText, otherOutcomes } from "./lis-lookup";
+import { choicesDesk, isTall, isWide, noteWidth } from "./lis-geometry";
 import { lisWidget, useLisView, type LisView } from "./lis-widget";
 import {
   Art,
   Book,
+  BookStand,
   Cover,
   Empty,
   Fade,
@@ -17,6 +20,7 @@ import {
   Nav,
   Scratch,
   Tip,
+  coverRow,
   spoken,
   tipProps,
   usePage,
@@ -28,9 +32,17 @@ const FINAL = "E5_MAJ_1";
 const SAVED_CHLOE = "SavedChloe";
 const CHLOE_ART = "M_E5_7A_SaveChloe";
 const TOWN_ART = "M_E5_7A_SaveTown";
-const FINAL_OPTION_PX = 18;
-const SQUARE_ROWS = 4;
-const SQUARE_MAJORS_ONLY = 3;
+const LONE_ROW_WIDTH = 230;
+const LARGE_LAST_WIDTH = 480;
+const CAPTIONS_WIDTH = 330;
+const WIDE_CAPTIONS_WIDTH = 440;
+const THUMBS_WIDTH = 120;
+const SHEET_TUCK_PX = 26;
+const MIN_CAPTION_ROWS = 4;
+const GRID_CELLS = 6;
+const FEW_MAJORS = 4;
+const LIST_ROWS = { few: 4, many: 5 };
+const LIST_MAJORS_ONLY = 3;
 
 const useChoiceArt = () => {
   const { data } = useLisView();
@@ -40,13 +52,10 @@ const useChoiceArt = () => {
   };
 };
 
-function Options({
-  choice,
-  size,
-}: Readonly<{ choice: Choice; size?: number }>) {
+function Options({ choice }: Readonly<{ choice: Choice }>) {
   const { data, text } = useLisView();
   return (
-    <ul className="lis-opts" style={size ? { fontSize: size } : undefined}>
+    <ul className="lis-opts">
       {data.cho[choice.id][1].map((outcome) => (
         <li
           key={outcome}
@@ -68,7 +77,7 @@ function useOthers() {
 }
 
 function Last({ choice }: Readonly<{ choice: Choice }>) {
-  const { z, data, text } = useLisView();
+  const { z, w, data, text } = useLisView();
   const art = useChoiceArt();
   const others = useOthers();
   const title = text.ept[choice.episode - 1] ?? "";
@@ -79,11 +88,13 @@ function Last({ choice }: Readonly<{ choice: Choice }>) {
       <>
         <Scratch kind={3} />
         <div
-          className="lis-lone lis-host"
+          className={cn("lis-lone lis-host", {
+            "lis-col": w < LONE_ROW_WIDTH,
+          })}
           {...tipProps(spoken(`${picked}, ${title}`, [], notes), 0)}
         >
           <Art id={art(choice)} />
-          <span>{picked}</span>
+          <span data-fitb="12">{picked}</span>
           <Tip title={title} notes={notes} />
         </div>
       </>
@@ -93,7 +104,7 @@ function Last({ choice }: Readonly<{ choice: Choice }>) {
   return (
     <>
       <Scratch kind={3} />
-      <div className="lis-last">
+      <div className={cn("lis-last", { "lis-small": w < LARGE_LAST_WIDTH })}>
         {choice.id === FINAL ? (
           <div className="lis-two">
             <Art id={CHLOE_ART} className={saved ? undefined : "lis-n"} />
@@ -113,7 +124,7 @@ function Last({ choice }: Readonly<{ choice: Choice }>) {
   );
 }
 
-function Book4x2({
+function Majors({
   episode,
   majors,
 }: Readonly<{ episode: number; majors: Choice[] }>) {
@@ -143,7 +154,7 @@ function Book4x2({
               id={outcome === SAVED_CHLOE ? CHLOE_ART : TOWN_ART}
               className={chosen ? "lis-p" : "lis-p lis-off"}
             />
-            <ul className="lis-opts" style={{ fontSize: FINAL_OPTION_PX }}>
+            <ul className="lis-opts">
               <li className={chosen ? "lis-y" : undefined}>
                 {choiceText(data, text, FINAL, outcome)}
               </li>
@@ -156,7 +167,7 @@ function Book4x2({
 }
 
 function Episodes({ choices }: Readonly<{ choices: Choice[] }>) {
-  const { z, t, data, text } = useLisView();
+  const { z, w, t, data, text } = useLisView();
   const art = useChoiceArt();
   const others = useOthers();
   const episodes = [...new Set(choices.map((choice) => choice.episode))].sort(
@@ -171,63 +182,116 @@ function Episodes({ choices }: Readonly<{ choices: Choice[] }>) {
     choiceText(data, text, choice.id, choice.outcome);
   const title = text.ept[episode - 1] ?? "";
 
-  const row = (choice: Choice, i: number, minor: boolean) => {
-    const notes = others(choice);
-    return (
-      <div
-        key={choice.id}
-        className="lis-host"
-        {...tipProps(spoken(picked(choice), [], notes), i)}
-      >
-        <Art id={art(choice)} className={minor ? "lis-small" : undefined} />
-        <span>{picked(choice)}</span>
-        <Tip notes={notes} />
-      </div>
-    );
-  };
+  const label = t("widget_lis_episode", { number: episode });
+  const heading = <div className="lis-sc-t">{title}</div>;
+  const nav = (
+    <Nav index={index} length={episodes.length} label={label} onGo={go} />
+  );
 
+  if (z === "2x2" || !isWide(w)) {
+    const wide = isWide(w);
+    const few = majors.length < FEW_MAJORS;
+    const listRows = few ? LIST_ROWS.few : LIST_ROWS.many;
+    const cells = wide ? GRID_CELLS : listRows;
+    const big = majors.slice(0, cells);
+    const small =
+      wide || majors.length < LIST_MAJORS_ONLY
+        ? minors.slice(0, cells - big.length)
+        : [];
+    return (
+      <>
+        <Leaf />
+        <Fade id={`${episode}`}>
+          {heading}
+          <div
+            className={cn("lis-clist lis-rov", {
+              "lis-c2": wide,
+              "lis-few": few,
+            })}
+          >
+            {[...big, ...small].map((choice, i) => {
+              const notes = others(choice);
+              return (
+                <div
+                  key={choice.id}
+                  className="lis-host"
+                  {...tipProps(spoken(picked(choice), [], notes), i)}
+                >
+                  <Art
+                    id={art(choice)}
+                    className={i < big.length ? undefined : "lis-mn"}
+                  />
+                  <span data-fitb="12">{picked(choice)}</span>
+                  <Tip notes={notes} />
+                </div>
+              );
+            })}
+          </div>
+        </Fade>
+        {nav}
+      </>
+    );
+  }
+
+  const desk = choicesDesk(w);
+  const room = noteWidth(w, desk);
+  const captioned = room >= CAPTIONS_WIDTH;
+  const inBook = room < THUMBS_WIDTH;
+  const smallOnes = minors.map((choice, i) => {
+    const notes = others(choice);
+    const props = tipProps(spoken(picked(choice), [], notes), i);
+    if (captioned) {
+      return (
+        <div key={choice.id} className="lis-host" {...props}>
+          <span className="lis-pic">
+            <Art id={art(choice)} />
+          </span>
+          <p data-fitb="11">{picked(choice)}</p>
+          <Tip notes={notes} />
+        </div>
+      );
+    }
+    return (
+      <span key={choice.id} className="lis-host" {...props}>
+        <Art id={art(choice)} />
+        <Tip title={picked(choice)} notes={notes} />
+      </span>
+    );
+  });
   return (
     <>
-      <Fade id={`${episode}`}>
-        {z === "2x2" ? <Leaf /> : <Book {...WIDE_BOOK} seed={6} />}
-        <div className="lis-sc-t">{title}</div>
-        {z === "2x2" ? (
-          <div
-            className={`lis-clist lis-rov${majors.length < SQUARE_ROWS ? " lis-few" : ""}`}
-          >
-            {majors.map((choice, i) => row(choice, i, false))}
-            {majors.length < SQUARE_MAJORS_ONLY &&
-              minors
-                .slice(0, SQUARE_ROWS - majors.length)
-                .map((choice, i) => row(choice, majors.length + i, true))}
-          </div>
-        ) : (
-          <>
-            <Book4x2 episode={episode} majors={majors} />
-            <div className="lis-mins lis-rov">
-              {minors.map((choice, i) => {
-                const notes = others(choice);
-                return (
-                  <span
-                    key={choice.id}
-                    className="lis-host"
-                    {...tipProps(spoken(picked(choice), [], notes), i)}
-                  >
-                    <Art id={art(choice)} />
-                    <Tip title={picked(choice)} notes={notes} />
-                  </span>
-                );
+      {!inBook && (
+        <>
+          <Leaf from={desk.width - SHEET_TUCK_PX} seed={6} />
+          <Fade id={`${episode}`}>
+            <div
+              className={cn("lis-rov", captioned ? "lis-mcap" : "lis-mthu", {
+                "lis-tight": captioned && room < WIDE_CAPTIONS_WIDTH,
               })}
+              style={
+                {
+                  left: desk.width + (captioned ? 16 : 10),
+                  "--lis-rows": Math.max(
+                    MIN_CAPTION_ROWS,
+                    Math.ceil(minors.length / 2)
+                  ),
+                } as CSSProperties
+              }
+            >
+              {smallOnes}
             </div>
-          </>
-        )}
-      </Fade>
-      <Nav
-        index={index}
-        length={episodes.length}
-        label={t("widget_lis_episode", { number: episode })}
-        onGo={go}
-      />
+          </Fade>
+        </>
+      )}
+      <BookStand desk={desk} tall={!inBook}>
+        <Fade id={`${episode}`}>
+          <Book desk={desk} seed={6} />
+          {heading}
+          <Majors episode={episode} majors={majors} />
+          {inBook && <div className="lis-mins lis-rov">{smallOnes}</div>}
+        </Fade>
+        {nav}
+      </BookStand>
     </>
   );
 }
@@ -236,21 +300,40 @@ function ChoicesCard({
   value,
   view,
 }: Readonly<{ value: Choices; view: LisView }>) {
-  const { z, t, data, text } = view;
+  const { z, w, t, data, text } = view;
   const order = Object.keys(data.cho);
   const choices = value.choices
     .filter((choice) => data.cho[choice.id]?.[1].includes(choice.outcome))
     .sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
   const lastMajor = choices.findLast((choice) => choice.kind === "major");
-  const short = z === "2x1" || z === "1x1";
+  const short = !isTall(z);
   if (!choices.length || (short && !lastMajor)) return <Empty />;
 
-  let back = <Scratch kind={3} />;
-  if (z === "4x2") back = <Book {...WIDE_BOOK} seed={6} />;
-  if (z === "2x2") back = <Leaf />;
+  const list = !short && (z === "2x2" || !isWide(w));
+  const desk = choicesDesk(w);
+  const room = short || list ? 0 : noteWidth(w, desk);
+  let back = <Leaf />;
+  let shape: "spread" | "row" | "col" = isWide(w) ? "spread" : "col";
+  if (short) {
+    back = <Scratch kind={3} />;
+    shape = coverRow(w);
+  } else if (!list) {
+    back = (
+      <>
+        {room >= THUMBS_WIDTH && (
+          <Leaf from={desk.width - SHEET_TUCK_PX} seed={6} />
+        )}
+        <BookStand desk={desk}>
+          <Book desk={desk} seed={6} />
+        </BookStand>
+      </>
+    );
+  }
   return (
     <Cover
       back={back}
+      shape={shape}
+      inset={room}
       title={text.cons}
       note={t("widget_lis_spoilers_choices")}
     >

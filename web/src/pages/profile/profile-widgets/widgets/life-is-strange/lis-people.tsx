@@ -1,21 +1,31 @@
+import type { CSSProperties } from "react";
+import cn from "classnames";
 import {
   readCharacters,
   readMessages,
   FIT_TITLE_PX,
   FIT_NAME_PX,
-  WIDE_BOOK,
-  SQUARE_BOOK,
 } from "./lis-data";
 import { characterName } from "./lis-lookup";
-import { lisWidget, type LisView } from "./lis-widget";
-import { Spread } from "./lis-journal";
 import {
-  Arrow,
+  bookBox,
+  isTall,
+  isWide,
+  pageDesk,
+  paperOffset,
+  readingDesk,
+  spreadDesk,
+} from "./lis-geometry";
+import { lisWidget, type LisView } from "./lis-widget";
+import { Corners, Spread } from "./lis-journal";
+import {
   Art,
   Book,
+  BookStand,
   Empty,
   Fade,
   Nav,
+  Note,
   Scratch,
   Tip,
   spoken,
@@ -30,7 +40,23 @@ type Contact = Messages["contacts"][number];
 
 const WIDE_LIST_ROWS = 10;
 const LIST_ROWS = 5;
-const TOP_PEOPLE = 4;
+const TOP_PEOPLE = { least: 4, most: 6 };
+const PERSON_PX = 92;
+const CONTACT_PX = 84;
+const CARD_ROW_WIDTH = 230;
+const WIDE_PHONE_WIDTH = 480;
+const BIG_PORTRAIT_PX = 124;
+const MAX_PORTRAIT_PX = 82;
+const LEFT_PAGE_END = -1;
+
+const topCount = (room: number, each: number) =>
+  Math.max(
+    TOP_PEOPLE.least,
+    Math.min(TOP_PEOPLE.most, Math.floor(room / each))
+  );
+
+const pageSide = (item: [string, number, ...unknown[]]) =>
+  item[1] < LEFT_PAGE_END ? 0 : 1;
 
 const FIT_COUNT_PX = 9;
 
@@ -62,21 +88,90 @@ interface Known extends Person {
   title: string;
 }
 
+function CharacterPages({
+  known,
+  rows,
+  view,
+}: Readonly<{
+  known: Known[];
+  rows: (person: Person) => [string, string][];
+  view: LisView;
+}>) {
+  const { w, data, text } = view;
+  const desk = readingDesk(w);
+  const leaves = known.flatMap(
+    (person): { person: Known; side: number | undefined }[] => {
+      if (desk.spread) return [{ person, side: undefined }];
+      const items = data.cht[person.key] ?? [];
+      return [0, 1]
+        .filter((side) => items.some((item) => pageSide(item) === side))
+        .map((side) => ({ person, side }));
+    }
+  );
+  const [index, go] = usePage(0, leaves.length);
+  const leaf = leaves[index];
+  if (!leaf) return <Empty />;
+  const { person, side } = leaf;
+  const offset = side === undefined ? 0 : paperOffset(desk, side);
+  const items = data.cht[person.key] ?? [];
+  return (
+    <>
+      <Note desk={desk}>
+        <Fade id={person.key}>
+          <div className="lis-cst">
+            <b className="lis-wob" data-fit={FIT_TITLE_PX}>
+              {person.title}
+            </b>
+            {rows(person).map(([label, amount]) => (
+              <p key={label}>
+                <b>{amount}</b>
+                <span>{label}</span>
+              </p>
+            ))}
+          </div>
+        </Fade>
+      </Note>
+      <BookStand desk={desk}>
+        <Fade id={`${index}`}>
+          <Book desk={desk} seed={8} offset={offset}>
+            <div className="lis-sh">
+              <Art
+                id={`p_${person.key}`}
+                className="lis-ov"
+                style={{ left: -offset }}
+              />
+              <Spread
+                items={
+                  side === undefined
+                    ? items
+                    : items.filter((item) => pageSide(item) === side)
+                }
+                words={text.b}
+                offset={offset}
+              />
+            </div>
+          </Book>
+        </Fade>
+        <Corners index={index} length={leaves.length} onGo={go} />
+      </BookStand>
+    </>
+  );
+}
+
 function Characters({
   value,
   view,
 }: Readonly<{ value: Characters; view: LisView }>) {
-  const { z, t, n, data, text } = view;
+  const { z, w, t, n, data, text } = view;
   const known: Known[] = ORDER.flatMap((key) => {
     const name = data.stat[key];
     const person = value.characters.find((item) => item.name === name);
     return person ? [{ ...person, key, title: characterName(text, name) }] : [];
   });
-  const [index, go] = usePage(0, known.length);
   const talkative = known
     .filter((person) => person.key !== "max")
     .sort((a, b) => b.lines - a.lines);
-  if (!known.length || (z !== "4x2" && z !== "2x2" && !talkative.length)) {
+  if (!known.length || (!isTall(z) && !talkative.length)) {
     return <Empty />;
   }
 
@@ -99,7 +194,9 @@ function Characters({
       <>
         <Scratch kind={3} />
         <div
-          className="lis-c1 lis-host"
+          className={cn("lis-c1 lis-host", {
+            "lis-col": w < CARD_ROW_WIDTH,
+          })}
           {...tipProps(
             spoken(
               `${person.title} ${n(person.lines)} ${t("widget_lis_lines")}`,
@@ -110,7 +207,11 @@ function Characters({
         >
           <Art id={`c_${person.key}`} />
           <div>
-            <b>{n(person.lines)}</b> {t("widget_lis_lines")}
+            <span className="lis-who" data-fit="13">
+              {person.title}
+            </span>
+            <b>{n(person.lines)}</b>{" "}
+            <span className="lis-wl">{t("widget_lis_lines")}</span>
           </div>
           <Tip rows={chats(person)} />
         </div>
@@ -127,7 +228,7 @@ function Characters({
           </span>
         </div>
         <div className="lis-ch4 lis-rov">
-          {talkative.slice(0, TOP_PEOPLE).map((person, i) => (
+          {talkative.slice(0, topCount(w - 28, PERSON_PX)).map((person, i) => (
             <div
               key={person.key}
               className="lis-host"
@@ -137,7 +238,7 @@ function Characters({
               )}
             >
               <Art id={`c_${person.key}`} />
-              <span data-fit={FIT_NAME_PX}>{person.title}</span>
+              <span data-fit="11">{person.title}</span>
               <b>{n(person.lines)}</b>
               <Tip rows={chats(person)} />
             </div>
@@ -147,10 +248,22 @@ function Characters({
     );
   }
   if (z === "2x2") {
+    const big = isWide(w);
+    const desk = big ? spreadDesk(w) : pageDesk(w);
+    const size = big
+      ? BIG_PORTRAIT_PX
+      : Math.min(MAX_PORTRAIT_PX, (bookBox(desk).h - 20) / 3 - 18);
     return (
-      <>
-        <Book {...SQUARE_BOOK} seed={7} right />
-        <div className="lis-chs lis-rov">
+      <BookStand desk={desk}>
+        <Book
+          desk={desk}
+          seed={7}
+          offset={paperOffset(desk, big ? undefined : 1)}
+        />
+        <div
+          className={cn("lis-chs lis-rov", { "lis-six": big })}
+          style={{ "--lis-s": `${size}px` } as CSSProperties}
+        >
           {known.map((person, i) => (
             <div
               key={person.key}
@@ -163,46 +276,17 @@ function Characters({
             </div>
           ))}
         </div>
-      </>
+      </BookStand>
     );
   }
-  const person = known[index];
-  return (
-    <>
-      <Fade id={person.key}>
-        <Book {...WIDE_BOOK} seed={8}>
-          <div className="lis-sh">
-            <Art id={`p_${person.key}`} className="lis-ov" />
-            <Spread
-              items={data.cht[person.key] ?? []}
-              words={text.b}
-              offset={0}
-            />
-          </div>
-        </Book>
-        <div className="lis-cbar">
-          <b className="lis-wob">{person.title}</b>
-          {rows(person).map(([label, amount]) => (
-            <p key={label}>
-              {label}
-              <b>{amount}</b>
-            </p>
-          ))}
-        </div>
-      </Fade>
-      <div className="lis-cr">
-        <Arrow step={-1} disabled={index <= 0} onGo={go} />
-        <Arrow step={1} disabled={index >= known.length - 1} onGo={go} />
-      </div>
-    </>
-  );
+  return <CharacterPages known={known} rows={rows} view={view} />;
 }
 
 function Messages({
   value,
   view,
 }: Readonly<{ value: Messages; view: LisView }>) {
-  const { z, t, n, short, data, text } = view;
+  const { z, w, t, n, short, data, text } = view;
   const contacts = value.contacts
     .map((contact) => ({
       ...contact,
@@ -214,7 +298,8 @@ function Messages({
           : "t_privatenumber"),
     }))
     .sort((a, b) => b.received - a.received || a.title.localeCompare(b.title));
-  const per = z === "4x2" ? WIDE_LIST_ROWS : LIST_ROWS;
+  const wide = isWide(w);
+  const per = wide ? WIDE_LIST_ROWS : LIST_ROWS;
   const pages = Math.ceil(contacts.length / per);
   const [index, go] = usePage(0, pages);
 
@@ -233,9 +318,15 @@ function Messages({
             <b>{n(value.read)}</b>
             <span className="lis-lab">{t("widget_lis_read")}</span>
           </div>
+          {w >= WIDE_PHONE_WIDTH && (
+            <div>
+              <b>{n(value.received - value.read)}</b>
+              <span className="lis-lab">{t("widget_lis_unread")}</span>
+            </div>
+          )}
         </div>
         <div className="lis-mrow lis-rov">
-          {contacts.slice(0, TOP_PEOPLE).map((contact, i) => {
+          {contacts.slice(0, topCount(w - 60, CONTACT_PX)).map((contact, i) => {
             const rows: [string, string][] = [
               [t("widget_lis_read"), n(contact.read)],
               [t("widget_lis_unread"), n(unread(contact))],
@@ -271,7 +362,7 @@ function Messages({
         </span>
       </div>
       <Fade id={`${index}`}>
-        <div className="lis-scr lis-rov">
+        <div className={cn("lis-scr lis-rov", { "lis-c2": wide })}>
           {contacts.slice(index * per, index * per + per).map((contact, i) => {
             const rows: [string, string][] = [
               [t("widget_lis_received"), n(contact.received)],

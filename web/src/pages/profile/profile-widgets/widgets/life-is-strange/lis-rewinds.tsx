@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import cn from "classnames";
 import { prefersReducedMotion } from "../../canvas/drop-motion";
 import { readRewinds } from "./lis-data";
@@ -65,7 +65,12 @@ function useWind() {
 function Vortex({
   view,
   wind,
-}: Readonly<{ view: LisView; wind: ReturnType<typeof useWind> }>) {
+  style,
+}: Readonly<{
+  view: LisView;
+  wind: ReturnType<typeof useWind>;
+  style: CSSProperties;
+}>) {
   const mask = useId();
   const points = [...view.data.pts, END_POINT];
   const d = `M${points.map((point) => point.join(" ")).join("L")}`;
@@ -78,6 +83,7 @@ function Vortex({
   return (
     <svg
       className="lis-vx"
+      style={style}
       viewBox={`0 0 ${VORTEX.w} ${VORTEX.h}`}
       aria-hidden="true"
     >
@@ -120,11 +126,22 @@ function Vortex({
   );
 }
 
+const vortexStyle = (width: number, wide: boolean): CSSProperties => {
+  if (wide) {
+    return width >= 480
+      ? { left: 116, top: 18, width: 142 }
+      : { left: 62, top: 10, width: 108 };
+  }
+  return width >= 230
+    ? { right: 14, top: 18, width: 142 }
+    : { right: 8, top: 8, width: 104 };
+};
+
 function RewindsCard({
   value,
   view,
 }: Readonly<{ value: Rewinds; view: LisView }>) {
-  const { z, t, n, short, data, text } = view;
+  const { z, w, t, n, short, data, text } = view;
   const wind = useWind();
   const wide = z === "2x1";
   const tops = value.episodes.flatMap((episode) =>
@@ -138,17 +155,14 @@ function RewindsCard({
   const most = Math.max(...value.episodes.map((item) => item.rewinds), 1);
   return (
     <div className={cn("lis-rewind", { "lis-rw": wind.back })}>
-      <div
-        className="lis-cutb"
-        style={ragged(wide ? 356 : 176, 176, 8, [3, 3, 3, 3])}
-      >
+      <div className="lis-cutb" style={ragged(w, 168, 8, [3, 3, 3, 3])}>
         <div className="lis-rs lis-cv">
           <SceneArt index={scene} />
         </div>
         <div className="lis-leak" />
       </div>
       <Selection />
-      <Vortex view={view} wind={wind} />
+      <Vortex view={view} wind={wind} style={vortexStyle(w, wide)} />
       <i className="lis-qr" />
       <button
         type="button"
@@ -157,7 +171,7 @@ function RewindsCard({
         onClick={wind.wind}
       >
         <span className="lis-rwn lis-wob">
-          <b>{n(shown)}</b>
+          <b data-fit="30">{n(shown)}</b>
           <span className="lis-lab">{t("widget_lis_rewinds")}</span>
         </span>
       </button>
@@ -184,7 +198,7 @@ function RewindsCard({
                 )}
                 onClick={wind.wind}
               >
-                <span>{short(episode.rewinds)}</span>
+                <span data-fit="9">{short(episode.rewinds)}</span>
                 <i
                   style={{
                     height: Math.round((episode.rewinds / most) * BAR_PX),

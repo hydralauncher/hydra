@@ -5,7 +5,7 @@ import type { StatsGame } from "./widget-registry";
 const GAME_FOLDERS: Readonly<Record<string, string>> = {
   "dave-the-diver": "dave-the-diver/v1",
   hades2: "hades-2",
-  "life-is-strange-remastered": "life-is-strange-remastered/v2",
+  "life-is-strange-remastered": "life-is-strange-remastered/v3",
   "nine-sols": "nine-sols/v1",
   re4: "resident-evil-4-2005/v2",
   "resident-evil-7": "resident-evil-7/v2",

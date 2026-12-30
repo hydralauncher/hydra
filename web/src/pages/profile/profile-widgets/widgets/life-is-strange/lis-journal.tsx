@@ -1,14 +1,17 @@
 import type { LisData, LisText, JournalPage, PageText } from "./lis-game-text";
-import { readJournal, WIDE_BOOK, SQUARE_BOOK } from "./lis-data";
+import { readJournal } from "./lis-data";
 import { sceneIndex } from "./lis-lookup";
+import { noteWidth, paperOffset, readingDesk, type Desk } from "./lis-geometry";
 import { lisWidget, useLisView, type LisView } from "./lis-widget";
 import {
   Arrow,
   Art,
   Book,
+  BookStand,
   Cover,
   Empty,
   Fade,
+  Note,
   Pen,
   Scratch,
   usePage,
@@ -18,7 +21,8 @@ const PAGE_SCALE = 0.374;
 const GAME_UNIT = 1.5;
 const GAME_CENTER = { x: 960, y: 540 };
 const FIT_TOTAL_PX = 30;
-const HALF_PAGE_PX = 359;
+const FIT_ENTRIES_PX = 26;
+const FIT_CHAPTER_PX = 13;
 
 type Journal = ReturnType<typeof readJournal>;
 
@@ -105,9 +109,12 @@ export function Spread({
 
 const half = (item: PageText) => (item[1] < -1 ? 0 : 1);
 
-function Sheet({ page, side }: Readonly<{ page: Page; side?: number }>) {
+function Sheet({
+  page,
+  offset,
+  side,
+}: Readonly<{ page: Page; offset: number; side?: number }>) {
   const { text } = useLisView();
-  const offset = side ? HALF_PAGE_PX : 0;
   return (
     <div className="lis-sh">
       <Art
@@ -161,7 +168,7 @@ function PageNumber({
   );
 }
 
-function Corners({
+export function Corners({
   index,
   length,
   onGo,
@@ -178,18 +185,63 @@ function Corners({
   );
 }
 
-function WideJournal({ pages }: Readonly<{ pages: Page[] }>) {
+function EntriesNote({
+  desk,
+  entries,
+  episode,
+}: Readonly<{ desk: Desk; entries: number; episode?: number }>) {
+  const { t, n, text } = useLisView();
+  return (
+    <Note desk={desk}>
+      <div className="lis-jt0">
+        <Pen />
+        <b className="lis-big lis-wob" data-fit={FIT_ENTRIES_PX}>
+          {n(entries)}
+        </b>
+        <span className="lis-lab">{t("widget_lis_entries")}</span>
+      </div>
+      {episode !== undefined && (
+        <div className="lis-snaps">
+          <Fade id={`${episode}`}>
+            {episode ? (
+              <div className="lis-snap">
+                <div className="lis-mi">
+                  <Art id={`e${episode}`} />
+                </div>
+                <b data-fit={FIT_CHAPTER_PX}>{text.ept[episode - 1]}</b>
+                <small>{t("widget_lis_episode", { number: episode })}</small>
+              </div>
+            ) : (
+              <div className="lis-snap lis-me">
+                <Art id="c_max" />
+              </div>
+            )}
+          </Fade>
+        </div>
+      )}
+    </Note>
+  );
+}
+
+function SpreadJournal({
+  desk,
+  pages,
+  entries,
+}: Readonly<{ desk: Desk; pages: Page[]; entries: number }>) {
   const [index, go] = usePage(pages.length - 1, pages.length);
   const page = pages[index];
   return (
     <>
-      <Fade id={`${index}`}>
-        <Book {...WIDE_BOOK} seed={2}>
-          <Sheet page={page} />
-        </Book>
-        <PageNumber page={index + 1} pages={pages.length} />
-      </Fade>
-      <Corners index={index} length={pages.length} onGo={go} />
+      <EntriesNote desk={desk} entries={entries} episode={page.e} />
+      <BookStand desk={desk}>
+        <Fade id={`${index}`}>
+          <Book desk={desk} seed={2}>
+            <Sheet page={page} offset={0} />
+          </Book>
+          <PageNumber page={index + 1} pages={pages.length} />
+        </Fade>
+        <Corners index={index} length={pages.length} onGo={go} />
+      </BookStand>
     </>
   );
 }
@@ -201,19 +253,27 @@ const pageHalves = (pages: Page[]) =>
       .map((side) => ({ page, side, at }))
   );
 
-function SquareJournal({ pages }: Readonly<{ pages: Page[] }>) {
+function PageJournal({
+  desk,
+  pages,
+  entries,
+}: Readonly<{ desk: Desk; pages: Page[]; entries: number }>) {
   const halves = pageHalves(pages);
   const [index, go] = usePage(halves.length - 1, halves.length);
   const { page, side, at } = halves[index];
+  const offset = paperOffset(desk, side);
   return (
     <>
-      <Fade id={`${index}`}>
-        <Book {...SQUARE_BOOK} seed={3} right={side === 1}>
-          <Sheet page={page} side={side} />
-        </Book>
-        <PageNumber page={at + 1} pages={pages.length} side={side} />
-      </Fade>
-      <Corners index={index} length={halves.length} onGo={go} />
+      <EntriesNote desk={desk} entries={entries} episode={page.e} />
+      <BookStand desk={desk}>
+        <Fade id={`${index}`}>
+          <Book desk={desk} seed={3} offset={offset}>
+            <Sheet page={page} offset={offset} side={side} />
+          </Book>
+          <PageNumber page={at + 1} pages={pages.length} side={side} />
+        </Fade>
+        <Corners index={index} length={halves.length} onGo={go} />
+      </BookStand>
     </>
   );
 }
@@ -222,7 +282,7 @@ function JournalCard({
   value,
   view,
 }: Readonly<{ value: Journal; view: LisView }>) {
-  const { z, t, n, data } = view;
+  const { z, w, t, n, data } = view;
   if (z === "1x1") {
     return (
       <>
@@ -239,24 +299,28 @@ function JournalCard({
   }
   const pages = visiblePages(data, value);
   if (!pages.length) return <Empty />;
-  const wide = z === "4x2";
+  const desk = readingDesk(w);
+  const Reader = desk.spread ? SpreadJournal : PageJournal;
   return (
     <Cover
       back={
-        wide ? (
-          <Book {...WIDE_BOOK} seed={2} />
-        ) : (
-          <Book
-            {...SQUARE_BOOK}
-            seed={3}
-            right={pageHalves(pages).at(-1)?.side === 1}
-          />
-        )
+        <>
+          <EntriesNote desk={desk} entries={value.entries} />
+          <BookStand desk={desk}>
+            <Book
+              desk={desk}
+              seed={desk.spread ? 2 : 3}
+              offset={desk.spread ? 0 : paperOffset(desk, 1)}
+            />
+          </BookStand>
+        </>
       }
+      shape={desk.spread ? "spread" : "col"}
+      inset={noteWidth(w, desk)}
       title={t("widget_lis_journal")}
       note={t("widget_lis_spoilers")}
     >
-      {wide ? <WideJournal pages={pages} /> : <SquareJournal pages={pages} />}
+      <Reader desk={desk} pages={pages} entries={value.entries} />
     </Cover>
   );
 }

@@ -12,6 +12,7 @@ import cn from "classnames";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { userProfileContext } from "@renderer/context";
+import { widgetSizes } from "../../layout/layout-rules";
 import { useGameArt, type GameArt } from "../slot-game/game-art";
 import { useStatsSection } from "../slot-game/stats-section";
 import { useFitScale } from "../slot-game/use-fit-scale";
@@ -25,27 +26,15 @@ import {
   type LisData,
   type LisText,
 } from "./lis-game-text";
+import { SIZE_KEYS, designHeight, isTall, type SizeKey } from "./lis-geometry";
 import type { LisWidgetType } from "./lis-types";
 import { useLisFit } from "./use-lis-fit";
 import { useLisTip } from "./use-lis-tip";
 import "../widget-text.scss";
 import "./lis.scss";
 
-export type SizeKey = "1x1" | "2x1" | "2x2" | "4x1" | "4x2";
-
-const SIZE_KEYS: readonly SizeKey[] = ["1x1", "2x1", "2x2", "4x1", "4x2"];
-
-export const DESIGN: Record<SizeKey, [number, number]> = {
-  "1x1": [168, 168],
-  "2x1": [348, 168],
-  "2x2": [348, 348],
-  "4x1": [708, 168],
-  "4x2": [708, 348],
-};
-
-const BLEED_PX = 12;
-const MAX_SCALE = 1.6;
 const OFFSCREEN_MARGIN = "120px";
+const STRETCHED_WIDTH = 360;
 const COMPACT_FROM = 10_000;
 const SECONDS_PER_MINUTE = 60;
 const SECONDS_PER_HOUR = 3600;
@@ -70,7 +59,7 @@ const gameWords =
     );
   };
 
-export interface LisView {
+interface LisWorld {
   art: GameArt;
   data: LisData;
   text: LisText;
@@ -79,6 +68,10 @@ export interface LisView {
   n: (value: number) => string;
   short: (value: number) => string;
   time: (seconds: number) => string;
+}
+
+export interface LisView extends LisWorld {
+  w: number;
 }
 
 const ViewContext = createContext<LisView | null>(null);
@@ -158,32 +151,33 @@ function rove(event: KeyboardEvent) {
 }
 
 function LisStage({
-  view,
+  world,
+  hasWide,
   label,
   isEditing,
   className,
   children,
 }: Readonly<{
-  view: LisView;
+  world: LisWorld;
+  hasWide: boolean;
   label: string;
   isEditing: boolean;
   className: string;
-  children: ReactNode;
+  children: (view: LisView) => ReactNode;
 }>) {
   const outer = useRef<HTMLDivElement>(null);
-  const [width, height] = DESIGN[view.z];
-  const fit = useFitScale(
-    outer,
-    width + BLEED_PX,
-    height + BLEED_PX,
-    MAX_SCALE
-  );
+  const height = designHeight(world.z);
+  const fit = useFitScale(outer, 1, height, Infinity);
+  const w = fit ? Math.round((fit.w / fit.k) * 100) / 100 : 0;
+  const isStretched = world.z === "1x1" && w >= STRETCHED_WIDTH;
+  const z = isStretched && hasWide ? "2x1" : world.z;
+  const view = useMemo<LisView>(() => ({ ...world, w, z }), [world, w, z]);
   const card = useRef<HTMLDivElement>(null);
   useLisFit(card);
   useRovingFocus(card);
   usePauseOffscreen(card);
-  const tip = useLisTip(card, isEditing);
-  const vars = useMemo(() => artVars(view.art), [view.art]);
+  const tipHandlers = useLisTip(card, isEditing);
+  const vars = useMemo(() => artVars(world.art), [world.art]);
   const { i18n } = useTranslation();
   const lang = textLanguage(i18n.language);
 
@@ -194,20 +188,24 @@ function LisStage({
         aria-label={label}
         inert={isEditing}
         lang={lang}
-        className={cn("lis-w", `lis-s${view.z}`, className, {
+        className={cn("lis-w", `lis-s${z}`, className, {
+          "lis-tall": isTall(z),
           "lis-w--ready": fit,
         })}
         style={{
           ...vars,
-          transform: fit
-            ? `translate(${(fit.w - width * fit.k) / 2}px, ${(fit.h - height * fit.k) / 2}px) scale(${fit.k})`
-            : undefined,
+          width: w,
+          height,
+          transform: fit ? `scale(${fit.k})` : undefined,
         }}
-        {...tip.handlers}
+        {...tipHandlers}
       >
-        {children}
+        {fit && (
+          <ViewContext.Provider value={view}>
+            {children(view)}
+          </ViewContext.Provider>
+        )}
       </section>
-      {tip.layer}
     </div>
   );
 }
@@ -238,6 +236,9 @@ export function lisWidget<T>(spec: LisSpec<T>) {
     const text = useLisGameText(
       base && `${base}/text/${textLanguage(i18n.language)}`
     );
+    const hasWide = widgetSizes(spec.type).some(
+      ([columns, rows]) => columns === 2 && rows === 1
+    );
     const z = pickSizeKey(spec.type, size, SIZE_KEYS, isSizeKey);
     const format = useMemo(
       () => new Intl.NumberFormat(i18n.language),
@@ -246,7 +247,7 @@ export function lisWidget<T>(spec: LisSpec<T>) {
     const value = useMemo(() => spec.read(data), [data]);
     const label = t(`widget_${spec.type}_name`);
 
-    const view = useMemo<LisView | null>(() => {
+    const world = useMemo<LisWorld | null>(() => {
       if (!art || !tables || !text) return null;
       const words = gameWords(text, t);
       return {
@@ -281,7 +282,7 @@ export function lisWidget<T>(spec: LisSpec<T>) {
       };
     }, [art, tables, text, z, t, format, i18n.language]);
 
-    if (!view || !tables || !text) return <div className="lis" />;
+    if (!world || !tables || !text) return <div className="lis" />;
     if (!tables.scn.length || !text.ept.length) {
       return (
         <WidgetEmpty label={label} text={t("widget_lis_empty_not_loaded")} />
@@ -291,16 +292,15 @@ export function lisWidget<T>(spec: LisSpec<T>) {
       return <WidgetEmpty label={label} text={t("widget_lis_empty_record")} />;
     }
     return (
-      <ViewContext.Provider value={view}>
-        <LisStage
-          view={view}
-          label={label}
-          isEditing={isEditing}
-          className={`lis-w-${card}`}
-        >
-          {spec.render(value, view)}
-        </LisStage>
-      </ViewContext.Provider>
+      <LisStage
+        world={world}
+        hasWide={hasWide}
+        label={label}
+        isEditing={isEditing}
+        className={`lis-w-${card}`}
+      >
+        {(view) => spec.render(value, view)}
+      </LisStage>
     );
   }
 

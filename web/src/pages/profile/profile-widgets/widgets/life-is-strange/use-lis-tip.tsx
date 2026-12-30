@@ -1,14 +1,12 @@
 import {
   useCallback,
   useEffect,
-  useLayoutEffect,
+  useMemo,
   useRef,
-  useState,
   type FocusEvent,
   type PointerEvent,
   type RefObject,
 } from "react";
-import { createPortal } from "react-dom";
 
 const VIEWPORT_MARGIN_PX = 4;
 const CURSOR_GAP_PX = 22;
@@ -28,7 +26,8 @@ interface Spot {
 
 interface ActiveTip {
   host: HTMLElement;
-  html: string;
+  element: HTMLElement;
+  release: () => void;
 }
 
 const tipHost = (target: EventTarget | null) =>
@@ -59,7 +58,6 @@ function placeTip(tip: HTMLElement, scale: number, spot: Spot) {
   const clamp = (value: number, room: number) =>
     Math.max(margin, Math.min(room - margin, value));
   tip.style.transform = `translate(${clamp(left, viewWidth - width)}px, ${clamp(top, viewHeight - height)}px) scale(${scale})`;
-  tip.style.visibility = "visible";
 
   const pointer = tip.querySelector<HTMLElement>(".lis-tip__tail");
   if (!pointer) return;
@@ -68,98 +66,84 @@ function placeTip(tip: HTMLElement, scale: number, spot: Spot) {
   pointer.style.transform = `scale(${isLeft ? 1 : -1}, ${isBelow ? 1 : -1})`;
 }
 
+function closeOn(host: HTMLElement, close: () => void) {
+  const listeners = new AbortController();
+  const { signal } = listeners;
+  const onDown = ({ target }: globalThis.PointerEvent) => {
+    if (!(target instanceof Node) || !host.contains(target)) close();
+  };
+  const onKey = ({ key }: KeyboardEvent) => {
+    if (key === "Escape") close();
+  };
+  window.addEventListener("scroll", close, { capture: true, signal });
+  window.addEventListener("resize", close, { signal });
+  document.addEventListener("pointerdown", onDown, { capture: true, signal });
+  document.addEventListener("keydown", onKey, { signal });
+  return () => listeners.abort();
+}
+
 export function useLisTip(
   cardRef: RefObject<HTMLElement | null>,
   isEditing: boolean
 ) {
-  const [tip, setTip] = useState<ActiveTip | null>(null);
-  const tipRef = useRef<HTMLSpanElement>(null);
-  const spotRef = useRef<Spot>({ x: 0, y: 0, isKeyboard: false });
+  const active = useRef<ActiveTip | null>(null);
 
-  const place = useCallback(() => {
-    const card = cardRef.current;
-    if (!card || !tipRef.current) return;
-    const scale = card.getBoundingClientRect().width / card.offsetWidth;
-    placeTip(tipRef.current, scale, spotRef.current);
-  }, [cardRef]);
-
-  const show = (host: HTMLElement, spot: Spot) => {
-    const source = host.querySelector(":scope > .lis-tip");
-    if (isEditing || !source) return;
-    spotRef.current = spot;
-    if (tip?.host === host) place();
-    else setTip({ host, html: source.innerHTML });
-  };
-
-  const follow = (event: PointerEvent) => {
-    const host = tipHost(event.target);
-    if (host) {
-      show(host, { x: event.clientX, y: event.clientY, isKeyboard: false });
-    } else if (tip && !tip.host.matches(":focus-visible")) {
-      setTip(null);
-    }
-  };
-
-  useLayoutEffect(() => {
-    if (tip) place();
-  }, [tip, place]);
-
-  useEffect(() => {
-    if (isEditing) setTip(null);
-  }, [isEditing]);
-
-  useEffect(() => {
+  const hide = useCallback(() => {
+    const tip = active.current;
     if (!tip) return;
-    const close = () => setTip(null);
-    const onDown = ({ target }: globalThis.PointerEvent) => {
-      if (!(target instanceof Node) || !tip.host.contains(target)) close();
-    };
-    const onKey = ({ key }: KeyboardEvent) => {
-      if (key === "Escape") close();
-    };
-    window.addEventListener("scroll", close, true);
-    window.addEventListener("resize", close);
-    document.addEventListener("pointerdown", onDown, true);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("scroll", close, true);
-      window.removeEventListener("resize", close);
-      document.removeEventListener("pointerdown", onDown, true);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [tip]);
+    active.current = null;
+    tip.release();
+    if (tip.element.matches(":popover-open")) tip.element.hidePopover();
+  }, []);
 
-  const handlers = {
-    onPointerDown: follow,
-    onPointerMove: follow,
-    onPointerLeave: (event: PointerEvent) => {
-      if (event.pointerType === "mouse") setTip(null);
-    },
-    onFocus: ({ target }: FocusEvent) => {
-      const host = tipHost(target);
-      if (!host?.matches(":focus-visible")) return;
-      const box = host.getBoundingClientRect();
-      show(host, {
-        x: box.left + box.width * KEYBOARD_SPOT.x,
-        y: box.top + box.height * KEYBOARD_SPOT.y,
-        isKeyboard: true,
-      });
-    },
-    onBlur: () => setTip(null),
-  };
+  useEffect(() => {
+    if (isEditing) hide();
+  }, [isEditing, hide]);
 
-  const layer = tip
-    ? createPortal(
-        <div className="lis-tip-layer" role="tooltip">
-          <span
-            ref={tipRef}
-            className="lis-tip"
-            dangerouslySetInnerHTML={{ __html: tip.html }}
-          />
-        </div>,
-        document.body
-      )
-    : null;
+  useEffect(() => hide, [hide]);
 
-  return { handlers, layer };
+  return useMemo(() => {
+    const show = (host: HTMLElement, spot: Spot) => {
+      const card = cardRef.current;
+      const element = host.querySelector<HTMLElement>(":scope > .lis-tip");
+      if (isEditing || !card || !element) return;
+      if (active.current?.element !== element) {
+        hide();
+        element.showPopover();
+        active.current = { host, element, release: closeOn(host, hide) };
+      }
+      const scale = card.getBoundingClientRect().width / card.offsetWidth;
+      placeTip(element, scale, spot);
+    };
+
+    const follow = (event: PointerEvent) => {
+      const host = tipHost(event.target);
+      if (host) {
+        show(host, { x: event.clientX, y: event.clientY, isKeyboard: false });
+      } else if (!active.current?.host.matches(":focus-visible")) {
+        hide();
+      }
+    };
+
+    return {
+      onPointerDown: follow,
+      onPointerMove: follow,
+      onPointerLeave: (event: PointerEvent) => {
+        if (event.pointerType === "mouse") hide();
+      },
+      onFocus: ({ target }: FocusEvent) => {
+        const host = tipHost(target);
+        if (!host?.matches(":focus-visible")) return;
+        const box = host.getBoundingClientRect();
+        show(host, {
+          x: box.left + box.width * KEYBOARD_SPOT.x,
+          y: box.top + box.height * KEYBOARD_SPOT.y,
+          isKeyboard: true,
+        });
+      },
+      onBlur: ({ target }: FocusEvent) => {
+        if (tipHost(target) === active.current?.host) hide();
+      },
+    };
+  }, [cardRef, hide, isEditing]);
 }

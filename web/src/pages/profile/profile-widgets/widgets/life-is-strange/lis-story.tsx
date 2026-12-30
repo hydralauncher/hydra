@@ -1,3 +1,5 @@
+import type { CSSProperties } from "react";
+import cn from "classnames";
 import {
   readEpisodes,
   readScenes,
@@ -5,13 +7,12 @@ import {
   PHOTOS_PER_EPISODE,
   FIT_TITLE_PX,
   FIT_NAME_PX,
-  WIDE_BOOK,
 } from "./lis-data";
 import { sceneIndex } from "./lis-lookup";
+import { isWide } from "./lis-geometry";
 import { lisWidget, type LisView } from "./lis-widget";
 import {
   Art,
-  Book,
   Leaf,
   Scratch,
   SceneArt,
@@ -25,14 +26,17 @@ import {
 type Scenes = NonNullable<ReturnType<typeof readScenes>>;
 type Episodes = ReturnType<typeof readEpisodes>;
 
-const ROW_SCENES = 5;
-const GRID_SCENES = 4;
+const ROW_SCENES = { least: 3, most: 8, each: 150 };
+const GRID_ROWS = 2;
 const INFO_ROWS = 3;
 const MIN_SEGMENT_SECONDS = 30;
-const CARD = { w: 142.4, h: 176, seed: 20 };
+const CARD_SEED = 20;
+const SLICE_WIDTH = 110;
+
+const columns = (count: number) => ({ "--lis-n": count }) as CSSProperties;
 
 function Scenes({ value, view }: Readonly<{ value: Scenes; view: LisView }>) {
-  const { z, t, n, time, data, text } = view;
+  const { z, w, t, n, time, data, text } = view;
   const scenes = value.scenes.flatMap((scene) => {
     const at = sceneIndex(data, scene);
     return at >= 0 ? [{ ...scene, at, title: text.sc[at] ?? scene.name }] : [];
@@ -68,16 +72,21 @@ function Scenes({ value, view }: Readonly<{ value: Scenes; view: LisView }>) {
   };
 
   if (z === "4x1") {
+    const count = Math.max(
+      ROW_SCENES.least,
+      Math.min(ROW_SCENES.most, Math.round((w - 30) / ROW_SCENES.each))
+    );
     return (
       <>
         <Scratch kind={2} />
-        <div className="lis-s5 lis-rov">
-          {longest.slice(0, ROW_SCENES).map((scene, i) => polaroid(scene, i))}
+        <div className="lis-s5 lis-rov" style={columns(count)}>
+          {longest.slice(0, count).map((scene, i) => polaroid(scene, i))}
         </div>
       </>
     );
   }
   if (z === "2x2") {
+    const count = isWide(w) ? 3 : 2;
     return (
       <>
         <Leaf />
@@ -86,16 +95,18 @@ function Scenes({ value, view }: Readonly<{ value: Scenes; view: LisView }>) {
             {t("widget_lis_longest")}
           </span>
         </div>
-        <div className="lis-s4 lis-rov">
-          {longest.slice(0, GRID_SCENES).map((scene, i) => polaroid(scene, i))}
+        <div className="lis-s4 lis-rov" style={columns(count)}>
+          {longest
+            .slice(0, count * GRID_ROWS)
+            .map((scene, i) => polaroid(scene, i))}
         </div>
       </>
     );
   }
   return (
     <>
-      <Book {...WIDE_BOOK} seed={9} />
-      <div className="lis-tl lis-rov">
+      <Leaf />
+      <div className={cn("lis-tl lis-rov", { "lis-small": !isWide(w) })}>
         {EPISODES.map((episode, i) => {
           const mine = scenes.filter((scene) => scene.episode === episode);
           return (
@@ -141,7 +152,7 @@ function EpisodesCard({
   value,
   view,
 }: Readonly<{ value: Episodes; view: LisView }>) {
-  const { z, t, n, time, text, art } = view;
+  const { z, w, t, n, time, text, art } = view;
   const image = (episode: number) => {
     const src = art.src(`e${episode}`);
     return src ? { backgroundImage: `url("${src}")` } : undefined;
@@ -150,7 +161,7 @@ function EpisodesCard({
     const episode = value.current;
     return (
       <div className="lis-ep1">
-        <div className="lis-cutb" style={ragged(356, 176, 11, [3, 3, 3, 3])}>
+        <div className="lis-cutb" style={ragged(w, 168, 11, [3, 3, 3, 3])}>
           <div className="lis-im" style={image(episode)} />
           <div className="lis-dk" />
         </div>
@@ -168,14 +179,16 @@ function EpisodesCard({
       </div>
     );
   }
+  const card = (w - 4) / EPISODES.length;
+  const slice = card < SLICE_WIDTH;
   return (
-    <div className="lis-ep5 lis-rov">
+    <div className={cn("lis-ep5 lis-rov", { "lis-slices": slice })}>
       {EPISODES.map((number, i) => {
         const episode = value.episodes[i];
         const played = episode?.playTime ?? 0;
-        let title: string | undefined;
-        if (episode?.finished) title = t("widget_lis_finished");
-        else if (!played) title = t("widget_lis_not_reached");
+        let state = "";
+        if (episode?.finished) state = t("widget_lis_finished");
+        else if (!played) state = t("widget_lis_not_reached");
         const rows: [string, string][] =
           episode && played
             ? [
@@ -188,33 +201,38 @@ function EpisodesCard({
               ]
             : [];
         const name = text.ept[i] ?? "";
+        const states = state ? [state] : [];
+        const heading = t("widget_lis_episode", { number });
         return (
           <div
             key={number}
             className={`lis-host${played ? "" : " lis-no"}`}
-            {...tipProps(
-              spoken(
-                `${t("widget_lis_episode", { number })} ${name}`,
-                rows,
-                title ? [title] : []
-              ),
-              i
-            )}
+            {...tipProps(spoken(`${heading} ${name}`, rows, states), i)}
           >
             <div
               className="lis-cp"
-              style={ragged(CARD.w, CARD.h, CARD.seed + i, [3, 2.5, 3, 2.5])}
+              style={ragged(card, 168, CARD_SEED + i, [3, 2.5, 3, 2.5])}
             >
               <div className="lis-im" style={image(number)} />
               <div className="lis-dk" />
             </div>
             <Selection />
             <div className="lis-x lis-wob">
-              <small>{t("widget_lis_episode", { number })}</small>
-              <b data-fit="13">{name}</b>
+              {slice ? (
+                <b>{number}</b>
+              ) : (
+                <>
+                  <small>{heading}</small>
+                  <b data-fit="13">{name}</b>
+                </>
+              )}
               {played > 0 && <small>{time(played)}</small>}
             </div>
-            <Tip title={title} rows={rows} />
+            <Tip
+              title={slice ? name : state || undefined}
+              rows={rows}
+              notes={slice ? states : undefined}
+            />
           </div>
         );
       })}

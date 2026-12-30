@@ -9,7 +9,15 @@ import cn from "classnames";
 import { useTranslation } from "react-i18next";
 import { useLisView } from "./lis-widget";
 import { textLanguage } from "./lis-game-text";
-import { WIDE_BOOK, SQUARE_BOOK } from "./lis-data";
+import {
+  MIN_NOTE_WIDTH,
+  NARROW_NOTE_WIDTH,
+  THIN_NOTE_WIDTH,
+  bookBox,
+  isTall,
+  noteWidth,
+  type Desk,
+} from "./lis-geometry";
 
 const FADE_MS = 170;
 const REVEAL_MS = 560;
@@ -21,6 +29,13 @@ const DRIFT = 0.9;
 const MIN_STEP_PX = 5;
 const STEP_RANGE_PX = 13;
 const BOOK_BLEED_PX = 10;
+const BOOK_LEFT_PX = 7;
+const BOOK_TOP_PX = 7;
+const LEAF_BLEED_PX = 6;
+const LEAF_LEFT_PX = 4;
+const LEAF_HEIGHT_PX = 362;
+const LEAF_ART_PX = 360;
+const NOTE_TUCK_PX = 30;
 
 export function ragged(
   w: number,
@@ -115,20 +130,19 @@ export function SceneArt({ index }: Readonly<{ index: number }>) {
 }
 
 export function Book({
-  w,
-  h,
+  desk,
   seed,
-  right,
+  offset = 0,
   photos,
   children,
 }: Readonly<{
-  w: number;
-  h: number;
+  desk: Desk;
   seed: number;
-  right?: boolean;
+  offset?: number;
   photos?: boolean;
   children?: ReactNode;
 }>) {
+  const { w, h } = bookBox(desk);
   const width = w + BOOK_BLEED_PX;
   const height = h + BOOK_BLEED_PX;
   return (
@@ -164,7 +178,7 @@ export function Book({
         <Art
           id={photos ? "book_ph" : "book"}
           className="lis-pp"
-          style={{ left: right ? -359 : 0 }}
+          style={{ left: -offset }}
         />
         {children}
       </div>
@@ -172,14 +186,85 @@ export function Book({
   );
 }
 
-export const Leaf = () => (
-  <div className="lis-lf">
-    <div style={ragged(372, 367, 3, [0, 0, 2.6, 0])} />
-  </div>
-);
+export function BookStand({
+  desk,
+  tall,
+  children,
+}: Readonly<{ desk: Desk; tall?: boolean; children: ReactNode }>) {
+  const { w, h } = bookBox(desk);
+  const { k } = desk;
+  const left = BOOK_LEFT_PX * k;
+  const top = BOOK_TOP_PX * k + 1;
+  return (
+    <div
+      className={cn("lis-bw", desk.spread ? "lis-two" : "lis-one", {
+        "lis-roomy": tall,
+      })}
+      style={{
+        width: w,
+        height: h,
+        transform: `translate(${left}px, ${top}px) scale(${k})`,
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
+export function Leaf({
+  from = 0,
+  seed = 3,
+}: Readonly<{ from?: number; seed?: number }>) {
+  const { w } = useLisView();
+  const start = Math.max(0, from);
+  const width = w - start + LEAF_BLEED_PX;
+  return (
+    <div className="lis-lf" style={{ left: start - LEAF_LEFT_PX, width }}>
+      <div style={ragged(width, LEAF_HEIGHT_PX, seed, [0, 0, 2.6, 0])}>
+        <i />
+        <i>
+          <b />
+        </i>
+        <i />
+      </div>
+    </div>
+  );
+}
+
+export function Note({
+  desk,
+  className,
+  children,
+}: Readonly<{ desk: Desk; className?: string; children: ReactNode }>) {
+  const { w } = useLisView();
+  const room = noteWidth(w, desk);
+  if (room < MIN_NOTE_WIDTH) return null;
+  const narrow = room < NARROW_NOTE_WIDTH;
+  return (
+    <>
+      <Leaf from={Math.min(desk.width - NOTE_TUCK_PX, w - LEAF_ART_PX)} />
+      <div
+        className={cn("lis-sd", className, {
+          "lis-nar": narrow,
+          "lis-thin": room < THIN_NOTE_WIDTH,
+        })}
+        style={{
+          left: desk.width + (narrow ? 8 : 14),
+          width: room - (narrow ? 32 : 44),
+        }}
+      >
+        {children}
+      </div>
+    </>
+  );
+}
 
 export const Scratch = ({ kind }: Readonly<{ kind: 1 | 2 | 3 }>) => (
-  <div className={`lis-sp lis-sp${kind}`} />
+  <div className={`lis-sp lis-sp${kind}`}>
+    <i />
+    <i />
+    <i />
+  </div>
 );
 
 export const Selection = () => (
@@ -194,12 +279,9 @@ export const Pen = () => <i className="lis-pen" aria-hidden="true" />;
 
 export function Empty() {
   const { z, t } = useLisView();
-  let back = <Scratch kind={2} />;
-  if (z === "4x2") back = <Book {...WIDE_BOOK} seed={4} />;
-  if (z === "2x2") back = <Book {...SQUARE_BOOK} seed={5} right />;
   return (
     <>
-      {back}
+      {isTall(z) ? <Leaf /> : <Scratch kind={2} />}
       <div className="lis-empty">
         <Pen />
         <span className="lis-wob">{t("widget_lis_nothing")}</span>
@@ -227,7 +309,7 @@ export function Tip({
     "--lis-ad": `url("${art.src("ad")}")`,
   } as CSSProperties;
   return (
-    <span className="lis-tip">
+    <span className="lis-tip" role="tooltip" popover="manual">
       <span
         className="lis-tip__box"
         style={vars}
@@ -353,13 +435,21 @@ export function Fade({
   );
 }
 
+export const coverRow = (width: number) => (width >= 250 ? "row" : "col");
+
 export function Cover({
   back,
+  shape,
+  inset = 0,
+  className,
   title,
   note,
   children,
 }: Readonly<{
   back: ReactNode;
+  shape: "spread" | "row" | "col";
+  inset?: number;
+  className?: string;
   title: string;
   note: string;
   children: ReactNode;
@@ -382,14 +472,17 @@ export function Cover({
           {back}
           <button
             type="button"
-            className={cn("lis-cvr", { "lis-cvr--go": state === "going" })}
+            className={cn("lis-cvr", `lis-cvr--${shape}`, className, {
+              "lis-cvr--go": state === "going",
+            })}
+            style={inset ? { paddingRight: inset } : undefined}
             aria-label={`${title}. ${note}`}
             onClick={() => setState("going")}
           >
             <i className="lis-bf" />
             <span className="lis-ct2">
               {z !== "1x1" && <b className="lis-wob">{title}</b>}
-              <small>{note}</small>
+              <small data-fitb="11">{note}</small>
             </span>
           </button>
         </>

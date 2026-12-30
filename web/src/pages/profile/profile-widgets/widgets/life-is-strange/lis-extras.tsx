@@ -1,7 +1,16 @@
+import cn from "classnames";
 import { readAlyssa, readLisa, type Choice, FIT_TITLE_PX } from "./lis-data";
 import { choiceText, otherOutcomes, sceneIndex } from "./lis-lookup";
 import { lisWidget, type LisView } from "./lis-widget";
-import { Art, Cover, Scratch, Tip, spoken, tipProps } from "./lis-parts";
+import {
+  Art,
+  Cover,
+  Scratch,
+  Tip,
+  coverRow,
+  spoken,
+  tipProps,
+} from "./lis-parts";
 
 type Alyssa = NonNullable<ReturnType<typeof readAlyssa>>;
 type Lisa = NonNullable<ReturnType<typeof readLisa>>;
@@ -22,6 +31,8 @@ const PLANTS = [
 
 const DEAD = "PlantDead";
 const SCENE_CODE_LENGTH = 5;
+const TITLED_WIDTH = 700;
+const CARD_ROW_WIDTH = 230;
 
 const find = (choices: Choice[], id: string) =>
   choices.find((choice) => choice.id === id);
@@ -30,8 +41,9 @@ function AlyssaCard({
   value,
   view,
 }: Readonly<{ value: Alyssa; view: LisView }>) {
-  const { z, t, data, text } = view;
-  const big = z === "4x1";
+  const { z, w, t, data, text } = view;
+  const long = z === "3x1";
+  const big = long && w >= TITLED_WIDTH;
   const helped = HELPS.filter(
     ([id, outcome]) => find(value.choices, id)?.outcome === outcome
   ).length;
@@ -45,20 +57,21 @@ function AlyssaCard({
   };
   return (
     <Cover
-      back={<Scratch kind={big ? 3 : 2} />}
+      back={<Scratch kind={long ? 3 : 2} />}
+      shape="row"
       title={t("widget_lis_alyssa")}
       note={t("widget_lis_spoilers_choices")}
     >
       <Scratch kind={big ? 3 : 2} />
-      <div className="lis-hd">
-        <span className="lis-h" data-fit={FIT_TITLE_PX}>
+      <div className={big ? "lis-hv" : "lis-hd"}>
+        <span className="lis-h" data-fit={big ? undefined : FIT_TITLE_PX}>
           {t("widget_lis_alyssa")}
         </span>
         <b className="lis-wob">
           {helped}/{HELPS.length}
         </b>
       </div>
-      <div className="lis-strip lis-rov lis-helps">
+      <div className={cn("lis-strip lis-rov lis-helps", { "lis-titled": big })}>
         {HELPS.map(([id, outcome], i) => {
           const choice = find(value.choices, id);
           const art = data.cho[id]?.[0];
@@ -67,7 +80,7 @@ function AlyssaCard({
             : t("widget_lis_not_reached");
           const episode = text.ept[i] ?? "";
           const notes = choice
-            ? [big ? episode : `${sceneOf(id)}, ${episode}`]
+            ? [big ? sceneOf(id) : `${sceneOf(id)}, ${episode}`]
             : [];
           return (
             <div
@@ -75,7 +88,10 @@ function AlyssaCard({
               className={`lis-host${choice ? "" : " lis-no"}`}
               {...tipProps(spoken(title, [], notes), i)}
             >
-              <div className="lis-mi">{art && <Art id={art} />}</div>
+              <div className="lis-mi">
+                {art && <Art id={art} />}
+                {big && <small data-fit="12">{episode}</small>}
+              </div>
               {choice?.outcome === outcome && <i className="lis-ck" />}
               {!big && <p>{i + 1}</p>}
               <Tip title={title} notes={notes} />
@@ -88,7 +104,7 @@ function AlyssaCard({
 }
 
 function LisaCard({ value, view }: Readonly<{ value: Lisa; view: LisView }>) {
-  const { z, t, data, text } = view;
+  const { z, w, t, data, text } = view;
   const made = PLANTS.flatMap((id) => find(value.choices, id) ?? []);
   const overwatered = (choice: Choice) =>
     choice.id === PLANTS[2] && choice.outcome === DEAD && value.overwatered;
@@ -109,13 +125,15 @@ function LisaCard({ value, view }: Readonly<{ value: Lisa; view: LisView }>) {
         <>
           <Scratch kind={3} />
           <div
-            className="lis-l1 lis-host"
+            className={cn("lis-l1 lis-host", {
+              "lis-col": w < CARD_ROW_WIDTH,
+            })}
             {...tipProps(spoken(`${picked(last)}, ${title}`, [], notes), 0)}
           >
             <div className="lis-mi">
               <Art id={data.cho[last.id][0]} />
             </div>
-            <p>{picked(last)}</p>
+            <p data-fitb="12">{picked(last)}</p>
             <Tip title={title} notes={notes} />
           </div>
         </>
@@ -168,6 +186,8 @@ function LisaCard({ value, view }: Readonly<{ value: Lisa; view: LisView }>) {
   return (
     <Cover
       back={<Scratch kind={small ? 3 : 1} />}
+      shape={coverRow(w)}
+      className={small ? undefined : "lis-punched"}
       title={t("widget_lis_lisa")}
       note={t("widget_lis_spoilers_choices")}
     >
