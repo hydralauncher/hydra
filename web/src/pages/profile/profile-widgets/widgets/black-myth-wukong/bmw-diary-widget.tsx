@@ -97,10 +97,13 @@ function DiaryBody({
       latest === undefined ? group.got.length > 0 : group.got.includes(latest)
     )
   );
-  const [open, setOpen] = useState(firstGroup);
   const [turned, setTurned] = useState(false);
   const rows = usePicks<number>(latest ?? groups[firstGroup].got[0], (id) =>
     by.has(id)
+  );
+  const open = Math.max(
+    0,
+    groups.findIndex((group) => group.got.includes(rows.selected))
   );
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -218,7 +221,6 @@ function DiaryBody({
                 disabled={group.got.length === 0}
                 onClick={() => {
                   if (index === open) return;
-                  setOpen(index);
                   setTurned(true);
                   rows.pick(group.got[0]);
                 }}
@@ -277,7 +279,7 @@ function DiaryBody({
             {view.has("line") && (
               <img className="bmw-ln" src={view.url("line")} alt="" />
             )}
-            <ScrollBox className="bmw-jb" tabIndex={-1} resetKey={selected}>
+            <ScrollBox className="bmw-jb" tabIndex={0} resetKey={selected}>
               <p className="bmw-poem">{view.T(card.p)}</p>
               <p>{paragraphsOf(storyOf(card, entry).map(view.T))}</p>
             </ScrollBox>

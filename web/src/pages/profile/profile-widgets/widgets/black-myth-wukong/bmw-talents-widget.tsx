@@ -78,14 +78,22 @@ function TreeScreen({
   const { x = 14, fz = 15, tw = 600, th = 480, det = [636, 54, 210, 466] } = v;
   const tabs = usePicks<number>(initial);
   const tab = tabs.selected;
-  const first = model.firstKey(model.columns(tab));
+  const columns = model.columns(tab);
+  const first = model.firstKey(columns);
   const [node, setNode] = useState<{
     tab: number;
     key: string;
     popped: string | null;
   }>({ tab, key: first, popped: null });
-  const key = node.tab === tab ? node.key : first;
-  const popped = node.tab === tab ? node.popped : null;
+  const kept =
+    node.tab === tab &&
+    columns.some(
+      (column) =>
+        `c${column.id}` === node.key ||
+        column.nodes.some(([id]) => String(id) === node.key)
+    );
+  const key = kept ? node.key : first;
+  const popped = kept ? node.popped : null;
   const known = (i: number) =>
     [...model.known].some(
       (id) => Math.floor(id / 100) === SPELL_KIND[i] && view.has(`hu${id}`)

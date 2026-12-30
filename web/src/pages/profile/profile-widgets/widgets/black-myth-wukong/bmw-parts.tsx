@@ -606,7 +606,7 @@ export function Detail({
         ) : null}
         <h3>{T(item.n)}</h3>
       </div>
-      <ScrollBox className="bmw-db" tabIndex={-1} resetKey={resetKey}>
+      <ScrollBox className="bmw-db" tabIndex={0} resetKey={resetKey}>
         {item.a && (
           <ul>
             {item.a.map(([key, value]) => (

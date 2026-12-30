@@ -25,6 +25,11 @@ const WHEEL: [number, number][] = [
   [0, 0],
 ];
 
+/* Design units: the wheel with its relics, its centre from the top, and the relic's talents. */
+const WHEEL_HEIGHT = 887;
+const WHEEL_TOP = 478;
+const DETAIL_HEIGHT = 230;
+
 const relicIds = (tables: BmwTables) => Object.keys(tables.relics).map(Number);
 
 function RelicsCard({ data, v }: Readonly<CardProps<RelicDesign>>) {
@@ -170,18 +175,19 @@ export const BmwRelicsWidget = createBmwWidget<RelicDesign>({
       d: [352, 44, 206, 290],
     },
   },
-  tall: (height) => ({
-    w: 400,
-    h: height,
-    tall: true,
-    k: height < 520 ? 0.22 : 0.3,
-    at: height < 520 ? [200, 100] : [200, 130],
-    sm: 1,
-    d:
-      height < 520
-        ? [24, 192, 352, height - 196]
-        : [24, 250, 352, height - 266],
-  }),
+  tall: (height) => {
+    const room = Math.min(height - DETAIL_HEIGHT, 250);
+    const k = Math.min(0.3, room / WHEEL_HEIGHT);
+    return {
+      w: 400,
+      h: height,
+      tall: true,
+      k,
+      at: [200, WHEEL_TOP * k],
+      sm: 1,
+      d: [24, room, 352, height - room - 4],
+    };
+  },
   empty: {
     icon: "genqibg",
     title: "widget_bmw_relics_empty",

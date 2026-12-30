@@ -440,7 +440,7 @@ export function TalentInfo({
           </span>
         </div>
       )}
-      <ScrollBox className="bmw-db" tabIndex={-1} resetKey={selected}>
+      <ScrollBox className="bmw-db" tabIndex={0} resetKey={selected}>
         <p>{paragraphsOf([text])}</p>
       </ScrollBox>
       {s && s.level < s.max && s.cost ? (
