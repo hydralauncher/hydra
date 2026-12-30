@@ -130,20 +130,19 @@ const readParty = (data: Raw, isEpisode: boolean, tables: P3RTables) => {
     return now >= dayOrder(...MEMBERS[key].joins);
   };
   const members = new Map(
-    readRecords(data.members).map((member) => [
-      readText(member, "member"),
-      member,
-    ])
+    readRecords(data.members).flatMap((member) => {
+      const key = readText(member, "member");
+      return Object.hasOwn(MEMBERS, key) ? [[key, member]] : [];
+    })
   );
   const active = [...members]
-    .filter(([key, { role }]) => MEMBERS[key] && FRONT_ROLES.has(role))
+    .filter(([, { role }]) => FRONT_ROLES.has(role))
     .map(([key]) => key);
   const hasSupport = now >= dayOrder(...MITSURU_STARTS_SUPPORT);
   const early = hasSupport ? "mitsuru" : "";
   const support = hasJoined("fuuka") ? "fuuka" : early;
   const reserve = [...members.keys()].filter(
-    (key) =>
-      MEMBERS[key] && key !== support && !active.includes(key) && hasJoined(key)
+    (key) => key !== support && !active.includes(key) && hasJoined(key)
   );
   const roles = [
     ...active.map((key, index) => ({
@@ -326,7 +325,8 @@ export function readP3R(data: Raw, files: GameFiles): P3RData {
           l: mapRecords(data.requests, (request) => {
             const number = readNum(request, "number");
             const board = (isEpisode ? tables.z.qx : tables.z.q) as
-              Record<string, unknown> | undefined;
+              | Record<string, unknown>
+              | undefined;
             if (!board?.[number]) return null;
             const isDone = readText(request, "status") === "completed";
             return [number, isDone ? "c" : "i"];

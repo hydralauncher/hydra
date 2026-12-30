@@ -80,10 +80,16 @@ function EngineCard<D>({
   const sizeKey = pickSizeKey(type, size, sizes, (key): key is string =>
     sizes.includes(key)
   );
-  const content = useMemo(
-    () => (loaded ? game.read(data, loaded, tile) : null),
-    [game, data, loaded, tile]
-  );
+  const { content, isUnreadable } = useMemo(() => {
+    if (!loaded) return { content: null, isUnreadable: false };
+    try {
+      return { content: game.read(data, loaded, tile), isUnreadable: false };
+    } catch {
+      return { content: null, isUnreadable: true };
+    }
+  }, [game, data, loaded, tile]);
+  const hasProblem =
+    isUnreadable || hasCrashed || hasFailed || files.status === "failed";
 
   useEffect(() => {
     const host = hostRef.current;
@@ -107,7 +113,7 @@ function EngineCard<D>({
     }
   }, [game, engine, content, base, tile, sizeKey, label, language]);
 
-  if (hasCrashed || hasFailed || files.status === "failed") {
+  if (hasProblem) {
     return (
       <WidgetEmpty label={label} text={t(`${game.prefix}_empty_not_loaded`)} />
     );
