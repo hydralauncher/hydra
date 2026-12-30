@@ -3,14 +3,14 @@
 //! then `tlou-i.exe`), sometimes before the watcher ever sees it. When none of
 //! the game's own executables run, the session goes on with, in this order:
 //!
-//! 1. the program it already moved to;
-//! 2. a program in the game's folder with a name the API knows for the game;
+//! 1. a program in the game's folder with a name the API knows for the game;
+//! 2. the program it already moved to;
 //! 3. a program in the game's folder that started after the launcher did.
 //!
 //! The last one is a guess, so it only counts right after a launch, never once
-//! the game's known executable ran, and never for a crash handler, an
-//! installer or another library game: a program left open must not count as
-//! playtime.
+//! the game's known executable ran or its session closed, and never for a
+//! crash handler, an installer or another library game: a program left open
+//! must not count as playtime.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -26,8 +26,16 @@ use crate::same_path;
 const LAUNCH_WINDOW: Duration = Duration::from_secs(2 * 60);
 /// How long after the session opened a launcher may still hand over.
 const HANDOFF_WINDOW: Duration = Duration::from_secs(10 * 60);
-/// Parts of the names of programs that are never the game.
-const HELPER_NAMES: [&str; 2] = ["crash", "unins"];
+/// How the names of crash reporters and uninstallers end.
+const HELPER_ENDINGS: [&str; 7] = [
+    "handler",
+    "reporter",
+    "crashreport",
+    "crashsender",
+    "unins",
+    "uninstall",
+    "uninstaller",
+];
 
 #[derive(Clone, Copy)]
 struct Launch {
@@ -56,6 +64,13 @@ pub(crate) fn remember_launch(key: &str) {
         .insert(key.to_string(), launch);
 }
 
+/// The game's session closed: what is left in its folder isn't the game.
+pub(crate) fn forget_launch(key: &str) {
+    if let Some(launches) = LAUNCHES.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+        launches.remove(key);
+    }
+}
+
 /// When Hydra launched the game, if it just did.
 pub(crate) fn recent_launch(key: &str) -> Option<u64> {
     LAUNCHES
@@ -72,6 +87,16 @@ fn file_name(path: &str) -> String {
         .next()
         .unwrap_or(path)
         .to_lowercase()
+}
+
+/// A crash reporter or an uninstaller, by its lowercase file name:
+/// `crs-handler.exe`, `crashsender1403.exe`, `unins000.exe`. "crash" alone
+/// doesn't tell, a game may have it in its name.
+fn is_helper(name: &str) -> bool {
+    let name = name.strip_suffix(".exe").unwrap_or(name);
+    // the version or the architecture: 1403, 64, _x64
+    let name = name.trim_end_matches(|c: char| c.is_ascii_digit() || matches!(c, 'x' | '_' | '-'));
+    HELPER_ENDINGS.iter().any(|ending| name.ends_with(ending))
 }
 
 /// The running programs by their lowercase file name.
@@ -133,19 +158,29 @@ pub(crate) fn follow(
     folder: impl FnOnce() -> Anchor,
     is_other_game: impl Fn(&str) -> bool,
 ) -> Option<String> {
-    if let Some(session) = &game.session
-        && !same_path(&session.program, game.executable)
-        && programs.at(&session.program).next().is_some()
-    {
-        return Some(session.program.clone());
-    }
     // a launcher the API lists is still only the launcher
     let names = || game.known.iter().filter(|name| !name.contains("launch"));
+    let is_known = |path: &str| {
+        let running = file_name(path);
+        names().any(|name| *name == running)
+    };
     let known: Vec<&str> = names()
         .filter_map(|name| programs.0.get(name))
         .flatten()
         .map(|(path, _)| *path)
         .collect();
+    let current = game
+        .session
+        .as_ref()
+        .map(|session| &session.program)
+        .filter(|program| {
+            !same_path(program, game.executable) && programs.at(program).next().is_some()
+        });
+    if let Some(program) = current
+        && (known.is_empty() || is_known(program))
+    {
+        return Some(program.clone());
+    }
     let last = game
         .session
         .as_ref()
@@ -154,10 +189,7 @@ pub(crate) fn follow(
         Some(session) => (session.opened.elapsed() < HANDOFF_WINDOW).then_some(session.started_at),
         None => game.launched_at,
     }
-    .filter(|_| {
-        let last = file_name(last);
-        !names().any(|name| *name == last)
-    });
+    .filter(|_| !is_known(last));
     if known.is_empty() && since.is_none() {
         return None;
     }
@@ -165,21 +197,23 @@ pub(crate) fn follow(
     let is_candidate = |path: &str| {
         folder.contains(path.as_ref())
             && !same_path(path, game.executable)
-            && !executables::is_third_party_installer_path(path)
-            && !HELPER_NAMES
-                .iter()
-                .any(|helper| file_name(path).contains(helper))
+            && !executables::is_redistributable_path(path)
             && !is_other_game(path)
     };
     if let Some(path) = known.into_iter().find(|path| is_candidate(path)) {
         return Some(path.to_string());
+    }
+    if let Some(program) = current {
+        return Some(program.clone());
     }
     let since = since?;
     let started: Vec<(&str, &ProcessInfo)> = programs
         .0
         .values()
         .flatten()
-        .filter(|(path, process)| process.started_at >= since && is_candidate(path))
+        .filter(|(path, process)| {
+            process.started_at >= since && !is_helper(&file_name(path)) && is_candidate(path)
+        })
         .copied()
         .collect();
     // what the game itself starts isn't the game
@@ -303,6 +337,42 @@ mod tests {
             process(2, 1, "game.exe", 102),
         ];
         assert_eq!(case.follow(&list), Some(path("game.exe")));
+    }
+
+    #[test]
+    fn the_known_executable_replaces_a_guess() {
+        let mut case = Case::after_launcher(&["tlou-i.exe"]);
+        case.program = Some("splash.exe");
+        let list = [
+            process(2, 1, "splash.exe", 101),
+            process(3, 1, "tlou-i.exe", 104),
+        ];
+        assert_eq!(case.follow(&list[..1]), Some(path("splash.exe")));
+        assert_eq!(case.follow(&list), Some(path("tlou-i.exe")));
+    }
+
+    #[test]
+    fn helpers_are_never_guessed() {
+        let case = Case::after_launcher(&[]);
+        for name in [
+            "crs-handler.exe",
+            "CrashSender1403.exe",
+            "GameCrashHandler_x64.exe",
+            "setup.exe",
+            "unins000.exe",
+            "UnrealCEFSubProcess.exe",
+        ] {
+            assert_eq!(case.follow(&[process(2, 1, name, 101)]), None, "{name}");
+        }
+    }
+
+    #[test]
+    fn a_game_may_have_crash_in_its_name() {
+        let list = [process(2, 1, "CrashDay.exe", 101)];
+        for known in [&[][..], &["crashday.exe"]] {
+            let case = Case::after_launcher(known);
+            assert_eq!(case.follow(&list), Some(path("CrashDay.exe")));
+        }
     }
 
     #[test]

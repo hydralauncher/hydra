@@ -941,6 +941,7 @@ impl Watcher {
             .remove(key);
         forget_launched_pid(key);
         forget_running_program(key);
+        handoff::forget_launch(key);
         crate::power_save::mark_game_closed(key);
         if let Some(hooks) = MANAGED.get() {
             hooks.on_close(key, game);
@@ -1372,7 +1373,11 @@ mod idle_tests {
         launched.kill().unwrap();
         launched.wait().unwrap();
         assert!(!is_running());
-        drop((unseen, launched, watcher, db));
+        let mut left = start();
+        assert!(!is_running());
+        left.kill().unwrap();
+        left.wait().unwrap();
+        drop((unseen, launched, left, watcher, db));
         let _ = std::fs::remove_dir_all(&root);
     }
 }
