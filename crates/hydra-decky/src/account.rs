@@ -5,7 +5,6 @@ use hydra_core::api::Options;
 use hydra_core::checkout::{self, CheckoutOptions};
 use hydra_core::{config, library_sync};
 use hydra_db::keys;
-use reqwest::Url;
 use serde_json::{Value, json};
 
 use crate::app::App;
@@ -25,15 +24,16 @@ pub fn view(app: &App) -> Value {
     app.refresh_user();
     let user: Value = app.db.get(keys::USER).unwrap_or(Value::Null);
     let text = |name: &str| user.get(name).and_then(Value::as_str);
+    let now = chrono::Utc::now().timestamp_millis();
     json!({
         "id": text("id"),
         "displayName": text("displayName"),
         "username": text("username"),
         "profileImageUrl": text("profileImageUrl"),
         "createdAt": text("createdAt"),
-        "profileUrl": text("id").and_then(|id| profile_url(&config::web_url(), id)),
         "hasCloud": app.cloud_ctx().has_active_subscription(),
-        "cloudEndsAt": cloud_end(&user, chrono::Utc::now().timestamp_millis()),
+        "cloudEndsAt": cloud_end(&user, now),
+        "cloudRenewsAt": cloud_renewal(&user, now),
     })
 }
 
@@ -65,16 +65,6 @@ fn profile_totals(app: &App, id: &str) -> Value {
         })
 }
 
-/// The account's page on the web app, `None` in a build without its address.
-fn profile_url(web: &str, id: &str) -> Option<String> {
-    let mut url = Url::parse(web).ok()?;
-    url.path_segments_mut()
-        .ok()?
-        .pop_if_empty()
-        .extend(["profile", id]);
-    Some(url.into())
-}
-
 /// When Hydra Cloud ends, or ended: `None` for an account that never had it,
 /// or whose subscription renews by itself or has no real end.
 fn cloud_end(user: &Value, now_ms: i64) -> Option<&str> {
@@ -83,6 +73,19 @@ fn cloud_end(user: &Value, now_ms: i64) -> Option<&str> {
     let left = library_sync::date_ms(expires)? - now_ms;
     let renews = subscription.get("status").and_then(Value::as_str) == Some("active");
     if left > 0 && (renews || left > NO_END_MS) {
+        return None;
+    }
+    expires.as_str()
+}
+
+/// When a subscription that renews by itself is next paid: `None` for any
+/// other, and for an end too far off to be real.
+fn cloud_renewal(user: &Value, now_ms: i64) -> Option<&str> {
+    let subscription = user.get("subscription")?;
+    let expires = subscription.get("expiresAt")?;
+    let left = library_sync::date_ms(expires)? - now_ms;
+    let renews = subscription.get("status").and_then(Value::as_str) == Some("active");
+    if !renews || left <= 0 || left > NO_END_MS {
         return None;
     }
     expires.as_str()
@@ -135,11 +138,16 @@ mod tests {
     }
 
     #[test]
-    fn profile_urls() {
-        let url = |web| profile_url(web, "AbCd1234");
-        let expected = Some("https://app.example/profile/AbCd1234".to_string());
-        assert_eq!(url("https://app.example"), expected);
-        assert_eq!(url("https://app.example/"), expected);
-        assert_eq!(url(""), None);
+    fn cloud_renews() {
+        let renewal = |status: &str, expires: &str| {
+            let user = json!({ "subscription": { "status": status, "expiresAt": expires } });
+            cloud_renewal(&user, NOW).map(str::to_string)
+        };
+        let soon = "2027-01-05T00:00:00.000Z";
+        assert_eq!(renewal("active", soon).as_deref(), Some(soon));
+        assert_eq!(renewal("cancelled", soon), None);
+        assert_eq!(renewal("active", "2026-11-05T00:00:00.000Z"), None);
+        assert_eq!(renewal("active", "2099-11-02T00:00:00.000Z"), None);
+        assert_eq!(cloud_renewal(&json!({ "subscription": null }), NOW), None);
     }
 }

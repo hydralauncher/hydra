@@ -9,7 +9,7 @@ import {
 } from "@decky/ui";
 import { useEffect, useState } from "react";
 import { getCheckout, type Account } from "../backend";
-import { FAILURES, formatDate, formatMonth, formatTotalPlaytime } from "../format";
+import { LOCALE, failureText, formatDate, formatMonth, formatTotalPlaytime } from "../format";
 import { refreshAccount } from "../sessions";
 import { useStore } from "../store";
 import { click } from "../usage";
@@ -82,14 +82,15 @@ interface CloudPlan {
   action?: string;
 }
 
-function cloudPlan({ hasCloud, cloudEndsAt }: Account): CloudPlan {
+function cloudPlan({ hasCloud, cloudEndsAt, cloudRenewsAt }: Account): CloudPlan {
   const needs = "Cloud saves need a Hydra Cloud subscription";
   if (!hasCloud) {
     return cloudEndsAt
       ? { label: `Ended on ${formatDate(cloudEndsAt)}`, detail: needs, action: "Renew Hydra Cloud" }
       : { label: "Not subscribed", detail: needs, action: "Get Hydra Cloud" };
   }
-  if (!cloudEndsAt) return { label: "Active", detail: "Cloud saves sync on this device" };
+  if (cloudRenewsAt) return { label: "Active", detail: `Renews on ${formatDate(cloudRenewsAt)}` };
+  if (!cloudEndsAt) return { label: "Active", detail: "No end date" };
   const ends = `Ends on ${formatDate(cloudEndsAt)}`;
   if (Date.parse(cloudEndsAt) - Date.now() > RENEW_WITHIN_DAYS * DAY_MS) {
     return { label: "Active", detail: `${ends}. Automatic renewal is disabled.` };
@@ -118,7 +119,6 @@ export function AccountPage() {
 
   if (!account) return null;
   const plan = cloudPlan(account);
-  const { profileUrl } = account;
 
   const checkout = async () => {
     // it never had an end: there is nothing to renew
@@ -128,7 +128,7 @@ export function AccountPage() {
     const answer = await getCheckout();
     setBusy(false);
     if (answer.ok) openInBrowser(answer.data.url);
-    else setFailure(FAILURES[answer.error] ?? "Something went wrong.");
+    else setFailure(failureText(answer.error));
   };
 
   return (
@@ -168,7 +168,7 @@ export function AccountPage() {
         </PanelSectionRow>
         <PanelSectionRow>
           <Field label="Games" bottomSeparator="standard">
-            <span style={{ fontVariantNumeric: "tabular-nums" }}>{total(account.games, (games) => games.toLocaleString())}</span>
+            <span style={{ fontVariantNumeric: "tabular-nums" }}>{total(account.games, (games) => games.toLocaleString(LOCALE))}</span>
           </Field>
         </PanelSectionRow>
         <PanelSectionRow>
@@ -185,27 +185,13 @@ export function AccountPage() {
           <Field
             label={<span style={{ color: plan.attention ? ATTENTION : undefined }}>{plan.label}</span>}
             description={failure ?? plan.detail}
-            bottomSeparator={plan.action || profileUrl ? "standard" : "none"}
+            bottomSeparator={plan.action ? "standard" : "none"}
           />
         </PanelSectionRow>
         {plan.action && (
           <PanelSectionRow>
-            <ButtonItem layout="below" disabled={busy} onClick={() => void checkout()}>
+            <ButtonItem layout="below" bottomSeparator="none" disabled={busy} onClick={() => void checkout()}>
               {plan.action}
-            </ButtonItem>
-          </PanelSectionRow>
-        )}
-        {profileUrl && (
-          <PanelSectionRow>
-            <ButtonItem
-              layout="below"
-              bottomSeparator="none"
-              onClick={() => {
-                click("see_profile");
-                openInBrowser(profileUrl);
-              }}
-            >
-              See profile
             </ButtonItem>
           </PanelSectionRow>
         )}

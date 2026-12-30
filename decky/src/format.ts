@@ -2,6 +2,9 @@ import type { Cloud, Game } from "./backend";
 import type { GlyphName } from "./glyphs";
 import type { SyncKind } from "./store";
 
+/** The panel's words are English, so its dates and numbers are too, whatever Steam's language. */
+export const LOCALE = "en-US";
+
 /** `39h 36m`, `3m`. */
 export function formatPlaytime(milliseconds: number): string {
   const minutes = Math.floor(Math.max(0, milliseconds) / 60_000);
@@ -21,17 +24,17 @@ const WHOLE_HOURS_FROM = 100;
 export function formatTotalPlaytime(milliseconds: number): string {
   // rounded, as the profile shows it
   const hours = Math.round(milliseconds / 3_600_000);
-  return hours < WHOLE_HOURS_FROM ? formatPlaytime(milliseconds) : `${hours.toLocaleString()}h`;
+  return hours < WHOLE_HOURS_FROM ? formatPlaytime(milliseconds) : `${hours.toLocaleString(LOCALE)}h`;
 }
 
 /** `Jan 5, 2027`. */
 export function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  return new Date(iso).toLocaleDateString(LOCALE, { day: "numeric", month: "short", year: "numeric" });
 }
 
 /** `June 2024`. */
 export function formatMonth(iso: string): string {
-  return new Date(iso).toLocaleDateString(undefined, { month: "long", year: "numeric" });
+  return new Date(iso).toLocaleDateString(LOCALE, { month: "long", year: "numeric" });
 }
 
 /** `Today`, `Yesterday`, `Monday`, else the date. */
@@ -42,7 +45,7 @@ export function formatDay(iso: string | null | undefined): string {
   const days = Math.round((startOfDay(new Date()) - startOfDay(date)) / 86_400_000);
   if (days <= 0) return "Today";
   if (days === 1) return "Yesterday";
-  if (days < 7) return date.toLocaleDateString(undefined, { weekday: "long" });
+  if (days < 7) return date.toLocaleDateString(LOCALE, { weekday: "long" });
   return formatDate(iso);
 }
 
@@ -52,7 +55,7 @@ export function formatMoment(iso: string | null | undefined): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";
   const day = formatDay(iso);
-  const time = date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  const time = date.toLocaleTimeString(LOCALE, { hour: "numeric", minute: "2-digit" });
   const lower = day === "Today" || day === "Yesterday" ? day.toLowerCase() : day;
   return `${lower} at ${time}`;
 }
@@ -76,12 +79,24 @@ export function titleOf(game: Game): string {
   return game.title ?? (game.shop === "custom" ? "Custom game" : `App ${game.objectId}`);
 }
 
+// Steam makes a game's Proton files at its first start, and a save can't be restored before that.
+const START_ONCE = "Start the game once on this device, then sync again.";
+
 /** What the player can do about a failed request, by the backend's error code. */
 export const FAILURES: Record<string, string> = {
   launcher_running: "Close Hydra on the desktop, then try again.",
   offline: "No connection. Try again later.",
   game_running: "Quit the game first.",
+  cloud_save_game_running: "Quit the game first.",
+  cloud_save_restore_prefix_unresolved: START_ONCE,
+  cloud_save_restore_prefix_invalid: START_ONCE,
+  cloud_save_restore_profile_unresolved: START_ONCE,
 };
+
+/** The words for a failed request: never the backend's code. */
+export function failureText(code: string): string {
+  return FAILURES[code] ?? "Something went wrong. Try again.";
+}
 
 export interface CloudLine {
   label: string;

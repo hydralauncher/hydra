@@ -8,7 +8,7 @@ import {
   type Answer,
   type Cloud,
 } from "../backend";
-import { FAILURES, cloudLine, formatDay, formatPlaytime, heroUrl } from "../format";
+import { cloudLine, failureText, formatDay, formatPlaytime, heroUrl } from "../format";
 import { loadSaves } from "../sessions";
 import { findGame, needsFolder, useStore, type SyncKind } from "../store";
 import { click, type Button } from "../usage";
@@ -73,7 +73,7 @@ export function GamePage({ gameKey }: { gameKey: string }) {
     if (answer.ok) {
       updateCloud(gameKey, answer.data);
     } else {
-      setFailure(FAILURES[answer.error] ?? answer.message ?? "Something went wrong.");
+      setFailure(failureText(answer.error));
     }
   };
 

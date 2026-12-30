@@ -51,11 +51,11 @@ export interface Account {
   username: string | null;
   profileImageUrl: string | null;
   createdAt: string | null;
-  /** The account's page on the web. */
-  profileUrl: string | null;
   hasCloud: boolean;
   /** When Hydra Cloud ends, or ended; `null` when it renews by itself or never was. */
   cloudEndsAt: string | null;
+  /** When a subscription that renews by itself is next paid. */
+  cloudRenewsAt: string | null;
   /** The profile's totals: only [`getAccount`] asks for them, `null` when they can't be had. */
   games?: number | null;
   playTimeInSeconds?: number | null;

@@ -32,7 +32,6 @@ export type Button =
   // account
   | "get_cloud"
   | "renew_cloud"
-  | "see_profile"
   // game, account
   | "back"
   // game

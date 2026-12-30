@@ -25,6 +25,7 @@ import {
   type SessionFile,
 } from "../backend";
 import { notify } from "../sessions";
+import { LOCALE, failureText } from "../format";
 import { useStore } from "../store";
 import { click, useDialogUsage } from "../usage";
 import { ATTENTION } from "./rows";
@@ -49,8 +50,8 @@ function knownFailure(code: string): string | null {
   return null;
 }
 
-function failureOf(answer: { error: string; message?: string }): string {
-  return knownFailure(answer.error) ?? answer.message ?? "Something went wrong.";
+function failureOf(answer: { error: string }): string {
+  return knownFailure(answer.error) ?? failureText(answer.error);
 }
 
 function FolderIcon() {
@@ -201,7 +202,7 @@ function timeOf(iso: string): string {
   const date = new Date(iso);
   return Number.isNaN(date.getTime())
     ? ""
-    : date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+    : date.toLocaleTimeString(LOCALE, { hour: "numeric", minute: "2-digit" });
 }
 
 /**
