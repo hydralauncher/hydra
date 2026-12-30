@@ -17,6 +17,30 @@
 //! administrator) and in development builds. After three attempts that leave
 //! it installed, it is never tried again (`electron-cleanup.json` in the data
 //! folder).
+//!
+//! `--replace-electron` does only this, without a window: hydra-installer runs
+//! it after the Electron app's updater installed this app in the background,
+//! so the old shortcuts don't open the Electron app again.
+
+/// Handles `--replace-electron`. True when the process was started for it and
+/// has to exit.
+#[cfg(windows)]
+pub fn run_if_requested() -> bool {
+    if !std::env::args()
+        .skip(1)
+        .any(|arg| arg == "--replace-electron")
+    {
+        return false;
+    }
+    if super::deeplink::installed()
+        && let Some(user_data) = hydra_db::paths::native_user_data()
+    {
+        hydra_core::logger::init(&user_data.join(hydra_core::logger::logs_dir_name()));
+        windows_impl::replace();
+        log::logger().flush();
+    }
+    true
+}
 
 /// Starts the cleanup on a background thread. Installed builds only.
 pub fn start() {
@@ -29,7 +53,7 @@ pub fn start() {
             .name("electron-cleanup".into())
             .spawn(|| {
                 std::thread::sleep(windows_impl::DELAY);
-                windows_impl::run();
+                windows_impl::run(windows_impl::LoginItem::Remove);
             });
         if let Err(error) = spawned {
             log::warn!("Electron app cleanup: couldn't start: {error}");
@@ -155,7 +179,7 @@ fn only_electron_files(dir: &std::path::Path) -> bool {
 #[cfg(windows)]
 mod windows_impl {
     use std::path::{Path, PathBuf};
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     use serde_json::{Value, json};
     use windows::Win32::System::Com::{
@@ -176,6 +200,10 @@ mod windows_impl {
     /// After startup, so the cleanup never competes with the first screens.
     pub(super) const DELAY: Duration = Duration::from_secs(60);
     const MAX_ATTEMPTS: u64 = 3;
+    /// How long `--replace-electron` waits for the Electron app, which starts
+    /// its update as it quits, and for the installer to exit.
+    const EXIT_PATIENCE: Duration = Duration::from_secs(60);
+    const EXIT_POLL: Duration = Duration::from_millis(500);
 
     /// The Electron app's per-user keys. electron-builder derives the id from
     /// the appId `gg.hydralauncher.hydra`, so every release has the same one.
@@ -205,7 +233,32 @@ mod windows_impl {
         menu_directory: Option<String>,
     }
 
-    pub(super) fn run() {
+    /// What happens to the Electron app's login item.
+    #[derive(Clone, Copy, PartialEq)]
+    pub(super) enum LoginItem {
+        /// This app runs, and keeps its own by the preferences it imported.
+        Remove,
+        /// This app hasn't started yet: its own takes the old one's place.
+        TakeOver,
+    }
+
+    pub(super) fn replace() {
+        let Some(install) = Install::find() else {
+            return;
+        };
+        let mut folders = vec![install.dir.to_string_lossy().into_owned()];
+        if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+            let updater = Path::new(&local).join(UPDATER_FOLDER);
+            folders.push(updater.to_string_lossy().into_owned());
+        }
+        let start = Instant::now();
+        while start.elapsed() < EXIT_PATIENCE && folders.iter().any(|dir| running_from(dir)) {
+            std::thread::sleep(EXIT_POLL);
+        }
+        run(LoginItem::TakeOver);
+    }
+
+    pub(super) fn run(login_item: LoginItem) {
         let mut state = State::load();
         state.remove_leftover();
         let Some(install) = Install::find() else {
@@ -261,7 +314,7 @@ mod windows_impl {
             remove_shortcuts(&install, &dir);
         }
         drop(com);
-        if let Err(error) = remove_login_item(&dir) {
+        if let Err(error) = remove_login_item(&dir, login_item) {
             log::warn!("Electron app cleanup: login item: {error}");
         }
         if let Some(local) = std::env::var_os("LOCALAPPDATA") {
@@ -440,7 +493,7 @@ mod windows_impl {
     }
 
     /// The Electron app's login item, when it starts the Electron app.
-    fn remove_login_item(dir: &str) -> std::io::Result<()> {
+    fn remove_login_item(dir: &str, login_item: LoginItem) -> std::io::Result<()> {
         let hkcu = RegKey::predef(HKEY_CURRENT_USER);
         let Ok(run) = hkcu.open_subkey_with_flags(RUN_KEY, KEY_QUERY_VALUE | KEY_SET_VALUE) else {
             return Ok(());
@@ -450,6 +503,9 @@ mod windows_impl {
         };
         if !program(&command).is_some_and(|path| inside(path, dir)) {
             return Ok(());
+        }
+        if login_item == LoginItem::TakeOver {
+            super::super::autolaunch::take_over(command.ends_with(" --hidden"))?;
         }
         run.delete_value(LOGIN_ITEM)?;
         if let Ok(approved) =
