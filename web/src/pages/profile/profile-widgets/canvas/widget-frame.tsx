@@ -1,5 +1,6 @@
 import {
   memo,
+  useRef,
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
@@ -12,6 +13,7 @@ import { sizeLabel, type WidgetSize } from "../layout/grid-model";
 import type { LayoutWidget } from "../layout/layout-document";
 import { widgetSpec } from "../registry/widget-registry";
 import { usePreviewedWidget } from "../widgets/use-previewed-widget";
+import { useStillContent } from "./use-still-content";
 import { hoverKind } from "./widget-hover";
 import "./widget-frame.scss";
 import "./widget-hover.scss";
@@ -70,6 +72,8 @@ export const WidgetFrame = memo(function WidgetFrame({
   const spec = widgetSpec(widget.type);
   const isHidden = spec.useIsHidden?.() ?? false;
   const { shown, waited } = usePreviewedWidget(widget, isEditing);
+  const frameRef = useRef<HTMLElement>(null);
+  useStillContent(frameRef, isEditing);
   if (isHidden && !isEditing) return null;
 
   const name = t(`widget_${widget.type}_name`);
@@ -108,6 +112,7 @@ export const WidgetFrame = memo(function WidgetFrame({
         />
       )}
       <article
+        ref={frameRef}
         className={cn("widget-frame", {
           "widget-frame--flush": spec.flush,
           "widget-frame--editing": isEditing,

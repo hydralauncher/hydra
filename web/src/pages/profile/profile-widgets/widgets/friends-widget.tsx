@@ -161,7 +161,6 @@ export function FriendsWidget({
   settings,
   size,
   savedWidth = size.w,
-  isEditing,
 }: Readonly<WidgetProps>) {
   const { t } = useTranslation("user_profile");
   const { userProfile, isMe } = useContext(userProfileContext);
@@ -185,7 +184,7 @@ export function FriendsWidget({
 
   return (
     <>
-      <div className="friends" inert={isEditing}>
+      <div className="friends">
         <div className="friends__head">
           <span className="widget-text__label">{label}</span>
           <button
