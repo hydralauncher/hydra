@@ -67,7 +67,7 @@ export interface SlotSectionState<S> {
   unsaved: boolean;
 }
 
-type ReadSlot = (settings: WidgetSettings) => number | null;
+export type ReadSlot = (settings: WidgetSettings) => number | null;
 
 function useMatchesSaved(
   userId: string | undefined,

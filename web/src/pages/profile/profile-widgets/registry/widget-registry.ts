@@ -223,6 +223,11 @@ import { HxRankWidget as Hx2RankWidget } from "../widgets/hades2/hx2-rank-widget
 
 export type WidgetCategory = "profile" | "stats" | "games";
 
+import { P3RSettings } from "../settings/p3r-settings";
+import type { P3RWidgetType } from "../widgets/persona3/p3r-types";
+import { normalizeP3RSettings } from "../widgets/persona3/use-p3r";
+import { p3rWidgets } from "../widgets/persona3/p3r-widgets";
+
 export type StatsGame =
   | "balatro"
   | "cuphead"
@@ -232,7 +237,8 @@ export type StatsGame =
   | "resident-evil-7"
   | "hades"
   | "hades2"
-  | "nine-sols";
+  | "nine-sols"
+  | "persona-3-reload";
 
 export interface WidgetSpec extends WidgetShape {
   id: WidgetType;
@@ -361,6 +367,22 @@ const nineSols = (
   Component: ComponentType<WidgetProps>
 ): WidgetPresentation =>
   spec(id, "games", { flush: true, statsGame: "nine-sols", Component });
+
+const p3r = (id: P3RWidgetType): WidgetPresentation =>
+  spec(id, "games", {
+    flush: true,
+    statsGame: "persona-3-reload",
+    normalizeSettings: normalizeP3RSettings,
+    Component: p3rWidgets[id],
+    Settings: P3RSettings,
+  });
+
+const p3rMain = (id: P3RWidgetType): WidgetPresentation =>
+  spec(id, "games", {
+    flush: true,
+    statsGame: "persona-3-reload",
+    Component: p3rWidgets[id],
+  });
 
 export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
   spec("now", "profile", {
@@ -602,6 +624,19 @@ export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
   nineSols("g_nine_sols_database", NineSolsDatabaseWidget),
   nineSols("g_nine_sols_heals", NineSolsHealsWidget),
   nineSols("g_nine_sols_qi", NineSolsQiWidget),
+  p3r("g_p3r_hero"),
+  p3r("g_p3r_today"),
+  p3rMain("g_p3r_links"),
+  p3r("g_p3r_compendium"),
+  p3r("g_p3r_social"),
+  p3r("g_p3r_items"),
+  p3r("g_p3r_party"),
+  p3r("g_p3r_persona"),
+  p3rMain("g_p3r_calendar"),
+  p3rMain("g_p3r_moon"),
+  p3r("g_p3r_saves"),
+  p3r("g_p3r_requests"),
+  p3r("g_p3r_tartarus"),
 ];
 
 const BY_ID = new Map(WIDGET_REGISTRY.map((item) => [item.id, item]));
