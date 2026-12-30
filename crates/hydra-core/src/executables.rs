@@ -332,6 +332,18 @@ pub fn for_game(shop: &str, object_id: &str) -> Option<Vec<Known>> {
     })
 }
 
+/// The lowercase file names of the game's known executables, from the names
+/// loaded so far.
+pub fn file_names(shop: &str, object_id: &str) -> Vec<String> {
+    with_store(|store| {
+        store
+            .known
+            .get(&keys::game(shop, object_id))
+            .map(|known| known.iter().map(|known| known.exe.clone()).collect())
+            .unwrap_or_default()
+    })
+}
+
 /// `for_game`, asking the API first.
 pub fn fetch_game(api: &HydraApi, shop: &str, object_id: &str) -> Option<Vec<Known>> {
     if shop == SHOP {
