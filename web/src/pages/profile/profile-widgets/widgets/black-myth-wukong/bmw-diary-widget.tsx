@@ -89,7 +89,7 @@ function DiaryBody({
     };
   });
   const seen = useRef(new Set<number>()).current;
-  const latest = unlocked[unlocked.length - 1];
+  const latest = unlocked.at(-1);
   const firstGroup = Math.max(
     0,
     groups.findIndex((group) =>
@@ -118,8 +118,7 @@ function DiaryBody({
             const progress = record(save[group.field]);
             const got = num(progress.count);
             const total = num(progress.total) || group.total;
-            const shown =
-              newest(group.got) ?? group.got[group.got.length - 1] ?? null;
+            const shown = newest(group.got) ?? group.got.at(-1) ?? null;
             const cw = v.w / 2;
             const ch = v.h / 2;
             const pageHeight = v.tall ? Math.min(ch, TALL_PAGE_HEIGHT) : ch;

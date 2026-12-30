@@ -93,9 +93,11 @@ function PageImage({
       () => !cancelled,
       AGAIN_MS,
       (p) => painter.paint(from * (1 - p) ** 3)
-    ).then(() => {
-      if (!cancelled) onGone();
-    });
+    )
+      .catch(() => undefined)
+      .finally(() => {
+        if (!cancelled) onGone();
+      });
     return () => {
       cancelled = true;
       painter.canvas.remove();
