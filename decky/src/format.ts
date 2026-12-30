@@ -14,6 +14,26 @@ function startOfDay(date: Date): number {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
 }
 
+/** From how many hours a total has no minutes. */
+const WHOLE_HOURS_FROM = 100;
+
+/** `2,102h`, and as [`formatPlaytime`] below a hundred hours. */
+export function formatTotalPlaytime(milliseconds: number): string {
+  // rounded, as the profile shows it
+  const hours = Math.round(milliseconds / 3_600_000);
+  return hours < WHOLE_HOURS_FROM ? formatPlaytime(milliseconds) : `${hours.toLocaleString()}h`;
+}
+
+/** `Jan 5, 2027`. */
+export function formatDate(iso: string): string {
+  return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+}
+
+/** `June 2024`. */
+export function formatMonth(iso: string): string {
+  return new Date(iso).toLocaleDateString(undefined, { month: "long", year: "numeric" });
+}
+
 /** `Today`, `Yesterday`, `Monday`, else the date. */
 export function formatDay(iso: string | null | undefined): string {
   if (!iso) return "";
@@ -23,7 +43,7 @@ export function formatDay(iso: string | null | undefined): string {
   if (days <= 0) return "Today";
   if (days === 1) return "Yesterday";
   if (days < 7) return date.toLocaleDateString(undefined, { weekday: "long" });
-  return date.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  return formatDate(iso);
 }
 
 /** `today at 17:40`, `yesterday at 23:05`, `Monday at 09:12`. */
@@ -55,6 +75,13 @@ export function iconUrl(game: Game): string | null {
 export function titleOf(game: Game): string {
   return game.title ?? (game.shop === "custom" ? "Custom game" : `App ${game.objectId}`);
 }
+
+/** What the player can do about a failed request, by the backend's error code. */
+export const FAILURES: Record<string, string> = {
+  launcher_running: "Close Hydra on the desktop, then try again.",
+  offline: "No connection. Try again later.",
+  game_running: "Quit the game first.",
+};
 
 export interface CloudLine {
   label: string;

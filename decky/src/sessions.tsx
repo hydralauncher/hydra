@@ -3,6 +3,7 @@ import { Router } from "@decky/ui";
 import type { AppLifetimeNotification } from "@decky/ui/dist/globals/steam-client/GameSessions";
 import {
   endSession,
+  getAccount,
   getGame,
   getRecents,
   getSaveLocations,
@@ -47,6 +48,23 @@ function blockOn(error: string) {
 export async function refreshRecents() {
   const recents = await getRecents();
   if (recents.ok) useStore.getState().setRecents(recents.data);
+}
+
+/** The account as it is now. Another one signed in on the desktop: everything loads again. */
+export async function refreshAccount() {
+  const answer = await getAccount();
+  if (!answer.ok) {
+    blockOn(answer.error);
+    return;
+  }
+  const { status, setAccount, clearAccount } = useStore.getState();
+  if (!status || status.id === answer.data.id) {
+    setAccount(answer.data);
+    return;
+  }
+  // The backend answers in order: nothing asked for the other account comes after this.
+  clearAccount();
+  await boot();
 }
 
 /** A game's save folders, and for a custom game without one, what its last session wrote. */
@@ -99,7 +117,7 @@ function runningApps(): SteamApp[] {
   return listed.map((app) => steamApp(app.appid)).filter((app): app is SteamApp => !!app);
 }
 
-/** Until the plugin's first look at the running games is done. */
+/** Until [`boot`]'s look at the running games is done. */
 let booting = true;
 
 /**
@@ -110,6 +128,7 @@ const unclaimed = new Set<string>();
 
 /** The account, the library and the saves, when the plugin loads. */
 export async function boot() {
+  booting = true;
   const { setStatus } = useStore.getState();
   const status = await getStatus();
   if (!status.ok) {
