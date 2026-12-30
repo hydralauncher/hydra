@@ -38,7 +38,8 @@ export function EditProfileMedia({ kind }: Readonly<{ kind: MediaKind }>) {
   const { hasActiveSubscription, userDetails } = useUserDetails();
   const { showErrorToast } = useToast();
   const { photoGames, bannerGames } = useRandomArtGames();
-  const { draft, images, background, change, setOpenMedia } = useProfileDraft();
+  const { draft, images, background, isSaving, change, prepare, setOpenMedia } =
+    useProfileDraft();
   const isAvatar = kind === "avatar";
   const hasImages = isAvatar || background.mode !== "NONE";
   const isLocked = !isAvatar && !hasActiveSubscription;
@@ -54,7 +55,7 @@ export function EditProfileMedia({ kind }: Readonly<{ kind: MediaKind }>) {
     change({ [kind]: { path, ...size, isAnimated, adjust: centered() } });
   };
 
-  const prepare = async (path: string) => {
+  const placeAllowed = async (path: string) => {
     const metadata = await getProfileImageMetadata(path);
     if (!metadata.isAnimated || !isAvatar || hasActiveSubscription) {
       await place(path, metadata.isAnimated);
@@ -78,7 +79,7 @@ export function EditProfileMedia({ kind }: Readonly<{ kind: MediaKind }>) {
       }
     }
     try {
-      await prepare(filePaths[0]);
+      await prepare(placeAllowed(filePaths[0]));
     } catch (error) {
       logger.error("Failed to prepare image", error);
       showErrorToast(t("image_process_failure"));
@@ -91,7 +92,9 @@ export function EditProfileMedia({ kind }: Readonly<{ kind: MediaKind }>) {
     if (!pixelUrl) return;
     try {
       await prepare(
-        await bridge.pickRasterizedImage(pixelUrl, PIXEL_AVATAR_SIZE)
+        bridge
+          .pickRasterizedImage(pixelUrl, PIXEL_AVATAR_SIZE)
+          .then(placeAllowed)
       );
     } catch (error) {
       logger.error("Failed to load pixel avatar", error);
@@ -101,7 +104,7 @@ export function EditProfileMedia({ kind }: Readonly<{ kind: MediaKind }>) {
 
   const pickGameArt = async (url: string) => {
     try {
-      await prepare(await bridge.pickImageFromUrl(url));
+      await prepare(bridge.pickImageFromUrl(url).then(placeAllowed));
     } catch (error) {
       logger.error("Failed to load game artwork", error);
       showErrorToast(t("image_process_failure"));
@@ -113,7 +116,7 @@ export function EditProfileMedia({ kind }: Readonly<{ kind: MediaKind }>) {
       title={t(`edit_profile_tab_${kind}`)}
       onClose={() => setOpenMedia(null)}
     >
-      <div className="edit-profile-media">
+      <fieldset className="edit-profile-media" disabled={isSaving}>
         {isLocked ? (
           <EditProfileBannerLock />
         ) : (
@@ -212,7 +215,7 @@ export function EditProfileMedia({ kind }: Readonly<{ kind: MediaKind }>) {
             )}
           </>
         )}
-      </div>
+      </fieldset>
     </TrayPanel>
   );
 }

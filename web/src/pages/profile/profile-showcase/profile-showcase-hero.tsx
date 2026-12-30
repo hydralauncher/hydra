@@ -1,5 +1,4 @@
 import {
-  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -9,18 +8,11 @@ import {
 } from "react";
 import cn from "classnames";
 import { useTranslation } from "react-i18next";
-import { CheckIcon, CopyIcon } from "@primer/octicons-react";
-import Skeleton from "react-loading-skeleton";
 import { userProfileContext } from "@renderer/context";
 import { Avatar, FullscreenMediaModal, Link } from "@renderer/components";
 import { GameVisibilityBadge } from "@renderer/components/game-visibility-badge/game-visibility-badge";
 import { buildGameDetailsPath } from "@renderer/helpers";
-import {
-  useAppSelector,
-  useGamificationProgress,
-  useToast,
-} from "@renderer/hooks";
-import { bridge } from "@renderer/platform";
+import { useAppSelector, useGamificationProgress } from "@renderer/hooks";
 import { AdjustedImage } from "../profile-edit/adjusted-image";
 import { bannerVariant, dragImage } from "../profile-edit/image-adjust";
 import { ImageAdjustControl } from "../profile-edit/image-adjust-control";
@@ -35,10 +27,10 @@ import { ProfileGamificationPills } from "../profile-hero/profile-gamification-p
 import { CursorTip } from "../profile-widgets/tooltip/cursor-tip";
 import { TipEnabledContext } from "../profile-widgets/tooltip/use-tip";
 import { ProfileBio } from "./profile-bio";
+import { ProfileHeroName } from "./profile-hero-name";
 import { ShowcaseFlame } from "./showcase-flame";
 import "./profile-showcase.scss";
 
-const COPIED_FEEDBACK_MS = 1200;
 const LEVEL_BAR_HEIGHT_PX = 6;
 const PILL_RADIUS_PX = 8;
 const NO_DRAG = "button, label, input, textarea";
@@ -71,32 +63,14 @@ function ProfileShowcaseHeroContent({
   actions,
 }: Readonly<ProfileShowcaseHeroProps>) {
   const [showFullscreenAvatar, setShowFullscreenAvatar] = useState(false);
-  const [isCopied, setIsCopied] = useState(false);
   const { isMe, userProfile, heroBackground } = useContext(userProfileContext);
   const { gameRunning } = useAppSelector((state) => state.gameRunning);
   const { refreshProgress } = useGamificationProgress();
-  const { showSuccessToast } = useToast();
   const { t } = useTranslation("user_profile");
 
   useEffect(() => {
     if (isMe) void refreshProgress();
   }, [isMe, refreshProgress]);
-
-  useEffect(() => {
-    if (!isCopied) return;
-    const timeout = window.setTimeout(
-      () => setIsCopied(false),
-      COPIED_FEEDBACK_MS
-    );
-    return () => window.clearTimeout(timeout);
-  }, [isCopied]);
-
-  const copyUserId = useCallback(() => {
-    if (!userProfile?.id) return;
-    void bridge.clipboard.writeText(userProfile.id);
-    setIsCopied(true);
-    showSuccessToast(t("friend_code_copied"));
-  }, [showSuccessToast, t, userProfile?.id]);
 
   const currentGame = useMemo(() => {
     if (isMe && gameRunning) return gameRunning;
@@ -216,36 +190,7 @@ function ProfileShowcaseHeroContent({
         )}
 
         <div className="profile-showcase-hero__text">
-          {isEditing ? (
-            <ProfileHeroFields />
-          ) : userProfile ? (
-            <div className="profile-showcase-hero__name-row">
-              <h1
-                className="profile-showcase-hero__name"
-                onMouseEnter={({ currentTarget }) => {
-                  currentTarget.title =
-                    currentTarget.scrollWidth > currentTarget.clientWidth
-                      ? userProfile.displayName
-                      : "";
-                }}
-              >
-                {userProfile.displayName}
-              </h1>
-
-              <button
-                type="button"
-                data-track="profile_copy_code"
-                className="profile-showcase-hero__copy"
-                onClick={copyUserId}
-                title={isCopied ? t("copied") : t("copy_friend_code")}
-                aria-label={t("copy_friend_code")}
-              >
-                {isCopied ? <CheckIcon size={16} /> : <CopyIcon size={16} />}
-              </button>
-            </div>
-          ) : (
-            <Skeleton width={200} height={34} />
-          )}
+          {isEditing ? <ProfileHeroFields /> : <ProfileHeroName />}
 
           {!isEditing && userProfile?.bio && (
             <ProfileBio text={userProfile.bio} />

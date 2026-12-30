@@ -3,10 +3,12 @@ import {
   useCallback,
   useContext,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import { userProfileContext } from "@renderer/context";
 import { useToast, useUserDetails } from "@renderer/hooks";
 import { logger } from "@renderer/logger";
@@ -58,11 +60,60 @@ interface ProfileDraftContextValue {
   adjust: (kind: MediaKind, adjust: ShotCrop) => void;
   change: (patch: ProfileDraft) => void;
   discard: () => void;
-  save: () => Promise<boolean>;
+  prepare: (task: Promise<void>) => Promise<void>;
+  save: (saveWidgets: () => Promise<boolean>) => Promise<boolean>;
 }
 
 const adjustableOf = (image: DraftImage | null | undefined) =>
   image && !image.isAnimated ? image : null;
+
+const getNameError = (name: string, savedName: string, t: TFunction) => {
+  if (name === savedName) return null;
+  const { length } = name.trim();
+  if (length === 0) return t("required_field");
+  if (length < NAME_MIN) return t("displayname_min_length");
+  if (length > NAME_MAX) {
+    return t("edit_profile_name_max_length", { max: NAME_MAX });
+  }
+  return null;
+};
+
+const getShownImage = (
+  image: DraftImage | null | undefined,
+  saved: string | null | undefined
+) => (image === undefined ? saved : image?.path) ?? null;
+
+const getRejectedKind = ({ avatar, banner }: ProfileDraft) => {
+  if (avatar) return "avatar";
+  return banner ? "banner" : null;
+};
+
+const buildProfilePatch = async (
+  { name, bio, background, avatar, banner }: ProfileDraft,
+  saved: { name: string; bio: string; background: ProfileBackgroundSettings }
+) => {
+  const patch: UpdateProfileRequest = {};
+  if (name !== undefined && name !== saved.name) {
+    patch.displayName = name.trim();
+  }
+  if (bio !== undefined && bio !== saved.bio) patch.bio = bio.trim();
+  if (background && !isSameBackground(background, saved.background)) {
+    patch.backgroundMode = background.mode;
+    patch.backgroundDim = background.dim;
+    patch.backgroundBlur = background.blur;
+    patch.backgroundPanel = background.hasPanel;
+  }
+  if (avatar !== undefined) {
+    patch.profileImageUrl =
+      avatar && (await renderDraftImage(avatar, "avatar"));
+  }
+  if (banner !== undefined) {
+    const { mode } = background ?? saved.background;
+    patch.backgroundImageUrl =
+      banner && (await renderDraftImage(banner, bannerVariant(mode)));
+  }
+  return patch;
+};
 
 const DraftContext = createContext<ProfileDraftContextValue | null>(null);
 
@@ -74,6 +125,9 @@ export function ProfileDraftProvider({
   const { fetchUserDetails, patchUser } = useUserDetails();
   const { showErrorToast } = useToast();
   const [draft, setDraft] = useState<ProfileDraft>({});
+  const draftRef = useRef(draft);
+  const isSavingRef = useRef(false);
+  const preparingRef = useRef<Promise<void>>(Promise.resolve());
   const [isSaving, setIsSaving] = useState(false);
   const [openMedia, setOpenMedia] = useState<MediaKind | null>(null);
 
@@ -87,71 +141,45 @@ export function ProfileDraftProvider({
   const bio = draft.bio ?? savedBio;
   const background = draft.background ?? savedBackground;
 
-  const nameLength = name.trim().length;
-  let nameError: string | null = null;
-  if (name !== savedName) {
-    if (nameLength === 0) nameError = t("required_field");
-    else if (nameLength < NAME_MIN) nameError = t("displayname_min_length");
-    else if (nameLength > NAME_MAX) {
-      nameError = t("edit_profile_name_max_length", { max: NAME_MAX });
-    }
-  }
+  const nameError = getNameError(name, savedName, t);
 
+  const update = useCallback((next: ProfileDraft) => {
+    draftRef.current = next;
+    setDraft(next);
+  }, []);
   const change = useCallback(
-    (patch: ProfileDraft) => setDraft((current) => ({ ...current, ...patch })),
-    []
+    (patch: ProfileDraft) => update({ ...draftRef.current, ...patch }),
+    [update]
   );
   const adjust = useCallback(
-    (kind: MediaKind, next: ShotCrop) =>
-      setDraft((current) => {
-        const image = current[kind];
-        return image
-          ? { ...current, [kind]: { ...image, adjust: next } }
-          : current;
-      }),
-    []
+    (kind: MediaKind, next: ShotCrop) => {
+      const image = draftRef.current[kind];
+      if (image && !isSavingRef.current) {
+        change({ [kind]: { ...image, adjust: next } });
+      }
+    },
+    [change]
   );
   const discard = useCallback(() => {
-    setDraft({});
+    update({});
     setOpenMedia(null);
+  }, [update]);
+  const prepare = useCallback((task: Promise<void>) => {
+    preparingRef.current = Promise.allSettled([
+      preparingRef.current,
+      task,
+    ]).then(() => undefined);
+    return task;
   }, []);
 
-  const save = async () => {
-    if (isSaving) return false;
-    if (nameError) {
-      showErrorToast(nameError);
-      return false;
-    }
-    const { avatar, banner } = draft;
-    const patch: UpdateProfileRequest = {
-      ...(name !== savedName && { displayName: name.trim() }),
-      ...(bio !== savedBio && { bio: bio.trim() }),
-      ...(!isSameBackground(background, savedBackground) && {
-        backgroundMode: background.mode,
-        backgroundDim: background.dim,
-        backgroundBlur: background.blur,
-        backgroundPanel: background.hasPanel,
-      }),
-    };
-    if (
-      Object.keys(patch).length === 0 &&
-      avatar === undefined &&
-      banner === undefined
-    ) {
-      return true;
-    }
-
-    setIsSaving(true);
+  const saveProfile = useCallback(async () => {
     try {
-      if (avatar !== undefined) {
-        patch.profileImageUrl =
-          avatar && (await renderDraftImage(avatar, "avatar"));
-      }
-      if (banner !== undefined) {
-        patch.backgroundImageUrl =
-          banner &&
-          (await renderDraftImage(banner, bannerVariant(background.mode)));
-      }
+      const patch = await buildProfilePatch(draftRef.current, {
+        name: savedName,
+        bio: savedBio,
+        background: savedBackground,
+      });
+      if (Object.keys(patch).length === 0) return true;
       await patchUser(patch);
       await Promise.allSettled([fetchUserDetails(), getUserProfile()]);
       discard();
@@ -160,50 +188,96 @@ export function ProfileDraftProvider({
       if (!isRejectedProfileImage(error)) {
         logger.error("Failed to save profile", error);
       }
-      const image = avatar ? "avatar" : banner ? "banner" : null;
+      const kind = getRejectedKind(draftRef.current);
       showErrorToast(
-        image ? getProfileImageErrorMessage(error, image, t) : t("try_again")
+        kind ? getProfileImageErrorMessage(error, kind, t) : t("try_again")
       );
       return false;
-    } finally {
-      setIsSaving(false);
     }
-  };
-
-  const value: ProfileDraftContextValue = {
-    draft,
-    name,
-    bio,
-    images: {
-      avatar:
-        draft.avatar === undefined
-          ? (userProfile?.profileImageUrl ?? null)
-          : (draft.avatar?.path ?? null),
-      banner:
-        draft.banner === undefined
-          ? (userProfile?.backgroundImageUrl ?? null)
-          : (draft.banner?.path ?? null),
-    },
-    adjustable: {
-      avatar: adjustableOf(draft.avatar),
-      banner: adjustableOf(draft.banner),
-    },
-    background,
-    nameError,
-    isSaving,
-    isDirty:
-      name !== savedName ||
-      bio !== savedBio ||
-      draft.avatar !== undefined ||
-      draft.banner !== undefined ||
-      !isSameBackground(background, savedBackground),
-    openMedia,
-    setOpenMedia,
-    adjust,
-    change,
+  }, [
     discard,
-    save,
-  };
+    fetchUserDetails,
+    getUserProfile,
+    patchUser,
+    savedBackground,
+    savedBio,
+    savedName,
+    showErrorToast,
+    t,
+  ]);
+
+  const save = useCallback(
+    async (saveWidgets: () => Promise<boolean>) => {
+      if (isSavingRef.current) return false;
+      if (nameError) {
+        showErrorToast(nameError);
+        return false;
+      }
+      isSavingRef.current = true;
+      setIsSaving(true);
+      try {
+        await preparingRef.current;
+        return (await saveProfile()) && (await saveWidgets());
+      } finally {
+        isSavingRef.current = false;
+        setIsSaving(false);
+      }
+    },
+    [nameError, saveProfile, showErrorToast]
+  );
+
+  const savedAvatarUrl = userProfile?.profileImageUrl;
+  const savedBannerUrl = userProfile?.backgroundImageUrl;
+  const value = useMemo<ProfileDraftContextValue>(
+    () => ({
+      draft,
+      name,
+      bio,
+      images: {
+        avatar: getShownImage(draft.avatar, savedAvatarUrl),
+        banner: getShownImage(draft.banner, savedBannerUrl),
+      },
+      adjustable: {
+        avatar: adjustableOf(draft.avatar),
+        banner: adjustableOf(draft.banner),
+      },
+      background,
+      nameError,
+      isSaving,
+      isDirty:
+        name !== savedName ||
+        bio !== savedBio ||
+        draft.avatar !== undefined ||
+        draft.banner !== undefined ||
+        !isSameBackground(background, savedBackground),
+      openMedia,
+      setOpenMedia,
+      adjust,
+      change,
+      discard,
+      prepare,
+      save,
+    }),
+    [
+      adjust,
+      background,
+      bio,
+      change,
+      discard,
+      draft,
+      isSaving,
+      name,
+      nameError,
+      openMedia,
+      prepare,
+      save,
+      savedAvatarUrl,
+      savedBackground,
+      savedBannerUrl,
+      savedBio,
+      savedName,
+    ]
+  );
 
   return (
     <DraftContext.Provider value={value}>{children}</DraftContext.Provider>

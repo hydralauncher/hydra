@@ -1,6 +1,8 @@
 @use "../../../scss/globals.scss";
 @use "../profile-widgets/edit/edit-tokens" as *;
 
+$fade-duration: 0.15s;
+
 .image-adjust {
   display: inline-flex;
   align-items: center;
@@ -11,7 +13,7 @@
   background-color: rgba(13, 13, 13, 0.8);
   color: globals.$muted-color;
   font-size: globals.$hint-font-size;
-  transition: opacity 0.15s;
+  transition: opacity $fade-duration;
 
   &__move {
     display: inline-flex;

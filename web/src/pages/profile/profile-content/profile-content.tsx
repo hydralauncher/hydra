@@ -474,7 +474,9 @@ export function ProfileContent() {
 
   const { save: saveProfileDraft, discard: discardProfileDraft } = profileDraft;
   const handleSaveEditing = async () => {
-    if (await saveProfileDraft()) await finishEditingRef.current?.();
+    await saveProfileDraft(
+      async () => (await finishEditingRef.current?.()) ?? false
+    );
   };
   const handleCancelEditing = () => {
     discardProfileDraft();

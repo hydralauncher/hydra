@@ -4,6 +4,7 @@
 $field-bg: rgba(13, 13, 13, 0.5);
 $field-pad: 8px;
 $bio-width: 480px;
+$hover-duration: 0.2s;
 
 @mixin field {
   box-sizing: border-box;
@@ -14,8 +15,8 @@ $bio-width: 480px;
   background-color: $field-bg;
   font-family: inherit;
   transition:
-    border-color ease 0.2s,
-    background-color ease 0.2s;
+    border-color ease $hover-duration,
+    background-color ease $hover-duration;
 
   &:hover {
     border-color: rgba(255, 255, 255, 0.2);
@@ -107,7 +108,7 @@ $bio-width: 480px;
     font-size: globals.$hint-font-size;
     font-weight: 600;
     cursor: pointer;
-    transition: background-color ease 0.2s;
+    transition: background-color ease $hover-duration;
 
     &:hover,
     &[aria-expanded="true"] {
