@@ -45,10 +45,8 @@ import "./souvenir-lightbox.scss";
 import { bridge } from "@renderer/platform";
 const LIKE_ANIMATION_DURATION_MS = 400;
 
-interface SouvenirLightboxProps {
+export interface SouvenirControls {
   souvenir: ProfileSouvenir | null;
-  items: ProfileSouvenir[];
-  index: number;
   isOwner: boolean;
   canLike: boolean;
   isLiking: boolean;
@@ -58,7 +56,6 @@ interface SouvenirLightboxProps {
   isReported: boolean;
   isContentWarningVisible: boolean;
   onClose: () => void;
-  onNavigate: (index: number) => boolean;
   onLike: (souvenir: ProfileSouvenir) => void;
   onVisibilityChange: (souvenir: ProfileSouvenir) => void;
   onDelete: (souvenir: ProfileSouvenir) => Promise<boolean>;
@@ -66,6 +63,12 @@ interface SouvenirLightboxProps {
     souvenir: ProfileSouvenir,
     values: SouvenirReportValues
   ) => Promise<boolean>;
+}
+
+interface SouvenirLightboxProps extends SouvenirControls {
+  items: ProfileSouvenir[];
+  index: number;
+  onNavigate: (index: number) => boolean;
 }
 
 const souvenirSlideVariants = {
@@ -298,7 +301,7 @@ function SouvenirSummary({
   );
 }
 
-function SouvenirAchievementListItem({
+export function SouvenirAchievementListItem({
   achievement,
 }: Readonly<{ achievement: ProfileSouvenirAchievement }>) {
   const [failedIconUrl, setFailedIconUrl] = useState<string | null>(null);
@@ -460,6 +463,62 @@ function SouvenirActions({
         </Button>
       )}
     </div>
+  );
+}
+
+interface SouvenirLightboxModalsProps extends Pick<
+  SouvenirControls,
+  "isReporting" | "onDelete" | "onReport"
+> {
+  souvenir: ProfileSouvenir;
+  isDeleteConfirmationVisible: boolean;
+  isReportModalVisible: boolean;
+  onCloseDeleteConfirmation: () => void;
+  onCloseReportModal: () => void;
+  onDeleted: () => void;
+}
+
+export function SouvenirLightboxModals({
+  souvenir,
+  isDeleteConfirmationVisible,
+  isReportModalVisible,
+  isReporting,
+  onCloseDeleteConfirmation,
+  onCloseReportModal,
+  onDelete,
+  onDeleted,
+  onReport,
+}: Readonly<SouvenirLightboxModalsProps>) {
+  const { t } = useTranslation("user_profile");
+
+  const handleDeleteConfirm = async () => {
+    const wasDeleted = await onDelete(souvenir);
+    if (!wasDeleted) return;
+
+    onCloseDeleteConfirmation();
+    onDeleted();
+  };
+
+  return (
+    <>
+      <ConfirmationModal
+        visible={isDeleteConfirmationVisible}
+        title={t("delete_souvenir_modal_title")}
+        descriptionText={t("delete_souvenir_modal_description")}
+        confirmButtonLabel={t("delete_souvenir_modal_delete_button")}
+        cancelButtonLabel={t("delete_souvenir_modal_cancel_button")}
+        confirmButtonTheme="danger"
+        onConfirm={handleDeleteConfirm}
+        onClose={onCloseDeleteConfirmation}
+      />
+
+      <SouvenirReportModal
+        visible={isReportModalVisible}
+        isSubmitting={isReporting}
+        onClose={onCloseReportModal}
+        onSubmit={(values) => onReport(souvenir, values)}
+      />
+    </>
   );
 }
 
@@ -629,14 +688,6 @@ export function SouvenirLightbox({
     setIsNavigating(false);
   };
 
-  const handleDeleteConfirm = async () => {
-    const wasDeleted = await onDelete(souvenir);
-    if (!wasDeleted) return;
-
-    setIsDeleteConfirmationVisible(false);
-    onClose();
-  };
-
   return createPortal(
     <>
       <div className="profile-souvenir-lightbox__overlay">
@@ -757,22 +808,16 @@ export function SouvenirLightbox({
         </dialog>
       </div>
 
-      <ConfirmationModal
-        visible={isDeleteConfirmationVisible}
-        title={t("delete_souvenir_modal_title")}
-        descriptionText={t("delete_souvenir_modal_description")}
-        confirmButtonLabel={t("delete_souvenir_modal_delete_button")}
-        cancelButtonLabel={t("delete_souvenir_modal_cancel_button")}
-        confirmButtonTheme="danger"
-        onConfirm={handleDeleteConfirm}
-        onClose={() => setIsDeleteConfirmationVisible(false)}
-      />
-
-      <SouvenirReportModal
-        visible={isReportModalVisible}
-        isSubmitting={isReporting}
-        onClose={() => setIsReportModalVisible(false)}
-        onSubmit={(values) => onReport(souvenir, values)}
+      <SouvenirLightboxModals
+        souvenir={souvenir}
+        isDeleteConfirmationVisible={isDeleteConfirmationVisible}
+        isReportModalVisible={isReportModalVisible}
+        isReporting={isReporting}
+        onCloseDeleteConfirmation={() => setIsDeleteConfirmationVisible(false)}
+        onCloseReportModal={() => setIsReportModalVisible(false)}
+        onDelete={onDelete}
+        onDeleted={onClose}
+        onReport={onReport}
       />
     </>,
     document.body
