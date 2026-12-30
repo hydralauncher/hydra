@@ -14,10 +14,10 @@ use crate::code::ErrorCode;
 use crate::counters::Counters;
 use crate::crash::{self, Record};
 use crate::disk::{Files, Snapshot, State};
-use crate::event::{self, Event, Input};
+use crate::event::{self, Event};
 use crate::place::{self, Frame};
 use crate::settings::{self, Gates, Settings};
-use crate::{App, CRASHES, DEBUG, DETAIL, ERRORS, Options, USAGE, WATCH};
+use crate::{App, CRASHES, Click, DEBUG, DETAIL, ERRORS, Options, USAGE, WATCH};
 
 /// The contract's caps, a day.
 struct Caps {
@@ -301,22 +301,41 @@ pub fn no_screen() {
     });
 }
 
-pub fn click(button: &'static str, input: Input) {
+pub fn click(click: Click) {
     with(|engine| {
         let now = engine.count();
-        engine.counters.click(button, input, now);
+        engine.counters.click(click, now);
         if crate::flags() & DETAIL != 0 {
+            let mut properties = object(json!({
+                "screen": engine.counters.current(),
+                "button": click.button,
+                "input": click.input.name(),
+            }));
+            if let Some(detail) = click.detail {
+                properties.insert("detail".into(), json!(detail));
+            }
+            if let Some(area) = click.area {
+                properties.insert("area".into(), json!(area));
+            }
             engine.emit(Draft {
                 name: "ui_click",
-                properties: object(json!({
-                    "screen": engine.counters.current(),
-                    "button": button,
-                    "input": input.name(),
-                })),
+                properties,
                 up: now,
                 minor: true,
             });
         }
+        engine.wake();
+    });
+}
+
+pub fn detail(button: &'static str, detail: &'static str) {
+    with(|engine| engine.counters.detail(button, detail));
+}
+
+pub fn typed(field: &'static str) {
+    with(|engine| {
+        let now = engine.count();
+        engine.counters.typed(field, now);
         engine.wake();
     });
 }

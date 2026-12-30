@@ -1466,7 +1466,8 @@ pub(super) fn new_search(
     let search = InputState::new(cx);
     let changed = cx.subscribe(
         &search.text,
-        move |root: &mut BigPicture, _, _: &gpui_elements::editable_text::TextChanged, cx| {
+        move |root: &mut BigPicture, state, _: &gpui_elements::editable_text::TextChanged, cx| {
+            crate::services::analytics::searched("download_files", state.read(cx).as_str());
             access(root).files_search_changed(cx);
             cx.notify();
         },

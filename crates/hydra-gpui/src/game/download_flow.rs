@@ -63,6 +63,7 @@ impl Repacks {
             &filter,
             |page: &mut GamePage, state, _: &TextChanged, cx| {
                 let text = state.read(cx).as_str().to_string();
+                crate::services::analytics::searched("download_options", &text);
                 if let Some(r) = page.download.repacks_state.as_mut() {
                     r.filter_text = text;
                 }
@@ -1425,6 +1426,10 @@ impl GamePage {
                     if disabled {
                         return;
                     }
+                    crate::services::analytics::detail(
+                        "download_hoster",
+                        crate::services::downloads::downloader_code(option.downloader),
+                    );
                     if option.not_configured {
                         if matches!(
                             option.downloader,

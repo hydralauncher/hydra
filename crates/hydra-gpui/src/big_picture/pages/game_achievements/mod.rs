@@ -459,7 +459,8 @@ impl GameAchievementsPage {
             let state = InputState::new(cx);
             cx.subscribe(
                 &state.text,
-                |_: &mut BigPicture, _, _: &gpui_elements::editable_text::TextChanged, cx| {
+                |_: &mut BigPicture, state, _: &gpui_elements::editable_text::TextChanged, cx| {
+                    crate::services::analytics::searched("achievements", state.read(cx).as_str());
                     cx.notify()
                 },
             )

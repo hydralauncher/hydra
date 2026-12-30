@@ -129,6 +129,17 @@ pub enum SaveLocationChange {
     Removed,
 }
 
+/// How adding a download source ended.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SourceAddResult {
+    Ok,
+    /// The text isn't a link.
+    Invalid,
+    AlreadyAdded,
+    /// Why, when the error has a known code.
+    Failed(Option<ErrorCode>),
+}
+
 /// What started an install of the WebView2 runtime (Windows).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RuntimeInstallTrigger {
@@ -208,6 +219,10 @@ pub enum Event {
         error: Option<ErrorCode>,
     },
     CheckoutOpen,
+    /// The player added a download source, or tried to. Never which one.
+    SourceAdd {
+        result: SourceAddResult,
+    },
     UpdateInstalled {
         from: Version,
         to: Version,
@@ -351,6 +366,19 @@ impl Event {
                 ("cloud_save", properties)
             }
             Event::CheckoutOpen => ("checkout_open", json!({})),
+            Event::SourceAdd { result } => {
+                let (result, error) = match result {
+                    SourceAddResult::Ok => ("ok", None),
+                    SourceAddResult::Invalid => ("invalid", None),
+                    SourceAddResult::AlreadyAdded => ("already_added", None),
+                    SourceAddResult::Failed(error) => ("failed", error),
+                };
+                let mut properties = json!({ "result": result });
+                if let (Some(error), Some(object)) = (error, properties.as_object_mut()) {
+                    object.insert("error_code".into(), json!(error.as_str()));
+                }
+                ("source_add", properties)
+            }
             Event::UpdateInstalled { from, to } => {
                 ("update_installed", json!({ "from": from.0, "to": to.0 }))
             }
@@ -536,6 +564,23 @@ mod tests {
         .into_parts();
         assert_eq!(properties["surface"], "other");
         assert!(properties.get("hresult").is_none());
+    }
+
+    #[test]
+    fn source_add_says_how_it_ended() {
+        let parts = |result| Event::SourceAdd { result }.into_parts();
+        let (name, properties) = parts(SourceAddResult::Ok);
+        assert_eq!(name, "source_add");
+        assert_eq!(properties["result"], "ok");
+        assert!(properties.get("error_code").is_none());
+
+        let (_, properties) = parts(SourceAddResult::Failed(Some(ErrorCode::named("timeout"))));
+        assert_eq!(properties["result"], "failed");
+        assert_eq!(properties["error_code"], "timeout");
+
+        let (_, properties) = parts(SourceAddResult::Failed(None));
+        assert_eq!(properties["result"], "failed");
+        assert!(properties.get("error_code").is_none());
     }
 
     #[test]

@@ -39,8 +39,8 @@ use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
 pub use code::{ErrorCode, set_known_codes};
 pub use event::{
     CloudSaveAction, CloudSaveTrigger, DownloadStage, Event, Input, LaunchResult, Outcome,
-    Protocol, RuntimeInstallFailure, RuntimeInstallTrigger, SaveLocationChange, Shop, Version,
-    one_of,
+    Protocol, RuntimeInstallFailure, RuntimeInstallTrigger, SaveLocationChange, Shop,
+    SourceAddResult, Version, one_of,
 };
 pub use specs::{PcSpecs, WindowSpecs};
 
@@ -206,13 +206,64 @@ pub fn no_screen() {
     }
 }
 
-/// A button was used, on the screen last passed to [`screen`].
-pub fn click(button: &'static str, input: Input) {
+/// A button was used.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Click {
+    pub(crate) button: &'static str,
+    pub(crate) input: Input,
+    /// Which of the elements that share the button's name: a tab, a category,
+    /// a place in a list.
+    pub(crate) detail: Option<&'static str>,
+    /// Where on a large button the pointer was.
+    pub(crate) area: Option<&'static str>,
+}
+
+impl Click {
+    pub fn new(button: &'static str, input: Input) -> Self {
+        Click {
+            button: event::name(button),
+            input,
+            detail: None,
+            area: None,
+        }
+    }
+
+    pub fn detail(mut self, detail: Option<&'static str>) -> Self {
+        self.detail = detail.map(event::name);
+        self
+    }
+
+    pub fn area(mut self, area: Option<&'static str>) -> Self {
+        self.area = area.map(event::name);
+        self
+    }
+}
+
+/// Counts a click, on the screen last passed to [`screen`].
+pub fn click(click: Click) {
     let flags = flags();
     if flags & USAGE == 0 {
         return;
     }
-    engine::click(event::name(button), input);
+    engine::click(click);
+    refresh_settings(flags);
+}
+
+/// [`Click::detail`] for a click that was just counted, when only its listener
+/// knows it.
+pub fn detail(button: &'static str, detail: &'static str) {
+    if flags() & USAGE != 0 {
+        engine::detail(event::name(button), event::name(detail));
+    }
+}
+
+/// A search field was typed in. Only that: the text can't be passed.
+pub fn typed(field: &'static str) {
+    let flags = flags();
+    if flags & USAGE == 0 {
+        return;
+    }
+    engine::typed(event::name(field));
     refresh_settings(flags);
 }
 

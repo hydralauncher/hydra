@@ -192,6 +192,10 @@ impl CataloguePage {
                 &search,
                 move |page: &mut Self, state, _: &TextChanged, cx| {
                     let text = state.read(cx).as_str().to_string();
+                    crate::services::analytics::searched(
+                        crate::analytics_names::catalogue_field(k),
+                        &text,
+                    );
                     if let Some(s) = page.sections.get_mut(k) {
                         s.search_text = text;
                         s.list_scroll.set(0.0);

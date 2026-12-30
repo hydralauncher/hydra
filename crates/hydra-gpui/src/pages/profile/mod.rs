@@ -1108,7 +1108,7 @@ impl ProfilePage {
                                 let is_active = tab == shown;
                                 let cell = self.tab_bounds[i].clone();
                                 div()
-                                    .id(("profile-tab", i))
+                                    .id(SharedString::from(format!("profile-tab-{}", tab.as_str())))
                                     .map(crate::components::focus::keyboard_button)
                                     .relative()
                                     .h_full()

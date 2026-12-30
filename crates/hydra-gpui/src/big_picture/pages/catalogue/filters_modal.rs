@@ -404,7 +404,21 @@ impl CataloguePage {
         // the search fields live with the page
         if self.filters.inputs.is_empty() {
             for filter in ALL_TYPES {
-                self.filters.inputs.insert(filter, InputState::new(cx));
+                let input = InputState::new(cx);
+                cx.subscribe(
+                    &input.text,
+                    move |_: &mut BigPicture,
+                          state,
+                          _: &gpui_elements::editable_text::TextChanged,
+                          cx| {
+                        crate::services::analytics::searched(
+                            crate::analytics_names::catalogue_field(filter.key()),
+                            state.read(cx).as_str(),
+                        );
+                    },
+                )
+                .detach();
+                self.filters.inputs.insert(filter, input);
             }
         }
         let types = self.filter_types();

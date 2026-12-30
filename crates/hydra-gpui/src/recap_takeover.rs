@@ -544,7 +544,14 @@ impl Render for RecapTakeover {
             .size_full()
             .key_context("RecapTakeover")
             .track_focus(&self.focus)
-            .on_action(cx.listener(|t, _: &CloseRecapTakeover, _, cx| t.close(cx)))
+            .on_action(cx.listener(|t, _: &CloseRecapTakeover, _, cx| {
+                crate::services::analytics::used_one(
+                    "modal_dismiss",
+                    Some("recap"),
+                    hydra_analytics::Input::Keyboard,
+                );
+                t.close(cx)
+            }))
             .on_action(cx.listener(|t, _: &FocusNext, window, cx| t.cycle(true, window, cx)))
             .on_action(cx.listener(|t, _: &FocusPrevious, window, cx| t.cycle(false, window, cx)))
             .opacity(opacity)

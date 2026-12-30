@@ -617,24 +617,27 @@ impl WhatsNew {
         );
     }
 
-    fn close(&mut self, cx: &mut Context<Self>) {
+    /// Closes the picture or the full-screen video first. False when that was
+    /// all there was to close.
+    fn close(&mut self, cx: &mut Context<Self>) -> bool {
         let Some(o) = self.current.as_mut() else {
-            return;
+            return false;
         };
         if o.viewer.take().is_some() {
             cx.notify();
-            return;
+            return false;
         }
         if o.fullscreen {
             o.fullscreen = false;
             cx.notify();
-            return;
+            return false;
         }
         o.anim.close();
         if let Some(p) = self.player.as_mut() {
             p.pause();
         }
         cx.notify();
+        true
     }
 
     /// Signed in, or the sign-in window opens (and false).
@@ -2223,7 +2226,15 @@ impl Render for WhatsNew {
             .size_full()
             .key_context("WhatsNew")
             .track_focus(&self.focus)
-            .on_action(cx.listener(|w, _: &CloseWhatsNew, _, cx| w.close(cx)))
+            .on_action(cx.listener(|w, _: &CloseWhatsNew, _, cx| {
+                if w.close(cx) {
+                    crate::services::analytics::used_one(
+                        "modal_dismiss",
+                        Some("whats_new"),
+                        hydra_analytics::Input::Keyboard,
+                    );
+                }
+            }))
             // scrubbing and the volume drag follow the pointer anywhere
             .on_mouse_move_all({
                 let weak = cx.entity().downgrade();

@@ -271,6 +271,7 @@ impl RecompilationPage {
         subscriptions.push(
             cx.subscribe(&search, |page: &mut Self, state, _: &TextChanged, cx| {
                 let text = state.read(cx).as_str().to_string();
+                crate::services::analytics::searched("recompilation_settings", &text);
                 if let Some(modal) = page.settings.as_mut() {
                     modal.query = text;
                     modal.scroll.reset();
@@ -520,6 +521,7 @@ impl RecompilationPage {
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |page, ev: &MouseDownEvent, _, cx| {
+                            crate::services::analytics::pressed("recompilation_option");
                             if let Some(modal) = page.settings.as_mut() {
                                 modal.slider_drag = Some(down_id.clone());
                             }
