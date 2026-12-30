@@ -1,0 +1,602 @@
+$font: "ETS2 Rubik", "Rubik", "Noto Sans", sans-serif;
+$gold: #ffc64c;
+
+.euro-truck-simulator-2-card {
+  font-family: $font;
+  font-variant-numeric: normal;
+}
+
+.ets2-map {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: hidden;
+  background: #000000;
+  color: #f0f1f7;
+  touch-action: none;
+  transform-origin: 0 0;
+
+  svg path {
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 2px;
+  }
+
+  &__land {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 2793.8px;
+    height: 2736.8px;
+    pointer-events: none;
+    transform-origin: 0 0;
+
+    img {
+      position: absolute;
+      top: 173.054px;
+      left: 574.994px;
+      width: 1761.131px;
+      height: 2136.121px;
+    }
+  }
+
+  canvas {
+    position: absolute;
+    top: 0;
+    left: 0;
+    pointer-events: none;
+  }
+
+  button {
+    all: unset;
+    box-sizing: border-box;
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid #e59700;
+      outline-offset: 2px;
+    }
+  }
+
+  & &__pin {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    margin: -11px 0 0 -11px;
+    border-radius: 50%;
+
+    i {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+    }
+
+    img {
+      display: block;
+      width: 16px;
+      height: 16px;
+      border-radius: 2px;
+    }
+  }
+
+  & &__job {
+    position: absolute;
+    z-index: 3;
+    border-radius: 2px;
+    transform: translate(-50%, -50%);
+
+    img {
+      display: block;
+      filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, 0.9));
+    }
+
+    span {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 7px 2px 5px;
+      border-radius: 3px;
+      background: #1b1c1e;
+      box-shadow: inset 0 0 0 1.5px #df420d;
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+    }
+
+    svg path {
+      fill: #df420d;
+      stroke: #df420d;
+      stroke-width: 1.4px;
+    }
+  }
+
+  &__empty {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    z-index: 4;
+    padding: 8px 14px;
+    border-radius: 3px;
+    background: rgba(27, 28, 30, 0.92);
+    font-size: 13px;
+    pointer-events: none;
+    transform: translate(-50%, -50%);
+    white-space: nowrap;
+  }
+
+  & &__button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 3px;
+    background: #3b454e;
+
+    &:hover {
+      filter: brightness(1.35);
+    }
+
+    &:active {
+      opacity: 0.7;
+    }
+  }
+
+  & &__explored {
+    position: absolute;
+    bottom: 8px;
+    left: 8px;
+    z-index: 4;
+    gap: 8px;
+    height: 26px;
+    padding: 0 6px 0 9px;
+    font-size: 12px;
+
+    b {
+      display: flex;
+      align-items: center;
+      height: 19px;
+      padding: 0 6px;
+      border-radius: 2px;
+      background: #1b1c1e;
+      font-weight: 500;
+    }
+  }
+
+  &__zoom {
+    position: absolute;
+    right: 8px;
+    bottom: 8px;
+    z-index: 4;
+    display: flex;
+    gap: 4px;
+
+    button {
+      width: 26px;
+      height: 26px;
+    }
+  }
+
+  &__tip {
+    position: absolute;
+    z-index: 5;
+    display: flex;
+    box-sizing: border-box;
+    width: max-content;
+    flex-direction: column;
+    gap: 4px;
+    padding: 8px 10px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 4px;
+    background: #1c1c1e;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+    color: #d0d1d7;
+    font-size: 12px;
+    pointer-events: none;
+
+    > div {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+
+      b {
+        color: #f0f1f7;
+        font-size: 13px;
+        font-weight: 500;
+      }
+
+      span {
+        color: rgba(255, 255, 255, 0.65);
+      }
+    }
+
+    dl {
+      display: grid;
+      grid-template-columns: auto auto;
+      justify-content: space-between;
+      gap: 2px 16px;
+      margin: 2px 0 0;
+      padding-top: 4px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    dd {
+      margin: 0;
+      color: #f0f1f7;
+      font-weight: 500;
+      text-align: right;
+    }
+  }
+
+  &__veil {
+    position: absolute;
+    inset: 0;
+    z-index: 6;
+    display: flex;
+    box-sizing: border-box;
+    padding: 10px;
+    background: rgba(0, 0, 0, 0.62);
+    cursor: default;
+  }
+
+  &__dialog {
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    box-sizing: border-box;
+    flex: 1;
+    flex-direction: column;
+    gap: 12px;
+    padding: 12px 14px 14px;
+    border-radius: 4px;
+    background: #1c1c1e;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+  }
+
+  &__dialog-head {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 0 28px;
+    text-align: center;
+
+    b {
+      font-size: 13px;
+      font-weight: 500;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+
+    span {
+      color: rgba(255, 255, 255, 0.65);
+      font-size: 12px;
+    }
+
+    button {
+      position: absolute;
+      top: -6px;
+      right: -6px;
+      width: 28px;
+      height: 28px;
+      background: transparent;
+      color: #c9c9c9;
+    }
+  }
+
+  &__countries {
+    display: grid;
+    min-height: 0;
+    flex: 1;
+    align-content: start;
+    gap: 8px 14px;
+    overflow: hidden;
+    font-size: 12px;
+
+    div {
+      display: flex;
+      min-width: 0;
+      align-items: center;
+      gap: 8px;
+    }
+
+    i {
+      width: 26px;
+      height: 17px;
+      flex: none;
+      overflow: hidden;
+      border-radius: 1px;
+    }
+
+    .euro-truck-simulator-2-card & img {
+      width: 26px;
+    }
+
+    span {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    em {
+      flex: none;
+      margin-left: -4px;
+      font-style: normal;
+    }
+  }
+}
+
+.ets2-driver {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  box-sizing: border-box;
+  grid-template-columns: 224px minmax(0, 1fr);
+  gap: 24px;
+  padding: 14px 18px 16px;
+  color: #d0d1d7;
+  font-size: 12px;
+  line-height: normal;
+
+  &--narrow {
+    grid-template-columns: 200px minmax(0, 1fr);
+    gap: 14px;
+    padding: 12px;
+  }
+
+  &__main,
+  &__side {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+  }
+
+  &__main {
+    justify-content: space-between;
+    gap: 14px;
+  }
+
+  &__side {
+    gap: 10px;
+  }
+
+  &__head {
+    display: flex;
+    align-items: stretch;
+    gap: 14px;
+  }
+
+  &--narrow &__head {
+    gap: 8px;
+  }
+
+  &__portrait {
+    position: relative;
+    width: 84px;
+    height: 84px;
+    flex: none;
+    padding: 0 6px 6px 0;
+  }
+
+  &--narrow &__portrait {
+    width: 64px;
+    height: 64px;
+  }
+
+  &__face {
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    aspect-ratio: 1;
+    padding: 3px;
+    border-radius: 6px;
+    background: #2a2c30;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
+
+    img,
+    svg {
+      width: 100%;
+      height: 100%;
+      border-radius: 4px;
+      background: #33363b;
+      object-fit: cover;
+    }
+
+    svg {
+      display: block;
+      fill: #6b6f76;
+    }
+  }
+
+  &__ring {
+    position: absolute;
+    right: -8px;
+    bottom: -8px;
+
+    text {
+      fill: #f0f1f7;
+      font-family: $font;
+      font-weight: 500;
+    }
+  }
+
+  &__title {
+    display: flex;
+    min-width: 0;
+    flex: 1;
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+
+    strong {
+      color: $gold;
+      font-size: 19px;
+      font-weight: 500;
+      letter-spacing: 0.03em;
+      line-height: 1.12;
+      text-wrap: balance;
+    }
+  }
+
+  &__rank-line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    color: rgba(255, 255, 255, 0.6);
+
+    .euro-truck-simulator-2-card & img {
+      width: 26px;
+      height: 26px;
+      border-radius: 4px;
+    }
+  }
+
+  &__next {
+    color: #c9c9c9;
+  }
+
+  &__progress {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  &__ladder {
+    display: grid;
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+    gap: 3px;
+
+    span {
+      align-self: end;
+      border-radius: 1px;
+    }
+  }
+
+  &__xp {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 2px 8px;
+    color: #c9c9c9;
+
+    span + span {
+      color: rgba(255, 255, 255, 0.55);
+    }
+  }
+
+  &__adr {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  &__adr-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+
+    .euro-truck-simulator-2-card & img {
+      width: 28px;
+      height: 28px;
+    }
+
+    span {
+      min-width: 0;
+      flex: 1;
+      color: #f0f1f7;
+      font-size: 12.5px;
+    }
+
+    span + span {
+      flex: none;
+      color: rgba(255, 255, 255, 0.6);
+      font-size: 12px;
+    }
+  }
+
+  &__adr-grid {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 6px;
+
+    .euro-truck-simulator-2-card & img {
+      width: 100%;
+      aspect-ratio: 1;
+    }
+  }
+
+  &__skills-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    color: rgba(255, 255, 255, 0.6);
+
+    span:first-child {
+      color: #f0f1f7;
+      font-size: 13px;
+      font-weight: 500;
+    }
+  }
+
+  &__skills {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  &__skill {
+    display: flex;
+    height: 46px;
+    align-items: center;
+    gap: 8px;
+
+    .euro-truck-simulator-2-card & img {
+      width: 26px;
+      height: 26px;
+    }
+
+    span {
+      min-width: 0;
+      flex: 1;
+      overflow: hidden;
+      color: #f0f1f7;
+      font-size: 12.5px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    div {
+      display: flex;
+      flex: none;
+      gap: 2px;
+    }
+
+    i {
+      width: 8px;
+      height: 6px;
+      border-radius: 1px;
+    }
+  }
+
+  &--narrow &__skill {
+    gap: 6px;
+
+    span {
+      line-height: 1.2;
+      white-space: normal;
+    }
+
+    i {
+      width: 6px;
+    }
+  }
+}
