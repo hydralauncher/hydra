@@ -28,9 +28,9 @@ locale files.
   - macOS: `brew install ffmpeg pkg-config`.
 - The API URLs and analytics settings at build time: copy [`.env.example`](../.env.example) to `.env`
   (gitignored) and fill it in, or set the variables in the environment.
-  hydra-core, hydra-gpui and hydra-update read them when they compile, so
-  rebuild them (`cargo clean -p hydra-core -p hydra-gpui -p hydra-update`)
-  after changing them.
+  hydra-core, hydra-gpui, hydra-update and hydra-decky read them when they
+  compile, so rebuild them (`cargo clean -p hydra-core -p hydra-gpui
+  -p hydra-update -p hydra-decky`) after changing them.
 
 ### Building on Linux
 
