@@ -5,13 +5,14 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
+use hydra_analytics::{Event, SaveLocationChange};
 use hydra_cloud_save::model::SyncTrigger;
 use hydra_cloud_save::{actions, custom_path, details, sync as engine};
 use serde_json::{Value, json};
 
 use crate::app::App;
 use crate::game_ref::GameRef;
-use crate::{Res, cloud, fail, library};
+use crate::{Res, cloud, fail, library, usage};
 
 /// A file counts as written in the session from this long before it
 /// started (the clock of the start is Steam's) to this long after it ended
@@ -387,8 +388,38 @@ pub fn locations(app: &App, game: &GameRef) -> Res<Value> {
     }))
 }
 
+/// The change to a location as a usage event. Never which location.
+fn tracked(
+    game: &GameRef,
+    change: SaveLocationChange,
+    file: Option<bool>,
+    answer: Res<Value>,
+) -> Res<Value> {
+    let error = match &answer {
+        Ok(answer) => answer.get("syncError").and_then(Value::as_str),
+        Err(fail) => Some(fail.code.as_str()),
+    };
+    hydra_analytics::track(Event::SaveLocation {
+        change,
+        shop: usage::shop_of(game),
+        file,
+        error: error.map(usage::code_of),
+    });
+    answer
+}
+
 /// Backs up a folder or a file the player chose, and uploads it.
 pub fn add(app: &App, game: &GameRef, path: &str, kind: &str) -> Res<Value> {
+    let answer = back_up(app, game, path, kind);
+    tracked(
+        game,
+        SaveLocationChange::Added,
+        Some(kind == "file"),
+        answer,
+    )
+}
+
+fn back_up(app: &App, game: &GameRef, path: &str, kind: &str) -> Res<Value> {
     if kind != "dir" && kind != "file" {
         return fail("bad_request", format!("dir or file, not {kind}"));
     }
@@ -415,6 +446,11 @@ pub fn add(app: &App, game: &GameRef, path: &str, kind: &str) -> Res<Value> {
 
 /// Stops backing up a location the player chose (the files stay).
 pub fn remove(app: &App, game: &GameRef, raw_path: &str) -> Res<Value> {
+    let answer = drop_location(app, game, raw_path);
+    tracked(game, SaveLocationChange::Removed, None, answer)
+}
+
+fn drop_location(app: &App, game: &GameRef, raw_path: &str) -> Res<Value> {
     let ctx = cloud::require(app, game)?;
     if let Err(error) = actions::remove_custom_path(&ctx, &game.id(), raw_path) {
         return fail(&cloud::reason_of(&error), error.message);
@@ -425,9 +461,11 @@ pub fn remove(app: &App, game: &GameRef, raw_path: &str) -> Res<Value> {
 /// A chosen location moves: the new one is backed up first, then the old one
 /// is dropped. The old one stays when the backup fails.
 pub fn change(app: &App, game: &GameRef, raw_path: &str, path: &str, kind: &str) -> Res<Value> {
-    let added = add(app, game, path, kind)?;
-    if added.get("syncError").is_some() {
-        return Ok(added);
-    }
-    remove(app, game, raw_path)
+    let moved = back_up(app, game, path, kind).and_then(|added| {
+        if added.get("syncError").is_some() {
+            return Ok(added);
+        }
+        drop_location(app, game, raw_path)
+    });
+    tracked(game, SaveLocationChange::Moved, Some(kind == "file"), moved)
 }

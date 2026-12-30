@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 
 use crate::running;
 use crate::state::State;
-use crate::{Res, fail};
+use crate::{Res, fail, usage};
 
 /// How long a command waits for another command's (or a closing launcher's)
 /// hold on the database.
@@ -29,34 +29,41 @@ pub struct App {
     pub state: RefCell<State>,
 }
 
+/// The launcher's database and its user data folder. While another process
+/// holds the database, it is tried `attempts` times.
+pub fn open_database(attempts: u32) -> Res<(Arc<Db>, PathBuf)> {
+    let Some(user_data) = hydra_db::paths::native_user_data() else {
+        return fail("launcher_missing", "no home folder");
+    };
+    let name = hydra_db::paths::database_name(&hydra_core::config::api_url());
+    let path = user_data.join(name);
+    // Db::open creates a missing database: Hydra never ran here then.
+    if !path.join("CURRENT").is_file() {
+        return fail(
+            "launcher_missing",
+            format!("no Hydra data at {}", path.display()),
+        );
+    }
+    let mut opened = Db::open(&path);
+    for _ in 1..attempts {
+        if opened.is_ok() {
+            break;
+        }
+        std::thread::sleep(OPEN_PAUSE);
+        opened = Db::open(&path);
+    }
+    match opened {
+        Ok(db) => Ok((Arc::new(db), user_data)),
+        Err(error) => fail("launcher_running", error.to_string()),
+    }
+}
+
 impl App {
     pub fn open(state_dir: &Path) -> Res<App> {
         hydra_core::logger::init(&state_dir.join("logs"));
         hydra_store::init_tls();
-        let Some(user_data) = hydra_db::paths::native_user_data() else {
-            return fail("launcher_missing", "no home folder");
-        };
-        let name = hydra_db::paths::database_name(&hydra_core::config::api_url());
-        let path = user_data.join(name);
-        // Db::open creates a missing database: Hydra never ran here then.
-        if !path.join("CURRENT").is_file() {
-            return fail(
-                "launcher_missing",
-                format!("no Hydra data at {}", path.display()),
-            );
-        }
-        let mut opened = Db::open(&path);
-        for _ in 1..OPEN_ATTEMPTS {
-            if opened.is_ok() {
-                break;
-            }
-            std::thread::sleep(OPEN_PAUSE);
-            opened = Db::open(&path);
-        }
-        let db = match opened {
-            Ok(db) => Arc::new(db),
-            Err(error) => return fail("launcher_running", error.to_string()),
-        };
+        let (db, user_data) = open_database(OPEN_ATTEMPTS)?;
+        usage::collect(&db, state_dir);
         let api = Arc::new(HydraApi::new(db.clone(), hydra_store::http_client()));
         if !api.is_logged_in() {
             return fail("signed_out", "no Hydra session in the launcher's data");

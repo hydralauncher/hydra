@@ -24,6 +24,9 @@
 //! restore that the launcher does before a launch happens here while no game
 //! runs ([`cloud::sweep`]: at start, after a game closes). A session whose
 //! save was not in step when the game started uploads nothing when it ends.
+//!
+//! An answer also carries `"usage"` and `"events"`, for `main.py` alone: the
+//! usage data ([`usage`]).
 
 mod app;
 mod cloud;
@@ -34,6 +37,7 @@ mod running;
 mod saves;
 mod session;
 mod state;
+mod usage;
 
 use game_ref::GameRef;
 
@@ -56,13 +60,15 @@ pub fn fail<T>(code: &str, message: impl Into<String>) -> Res<T> {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let answer = match run(&args) {
+    let mut answer = match run(&args) {
         Ok(data) => json!({ "ok": true, "data": data }),
         Err(fail) => {
             log::warn!("{}: {}", fail.code, fail.message);
+            usage::failed(args.get(1).map_or("", String::as_str), &fail);
             json!({ "ok": false, "error": fail.code, "message": fail.message })
         }
     };
+    usage::attach(&mut answer);
     log::logger().flush();
     println!("{answer}");
 }
@@ -114,6 +120,12 @@ fn millis(args: &[String], index: usize) -> Res<f64> {
 fn run(args: &[String]) -> Res<Value> {
     let state_dir = std::path::PathBuf::from(argument(args, 0, "state folder")?);
     let command = argument(args, 1, "command")?;
+    // These work while no one is signed in, and hold the database only briefly.
+    match command {
+        "usage" => return usage::send(&state_dir),
+        "usage-keep" => return usage::keep(&state_dir),
+        _ => {}
+    }
     let app = app::App::open(&state_dir)?;
     match command {
         "status" => app.status(),

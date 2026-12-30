@@ -1,4 +1,4 @@
-//! The files in `<userData>/analytics/`. Every write is a new file renamed
+//! The files in the analytics folder. Every write is a new file renamed
 //! over the old one, so a crash or power cut leaves the old or the new.
 
 use std::io::{ErrorKind, Read, Write};
@@ -30,6 +30,9 @@ pub struct State {
     pub events: u32,
     #[serde(default)]
     pub errors: u32,
+    /// The day the daily event went last (`once.rs`).
+    #[serde(default)]
+    pub active_day: i64,
 }
 
 impl State {
@@ -44,6 +47,7 @@ impl State {
             day: 0,
             events: 0,
             errors: 0,
+            active_day: 0,
         }
     }
 
@@ -86,6 +90,21 @@ impl Files {
 
     fn counters(&self) -> PathBuf {
         self.dir.join("counters.json")
+    }
+
+    fn kept(&self) -> PathBuf {
+        self.dir.join("kept.json")
+    }
+
+    /// What earlier runs of a program that runs once per request left
+    /// (`once.rs`).
+    pub fn load_kept(&self) -> Option<String> {
+        read(&self.kept()).ok()
+    }
+
+    pub fn save_kept(&self, text: &str) {
+        self.create();
+        let _ = write(&self.kept(), text);
     }
 
     /// The stored state, or a new one, stored. `None` when the folder can't be
@@ -143,7 +162,7 @@ impl Files {
 
     /// Everything but the state.
     pub fn remove_events(&self) {
-        for path in [self.queue(), self.counters(), self.crashes()] {
+        for path in [self.queue(), self.counters(), self.kept(), self.crashes()] {
             let _ = std::fs::remove_file(path);
         }
     }
@@ -160,7 +179,7 @@ impl Files {
     /// Opting out: nothing stays.
     pub fn wipe(&self) {
         self.remove_events();
-        for path in [self.state(), self.queue(), self.counters()] {
+        for path in [self.state(), self.queue(), self.counters(), self.kept()] {
             let _ = std::fs::remove_file(temporary(&path));
         }
         let _ = std::fs::remove_file(self.state());

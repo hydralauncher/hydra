@@ -17,7 +17,7 @@ use crate::disk::{Files, Snapshot, State};
 use crate::event::{self, Event, Input};
 use crate::place::{self, Frame};
 use crate::settings::{self, Gates, Settings};
-use crate::{CRASHES, DEBUG, DETAIL, ERRORS, Options, USAGE, WATCH};
+use crate::{App, CRASHES, DEBUG, DETAIL, ERRORS, Options, USAGE, WATCH};
 
 /// The contract's caps, a day.
 struct Caps {
@@ -72,12 +72,12 @@ enum Phase {
 }
 
 /// An event before its identity is known.
-struct Draft {
-    name: &'static str,
-    properties: Map<String, Value>,
-    up: u64,
+pub(crate) struct Draft {
+    pub name: &'static str,
+    pub properties: Map<String, Value>,
+    pub up: u64,
     /// A single screen or click, or a logged error: it stops below the cap.
-    minor: bool,
+    pub minor: bool,
 }
 
 impl Draft {
@@ -86,8 +86,8 @@ impl Draft {
     }
 }
 
-const EXCEPTION: &str = "$exception";
-const SUMMARY: &str = "ui_summary";
+pub(crate) const EXCEPTION: &str = "$exception";
+pub(crate) const SUMMARY: &str = "ui_summary";
 
 /// What a stored line says it is.
 #[derive(Deserialize)]
@@ -109,6 +109,8 @@ struct Engine {
     /// The thread runs.
     working: bool,
     quitting: bool,
+    /// This run only hands its events out ([`take`]): no thread starts.
+    collecting: bool,
     // what the thread has to do
     wipe: bool,
     read_settings: bool,
@@ -130,6 +132,8 @@ struct Engine {
     user: Option<Option<String>>,
     locale: String,
     drafts: Vec<Draft>,
+    /// Sent once a day ([`run`]).
+    daily: Option<Draft>,
     counters: Counters,
     counters_saved: u64,
     queue: VecDeque<Line>,
@@ -157,8 +161,7 @@ fn with<R>(f: impl FnOnce(&mut Engine) -> R) -> Option<R> {
 // ---- the app's side ------------------------------------------------------
 
 pub fn init(options: Options) {
-    let can_send = !options.token.is_empty() && !options.settings_url.is_empty();
-    if !options.debug && !can_send {
+    if !options.can_send() {
         return;
     }
     let mut engine = lock(&ENGINE);
@@ -184,6 +187,7 @@ pub fn init(options: Options) {
         generation: 0,
         working: false,
         quitting: false,
+        collecting: false,
         wipe: false,
         read_settings: false,
         send: false,
@@ -198,6 +202,7 @@ pub fn init(options: Options) {
         state: None,
         user: None,
         drafts: Vec::new(),
+        daily: None,
         counters: Counters::default(),
         counters_saved: 0,
         queue: VecDeque::new(),
@@ -420,6 +425,56 @@ pub fn on_quit() {
     }
 }
 
+// ---- a program that runs once per request (`once.rs`) ----------------------
+
+/// From now on this run's events wait for [`take`].
+pub fn collect(options: Options) {
+    init(options);
+    with(|engine| engine.collecting = true);
+}
+
+pub fn take() -> Vec<Draft> {
+    with(|engine| std::mem::take(&mut engine.drafts)).unwrap_or_default()
+}
+
+/// What [`run`] came to.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Ran {
+    /// The remote settings were read: the drafts are done with.
+    pub known: bool,
+    /// This install sends something.
+    pub sends: bool,
+    /// Something is still queued: the request failed.
+    pub left: bool,
+}
+
+/// Everything at once, on this thread: reads the settings, queues `drafts`
+/// (and `daily`, unless today's went) and sends the queue.
+pub fn run(options: Options, user: Option<&str>, drafts: Vec<Draft>, daily: Draft) -> Ran {
+    init(options);
+    with(|engine| {
+        engine.user = Some(user.map(str::to_string));
+        engine.daily = Some(daily);
+        if engine.phase == Phase::On {
+            // debug mode: only printed
+            engine.follow_user();
+            engine.emit_drafts(drafts);
+            return;
+        }
+        engine.drafts = drafts;
+        engine.started = true;
+        engine.read_settings = true;
+        engine.working = true;
+    });
+    work();
+    with(|engine| Ran {
+        known: engine.is_debug() || engine.settings.is_some(),
+        sends: engine.phase == Phase::On,
+        left: !engine.queue.is_empty(),
+    })
+    .unwrap_or_default()
+}
+
 // ---- the state -----------------------------------------------------------
 
 fn object(value: Value) -> Map<String, Value> {
@@ -498,7 +553,7 @@ impl Engine {
 
     /// The thread isn't running, and there is something for it to do.
     fn wake(&mut self) {
-        if self.working || self.quitting || !self.has_work() {
+        if self.working || self.quitting || self.collecting || !self.has_work() {
             return;
         }
         self.working = std::thread::Builder::new()
@@ -666,14 +721,17 @@ impl Engine {
         let time = run.map_or_else(|| clock::wall(draft.up), |r| r.time);
         let mut properties = draft.properties.clone();
         for (name, value) in [
-            ("app", json!("neo")),
+            ("app", json!(options.app.name())),
             ("environment", json!("production")),
             ("platform", json!(std::env::consts::OS)),
             ("locale", json!(self.locale)),
             ("app_version", json!(version)),
-            ("renderer", json!(if software { "software" } else { "gpu" })),
         ] {
             properties.insert(name.into(), value);
+        }
+        if options.app == App::Neo {
+            let renderer = if software { "software" } else { "gpu" };
+            properties.insert("renderer".into(), json!(renderer));
         }
         if let Some(pc) = &self.pc {
             properties.extend(pc.clone());
@@ -710,11 +768,29 @@ impl Engine {
                 room
             }
             Phase::On => {
+                if draft.minor && !draft.is_error() && !self.gates.detail {
+                    return false;
+                }
                 let Some(text) = self.line(&draft, None) else {
                     return false;
                 };
                 self.push(text, draft.is_error(), draft.minor)
             }
+        }
+    }
+
+    fn emit_drafts(&mut self, drafts: Vec<Draft>) {
+        for draft in drafts {
+            self.emit(draft);
+        }
+        let today = clock::today();
+        if let Some(daily) = self.daily.take()
+            && self.state.as_ref().is_some_and(|s| s.active_day != today)
+            && self.emit(daily)
+            && let Some(state) = &mut self.state
+        {
+            state.active_day = today;
+            self.save_state = true;
         }
     }
 
@@ -818,9 +894,8 @@ impl Engine {
         }
         self.phase = Phase::On;
         self.follow_user();
-        for draft in std::mem::take(&mut self.drafts) {
-            self.emit(draft);
-        }
+        let drafts = std::mem::take(&mut self.drafts);
+        self.emit_drafts(drafts);
         self.counters_saved = clock::up_ms();
         self.send = true;
     }
@@ -980,7 +1055,7 @@ fn read_settings() {
     });
     let settings = state.as_ref().and_then(|_| {
         let client = (options.http_client)();
-        settings::fetch(&client, &options.settings_url)
+        settings::fetch(&client, &options.settings_url, options.app)
     });
     let gates = state
         .as_ref()

@@ -1,0 +1,478 @@
+//! For a program that runs once per request: the Decky plugin's backend.
+//!
+//! Each of its runs only collects ([`collect`], [`collected`]) and hands its
+//! events to the program that starts it, the plugin's `main.py`, which also
+//! holds what the player did in the panel. Every few minutes `main.py` gives
+//! all of it to one more run, and that run sends it ([`deliver`]).
+//!
+//! Screens, clicks and toasts are added up in `kept.json` and go as one
+//! `ui_summary` an hour after the first of them; the share with detail sends
+//! each screen and click too. While the remote settings can't be read (a Deck
+//! away from Wi-Fi), the events wait in the same file.
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value, json};
+
+use crate::clock::{self, HOUR, MINUTE};
+use crate::disk::Files;
+use crate::engine::{self, Draft, EXCEPTION, SUMMARY};
+use crate::event::{self, Event};
+use crate::{Options, code::ErrorCode};
+
+/// The events a run may hand on. Another name is dropped.
+const EVENTS: &[&str] = &[
+    "cloud_save",
+    "command_failed",
+    "game_added",
+    "game_session",
+    "save_location",
+    "$screen",
+    "ui_click",
+    SUMMARY,
+    EXCEPTION,
+];
+
+/// A summary is made this long after its first action.
+const PERIOD: u64 = HOUR;
+/// When to try again after a request failed.
+const RETRY: u64 = 30 * MINUTE;
+/// Events kept while the settings can't be read, the newest.
+const MAX_WAITING: usize = 200;
+/// Different names counted in one map of a summary.
+const MAX_NAMES: usize = 300;
+/// A screen on show longer than this was left open, not looked at.
+const MAX_SECONDS: u64 = 60 * 60;
+const MS_PER_SECOND: u64 = 1000;
+
+/// An event between two runs.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct Collected {
+    event: String,
+    /// When it happened (ms since 1970).
+    at: i64,
+    #[serde(default)]
+    minor: bool,
+    properties: Map<String, Value>,
+}
+
+/// What the player did in the panel, told by its frontend. The names are
+/// checked here: the frontend's come from closed lists too
+/// (`decky/src/usage.ts`).
+#[derive(Debug, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum Action {
+    /// A screen came on show.
+    Screen {
+        name: String,
+    },
+    /// It went, after this long.
+    Left {
+        name: String,
+        seconds: u64,
+    },
+    Click {
+        screen: String,
+        button: String,
+    },
+    /// A toast was shown.
+    Toast {
+        name: String,
+    },
+}
+
+#[derive(Debug, Deserialize)]
+struct Panel {
+    at: i64,
+    #[serde(flatten)]
+    action: Action,
+}
+
+/// One entry of what `main.py` hands over.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Entry {
+    /// From [`collected`].
+    Collected(Collected),
+    Panel(Panel),
+}
+
+/// The counts behind the next `ui_summary`.
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Tally {
+    /// The first and the last action (ms since 1970).
+    started: i64,
+    last: i64,
+    screens: BTreeMap<String, u32>,
+    screen_seconds: BTreeMap<String, u64>,
+    clicks: BTreeMap<String, u32>,
+    toasts: BTreeMap<String, u32>,
+}
+
+/// `kept.json`.
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Kept {
+    /// Whose it is, once someone signed in.
+    user: Option<String>,
+    tally: Tally,
+    waiting: Vec<Collected>,
+}
+
+fn checked(name: &str) -> &str {
+    if event::is_name(name) { name } else { "other" }
+}
+
+fn add<N: Copy + Default + std::ops::AddAssign>(map: &mut BTreeMap<String, N>, key: String, n: N) {
+    let key = if map.len() >= MAX_NAMES && !map.contains_key(&key) {
+        "other".into()
+    } else {
+        key
+    };
+    *map.entry(key).or_default() += n;
+}
+
+impl Tally {
+    fn is_empty(&self) -> bool {
+        self.started == 0
+    }
+
+    fn note(&mut self, at: i64) {
+        if self.is_empty() {
+            self.started = at.max(1);
+        }
+        self.last = self.last.max(at);
+    }
+
+    fn count(&mut self, action: &Action, at: i64) {
+        self.note(at);
+        match action {
+            Action::Screen { name } => add(&mut self.screens, checked(name).into(), 1),
+            Action::Left { name, seconds } => add(
+                &mut self.screen_seconds,
+                checked(name).into(),
+                (*seconds).min(MAX_SECONDS),
+            ),
+            Action::Click { screen, button } => add(
+                &mut self.clicks,
+                format!("{}:{}", checked(screen), checked(button)),
+                1,
+            ),
+            Action::Toast { name } => add(&mut self.toasts, checked(name).into(), 1),
+        }
+    }
+
+    /// How long until the summary, in ms. A clock that moved back doesn't put
+    /// it off for longer than a period.
+    fn due_in(&self, now: i64) -> u64 {
+        let passed = now.saturating_sub(self.started);
+        u64::try_from(passed).map_or(0, |passed| PERIOD.saturating_sub(passed))
+    }
+
+    fn summary(&self) -> Collected {
+        let properties = json!({
+            "screens": self.screens,
+            "screen_seconds": self.screen_seconds,
+            "clicks": self.clicks,
+            "toasts": self.toasts,
+            "duration_s": self.screen_seconds.values().sum::<u64>(),
+        });
+        Collected {
+            event: SUMMARY.into(),
+            at: self.last,
+            minor: false,
+            properties: properties.as_object().cloned().unwrap_or_default(),
+        }
+    }
+}
+
+/// The action as an event of its own, for the share with detail.
+fn detail(action: &Action, at: i64) -> Option<Collected> {
+    let (event, properties) = match action {
+        Action::Screen { name } => ("$screen", json!({ "$screen_name": checked(name) })),
+        Action::Click { screen, button } => (
+            "ui_click",
+            json!({ "screen": checked(screen), "button": checked(button) }),
+        ),
+        Action::Left { .. } | Action::Toast { .. } => return None,
+    };
+    Some(Collected {
+        event: event.into(),
+        at,
+        minor: true,
+        properties: properties.as_object().cloned().unwrap_or_default(),
+    })
+}
+
+impl Kept {
+    fn load(files: &Files) -> Self {
+        files
+            .load_kept()
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .unwrap_or_default()
+    }
+
+    fn save(&self, files: &Files) {
+        if let Ok(text) = serde_json::to_string(self) {
+            files.save_kept(&text);
+        }
+    }
+
+    /// What another account left isn't this one's. What happened signed out
+    /// goes to whoever signs in, as everywhere in this crate.
+    fn follow(&mut self, user: Option<&str>) {
+        if self.user.is_some() && self.user.as_deref() != user {
+            *self = Kept::default();
+        }
+        self.user = user.map(str::to_string);
+    }
+
+    fn add(&mut self, entries: Vec<Value>) {
+        for entry in entries {
+            match serde_json::from_value(entry) {
+                Ok(Entry::Collected(event)) => self.waiting.push(event),
+                Ok(Entry::Panel(Panel { at, action })) => {
+                    self.tally.count(&action, at);
+                    self.waiting.extend(detail(&action, at));
+                }
+                Err(_) => {}
+            }
+        }
+        self.trim();
+    }
+
+    fn trim(&mut self) {
+        let over = self.waiting.len().saturating_sub(MAX_WAITING);
+        self.waiting.drain(..over);
+    }
+
+    fn drafts(&self) -> Vec<Draft> {
+        self.waiting
+            .iter()
+            .filter_map(|kept| {
+                let name = EVENTS.iter().find(|name| **name == kept.event)?;
+                Some(Draft {
+                    name,
+                    properties: kept.properties.clone(),
+                    up: clock::up_at(kept.at),
+                    minor: kept.minor,
+                })
+            })
+            .collect()
+    }
+}
+
+/// This run's events are kept in memory for [`collected`]. Nothing is read or
+/// sent; only a panic leaves its line in the folder.
+pub fn collect(options: Options) {
+    clock::start();
+    engine::collect(options);
+}
+
+/// What tells a repeated failure from a new one: `main.py` drops an event
+/// whose `once` it saw already, since a failing request fails in every run.
+fn repeats(draft: &Draft) -> Option<String> {
+    let text = |name: &str| draft.properties.get(name).and_then(Value::as_str);
+    let code = text("error_code").unwrap_or_default();
+    match draft.name {
+        "command_failed" => Some(format!("{}:{code}", text("command").unwrap_or_default())),
+        // offline, every request fails, each from a place of its own
+        EXCEPTION if ErrorCode::names_connectivity(code) => Some(code.to_string()),
+        EXCEPTION => {
+            let place = draft.properties.get(EXCEPTION_LIST)?;
+            let place = place.pointer("/0/value").and_then(Value::as_str)?;
+            Some(format!("{place}:{code}"))
+        }
+        _ => None,
+    }
+}
+
+const EXCEPTION_LIST: &str = "$exception_list";
+
+/// The events of this run, for [`deliver`] in a later one.
+pub fn collected() -> Vec<Value> {
+    engine::take()
+        .into_iter()
+        .filter_map(|draft| {
+            let once = repeats(&draft);
+            let mut value = serde_json::to_value(Collected {
+                event: draft.name.into(),
+                at: clock::wall(draft.up),
+                minor: draft.minor,
+                properties: draft.properties,
+            })
+            .ok()?;
+            if let Some(once) = once {
+                value["once"] = json!(once);
+            }
+            Some(value)
+        })
+        .collect()
+}
+
+/// Sends `entries` (what [`collected`] gave and the panel's actions) as
+/// `user`'s, and `daily` once a day. Blocks until it is done. Answers in how
+/// many seconds to run again though nothing new happens, if at all.
+pub fn deliver(
+    options: Options,
+    user: Option<&str>,
+    entries: Vec<Value>,
+    daily: Event,
+) -> Option<u64> {
+    if !options.can_send() {
+        return None;
+    }
+    clock::start();
+    let user = user.filter(|id| event::is_public_id(id));
+    let files = Files::new(options.dir.clone());
+    let debug = options.debug;
+    let mut kept = if debug {
+        Kept::default()
+    } else {
+        Kept::load(&files)
+    };
+    kept.follow(user);
+    kept.add(entries);
+    let now = clock::wall(clock::up_ms());
+    if !kept.tally.is_empty() && (debug || kept.tally.due_in(now) == 0) {
+        let summary = std::mem::take(&mut kept.tally).summary();
+        kept.waiting.push(summary);
+        kept.trim();
+    }
+    if !debug {
+        // before anything is sent: a run that is cut off loses nothing
+        kept.save(&files);
+    }
+    let (name, properties) = daily.into_parts();
+    let daily = Draft {
+        name,
+        properties,
+        up: clock::up_ms(),
+        minor: false,
+    };
+    let ran = engine::run(options, user, kept.drafts(), daily);
+    if debug {
+        return None;
+    }
+    if ran.known && ran.sends {
+        // in the queue now, or sent
+        kept.waiting.clear();
+        kept.save(&files);
+    }
+    if !ran.known || ran.left {
+        return Some(RETRY / MS_PER_SECOND);
+    }
+    let counts = ran.sends && !kept.tally.is_empty();
+    counts.then(|| kept.tally.due_in(now).div_ceil(MS_PER_SECOND))
+}
+
+/// Keeps `entries` for the next [`deliver`]: the plugin is unloading.
+pub fn keep(dir: PathBuf, entries: Vec<Value>) {
+    let files = Files::new(dir);
+    let mut kept = Kept::load(&files);
+    kept.add(entries);
+    kept.save(&files);
+}
+
+/// The player switched it off: nothing stays.
+pub fn forget(dir: PathBuf) {
+    let files = Files::new(dir);
+    if files.exists() {
+        files.wipe();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const AT: i64 = 1_700_000_000_000;
+
+    fn panel(action: Value) -> Value {
+        let mut entry = action;
+        entry["at"] = json!(AT);
+        json!({ "panel": entry })
+    }
+
+    #[test]
+    fn the_panel_adds_up_to_one_summary() {
+        let mut kept = Kept::default();
+        kept.add(vec![
+            panel(json!({ "kind": "screen", "name": "home" })),
+            panel(json!({ "kind": "click", "screen": "home", "button": "recent_game" })),
+            panel(json!({ "kind": "click", "screen": "home", "button": "recent_game" })),
+            panel(json!({ "kind": "left", "name": "home", "seconds": 7 })),
+            panel(json!({ "kind": "toast", "name": "save_restored" })),
+        ]);
+        let summary = kept.tally.summary();
+        assert_eq!(
+            Value::Object(summary.properties),
+            json!({
+                "screens": { "home": 1 },
+                "screen_seconds": { "home": 7 },
+                "clicks": { "home:recent_game": 2 },
+                "toasts": { "save_restored": 1 },
+                "duration_s": 7,
+            })
+        );
+        assert_eq!(kept.tally.due_in(AT), PERIOD);
+        assert_eq!(kept.tally.due_in(AT + PERIOD as i64), 0);
+        // the clock was set back
+        assert_eq!(kept.tally.due_in(AT - HOUR as i64), 0);
+    }
+
+    #[test]
+    fn text_that_is_no_name_never_leaves() {
+        let mut kept = Kept::default();
+        kept.add(vec![
+            panel(json!({ "kind": "screen", "name": "Hollow Knight" })),
+            panel(json!({ "kind": "click", "screen": "home", "button": "/home/deck/x" })),
+            json!({ "collected": {
+                "event": "made_up", "at": AT, "properties": { "title": "Hollow Knight" }
+            } }),
+            json!("nonsense"),
+        ]);
+        let text = serde_json::to_string(&kept.tally).unwrap();
+        assert!(text.contains("home:other") && !text.contains("Hollow") && !text.contains("deck"));
+        let names: Vec<_> = kept.drafts().iter().map(|draft| draft.name).collect();
+        assert_eq!(names, ["$screen", "ui_click"]);
+        assert!(kept.drafts().iter().all(|draft| draft.minor));
+    }
+
+    #[test]
+    fn another_account_starts_over() {
+        let click = panel(json!({ "kind": "click", "screen": "home", "button": "back" }));
+        let mut kept = Kept::default();
+        kept.follow(None);
+        kept.add(vec![click]);
+        // signed out before: it goes to the first account
+        kept.follow(Some("first"));
+        assert!(!kept.tally.is_empty());
+        kept.follow(Some("second"));
+        assert!(kept.tally.is_empty() && kept.waiting.is_empty());
+    }
+
+    #[test]
+    fn the_newest_events_wait() {
+        let mut kept = Kept::default();
+        let event = |n: usize| {
+            json!({ "collected": {
+                "event": "game_added", "at": AT, "properties": { "n": n }
+            } })
+        };
+        kept.add((0..MAX_WAITING + 5).map(event).collect());
+        assert_eq!(kept.waiting.len(), MAX_WAITING);
+        assert_eq!(kept.waiting[0].properties["n"], 5);
+    }
+
+    #[test]
+    fn a_time_before_this_boot_survives() {
+        clock::start();
+        for at in [1, AT, clock::wall(0) - 1, clock::wall(0) + 1] {
+            assert_eq!(clock::wall(clock::up_at(at)), at);
+        }
+    }
+}

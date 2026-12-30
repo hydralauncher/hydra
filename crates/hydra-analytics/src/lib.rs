@@ -10,11 +10,15 @@
 //! that don't look like `snake_case` identifiers count as `other`. The PC's
 //! specs (`specs.rs`) are the one exception.
 //!
+//! The Decky plugin's backend runs once per request, so it can't count in
+//! memory: [`once`] is its side of this crate.
+//!
 //! The local files, in `<userData>/analytics/`:
 //!
 //! - `state.json`: the bucket, the anonymous id, today's counts;
 //! - `queue.jsonl`: events waiting to be sent, one per line;
 //! - `counters.json`: this session's counts as a ready `ui_summary`;
+//! - `kept.json`: what [`once`] holds between two runs;
 //! - `crash.jsonl`: panics and crashes, sent at the next start.
 
 mod clock;
@@ -24,6 +28,7 @@ mod crash;
 mod disk;
 mod engine;
 mod event;
+pub mod once;
 mod place;
 mod settings;
 mod specs;
@@ -34,15 +39,35 @@ use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
 pub use code::{ErrorCode, set_known_codes};
 pub use event::{
     CloudSaveAction, CloudSaveTrigger, DownloadStage, Event, Input, LaunchResult, Outcome,
-    Protocol, RuntimeInstallFailure, RuntimeInstallTrigger, Shop, Version,
+    Protocol, RuntimeInstallFailure, RuntimeInstallTrigger, SaveLocationChange, Shop, Version,
+    one_of,
 };
 pub use specs::{PcSpecs, WindowSpecs};
 
 /// Hydra's self-hosted PostHog.
 pub const HOST: &str = "https://posthog.hydralauncher.gg";
 
+/// Whose events these are: their `app`, and their share in the remote settings.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum App {
+    /// The desktop app.
+    Neo,
+    /// The plugin for Decky Loader.
+    Decky,
+}
+
+impl App {
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            App::Neo => "neo",
+            App::Decky => "decky",
+        }
+    }
+}
+
 pub struct Options {
-    /// `<userData>/analytics`.
+    pub app: App,
+    /// `<userData>/analytics` (the plugin's is in its own state folder).
     pub dir: PathBuf,
     /// The user's switch (`usageAnalytics`, missing means on).
     pub enabled: bool,
@@ -66,6 +91,13 @@ pub struct Options {
     /// [`sends_usage`] changed. Called on any thread, with this crate's lock
     /// held: hand the work to another thread and call nothing here.
     pub usage_changed: fn(),
+}
+
+impl Options {
+    /// The build has a token and a settings URL, or only prints (debug mode).
+    pub(crate) fn can_send(&self) -> bool {
+        self.debug || !self.token.is_empty() && !self.settings_url.is_empty()
+    }
 }
 
 // What a call needs to know before it takes any lock.

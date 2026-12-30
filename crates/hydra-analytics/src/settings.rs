@@ -7,7 +7,7 @@ use serde::Deserialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-use crate::clock;
+use crate::{App, clock};
 
 const TIMEOUT: Duration = Duration::from_secs(15);
 const MAX_BYTES: u64 = 64 * 1024;
@@ -24,14 +24,37 @@ struct Share {
     detail_percent: f64,
 }
 
-#[derive(Clone, Debug, Deserialize)]
-pub struct Settings {
+impl Share {
+    /// The Decky plugin's until the file has one: few install it, so all of
+    /// them count.
+    fn decky() -> Self {
+        Share {
+            percent: 100.0,
+            errors_percent: 100.0,
+            detail_percent: 0.0,
+        }
+    }
+}
+
+/// The file.
+#[derive(Deserialize)]
+struct File {
     version: u32,
     enabled: bool,
     neo: Share,
+    #[serde(default = "Share::decky")]
+    decky: Share,
+    #[serde(default)]
+    users: Value,
+}
+
+/// What it says about one app.
+#[derive(Clone, Debug)]
+pub struct Settings {
+    enabled: bool,
+    share: Share,
     /// Accounts to look at, whatever the percentages say: `{hash, until}`. An
     /// entry that isn't one is skipped.
-    #[serde(default)]
     users: Value,
 }
 
@@ -52,18 +75,26 @@ impl Gates {
 }
 
 impl Settings {
-    fn parse(bytes: &[u8]) -> Option<Self> {
-        let settings: Settings = serde_json::from_slice(bytes).ok()?;
+    fn parse(bytes: &[u8], app: App) -> Option<Self> {
+        let file: File = serde_json::from_slice(bytes).ok()?;
+        let share = match app {
+            App::Neo => file.neo,
+            App::Decky => file.decky,
+        };
         let Share {
             percent,
             errors_percent,
             detail_percent,
-        } = settings.neo;
-        let valid = settings.version == FILE_VERSION
+        } = share;
+        let valid = file.version == FILE_VERSION
             && [percent, errors_percent, detail_percent]
                 .iter()
                 .all(|p| (0.0..=MAX_PERCENT).contains(p));
-        valid.then_some(settings)
+        valid.then_some(Settings {
+            enabled: file.enabled,
+            share,
+            users: file.users,
+        })
     }
 
     pub fn gates(&self, bucket: u16, user: Option<&str>) -> Gates {
@@ -77,11 +108,11 @@ impl Settings {
         }
         let in_share =
             |percent: f64| self.enabled && f64::from(bucket) < percent * BUCKETS_PER_PERCENT;
-        let usage = in_share(self.neo.percent);
+        let usage = in_share(self.share.percent);
         Gates {
             usage,
-            errors: in_share(self.neo.errors_percent),
-            detail: usage && in_share(self.neo.detail_percent),
+            errors: in_share(self.share.errors_percent),
+            detail: usage && in_share(self.share.detail_percent),
             listed: false,
         }
     }
@@ -104,7 +135,7 @@ impl Settings {
 }
 
 /// Reads the file (background thread). `None`: unreachable or not valid.
-pub fn fetch(client: &reqwest::blocking::Client, url: &str) -> Option<Settings> {
+pub fn fetch(client: &reqwest::blocking::Client, url: &str, app: App) -> Option<Settings> {
     let response = client.get(url).timeout(TIMEOUT).send().ok()?;
     if !response.status().is_success() {
         return None;
@@ -116,9 +147,45 @@ pub fn fetch(client: &reqwest::blocking::Client, url: &str) -> Option<Settings> 
         .map(str::to_string);
     let mut body = Vec::new();
     response.take(MAX_BYTES).read_to_end(&mut body).ok()?;
-    let settings = Settings::parse(&body)?;
+    let settings = Settings::parse(&body, app)?;
     if let Some(date) = date {
         clock::correct(&date);
     }
     Some(settings)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const LAST_BUCKET: u16 = 9_999;
+
+    fn gates(file: &str, app: App) -> Gates {
+        Settings::parse(file.as_bytes(), app)
+            .unwrap()
+            .gates(LAST_BUCKET, None)
+    }
+
+    #[test]
+    fn the_plugin_counts_everyone_until_it_has_a_share() {
+        let without = r#"{ "version": 1, "enabled": true,
+            "neo": { "percent": 50, "errorsPercent": 50, "detailPercent": 0 } }"#;
+        assert!(!gates(without, App::Neo).any());
+        let plugin = gates(without, App::Decky);
+        assert!(plugin.usage && plugin.errors && !plugin.detail);
+
+        let with = r#"{ "version": 1, "enabled": true,
+            "neo": { "percent": 100, "errorsPercent": 100, "detailPercent": 0 },
+            "decky": { "percent": 0, "errorsPercent": 100, "detailPercent": 100 } }"#;
+        let plugin = gates(with, App::Decky);
+        assert!(!plugin.usage && plugin.errors && !plugin.detail);
+        assert!(gates(with, App::Neo).usage);
+    }
+
+    #[test]
+    fn off_stops_the_plugin_too() {
+        let off = r#"{ "version": 1, "enabled": false,
+            "neo": { "percent": 100, "errorsPercent": 100, "detailPercent": 100 } }"#;
+        assert!(!gates(off, App::Decky).any());
+    }
 }

@@ -85,16 +85,33 @@ impl State {
     }
 
     /// `started_at` (ISO): when the game started, if before now (a custom
-    /// game added while it runs).
-    pub fn start_session(&mut self, key: &str, counts_playtime: bool, started_at: Option<String>) {
+    /// game added while it runs). `facts`: what the usage data says of the
+    /// session once it ends.
+    pub fn start_session(
+        &mut self,
+        key: &str,
+        counts_playtime: bool,
+        started_at: Option<String>,
+        facts: Value,
+    ) {
         let started_at = started_at.unwrap_or_else(hydra_core::library_actions::now_iso);
         self.section_mut("sessions").insert(
             key.to_string(),
             json!({
                 "startedAt": started_at,
                 "countsPlaytime": counts_playtime,
+                "facts": facts,
             }),
         );
+    }
+
+    /// Adds to the time the running session was played (`playedMs`): the time
+    /// since its start has the device's sleep in it.
+    pub fn add_played(&mut self, key: &str, delta: f64) {
+        if let Some(session) = self.section_mut("sessions").get_mut(key) {
+            let played = session.get("playedMs").and_then(Value::as_f64);
+            session["playedMs"] = json!(played.unwrap_or(0.0) + delta);
+        }
     }
 
     /// Ends the session, and keeps when it ran as the game's last session.
@@ -155,6 +172,17 @@ impl State {
 
     pub fn cloud(&self, key: &str) -> Option<&Value> {
         self.section("cloud")?.get(key)
+    }
+
+    /// How many games have a save in the cloud.
+    pub fn saved_games(&self) -> u32 {
+        let saved = self.section("cloud").map_or(0, |games| {
+            games
+                .values()
+                .filter(|cloud| cloud.get("remoteUpdatedAt").is_some_and(Value::is_string))
+                .count()
+        });
+        u32::try_from(saved).unwrap_or(u32::MAX)
     }
 
     pub fn put_cloud(&mut self, key: &str, cloud: &Value) {
