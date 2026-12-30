@@ -218,9 +218,19 @@ $dots-fade-height: 180px;
       }
     }
 
-    .profile-gamification-pills {
+    .profile-showcase-hero__text {
+      gap: globals.$spacing-unit;
+    }
+
+    .profile-showcase-hero__text > .profile-gamification-pills {
+      margin-top: 0;
+      margin-left: -9px;
       opacity: 0.5;
       pointer-events: none;
+
+      @include globals.phone {
+        margin-left: 0;
+      }
     }
   }
 

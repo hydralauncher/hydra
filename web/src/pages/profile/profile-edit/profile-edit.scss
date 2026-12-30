@@ -3,6 +3,7 @@
 
 $field-bg: rgba(13, 13, 13, 0.5);
 $field-pad: 8px;
+$field-border: rgba(255, 255, 255, 0.26);
 $bio-width: 480px;
 $hover-duration: 0.2s;
 
@@ -10,7 +11,7 @@ $hover-duration: 0.2s;
   box-sizing: border-box;
   max-width: 100%;
   padding: 4px $field-pad;
-  border: 1px solid $inset-border;
+  border: 1px solid $field-border;
   border-radius: 8px;
   background-color: $field-bg;
   font-family: inherit;
@@ -19,7 +20,7 @@ $hover-duration: 0.2s;
     background-color ease $hover-duration;
 
   &:hover {
-    border-color: rgba(255, 255, 255, 0.2);
+    border-color: rgba(255, 255, 255, 0.4);
   }
 
   &:focus {
