@@ -1370,6 +1370,7 @@ export function createPersona5RoyalEngine({
   const LV9 = ["sLv", "slv"].map((k) => D.sp[k][3] / 0.84);
   for (const k in D.slots)
     for (const q of D.slots[k]) {
+      if (!q) continue;
       const j = (D.saves[k].journey || []).find(
         (j) => j.m === q[0] && j.d === q[1] && j.sec === q[6]
       );
@@ -3763,10 +3764,10 @@ export function createPersona5RoyalEngine({
     if (c !== o || i !== oi) {
       cam.style.cssText = cm10(c, i, P);
       if (c !== o) {
-        cam.offsetWidth;
+        cam.getBoundingClientRect();
         cam.classList.remove("cut10");
         cam.classList.remove("in10");
-        cam.offsetWidth;
+        cam.getBoundingClientRect();
         cam.classList.add("in10");
       }
       q(".bx10").innerHTML = bx10(D.aw.c[c][i], P);
@@ -4487,6 +4488,22 @@ export function createPersona5RoyalEngine({
         a = D.aw.c.flat();
       return a.filter((i) => dn10(i, P)).length + "/" + a.length;
     },
+    party: () =>
+      S.party
+        .filter((p) => p.joined)
+        .map(
+          (p) =>
+            NL(p.name) +
+            " " +
+            lvT() +
+            " " +
+            p.lv +
+            ", HP " +
+            p.hp +
+            ", SP " +
+            p.sp
+        )
+        .join("; "),
     text: () => txt9(page.board),
   };
   const tiles = {
@@ -4530,7 +4547,7 @@ export function createPersona5RoyalEngine({
     },
     "phantom-thieves": {
       mode: "fill",
-      summary: summary.text,
+      summary: summary.party,
       sizes: { "1x2": wParty, "2x2": zParty },
       base: "1x2",
     },

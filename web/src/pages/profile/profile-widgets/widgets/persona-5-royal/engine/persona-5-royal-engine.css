@@ -519,7 +519,9 @@ header.top h1 {
   left: -4px;
   top: -6px;
   color: #ff3b6b;
-  font: 20px/1 Arial;
+  font:
+    20px/1 Arial,
+    sans-serif;
   text-shadow:
     1px 1px 0 #000,
     -1px -1px 0 #fff;
@@ -1380,15 +1382,6 @@ h2.sec {
 .pers .stk .sx:focus-visible {
   background: var(--red);
   transform: translateX(3px);
-}
-.pers .stt .s span i {
-  animation: grow 0.7s cubic-bezier(0.2, 1.2, 0.4, 1) backwards;
-  animation-delay: calc(0.3s + var(--d, 0) * 70ms);
-}
-@keyframes grow {
-  from {
-    width: 0 !important;
-  }
 }
 .soc .val {
   transform-origin: 78px 88px;
