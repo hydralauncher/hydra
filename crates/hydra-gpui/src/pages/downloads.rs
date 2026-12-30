@@ -17,7 +17,7 @@ use hydra_core::repacks::Downloader;
 use hydra_db::keys;
 use hydra_downloads::eta::Eta;
 use hydra_downloads::layout::{self, Download};
-use hydra_downloads::manager::Progress;
+use hydra_downloads::manager::{Progress, Verification};
 use serde_json::Value;
 
 use crate::app::{self, tr, tr_with};
@@ -35,6 +35,8 @@ use crate::{shell, ui_thread};
 const MAX_SPEED_HISTORY: usize = 300;
 const CHART_BACKGROUND: [u8; 3] = [0x1a, 0x1a, 0x1a];
 const COLOR_DISTANCE_THRESHOLD: f64 = 28.0;
+/// The line under a title that says a verification found damage.
+const DAMAGED_TEXT: u32 = 0xff8a9e;
 
 struct Entry {
     id: String,
@@ -1438,12 +1440,23 @@ impl DownloadsPage {
             ),
             None => final_size(download, None),
         };
+        // its files are verified, or a verification found damage
+        let verification = state.verifications.get(&entry.id);
+        let checking = match verification {
+            Some(Verification::Checking { progress }) => Some(*progress),
+            _ => None,
+        };
+        let damaged = match verification {
+            Some(Verification::Damaged { bytes, .. }) => Some(*bytes),
+            _ => None,
+        };
         // seeding: the engine seeds it, or the record says so
-        let seeding = state.seeding.contains(&entry.id) || (progress == 1.0 && status == "seeding");
+        let seeding = verification.is_none()
+            && (state.seeding.contains(&entry.id) || (progress == 1.0 && status == "seeding"));
         // the row's bar eases its width (0.3s)
         let bar = {
             let now = Instant::now();
-            let want = progress.clamp(0.0, 1.0) as f32;
+            let want = checking.unwrap_or(progress).clamp(0.0, 1.0) as f32;
             let t = self
                 .bars
                 .entry(entry.id.clone())
@@ -1458,7 +1471,10 @@ impl DownloadsPage {
         let resumable = queued_group
             && !starting
             && (progress != 1.0 || (downloader == Some(Downloader::Epic) && status != "complete"));
-        let step = if finished {
+        // a verification takes the place of the finished download's next step
+        let step = if verification.is_some() {
+            ""
+        } else if finished {
             completed_step(
                 entry,
                 crate::services::games::is_running(&entry.id, cx),
@@ -1611,10 +1627,35 @@ impl DownloadsPage {
                                         .text_color(hex(theme::SUCCESS))
                                         .child(tr("downloads.seeding")),
                                 )
-                            }),
+                            })
+                            .children(damaged.map(|bytes| {
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(4.))
+                                    .child(
+                                        svg()
+                                            .path(icon("alert-14"))
+                                            .size(px(14.))
+                                            .text_color(hex(DAMAGED_TEXT)),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_size(px(theme::SMALL_SIZE))
+                                            .font_weight(FontWeight::BOLD)
+                                            .text_color(hex(DAMAGED_TEXT))
+                                            .child(tr_with(
+                                                "downloads.verify_damaged",
+                                                &[(
+                                                    "size",
+                                                    crate::data::format_bytes(bytes).into(),
+                                                )],
+                                            )),
+                                    )
+                            })),
                     ),
             );
-        let progress_col = queued_group.then(|| {
+        let progress_col = (queued_group || checking.is_some()).then(|| {
             div()
                 .w(px(200.))
                 .flex_none()
@@ -1625,10 +1666,15 @@ impl DownloadsPage {
                     div()
                         .flex()
                         .justify_end()
+                        .when(checking.is_some(), |d| {
+                            d.justify_between().child(tr("downloads.verifying_files"))
+                        })
                         .text_size(px(theme::SMALL_SIZE))
                         .font_weight(FontWeight::BOLD)
                         .text_color(white(0.8))
-                        .child(if awaiting {
+                        .child(if let Some(checked) = checking {
+                            format_progress(checked, 0)
+                        } else if awaiting {
                             tr("downloads.waiting_for_debrid").to_string()
                         } else {
                             format_progress(progress, 2)
@@ -1779,6 +1825,39 @@ impl DownloadsPage {
                 .into_any_element(),
             ),
             _ => {}
+        }
+        if checking.is_some() {
+            let id = id.clone();
+            actions.push(
+                step_button(
+                    "verify-stop",
+                    false,
+                    Some("x-circle"),
+                    tr("downloads.verify_stop"),
+                    true,
+                )
+                .on_click(move |_, _, _| {
+                    let (shop, object_id) = split_id(&id);
+                    downloads::stop_verifying(shop, object_id);
+                })
+                .into_any_element(),
+            );
+        } else if damaged.is_some() {
+            let id = id.clone();
+            actions.push(
+                step_button(
+                    "verify-repair",
+                    true,
+                    Some("sync-16"),
+                    tr("downloads.verify_repair"),
+                    true,
+                )
+                .on_click(move |_, _, _| {
+                    let (shop, object_id) = split_id(&id);
+                    downloads::repair_files(shop, object_id);
+                })
+                .into_any_element(),
+            );
         }
         if resumable {
             let id = id.clone();
@@ -2022,7 +2101,28 @@ fn show_row_menu(
                     .disabled(download.get("extracting").and_then(Value::as_bool) == Some(true)),
             );
         }
-        if downloader == Some(Downloader::Torrent) {
+        let verification =
+            downloads::state(cx).and_then(|s| s.read(cx).verifications.get(id).cloned());
+        match verification {
+            Some(Verification::Checking { .. }) => items.push(Item::new(
+                "stop-verifying",
+                tr("downloads.verify_stop"),
+                "x-circle",
+            )),
+            Some(Verification::Damaged { .. }) => items.push(Item::new(
+                "repair-files",
+                tr("downloads.verify_repair"),
+                "sync-16",
+            )),
+            None if hydra_downloads::manager::can_verify(&download) => items.push(Item::new(
+                "verify-files",
+                tr("downloads.verify_files"),
+                "shield-check",
+            )),
+            None => {}
+        }
+        // a verification holds the torrent: seeding waits for it
+        if downloader == Some(Downloader::Torrent) && verification.is_none() {
             if status == "seeding" {
                 items.push(Item::new(
                     "stop-seeding",
@@ -2106,6 +2206,9 @@ fn show_row_menu(
                 "delete" => confirm_delete(id.clone(), cx),
                 "stop-seeding" => downloads::pause_seed(shop, object_id),
                 "resume-seeding" => downloads::resume_seed(shop, object_id),
+                "verify-files" => downloads::verify_files(shop, object_id),
+                "stop-verifying" => downloads::stop_verifying(shop, object_id),
+                "repair-files" => downloads::repair_files(shop, object_id),
                 "run-installer" => completed_action(&id, "install", cx),
                 other => completed_action(&id, other, cx),
             }
@@ -2206,6 +2309,7 @@ impl Render for DownloadsPage {
                 seeding: s.seeding.clone(),
                 ps4_pkg_job: s.ps4_pkg_job.clone(),
                 resuming: s.resuming.clone(),
+                verifications: s.verifications.clone(),
             }
         };
         let in_megabytes = app::preference("showDownloadSpeedInMegabytes");

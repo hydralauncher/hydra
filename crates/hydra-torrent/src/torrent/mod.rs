@@ -146,6 +146,14 @@ struct Cached {
     value: Value,
     created: Instant,
 }
+/// How a game's torrent starts.
+#[derive(Clone, Copy, PartialEq)]
+enum Start {
+    Download,
+    Seed,
+    /// Checks every file against the torrent's hashes and downloads nothing
+    Verify,
+}
 /// A torrent to add.
 struct Source<'a> {
     magnet: &'a str,
@@ -659,6 +667,11 @@ impl Engine {
                     })
                     .collect(),
             ),
+            "verify_status" => request.params["game_id"]
+                .as_str()
+                .and_then(|id| self.downloads.get(id))
+                .and_then(|d| Self::status(d).ok())
+                .unwrap_or(Value::Null),
             "torrent_files" => {
                 self.files(request);
                 return;
@@ -766,6 +779,7 @@ impl Engine {
             .to_string();
         if [
             "start",
+            "verify",
             "pause",
             "cancel",
             "resume_seeding",
@@ -777,9 +791,14 @@ impl Engine {
             let _ = request.reply.send(Err("invalid_game_id".into()));
             return;
         }
-        if action == "start" || action == "resume_seeding" {
-            let seed = action == "resume_seeding";
-            self.start(request, game, seed);
+        let start = match action {
+            "start" => Some(Start::Download),
+            "resume_seeding" => Some(Start::Seed),
+            "verify" => Some(Start::Verify),
+            _ => None,
+        };
+        if let Some(start) = start {
+            self.start(request, game, start);
             return;
         }
         let result = (|| -> Result<()> {
@@ -817,7 +836,10 @@ impl Engine {
         })();
         let _ = request.reply.send(result.map(|_| Value::Null));
     }
-    fn start(&mut self, request: Request, game: String, seed: bool) {
+    fn start(&mut self, request: Request, game: String, start: Start) {
+        // a verification only uploads: it must not fetch what it finds missing
+        let seed = start != Start::Download;
+        let verify = start == Start::Verify;
         let result = (|| -> Result<Option<Job>> {
             let magnet = request.params["url"].as_str().ok_or("invalid_url")?;
             if !magnet.starts_with("magnet") {
@@ -826,7 +848,7 @@ impl Engine {
             let path = request.params["save_path"]
                 .as_str()
                 .ok_or("invalid_save_path")?;
-            let indices = if seed {
+            let indices = if start == Start::Seed {
                 None
             } else {
                 validation::indices(&request.params["file_indices"])?
@@ -837,11 +859,16 @@ impl Engine {
                 .map(|(_, hash)| hash);
             self.cancel_jobs(&game);
             // Resume in place (keeping peers and state) unless the folder or
-            // the file selection changed; then add the torrent again.
-            if let Some(existing) = self.downloads.get(&game) {
+            // the file selection changed; then add the torrent again. A
+            // verification always adds it again: that is what checks the files.
+            if let Some(existing) = self.downloads.get(&game).filter(|_| !verify) {
                 if existing.save_path == path
                     && selection_is_applied(&existing.handle, indices.as_deref())?
                 {
+                    if !seed {
+                        // a verified torrent only uploaded until now
+                        existing.handle.download_mode(indices.is_some())?;
+                    }
                     existing.handle.resume()?;
                     for tracker in &trackers {
                         if let Err(e) = existing.handle.add_tracker(tracker) {
@@ -855,6 +882,14 @@ impl Engine {
                 }
             }
             let mut resume = self.resume_for(hash.as_deref(), path, seed);
+            if verify {
+                if let Some(resume) = &mut resume {
+                    resume.pieces = false;
+                }
+                if self.active.as_deref() == Some(&game) {
+                    self.active = None;
+                }
+            }
             if let Some(old) = self.downloads.remove(&game) {
                 old.handle.pause()?;
                 // Its last writes may still be on their way to the disk: keep

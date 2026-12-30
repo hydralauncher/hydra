@@ -12,7 +12,7 @@ use hydra_analytics::{DownloadStage, Protocol};
 use hydra_bp_data::toast::ToastType;
 use hydra_core::repacks::Downloader;
 use hydra_downloads::layout;
-use hydra_downloads::manager::{Event, Manager, Progress, StartPayload};
+use hydra_downloads::manager::{Event, Manager, Progress, StartPayload, Verification};
 use serde_json::Value;
 
 use crate::app::{self, tr, tr_with};
@@ -41,6 +41,8 @@ pub struct Downloads {
     /// first progress, seconds later (a torrent's metadata: up to a minute).
     /// The value: the manager answered.
     pub resuming: HashMap<String, bool>,
+    /// The file verifications that run or found damage, by download id.
+    pub verifications: HashMap<String, Verification>,
 }
 
 struct DownloadsGlobal(Entity<Downloads>);
@@ -369,6 +371,23 @@ fn on_event(event: Event, cx: &mut App) {
             // every 2 seconds: only a change redraws the views
             if state(cx).is_some_and(|s| s.read(cx).seeding != seeding) {
                 update(cx, |d, _| d.seeding = seeding);
+            }
+        }
+        Event::Verifications(verifications) => {
+            if state(cx).is_some_and(|s| s.read(cx).verifications != verifications) {
+                update(cx, |d, _| d.verifications = verifications);
+            }
+        }
+        Event::Verified {
+            title,
+            game_id,
+            damaged_bytes,
+        } => {
+            log::info!("[Downloads] {game_id} verified: damaged bytes {damaged_bytes:?}");
+            let title = [("title", title.into())];
+            match damaged_bytes {
+                Some(_) => toast::warning(tr_with("downloads.verify_damaged_toast", &title), cx),
+                None => toast::success(tr_with("downloads.verify_intact_toast", &title), cx),
             }
         }
         Event::Halted { title, game_id } => {
@@ -774,6 +793,46 @@ pub fn resume_seed(shop: &str, object_id: &str) {
         "seed-resume",
         move |m| m.resume_game_seed(&shop, &object_id),
         |_, _| {},
+    );
+}
+
+/// Checks a finished torrent's files against the torrent's hashes.
+pub fn verify_files(shop: &str, object_id: &str) {
+    let (shop, object_id) = (shop.to_string(), object_id.to_string());
+    run(
+        "verify-files",
+        move |m| m.verify_files(&shop, &object_id),
+        |result, cx| {
+            if let Err(error) = result {
+                log::error!("[Downloads] Could not verify files: {error}");
+                toast::error(tr("downloads.verify_failed"), cx);
+            }
+        },
+    );
+}
+
+/// Stops a running verification.
+pub fn stop_verifying(shop: &str, object_id: &str) {
+    let (shop, object_id) = (shop.to_string(), object_id.to_string());
+    run(
+        "verify-stop",
+        move |m| m.stop_verifying(&shop, &object_id),
+        |_, _| {},
+    );
+}
+
+/// Downloads again what a verification found damaged.
+pub fn repair_files(shop: &str, object_id: &str) {
+    let (shop, object_id) = (shop.to_string(), object_id.to_string());
+    run(
+        "verify-repair",
+        move |m| m.repair_files(&shop, &object_id),
+        |result, cx| {
+            if let Err(error) = result {
+                log::error!("[Downloads] Could not repair files: {error}");
+                toast::error(tr("downloads.verify_failed"), cx);
+            }
+        },
     );
 }
 

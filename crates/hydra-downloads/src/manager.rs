@@ -15,6 +15,7 @@ mod network;
 mod orchestrate;
 mod resolve;
 mod torrent;
+mod verify;
 
 pub use disk::{
     DiskSpace, DiskUsage, MINIMUM_FREE_DISK_SPACE_BYTES, disk_usage, download_disk_space,
@@ -24,6 +25,7 @@ pub use orchestrate::PlacementTarget;
 pub use resolve::TorrentFiles;
 pub use torrent::status::SEEDING as TORRENT_SEEDING;
 pub use torrent::{SeedStatus, TorrentBridge};
+pub use verify::{Verification, can_verify};
 
 use std::collections::HashMap;
 use std::sync::atomic::AtomicBool;
@@ -147,6 +149,15 @@ pub enum Event {
     },
     /// The torrents the engine seeds.
     SeedingStatus(Vec<SeedStatus>),
+    /// The file verifications that run or found damage, by download id.
+    Verifications(HashMap<String, Verification>),
+    /// A verification finished: `damaged_bytes` is what it found missing or
+    /// damaged (`None`: every file is intact).
+    Verified {
+        title: String,
+        game_id: String,
+        damaged_bytes: Option<f64>,
+    },
     /// A download stopped with an error nobody waited for (a start that fails
     /// answers its caller instead).
     Failed { game_id: String, error: String },
@@ -218,6 +229,8 @@ pub struct Manager {
     network: Mutex<network::NetworkState>,
     /// The active download's recent progress.
     eta: Mutex<crate::eta::Meter>,
+    /// The file verifications that run or found damage, by download id.
+    verifications: Mutex<HashMap<String, Verification>>,
 }
 
 fn now_ms() -> f64 {
@@ -275,6 +288,7 @@ impl Manager {
             disk: Mutex::new(disk::DiskState::default()),
             network_binding: Mutex::new(String::new()),
             network: Mutex::new(network::NetworkState::default()),
+            verifications: Mutex::new(HashMap::new()),
             eta: Mutex::default(),
         })
     }
@@ -1594,6 +1608,7 @@ impl Manager {
                     this.watch();
                     // the seed status
                     this.watch_seeds();
+                    this.watch_verifications();
                 }
             })
             .expect("download watcher");
