@@ -829,6 +829,14 @@ p=lid(p,e0,g.x);p=lid(p,e1,g.y);vec2 v=vec2(p.x/A,p.y);if(v.x<0.||v.x>1.||v.y<0.
         st();
       });
       new Set(Q.map((q) => q.t)).forEach((x) => io.observe(x));
+      page.signal.addEventListener(
+        "abort",
+        () => {
+          io.disconnect();
+          vis.clear();
+        },
+        { once: true }
+      );
     }
   }
   function wParty() {
@@ -1063,6 +1071,14 @@ p=lid(p,e0,g.x);p=lid(p,e1,g.y);vec2 v=vec2(p.x/A,p.y);if(v.x<0.||v.x>1.||v.y<0.
   function pPlay() {
     page.queryAll("#pf .p4v").forEach(pPl1);
   }
+  function watch(v, seen) {
+    const o = new IntersectionObserver((es) => {
+      if (v.isConnected) seen(es[es.length - 1].isIntersecting);
+      else o.disconnect();
+    });
+    o.observe(v);
+    page.signal.addEventListener("abort", () => o.disconnect(), { once: true });
+  }
   function pPl1(v) {
     const p = pOrd()[PI[K] || 0],
       q = PV[p.name];
@@ -1086,13 +1102,10 @@ p=lid(p,e0,g.x);p=lid(p,e1,g.y);vec2 v=vec2(p.x/A,p.y);if(v.x<0.||v.x>1.||v.y<0.
     }
     v.src = vb(u);
     if (rm) return;
-    new IntersectionObserver((es, o) => {
-      if (!v.isConnected) {
-        o.disconnect();
-        return;
-      }
-      es[es.length - 1].isIntersecting ? v.play().catch(() => {}) : v.pause();
-    }).observe(v);
+    watch(v, (on) => {
+      if (on) v.play().catch(() => {});
+      else v.pause();
+    });
   }
   function pSel(i, f) {
     const A = page.board.getRootNode().activeElement,
@@ -1369,10 +1382,9 @@ p=lid(p,e0,g.x);p=lid(p,e1,g.y);vec2 v=vec2(p.x/A,p.y);if(v.x<0.||v.x>1.||v.y<0.
     S1.addEventListener("ended", sw, { once: true });
     go(W1);
     S1.play().catch(sw);
-    new IntersectionObserver((es) => {
-      const on = es[es.length - 1].isIntersecting;
+    watch(W1, (on) => {
       [W1, cur].forEach((v) => (on ? v.ended || go(v) : v.pause()));
-    }).observe(W1);
+    });
   }
   page.listen("click", (e) => {
     const cb = e.target.closest("[data-cm]");
@@ -2921,6 +2933,17 @@ p=lid(p,e0,g.x);p=lid(p,e1,g.y);vec2 v=vec2(p.x/A,p.y);if(v.x<0.||v.x>1.||v.y<0.
       m: d ? d[2] : 5,
     };
   };
+  function tarText(r) {
+    if (!r.some((v) => v > 0)) return t("Not explored yet.");
+    const A = S.ax ? abA(r[0]) : null,
+      floor = A
+        ? [t("Deepest floor") + " " + A.nm + (A.b ? " B" + A.b : "")]
+        : [],
+      rows = r.map((v, i) => [v, i]).filter((x) => x[0] > 0 && (!A || x[1]));
+    return [...floor, ...rows.map((x) => t(...TR7[x[1]]) + " " + n(x[0]))].join(
+      ", "
+    );
+  }
   function wAby(em) {
     const r = em ? [] : zS().r,
       E = !r.some((v) => v > 0),
@@ -2937,18 +2960,7 @@ p=lid(p,e0,g.x);p=lid(p,e1,g.y);vec2 v=vec2(p.x/A,p.y);if(v.x<0.||v.x>1.||v.y<0.
       ";--a2:" +
       C[1] +
       '" role="img" aria-label="' +
-      esc(
-        t("Abyss of Time") +
-          (E
-            ? ": " + t("Not explored yet.")
-            : ": " +
-              t("Deepest floor") +
-              " " +
-              A.nm +
-              (A.b ? " B" + A.b : "") +
-              ", " +
-              rows.map((x) => t(...TR7[x[1]]) + " " + n(x[0])).join(", "))
-      ) +
+      esc(t("Abyss of Time") + ": " + tarText(r)) +
       '">' +
       '<i class="ca7"></i><svg class="dg7" viewBox="0 0 708 348" preserveAspectRatio="none" aria-hidden="true"><path d="M336 0H756L545 348H125Z"/></svg>' +
       '<svg class="wd7" width="' +
@@ -3022,13 +3034,7 @@ p=lid(p,e0,g.x);p=lid(p,e1,g.y);vec2 v=vec2(p.x/A,p.y);if(v.x<0.||v.x>1.||v.y<0.
       '<div class="tl s42 tar7' +
       (E ? " e7" : "") +
       '" role="img" aria-label="' +
-      esc(
-        TNM() +
-          (E
-            ? ": " + t("Not explored yet.")
-            : ": " +
-              rows.map((x) => t(...TR7[x[1]]) + " " + n(x[0])).join(", "))
-      ) +
+      esc(TNM() + ": " + tarText(r)) +
       '">' +
       '<i class="sk7"></i><i class="mn7">' +
       spr("tw:moon", 250) +
@@ -3569,7 +3575,7 @@ p=lid(p,e0,g.x);p=lid(p,e1,g.y);vec2 v=vec2(p.x/A,p.y);if(v.x<0.||v.x>1.||v.y<0.
     },
     tartarus: {
       mode: "center",
-      summary: () => txt9(page.query("#pf .tar7")),
+      summary: () => tarText(zS().r),
       sizes: { "4x2": () => wTar() },
       base: "4x2",
     },
