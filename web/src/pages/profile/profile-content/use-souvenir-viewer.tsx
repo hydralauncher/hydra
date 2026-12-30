@@ -34,14 +34,8 @@ export function useSouvenirViewer({
   onLoadMore,
   onRequestedSouvenirHandled,
 }: Readonly<UseSouvenirViewerOptions>) {
-  const {
-    userProfile,
-    isMe,
-    souvenirsTotal,
-    hasMoreSouvenirsFailed,
-    updateSouvenir,
-    removeSouvenir,
-  } = useContext(userProfileContext);
+  const { userProfile, isMe, souvenirsTotal, updateSouvenir, removeSouvenir } =
+    useContext(userProfileContext);
   const { userDetails } = useUserDetails();
   const { t } = useTranslation("user_profile");
   const attemptedDeepLinkPagesRef = useRef(new Set<string>());
@@ -174,11 +168,7 @@ export function useSouvenirViewer({
           items={captures}
           total={hasMore ? souvenirsTotal : souvenirs.length}
           souvenirs={controls}
-          onLoadMore={
-            hasMore && !isLoading && !hasMoreSouvenirsFailed
-              ? onLoadMore
-              : undefined
-          }
+          onLoadMore={hasMore && !isLoading ? onLoadMore : undefined}
         />
       ) : (
         <SouvenirLightbox
