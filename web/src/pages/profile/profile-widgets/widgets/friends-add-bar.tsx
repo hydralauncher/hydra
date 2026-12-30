@@ -1,5 +1,6 @@
 import type { FormEvent, MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { AnimatePresence, motion } from "framer-motion";
 import { PersonAddIcon } from "@primer/octicons-react";
 import { Link } from "react-router";
 import { Button } from "@renderer/components";
@@ -11,6 +12,12 @@ import type { WidgetFriend } from "./friends-api";
 import { FriendAvatar } from "./friends-avatar";
 import { FriendRowPlaceholder } from "./friends-row";
 import { useFriendByCode } from "./use-friend-by-code";
+
+const RESULT_HEIGHT_PX = 60;
+const RESULT_MOTION = {
+  duration: 0.45,
+  ease: [0.22, 1, 0.36, 1],
+} as const;
 
 interface AddFriendBarProps {
   friends: WidgetFriend[];
@@ -47,34 +54,57 @@ export function AddFriendBar({
 
   return (
     <form className="friends-dialog__add" onSubmit={submit}>
+      <h4 className="profile-dialog__heading">{tFriends("add_friend")}</h4>
       <div aria-live="polite">
-        {lookup.status === "loading" && <FriendRowPlaceholder />}
-        {lookup.status === "missing" && (
-          <p className="friends-dialog__add-note">
-            {tFriends("friend_code_not_found")}
-          </p>
-        )}
-        {lookup.status === "error" && (
-          <p className="friends-dialog__add-note">{t("try_again")}</p>
-        )}
-        {lookup.status === "found" && (
-          <Link
-            to={buildProfilePath(friendCode)}
-            className="friends-row"
-            draggable={false}
-            data-track="friend_profile"
-            onClick={onVisit}
-          >
-            <FriendAvatar
-              friend={{ ...lookup.person, isOnline: false }}
-              hasStatus={false}
-            />
-            <span className="friends-row__text">
-              <b>{lookup.person.displayName}</b>
-              {reason && <span className="friends-row__line">{reason}</span>}
-            </span>
-          </Link>
-        )}
+        <AnimatePresence initial={false}>
+          {lookup.status !== "idle" && (
+            <motion.div
+              key="result"
+              className="friends-dialog__result"
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: RESULT_HEIGHT_PX, opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={RESULT_MOTION}
+            >
+              <motion.div
+                key={lookup.status}
+                initial={{ opacity: 0, y: 16, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                transition={RESULT_MOTION}
+              >
+                {lookup.status === "loading" && <FriendRowPlaceholder />}
+                {lookup.status === "missing" && (
+                  <p className="friends-dialog__add-note">
+                    {tFriends("friend_code_not_found")}
+                  </p>
+                )}
+                {lookup.status === "error" && (
+                  <p className="friends-dialog__add-note">{t("try_again")}</p>
+                )}
+                {lookup.status === "found" && (
+                  <Link
+                    to={buildProfilePath(friendCode)}
+                    className="friends-row"
+                    draggable={false}
+                    data-track="friend_profile"
+                    onClick={onVisit}
+                  >
+                    <FriendAvatar
+                      friend={{ ...lookup.person, isOnline: false }}
+                      hasStatus={false}
+                    />
+                    <span className="friends-row__text">
+                      <b>{lookup.person.displayName}</b>
+                      {reason && (
+                        <span className="friends-row__line">{reason}</span>
+                      )}
+                    </span>
+                  </Link>
+                )}
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
       <div className="friends-dialog__add-field">
         <label className="friends-dialog__search">
