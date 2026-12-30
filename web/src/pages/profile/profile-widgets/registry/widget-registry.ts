@@ -161,6 +161,13 @@ import {
   DaveTasteWidget,
 } from "../widgets/dave/dave-sushi-widgets";
 import type { NineSolsWidgetType } from "../widgets/nine-sols/nine-sols-types";
+import type { GeometryDashWidgetType } from "../widgets/geometry-dash/geometry-dash-types";
+import { GeometryDashMainLevelsWidget } from "../widgets/geometry-dash/geometry-dash-levels";
+import { GeometryDashProfileWidget } from "../widgets/geometry-dash/geometry-dash-profile";
+import { GeometryDashPathsWidget } from "../widgets/geometry-dash/geometry-dash-paths";
+import { GeometryDashIconKitWidget } from "../widgets/geometry-dash/geometry-dash-kit";
+import { GeometryDashRewardsWidget } from "../widgets/geometry-dash/geometry-dash-rewards";
+import { GeometryDashMyLevelsWidget } from "../widgets/geometry-dash/geometry-dash-my-levels";
 import {
   NineSolsArrowsWidget,
   NineSolsJadesWidget,
@@ -232,7 +239,8 @@ export type StatsGame =
   | "resident-evil-7"
   | "hades"
   | "hades2"
-  | "nine-sols";
+  | "nine-sols"
+  | "geometry-dash";
 
 export interface WidgetSpec extends WidgetShape {
   id: WidgetType;
@@ -361,6 +369,12 @@ const nineSols = (
   Component: ComponentType<WidgetProps>
 ): WidgetPresentation =>
   spec(id, "games", { flush: true, statsGame: "nine-sols", Component });
+
+const geometryDash = (
+  id: GeometryDashWidgetType,
+  Component: ComponentType<WidgetProps>
+): WidgetPresentation =>
+  spec(id, "games", { flush: true, statsGame: "geometry-dash", Component });
 
 export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
   spec("now", "profile", {
@@ -602,6 +616,12 @@ export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
   nineSols("g_nine_sols_database", NineSolsDatabaseWidget),
   nineSols("g_nine_sols_heals", NineSolsHealsWidget),
   nineSols("g_nine_sols_qi", NineSolsQiWidget),
+  geometryDash("g_gd_main_levels", GeometryDashMainLevelsWidget),
+  geometryDash("g_gd_profile", GeometryDashProfileWidget),
+  geometryDash("g_gd_paths", GeometryDashPathsWidget),
+  geometryDash("g_gd_icon_kit", GeometryDashIconKitWidget),
+  geometryDash("g_gd_rewards", GeometryDashRewardsWidget),
+  geometryDash("g_gd_my_levels", GeometryDashMyLevelsWidget),
 ];
 
 const BY_ID = new Map(WIDGET_REGISTRY.map((item) => [item.id, item]));

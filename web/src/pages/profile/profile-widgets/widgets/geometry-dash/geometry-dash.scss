@@ -1,0 +1,719 @@
+$gd-backdrop-fade: 0.3s;
+$gd-press-time: 0.08s;
+
+.gd-keys {
+  display: contents;
+}
+
+%gd-row {
+  display: flex;
+  align-items: center;
+}
+
+.gd-stage {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: hidden;
+  transform-origin: 0 0;
+
+  &__layer {
+    position: absolute;
+  }
+}
+
+.gd-backdrop,
+.gd-ground {
+  position: absolute;
+  background-blend-mode: multiply;
+  transition: background-color $gd-backdrop-fade;
+}
+
+.gd-backdrop {
+  inset: 0;
+  background-size: 100% 100%;
+}
+
+.gd-ground {
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 58px;
+  background-repeat: repeat-x;
+  background-size: 80px 80px;
+}
+
+.gd-sprite {
+  display: block;
+  flex: none;
+  background-repeat: no-repeat;
+}
+
+.gd-icon {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+
+  > span:not(.gd-text) {
+    position: absolute;
+    inset: 0;
+  }
+
+  &--missing {
+    box-sizing: border-box;
+    border-radius: 22%;
+    background: rgba(0, 0, 0, 0.28);
+  }
+}
+
+.gd-text {
+  position: relative;
+  display: block;
+  flex: none;
+
+  > span {
+    position: absolute;
+    background-repeat: no-repeat;
+  }
+}
+
+.gd-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+.gd-button {
+  all: unset;
+  box-sizing: border-box;
+  display: block;
+  cursor: pointer;
+  transition:
+    scale $gd-press-time,
+    filter $gd-press-time;
+
+  &:hover {
+    filter: brightness(1.15);
+  }
+
+  &:active {
+    scale: 1.18;
+  }
+
+  &:focus-visible {
+    border-radius: 4px;
+    outline: 2px solid #ffffff;
+    outline-offset: 2px;
+  }
+}
+
+.gd-flip {
+  transform: scaleX(-1);
+}
+
+.gd-center {
+  position: absolute;
+  right: 0;
+  left: 0;
+  display: flex;
+  justify-content: center;
+}
+
+.gd-dots {
+  position: absolute;
+  right: 0;
+  left: 0;
+  display: flex;
+  justify-content: center;
+  gap: 2px;
+}
+
+.gd-bar {
+  position: relative;
+  height: 20px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.5);
+
+  &__fill {
+    position: absolute;
+    top: 2px;
+    bottom: 2px;
+    left: 2px;
+    border-radius: 8px;
+  }
+
+  &__text {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+}
+
+.gd-level {
+  position: absolute;
+  top: 14px;
+  left: 38px;
+  width: 302px;
+  height: 88px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.5);
+
+  &__stars,
+  &__orbs,
+  &__coins {
+    @extend %gd-row;
+    position: absolute;
+    gap: 4px;
+  }
+
+  &__stars {
+    top: 7px;
+    right: 9px;
+  }
+
+  &__face {
+    position: absolute;
+    top: 27px;
+    left: 22px;
+  }
+
+  &__name {
+    position: absolute;
+    top: 27px;
+    right: 10px;
+    left: 66px;
+    height: 34px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  &__orbs {
+    bottom: 9px;
+    left: 10px;
+  }
+
+  &__coins {
+    right: 6px;
+    bottom: 6px;
+    gap: 2px;
+  }
+}
+
+.gd-mode {
+  position: absolute;
+  left: 38px;
+  width: 302px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+
+.gd-level-arrow {
+  position: absolute;
+  top: calc(100% - 200px);
+
+  &--previous {
+    left: 6px;
+    transform: scaleX(-1);
+  }
+
+  &--next {
+    right: 6px;
+  }
+}
+
+.gd-profile {
+  position: absolute;
+  inset: 10px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 22px 24px;
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+
+  &__stats {
+    @extend %gd-row;
+    justify-content: space-between;
+    padding-top: 2px;
+  }
+
+  &__stat {
+    @extend %gd-row;
+    gap: 3px;
+  }
+
+  &__forms {
+    height: 58px;
+    padding: 0 6px;
+  }
+
+  &__row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  &__cells {
+    height: 62px;
+    padding: 0 4px;
+  }
+}
+
+.gd-slab {
+  @extend %gd-row;
+  justify-content: space-around;
+  border-radius: 12px;
+  background: #bf723e;
+  box-shadow: inset 0 0 0 1px rgba(120, 60, 25, 0.35);
+}
+
+.gd-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+
+  &__tag {
+    @extend %gd-row;
+    height: 34px;
+  }
+}
+
+.gd-paths {
+  &__title {
+    position: absolute;
+    right: 0;
+    left: 0;
+    display: flex;
+    justify-content: center;
+  }
+
+  &__center {
+    position: absolute;
+    top: 93px;
+    left: 114px;
+    width: 150px;
+    height: 150px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+  }
+
+  &__node {
+    position: absolute;
+    width: 48px;
+    height: 56px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 2px;
+  }
+
+  &__panel {
+    position: absolute;
+    top: 314px;
+    left: 19px;
+    width: 340px;
+    height: 112px;
+  }
+
+  &__name {
+    position: absolute;
+    top: 14px;
+    right: 0;
+    left: 0;
+    display: flex;
+    justify-content: center;
+  }
+
+  &__bar {
+    position: absolute;
+    top: 45px;
+    left: 25px;
+  }
+
+  &__tick {
+    position: absolute;
+    top: 4px;
+    bottom: 4px;
+    width: 1px;
+    background: rgba(255, 255, 255, 0.18);
+  }
+
+  &__foot {
+    @extend %gd-row;
+    position: absolute;
+    top: 74px;
+    right: 30px;
+    left: 30px;
+    height: 22px;
+    justify-content: space-between;
+  }
+
+  &__shards {
+    position: absolute;
+    top: 436px;
+    right: 12px;
+    left: 12px;
+    box-sizing: border-box;
+    height: 78px;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    align-items: center;
+    justify-items: center;
+    padding: 4px 6px;
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.3);
+
+    > div {
+      @extend %gd-row;
+      gap: 4px;
+    }
+  }
+}
+
+.gd-kit {
+  &__preview {
+    position: absolute;
+    top: 44px;
+    left: 171px;
+  }
+
+  &__tabs {
+    position: absolute;
+    top: 87px;
+    right: 0;
+    left: 0;
+    display: flex;
+    justify-content: center;
+    gap: 5.4px;
+  }
+
+  &__well {
+    position: absolute;
+    top: 132px;
+    left: 39px;
+    width: 298px;
+    height: 77px;
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.31);
+  }
+
+  &__grid {
+    position: absolute;
+    top: 135.3px;
+    left: 48.4px;
+    display: grid;
+    grid-template-columns: repeat(12, 23.24px);
+    grid-auto-rows: 23.4px;
+
+    > div {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+  }
+
+  &__lock,
+  &__frame {
+    position: absolute;
+    background-repeat: no-repeat;
+  }
+
+  &__lock {
+    top: 3.7px;
+    left: 3.6px;
+    opacity: 0.92;
+    filter: brightness(0.57);
+  }
+
+  &__frame {
+    top: -0.3px;
+    left: -0.4px;
+  }
+
+  &__arrow {
+    position: absolute;
+    top: 158.5px;
+  }
+
+  &__dots {
+    top: 219.4px;
+    gap: 6.9px;
+  }
+}
+
+.gd-rewards {
+  position: absolute;
+  inset: 10px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border: 22px solid transparent;
+  padding: 0 2px;
+  background-origin: border-box;
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+
+  &__tabs {
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+    height: 30px;
+    margin-top: -8px;
+
+    .gd-button {
+      @extend %gd-row;
+      justify-content: center;
+      width: 104px;
+      height: 34px;
+      border: 9px solid transparent;
+    }
+  }
+}
+
+.gd-chests {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.gd-chest {
+  position: relative;
+  height: 70px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.25);
+
+  &__name,
+  &__count {
+    position: absolute;
+    left: 58px;
+  }
+
+  &__name {
+    top: 7px;
+  }
+
+  &__count {
+    top: 24px;
+  }
+
+  &__paid {
+    @extend %gd-row;
+    position: absolute;
+    top: 48px;
+    right: 6px;
+    left: 6px;
+    height: 16px;
+    justify-content: space-around;
+
+    > div {
+      @extend %gd-row;
+      gap: 2px;
+    }
+  }
+}
+
+.gd-quests {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+
+  &__foot {
+    display: flex;
+    gap: 5px;
+
+    > div {
+      flex: 1;
+      min-width: 0;
+      height: 42px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      border-radius: 8px;
+      background: rgba(0, 0, 0, 0.25);
+
+      > div {
+        @extend %gd-row;
+        justify-content: center;
+        gap: 4px;
+      }
+    }
+  }
+
+  &__next {
+    @extend %gd-row;
+    gap: 2px;
+    margin: 0 3px;
+  }
+}
+
+.gd-quest {
+  position: relative;
+  height: 54px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.25);
+
+  &__title {
+    position: absolute;
+    left: 44px;
+  }
+
+  &__bar {
+    position: absolute;
+    top: 28px;
+    left: 44px;
+
+    .gd-bar {
+      height: 16px;
+      border-radius: 8px;
+    }
+
+    .gd-bar__fill {
+      border-radius: 6px;
+    }
+  }
+
+  &__reward {
+    @extend %gd-row;
+    position: absolute;
+    top: 0;
+    right: 10px;
+    bottom: 0;
+    gap: 4px;
+  }
+}
+
+.gd-mine {
+  &__list {
+    position: absolute;
+    overflow: hidden;
+    background: #bf723e;
+  }
+
+  &__row {
+    position: relative;
+    box-sizing: border-box;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.2);
+    background: #c2723e;
+
+    &:nth-child(even) {
+      background: #a1582c;
+    }
+
+    > div:not(.gd-mine__status) {
+      @extend %gd-row;
+      position: absolute;
+      left: 10px;
+      gap: 4px;
+    }
+  }
+
+  &__view {
+    @extend %gd-row;
+    position: absolute;
+    top: 8px;
+    right: 10px;
+    justify-content: center;
+    width: 62px;
+    height: 26px;
+    border: 8px solid transparent;
+  }
+
+  &__status {
+    @extend %gd-row;
+    position: absolute;
+    top: 39px;
+    right: 10px;
+    justify-content: center;
+    width: 62px;
+    gap: 3px;
+  }
+
+  &__empty {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+  }
+
+  &__frame {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 378px;
+    pointer-events: none;
+    background-repeat: no-repeat;
+    background-size: 100% 100%;
+  }
+
+  &__page {
+    position: absolute;
+    top: 8px;
+    right: 10px;
+  }
+
+  &__arrow {
+    position: absolute;
+  }
+}
+
+.gd-info {
+  position: absolute;
+  top: 50%;
+  left: 26px;
+  box-sizing: border-box;
+  width: 326px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  border: 22px solid transparent;
+  padding: 0 6px;
+  translate: 0 -50%;
+
+  &__name {
+    @extend %gd-row;
+    height: 26px;
+  }
+
+  &__lines {
+    align-self: stretch;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.25);
+    padding: 8px 10px;
+
+    > div {
+      @extend %gd-row;
+      justify-content: space-between;
+      gap: 8px;
+    }
+  }
+
+  &__close {
+    position: absolute;
+    top: -30px;
+    left: -30px;
+  }
+}
