@@ -12,7 +12,6 @@
 
 $fit-levels: (
   1: "meter-track",
-  2: "ok-text",
   3: "clear-text",
   4: "label",
   5: "rows",
@@ -186,16 +185,6 @@ $hidden-below: 106px;
         background: #d13b40;
       }
     }
-  }
-
-  &__ok {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0 10px;
-    font-size: globals.$hint-font-size;
-    font-weight: 500;
-    color: $bar-text;
   }
 
   &__anchor {

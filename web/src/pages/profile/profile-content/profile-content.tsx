@@ -15,6 +15,7 @@ import {
   type CSSProperties,
 } from "react";
 import { ProfileHero } from "../profile-hero/profile-hero";
+import { useProfileDraft } from "../profile-edit/profile-draft";
 import { ProfileBody } from "../profile-background/profile-body";
 import { ProfileShowcaseHero } from "../profile-showcase/profile-showcase-hero";
 import { useProfileAccent } from "../profile-showcase/use-profile-accent";
@@ -137,6 +138,7 @@ export function ProfileContent() {
     loadedLibrarySortBy,
   } = useContext(userProfileContext);
   const { userDetails } = useUserDetails();
+  const profileDraft = useProfileDraft();
   const navigate = useNavigate();
   // Path: /profile/:userId/:tab?/:itemId? (a souvenir or a screenshot).
   const {
@@ -206,16 +208,13 @@ export function ProfileContent() {
       hasOverview: isProfileLayoutEnabled,
     })
   );
-  const [isEditingWidgets, setIsEditingWidgets] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
   const [accent, setAccent] = useProfileAccent(
     isProfileLayoutEnabled ? userProfile?.id : undefined
   );
-  const [isSavingWidgets, setIsSavingWidgets] = useState(false);
-  const [isLayoutForbidden, setIsLayoutForbidden] = useState(false);
   const finishEditingRef = useRef<(() => Promise<boolean>) | null>(null);
   const handleLayoutForbidden = useCallback(() => {
-    setIsLayoutForbidden(true);
-    setIsEditingWidgets(false);
+    setIsEditing(false);
   }, []);
   const [libraryFilters, setLibraryFilters] = useState(DEFAULT_LIBRARY_FILTERS);
   const handleLibraryFiltersChange = useCallback(
@@ -470,29 +469,32 @@ export function ProfileContent() {
   }, [activeTab, isScreenshotsEnabled, isProfileLayoutEnabled]);
 
   useEffect(() => {
-    if (activeTab !== "overview" || !isMe) setIsEditingWidgets(false);
+    if (activeTab !== "overview" || !isMe) setIsEditing(false);
   }, [activeTab, isMe, userProfile?.id]);
 
-  const handleToggleEditingWidgets = useCallback(() => {
-    if (isEditingWidgets && finishEditingRef.current) {
-      void finishEditingRef.current();
-      return;
-    }
+  const { save: saveProfileDraft, discard: discardProfileDraft } = profileDraft;
+  const handleSaveEditing = async () => {
+    if (await saveProfileDraft()) await finishEditingRef.current?.();
+  };
+  const handleCancelEditing = () => {
+    discardProfileDraft();
+    setIsEditing(false);
+  };
 
-    if (activeTab === "overview") {
-      setIsEditingWidgets((current) => !current);
-      return;
-    }
+  useEffect(() => {
+    if (!isEditing) discardProfileDraft();
+  }, [isEditing, discardProfileDraft]);
 
-    if (routeUserId) {
+  const handleStartEditing = useCallback(() => {
+    if (activeTab !== "overview" && routeUserId) {
       navigate(buildProfilePath(routeUserId), {
         replace: true,
         state: KEEP_SCROLL_STATE,
       });
     }
     setActiveTab("overview");
-    setIsEditingWidgets(true);
-  }, [activeTab, isEditingWidgets, navigate, routeUserId]);
+    setIsEditing(true);
+  }, [activeTab, navigate, routeUserId]);
 
   useEffect(() => {
     fetchUserReviews();
@@ -535,22 +537,14 @@ export function ProfileContent() {
         activeTab === "screenshots" && isScreenshotsEnabled;
 
       return (
-        <ProfileBody canShowPanel={!isEditingWidgets}>
+        <ProfileBody canShowPanel={!isEditing}>
           <ShowcaseTabs
             userId={routeUserId ?? userProfile.id}
             activeTab={activeTab}
             showScreenshots={isScreenshotsEnabled}
             showMissions={canShowMissions}
             isSticky={activeTab !== "overview"}
-            actions={
-              <ProfileTabActions
-                isEditing={isEditingWidgets}
-                isSaving={isSavingWidgets}
-                canCustomize={!isLayoutForbidden}
-                isOverview={activeTab === "overview"}
-                onToggleEditing={handleToggleEditingWidgets}
-              />
-            }
+            actions={<ProfileTabActions />}
             onTabChange={handleTabChange}
           />
 
@@ -560,9 +554,11 @@ export function ProfileContent() {
                 <div key="overview" className="profile-content__section">
                   <div className="profile-content__main">
                     <ProfileOverview
-                      isEditing={isEditingWidgets}
-                      onEditingChange={setIsEditingWidgets}
-                      onSavingChange={setIsSavingWidgets}
+                      isEditing={isEditing}
+                      onEditingChange={setIsEditing}
+                      isSavingProfile={profileDraft.isSaving}
+                      onSave={() => void handleSaveEditing()}
+                      onCancel={handleCancelEditing}
                       onForbidden={handleLayoutForbidden}
                       onHighlightChange={setAccent}
                       finishRef={finishEditingRef}
@@ -805,12 +801,12 @@ export function ProfileContent() {
       {isProfileLayoutEnabled ? (
         <ProfileShowcaseHero
           accent={accent}
-          isEditing={isEditingWidgets}
+          isEditing={isEditing}
           actions={
             <ProfileHeroActions
-              isEditingWidgets={isEditingWidgets}
+              isEditing={isEditing}
               isLocked={isLocked}
-              onToggleEditing={handleToggleEditingWidgets}
+              onEdit={handleStartEditing}
             />
           }
         />

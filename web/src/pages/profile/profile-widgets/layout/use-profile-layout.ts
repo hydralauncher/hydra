@@ -297,6 +297,11 @@ export function useProfileLayout(
     };
   }, [userId, owner]);
 
+  const discard = useCallback(
+    () => dispatch({ type: "reset", snapshot: savedRef.current }),
+    []
+  );
+
   const commitWidgets = useCallback(
     (widgets: readonly LayoutWidget[]) =>
       dispatch({
@@ -326,6 +331,7 @@ export function useProfileLayout(
     isSaving,
     retry,
     save,
+    discard,
     canUndo: state.past.length > 0,
     canRedo: state.future.length > 0,
     commitWidgets,

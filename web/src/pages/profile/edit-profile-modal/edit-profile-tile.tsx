@@ -7,7 +7,7 @@ interface EditProfileTileProps {
   isOn: boolean;
   isWide: boolean;
   disabled?: boolean;
-  onClick: () => void;
+  onClick?: () => void;
   children?: React.ReactNode;
 }
 

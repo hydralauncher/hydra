@@ -1,35 +1,13 @@
 @use "../../../scss/globals.scss";
 
 .edit-profile-media {
+  .image-adjust {
+    align-self: flex-start;
+  }
+
   display: flex;
   flex-direction: column;
   gap: 12px;
-
-  &__tabs {
-    display: flex;
-    gap: 4px;
-    border-bottom: 1px solid globals.$border-color;
-
-    button {
-      display: inline-flex;
-      align-items: center;
-      gap: globals.$spacing-unit;
-      padding: 10px 12px;
-      border: 0;
-      border-bottom: 2px solid transparent;
-      margin-bottom: -1px;
-      background: none;
-      color: globals.$subtle-color;
-      font: inherit;
-      font-size: globals.$body-font-size;
-      cursor: pointer;
-
-      &[aria-selected="true"] {
-        color: globals.$muted-color;
-        border-bottom-color: globals.$muted-color;
-      }
-    }
-  }
 
   &__heading {
     font-size: globals.$body-font-size;
@@ -47,12 +25,8 @@
 
   &__grid {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
-
-    @include globals.phone {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
   }
 
   &__tile {

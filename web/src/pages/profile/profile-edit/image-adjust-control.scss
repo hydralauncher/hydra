@@ -1,0 +1,84 @@
+@use "../../../scss/globals.scss";
+@use "../profile-widgets/edit/edit-tokens" as *;
+
+.image-adjust {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  box-sizing: border-box;
+  border: 1px solid $float-border;
+  border-radius: 8px;
+  background-color: rgba(13, 13, 13, 0.8);
+  color: globals.$muted-color;
+  font-size: globals.$hint-font-size;
+  transition: opacity 0.15s;
+
+  &__move {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 100%;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 7px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: grab;
+    touch-action: none;
+
+    &:active {
+      cursor: grabbing;
+    }
+
+    &:focus-visible {
+      outline: 2px solid globals.$focus-color;
+    }
+  }
+
+  &__zoom {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 100%;
+    padding: 0 12px 0 10px;
+    border-left: 1px solid $inset-border;
+
+    input {
+      appearance: none;
+      width: 84px;
+      height: 4px;
+      margin: 0;
+      border-radius: 2px;
+      background: linear-gradient(
+        90deg,
+        globals.$muted-color var(--filled),
+        rgba(255, 255, 255, 0.16) var(--filled)
+      );
+      cursor: pointer;
+
+      &::-webkit-slider-thumb {
+        appearance: none;
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        background: globals.$muted-color;
+      }
+
+      &::-moz-range-thumb {
+        width: 12px;
+        height: 12px;
+        border: 0;
+        border-radius: 50%;
+        background: globals.$muted-color;
+      }
+
+      &:focus-visible {
+        outline: 2px solid globals.$focus-color;
+        outline-offset: 4px;
+      }
+    }
+  }
+}

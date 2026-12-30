@@ -1,0 +1,136 @@
+@use "../../../scss/globals.scss";
+@use "../profile-widgets/edit/edit-tokens" as *;
+
+$field-bg: rgba(13, 13, 13, 0.5);
+$field-pad: 8px;
+$bio-width: 480px;
+
+@mixin field {
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 4px $field-pad;
+  border: 1px solid $inset-border;
+  border-radius: 8px;
+  background-color: $field-bg;
+  font-family: inherit;
+  transition:
+    border-color ease 0.2s,
+    background-color ease 0.2s;
+
+  &:hover {
+    border-color: rgba(255, 255, 255, 0.2);
+  }
+
+  &:focus {
+    border-color: rgba(240, 241, 247, 0.5);
+    outline: none;
+  }
+}
+
+.profile-edit {
+  &__name {
+    @include field;
+    width: 320px;
+    margin-left: -#{$field-pad + 1px};
+    font-size: 32px;
+    line-height: 40px;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    color: globals.$muted-color;
+
+    &[aria-invalid="true"] {
+      border-color: $overlap-red;
+    }
+
+    @include globals.phone {
+      width: 100%;
+      margin-left: 0;
+      font-size: 22px;
+      line-height: 28px;
+    }
+  }
+
+  &__bio {
+    @include field;
+    width: $bio-width;
+    margin-left: -#{$field-pad + 1px};
+    padding-block: 6px;
+    field-sizing: content;
+    min-height: 54px;
+    max-height: 114px;
+    resize: none;
+    font-size: globals.$body-font-size;
+    line-height: 20px;
+    color: globals.$body-color;
+
+    @include globals.phone {
+      width: 100%;
+      margin-left: 0;
+    }
+  }
+
+  &__error {
+    margin: 0;
+    font-size: globals.$hint-font-size;
+    color: $overlap-text;
+  }
+
+  &__banner-tools {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    z-index: 1;
+    display: flex;
+    gap: 8px;
+
+    @include globals.phone {
+      flex-direction: column-reverse;
+      align-items: flex-end;
+
+      .image-adjust__move span {
+        display: none;
+      }
+    }
+  }
+
+  &__chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 12px;
+    border: 1px solid $float-border;
+    border-radius: 8px;
+    background-color: rgba(13, 13, 13, 0.8);
+    color: globals.$muted-color;
+    font: inherit;
+    font-size: globals.$hint-font-size;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color ease 0.2s;
+
+    &:hover,
+    &[aria-expanded="true"] {
+      background-color: rgba(60, 60, 60, 0.8);
+    }
+
+    &--avatar {
+      position: absolute;
+      z-index: 1;
+      right: 8px;
+      bottom: 8px;
+
+      @include globals.phone {
+        right: 4px;
+        bottom: 4px;
+        width: 32px;
+        padding: 0;
+        justify-content: center;
+
+        span {
+          display: none;
+        }
+      }
+    }
+  }
+}

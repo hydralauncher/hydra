@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import cn from "classnames";
-import { useProfileBackground } from "./background-draft";
+import { useProfileBackground } from "../profile-edit/profile-draft";
 import "./profile-body.scss";
 
 interface ProfileBodyProps {

@@ -11,16 +11,19 @@ $chrome-background: rgba(13, 13, 13, 0.62);
   overflow: hidden;
   pointer-events: none;
 
-  img {
+  &__image {
     // Blur fades out at the edges, so the image reaches past them.
     --overhang: calc(var(--background-blur) * -2);
     position: absolute;
     inset: var(--overhang);
-    display: block;
-    width: calc(100% - 2 * var(--overhang));
-    height: calc(100% - 2 * var(--overhang));
-    object-fit: cover;
     filter: blur(var(--background-blur));
+
+    > img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
   }
 
   &::after {

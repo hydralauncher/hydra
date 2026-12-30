@@ -6,6 +6,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import cn from "classnames";
+import { EditProfileMedia } from "../../edit-profile-modal/edit-profile-media";
 import { readingOrder, type OverlapMap } from "../layout/grid-model";
 import type { WidgetType } from "../layout/layout-document";
 import type { useProfileLayout } from "../layout/use-profile-layout";
@@ -24,6 +25,8 @@ const TRAY_LABELS: Record<TrayVariant, string> = {
   library: "widgets_library_label",
   settings: "widgets_settings_label",
   multi: "widgets_selected_label",
+  avatar: "edit_profile_tab_avatar",
+  banner: "edit_profile_tab_banner",
 };
 
 interface CanvasEditorProps {
@@ -44,7 +47,9 @@ interface CanvasEditorProps {
   wasDragged: () => boolean;
   narrow: boolean;
   onShowTips: () => void;
-  onDone: () => void;
+  isSaving: boolean;
+  onCancel: () => void;
+  onSave: () => void;
 }
 
 export function CanvasEditor({
@@ -65,7 +70,9 @@ export function CanvasEditor({
   wasDragged,
   narrow,
   onShowTips,
-  onDone,
+  isSaving,
+  onCancel,
+  onSave,
 }: Readonly<CanvasEditorProps>) {
   const { t } = useTranslation("user_profile");
   const [openGames, setOpenGames] = useState<ReadonlySet<StatsGame>>(
@@ -106,6 +113,9 @@ export function CanvasEditor({
   const position = single ? order.findIndex((p) => p.id === single.id) : -1;
 
   const renderSelected = () => {
+    if (variant === "avatar" || variant === "banner") {
+      return <EditProfileMedia key={variant} kind={variant} />;
+    }
     if (variant === "multi") {
       return (
         <MultiPanel
@@ -233,7 +243,7 @@ export function CanvasEditor({
           highlightColor={layout.highlightColor}
           popover={popover}
           isLibraryOpen={isLibrary}
-          isSaving={layout.isSaving}
+          isSaving={isSaving}
           onPopoverChange={(next) => {
             onPopoverChange(next);
             if (next && isLibrary) selection.setPanel(null);
@@ -258,7 +268,8 @@ export function CanvasEditor({
             selection.setPanel(isLibrary ? null : "library");
           }}
           onShowTips={onShowTips}
-          onDone={onDone}
+          onCancel={onCancel}
+          onSave={onSave}
         />
       </div>
     </>

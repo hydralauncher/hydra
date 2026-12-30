@@ -134,7 +134,8 @@ $dots-fade-height: 180px;
     .profile-showcase-hero__banner {
       bottom: calc(($tab-row-height + $banner-overhang) * -1);
 
-      img {
+      > img,
+      > .adjusted-image {
         mask-image: linear-gradient(
           90deg,
           transparent,
@@ -189,8 +190,56 @@ $dots-fade-height: 180px;
     }
   }
 
-  &__avatar {
+  &--grab {
+    cursor: grab;
+    touch-action: none;
+
+    &:active {
+      cursor: grabbing;
+
+      .image-adjust:not(:hover) {
+        opacity: 0;
+      }
+    }
+  }
+
+  &--editing {
+    .profile-showcase-hero__avatar {
+      pointer-events: none;
+    }
+
+    @include globals.phone {
+      scroll-margin-top: calc(
+        var(--pw-area-top, 0px) + globals.$spacing-unit * 2
+      );
+
+      .profile-showcase-hero__text {
+        flex-basis: 100%;
+      }
+    }
+
+    .profile-gamification-pills {
+      opacity: 0.5;
+      pointer-events: none;
+    }
+  }
+
+  &__photo {
+    position: relative;
     flex: none;
+
+    &--grab {
+      cursor: grab;
+      touch-action: none;
+
+      &:active {
+        cursor: grabbing;
+      }
+    }
+  }
+
+  &__avatar {
+    display: block;
     width: 160px;
     height: 160px;
     padding: 0;
@@ -463,32 +512,16 @@ $dots-fade-height: 180px;
     font-variant-numeric: tabular-nums;
   }
 
-  &__short-label {
-    display: none;
-  }
+  &[data-step="1"] {
+    .profile-showcase-actions__label--until-1 {
+      display: none;
+    }
 
-  @for $step from 1 through 4 {
-    &[data-step="#{$step}"] {
-      .profile-showcase-actions__long-label {
-        display: none;
-      }
-
-      .profile-showcase-actions__short-label {
-        display: inline;
-      }
-
-      @for $hidden-from from 1 through $step {
-        .profile-showcase-actions__label--until-#{$hidden-from} {
-          display: none;
-        }
-
-        .button:has(
-            .profile-showcase-actions__label--until-#{$hidden-from}
-          ):not(:has(.profile-showcase-actions__coins)) {
-          width: 40px;
-          padding: 0;
-        }
-      }
+    .button:has(.profile-showcase-actions__label--until-1):not(
+        :has(.profile-showcase-actions__coins)
+      ) {
+      width: 40px;
+      padding: 0;
     }
   }
 

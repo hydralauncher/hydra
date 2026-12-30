@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router";
 import { PencilIcon } from "@primer/octicons-react";
@@ -11,7 +11,6 @@ import {
 import { userProfileContext } from "@renderer/context";
 import { buildProfilePath } from "@shared";
 import { focusIfLost } from "../focus-if-lost";
-import { EditProfileModal } from "../edit-profile-modal/edit-profile-modal";
 import { ProfileGiftButton } from "../profile-hero/profile-gift-button";
 import { useFriendActions } from "../profile-hero/use-friend-actions";
 import { ProfileMoreActions } from "./profile-more-actions";
@@ -20,18 +19,17 @@ import { useStoreLink } from "./use-store-link";
 import "./profile-showcase.scss";
 
 interface ProfileHeroActionsProps {
-  isEditingWidgets: boolean;
+  isEditing: boolean;
   isLocked: boolean;
-  onToggleEditing: () => void;
+  onEdit: () => void;
 }
 
 /** The buttons at the end of the photo and name row. */
 export function ProfileHeroActions({
-  isEditingWidgets,
+  isEditing,
   isLocked,
-  onToggleEditing,
+  onEdit,
 }: Readonly<ProfileHeroActionsProps>) {
-  const [showEditProfileModal, setShowEditProfileModal] = useState(false);
   const { isMe, userProfile } = useContext(userProfileContext);
   const { isPerformingAction, handleFriendAction } = useFriendActions();
   const { t } = useTranslation("user_profile");
@@ -44,19 +42,19 @@ export function ProfileHeroActions({
 
   useEffect(() => {
     if (!editRequested || !isMe || !routeUserId) return;
-    setShowEditProfileModal(true);
+    onEdit();
     navigate(buildProfilePath(routeUserId), { replace: true });
-  }, [editRequested, isMe, navigate, routeUserId]);
+  }, [editRequested, isMe, navigate, onEdit, routeUserId]);
 
   const editButtonRef = useRef<HTMLButtonElement>(null);
-  const wasEditOpenRef = useRef(false);
+  const wasEditingRef = useRef(false);
   useEffect(() => {
-    const wasClosed = wasEditOpenRef.current && !showEditProfileModal;
-    wasEditOpenRef.current = showEditProfileModal;
+    const wasClosed = wasEditingRef.current && !isEditing;
+    wasEditingRef.current = isEditing;
     if (wasClosed) focusIfLost(editButtonRef.current);
-  }, [showEditProfileModal]);
+  }, [isEditing]);
 
-  if (!userProfile) return null;
+  if (!userProfile || isEditing) return null;
 
   if (!isMe) {
     return (
@@ -81,19 +79,12 @@ export function ProfileHeroActions({
 
   return (
     <div className="profile-showcase-actions profile-showcase-actions--hero profile-showcase-actions--owner">
-      <EditProfileModal
-        visible={showEditProfileModal}
-        onClose={() => setShowEditProfileModal(false)}
-      />
-
       <Button
         ref={editButtonRef}
         data-track="profile_edit"
+        data-widgets-toggle=""
         theme="outline"
-        onClick={() => {
-          if (isEditingWidgets) onToggleEditing();
-          setShowEditProfileModal(true);
-        }}
+        onClick={onEdit}
         className="profile-showcase-actions__button"
         title={isPhone ? t("edit_profile") : undefined}
         aria-label={t("edit_profile")}

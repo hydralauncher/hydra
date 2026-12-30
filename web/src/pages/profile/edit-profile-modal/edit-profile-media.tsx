@@ -1,7 +1,4 @@
-import { useState } from "react";
-import type { MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
-import type { ProfileBackgroundMode } from "@types";
 import { PlusIcon } from "@primer/octicons-react";
 import { useToast, useUserDetails } from "@renderer/hooks";
 import { logger } from "@renderer/logger";
@@ -10,9 +7,10 @@ import {
   getProfileImageMetadata,
   getProfileImageSize,
 } from "../profile-image-metadata";
-import { ProfileImageCropModal } from "../profile-image-crop-modal/profile-image-crop-modal";
-import { CloudTag } from "../profile-widgets/settings/setting-controls";
-import type { ProfileBackgroundSettings } from "../profile-background/profile-background";
+import { centered } from "../profile-edit/image-adjust";
+import { ImageAdjustControl } from "../profile-edit/image-adjust-control";
+import { useProfileDraft, type MediaKind } from "../profile-edit/profile-draft";
+import { TrayPanel } from "../profile-widgets/edit/tray-panel";
 import {
   EditProfileBackgroundOptions,
   EditProfileLayouts,
@@ -28,22 +26,6 @@ import { EditProfileTile } from "./edit-profile-tile";
 import { useRandomArtGames } from "./use-random-art-games";
 import "./edit-profile-media.scss";
 
-export type MediaValue = string | null | undefined;
-export type MediaKind = "avatar" | "banner";
-
-interface EditProfileMediaProps {
-  tab: MediaKind;
-  onTabChange: (tab: MediaKind) => void;
-  photo: MediaValue;
-  banner: MediaValue;
-  currentPhoto: string | null;
-  currentBanner: string | null;
-  background: ProfileBackgroundSettings;
-  onPhotoChange: (value: string | null) => void;
-  onBannerChange: (value: string | null) => void;
-  onBackgroundChange: (value: ProfileBackgroundSettings) => void;
-}
-
 const IMAGE_FILTERS = [
   {
     name: "Image",
@@ -51,66 +33,35 @@ const IMAGE_FILTERS = [
   },
 ];
 
-const getCropVariant = (mode: ProfileBackgroundMode) =>
-  mode === "PAGE" ? "page" : "banner";
-
-const keepScrollPosition = ({ currentTarget }: MouseEvent<HTMLElement>) => {
-  const body = currentTarget.parentElement;
-  if (!body) return;
-  const visibleBottom =
-    body.getBoundingClientRect().bottom -
-    Number.parseFloat(getComputedStyle(body).paddingBottom);
-  const top = currentTarget.getBoundingClientRect().top;
-  currentTarget.style.minHeight = `${Math.max(0, Math.floor(visibleBottom - top))}px`;
-};
-
-export function EditProfileMedia({
-  tab,
-  onTabChange,
-  photo,
-  banner,
-  currentPhoto,
-  currentBanner,
-  background,
-  onPhotoChange,
-  onBannerChange,
-  onBackgroundChange,
-}: Readonly<EditProfileMediaProps>) {
+export function EditProfileMedia({ kind }: Readonly<{ kind: MediaKind }>) {
   const { t } = useTranslation("user_profile");
   const { hasActiveSubscription, userDetails } = useUserDetails();
   const { showErrorToast } = useToast();
   const { photoGames, bannerGames } = useRandomArtGames();
-  const [crop, setCrop] = useState<{
-    path: string;
-    isAnimated: boolean;
-  } | null>(null);
-  const [bannerSource, setBannerSource] = useState<
-    (NonNullable<typeof crop> & { variant: "banner" | "page" }) | null
-  >(null);
-
-  const isAvatar = tab === "avatar";
-  const bannerVariant = getCropVariant(background.mode);
+  const { draft, images, background, change, setOpenMedia } = useProfileDraft();
+  const isAvatar = kind === "avatar";
   const hasImages = isAvatar || background.mode !== "NONE";
   const isLocked = !isAvatar && !hasActiveSubscription;
-  const value = isAvatar ? photo : banner;
-  const shown =
-    value === undefined ? (isAvatar ? currentPhoto : currentBanner) : value;
-  const apply = isAvatar ? onPhotoChange : onBannerChange;
+  const picked = draft[kind];
+  const shown = images[kind];
+
+  const place = async (path: string, isAnimated: boolean) => {
+    const size = await getProfileImageSize(path);
+    if (!size) {
+      showErrorToast(t("image_unsupported"));
+      return;
+    }
+    change({ [kind]: { path, ...size, isAnimated, adjust: centered() } });
+  };
 
   const prepare = async (path: string) => {
     const metadata = await getProfileImageMetadata(path);
     if (!metadata.isAnimated || !isAvatar || hasActiveSubscription) {
-      setCrop({ path, isAnimated: metadata.isAnimated });
+      await place(path, metadata.isAnimated);
       return;
     }
-    const { imagePath } = await bridge
-      .processProfileImage(path)
-      .catch((error) => {
-        logger.error("Failed to process profile image", error);
-        showErrorToast(t("image_process_failure"));
-        return { imagePath: null };
-      });
-    if (imagePath) setCrop({ path: imagePath, isAnimated: false });
+    const { imagePath } = await bridge.processProfileImage(path);
+    await place(imagePath, false);
   };
 
   const upload = async () => {
@@ -131,18 +82,6 @@ export function EditProfileMedia({
     } catch (error) {
       logger.error("Failed to prepare image", error);
       showErrorToast(t("image_process_failure"));
-    }
-  };
-
-  const handleBackgroundChange = (next: ProfileBackgroundSettings) => {
-    onBackgroundChange(next);
-    if (
-      banner &&
-      bannerSource &&
-      next.mode !== "NONE" &&
-      getCropVariant(next.mode) !== bannerSource.variant
-    ) {
-      setCrop(bannerSource);
     }
   };
 
@@ -170,132 +109,110 @@ export function EditProfileMedia({
   };
 
   return (
-    <div className="edit-profile-media" onClickCapture={keepScrollPosition}>
-      <div className="edit-profile-media__tabs" role="tablist">
-        {(["avatar", "banner"] as const).map((kind) => (
-          <button
-            key={kind}
-            type="button"
-            role="tab"
-            aria-selected={tab === kind}
-            onClick={() => onTabChange(kind)}
-          >
-            {t(`edit_profile_tab_${kind}`)}
-            {kind === "banner" && !hasActiveSubscription && (
-              <CloudTag label={t("widget_cloud_tag")} />
-            )}
-          </button>
-        ))}
-      </div>
-      {isLocked ? (
-        <EditProfileBannerLock />
-      ) : (
-        <>
-          {!isAvatar && (
-            <>
-              <b className="edit-profile-media__heading">
-                {t("edit_profile_layout")}
-              </b>
-              <EditProfileLayouts
-                value={background}
-                image={shown}
-                onChange={handleBackgroundChange}
-              />
-              <p className="edit-profile-media__hint">
-                {t("edit_profile_layout_hint")}
-              </p>
-            </>
-          )}
-          {hasImages && (
-            <>
-              {!isAvatar && (
+    <TrayPanel
+      title={t(`edit_profile_tab_${kind}`)}
+      onClose={() => setOpenMedia(null)}
+    >
+      <div className="edit-profile-media">
+        {isLocked ? (
+          <EditProfileBannerLock />
+        ) : (
+          <>
+            {!isAvatar && (
+              <>
                 <b className="edit-profile-media__heading">
-                  {t("edit_profile_image")}
+                  {t("edit_profile_layout")}
                 </b>
-              )}
-              <p className="edit-profile-media__hint">
-                {t(`edit_profile_${tab}_hint`)}
-              </p>
-              <div className="edit-profile-media__grid">
-                <EditProfileTile
-                  label={t(`edit_profile_upload_${tab}`)}
-                  sub={t(`edit_profile_upload_${tab}_sub`)}
-                  isOn={false}
-                  isWide={!isAvatar}
-                  onClick={() => void upload()}
-                >
-                  <PlusIcon size={20} />
-                </EditProfileTile>
-                {shown && (
+                <EditProfileLayouts
+                  value={background}
+                  image={shown}
+                  onChange={(next) => change({ background: next })}
+                />
+                <p className="edit-profile-media__hint">
+                  {t("edit_profile_layout_hint")}
+                </p>
+              </>
+            )}
+            {hasImages && (
+              <>
+                {!isAvatar && (
+                  <b className="edit-profile-media__heading">
+                    {t("edit_profile_image")}
+                  </b>
+                )}
+                <p className="edit-profile-media__hint">
+                  {t(`edit_profile_${kind}_hint`)}
+                </p>
+                {isAvatar && <ImageAdjustControl kind="avatar" />}
+                {picked?.isAnimated && (
+                  <p className="edit-profile-media__hint">
+                    {t("edit_profile_animated_hint")}
+                  </p>
+                )}
+                <div className="edit-profile-media__grid">
                   <EditProfileTile
-                    label={t(
-                      value ? "edit_profile_new" : "edit_profile_current"
-                    )}
-                    sub={t(`edit_profile_tab_${tab}`)}
-                    isOn
+                    label={t(`edit_profile_upload_${kind}`)}
+                    sub={t(`edit_profile_upload_${kind}_sub`)}
+                    isOn={false}
                     isWide={!isAvatar}
-                    onClick={() => {
-                      if (value !== undefined) apply(shown);
-                    }}
+                    onClick={() => void upload()}
                   >
-                    <img src={shown} alt="" />
+                    <PlusIcon size={20} />
                   </EditProfileTile>
-                )}
-                {isAvatar ? (
-                  pixelUrl && (
+                  {shown && (
                     <EditProfileTile
-                      label={t("edit_profile_pixel")}
-                      sub={t("edit_profile_pixel_sub")}
-                      isOn={false}
-                      isWide={false}
-                      onClick={() => void pickPixel()}
+                      label={t(
+                        picked ? "edit_profile_new" : "edit_profile_current"
+                      )}
+                      sub={t(`edit_profile_tab_${kind}`)}
+                      isOn
+                      isWide={!isAvatar}
                     >
-                      <img src={pixelUrl} alt="" />
+                      <img src={shown} alt="" />
                     </EditProfileTile>
-                  )
-                ) : (
-                  <EditProfileTile
-                    label={t("edit_profile_default")}
-                    sub={t("edit_profile_default_banner")}
-                    isOn={!shown}
-                    isWide
-                    onClick={() => apply(null)}
-                  />
-                )}
-                {(isAvatar ? photoGames : bannerGames).map((game) => (
-                  <EditProfileGameTile
-                    key={`${tab}-${game.shop}-${game.objectId}`}
-                    game={game}
-                    kind={isAvatar ? "icons" : "heroes"}
-                    onPick={(url) => void pickGameArt(url)}
-                  />
-                ))}
-              </div>
-            </>
-          )}
-          {!isAvatar && (
-            <EditProfileBackgroundOptions
-              value={background}
-              hasImage={Boolean(shown)}
-              onChange={onBackgroundChange}
-            />
-          )}
-        </>
-      )}
-      <ProfileImageCropModal
-        visible={Boolean(crop)}
-        imagePath={crop?.path ?? null}
-        variant={isAvatar ? "avatar" : bannerVariant}
-        isAnimated={crop?.isAnimated ?? false}
-        onClose={() => setCrop(null)}
-        onApply={(path) => {
-          apply(path);
-          if (!isAvatar && crop) {
-            setBannerSource({ ...crop, variant: bannerVariant });
-          }
-          setCrop(null);
-        }}
-      />
-    </div>
+                  )}
+                  {isAvatar ? (
+                    pixelUrl && (
+                      <EditProfileTile
+                        label={t("edit_profile_pixel")}
+                        sub={t("edit_profile_pixel_sub")}
+                        isOn={false}
+                        isWide={false}
+                        onClick={() => void pickPixel()}
+                      >
+                        <img src={pixelUrl} alt="" />
+                      </EditProfileTile>
+                    )
+                  ) : (
+                    <EditProfileTile
+                      label={t("edit_profile_default")}
+                      sub={t("edit_profile_default_banner")}
+                      isOn={!shown}
+                      isWide
+                      onClick={() => change({ banner: null })}
+                    />
+                  )}
+                  {(isAvatar ? photoGames : bannerGames).map((game) => (
+                    <EditProfileGameTile
+                      key={`${kind}-${game.shop}-${game.objectId}`}
+                      game={game}
+                      kind={isAvatar ? "icons" : "heroes"}
+                      onPick={(url) => void pickGameArt(url)}
+                    />
+                  ))}
+                </div>
+              </>
+            )}
+            {!isAvatar && (
+              <EditProfileBackgroundOptions
+                value={background}
+                hasImage={Boolean(shown)}
+                onChange={(next) => change({ background: next })}
+              />
+            )}
+          </>
+        )}
+      </div>
+    </TrayPanel>
   );
 }

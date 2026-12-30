@@ -37,6 +37,7 @@ import {
   createOverviewSeed,
 } from "../widgets/overview-seed";
 import type { EditBarPopover } from "../edit/edit-bar";
+import { EditBarSave } from "../edit/edit-bar-save";
 import { slideBarOut } from "../edit/slide-bar-out";
 import {
   NARROW_ROW_GAP,
@@ -79,6 +80,9 @@ import { useTitleOffset } from "./use-title-offset";
 import { useWidgetActions, type CellTarget } from "./use-widget-actions";
 import { takeThumb } from "./widget-flight";
 import { WidgetFrame } from "./widget-frame";
+import { EditProfileMedia } from "../../edit-profile-modal/edit-profile-media";
+import { useProfileDraft } from "../../profile-edit/profile-draft";
+import { EditTray } from "../edit/edit-tray";
 import { useWidgetTour } from "../tour/use-widget-tour";
 import { WidgetTour } from "../tour/widget-tour";
 import { hideTip } from "../tooltip/cursor-tip-store";
@@ -121,7 +125,9 @@ interface WidgetCanvasProps {
   owner: boolean;
   editing: boolean;
   onEditingChange: (editing: boolean) => void;
-  onSavingChange: (isSaving: boolean) => void;
+  isSavingProfile: boolean;
+  onSave: () => void;
+  onCancel: () => void;
   onForbidden: () => void;
   onHighlightChange: (highlightColor: string) => void;
   finishRef: MutableRefObject<(() => Promise<boolean>) | null>;
@@ -132,7 +138,9 @@ export function WidgetCanvas({
   owner,
   editing,
   onEditingChange,
-  onSavingChange,
+  isSavingProfile,
+  onSave,
+  onCancel,
   onForbidden,
   onHighlightChange,
   finishRef,
@@ -155,6 +163,7 @@ export function WidgetCanvas({
     [overview, seedWidgets, owner, userId]
   );
   const selection = useSelection();
+  const { openMedia, setOpenMedia } = useProfileDraft();
 
   useEffect(() => {
     if (!editing) return;
@@ -175,6 +184,7 @@ export function WidgetCanvas({
   const [popover, setPopover] = useState<EditBarPopover>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   const layerRef = useRef<HTMLDivElement>(null);
+  const mediaTrayRef = useRef<HTMLDivElement>(null);
   const fieldRef = useRef<DotField | null>(null);
   const clickBlocked = useRef(false);
 
@@ -194,12 +204,6 @@ export function WidgetCanvas({
     onAdded: handleAdded,
   });
   const { placed } = actions;
-
-  useEffect(() => {
-    onSavingChange(isSaving);
-  }, [isSaving, onSavingChange]);
-
-  useEffect(() => () => onSavingChange(false), [onSavingChange]);
 
   const finishImpl = useRef<() => Promise<boolean>>(async () => false);
   const finish = useCallback(() => finishImpl.current(), []);
@@ -232,6 +236,22 @@ export function WidgetCanvas({
     setPopover(null);
   }, [canEdit, narrow, resetSelection]);
 
+  const { panel: openPanel } = selection;
+  useEffect(() => {
+    if (openPanel || selectedIds.length) setOpenMedia(null);
+  }, [openPanel, selectedIds, setOpenMedia]);
+
+  useEffect(() => {
+    if (!openMedia) return;
+    resetSelection();
+    setTarget(null);
+    setPopover(null);
+    if (!narrow) return;
+    document
+      .querySelector(".profile-showcase-hero")
+      ?.scrollIntoView({ block: "start", behavior: "smooth" });
+  }, [openMedia, narrow, resetSelection]);
+
   const { tour, ...tourActions } = useWidgetTour({
     isReady: canEdit,
     narrow,
@@ -242,12 +262,17 @@ export function WidgetCanvas({
       resetSelection();
       setTarget(null);
       setPopover(null);
+      setOpenMedia(null);
     },
   });
 
   finishImpl.current = async () => {
     openSettings.cancel();
     arrivals.cancelAll();
+    if (hasLoadFailed) {
+      onEditingChange(false);
+      return true;
+    }
     const resolved = actions.resolve();
     if (!resolved) return false;
     const saved = await save(resolved.widgets);
@@ -296,7 +321,9 @@ export function WidgetCanvas({
     selection,
   });
 
-  const content = trayContent(selection, widgets);
+  const content: TrayContent = openMedia
+    ? { variant: openMedia, chosen: [] }
+    : trayContent(selection, widgets);
   const isTrayOpen = canEdit && content.variant !== null;
   const pendingNudge = useRef<string | null>(null);
   const scrollAhead = useRef(0);
@@ -315,6 +342,7 @@ export function WidgetCanvas({
     scrollAhead,
     placed,
     isDragging: Boolean(drag),
+    isMedia: openMedia !== null,
     ...trayTarget(canArrange ? content : null, target),
   });
 
@@ -416,6 +444,7 @@ export function WidgetCanvas({
     },
     onEscape: () => {
       setPopover(null);
+      setOpenMedia(null);
       if (selection.ids.length) selection.deselect();
     },
   });
@@ -564,6 +593,30 @@ export function WidgetCanvas({
     return (
       <div className="widget-canvas">
         <LayoutLoadError onRetry={layout.retry} />
+        {owner && editing && (
+          <EditLayer ref={layerRef}>
+            {openMedia && (
+              <EditTray
+                ref={mediaTrayRef}
+                label={t(`edit_profile_tab_${openMedia}`)}
+                variant={openMedia}
+                box={null}
+              >
+                <EditProfileMedia key={openMedia} kind={openMedia} />
+              </EditTray>
+            )}
+            <div className="edit-layer__dock">
+              <div className="edit-bar">
+                <EditBarSave
+                  isSaving={isSavingProfile}
+                  isShownSaving={isSavingProfile}
+                  onCancel={onCancel}
+                  onSave={onSave}
+                />
+              </div>
+            </div>
+          </EditLayer>
+        )}
       </div>
     );
   }
@@ -701,7 +754,16 @@ export function WidgetCanvas({
                 }
                 wasDragged={() => draggedRef.current}
                 onShowTips={tourActions.showTips}
-                onDone={() => void finish()}
+                isSaving={isSaving || isSavingProfile}
+                onCancel={() => {
+                  openSettings.cancel();
+                  arrivals.cancelAll();
+                  layout.discard();
+                  hideToast();
+                  slideBarOut(layerRef.current);
+                  onCancel();
+                }}
+                onSave={onSave}
               />
             )}
             {tour && (

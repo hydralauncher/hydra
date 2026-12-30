@@ -1,5 +1,7 @@
 import type { CSSProperties } from "react";
 import { createPortal } from "react-dom";
+import { AdjustedImage } from "../profile-edit/adjusted-image";
+import type { DraftImage } from "../profile-edit/image-adjust";
 import {
   BACKGROUND_BLUR_MAX,
   type ProfileBackgroundSettings,
@@ -10,12 +12,14 @@ const MAX_BLUR_PX = 28;
 
 interface ProfilePageBackgroundProps {
   src: string;
+  adjustable: DraftImage | null;
   settings: ProfileBackgroundSettings;
 }
 
 /** The profile's image behind the whole window, header and sidebar included. */
 export function ProfilePageBackground({
   src,
+  adjustable,
   settings,
 }: Readonly<ProfilePageBackgroundProps>) {
   return createPortal(
@@ -29,7 +33,13 @@ export function ProfilePageBackground({
       }
       aria-hidden="true"
     >
-      <img src={src} alt="" />
+      <div className="profile-page-background__image">
+        {adjustable ? (
+          <AdjustedImage image={adjustable} variant="page" />
+        ) : (
+          <img src={src} alt="" />
+        )}
+      </div>
     </div>,
     document.body
   );

@@ -6,7 +6,7 @@ import {
   useState,
 } from "react";
 
-const LEVELS = [0, 1, 2, 3, 4, 5, 6, 7] as const;
+const LEVELS = [0, 1, 3, 4, 5, 6, 7] as const;
 const COMPACT_LEVELS = [0, 3, 6] as const;
 const SIDE_MARGIN = 24;
 const COMPACT_SIDE_MARGIN = 12;

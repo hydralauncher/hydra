@@ -1,10 +1,11 @@
 import { useCallback, useRef, type Ref } from "react";
 import { useTranslation } from "react-i18next";
-import { CheckIcon, PlusIcon, QuestionIcon } from "@primer/octicons-react";
+import { PlusIcon, QuestionIcon } from "@primer/octicons-react";
 import cn from "classnames";
 import { Button } from "@renderer/components";
 import { maxRows } from "../layout/layout-rules";
 import { ClearAllButton } from "./clear-all-button";
+import { EditBarSave } from "./edit-bar-save";
 import { HighlightPopover } from "./highlight-popover";
 import { useBarFit } from "./use-bar-fit";
 import { useDismiss } from "./use-dismiss";
@@ -33,7 +34,8 @@ interface EditBarProps {
   onClearAll: () => void;
   onToggleLibrary: () => void;
   onShowTips: () => void;
-  onDone: () => void;
+  onCancel: () => void;
+  onSave: () => void;
 }
 
 function HistoryIcon({ redo = false }: Readonly<{ redo?: boolean }>) {
@@ -69,7 +71,8 @@ export function EditBar({
   onClearAll,
   onToggleLibrary,
   onShowTips,
-  onDone,
+  onCancel,
+  onSave,
 }: Readonly<EditBarProps>) {
   const { t, i18n } = useTranslation("user_profile");
   const highlightRef = useRef<HTMLDivElement>(null);
@@ -143,32 +146,24 @@ export function EditBar({
             </span>
           </div>
           <span className="edit-bar__sep" />
-          {overlapCount > 0 ? (
-            <div
-              className="edit-bar__conflict"
-              role="status"
-              title={titleFrom(7, overlapsText)}
-            >
-              <span className="edit-bar__conflict-text">{overlapsText}</span>
-              <span className="edit-bar__conflict-short" aria-hidden="true">
-                {overlapCount}
-              </span>
-              <button type="button" onClick={onFix}>
-                {t("widgets_fix")}
-              </button>
-            </div>
-          ) : (
-            <span
-              className="edit-bar__ok"
-              title={titleFrom(2, t("widgets_no_overlaps"))}
-            >
-              <CheckIcon size={16} />
-              <span className="edit-bar__ok-text">
-                {t("widgets_no_overlaps")}
-              </span>
-            </span>
+          {overlapCount > 0 && (
+            <>
+              <div
+                className="edit-bar__conflict"
+                role="status"
+                title={titleFrom(7, overlapsText)}
+              >
+                <span className="edit-bar__conflict-text">{overlapsText}</span>
+                <span className="edit-bar__conflict-short" aria-hidden="true">
+                  {overlapCount}
+                </span>
+                <button type="button" onClick={onFix}>
+                  {t("widgets_fix")}
+                </button>
+              </div>
+              <span className="edit-bar__sep" />
+            </>
           )}
-          <span className="edit-bar__sep" />
         </>
       )}
       <div className="edit-bar__anchor" ref={highlightRef}>
@@ -226,13 +221,12 @@ export function EditBar({
         <span className="edit-bar__add-text">{t("widgets_add")}</span>
       </Button>
       {compact && <span className="edit-bar__spacer" />}
-      <Button
-        theme="primary"
-        aria-disabled={isShownSaving}
-        onClick={() => !isSaving && onDone()}
-      >
-        {isShownSaving ? t("widgets_saving") : t("widgets_done")}
-      </Button>
+      <EditBarSave
+        isSaving={isSaving}
+        isShownSaving={isShownSaving}
+        onCancel={onCancel}
+        onSave={onSave}
+      />
     </div>
   );
 }
