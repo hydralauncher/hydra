@@ -68,8 +68,11 @@ class Usage:
         # whoever signs in before it is sent.
         self.user: str | None = None
         self.entries: list[dict] = []
-        # Failures already told: one that repeats counts once a day.
-        self.told: set[str] = set()
+        # Each account's failures told on `told_day`: one that repeats counts
+        # once a day.
+        self.told: set[tuple[str | None, str]] = set()
+        self.told_day: int | None = None
+        # The day of the last run: there is one a day, though nothing happens.
         self.day: int | None = None
         # When to run again though nothing new happened (time.monotonic).
         self.again: float | None = None
@@ -83,13 +86,18 @@ class Usage:
         self.on = on
         if not on:
             self.entries.clear()
+            self.told.clear()
 
     def collect(self, event: dict) -> None:
         once = event.pop("once", None)
         if once is not None:
-            if once in self.told:
+            if self.told_day != self.today():
+                self.told_day = self.today()
+                self.told.clear()
+            failure = (self.user, once)
+            if failure in self.told:
                 return
-            self.told.add(once)
+            self.told.add(failure)
         self._add({"collected": event})
 
     def act(self, action: dict) -> None:
@@ -116,9 +124,7 @@ class Usage:
         self.switch(answer["on"])
         again = answer["again"]
         self.again = None if again is None else time.monotonic() + again
-        if self.day != self.today():
-            self.day = self.today()
-            self.told.clear()
+        self.day = self.today()
 
     @staticmethod
     def today() -> int:
