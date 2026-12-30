@@ -3,6 +3,7 @@ import { Router } from "@decky/ui";
 import type { AppLifetimeNotification } from "@decky/ui/dist/globals/steam-client/GameSessions";
 import {
   endSession,
+  getGame,
   getRecents,
   getSaveLocations,
   getSessionFiles,
@@ -115,6 +116,7 @@ export async function boot() {
   // Games that were running before the plugin loaded, and sessions whose
   // game closed while it wasn't.
   const running = new Map<string, { title: string; shortcut: boolean; launched: number | null }>();
+  let lookupFailed = false;
   for (const app of runningApps()) {
     const launched = launchedAt(app);
     if (!isShortcut(app)) {
@@ -122,7 +124,10 @@ export async function boot() {
       continue;
     }
     const found = await lookUpShortcut(app);
-    if (!found) continue;
+    if (!found) {
+      lookupFailed = true;
+      continue;
+    }
     if (found.info.game) {
       const title = found.info.game.title ?? app.display_name;
       running.set(found.info.game.key, { title, shortcut: true, launched });
@@ -132,15 +137,18 @@ export async function boot() {
   }
   const tracked = await getSessionsStartedAt();
   for (const key of status.data.running) {
-    if (!running.has(key)) await gameClosed(key);
+    if (running.has(key)) continue;
+    // It may be the running shortcut whose lookup failed: catchUp tries again.
+    if (!lookupFailed) await gameClosed(key);
+    else if (tracked[key]) await trackSession(key, tracked[key], !status.data.notCounting.includes(key));
   }
   for (const [key, { title, shortcut, launched }] of running) {
     const counts = !status.data.notCounting.includes(key);
     if (tracked[key]) {
-      trackSession(key, tracked[key], counts);
+      await trackSession(key, tracked[key], counts);
     } else if (status.data.running.includes(key)) {
       await resumeSession(key);
-      trackSession(key, Date.now(), counts);
+      await trackSession(key, Date.now(), counts);
     } else {
       await gameStarted(key, title, shortcut, launched);
     }
@@ -152,10 +160,25 @@ export async function boot() {
   await sweepSaves();
 }
 
-function trackSession(key: string, startedAt: number, counts: boolean) {
-  const { recents, startSession: track } = useStore.getState();
-  const game = recents.find((g) => g.key === key);
-  track(key, { startedAt, playTimeAtStart: game?.playTimeInMilliseconds ?? 0, counts });
+/** Shows a session the backend already has. */
+async function trackSession(key: string, startedAt: number, counts: boolean) {
+  const store = useStore.getState();
+  let game = findGame(store, key);
+  if (!game) {
+    // not among the recents: a session that counts no playtime leaves the last played date
+    const answer = await getGame(key);
+    if (answer.ok) {
+      game = answer.data;
+      store.putGame({ ...game, running: true });
+    }
+  }
+  // the playtime has the session's time until now
+  const elapsed = counts ? Math.max(0, Date.now() - startedAt) : 0;
+  store.startSession(key, {
+    startedAt,
+    playTimeAtStart: Math.max(0, (game?.playTimeInMilliseconds ?? 0) - elapsed),
+    counts,
+  });
 }
 
 /** While no game runs, saves made elsewhere are put in place. */
@@ -353,5 +376,8 @@ export function onAppLifetime(notification: AppLifetimeNotification) {
     const store = useStore.getState();
     const key = keyOf(appId);
     if (started || store.pending[appId] || (key && store.sessions[key])) appClosed(appId);
+    // A session whose shortcut was never identified ends with the last game.
+    if (runningApps().some((other) => other.appid !== app.appid)) return;
+    for (const left of Object.keys(useStore.getState().sessions)) void gameClosed(left);
   });
 }
