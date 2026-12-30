@@ -106,6 +106,7 @@ pub fn start(
             "added": added,
             "cloud": usage::cloud_state(&cloud),
             "playedMs": earlier.map_or(0.0, |at| now_ms - at),
+            "user": usage::user(),
         })
     });
     app.state
@@ -217,11 +218,15 @@ pub fn tick(app: &App, game: &GameRef, delta: f64) -> Res<Value> {
 }
 
 /// The session as one event, once it is over. One that started while the usage
-/// data was switched off isn't told.
+/// data was switched off isn't told, nor one of another account: the launcher
+/// can hold the end up until someone else signed in.
 fn track(game: &GameRef, session: &Value, delta: f64, cloud: &Value) {
     let Some(facts) = session.get("facts") else {
         return;
     };
+    if facts.get("user").and_then(Value::as_str) != usage::user() {
+        return;
+    }
     let is = |value: Option<&Value>| value.and_then(Value::as_bool) == Some(true);
     let played = facts.get("playedMs").and_then(Value::as_f64);
     hydra_analytics::track(Event::GameSession {

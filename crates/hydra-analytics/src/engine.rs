@@ -449,15 +449,21 @@ pub struct Ran {
 }
 
 /// Everything at once, on this thread: reads the settings, queues `drafts`
-/// (and `daily`, unless today's went) and sends the queue. `queued` is called
-/// when the drafts are in the queue's file, before anything is sent.
+/// (and `daily`, unless today's went) and sends the queue.
+///
+/// `forgotten` is asked once the settings are read, which can take long: true
+/// deletes everything and sends nothing (`None`). `queued` is called when the
+/// drafts need no other copy: they are in the queue's file, before anything is
+/// sent, or that couldn't be written and they were sent.
 pub fn run(
     options: Options,
     user: Option<&str>,
     drafts: Vec<Draft>,
     daily: Draft,
+    forgotten: impl FnOnce() -> bool,
     queued: impl FnOnce(),
-) -> Ran {
+) -> Option<Ran> {
+    let files = Files::new(options.dir.clone());
     init(options);
     let reads = with(|engine| {
         engine.user = Some(user.map(str::to_string));
@@ -473,14 +479,36 @@ pub fn run(
         engine.working = true;
         true
     });
+    // nothing is stored in debug mode
+    let mut queued = (reads == Some(true)).then_some(queued);
     if reads == Some(true) {
         read_settings();
-        save_files();
-        if with(|engine| engine.phase == Phase::On) == Some(true) {
+        let ran = state_of_run();
+        // an install that isn't sampled has deleted its events itself
+        let unsampled = ran.known && !ran.sends;
+        if !unsampled && forgotten() {
+            files.wipe();
+            return None;
+        }
+        if save_files()
+            && ran.sends
+            && let Some(queued) = queued.take()
+        {
             queued();
         }
     }
     work();
+    let ran = state_of_run();
+    if ran.sends
+        && !ran.left
+        && let Some(queued) = queued
+    {
+        queued();
+    }
+    Some(ran)
+}
+
+fn state_of_run() -> Ran {
     with(|engine| Ran {
         known: engine.is_debug() || engine.settings.is_some(),
         sends: engine.phase == Phase::On,
@@ -1017,7 +1045,9 @@ fn work() {
         })
         .flatten();
         match job {
-            Some(Job::Wipe | Job::Save) => save_files(),
+            Some(Job::Wipe | Job::Save) => {
+                save_files();
+            }
             Some(Job::ReadSettings) => read_settings(),
             Some(Job::Send) => send(),
             None => break,
@@ -1025,8 +1055,9 @@ fn work() {
     }
 }
 
-/// Writes what changed, or deletes everything after an opt-out.
-fn save_files() {
+/// Writes what changed, or deletes everything after an opt-out. False when the
+/// queue can't be written.
+fn save_files() -> bool {
     let _disk = lock(&DISK);
     let Some((options, wipe, snapshot)) = with(|engine| {
         let options = engine.options.clone()?;
@@ -1037,15 +1068,13 @@ fn save_files() {
         Some((options, wipe, snapshot))
     })
     .flatten() else {
-        return;
+        return true;
     };
     let files = Files::new(options.dir.clone());
     if wipe {
         files.wipe();
     }
-    if let Some(snapshot) = snapshot {
-        files.save(&snapshot);
-    }
+    snapshot.is_none_or(|snapshot| files.save(&snapshot))
 }
 
 fn read_settings() {
@@ -1131,7 +1160,9 @@ fn read_settings() {
     });
     match after {
         Some(After::Forget) => files.remove_events(),
-        Some(After::Save(snapshot)) => files.save(&snapshot),
+        Some(After::Save(snapshot)) => {
+            files.save(&snapshot);
+        }
         _ => {}
     }
 }

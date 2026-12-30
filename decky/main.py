@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import json
 import os
 import time
@@ -59,8 +60,13 @@ class Usage:
     """
 
     def __init__(self) -> None:
-        # The switch as the backend read it last, None until it did.
+        # The switch as the backend read it last, None until it did, and how
+        # often it went off.
         self.on: bool | None = None
+        self.times_off = 0
+        # Who is signed in, as the backend read it last: an entry is theirs,
+        # whoever signs in before it is sent.
+        self.user: str | None = None
         self.entries: list[dict] = []
         # Failures already told: one that repeats counts once a day.
         self.told: set[str] = set()
@@ -69,10 +75,11 @@ class Usage:
         self.again: float | None = None
 
     def switch(self, on: bool) -> None:
-        if self.on and not on:
+        if not on and self.on is not False:
             # The backend deleted what it kept. One more run, for what a run
             # on its way meanwhile stores.
             self.again = time.monotonic()
+            self.times_off += 1
         self.on = on
         if not on:
             self.entries.clear()
@@ -90,7 +97,7 @@ class Usage:
 
     def _add(self, entry: dict) -> None:
         if self.on is not False:
-            self.entries.append(entry)
+            self.entries.append({"user": self.user, **entry})
             del self.entries[:-USAGE_MAX_ENTRIES]
 
     def take(self) -> list[dict]:
@@ -122,6 +129,9 @@ class Plugin:
     async def _main(self):
         self.lock = asyncio.Lock()
         self.usage = Usage()
+        # Held by a `usage` run, which `stop_sending` ends early.
+        self.sending = asyncio.Lock()
+        self.stop_sending = asyncio.Event()
         self.usage_task = asyncio.get_running_loop().create_task(self._send_usage())
         self.sessions: dict[str, Session] = {}
         # Ended sessions the backend didn't take yet (Hydra ran on the
@@ -142,26 +152,42 @@ class Plugin:
         self.sessions.clear()
         for task in self.retries.values():
             task.cancel()
-        self.usage_task.cancel()
-        await asyncio.gather(self.usage_task, return_exceptions=True)
-        if self.usage.on and self.usage.entries:
-            await self._execute("usage-keep", entries=self.usage.take())
+        # A run on its way writes the file `usage-keep` does: it ends first, and
+        # what it didn't store comes back.
+        self._end_sending()
+        async with self.sending:
+            self.usage_task.cancel()
+            await asyncio.gather(self.usage_task, return_exceptions=True)
+            if self.usage.on and self.usage.entries:
+                await self._execute("usage-keep", entries=self.usage.take())
 
     async def _run(self, *args: str) -> dict:
         # One at a time: the launcher's database takes one process.
         async with self.lock:
             answer = await self._execute(*args)
         # these two are not the panel's
-        on = answer.pop("usage", None)
+        usage = answer.pop("usage", None)
         events = answer.pop("events", [])
-        if on is not None:
-            self.usage.switch(on)
+        if usage is not None:
+            times_off = self.usage.times_off
+            self.usage.switch(usage["on"])
+            self.usage.user = usage["user"]
+            if self.usage.times_off != times_off:
+                self._end_sending()
         for event in events:
             self.usage.collect(event)
         return answer
 
-    async def _execute(self, *args: str, entries: list[dict] | None = None) -> dict:
-        """Runs the backend, with the usage `entries` on its stdin."""
+    async def _execute(
+        self,
+        *args: str,
+        entries: list[dict] | None = None,
+        stop: asyncio.Event | None = None,
+    ) -> dict:
+        """
+        Runs the backend, with the usage `entries` on its stdin. `stop` kills
+        it; its answer is what it printed by then.
+        """
         given = None if entries is None else json.dumps(entries).encode()
         try:
             process = await asyncio.create_subprocess_exec(
@@ -173,7 +199,15 @@ class Plugin:
                 stderr=asyncio.subprocess.PIPE,
                 env=backend_env(),
             )
-            stdout, stderr = await process.communicate(given)
+            output = asyncio.ensure_future(process.communicate(given))
+            if stop is not None:
+                stopped = asyncio.ensure_future(stop.wait())
+                await asyncio.wait((output, stopped), return_when=asyncio.FIRST_COMPLETED)
+                stopped.cancel()
+                if not output.done():
+                    with contextlib.suppress(ProcessLookupError):
+                        process.kill()
+            stdout, stderr = await output
         except OSError as error:
             decky.logger.error(f"backend {args[0]}: {error}")
             return {"ok": False, "error": "backend_missing", "message": str(error)}
@@ -199,16 +233,37 @@ class Plugin:
         while True:
             pause = USAGE_EVERY_SECONDS
             if self.usage.is_due():
-                # Outside the lock: the network can be slow, and this run gives
-                # the database back before it sends.
-                entries = self.usage.take()
-                answer = await self._execute("usage", entries=entries)
-                if answer.get("ok"):
-                    self.usage.sent(answer["data"])
-                else:
-                    self.usage.put_back(entries)
+                answer = await self._send()
+                if answer is None:
+                    # another run at once, to delete what this one left
+                    pause = 0
+                elif not answer.get("ok"):
                     pause = USAGE_RETRY_SECONDS
             await asyncio.sleep(pause)
+
+    async def _send(self) -> dict | None:
+        """
+        One `usage` run with everything held. None when the switch went off
+        meanwhile: its entries are dropped, and its answer is out of date.
+        """
+        async with self.sending:
+            times_off = self.usage.times_off
+            entries = self.usage.take()
+            # Outside the database's lock: the network can be slow, and this
+            # run gives the database back before it sends.
+            answer = await self._execute("usage", entries=entries, stop=self.stop_sending)
+            self.stop_sending.clear()
+            if self.usage.times_off != times_off:
+                return None
+            if answer.get("ok"):
+                self.usage.sent(answer["data"])
+            else:
+                self.usage.put_back(entries)
+            return answer
+
+    def _end_sending(self) -> None:
+        if self.sending.locked():
+            self.stop_sending.set()
 
     # ---- the account and its games
 

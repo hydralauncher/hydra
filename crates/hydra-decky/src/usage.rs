@@ -3,10 +3,14 @@
 //!
 //! There is one switch, the launcher's "Share usage data". It is in the
 //! launcher's database, which every command opens: the answer says how it
-//! stands (`"usage"`) and carries the command's own events (`"events"`), and
-//! `main.py` holds those together with what the player did in the panel. The
-//! `usage` command sends them. It reads the switch again first, so nothing
-//! leaves while the launcher holds the database, or before Hydra ever ran.
+//! stands and who is signed in (`"usage"`) and carries the command's own events
+//! (`"events"`), and `main.py` holds those together with what the player did in
+//! the panel, each marked with that user. The `usage` command sends them. It
+//! reads the switch again first, so nothing leaves while the launcher holds the
+//! database, or before Hydra ever ran.
+//!
+//! A command that reads the switch as off deletes the folder. A `usage` run on
+//! its way sends nothing then, and `main.py` ends it.
 //!
 //! No event names a game, a title the player typed, a file or a folder.
 
@@ -14,7 +18,8 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use hydra_analytics::{ErrorCode, Event, Options, PcSpecs, Shop, Version, once, one_of};
+use hydra_analytics::once::{self, Delivered};
+use hydra_analytics::{ErrorCode, Event, Options, PcSpecs, Shop, Version, one_of};
 use hydra_cloud_save::automatic::{self, Mode};
 use hydra_core::api::HydraApi;
 use hydra_core::{config, logger, test_mode, usage_switch};
@@ -147,20 +152,45 @@ fn allowed(db: &Db, state_dir: &Path) -> Option<Options> {
     (usage_switch::starts_on(db, &prefs) && build_sends(&options)).then_some(options)
 }
 
+/// The signed-in user, as the launcher stored it.
+fn signed_in(db: &Db, api: &HydraApi) -> Option<Value> {
+    api.is_logged_in().then(|| db.get(keys::USER)).flatten()
+}
+
+fn id_of(user: Option<&Value>) -> Option<&str> {
+    once::owner(user?.get("id")?.as_str())
+}
+
 // ---- every command --------------------------------------------------------
 
-/// Whether events are wanted, once the database was read.
-static WANTED: OnceLock<bool> = OnceLock::new();
+/// What the database says, once it was read.
+struct Sharing {
+    /// Events are wanted.
+    on: bool,
+    /// Whose they are.
+    user: Option<String>,
+}
+
+static SHARING: OnceLock<Sharing> = OnceLock::new();
 
 /// This command's events go somewhere: what only they need may be stored.
 pub fn wanted() -> bool {
-    WANTED.get() == Some(&true)
+    SHARING.get().is_some_and(|sharing| sharing.on)
+}
+
+/// Whose this command's events are.
+pub fn user() -> Option<&'static str> {
+    SHARING.get()?.user.as_deref()
 }
 
 /// From now on this command's events are kept for its answer.
-pub fn collect(db: &Db, state_dir: &Path) {
+pub fn collect(db: &Db, api: &HydraApi, state_dir: &Path) {
     let options = allowed(db, state_dir);
-    let _ = WANTED.set(options.is_some());
+    let user = options.as_ref().and_then(|_| signed_in(db, api));
+    let _ = SHARING.set(Sharing {
+        on: options.is_some(),
+        user: id_of(user.as_ref()).map(str::to_string),
+    });
     let Some(options) = options else {
         // switched off: nothing stays
         once::forget(folder(state_dir));
@@ -188,12 +218,13 @@ pub fn code_of(code: &str) -> ErrorCode {
     ErrorCode::of_text(code).unwrap_or_else(|| ErrorCode::named(one_of(code, FAILURES)))
 }
 
-/// Puts the switch and the events in the command's answer.
+/// Puts the switch, the user and the events in the command's answer, for
+/// `main.py`: the panel never gets them.
 pub fn attach(answer: &mut Value) {
-    let Some(wanted) = WANTED.get() else {
+    let Some(sharing) = SHARING.get() else {
         return;
     };
-    answer["usage"] = json!(wanted);
+    answer["usage"] = json!({ "on": sharing.on, "user": sharing.user });
     let events = once::collected();
     if !events.is_empty() {
         answer["events"] = Value::Array(events);
@@ -246,36 +277,41 @@ pub fn send(state_dir: &Path) -> Res<Value> {
     hydra_store::init_tls();
     let entries = entries()?;
     let (db, _) = app::open_database(SEND_ATTEMPTS)?;
+    let off = json!({ "on": false, "again": null });
     let Some(options) = allowed(&db, state_dir) else {
         once::forget(folder(state_dir));
-        return Ok(json!({ "on": false, "again": null }));
+        return Ok(off);
     };
-    let signed_in = HydraApi::new(db.clone(), hydra_store::http_client()).is_logged_in();
-    let user: Option<Value> = signed_in.then(|| db.get(keys::USER)).flatten();
-    let daily = active(&db, state_dir, signed_in, user.as_ref());
+    let api = HydraApi::new(db.clone(), hydra_store::http_client());
+    let user = signed_in(&db, &api);
+    let daily = active(&db, state_dir, api.is_logged_in(), user.as_ref());
     // the next command needs it, and the network can be slow
-    drop(db);
-    let id = user
-        .as_ref()
-        .and_then(|user| user.get("id"))
-        .and_then(Value::as_str);
+    drop((db, api));
     let sent = |again: Option<u64>| json!({ "on": true, "again": again });
-    let again = once::deliver(options, id, entries, daily, |again| {
+    let delivered = once::deliver(options, id_of(user.as_ref()), entries, daily, |again| {
         let answer = json!({ "ok": true, "data": sent(Some(again)) });
         // no one may listen any more
         let _ = writeln!(std::io::stdout(), "{answer}");
     });
-    Ok(sent(again))
+    match delivered {
+        Delivered::Again(again) => Ok(sent(again)),
+        Delivered::SwitchedOff => Ok(off),
+        Delivered::Lost => fail("not_stored", "the usage data can't be written or sent"),
+    }
 }
 
 /// Keeps the entries for the next [`send`]: the plugin unloads. The switch is
 /// read again here too. While the launcher holds the database it can't be, and
 /// the entries go: it may be off by now.
 pub fn keep(state_dir: &Path) -> Res<Value> {
+    logger::init(&state_dir.join("logs"));
+    hydra_store::init_tls();
     let entries = entries()?;
     let (db, _) = app::open_database(SEND_ATTEMPTS)?;
     if allowed(&db, state_dir).is_some() {
-        once::keep(folder(state_dir), entries);
+        let api = HydraApi::new(db.clone(), hydra_store::http_client());
+        let user = signed_in(&db, &api);
+        once::keep(folder(state_dir), id_of(user.as_ref()), entries);
     } else {
         once::forget(folder(state_dir));
     }

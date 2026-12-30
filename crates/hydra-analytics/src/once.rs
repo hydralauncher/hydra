@@ -90,7 +90,16 @@ struct Panel {
     action: Action,
 }
 
-/// One entry of what `main.py` hands over.
+/// One entry of what `main.py` hands over, and whose it is: the user who was
+/// signed in when it happened, if `main.py` knew of one.
+#[derive(Debug, Deserialize)]
+struct Held {
+    #[serde(default)]
+    user: Option<String>,
+    #[serde(flatten)]
+    entry: Entry,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum Entry {
@@ -207,6 +216,11 @@ fn detail(action: &Action, at: i64) -> Option<Collected> {
     })
 }
 
+/// Something of `owner`, or of no one yet, isn't `user`'s.
+fn is_anothers(owner: Option<&str>, user: Option<&str>) -> bool {
+    owner.is_some() && owner != user
+}
+
 impl Kept {
     fn load(files: &Files) -> Self {
         files
@@ -219,24 +233,31 @@ impl Kept {
         serde_json::to_string(self).is_ok_and(|text| files.save_kept(&text))
     }
 
-    /// What another account left isn't this one's. What happened signed out
-    /// goes to whoever signs in, as everywhere in this crate.
+    /// `user` is signed in now. What another account left isn't this one's.
+    /// What happened signed out goes to whoever signs in, as everywhere in
+    /// this crate.
     fn follow(&mut self, user: Option<&str>) {
-        if self.user.is_some() && self.user.as_deref() != user {
+        if is_anothers(self.user.as_deref(), user) {
             *self = Kept::default();
         }
         self.user = user.map(str::to_string);
     }
 
+    /// Adds the entries that are the user's of [`Kept::follow`].
     fn add(&mut self, entries: Vec<Value>) {
         for entry in entries {
-            match serde_json::from_value(entry) {
-                Ok(Entry::Collected(event)) => self.waiting.push(event),
-                Ok(Entry::Panel(Panel { at, action })) => {
+            let Ok(Held { user, entry }) = serde_json::from_value(entry) else {
+                continue;
+            };
+            if is_anothers(user.as_deref(), self.user.as_deref()) {
+                continue;
+            }
+            match entry {
+                Entry::Collected(event) => self.waiting.push(event),
+                Entry::Panel(Panel { at, action }) => {
                     self.tally.count(&action, at);
                     self.waiting.extend(detail(&action, at));
                 }
-                Err(_) => {}
             }
         }
         self.trim();
@@ -318,23 +339,39 @@ pub fn collected() -> Vec<Value> {
         .collect()
 }
 
+/// The id events are sent with, and `entries` are marked with: an id that
+/// isn't a public one is no one's.
+pub fn owner(id: Option<&str>) -> Option<&str> {
+    id.filter(|id| event::is_public_id(id))
+}
+
+/// What [`deliver`] came to.
+pub enum Delivered {
+    /// The seconds to run again in though nothing new happens, if at all.
+    Again(Option<u64>),
+    /// Another run read the switch as off ([`forget`]) while this one waited
+    /// for the settings: nothing was sent, and nothing is left.
+    SwitchedOff,
+    /// `entries` were neither sent nor stored: the folder can't be written.
+    Lost,
+}
+
 /// Sends `entries` (what [`collected`] gave and the panel's actions) as
-/// `user`'s, and `daily` once a day. Blocks until it is done. Answers in how
-/// many seconds to run again though nothing new happens, if at all. `stored`
-/// is given that answer for a run that is cut off, once `entries` are in the
-/// folder: they must not be handed over again.
+/// `user`'s, and `daily` once a day. Blocks until it is done. `stored` is
+/// given the seconds to run again in for a run that is cut off, once
+/// `entries` are in the folder: they must not be handed over again.
 pub fn deliver(
     options: Options,
     user: Option<&str>,
     entries: Vec<Value>,
     daily: Event,
     stored: impl FnOnce(u64),
-) -> Option<u64> {
+) -> Delivered {
     if !options.can_send() {
-        return None;
+        return Delivered::Again(None);
     }
     clock::start();
-    let user = user.filter(|id| event::is_public_id(id));
+    let user = owner(user);
     let files = Files::new(options.dir.clone());
     let debug = options.debug;
     let mut kept = if debug {
@@ -352,7 +389,8 @@ pub fn deliver(
     }
     let retry = RETRY / MS_PER_SECOND;
     // before anything is sent: a run that is cut off loses nothing
-    if !debug && kept.save(&files) {
+    let saved = !debug && kept.save(&files);
+    if saved {
         stored(retry);
     }
     let (name, properties) = daily.into_parts();
@@ -363,26 +401,45 @@ pub fn deliver(
         minor: false,
     };
     let drafts = kept.drafts();
-    let ran = engine::run(options, user, drafts, daily, || {
-        // the queue has them: a run that is cut off while it sends must not
-        // leave them in both
-        kept.waiting.clear();
-        kept.save(&files);
-    });
+    let mut queued = false;
+    let ran = engine::run(
+        options,
+        user,
+        drafts,
+        daily,
+        // only `forget` deletes it meanwhile
+        || saved && !files.has_kept(),
+        || {
+            // the queue has them: a run that is cut off while it sends must
+            // not leave them in both
+            kept.waiting.clear();
+            kept.save(&files);
+            queued = true;
+        },
+    );
+    let Some(ran) = ran else {
+        return Delivered::SwitchedOff;
+    };
     if debug {
-        return None;
+        return Delivered::Again(None);
     }
     if !ran.known || ran.left {
-        return Some(retry);
+        return if saved || queued {
+            Delivered::Again(Some(retry))
+        } else {
+            Delivered::Lost
+        };
     }
     let counts = ran.sends && !kept.tally.is_empty();
-    counts.then(|| kept.tally.due_in(now).div_ceil(MS_PER_SECOND))
+    Delivered::Again(counts.then(|| kept.tally.due_in(now).div_ceil(MS_PER_SECOND)))
 }
 
-/// Keeps `entries` for the next [`deliver`]: the plugin is unloading.
-pub fn keep(dir: PathBuf, entries: Vec<Value>) {
+/// Keeps `entries` for the next [`deliver`]: the plugin is unloading, and
+/// `user` is signed in.
+pub fn keep(dir: PathBuf, user: Option<&str>, entries: Vec<Value>) {
     let files = Files::new(dir);
     let mut kept = Kept::load(&files);
+    kept.follow(owner(user));
     kept.add(entries);
     kept.save(&files);
 }
@@ -463,6 +520,36 @@ mod tests {
         assert!(!kept.tally.is_empty());
         kept.follow(Some("second"));
         assert!(kept.tally.is_empty() && kept.waiting.is_empty());
+    }
+
+    #[test]
+    fn entries_of_another_account_are_dropped() {
+        let of = |user: Value, button: &str| {
+            let mut entry = panel(json!({ "kind": "click", "screen": "home", "button": button }));
+            entry["user"] = user;
+            entry
+        };
+        let added = json!({ "user": "first", "collected": {
+            "event": "game_added", "at": AT, "properties": {}
+        } });
+        let mut kept = Kept::default();
+        kept.follow(Some("second"));
+        kept.add(vec![
+            of(json!("first"), "sync_now"),
+            of(json!(null), "recent_game"),
+            of(json!("second"), "back"),
+            added.clone(),
+        ]);
+        let clicks: Vec<_> = kept.tally.clicks.keys().cloned().collect();
+        assert_eq!(clicks, ["home:back", "home:recent_game"]);
+        assert!(kept.waiting.iter().all(|event| event.event == "ui_click"));
+        // signed out by now: they stay the first account's
+        kept.follow(None);
+        kept.add(vec![added.clone()]);
+        assert!(kept.waiting.is_empty());
+        kept.follow(Some("first"));
+        kept.add(vec![added]);
+        assert_eq!(kept.waiting.len(), 1);
     }
 
     #[test]

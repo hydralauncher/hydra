@@ -63,8 +63,8 @@ impl App {
         hydra_core::logger::init(&state_dir.join("logs"));
         hydra_store::init_tls();
         let (db, user_data) = open_database(OPEN_ATTEMPTS)?;
-        usage::collect(&db, state_dir);
         let api = Arc::new(HydraApi::new(db.clone(), hydra_store::http_client()));
+        usage::collect(&db, &api, state_dir);
         if !api.is_logged_in() {
             return fail("signed_out", "no Hydra session in the launcher's data");
         }

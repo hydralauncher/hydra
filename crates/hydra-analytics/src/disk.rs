@@ -113,6 +113,10 @@ impl Files {
         written
     }
 
+    pub fn has_kept(&self) -> bool {
+        self.kept().exists()
+    }
+
     /// The stored state, or a new one, stored. `None` when the folder can't be
     /// used: an install that can't keep its bucket is never tracked.
     pub fn load_state(&self) -> Option<State> {
@@ -147,23 +151,23 @@ impl Files {
     }
 
     /// The queue first: a crash in between sends something twice rather than
-    /// never.
-    pub fn save(&self, snapshot: &Snapshot) {
+    /// never. False when the queue can't be written (a full disk).
+    pub fn save(&self, snapshot: &Snapshot) -> bool {
         let put = |path: &Path, text: &Option<String>| match text.as_deref() {
-            None => {}
+            None => true,
             Some("") => {
                 let _ = std::fs::remove_file(path);
+                true
             }
-            Some(text) => {
-                let _ = write(path, text);
-            }
+            Some(text) => write(path, text).is_ok(),
         };
-        put(&self.queue(), &snapshot.queue);
+        let queued = put(&self.queue(), &snapshot.queue);
         put(&self.counters(), &snapshot.counters);
         put(&self.state(), &snapshot.state);
         if snapshot.remove_crashes {
             let _ = std::fs::remove_file(self.crashes());
         }
+        queued
     }
 
     /// Everything but the state.
@@ -228,6 +232,23 @@ mod tests {
         std::fs::create_dir(temporary(&files.kept())).unwrap();
         assert!(!files.save_kept("new"));
         assert_eq!(files.load_kept(), None);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_queue_that_cannot_be_written_is_told() {
+        let dir = std::env::temp_dir().join(format!("hydra-analytics-{}", Uuid::new_v4()));
+        let files = Files::new(dir.clone());
+        files.create();
+        let lines = Snapshot {
+            queue: Some("{}\n".into()),
+            ..Snapshot::default()
+        };
+        assert!(files.save(&lines));
+        std::fs::create_dir(temporary(&files.queue())).unwrap();
+        assert!(!files.save(&lines));
+        // nothing of the queue to write
+        assert!(files.save(&Snapshot::default()));
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

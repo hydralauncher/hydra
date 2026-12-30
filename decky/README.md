@@ -45,10 +45,14 @@ needs an entry there and a `click` call.
 
 The backend collects a request's events and returns them with its answer;
 `main.py` holds them and hands them to a run of their own every few minutes
-(`crates/hydra-decky/src/usage.rs`, `crates/hydra-analytics/src/once.rs`). The
-**Analytics control** workflow sets the plugin's share. Only builds of `main`
-and releases send anything. With `HYDRA_ANALYTICS_DEBUG=1` the backend prints
-the events to its stderr instead: run its `usage` command by hand to see them.
+(`crates/hydra-decky/src/usage.rs`, `crates/hydra-analytics/src/once.rs`). Each
+is held with the account it belongs to, and dropped once another one is signed
+in. A run on its way when the switch goes off is ended.
+
+The **Analytics control** workflow sets the plugin's share. Only builds of
+`main` and releases send anything. With `HYDRA_ANALYTICS_DEBUG=1` the backend
+prints the events to its stderr instead: run its `usage` command by hand to see
+them.
 
 ## Releasing
 
