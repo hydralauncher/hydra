@@ -6,7 +6,8 @@ import time
 import decky
 
 # The backend is Hydra's own code (crates/hydra-decky in this
-# repository). It runs once per request and prints one JSON line.
+# repository). It runs once per request; the last line it prints is its
+# answer, as JSON.
 BACKEND_PATH = os.path.join(decky.DECKY_PLUGIN_DIR, "bin", "hydra-decky")
 STATE_DIR = decky.DECKY_PLUGIN_RUNTIME_DIR
 
@@ -69,7 +70,8 @@ class Usage:
 
     def switch(self, on: bool) -> None:
         if self.on and not on:
-            # one more run: the backend deletes what it kept
+            # The backend deleted what it kept. One more run, for what a run
+            # on its way meanwhile stores.
             self.again = time.monotonic()
         self.on = on
         if not on:

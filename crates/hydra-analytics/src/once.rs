@@ -215,10 +215,8 @@ impl Kept {
             .unwrap_or_default()
     }
 
-    fn save(&self, files: &Files) {
-        if let Ok(text) = serde_json::to_string(self) {
-            files.save_kept(&text);
-        }
+    fn save(&self, files: &Files) -> bool {
+        serde_json::to_string(self).is_ok_and(|text| files.save_kept(&text))
     }
 
     /// What another account left isn't this one's. What happened signed out
@@ -244,8 +242,15 @@ impl Kept {
         self.trim();
     }
 
+    /// The oldest go, single screens and clicks before any other event: most
+    /// installs don't send those, and a day offline has many.
     fn trim(&mut self) {
-        let over = self.waiting.len().saturating_sub(MAX_WAITING);
+        let mut over = self.waiting.len().saturating_sub(MAX_WAITING);
+        self.waiting.retain(|event| {
+            let goes = over > 0 && event.minor;
+            over -= usize::from(goes);
+            !goes
+        });
         self.waiting.drain(..over);
     }
 
@@ -315,12 +320,15 @@ pub fn collected() -> Vec<Value> {
 
 /// Sends `entries` (what [`collected`] gave and the panel's actions) as
 /// `user`'s, and `daily` once a day. Blocks until it is done. Answers in how
-/// many seconds to run again though nothing new happens, if at all.
+/// many seconds to run again though nothing new happens, if at all. `stored`
+/// is given that answer for a run that is cut off, once `entries` are in the
+/// folder: they must not be handed over again.
 pub fn deliver(
     options: Options,
     user: Option<&str>,
     entries: Vec<Value>,
     daily: Event,
+    stored: impl FnOnce(u64),
 ) -> Option<u64> {
     if !options.can_send() {
         return None;
@@ -342,9 +350,10 @@ pub fn deliver(
         kept.waiting.push(summary);
         kept.trim();
     }
-    if !debug {
-        // before anything is sent: a run that is cut off loses nothing
-        kept.save(&files);
+    let retry = RETRY / MS_PER_SECOND;
+    // before anything is sent: a run that is cut off loses nothing
+    if !debug && kept.save(&files) {
+        stored(retry);
     }
     let (name, properties) = daily.into_parts();
     let daily = Draft {
@@ -353,17 +362,18 @@ pub fn deliver(
         up: clock::up_ms(),
         minor: false,
     };
-    let ran = engine::run(options, user, kept.drafts(), daily);
+    let drafts = kept.drafts();
+    let ran = engine::run(options, user, drafts, daily, || {
+        // the queue has them: a run that is cut off while it sends must not
+        // leave them in both
+        kept.waiting.clear();
+        kept.save(&files);
+    });
     if debug {
         return None;
     }
-    if ran.known && ran.sends {
-        // in the queue now, or sent
-        kept.waiting.clear();
-        kept.save(&files);
-    }
     if !ran.known || ran.left {
-        return Some(RETRY / MS_PER_SECOND);
+        return Some(retry);
     }
     let counts = ran.sends && !kept.tally.is_empty();
     counts.then(|| kept.tally.due_in(now).div_ceil(MS_PER_SECOND))
@@ -466,6 +476,18 @@ mod tests {
         kept.add((0..MAX_WAITING + 5).map(event).collect());
         assert_eq!(kept.waiting.len(), MAX_WAITING);
         assert_eq!(kept.waiting[0].properties["n"], 5);
+    }
+
+    #[test]
+    fn single_clicks_make_room_first() {
+        let mut kept = Kept::default();
+        let click = panel(json!({ "kind": "click", "screen": "home", "button": "back" }));
+        kept.add(vec![json!({ "collected": {
+            "event": "game_session", "at": AT, "properties": {}
+        } })]);
+        kept.add(vec![click; MAX_WAITING + 5]);
+        assert_eq!(kept.waiting.len(), MAX_WAITING);
+        assert_eq!(kept.waiting[0].event, "game_session");
     }
 
     #[test]

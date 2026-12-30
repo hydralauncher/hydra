@@ -10,7 +10,7 @@
 //!
 //! No event names a game, a title the player typed, a file or a folder.
 
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -152,11 +152,18 @@ fn allowed(db: &Db, state_dir: &Path) -> Option<Options> {
 /// Whether events are wanted, once the database was read.
 static WANTED: OnceLock<bool> = OnceLock::new();
 
+/// This command's events go somewhere: what only they need may be stored.
+pub fn wanted() -> bool {
+    WANTED.get() == Some(&true)
+}
+
 /// From now on this command's events are kept for its answer.
 pub fn collect(db: &Db, state_dir: &Path) {
     let options = allowed(db, state_dir);
     let _ = WANTED.set(options.is_some());
     let Some(options) = options else {
+        // switched off: nothing stays
+        once::forget(folder(state_dir));
         return;
     };
     once::collect(options);
@@ -231,7 +238,9 @@ fn entries() -> Res<Vec<Value>> {
 /// Sends the entries `main.py` gives on stdin, if the switch is on.
 ///
 /// `{ "on": bool, "again": seconds | null }`: `again` asks for another run by
-/// then, even without anything new.
+/// then, even without anything new. The answer is printed twice, first when
+/// the entries are in the folder: `main.py` reads the last line there is, so it
+/// doesn't hand them over again when this run is killed while it sends.
 pub fn send(state_dir: &Path) -> Res<Value> {
     logger::init(&state_dir.join("logs"));
     hydra_store::init_tls();
@@ -250,14 +259,26 @@ pub fn send(state_dir: &Path) -> Res<Value> {
         .as_ref()
         .and_then(|user| user.get("id"))
         .and_then(Value::as_str);
-    let again = once::deliver(options, id, entries, daily);
-    Ok(json!({ "on": true, "again": again }))
+    let sent = |again: Option<u64>| json!({ "on": true, "again": again });
+    let again = once::deliver(options, id, entries, daily, |again| {
+        let answer = json!({ "ok": true, "data": sent(Some(again)) });
+        // no one may listen any more
+        let _ = writeln!(std::io::stdout(), "{answer}");
+    });
+    Ok(sent(again))
 }
 
-/// Keeps the entries for the next [`send`]: the plugin unloads. `main.py`
-/// asks only while the switch was on last.
+/// Keeps the entries for the next [`send`]: the plugin unloads. The switch is
+/// read again here too. While the launcher holds the database it can't be, and
+/// the entries go: it may be off by now.
 pub fn keep(state_dir: &Path) -> Res<Value> {
-    once::keep(folder(state_dir), entries()?);
+    let entries = entries()?;
+    let (db, _) = app::open_database(SEND_ATTEMPTS)?;
+    if allowed(&db, state_dir).is_some() {
+        once::keep(folder(state_dir), entries);
+    } else {
+        once::forget(folder(state_dir));
+    }
     Ok(json!({}))
 }
 

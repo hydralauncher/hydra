@@ -44,6 +44,7 @@ export type Button =
   | "picker_picked"
   | "picker_closed"
   | "location_menu"
+  | "menu_closed"
   | "change_location"
   | "remove_location"
   // dialogs
@@ -99,6 +100,8 @@ export function showScreen(name: Screen): () => void {
     const index = shown.indexOf(entry);
     if (index < 0) return;
     shown.splice(index, 1);
+    // a dialog went: the screen below it is the one on show again
+    last = shown[shown.length - 1]?.name ?? last;
     const seconds = Math.max(0, Math.round((Date.now() - entry.since) / MS_PER_SECOND));
     record({ kind: "left", name, seconds });
   };

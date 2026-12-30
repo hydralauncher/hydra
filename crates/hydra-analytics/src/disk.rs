@@ -102,9 +102,15 @@ impl Files {
         read(&self.kept()).ok()
     }
 
-    pub fn save_kept(&self, text: &str) {
+    /// False when it can't be written (a full disk). The old copy goes then:
+    /// what it holds may be sent already, and would be again in every run.
+    pub fn save_kept(&self, text: &str) -> bool {
         self.create();
-        let _ = write(&self.kept(), text);
+        let written = write(&self.kept(), text).is_ok();
+        if !written {
+            let _ = std::fs::remove_file(self.kept());
+        }
+        written
     }
 
     /// The stored state, or a new one, stored. `None` when the folder can't be
@@ -207,4 +213,21 @@ fn write(path: &Path, text: &str) -> std::io::Result<()> {
     file.sync_all()?;
     drop(file);
     std::fs::rename(&temporary, path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_cannot_be_written_leaves_no_old_copy() {
+        let dir = std::env::temp_dir().join(format!("hydra-analytics-{}", Uuid::new_v4()));
+        let files = Files::new(dir.clone());
+        assert!(files.save_kept("old"));
+        // a folder in the way of the temporary file, for a full disk
+        std::fs::create_dir(temporary(&files.kept())).unwrap();
+        assert!(!files.save_kept("new"));
+        assert_eq!(files.load_kept(), None);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }

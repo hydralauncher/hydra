@@ -143,7 +143,7 @@ function chooseKind(game: Game, then: (kind: Kind) => void) {
     return;
   }
   showContextMenu(
-    <Menu label="Back up" cancelText="Cancel">
+    <Menu label="Back up" cancelText="Cancel" onCancel={() => click("menu_closed")}>
       <MenuItem
         onSelected={() => {
           click("back_up_folder");
@@ -361,7 +361,7 @@ export function SaveFolders({ game, running }: { game: Game; running: boolean })
   const menu = (location: SaveLocation) => () => {
     click("location_menu");
     showContextMenu(
-      <Menu label={location.name} cancelText="Cancel">
+      <Menu label={location.name} cancelText="Cancel" onCancel={() => click("menu_closed")}>
         <MenuItem onSelected={() => void change(location)}>Change location</MenuItem>
         <MenuItem tone="destructive" onSelected={() => remove(location)}>
           Remove

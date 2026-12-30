@@ -100,17 +100,18 @@ pub fn start(
         chrono::DateTime::from_timestamp_millis(at as i64)
             .map(|at| at.to_rfc3339_opts(chrono::SecondsFormat::Millis, true))
     });
-    let facts = json!({
-        "shortcut": shortcut,
-        "added": added,
-        "cloud": usage::cloud_state(&cloud),
+    let facts = usage::wanted().then(|| {
+        json!({
+            "shortcut": shortcut,
+            "added": added,
+            "cloud": usage::cloud_state(&cloud),
+            "playedMs": earlier.map_or(0.0, |at| now_ms - at),
+        })
     });
-    let played = earlier.map_or(0.0, |at| now_ms - at);
-    let mut state = app.state.borrow_mut();
-    state.start_session(&key, counts, started_at, facts);
-    state.add_played(&key, played);
-    state.save();
-    drop(state);
+    app.state
+        .borrow_mut()
+        .start_session(&key, counts, started_at, facts);
+    app.state.borrow().save();
     if counts {
         match earlier {
             // the time already played joins the playtime now
@@ -203,23 +204,33 @@ pub fn tick(app: &App, game: &GameRef, delta: f64) -> Res<Value> {
         Some(true) => count(app, game, delta, false),
         Some(false) => {}
     }
-    app.state.borrow_mut().add_played(&game.key(), delta);
-    app.state.borrow().save();
+    let mut state = app.state.borrow_mut();
+    let changed = if usage::wanted() {
+        state.add_played(&game.key(), delta)
+    } else {
+        state.forget_facts(&game.key())
+    };
+    if changed {
+        state.save();
+    }
     Ok(json!({}))
 }
 
-/// The session as one event, once it is over.
+/// The session as one event, once it is over. One that started while the usage
+/// data was switched off isn't told.
 fn track(game: &GameRef, session: &Value, delta: f64, cloud: &Value) {
-    let fact = |name: &str| session.pointer(&format!("/facts/{name}"));
+    let Some(facts) = session.get("facts") else {
+        return;
+    };
     let is = |value: Option<&Value>| value.and_then(Value::as_bool) == Some(true);
-    let played = session.get("playedMs").and_then(Value::as_f64);
+    let played = facts.get("playedMs").and_then(Value::as_f64);
     hydra_analytics::track(Event::GameSession {
         shop: usage::shop_of(game),
-        shortcut: is(fact("shortcut")),
-        added: is(fact("added")),
+        shortcut: is(facts.get("shortcut")),
+        added: is(facts.get("added")),
         counted: is(session.get("countsPlaytime")),
         seconds: ((played.unwrap_or(0.0) + delta) / 1000.0) as u32,
-        cloud_before: usage::cloud_word(fact("cloud").and_then(Value::as_str)),
+        cloud_before: usage::cloud_word(facts.get("cloud").and_then(Value::as_str)),
         cloud_after: usage::cloud_state(cloud),
         action: usage::cloud_action(cloud),
     });

@@ -42,8 +42,9 @@ struct File {
     version: u32,
     enabled: bool,
     neo: Share,
-    #[serde(default = "Share::decky")]
-    decky: Share,
+    /// Read when the plugin asks: a broken one must not stop the app.
+    #[serde(default)]
+    decky: Option<Value>,
     #[serde(default)]
     users: Value,
 }
@@ -79,7 +80,10 @@ impl Settings {
         let file: File = serde_json::from_slice(bytes).ok()?;
         let share = match app {
             App::Neo => file.neo,
-            App::Decky => file.decky,
+            App::Decky => match file.decky {
+                Some(share) => serde_json::from_value(share).ok()?,
+                None => Share::decky(),
+            },
         };
         let Share {
             percent,
@@ -180,6 +184,15 @@ mod tests {
         let plugin = gates(with, App::Decky);
         assert!(!plugin.usage && plugin.errors && !plugin.detail);
         assert!(gates(with, App::Neo).usage);
+    }
+
+    #[test]
+    fn a_broken_plugin_share_leaves_the_app_alone() {
+        let broken = r#"{ "version": 1, "enabled": true,
+            "neo": { "percent": 100, "errorsPercent": 100, "detailPercent": 0 },
+            "decky": { "percent": 50 } }"#;
+        assert!(gates(broken, App::Neo).usage);
+        assert!(Settings::parse(broken.as_bytes(), App::Decky).is_none());
     }
 
     #[test]

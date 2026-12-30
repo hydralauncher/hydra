@@ -449,23 +449,37 @@ pub struct Ran {
 }
 
 /// Everything at once, on this thread: reads the settings, queues `drafts`
-/// (and `daily`, unless today's went) and sends the queue.
-pub fn run(options: Options, user: Option<&str>, drafts: Vec<Draft>, daily: Draft) -> Ran {
+/// (and `daily`, unless today's went) and sends the queue. `queued` is called
+/// when the drafts are in the queue's file, before anything is sent.
+pub fn run(
+    options: Options,
+    user: Option<&str>,
+    drafts: Vec<Draft>,
+    daily: Draft,
+    queued: impl FnOnce(),
+) -> Ran {
     init(options);
-    with(|engine| {
+    let reads = with(|engine| {
         engine.user = Some(user.map(str::to_string));
         engine.daily = Some(daily);
         if engine.phase == Phase::On {
             // debug mode: only printed
             engine.follow_user();
             engine.emit_drafts(drafts);
-            return;
+            return false;
         }
         engine.drafts = drafts;
         engine.started = true;
-        engine.read_settings = true;
         engine.working = true;
+        true
     });
+    if reads == Some(true) {
+        read_settings();
+        save_files();
+        if with(|engine| engine.phase == Phase::On) == Some(true) {
+            queued();
+        }
+    }
     work();
     with(|engine| Ran {
         known: engine.is_debug() || engine.settings.is_some(),
@@ -780,9 +794,7 @@ impl Engine {
     }
 
     fn emit_drafts(&mut self, drafts: Vec<Draft>) {
-        for draft in drafts {
-            self.emit(draft);
-        }
+        // the daily one first: a backlog can use up today's cap
         let today = clock::today();
         if let Some(daily) = self.daily.take()
             && self.state.as_ref().is_some_and(|s| s.active_day != today)
@@ -791,6 +803,9 @@ impl Engine {
         {
             state.active_day = today;
             self.save_state = true;
+        }
+        for draft in drafts {
+            self.emit(draft);
         }
     }
 
