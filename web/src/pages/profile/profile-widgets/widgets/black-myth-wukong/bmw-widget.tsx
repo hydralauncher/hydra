@@ -28,6 +28,8 @@ import "./bmw.scss";
 
 const MAX_SCALE = 1.2;
 const NARROW_PX = 450;
+const TALL_MIN_PX = 250;
+const TALL_DESIGN_WIDTH = 400;
 const ASPECT_SLACK = 0.25;
 const READABLE_SCALE = 0.75;
 
@@ -100,8 +102,8 @@ function fitDesign<V>(
   const matches =
     Math.abs(Math.log(aspect / (declared.w / declared.h))) < ASPECT_SLACK;
   if (matches) return sized(declared);
-  if (spec.tall && box.w < NARROW_PX && box.h > 250) {
-    return sized(spec.tall(Math.round((box.h / box.w) * 400)));
+  if (spec.tall && box.w < NARROW_PX && box.h > TALL_MIN_PX) {
+    return sized(spec.tall(Math.round((box.h / box.w) * TALL_DESIGN_WIDTH)));
   }
   const all = Object.values(spec.variants);
   const readable = all.filter((design) => scaleOf(design) >= READABLE_SCALE);

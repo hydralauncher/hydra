@@ -134,6 +134,9 @@ export function Background({ n }: Readonly<{ n: string }>) {
   );
 }
 
+const EMPTY_SMALL_WIDTH = 300;
+const EMPTY_ROW_HEIGHT = 200;
+
 export function EmptyCard({
   icon,
   title,
@@ -150,8 +153,8 @@ export function EmptyCard({
   height: number;
 }>) {
   const view = useBmw();
-  const small = width < 300;
-  const row = height < 200;
+  const small = width < EMPTY_SMALL_WIDTH;
+  const row = height < EMPTY_ROW_HEIGHT;
   return (
     <>
       <Background n={background} />
@@ -171,6 +174,8 @@ export function EmptyCard({
     </>
   );
 }
+
+const SCROLL_EDGE_PX = 3;
 
 export function ScrollBox({
   className,
@@ -197,8 +202,9 @@ export function ScrollBox({
   const shade = useCallback(() => {
     const el = ref.current;
     if (!el) return;
-    const up = el.scrollTop > 3;
-    const dn = el.scrollTop + el.clientHeight < el.scrollHeight - 3;
+    const up = el.scrollTop > SCROLL_EDGE_PX;
+    const dn =
+      el.scrollTop + el.clientHeight < el.scrollHeight - SCROLL_EDGE_PX;
     setEdges((now) => (now.up === up && now.dn === dn ? now : { up, dn }));
   }, []);
 
