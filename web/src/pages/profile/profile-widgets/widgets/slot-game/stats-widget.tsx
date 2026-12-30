@@ -43,6 +43,8 @@ export interface StatsView<N> {
   /** The card is as wide as its columns on a desktop. */
   isWide: boolean;
   isSmall: boolean;
+  size: WidgetProps["size"];
+  isEditing: boolean;
   art: GameArt;
   names: N;
   text: StatsText;
@@ -187,6 +189,8 @@ function StatsCard<N, T>({
             scale,
             isWide: box.w >= WIDE_LAYOUT_PX,
             isSmall: size.w === 1 && size.h === 1,
+            size,
+            isEditing,
             art,
             names,
             text,

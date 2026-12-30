@@ -14,6 +14,7 @@ import type { DaveWidgetType } from "../widgets/dave/dave-types";
 import type { HadesWidgetType } from "../widgets/hades/hades-types";
 import type { Hades2WidgetType } from "../widgets/hades2/hades2-types";
 import type { Re7WidgetType } from "../widgets/re7/re7-types";
+import type { TerrariaWidgetType } from "../widgets/terraria/terraria-types";
 import type { NineSolsWidgetType } from "../widgets/nine-sols/nine-sols-types";
 
 export const DEFAULT_HIGHLIGHT_COLOR = "#8a6cff";
@@ -44,7 +45,8 @@ export type WidgetType =
   | HadesWidgetType
   | Hades2WidgetType
   | Re7WidgetType
-  | NineSolsWidgetType;
+  | NineSolsWidgetType
+  | TerrariaWidgetType;
 
 export type WidgetSettings = Record<string, unknown>;
 

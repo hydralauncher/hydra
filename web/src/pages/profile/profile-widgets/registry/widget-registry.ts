@@ -183,6 +183,27 @@ import {
   NineSolsDatabaseWidget,
   NineSolsNodesWidget,
 } from "../widgets/nine-sols/nine-sols-world-widgets";
+import type { TerrariaWidgetType } from "../widgets/terraria/terraria-types";
+import {
+  TerrariaBannersWidget,
+  TerrariaBossesWidget,
+  TerrariaCharacterWidget,
+  TerrariaCoinsWidget,
+  TerrariaDryadWidget,
+  TerrariaEquipmentWidget,
+  TerrariaGearWidget,
+  TerrariaGraveyardWidget,
+  TerrariaGuideWidget,
+  TerrariaHotbarWidget,
+  TerrariaHuntedWidget,
+  TerrariaInventoryWidget,
+  TerrariaLoadoutWidget,
+  TerrariaOresWidget,
+  TerrariaPlaytimeWidget,
+  TerrariaResidentsWidget,
+  TerrariaWorldWidget,
+  TerrariaWorldsWidget,
+} from "../widgets/terraria/terraria-widgets";
 import { Re4CapsWidget } from "../widgets/re4/re4-caps-widget";
 import { Re4CaseWidget } from "../widgets/re4/re4-case-widget";
 import { Re4MercenariesWidget } from "../widgets/re4/re4-mercenaries-widget";
@@ -232,7 +253,8 @@ export type StatsGame =
   | "resident-evil-7"
   | "hades"
   | "hades2"
-  | "nine-sols";
+  | "nine-sols"
+  | "terraria";
 
 export interface WidgetSpec extends WidgetShape {
   id: WidgetType;
@@ -361,6 +383,12 @@ const nineSols = (
   Component: ComponentType<WidgetProps>
 ): WidgetPresentation =>
   spec(id, "games", { flush: true, statsGame: "nine-sols", Component });
+
+const terraria = (
+  id: TerrariaWidgetType,
+  Component: ComponentType<WidgetProps>
+): WidgetPresentation =>
+  spec(id, "games", { flush: true, statsGame: "terraria", Component });
 
 export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
   spec("now", "profile", {
@@ -602,6 +630,24 @@ export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
   nineSols("g_nine_sols_database", NineSolsDatabaseWidget),
   nineSols("g_nine_sols_heals", NineSolsHealsWidget),
   nineSols("g_nine_sols_qi", NineSolsQiWidget),
+  terraria("g_terraria_character", TerrariaCharacterWidget),
+  terraria("g_terraria_equipment", TerrariaEquipmentWidget),
+  terraria("g_terraria_inventory", TerrariaInventoryWidget),
+  terraria("g_terraria_bosses", TerrariaBossesWidget),
+  terraria("g_terraria_banners", TerrariaBannersWidget),
+  terraria("g_terraria_graveyard", TerrariaGraveyardWidget),
+  terraria("g_terraria_world", TerrariaWorldWidget),
+  terraria("g_terraria_dryad", TerrariaDryadWidget),
+  terraria("g_terraria_residents", TerrariaResidentsWidget),
+  terraria("g_terraria_coins", TerrariaCoinsWidget),
+  terraria("g_terraria_hunted", TerrariaHuntedWidget),
+  terraria("g_terraria_ores", TerrariaOresWidget),
+  terraria("g_terraria_guide", TerrariaGuideWidget),
+  terraria("g_terraria_hotbar", TerrariaHotbarWidget),
+  terraria("g_terraria_playtime", TerrariaPlaytimeWidget),
+  terraria("g_terraria_loadout", TerrariaLoadoutWidget),
+  terraria("g_terraria_gear", TerrariaGearWidget),
+  terraria("g_terraria_worlds", TerrariaWorldsWidget),
 ];
 
 const BY_ID = new Map(WIDGET_REGISTRY.map((item) => [item.id, item]));
