@@ -13,3 +13,14 @@ $inset-bg: rgba(255, 255, 255, 0.04);
 $inset-bg-active: rgba(255, 255, 255, 0.1);
 $float-border: rgba(255, 255, 255, 0.12);
 $float-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
+
+@mixin glass {
+  border: 1px solid $float-border;
+  background-color: rgba(13, 13, 13, 0.8);
+  backdrop-filter: blur($glass-blur) saturate($glass-saturation);
+
+  @media (prefers-reduced-transparency: reduce) {
+    background-color: $float-bg;
+    backdrop-filter: none;
+  }
+}

@@ -102,15 +102,14 @@ $hover-duration: 0.2s;
     gap: 6px;
     height: 32px;
     padding: 0 12px;
-    border: 1px solid $float-border;
     border-radius: 8px;
-    background-color: rgba(13, 13, 13, 0.8);
     color: globals.$muted-color;
     font: inherit;
     font-size: globals.$hint-font-size;
     font-weight: 600;
     cursor: pointer;
     transition: background-color ease $hover-duration;
+    @include glass;
 
     &:hover,
     &[aria-expanded="true"] {

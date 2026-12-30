@@ -8,12 +8,11 @@ $fade-duration: 0.15s;
   align-items: center;
   height: 32px;
   box-sizing: border-box;
-  border: 1px solid $float-border;
   border-radius: 8px;
-  background-color: rgba(13, 13, 13, 0.8);
   color: globals.$muted-color;
   font-size: globals.$hint-font-size;
   transition: opacity $fade-duration;
+  @include glass;
 
   &__move {
     display: inline-flex;
