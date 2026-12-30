@@ -38,6 +38,13 @@ const NUDGE_PX = 21;
 const WALL_DRIFT = { step: 37, loop: 260 };
 const GROUPS = ["school", "confidants", "battle", "phantom"] as const;
 
+const TAB_AREAS = [
+  "62,118 272,40 283,85 138,133 140,144 72,158",
+  "138,133 283,85 281,78 367,49 376,86 375,95 292,122 297,142 145,170",
+  "292,122 375,95 374,92 476,56 475,107 440,119.5 436,124 412,131 415,147 300,161",
+  "412,131 436,124 440,119.5 475,107 475,90 690,43 690,117 416,172",
+];
+
 const rowLeft = (row: number) =>
   ROW_LEFT.text + Math.round(ROW_LEFT.step * row);
 
@@ -378,7 +385,7 @@ function AwardsCard({
               <>
                 <i
                   className="p5r-awards__tab-area"
-                  style={{ clipPath: tabClip(points) }}
+                  style={{ clipPath: tabClip(TAB_AREAS[group]) }}
                 />
                 {art()}
                 {isOn && (
