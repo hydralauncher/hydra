@@ -73,13 +73,10 @@
   }
 
   &__art {
-    position: relative;
     width: 96px;
     height: 96px;
     margin-bottom: 10px;
-    transition:
-      scale 0.4s $slab-ease,
-      filter 0.4s $slab-ease;
+    transition: scale 0.3s $slab-ease;
 
     img {
       display: block;
@@ -90,22 +87,7 @@
     }
   }
 
-  &__art &__shine {
-    position: absolute;
-    inset: 0;
-    filter: brightness(1.5) contrast(0.7) brightness(1.5);
-    mask: linear-gradient(110deg, transparent 40%, #000 50%, transparent 60%)
-      120% 0 / 300% 100% no-repeat;
-    pointer-events: none;
-  }
-
   &__badge:hover &__art {
-    scale: 1.08;
-    filter: brightness(1.12);
-  }
-
-  &__badge:hover &__shine {
-    mask-position: -20% 0;
-    transition: mask-position 0.9s ease-in-out;
+    scale: 1.03;
   }
 }

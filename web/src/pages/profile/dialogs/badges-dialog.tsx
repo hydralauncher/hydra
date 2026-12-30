@@ -37,12 +37,6 @@ export function BadgesDialog({ onClose }: Readonly<{ onClose: () => void }>) {
               <li key={badge.name} className="badges-dialog__badge">
                 <span className="badges-dialog__art">
                   <img src={badge.badge.url} alt="" loading="lazy" />
-                  <img
-                    className="badges-dialog__shine"
-                    src={badge.badge.url}
-                    alt=""
-                    loading="lazy"
-                  />
                 </span>
                 <b title={badge.title}>{badge.title}</b>
                 <p title={badge.description}>{badge.description}</p>
