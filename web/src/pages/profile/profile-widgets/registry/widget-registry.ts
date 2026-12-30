@@ -183,6 +183,30 @@ import {
   NineSolsDatabaseWidget,
   NineSolsNodesWidget,
 } from "../widgets/nine-sols/nine-sols-world-widgets";
+import type { Persona5RoyalWidgetType } from "../widgets/persona-5-royal/persona-5-royal-types";
+import { Persona5RoyalAwardsWidget } from "../widgets/persona-5-royal/persona-5-royal-awards-widget";
+import {
+  Persona5RoyalCardWidget,
+  Persona5RoyalDateWidget,
+  Persona5RoyalPlaytimeWidget,
+  Persona5RoyalRunWidget,
+} from "../widgets/persona-5-royal/persona-5-royal-run-widgets";
+import {
+  Persona5RoyalConfidantsWidget,
+  Persona5RoyalSocialWidget,
+  Persona5RoyalThievesWidget,
+} from "../widgets/persona-5-royal/persona-5-royal-bond-widgets";
+import {
+  Persona5RoyalItemsWidget,
+  Persona5RoyalPersonaWidget,
+  Persona5RoyalVelvetWidget,
+} from "../widgets/persona-5-royal/persona-5-royal-persona-widgets";
+import {
+  Persona5RoyalCalendarWidget,
+  Persona5RoyalCallingWidget,
+  Persona5RoyalJourneyWidget,
+} from "../widgets/persona-5-royal/persona-5-royal-year-widgets";
+import { Persona5RoyalSavesWidget } from "../widgets/persona-5-royal/persona-5-royal-saves-widget";
 import { Re4CapsWidget } from "../widgets/re4/re4-caps-widget";
 import { Re4CaseWidget } from "../widgets/re4/re4-case-widget";
 import { Re4MercenariesWidget } from "../widgets/re4/re4-mercenaries-widget";
@@ -232,7 +256,8 @@ export type StatsGame =
   | "resident-evil-7"
   | "hades"
   | "hades2"
-  | "nine-sols";
+  | "nine-sols"
+  | "persona-5-royal";
 
 export interface WidgetSpec extends WidgetShape {
   id: WidgetType;
@@ -361,6 +386,12 @@ const nineSols = (
   Component: ComponentType<WidgetProps>
 ): WidgetPresentation =>
   spec(id, "games", { flush: true, statsGame: "nine-sols", Component });
+
+const persona5Royal = (
+  id: Persona5RoyalWidgetType,
+  Component: ComponentType<WidgetProps>
+): WidgetPresentation =>
+  spec(id, "games", { flush: true, statsGame: "persona-5-royal", Component });
 
 export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
   spec("now", "profile", {
@@ -602,6 +633,21 @@ export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
   nineSols("g_nine_sols_database", NineSolsDatabaseWidget),
   nineSols("g_nine_sols_heals", NineSolsHealsWidget),
   nineSols("g_nine_sols_qi", NineSolsQiWidget),
+  persona5Royal("g_persona_5_royal_card", Persona5RoyalCardWidget),
+  persona5Royal("g_persona_5_royal_date", Persona5RoyalDateWidget),
+  persona5Royal("g_persona_5_royal_playtime", Persona5RoyalPlaytimeWidget),
+  persona5Royal("g_persona_5_royal_social", Persona5RoyalSocialWidget),
+  persona5Royal("g_persona_5_royal_confidants", Persona5RoyalConfidantsWidget),
+  persona5Royal("g_persona_5_royal_thieves", Persona5RoyalThievesWidget),
+  persona5Royal("g_persona_5_royal_persona", Persona5RoyalPersonaWidget),
+  persona5Royal("g_persona_5_royal_calendar", Persona5RoyalCalendarWidget),
+  persona5Royal("g_persona_5_royal_velvet", Persona5RoyalVelvetWidget),
+  persona5Royal("g_persona_5_royal_calling", Persona5RoyalCallingWidget),
+  persona5Royal("g_persona_5_royal_run", Persona5RoyalRunWidget),
+  persona5Royal("g_persona_5_royal_items", Persona5RoyalItemsWidget),
+  persona5Royal("g_persona_5_royal_journey", Persona5RoyalJourneyWidget),
+  persona5Royal("g_persona_5_royal_saves", Persona5RoyalSavesWidget),
+  persona5Royal("g_persona_5_royal_awards", Persona5RoyalAwardsWidget),
 ];
 
 const BY_ID = new Map(WIDGET_REGISTRY.map((item) => [item.id, item]));
