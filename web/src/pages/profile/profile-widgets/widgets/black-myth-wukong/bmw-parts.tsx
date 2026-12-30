@@ -407,7 +407,7 @@ export function ItemBox({
         : { role: "img" })}
       aria-label={name}
       style={{ left: x, top: y, width: W, height: H }}
-      onClick={onPick}
+      onClick={button ? onPick : undefined}
     >
       {center(`box${ty}0`)}
       {item && button && (
@@ -481,7 +481,7 @@ export function HexBox({
         : { role: "img", tabIndex: hover ? 0 : undefined })}
       aria-label={item ? view.T(item.n) : view.w("empty")}
       style={{ left: x, top: y, width: z, height: z }}
-      onClick={onPick}
+      onClick={button ? onPick : undefined}
     >
       <Mid n="hex" x={z / 2} y={z / 2} w={q} />
       {lit && (
