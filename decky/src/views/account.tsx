@@ -111,7 +111,8 @@ export function AccountPage() {
   const setRoute = useStore((state) => state.setRoute);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  const [bannerFailed, setBannerFailed] = useState(false);
+  // the banner that failed to load: a new one gets its own try
+  const [failedBanner, setFailedBanner] = useState<string | null>(null);
 
   // Only this page asks for the totals. The subscription is from when the plugin loaded.
   useEffect(() => void refreshAccount(), []);
@@ -142,7 +143,7 @@ export function AccountPage() {
       )}
     </div>
   );
-  const banner = account.backgroundImageUrl && !bannerFailed ? account.backgroundImageUrl : null;
+  const banner = account.backgroundImageUrl && account.backgroundImageUrl !== failedBanner ? account.backgroundImageUrl : null;
 
   return (
     // the button that opened the page is gone with its focus
@@ -163,7 +164,7 @@ export function AccountPage() {
                 <img
                   src={banner}
                   alt=""
-                  onError={() => setBannerFailed(true)}
+                  onError={() => setFailedBanner(banner)}
                   style={{ display: "block", width: "100%", aspectRatio: "3 / 1", objectFit: "cover" }}
                 />
                 <div

@@ -498,11 +498,11 @@ fn picker_places(
             places.push((label, "windows", root));
         }
     }
-    places.push((
-        "Home",
-        "device",
-        PathBuf::from(hydra_cloud_save::paths::home_dir()),
-    ));
+    let home = PathBuf::from(hydra_cloud_save::paths::home_dir());
+    // native games keep their saves in hidden folders, which the list leaves out
+    places.push((".local/share", "device", home.join(".local").join("share")));
+    places.push((".config", "device", home.join(".config")));
+    places.push(("Home", "device", home));
     places.retain(|(_, _, root)| root.is_dir());
     places
 }

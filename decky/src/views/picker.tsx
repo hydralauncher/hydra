@@ -63,38 +63,51 @@ function Picker({
   closeModal?: () => void;
 }) {
   const stored = useStore((state) => state.sessionFiles[game.key]);
-  const [written, setWritten] = useState<SessionFile[]>(stored ?? []);
+  const [fetched, setFetched] = useState<SessionFile[] | null>(null);
+  const [loading, setLoading] = useState(true);
   const [view, setView] = useState<View>({ kind: "folder", path: null });
   const [data, setData] = useState<Browse | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const asked = useRef(0);
   const confirmed = useDialogUsage("save_picker");
 
-  useEffect(() => {
-    if (stored) return;
-    let alive = true;
-    void getSessionFiles(game.key).then((answer) => {
-      if (alive && answer.ok) setWritten(answer.data);
-    });
-    return () => {
-      alive = false;
-    };
-  }, [game.key, stored]);
-
   const folder = view.kind === "folder" ? view.path : undefined;
   useEffect(() => {
     if (folder === undefined) return;
     const ask = ++asked.current;
-    void browse(game.key, folder).then((answer) => {
-      if (ask !== asked.current) return;
-      if (answer.ok) {
-        setData(answer.data);
-        setFailure(null);
-      } else {
-        setFailure(answer.error === "unreadable" ? "Hydra can't read that folder." : failureText(answer.error));
-      }
-    });
+    setLoading(true);
+    void browse(game.key, folder)
+      .then((answer) => {
+        if (ask !== asked.current) return;
+        if (answer.ok) {
+          setData(answer.data);
+          setFailure(null);
+        } else {
+          setFailure(answer.error === "unreadable" ? "Hydra can't read that folder." : failureText(answer.error));
+        }
+      })
+      .catch(() => {
+        if (ask === asked.current) setFailure(failureText("unknown"));
+      })
+      .finally(() => {
+        if (ask === asked.current) setLoading(false);
+      });
   }, [game.key, folder]);
+
+  // After the first listing: the backend runs one command at a time. The
+  // store's copy can be of an older session, so the picker asks again.
+  useEffect(() => {
+    if (only === "dir") return;
+    let alive = true;
+    void getSessionFiles(game.key)
+      .then((answer) => {
+        if (alive && answer.ok) setFetched(answer.data);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [game.key, only]);
 
   const choose = (picked: Picked, button: "picker_use_file" | "picker_use_folder") => {
     click(button);
@@ -106,13 +119,20 @@ function Picker({
     done(null);
     closeModal?.();
   };
+  const showChanged = () => {
+    click("picker_place");
+    setView({ kind: "changed" });
+  };
   const open = (path: string, button: "picker_place" | "picker_open_folder" | "picker_up") => {
     click(button);
     setView({ kind: "folder", path });
   };
 
   // only what the wanted kind can be
-  const offered = only === "dir" ? [] : written;
+  const offered = only === "dir" ? [] : (fetched ?? stored ?? []);
+  // a location that stays a file takes the file itself, never its folder
+  const pickOf = (file: SessionFile): Picked =>
+    only === "file" ? { path: file.path, kind: "file" } : { path: file.pick.path, kind: file.pick.kind };
   const places = data?.places ?? [];
   const here = view.kind === "folder" ? data : null;
   const inPlace = (place: BrowsePlace) =>
@@ -190,10 +210,8 @@ function Picker({
                   className={`hydra-picker-place${view.kind === "changed" ? " hydra-on" : ""}`}
                   focusClassName="hydra-focus"
                   noFocusRing
-                  onActivate={() => {
-                    click("picker_place");
-                    setView({ kind: "changed" });
-                  }}
+                  onActivate={showChanged}
+                  onClick={showChanged}
                 >
                   <Icon name="clock" />
                   <span className="hydra-ell">Changed last session</span>
@@ -216,6 +234,7 @@ function Picker({
                       focusClassName="hydra-focus"
                       noFocusRing
                       onActivate={() => open(place.path, "picker_place")}
+                      onClick={() => open(place.path, "picker_place")}
                     >
                       <Icon name={icon} />
                       <span className="hydra-ell">{place.label}</span>
@@ -246,6 +265,7 @@ function Picker({
                   noFocusRing
                   style={{ width: 40, height: 40, padding: 0, justifyContent: "center", background: "rgba(255, 255, 255, 0.1)" }}
                   onActivate={() => open(here.parent!, "picker_up")}
+                  onClick={() => open(here.parent!, "picker_up")}
                   onOKActionDescription="Up one folder"
                 >
                   <Icon name="arrowUp" />
@@ -297,7 +317,8 @@ function Picker({
               )}
               {view.kind === "changed" &&
                 offered.map((file) => {
-                  const press = () => choose({ path: file.pick.path, kind: file.pick.kind }, "picker_use_file");
+                  const pick = pickOf(file);
+                  const press = () => choose(pick, "picker_use_file");
                   return (
                     <Focusable
                       key={file.path}
@@ -306,7 +327,7 @@ function Picker({
                       noFocusRing
                       onActivate={press}
                       onClick={press}
-                      onOKActionDescription={file.pick.kind === "file" ? "Back up this file" : "Back up its folder"}
+                      onOKActionDescription={pick.kind === "file" ? "Back up this file" : "Back up its folder"}
                     >
                       <Icon name="file" />
                       <span className="hydra-ell">{file.name}</span>
@@ -330,6 +351,8 @@ function Picker({
           {only !== "file" && here && (
             <DialogButton
               style={{ width: "auto", minWidth: 200 }}
+              // the list is of the folder before, until the one asked for answers
+              disabled={loading || !!failure}
               onClick={() => choose({ path: here.path, kind: "dir" }, "picker_use_folder")}
             >
               Use this folder

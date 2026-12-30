@@ -105,7 +105,7 @@ function Suggestions({
   onPick: (game: IgdbTitle) => void;
   none?: { ticked: boolean; onPick: () => void };
 }) {
-  if (titles.length === 0) return null;
+  if (titles.length === 0 && !none) return null;
   const mark = (on: boolean) =>
     on ? (
       // As tall as the cover, so the mark sits on the row's middle.
@@ -193,12 +193,13 @@ function AddGameModal({ closeModal, pending }: { closeModal?: () => void; pendin
   const add = async () => {
     const { setAdding } = useStore.getState();
     setAdding(pending.shortcutId, true);
-    const answer = fromCatalogue
-      ? await addCatalogue(pending.shortcutId, pending.executable, pending.startedAt, catalogue!.objectId, catalogue!.title)
-      : await addCustom(pending.shortcutId, pending.executable, pending.startedAt, name, ticked?.id ?? null);
-    setAdding(pending.shortcutId, false);
-    if (!answer.ok) {
-      notify("add_failed", FAILURES[answer.error] ?? "Couldn't add the game.");
+    const call = fromCatalogue
+      ? addCatalogue(pending.shortcutId, pending.executable, pending.startedAt, catalogue!.objectId, catalogue!.title)
+      : addCustom(pending.shortcutId, pending.executable, pending.startedAt, name, ticked?.id ?? null);
+    // a call that throws must not leave the panel without its button
+    const answer = await call.catch(() => null).finally(() => setAdding(pending.shortcutId, false));
+    if (!answer?.ok) {
+      notify("add_failed", (answer && FAILURES[answer.error]) ?? "Couldn't add the game.");
       return;
     }
     if (renames) renameShortcut(pending.shortcutId, name);
@@ -304,9 +305,9 @@ function RenameGameModal({ closeModal, game }: { closeModal?: () => void; game: 
   const changed = name !== initial || (match !== null && match !== (game.igdbId ?? null));
 
   const save = async () => {
-    const answer = await renameGame(game.key, name, match);
-    if (!answer.ok) {
-      notify("rename_failed", failureText(answer.error), game);
+    const answer = await renameGame(game.key, name, match).catch(() => null);
+    if (!answer?.ok) {
+      notify("rename_failed", failureText(answer?.error ?? "unknown"), game);
       return;
     }
     // the running flag is the panel's own
@@ -336,6 +337,8 @@ function RenameGameModal({ closeModal, game }: { closeModal?: () => void; game: 
             onChange={(event) => {
               setTitle(event.target.value);
               setQuery(event.target.value);
+              // the pick was for the title before
+              setMatch(null);
             }}
           />
           {shortcut && name !== initial ? (
