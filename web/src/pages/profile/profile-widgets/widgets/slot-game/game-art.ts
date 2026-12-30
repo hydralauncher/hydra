@@ -86,7 +86,12 @@ function loadFonts(base: string, index: AssetIndex) {
     fonts.add(key);
     if (font.lazy) {
       /* Too big for everyone: the browser fetches it once a card's text uses it. */
-      document.fonts.add(new FontFace(family, source, { display: "block" }));
+      const face = new FontFace(family, source, { display: "block" });
+      document.fonts.add(face);
+      face.loaded.catch(() => {
+        document.fonts.delete(face);
+        loadFont(key, family, source, font.weight, 1);
+      });
       continue;
     }
     loadFont(key, family, source, font.weight, 0);
