@@ -9,6 +9,17 @@ export interface SteamApp {
   appid: number;
   display_name: string;
   app_type: number;
+  /** When the app last started, in seconds since the epoch. */
+  rt_last_time_played?: number;
+}
+
+/** How old Steam's start time of a running app may be: an older one is a past launch's. */
+const LAUNCH_TIME_LIMIT_MS = 24 * 60 * 60 * 1000;
+
+/** When a running app started, in milliseconds since the epoch, or `null`. */
+export function launchedAt(app: SteamApp, now = Date.now()): number | null {
+  const at = (app.rt_last_time_played ?? 0) * 1000;
+  return at > 0 && at <= now && now - at < LAUNCH_TIME_LIMIT_MS ? at : null;
 }
 
 /** A Steam game or a non-Steam shortcut, else `null`. */
@@ -28,6 +39,12 @@ const DETAILS_TIMEOUT_MS = 4000;
 
 /** A shortcut's executable, as Steam keeps it (quoted). */
 export function shortcutExecutable(appId: number): Promise<string | null> {
+  // Steam keeps the details of apps it showed; others it loads on request.
+  const details = (window as unknown as {
+    appDetailsStore?: { GetAppDetails?(id: number): { strShortcutExe?: string } | null | undefined };
+  }).appDetailsStore;
+  const known = details?.GetAppDetails?.(appId)?.strShortcutExe?.trim();
+  if (known) return Promise.resolve(known);
   return new Promise((resolve) => {
     let done = false;
     let registration: { unregister(): void } | null = null;
