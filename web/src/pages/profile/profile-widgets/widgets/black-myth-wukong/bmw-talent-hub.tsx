@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import cn from "classnames";
 import { Mid } from "./bmw-parts";
 import { paragraphsOf, useBmw, useBmwFile } from "./bmw-view";
+import { useBleed } from "./bmw-widget";
 import { startSmoke, type SmokeSource } from "./bmw-smoke";
 import type { TalentModel } from "./bmw-talent-model";
 import type { Design } from "./bmw-widget";
@@ -52,6 +53,7 @@ export function TalentHub({
   returned: number | null;
   onOpen: (tree: number) => void;
 }>) {
+  const bleed = useBleed();
   const view = useBmw();
   const [aimed, setAimed] = useState<number>(returned ?? -1);
   const [K, sx, sy, sides] = hub;
@@ -250,7 +252,12 @@ export function TalentHub({
           className={cn("bmw-bh", d)}
           src={view.url(`bg_hub${d}`)}
           alt=""
-          style={{ width: v.w, height: v.h }}
+          style={{
+            left: -bleed.x,
+            top: -bleed.y,
+            width: v.w + 2 * bleed.x,
+            height: v.h + 2 * bleed.y,
+          }}
         />
       ))}
       <div className="bmw-hm">
@@ -258,7 +265,7 @@ export function TalentHub({
           x={sx - q(200)}
           y={sy + q(220)}
           w={q(400)}
-          h={Math.max(q(1044), (v.h - sy - q(220)) / 0.773)}
+          h={Math.max(q(1044), (v.h + bleed.y - sy - q(220)) / 0.773)}
         />
         <Mid n={`hbs${on}`} x={sx} y={sy} w={q(1024)} />
         {glow("bmw-hl2", 1100, String(on))}

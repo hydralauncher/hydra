@@ -1304,9 +1304,7 @@ $font: "Crimson Wukong", georgia, serif;
 
 .bmw-bh {
   position: absolute;
-  left: 0;
-  top: 0;
-  object-fit: cover;
+  object-fit: fill;
 
   &.l,
   &.r {

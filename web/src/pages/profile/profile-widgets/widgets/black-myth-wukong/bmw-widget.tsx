@@ -112,6 +112,9 @@ function fitDesign<V>(
 }
 
 const PaneContext = createContext<CSSProperties>({});
+const BleedContext = createContext({ x: 0, y: 0 });
+
+export const useBleed = () => useContext(BleedContext);
 
 export function Pane({ children }: Readonly<{ children: ReactNode }>) {
   return (
@@ -186,13 +189,17 @@ function CardRoot<V>({
     return sheets as CSSProperties;
   }, [view]);
 
+  const bleed = useMemo(
+    () => ({ x: (width - v.w) / 2, y: (height - v.h) / 2 }),
+    [v.w, v.h, width, height]
+  );
   const pane = useMemo<CSSProperties>(
     () => ({
       width: v.w,
       height: v.h,
-      translate: `${(width - v.w) / 2}px ${(height - v.h) / 2}px`,
+      translate: `${bleed.x}px ${bleed.y}px`,
     }),
-    [v.w, v.h, width, height]
+    [v.w, v.h, bleed]
   );
 
   const empty = spec.isEmpty(data, view.tables);
@@ -208,18 +215,20 @@ function CardRoot<V>({
       onPointerLeave={() => setLive(false)}
     >
       <PaneContext.Provider value={pane}>
-        {empty ? (
-          <EmptyCard
-            icon={spec.empty.icon}
-            title={view.t(spec.empty.title)}
-            hint={view.t(spec.empty.hint)}
-            background={spec.empty.background}
-            width={width}
-            height={height}
-          />
-        ) : (
-          <spec.Card key={`${v.w}x${v.h}`} data={data} v={v} />
-        )}
+        <BleedContext.Provider value={bleed}>
+          {empty ? (
+            <EmptyCard
+              icon={spec.empty.icon}
+              title={view.t(spec.empty.title)}
+              hint={view.t(spec.empty.hint)}
+              background={spec.empty.background}
+              width={width}
+              height={height}
+            />
+          ) : (
+            <spec.Card key={`${v.w}x${v.h}`} data={data} v={v} />
+          )}
+        </BleedContext.Provider>
       </PaneContext.Provider>
     </section>
   );
