@@ -1,0 +1,175 @@
+import cn from "classnames";
+import { createBmwWidget, Pane, type CardProps } from "./bmw-widget";
+import {
+  Background,
+  Head,
+  Mid,
+  ScrollBox,
+  Txt,
+  bg,
+  usePicks,
+} from "./bmw-parts";
+import { list, useBmw } from "./bmw-view";
+import type { BmwTables } from "./bmw-types";
+
+interface MedDesign {
+  x: number;
+  y: number;
+  c: number;
+  cw: number;
+  chh: number;
+  d?: [number, number, number, number];
+  cap?: number;
+  nh?: number;
+  scroll?: number;
+}
+
+const visited = (data: Record<string, unknown>, tables: BmwTables) => {
+  const got = new Set(
+    list<{ id: number }>(data.meditationSpots).map((m) => m.id)
+  );
+  return tables.medo.filter((id) => got.has(id));
+};
+
+function MedCard({ data, v }: Readonly<CardProps<MedDesign>>) {
+  const view = useBmw();
+  const { tables, T } = view;
+  const all = tables.medo;
+  const got = visited(data, tables);
+  const has = new Set(got);
+  const { selected, popped, pick, onKeyDown } = usePicks(got[got.length - 1]);
+  const P = v.cw + 6;
+  const Q = v.chh + 6;
+  const spot = tables.med[selected];
+
+  const cells = all.map((id, n) => {
+    const style = {
+      left: (v.scroll ? 0 : v.x) + (n % v.c) * P,
+      top: (v.scroll ? 0 : v.y) + Math.floor(n / v.c) * Q,
+      width: v.cw,
+      height: v.chh,
+    };
+    return has.has(id) ? (
+      <button
+        key={id}
+        type="button"
+        className={cn("bmw-md", { pk: popped === id })}
+        aria-pressed={id === selected}
+        aria-label={T(tables.med[id].n)}
+        style={{ ...style, ...bg(view.url(`m${id}`)) }}
+        onClick={() => pick(id)}
+      />
+    ) : (
+      <div
+        key={id}
+        className="bmw-md bmw-no"
+        role="img"
+        aria-label={view.t("widget_bmw_unknown")}
+        style={style}
+      >
+        <Mid n="slot" x={v.cw / 2} y={v.chh / 2} w={34} />
+      </div>
+    );
+  });
+
+  return (
+    <>
+      <Background n="bg_inv" />
+      <Pane>
+        {!v.nh && (
+          <>
+            <Head
+              text={view.w("med")}
+              x={v.x + 4}
+              y={v.y - 31}
+              w={260}
+              z={18}
+            />
+            <Txt
+              x={v.x + v.c * P - 106}
+              y={v.y - 30}
+              w={100}
+              z={17}
+              className="bmw-r bmw-gold"
+            >
+              {got.length} / {all.length}
+            </Txt>
+          </>
+        )}
+        <div onKeyDown={onKeyDown}>
+          {v.scroll ? (
+            <ScrollBox
+              style={{ left: v.x, top: v.y, width: v.c * P, height: v.scroll }}
+            >
+              <div style={{ height: Math.ceil(all.length / v.c) * Q }} />
+              {cells}
+            </ScrollBox>
+          ) : (
+            cells
+          )}
+        </div>
+        {v.d ? (
+          <div
+            className="bmw-mb"
+            style={{
+              left: v.d[0],
+              top: v.d[1],
+              width: v.d[2],
+              height: v.d[3],
+              ...bg(view.url(`mb${selected}`)),
+            }}
+          >
+            <div>
+              <b>{T(spot.n)}</b>
+              <span>{T(tables.chap[spot.c]?.p)}</span>
+            </div>
+          </div>
+        ) : (
+          <div
+            className="bmw-cap"
+            style={{ left: v.x, top: v.cap, width: v.w - 2 * v.x }}
+          >
+            <b>{T(spot.n)}</b>
+          </div>
+        )}
+      </Pane>
+    </>
+  );
+}
+
+export const BmwMedWidget = createBmwWidget<MedDesign>({
+  type: "g_bmw_med",
+  variants: {
+    "4x2": {
+      w: 1152,
+      h: 352,
+      x: 20,
+      y: 46,
+      c: 6,
+      cw: 90,
+      chh: 68,
+      d: [614, 0, 538, 352],
+    },
+    "2x2": { w: 568, h: 352, x: 19, y: 44, c: 6, cw: 83, chh: 60, cap: 314 },
+  },
+  tall: (height) => ({
+    w: 400,
+    h: height,
+    tall: true,
+    x: 17,
+    y: 44,
+    c: 4,
+    cw: 87,
+    chh: 64,
+    cap: height - 34,
+    scroll: height - 88,
+  }),
+  empty: {
+    icon: "slot",
+    title: "widget_bmw_med_empty",
+    hint: "widget_bmw_med_empty_hint",
+    background: "bg_inv",
+  },
+  isEmpty: (data, tables) => visited(data, tables).length === 0,
+  Card: MedCard,
+});

@@ -1,0 +1,1990 @@
+$font: "Crimson Wukong", georgia, serif;
+
+.bmw-wk {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: clip;
+  isolation: isolate;
+  transform-origin: 0 0;
+  background: #0b0a0a;
+  color: #e3e0da;
+  font: 17px / 1.2 $font;
+  user-select: none;
+
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  [hidden] {
+    display: none !important;
+  }
+
+  img {
+    max-width: none;
+  }
+
+  button {
+    font: inherit;
+    color: inherit;
+    background: none;
+    border: 0;
+    padding: 0;
+    margin: 0;
+    text-align: inherit;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button:disabled {
+    cursor: inherit;
+  }
+
+  &:has(button, .bmw-scroll),
+  &:has(button, .bmw-scroll) * {
+    cursor:
+      var(--bmw-cursor, url("")) 2 2,
+      default;
+  }
+
+  :focus {
+    outline: none;
+  }
+
+  :focus-visible {
+    outline: 2px solid #e3be76;
+    outline-offset: 2px;
+  }
+
+  &.is-off * {
+    animation-play-state: paused !important;
+  }
+}
+
+.bmw-pane {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+
+.bmw-bg,
+.bmw-art {
+  position: absolute;
+  inset: 0;
+  background: center / cover no-repeat;
+  z-index: -2;
+}
+
+.bmw-veil {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(
+    90% 90% at 50% 50%,
+    rgb(8 7 7 / 25%),
+    rgb(8 7 7 / 78%)
+  );
+}
+
+.bmw-scn {
+  position: absolute;
+  inset: -12px;
+  z-index: -2;
+  background: center / cover no-repeat;
+  filter: blur(3px) brightness(0.38);
+}
+
+.bmw-p {
+  position: absolute;
+  display: block;
+  max-width: none;
+  pointer-events: none;
+}
+
+.bmw-wk .bmw-fit {
+  position: absolute;
+  left: -3px;
+  top: -3px;
+  width: calc(100% + 6px);
+  height: calc(100% + 6px);
+}
+
+.bmw-t {
+  position: absolute;
+  pointer-events: none;
+  text-shadow: 0 1px 3px #000;
+
+  b {
+    font-weight: 400;
+    color: #efe9df;
+  }
+
+  &.bmw-c {
+    text-align: center;
+  }
+
+  &.bmw-r {
+    text-align: right;
+  }
+
+  &.bmw-h {
+    color: #d6d0c6;
+    white-space: nowrap;
+  }
+}
+
+.bmw-one {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bmw-two {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  line-height: 1.12;
+}
+
+.bmw-wk .bmw-gold,
+.bmw-wk b.bmw-gold {
+  color: #e3be76;
+}
+
+.bmw-dimt {
+  color: #b3ada4;
+}
+
+.bmw-big {
+  line-height: 1;
+  color: #efe9df;
+
+  small {
+    font-size: 0.46em;
+    color: #b3ada4;
+  }
+}
+
+.bmw-pl {
+  position: absolute;
+  height: 2.5em;
+  display: flex;
+  align-items: flex-end;
+  line-height: 1.12;
+  text-shadow: 0 1px 3px #000;
+}
+
+.bmw-wk .bmw-dim {
+  opacity: 0.42;
+}
+
+.bmw-wk .bmw-gl {
+  opacity: 0.95;
+}
+
+.bmw-wk .bmw-bk {
+  filter: brightness(0);
+}
+
+.bmw-none {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  align-items: center;
+  gap: 8px 16px;
+  text-align: center;
+  padding: 20px 24px;
+
+  h3 {
+    margin: 0;
+    font-weight: 400;
+    color: #e3ddd2;
+    line-height: 1.15;
+  }
+
+  p {
+    margin: 5px auto 0;
+    color: #b3ada4;
+    max-width: 34ch;
+    line-height: 1.22;
+  }
+
+  &--row {
+    grid-auto-flow: column;
+    justify-items: start;
+    text-align: left;
+  }
+}
+
+.bmw-wk .bmw-sl {
+  position: absolute;
+  display: block;
+
+  > span {
+    position: absolute;
+    inset: 0;
+    display: block;
+  }
+
+  > .bmw-clip {
+    overflow: hidden;
+
+    img {
+      mask-image: linear-gradient(90deg, #000 88%, transparent 99%);
+    }
+  }
+
+  > .bmw-on {
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+
+  > .bmw-off {
+    transition: opacity 0.15s;
+  }
+
+  &[aria-pressed="true"] > .bmw-on {
+    opacity: 1;
+  }
+
+  &[aria-pressed="true"] > .bmw-off {
+    opacity: 0;
+  }
+}
+
+.bmw-wk button.bmw-sl:hover,
+.bmw-wk button.bmw-rl:not(:disabled):hover,
+.bmw-wk button.bmw-nd:hover,
+.bmw-wk button.bmw-md:hover {
+  filter: brightness(1.18);
+}
+
+.bmw-wk .bmw-hx[aria-pressed="true"] .bmw-gl {
+  filter: brightness(0);
+}
+
+.bmw-wk .bmw-scroll {
+  position: absolute;
+  overflow: hidden;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+
+  &.dn {
+    mask-image: linear-gradient(#000 calc(100% - 26px), transparent);
+  }
+
+  &.up {
+    mask-image: linear-gradient(transparent, #000 26px);
+  }
+
+  &.up.dn {
+    mask-image: linear-gradient(
+      transparent,
+      #000 26px,
+      #000 calc(100% - 26px),
+      transparent
+    );
+  }
+}
+
+.bmw-wk.live .bmw-scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.bmw-dt {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+
+  > .bmw-wash {
+    opacity: 0.85;
+  }
+}
+
+.bmw-dh {
+  position: relative;
+  text-align: center;
+  padding: 0.55em 0.7em 0.3em;
+  flex: none;
+
+  small {
+    position: absolute;
+    left: 1em;
+    top: 0.8em;
+    font-size: 0.86em;
+    color: #e9e2d4;
+    text-shadow: 0 1px 2px #000;
+  }
+
+  img {
+    display: block;
+    margin: 0 auto;
+    mask-image: linear-gradient(90deg, #000 88%, transparent 99%);
+  }
+
+  h3 {
+    margin: 0.1em 0 0;
+    font-weight: 400;
+    font-size: 1.42em;
+    line-height: 1.1;
+    color: #f1ebdf;
+    text-shadow: 0 1px 4px #000;
+  }
+}
+
+.bmw-wk .bmw-db {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  padding: 0.35em 1.1em 0.7em;
+
+  ul {
+    list-style: none;
+    margin: 0 0 0.5em;
+    padding: 0;
+  }
+
+  li {
+    display: flex;
+    justify-content: space-between;
+    gap: 1em;
+    padding: 0.28em 0.2em;
+    border-bottom: 1px solid rgb(209 206 202 / 18%);
+    color: #d1ceca;
+
+    b {
+      font-weight: 400;
+      color: #f1ebdf;
+    }
+  }
+
+  h4 {
+    margin: 0.5em 0 0.15em;
+    font-weight: 400;
+    font-size: 1.08em;
+    color: #e3be76;
+  }
+
+  p {
+    margin: 0.3em 0;
+    line-height: 1.24;
+    text-wrap: pretty;
+    white-space: pre-line;
+  }
+
+  .bmw-fx i {
+    font-style: normal;
+    color: #e3be76;
+  }
+
+  .bmw-q {
+    color: #9d978d;
+    margin-top: 0.7em;
+  }
+}
+
+.bmw-wk .bmw-su {
+  display: grid;
+  grid-template-columns: 1.5em 1fr;
+  gap: 0.4em;
+  align-items: start;
+
+  img {
+    width: 1.9em;
+    margin: -0.28em 0 0 -0.3em;
+  }
+
+  &.bmw-x {
+    color: #8f8a82;
+  }
+}
+
+.bmw-cap {
+  position: absolute;
+  display: flex;
+  justify-content: center;
+  align-items: baseline;
+  gap: 0.7em;
+  font-size: 20px;
+  white-space: nowrap;
+  text-shadow: 0 1px 3px #000;
+
+  b {
+    font-weight: 400;
+    color: #f1ebdf;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  span {
+    font-size: 0.76em;
+  }
+}
+
+.bmw-k1 {
+  color: #c9c5bd;
+}
+
+.bmw-k2 {
+  color: #9fc089;
+}
+
+.bmw-k3 {
+  color: #86bfd0;
+}
+
+.bmw-k4 {
+  color: #aca0ef;
+}
+
+.bmw-k5 {
+  color: #e3be76;
+}
+
+.bmw-k6 {
+  color: #ee8a63;
+}
+
+.bmw-res {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  font-size: 16px;
+  color: #d6d0c6;
+  text-shadow: 0 1px 3px #000;
+
+  img {
+    width: 21px;
+    height: 21px;
+  }
+
+  img + span + img {
+    margin-left: 14px;
+  }
+}
+
+.bmw-nm1 {
+  position: absolute;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 18px;
+  color: #e3ddd2;
+  text-shadow: 0 1px 3px #000;
+}
+
+@keyframes bmw-fx {
+  from {
+    mask-position: 0 0;
+  }
+}
+
+@keyframes bmw-p98 {
+  0% {
+    scale: 1;
+    animation-timing-function: cubic-bezier(0.2142, 0.02543, 0.2839, 1);
+  }
+
+  16.67% {
+    scale: 0.98;
+    animation-timing-function: cubic-bezier(0.2004, 0, 0.4675, 1);
+  }
+
+  100% {
+    scale: 1;
+  }
+}
+
+@keyframes bmw-p983 {
+  0% {
+    scale: 1;
+    animation-timing-function: cubic-bezier(0.0442, 2.52, 0.6667, 1);
+  }
+
+  27.78% {
+    scale: 0.98;
+    animation-timing-function: cubic-bezier(0.3333, 0, 0.04215, 1);
+  }
+
+  100% {
+    scale: 1;
+  }
+}
+
+@keyframes bmw-p96 {
+  0% {
+    scale: 1;
+    animation-timing-function: cubic-bezier(0.2144, 0.01072, 0.284, 1);
+  }
+
+  16.67% {
+    scale: 0.96;
+    animation-timing-function: cubic-bezier(0.2004, 0, 0.4675, 1);
+  }
+
+  100% {
+    scale: 1;
+  }
+}
+
+@keyframes bmw-mk {
+  0% {
+    scale: 0.75;
+    animation-timing-function: cubic-bezier(0.1182, 0.7564, 0.6667, 1);
+  }
+
+  100% {
+    scale: 1;
+  }
+}
+
+@keyframes bmw-mko {
+  0% {
+    opacity: 0;
+    animation-timing-function: cubic-bezier(0.2053, 0.8144, 0.6667, 1);
+  }
+
+  100% {
+    opacity: 1;
+  }
+}
+
+.bmw-wk button.pk {
+  animation: bmw-p98 0.2s;
+}
+
+.bmw-wk button.bmw-row.pk,
+.bmw-wk button.bmw-cat.pk,
+.bmw-wk button.bmw-md.pk {
+  animation: bmw-p983 0.3s;
+}
+
+.bmw-wk button.bmw-nd.pk {
+  animation: bmw-p96 0.2s;
+}
+
+.bmw-wk .bmw-sl:not(.bmw-hx).pk > .bmw-on:nth-child(2) > img {
+  mask: var(--fx-box) 0 100% / 100% 2400% no-repeat;
+  animation: bmw-fx 0.8s steps(24, jump-none);
+}
+
+.bmw-k-equip .bmw-sl.pk > .bmw-off + .bmw-on {
+  transform-origin: 50% 100%;
+  animation:
+    bmw-mk 0.333s,
+    bmw-mko 0.133s;
+}
+
+.bmw-jt {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+
+  h3 {
+    margin: 0;
+    font-weight: 400;
+    font-size: 27px;
+    line-height: 1.1;
+    color: #d3ba85;
+  }
+}
+
+.bmw-wk .bmw-ln {
+  display: block;
+  width: 100%;
+  height: 3px;
+  margin: 7px 0 8px;
+  opacity: 0.6;
+}
+
+.bmw-wk .bmw-jb {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  font-size: 16.5px;
+  line-height: 1.34;
+  color: #c6c0b6;
+
+  p {
+    margin: 0 0 1em;
+    white-space: pre-line;
+  }
+
+  .bmw-poem {
+    color: #8d8a87;
+    font-size: 1.06em;
+    line-height: 1.3;
+  }
+}
+
+@keyframes bmw-up {
+  0% {
+    translate: 0 30px;
+    animation-timing-function: cubic-bezier(0.2434, 0, 0.0261, 1);
+  }
+
+  100% {
+    translate: 0 0;
+  }
+}
+
+@keyframes bmw-upo {
+  0% {
+    opacity: 0;
+    animation-timing-function: cubic-bezier(0.2692, 0, 0.2021, 1);
+  }
+
+  100% {
+    opacity: 1;
+  }
+}
+
+.bmw-wk .bmw-jb.in,
+.bmw-wk .bmw-db.in {
+  animation:
+    bmw-up 0.4s,
+    bmw-upo 0.4s;
+}
+
+.bmw-track {
+  position: absolute;
+  height: 3px;
+  background: rgb(255 255 255 / 16%);
+
+  i {
+    display: block;
+    height: 100%;
+    background: #e3be76;
+  }
+}
+
+.bmw-cell {
+  position: absolute;
+  overflow: hidden;
+}
+
+.bmw-dy {
+  position: absolute;
+
+  > div {
+    position: absolute;
+    left: 0;
+    top: 0;
+    transform-origin: 0 0;
+  }
+
+  img {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .bmw-dyb {
+    filter: drop-shadow(0 0 14px rgb(0 0 0 / 80%));
+  }
+
+  .bmw-dyr {
+    opacity: 0.92;
+  }
+
+  canvas {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  &.bmw-dr > div {
+    background: none !important;
+  }
+
+  &.bmw-dr > div img {
+    visibility: hidden;
+  }
+}
+
+.bmw-wk .bmw-ink {
+  mix-blend-mode: multiply;
+}
+
+.bmw-dl {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.bmw-group {
+  display: contents;
+}
+
+.bmw-wk .bmw-open {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.bmw-wk button.bmw-tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+
+  span {
+    position: relative;
+    white-space: nowrap;
+  }
+
+  b {
+    position: relative;
+    font-weight: 400;
+    font-size: 0.84em;
+    color: #a9a297;
+  }
+
+  > .bmw-on {
+    opacity: 0;
+  }
+
+  &[aria-pressed="true"],
+  &[aria-pressed="true"] b {
+    color: #14110e;
+  }
+
+  &[aria-pressed="true"] > .bmw-on {
+    opacity: 1;
+  }
+}
+
+.bmw-wk button.bmw-cat {
+  flex: none;
+  height: 40px;
+  width: 100%;
+  padding: 0 14px 0 20px;
+
+  b {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+  }
+
+  b i {
+    width: 8px;
+    height: 8px;
+    border: solid currentcolor;
+    border-width: 2px 0 0 2px;
+    rotate: 225deg;
+    translate: 0 -3px;
+    transition:
+      rotate 0.2s,
+      translate 0.2s;
+  }
+
+  &[aria-pressed="true"] b i {
+    rotate: 45deg;
+    translate: 0 2px;
+  }
+
+  &:disabled,
+  &:disabled b {
+    color: #403f3f;
+  }
+
+  &:disabled i {
+    visibility: hidden;
+  }
+
+  &.pk > .bmw-on {
+    mask: var(--fx-cat) 0 100% / 100% 2400% no-repeat;
+    animation: bmw-fx 0.8s steps(24, jump-none);
+  }
+}
+
+.bmw-wk .bmw-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 33px;
+  padding: 0 10px 0 30px;
+  color: #c9c4bb;
+
+  > span:last-child {
+    position: relative;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: translate 0.2s;
+  }
+
+  > img {
+    opacity: 0.4;
+  }
+
+  > .bmw-on {
+    opacity: 0;
+  }
+
+  &[aria-pressed="true"] > .bmw-on {
+    opacity: 1;
+  }
+
+  &[aria-pressed="true"] {
+    color: #14110e;
+  }
+
+  &[aria-pressed="true"] > span:last-child {
+    translate: -8px 0;
+  }
+
+  &.bmw-no {
+    color: #504f4f;
+  }
+
+  &.pk > .bmw-on {
+    mask: var(--fx-row) 0 100% / 100% 2400% no-repeat;
+    animation: bmw-fx 0.8s steps(24, jump-none);
+  }
+}
+
+.bmw-wk button.bmw-row:hover > img:first-child {
+  opacity: 0.75;
+}
+
+.bmw-low {
+  &.bmw-dl {
+    gap: 4px;
+
+    .bmw-cat {
+      height: 33px;
+    }
+
+    .bmw-row {
+      height: 29px;
+    }
+
+    ~ .bmw-jt h3 {
+      font-size: 24px;
+    }
+
+    ~ .bmw-jt .bmw-jb {
+      font-size: 15px;
+
+      .bmw-poem {
+        font-size: 1em;
+      }
+    }
+  }
+}
+
+.bmw-tabs {
+  position: absolute;
+  display: flex;
+  justify-content: space-between;
+}
+
+.bmw-wk .bmw-tabs .bmw-tab {
+  gap: 7px;
+  height: 32px;
+  padding: 0 13px;
+
+  &.pk > .bmw-on {
+    mask: var(--fx-tab) 0 100% / 100% 2400% no-repeat;
+    animation: bmw-fx 0.75s steps(24, jump-none);
+  }
+
+  &.bmw-lock {
+    width: 48px;
+    padding: 0;
+  }
+}
+
+.bmw-wk .bmw-back {
+  width: 34px;
+  height: 32px;
+  display: grid;
+  place-content: center;
+
+  img {
+    width: 24px;
+    height: 24px;
+    display: block;
+  }
+}
+
+.bmw-hold {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+
+@keyframes bmw-tt {
+  0% {
+    scale: 0.94;
+    animation-timing-function: cubic-bezier(0.5173, 0, 0.2709, 1);
+  }
+
+  100% {
+    scale: 1;
+  }
+}
+
+@keyframes bmw-tto {
+  0% {
+    opacity: 0;
+    animation-timing-function: cubic-bezier(0.5765, 0, 0.3468, 1);
+  }
+
+  100% {
+    opacity: 1;
+  }
+}
+
+.bmw-tree.in {
+  animation:
+    bmw-tt 0.45s,
+    bmw-tto 0.45s;
+}
+
+.bmw-k-talents {
+  svg {
+    overflow: visible;
+  }
+
+  path {
+    fill: none;
+    stroke: #050404;
+    stroke-width: 7;
+    opacity: 0.95;
+    stroke-linecap: round;
+
+    &.lit {
+      stroke: #b5afa6;
+      stroke-width: 7;
+    }
+  }
+}
+
+.bmw-wk .bmw-gx {
+  position: absolute;
+  background: 0 0 / 100% auto no-repeat;
+  mix-blend-mode: plus-lighter;
+  pointer-events: none;
+}
+
+@keyframes bmw-gx {
+  to {
+    background-position: 0 100%;
+  }
+}
+
+@keyframes bmw-flo {
+  from,
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes bmw-pop {
+  0% {
+    scale: 1;
+    animation-timing-function: cubic-bezier(0.08323, 0.7666, 0.6667, 1);
+  }
+
+  20% {
+    scale: 1.2;
+    animation-timing-function: cubic-bezier(0.3333, 0, 0.6667, 1);
+  }
+
+  100% {
+    scale: 1;
+  }
+}
+
+.bmw-wk button.bmw-nd {
+  position: absolute;
+
+  > .bmw-fr {
+    position: absolute;
+    inset: 0;
+    transition: filter 0.15s;
+  }
+
+  .bmw-fr > .bmw-f {
+    filter: brightness(0.3);
+  }
+
+  .bmw-fr > .bmw-gl {
+    opacity: 0.3;
+  }
+
+  &.got .bmw-fr > .bmw-f {
+    filter: brightness(0.8);
+  }
+
+  &.got .bmw-fr > .bmw-gl {
+    opacity: 0.92;
+  }
+
+  &.can .bmw-fr > .bmw-gl {
+    opacity: 0.7;
+  }
+
+  &.can.got .bmw-fr > .bmw-gl,
+  &[aria-pressed="true"] .bmw-fr > .bmw-gl {
+    opacity: 1;
+  }
+
+  &.pk > .bmw-fr,
+  &.pk > .bmw-rp {
+    animation: bmw-pop 0.5s;
+  }
+
+  &.pk .bmw-fl {
+    animation:
+      bmw-gx 0.4s steps(13, jump-none),
+      bmw-flo 0.4s;
+  }
+}
+
+.bmw-wk .bmw-lk {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  color: #8b877f;
+}
+
+.bmw-wk .bmw-fl {
+  opacity: 0;
+}
+
+.bmw-rp {
+  position: absolute;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.bmw-wk [aria-pressed="true"] > .bmw-rp {
+  visibility: visible;
+}
+
+.bmw-wk [aria-pressed="true"] > .bmw-rp > i {
+  inset: 0;
+  animation: bmw-gx 1.6667s steps(40, jump-none) infinite;
+}
+
+.bmw-wk .bmw-cn {
+  animation: bmw-gx 5s steps(30, jump-none) infinite;
+}
+
+.bmw-wk .bmw-cnr {
+  animation: bmw-gx 2.2727s steps(40, jump-none) infinite;
+}
+
+.bmw-wk .bmw-hl2 {
+  animation: bmw-gx 2.5s steps(40, jump-none) infinite;
+}
+
+.bmw-cg {
+  > .bmw-hl {
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+
+  &.aim > .bmw-hl {
+    opacity: 1;
+  }
+}
+
+.bmw-wk button.bmw-cl {
+  position: absolute;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  color: #e3ddd2;
+
+  > span {
+    position: relative;
+    white-space: nowrap;
+    opacity: 0.5;
+    transition: opacity 0.2s;
+  }
+
+  > .bmw-ul {
+    opacity: 0.5;
+  }
+
+  > .bmw-rp {
+    position: absolute;
+    opacity: 1;
+  }
+
+  > .bmw-fill {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    transition: none;
+  }
+
+  &[aria-pressed="true"] {
+    color: #14110e;
+
+    > .bmw-ul {
+      opacity: 0;
+    }
+
+    > .bmw-fill {
+      opacity: 1;
+    }
+
+    > span:not(.bmw-rp) {
+      opacity: 1;
+    }
+  }
+
+  &.pk > .bmw-fill > img {
+    mask: var(--fx-row) 0 100% / 100% 2400% no-repeat;
+    animation: bmw-fx 0.8s steps(24, jump-none);
+  }
+}
+
+.bmw-wk .aim button.bmw-cl > span:not(.bmw-fill),
+.bmw-wk .aim button.bmw-cl > .bmw-ul {
+  opacity: 1;
+}
+
+.bmw-wk .aim button.bmw-cl[aria-pressed="true"] > .bmw-ul {
+  opacity: 0;
+}
+
+.bmw-td {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+
+  > .bmw-p {
+    position: absolute;
+  }
+
+  h3 {
+    position: relative;
+    margin: 0;
+    height: 36px;
+    display: flex;
+    align-items: center;
+    padding-left: 18px;
+    font-weight: 400;
+    color: #14110e;
+    line-height: 1;
+    flex: none;
+  }
+
+  .bmw-big1 {
+    position: relative;
+    display: block;
+    width: 100%;
+    margin-top: 8px;
+    flex: none;
+  }
+
+  .bmw-db {
+    padding: 9px 4px 6px;
+    font-size: 15.5px;
+
+    p {
+      margin: 0 0 0.8em;
+      line-height: 1.27;
+    }
+  }
+}
+
+.bmw-mt {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 10px 4px 0;
+  padding-bottom: 9px;
+  border-bottom: 1px solid rgb(209 206 202 / 16%);
+  font-size: 14.5px;
+  color: #d9d4ca;
+
+  i {
+    width: 1px;
+    height: 12px;
+    background: #6d675f;
+  }
+
+  span {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  img {
+    width: 19px;
+    height: 19px;
+  }
+}
+
+.bmw-dt .bmw-mt {
+  justify-content: center;
+  gap: 22px;
+  margin: 0 0 8px;
+}
+
+.bmw-sr {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  height: 24px;
+  padding: 0 8px;
+  margin-bottom: 3px;
+  font-size: 14px;
+  color: #a9a297;
+  background: rgb(255 255 255 / 7%);
+
+  img {
+    width: 17px;
+    height: 17px;
+    opacity: 0.7;
+  }
+
+  b {
+    margin-left: auto;
+    font-weight: 400;
+    color: #e3ddd2;
+  }
+
+  &.bad {
+    background: rgb(120 20 14 / 32%);
+    color: #d0665b;
+
+    b {
+      color: #e0786c;
+    }
+  }
+}
+
+.bmw-sb {
+  position: relative;
+  flex: none;
+  height: 32px;
+  display: grid;
+  place-content: center;
+  font-size: 16.5px;
+  color: #cfc6b2;
+
+  &.bad {
+    color: #e0665a;
+  }
+
+  > span {
+    position: relative;
+  }
+}
+
+.bmw-bh {
+  position: absolute;
+  left: 0;
+  top: 0;
+  object-fit: cover;
+
+  &.l,
+  &.r {
+    opacity: 0;
+    transition: opacity 1.4s cubic-bezier(0.333, 1, 0.667, 1);
+  }
+}
+
+.bmw-hold.l .bmw-bh.l,
+.bmw-hold.r .bmw-bh.r {
+  opacity: 1;
+}
+
+.bmw-wk .bmw-li,
+.bmw-wk .bmw-hw {
+  mix-blend-mode: plus-lighter;
+}
+
+.bmw-hw {
+  position: absolute;
+  pointer-events: none;
+  transform: skewX(-1.92deg);
+  transform-origin: 50% 100%;
+}
+
+.bmw-wk .bmw-hs > p,
+.bmw-wk .bmw-hf p,
+.bmw-wk .bmw-hc {
+  position: absolute;
+  margin: 0;
+  text-align: center;
+  line-height: 1.22;
+  text-wrap: balance;
+  white-space: pre-line;
+}
+
+.bmw-ht {
+  color: #d1ceca;
+}
+
+.bmw-hd {
+  color: #b5aea7;
+}
+
+.bmw-hc {
+  color: #aca28d;
+}
+
+.bmw-wk .bmw-hs > p {
+  opacity: 0.4;
+  transition: opacity 0.8s cubic-bezier(0.333, 1, 0.667, 1);
+}
+
+.bmw-wk .bmw-hs.lit > p {
+  opacity: 1;
+}
+
+.bmw-hf {
+  opacity: 0;
+  transform: translateY(var(--y));
+  transition:
+    opacity 0.8s cubic-bezier(0.333, 1, 0.667, 1),
+    transform 0.8s cubic-bezier(0.333, 1, 0.667, 1);
+}
+
+.bmw-hs.lit .bmw-hf {
+  opacity: 1;
+  transform: none;
+}
+
+@keyframes bmw-hso {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes bmw-hs0 {
+  from {
+    translate: 37px;
+  }
+}
+
+@keyframes bmw-hs1 {
+  from {
+    translate: -37px;
+  }
+}
+
+@keyframes bmw-hsm {
+  from {
+    translate: 0 -22px;
+  }
+}
+
+.bmw-hold.sh > .bmw-hs {
+  animation:
+    bmw-hso 0.583s cubic-bezier(0.0525, 0.7628, 0.6873, 1),
+    bmw-hs0 0.583s cubic-bezier(0.1935, 1.0542, 0.425, 1);
+}
+
+.bmw-hold.sh > .bmw-hs.s1 {
+  animation-name: bmw-hso, bmw-hs1;
+}
+
+.bmw-hold.sh > .bmw-hm {
+  animation:
+    bmw-hso 0.267s cubic-bezier(0.1149, 0.7628, 0.316, 1),
+    bmw-hsm 0.45s cubic-bezier(0.0928, 1.0584, 0.6667, 1);
+}
+
+.bmw-hn {
+  position: absolute;
+  width: 120px;
+  text-align: center;
+  font-weight: 400;
+  color: #7d6f5c;
+
+  &.on {
+    color: #ffe29f;
+  }
+}
+
+.bmw-hk {
+  position: absolute;
+  background: #7d6f5c;
+
+  &.on {
+    background: #c2a371;
+  }
+}
+
+.bmw-wk button.bmw-hb {
+  position: absolute;
+}
+
+@property --c {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+.bmw-hi {
+  --c: 0;
+
+  position: absolute;
+  background: 0 0 / 100% 600% no-repeat;
+  background-position-y: calc(round(var(--c) * 5) * 20%);
+  transition: --c 0.3s cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+.bmw-hb.ab .bmw-hi {
+  transition-duration: 0.2s;
+}
+
+.bmw-hb.at .bmw-hi {
+  --c: 1;
+}
+
+.bmw-dn {
+  position: absolute;
+  inset: 0;
+  transition: transform 0.4s cubic-bezier(0.25, 1, 0.5, 1);
+
+  > span {
+    position: absolute;
+    text-align: center;
+    color: #d1ceca;
+    white-space: nowrap;
+    word-spacing: -0.12em;
+    text-shadow: 0 0 4px #000;
+  }
+}
+
+.bmw-hb.ab .bmw-dn {
+  transition: transform 0.25s cubic-bezier(0.333, 0.667, 0.667, 1);
+}
+
+.bmw-hb.at .bmw-dn {
+  transform: translateY(var(--y));
+}
+
+.bmw-sx {
+  position: absolute;
+
+  .bmw-hx,
+  .bmw-sn,
+  .bmw-sd {
+    transition: opacity 0.15s;
+  }
+
+  .bmw-sd {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  &.at .bmw-sd,
+  &.at .bmw-hx > .bmw-on {
+    opacity: 1;
+  }
+
+  &.at .bmw-gl {
+    filter: brightness(0);
+  }
+}
+
+.bmw-pane:has(.bmw-sx.at) .bmw-sn {
+  opacity: 0;
+}
+
+.bmw-pane:has(.bmw-sx.at) .bmw-sx:not(.at) .bmw-hx {
+  opacity: 0.35;
+}
+
+.bmw-wk button.bmw-rl,
+.bmw-wk .bmw-rl {
+  position: absolute;
+  border-radius: 50%;
+
+  > span {
+    position: absolute;
+    inset: 0;
+  }
+
+  > .bmw-on {
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+
+  &[aria-pressed="true"] > .bmw-on {
+    opacity: 1;
+  }
+
+  &[aria-pressed="true"] .bmw-gl {
+    filter: brightness(0);
+  }
+
+  &:not(.got) {
+    opacity: 0.6;
+  }
+}
+
+.bmw-rd {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+
+  h3 {
+    margin: 0;
+    font-weight: 400;
+    font-size: 26px;
+    line-height: 1.1;
+  }
+
+  small {
+    font-size: 15px;
+    color: #b5b0a8;
+  }
+
+  b {
+    overflow-wrap: anywhere;
+  }
+}
+
+.bmw-rn {
+  display: grid;
+  grid-template-columns: 46px 1fr;
+  gap: 14px;
+  align-items: center;
+  min-height: 58px;
+  padding: 3px 0;
+
+  > i {
+    position: relative;
+    width: 46px;
+    height: 46px;
+  }
+
+  b {
+    font-weight: 400;
+    font-size: 17px;
+    color: #e3be76;
+  }
+
+  p {
+    margin: 1px 0 0;
+    font-size: 14.5px;
+    line-height: 1.18;
+    white-space: pre-line;
+  }
+
+  &.bmw-x {
+    color: #96908a;
+
+    b {
+      color: #aaa49b;
+    }
+
+    i {
+      opacity: 0.55;
+    }
+  }
+}
+
+@keyframes bmw-rl {
+  0% {
+    translate: -10px 0;
+    animation-timing-function: cubic-bezier(0.3333, 0, 0.7037, 1);
+  }
+
+  100% {
+    translate: 0 0;
+  }
+}
+
+@keyframes bmw-rlo {
+  0% {
+    opacity: 0;
+    animation-timing-function: cubic-bezier(0.04533, 0.9228, 0.8397, 1);
+  }
+
+  100% {
+    opacity: 1;
+  }
+}
+
+.bmw-rd-box.in .bmw-rd > * {
+  animation:
+    bmw-rl 0.45s both,
+    bmw-rlo 0.45s both;
+}
+
+.bmw-rd-box.in .bmw-rd > .bmw-rn + .bmw-rn {
+  animation-duration: 0.45s, 0.35s;
+  animation-delay: 0s, 0.1s;
+}
+
+.bmw-rd-box.in .bmw-rd > .bmw-rn + .bmw-rn + .bmw-rn {
+  animation-duration: 0.45s, 0.25s;
+  animation-delay: 0s, 0.2s;
+}
+
+.bmw-rec {
+  position: absolute;
+
+  > div {
+    position: absolute;
+    inset: 0;
+  }
+
+  > .bmw-ph {
+    mask: var(--m) 0 0 / 100% 100% no-repeat;
+  }
+
+  .bmw-full {
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  .bmw-frame {
+    opacity: 0.6;
+  }
+}
+
+.bmw-ph {
+  > i {
+    position: absolute;
+    left: 2.5%;
+    top: 14%;
+    width: 33.5%;
+    height: 76%;
+    background: center / cover no-repeat;
+  }
+
+  &.bmw-all > i {
+    left: 0;
+    width: 100%;
+  }
+
+  &.bmw-all::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      rgb(8 7 7 / 5%) 25%,
+      rgb(8 7 7 / 82%) 62%,
+      rgb(8 7 7 / 90%)
+    );
+  }
+}
+
+.bmw-wk .bmw-soft {
+  opacity: 0.5;
+}
+
+.bmw-shadeB,
+.bmw-shadeL,
+.bmw-shadeJ {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+
+.bmw-shadeB {
+  background: linear-gradient(rgb(8 7 7 / 5%) 25%, rgb(8 7 7 / 90%));
+}
+
+.bmw-shadeL {
+  background: linear-gradient(
+    90deg,
+    rgb(8 7 7 / 94%) 20%,
+    rgb(8 7 7 / 62%) 65%,
+    rgb(8 7 7 / 45%)
+  );
+}
+
+.bmw-shadeJ {
+  background: linear-gradient(
+    rgb(8 7 7 / 5%) 40%,
+    rgb(8 7 7 / 72%) 68%,
+    rgb(8 7 7 / 92%)
+  );
+}
+
+.bmw-st3 {
+  position: absolute;
+  display: flex;
+  gap: 26px;
+  margin: 0;
+
+  dt {
+    font-size: 14px;
+    color: #b9b3a9;
+  }
+
+  dd {
+    margin: 0;
+    font-size: 20px;
+    color: #efe9df;
+  }
+}
+
+.bmw-chs {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-auto-rows: 1fr;
+  gap: 2px;
+  background: #000;
+}
+
+.bmw-ch {
+  position: relative;
+  min-width: 0;
+  background: center 12% / cover no-repeat;
+
+  &.bmw-c20 {
+    background-position-y: 40%;
+  }
+
+  &.bmw-c50 {
+    background-position-y: 30%;
+  }
+
+  &.bmw-x {
+    background-blend-mode: luminosity;
+    background-color: #0b0a0a;
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: rgb(8 7 7 / 72%);
+    }
+  }
+
+  &.now {
+    box-shadow: inset 0 -3px #e3be76;
+  }
+}
+
+.bmw-low {
+  .bmw-c10 {
+    background-position-y: 40%;
+  }
+
+  .bmw-c20 {
+    background-position-y: 55%;
+  }
+
+  .bmw-c30 {
+    background-position-y: 30%;
+  }
+
+  .bmw-c40 {
+    background-position-y: 50%;
+  }
+
+  .bmw-c50 {
+    background-position-y: 45%;
+  }
+}
+
+.bmw-cb {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    transparent calc(100% - 150px),
+    rgb(8 7 7 / 78%) calc(100% - 82px),
+    rgb(8 7 7 / 94%)
+  );
+}
+
+.bmw-low .bmw-cb {
+  background: linear-gradient(
+    transparent calc(100% - 120px),
+    rgb(8 7 7 / 78%) calc(100% - 70px),
+    rgb(8 7 7 / 94%)
+  );
+}
+
+.bmw-wk .bmw-ct {
+  position: absolute;
+  right: 10px;
+  top: 8px;
+  filter: drop-shadow(0 0 5px #000) drop-shadow(0 0 2px #000);
+}
+
+.bmw-wk .bmw-seal {
+  position: absolute;
+  left: 4px;
+  top: 2px;
+  width: 54px;
+}
+
+.bmw-ci {
+  position: absolute;
+  left: 14px;
+  right: 12px;
+  bottom: 10px;
+
+  small {
+    display: block;
+    font-size: 14px;
+    line-height: 1.15;
+    color: #e3be76;
+  }
+
+  b {
+    display: block;
+    font-weight: 400;
+    font-size: 20px;
+    line-height: 1.15;
+    color: #f1ebdf;
+  }
+
+  dl {
+    display: flex;
+    gap: 22px;
+    margin: 3px 0 0;
+  }
+
+  dt {
+    font-size: 13px;
+    line-height: 1.15;
+    color: #b9b3a9;
+  }
+
+  dd {
+    margin: 0;
+    font-size: 16px;
+    line-height: 1.15;
+  }
+
+  span {
+    font-size: 14px;
+    color: #a9a297;
+  }
+}
+
+.bmw-wk .bmw-ag {
+  display: grid;
+  gap: 6px 10px;
+  align-content: start;
+}
+
+.bmw-ac {
+  display: grid;
+  grid-template-columns: 50px 1fr auto;
+  gap: 10px;
+  align-items: center;
+  min-height: 58px;
+  padding: 3px 10px 3px 4px;
+  background: linear-gradient(90deg, rgb(10 9 9 / 85%), rgb(10 9 9 / 45%));
+
+  img {
+    display: block;
+    width: 50px;
+    height: 50px;
+  }
+
+  b {
+    display: block;
+    font-weight: 400;
+    font-size: 17px;
+    line-height: 1.1;
+    color: #efe4cb;
+  }
+
+  p {
+    margin: 2px 0 0;
+    font-size: 13.5px;
+    line-height: 1.14;
+    color: #b9b3a9;
+  }
+
+  &.bmw-x b {
+    color: #a09a91;
+  }
+
+  &.bmw-x p {
+    color: #948e86;
+  }
+
+  em {
+    font-style: normal;
+    font-size: 13.5px;
+    color: #b9b3a9;
+  }
+}
+
+.bmw-wk .bmw-md {
+  position: absolute;
+  background: #0d0c0c center / cover no-repeat;
+  box-shadow: inset 0 0 0 1px rgb(210 188 168 / 25%);
+
+  &[aria-pressed="true"] {
+    box-shadow: 0 0 0 2px #e3be76;
+    z-index: 1;
+  }
+
+  &.bmw-no {
+    background: rgb(12 11 11 / 70%);
+  }
+}
+
+.bmw-mb {
+  position: absolute;
+  background: center / cover no-repeat;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background:
+      linear-gradient(90deg, #0b0a0a, transparent 22%),
+      linear-gradient(transparent 60%, rgb(8 7 7 / 90%));
+  }
+
+  div {
+    position: absolute;
+    left: 40px;
+    right: 20px;
+    bottom: 18px;
+  }
+
+  b {
+    display: block;
+    font-weight: 400;
+    font-size: 24px;
+    color: #f1ebdf;
+  }
+
+  span {
+    font-size: 15.5px;
+    color: #e3be76;
+  }
+}

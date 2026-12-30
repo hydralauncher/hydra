@@ -1,0 +1,89 @@
+import { createContext, useContext, useEffect, useState } from "react";
+import type { TFunction } from "i18next";
+import { safeAssetBase } from "../slot-game/asset-base";
+import { isRecord } from "../slot-game/slot-section";
+import type { BmwTables, Item, Pair } from "./bmw-types";
+
+export interface BmwView {
+  base: string;
+  tables: BmwTables;
+  has: (name: string) => boolean;
+  url: (name: string) => string;
+  item: (id: unknown) => Item | undefined;
+  T: (pair: Pair | null | undefined) => string;
+  w: (key: string) => string;
+  cw: (key: string) => string;
+  t: TFunction<"user_profile">;
+  language: string;
+  nf: (value: unknown) => string;
+}
+
+export const BmwContext = createContext<BmwView | null>(null);
+
+export const useBmw = () => useContext(BmwContext) as BmwView;
+
+export const num = (value: unknown) =>
+  Number.isFinite(Number(value)) ? Number(value) : 0;
+
+export const list = <T>(value: unknown): T[] =>
+  Array.isArray(value) ? (value as T[]) : [];
+
+export const record = (value: unknown): Record<string, unknown> =>
+  isRecord(value) ? value : {};
+
+export const playtimeLabel = (seconds: unknown, nf: BmwView["nf"]) => {
+  const minutes = Math.floor(num(seconds) / 60);
+  return minutes >= 60
+    ? `${nf(Math.floor(minutes / 60))}h ${String(minutes % 60).padStart(2, "0")}m`
+    : `${minutes}m`;
+};
+
+export const clockLabel = (seconds: unknown) =>
+  [num(seconds) / 3600, (num(seconds) / 60) % 60, num(seconds) % 60]
+    .map((part) => String(Math.floor(part)).padStart(2, "0"))
+    .join(":");
+
+export const chapterId = (chapter: unknown) => {
+  const current = record(chapter);
+  return Math.min(
+    60,
+    Math.max(10, num(current.currentId) || num(current.current) * 10 || 10)
+  );
+};
+
+export const paragraphsOf = (texts: string[]) =>
+  texts.join("\n").split(/\n+/).join("\n");
+
+const files = new Map<string, Promise<unknown>>();
+
+export function useBmwFile<T>(base: string, name: string): T | null {
+  const safe = safeAssetBase(base);
+  const url = safe ? `${safe}/${name}` : "";
+  const [state, setState] = useState<{ url: string; value: T } | null>(null);
+
+  useEffect(() => {
+    if (!url) return;
+    let cancelled = false;
+    let pending = files.get(url);
+    if (!pending) {
+      pending = fetch(url)
+        .then((response) => {
+          if (!response.ok) throw new Error(String(response.status));
+          return response.json();
+        })
+        .catch(() => {
+          files.delete(url);
+          return null;
+        });
+      files.set(url, pending);
+    }
+    pending.then((value) => {
+      if (!cancelled && value) setState({ url, value: value as T });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [url]);
+
+  return state?.url === url ? state.value : null;
+}
