@@ -39,6 +39,14 @@ const PAGE_EDGE_FROM = 1900;
 const LOCATION_FONT = 46;
 const TAB_FONT = 45;
 const NAME_FONT = 42;
+const OPEN_DATE = { month: [565, 498], day: [728, 487], step: 95, rise: 6.6 };
+const OPEN_TIME = { left: 42, top: 27, rise: 0.044 };
+const OPEN_CLOCK = { at: [1436, 398], step: 36.4, rise: 10.6 };
+const OPEN_LEVEL = { at: [1714, 240], step: 43, rise: 12 };
+const TAB_DATE = { month: -33, day: 30, step: 36, weekdayGap: 53 };
+const TAB_TIME = { zoom: 0.4, gap: 32 };
+const TAB_LEVEL = { left: 815, step: 35 };
+const BEHIND_ORDER_SHARE = 0.01;
 const DEGREE = Math.PI / 180;
 const FONT_SETS = ["g"];
 const PHONE_MOVES: Readonly<Record<string, readonly [number, number]>> = {
@@ -187,12 +195,20 @@ function openPageMarks(
   digitsOf(month)
     .reverse()
     .forEach((digit, place) =>
-      dateDigit(`sD:${digit}`, 565 - 95 * place, 498 + 6.6 * place)
+      dateDigit(
+        `sD:${digit}`,
+        OPEN_DATE.month[0] - OPEN_DATE.step * place,
+        OPEN_DATE.month[1] + OPEN_DATE.rise * place
+      )
     );
   dateDigit("sD:s", 648, 492);
   const days = digitsOf(day);
   days.forEach((digit, place) =>
-    dateDigit(`sD:${digit}`, 728 + 95 * place, 487 - 6.6 * place)
+    dateDigit(
+      `sD:${digit}`,
+      OPEN_DATE.day[0] + OPEN_DATE.step * place,
+      OPEN_DATE.day[1] - OPEN_DATE.rise * place
+    )
   );
   const [tagX, tagY] = days.length > 1 ? [908, 492] : [804, 498];
   sheet.art(`sp:${weekday}`, tagX, tagY, 0, ink, { role: "weekday" });
@@ -204,8 +220,8 @@ function openPageMarks(
     const timeW = sheet.widthOf(`sT:${time}`);
     sheet.art(
       `sT:${time}`,
-      tagX + 42 + timeW / 2,
-      tagY + 27 - timeW * 0.044,
+      tagX + OPEN_TIME.left + timeW / 2,
+      tagY + OPEN_TIME.top - timeW * OPEN_TIME.rise,
       -5,
       ink,
       { role: "time" }
@@ -226,8 +242,8 @@ function openPageMarks(
     .forEach((char, place) =>
       sheet.art(
         `sm:${char === ":" ? "c" : char}`,
-        1436 - 36.4 * place,
-        398 + 10.6 * place,
+        OPEN_CLOCK.at[0] - OPEN_CLOCK.step * place,
+        OPEN_CLOCK.at[1] + OPEN_CLOCK.rise * place,
         -16,
         INK,
         { part: "phone" }
@@ -238,10 +254,17 @@ function openPageMarks(
     role: "level",
   });
   digitsOf(slot.level).forEach((digit, place) =>
-    sheet.art(`sd:${digit}`, 1714 + 43 * place, 240 - 12 * place, -16, ink, {
-      part: "level",
-      role: `level${place}`,
-    })
+    sheet.art(
+      `sd:${digit}`,
+      OPEN_LEVEL.at[0] + OPEN_LEVEL.step * place,
+      OPEN_LEVEL.at[1] - OPEN_LEVEL.rise * place,
+      -16,
+      ink,
+      {
+        part: "level",
+        role: `level${place}`,
+      }
+    )
   );
   sheet.text(slot.name, [1700, 314, -14.5], NAME_FONT, INK, "name", "");
   if (slot.difficulty) sheet.art(`sB:${slot.difficulty}`, 688, 638, -1, INK);
@@ -277,16 +300,21 @@ function tabMarks(
   };
   digitsOf(month)
     .reverse()
-    .forEach((digit, place) => dateDigit(`sd:${digit}`, -33 - 36 * place));
+    .forEach((digit, place) =>
+      dateDigit(`sd:${digit}`, TAB_DATE.month - TAB_DATE.step * place)
+    );
   dateDigit("sd:s", 0);
   const days = digitsOf(day);
-  days.forEach((digit, place) => dateDigit(`sd:${digit}`, 30 + 36 * place));
-  const tagX = 30 + 36 * (days.length - 1) + 53;
+  days.forEach((digit, place) =>
+    dateDigit(`sd:${digit}`, TAB_DATE.day + TAB_DATE.step * place)
+  );
+  const tagX =
+    TAB_DATE.day + TAB_DATE.step * (days.length - 1) + TAB_DATE.weekdayGap;
   sheet.art(`st:${weekday}`, tagX, 0, 0, SAVES_RED, { role: "weekday" });
   if (time) {
-    const zoom = 0.4;
+    const { zoom, gap } = TAB_TIME;
     const timeW = sheet.widthOf(`sT:${time}`, zoom);
-    sheet.art(`sT:${time}`, tagX + 32 + timeW / 2, 7, 0, SAVES_RED, {
+    sheet.art(`sT:${time}`, tagX + gap + timeW / 2, 7, 0, SAVES_RED, {
       zoom,
       role: "time",
     });
@@ -304,11 +332,18 @@ function tabMarks(
     role: "level",
   });
   digitsOf(slot.level).forEach((digit, place) =>
-    sheet.art(`sm:${digit}`, 815 + 35 * place, 4, 0, INK, {
-      zoom: 0.56,
-      part: "tab-level",
-      role: `level${place}`,
-    })
+    sheet.art(
+      `sm:${digit}`,
+      TAB_LEVEL.left + TAB_LEVEL.step * place,
+      4,
+      0,
+      INK,
+      {
+        zoom: 0.56,
+        part: "tab-level",
+        role: `level${place}`,
+      }
+    )
   );
   if (slot.newGamePlus) {
     sheet.art("s*", -252, -9, 16, INK, { zoom: ART_SCALE, role: "star" });
@@ -317,16 +352,20 @@ function tabMarks(
   return sheet.marks;
 }
 
+interface Place {
+  x: number;
+  y: number;
+  turn: number;
+  zoom: number;
+}
+
 function drawMark(
   context: CanvasRenderingContext2D,
   game: Game,
   mark: Mark,
-  place: { x: number; y: number; turn: number; zoom: number } = {
-    ...mark,
-    zoom: 1,
-  }
+  place?: Place
 ) {
-  const { x, y, turn, zoom } = place;
+  const { x, y, turn, zoom } = place ?? { ...mark, zoom: 1 };
   const h = mark.h * zoom;
   context.save();
   context.translate(x, y);
@@ -449,7 +488,7 @@ function pageAt(
 function drawOrder(position: number): number[] {
   const rank = (index: number) => {
     const distance = index - position;
-    return distance < -HALF ? distance * 0.01 - 1 : distance;
+    return distance < -HALF ? distance * BEHIND_ORDER_SHARE - 1 : distance;
   };
   return Array.from({ length: SAVE_SLOTS }, (_, index) => index)
     .filter((index) => {

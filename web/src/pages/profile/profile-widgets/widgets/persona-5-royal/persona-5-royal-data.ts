@@ -11,10 +11,12 @@ import type {
   Persona5RoyalNames,
 } from "./persona-5-royal-names";
 
-const MONTH_DAYS = [30, 31, 30, 31, 31, 30, 31, 30, 31, 31, 29, 31];
+const MONTH_DAYS = [30, 31, 30, 31, 31, 30, 31, 30, 31, 31, 28, 31];
 const SCHOOL_START_MONTH = 4;
 const SCHOOL_START_YEAR = 2016;
 const DAY_MS = 86_400_000;
+const SECONDS_IN_MINUTE = 60;
+const MINUTES_IN_HOUR = 60;
 const NO_SCHOOL = 1;
 const FIRST_DAY = { month: 4, day: 9 };
 const DAY_WITHOUT_SCHOOL = "Daytime";
@@ -101,7 +103,8 @@ export const amount = (value: number | null) =>
 export const capital = (id: string) => id.charAt(0).toUpperCase() + id.slice(1);
 
 export function yearDay(month: number, day: number): number {
-  const index = (month + MONTH_DAYS.length - SCHOOL_START_MONTH) % 12;
+  const index =
+    (month + MONTH_DAYS.length - SCHOOL_START_MONTH) % MONTH_DAYS.length;
   return MONTH_DAYS.slice(0, index).reduce((sum, days) => sum + days, day - 1);
 }
 
@@ -199,10 +202,10 @@ export function readPersona(value: unknown): PersonaInfo | null {
 }
 
 export const hoursAndMinutes = (seconds: number) => {
-  const minutes = Math.floor(Math.max(0, seconds) / 60);
+  const minutes = Math.floor(Math.max(0, seconds) / SECONDS_IN_MINUTE);
   return {
-    hours: Math.floor(minutes / 60),
-    minutes: String(minutes % 60).padStart(2, "0"),
+    hours: Math.floor(minutes / MINUTES_IN_HOUR),
+    minutes: String(minutes % MINUTES_IN_HOUR).padStart(2, "0"),
   };
 };
 

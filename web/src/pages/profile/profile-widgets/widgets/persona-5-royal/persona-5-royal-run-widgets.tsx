@@ -36,7 +36,7 @@ import {
   vars,
 } from "./persona-5-royal-parts";
 import { StarWall, STAR_PATH } from "./persona-5-royal-stars";
-import { Tip, TipLines } from "./persona-5-royal-tips";
+import { Tip, TipHost, TipLines } from "./persona-5-royal-tips";
 import { persona5RoyalWidget } from "./persona-5-royal-widget";
 
 const NAME = { narrow: 180, medium: 190, wide: 230, size: 24 };
@@ -77,7 +77,22 @@ const STICKER = {
   timeTurn: -22.4,
   weekdayRoom: 196,
   timeRoom: 118,
-};
+  weekdayLeft: 99,
+  weekdayTop: { long: 104, short: 106 },
+  timeRight: 131,
+  timeTop: 168,
+  timeLeft: 76,
+  month: {
+    late: [66, 77, 0],
+    longDay: [73, 78, 0],
+    shortDay: [73, 75, 4],
+  },
+  firstDigit: [122, 66],
+  onlyDigit: [147, 67, 5],
+  weatherBox: { long: [240, 45, 0], short: [231, 43, 0] },
+  weather: { long: 244, short: 234, top: 45 },
+} as const;
+const LAST_ONE_DIGIT_MONTH = 9;
 const SPARKS = [
   { left: 96, top: 44, size: 22, wait: 0 },
   { left: 120, top: 30, size: 14, wait: 0.08 },
@@ -306,25 +321,31 @@ function DateSticker({
     ? Math.min(1, STICKER.weekdayRoom / weekdayW)
     : 1;
   const weekdayX = isTranslated
-    ? 99 + (weekdayW * weekdayShrink) / 2
+    ? STICKER.weekdayLeft + (weekdayW * weekdayShrink) / 2
     : (hud.weekdayX[weekday] ?? 0);
-  const weekdayAt = [weekdayX, isLong ? 104 : 106, STICKER.turn] as const;
+  const length = isLong ? "long" : "short";
+  const weekdayAt = [
+    weekdayX,
+    STICKER.weekdayTop[length],
+    STICKER.turn,
+  ] as const;
   const weekdayOffsets =
     table.hud?.[`w${weekday}`] ?? hud.offsets[`w${weekday}`];
 
   const timeW = time ? widthOf(`htm:${time}`) : 0;
   const timeShrink = isTranslated ? Math.min(1, STICKER.timeRoom / timeW) : 1;
   const [timeX, timeY] = isTranslated
-    ? [131 - (timeW * timeShrink) / 2, 168]
-    : (hud.time[time ?? ""] ?? [76, 168]);
+    ? [STICKER.timeRight - (timeW * timeShrink) / 2, STICKER.timeTop]
+    : (hud.time[time ?? ""] ?? [STICKER.timeLeft, STICKER.timeTop]);
 
-  let monthAt: readonly [number, number, number] = [73, 75, 4];
-  if (month > 9) monthAt = [66, 77, 0];
-  else if (isLong) monthAt = [73, 78, 0];
+  let monthAt: readonly [number, number, number] = STICKER.month.shortDay;
+  if (month > LAST_ONE_DIGIT_MONTH) monthAt = STICKER.month.late;
+  else if (isLong) monthAt = STICKER.month.longDay;
+  const [digitX, digitY] = STICKER.firstDigit;
   const dayAt = (index: number) =>
     isLong
-      ? ([122 + index * STICKER.spread, 66, 0] as const)
-      : ([147, 67, 5] as const);
+      ? ([digitX + index * STICKER.spread, digitY, 0] as const)
+      : STICKER.onlyDigit;
   const weatherTurn = WEATHER_TURNS[weather] ?? 0;
 
   const layer = (
@@ -368,15 +389,11 @@ function DateSticker({
 
   return (
     <div className="p5r-date__sticker">
-      <StickerPiece
-        id="hbx"
-        at={isLong ? [240, 45, 0] : [231, 43, 0]}
-        order={3}
-      />
+      <StickerPiece id="hbx" at={STICKER.weatherBox[length]} order={3} />
       {weather && (
         <StickerPiece
           id={`hwx:${weather}`}
-          at={[isLong ? 244 : 234, 45, weatherTurn]}
+          at={[STICKER.weather[length], STICKER.weather.top, weatherTurn]}
           order={3}
         />
       )}
@@ -414,11 +431,10 @@ function DateCard({
   );
   const isHeist = palace[0] !== "Mementos";
   return (
-    <div
-      className={cn("p5r-date p5r-tip-host", {
+    <TipHost
+      className={cn("p5r-date", {
         "p5r-date--wide": cardWidth(box.w) !== "narrow",
       })}
-      tabIndex={0}
       style={{ backgroundImage: city }}
     >
       <i className="p5r-date__shade" />
@@ -482,7 +498,7 @@ function DateCard({
           ]}
         />
       </Tip>
-    </div>
+    </TipHost>
   );
 }
 
@@ -526,10 +542,7 @@ function PlaytimeCard({
     ? hoursAndMinutes(seconds / Math.max(1, playedDay(date)))
     : null;
   return (
-    <div
-      className={cn("p5r-time", { "p5r-tip-host": perDay })}
-      tabIndex={perDay ? 0 : undefined}
-    >
+    <TipHost className="p5r-time" isActive={perDay !== null}>
       <Sprite id="hat" h={70} className="p5r-time__hat" />
       <Sprite id="chibi" h={104} className="p5r-time__joker" />
       <div className="p5r-time__logo">
@@ -565,7 +578,7 @@ function PlaytimeCard({
           <p>{say("time_per_day")}</p>
         </Tip>
       )}
-    </div>
+    </TipHost>
   );
 }
 

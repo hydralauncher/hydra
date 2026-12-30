@@ -175,7 +175,6 @@ export function StarWall({
       ref={ref}
       className={cn("p5r-stars", className)}
       style={{ width: w, height: h }}
-      aria-hidden="true"
     />
   );
 }

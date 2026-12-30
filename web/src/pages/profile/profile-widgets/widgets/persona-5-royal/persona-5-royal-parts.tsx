@@ -11,6 +11,8 @@ import type { SpriteRect } from "./persona-5-royal-names";
 
 const MIN_FONT_SHARE = 0.45;
 const RANSOM_STYLES = 5;
+const RANSOM_TURN = { steps: 13, middle: 6 };
+const RANSOM_GROW = { steps: 5, middle: 2, share: 0.07 };
 const RANSOM_CHAR_EM = 0.78;
 const RANSOM_MIN_SIZE = 11;
 const RANSOM_PADDING_CHARS = 4;
@@ -172,7 +174,7 @@ export function Figures({
 
 const hash = (text: string) =>
   Array.from(text).reduce(
-    (sum, char) => Math.imul(sum ^ char.charCodeAt(0), HASH_PRIME),
+    (sum, char) => Math.imul(sum ^ (char.codePointAt(0) ?? 0), HASH_PRIME),
     HASH_SEED
   ) >>> 0;
 
@@ -196,8 +198,12 @@ export function Ransom({
             count += 1;
             seed =
               Math.imul(seed ^ Math.imul(count, HASH_STEP), HASH_MIX) >>> 0;
-            const turn = ((seed >>> 5) % 13) - 6;
-            const grow = 1 + (((seed >>> 9) % 5) - 2) * 0.07;
+            const turn =
+              ((seed >>> 5) % RANSOM_TURN.steps) - RANSOM_TURN.middle;
+            const grow =
+              1 +
+              (((seed >>> 9) % RANSOM_GROW.steps) - RANSOM_GROW.middle) *
+                RANSOM_GROW.share;
             const isCapital = count === 1 || seed % 3 === 0;
             return (
               <i

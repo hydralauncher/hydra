@@ -14,7 +14,7 @@ import {
 import { GameCard, useGame } from "./persona-5-royal-game";
 import { cardWidth } from "./persona-5-royal-layout";
 import { Banner, useArtUrl, vars } from "./persona-5-royal-parts";
-import { Tip, TipLines } from "./persona-5-royal-tips";
+import { Tip, TipHost, TipLines } from "./persona-5-royal-tips";
 import { Track } from "./persona-5-royal-track";
 import { persona5RoyalWidget } from "./persona-5-royal-widget";
 
@@ -26,7 +26,8 @@ const ROWS = { desk: 9, phone: 4 };
 const ROW_PX = 38.75;
 const LIST_TOP_PX = 194;
 const ROW_LEFT = { start: 125, step: 7.9, text: 187, end: 588 };
-const HIGHLIGHT = { left: 72, top: 174 };
+const ROW_PADDING_PX = 62;
+const HIGHLIGHT = { left: 72, top: 174, textTop: 24 };
 const HIGHLIGHT_COLOR = "#12e4ff";
 const SCROLL_ROWS = 3;
 const THUMB_REACH_PX = 98;
@@ -180,11 +181,10 @@ function AwardsCard({
         "p5r-awards--empty": isEmpty,
         "p5r-awards--narrow": isPhone,
       })}
-      role="presentation"
-      onKeyDown={isEmpty ? undefined : onKeyDown}
     >
       <div
         className="p5r-awards__stage"
+        inert={isEmpty}
         style={{
           width,
           transform: `scale(${scale})`,
@@ -227,8 +227,9 @@ function AwardsCard({
         </svg>
         <div
           className="p5r-awards__list"
-          role={isEmpty ? undefined : "listbox"}
-          tabIndex={isEmpty ? undefined : 0}
+          role="listbox"
+          tabIndex={0}
+          onKeyDown={onKeyDown}
           aria-label={say(`awards_${GROUPS[picked.group]}`)}
           aria-activedescendant={
             row >= 0 && row < shown.length
@@ -246,8 +247,8 @@ function AwardsCard({
               <div
                 key={id}
                 id={`${listId}-${index}`}
-                role={isEmpty ? undefined : "option"}
-                aria-selected={isEmpty ? undefined : index === picked.index}
+                role="option"
+                aria-selected={index === picked.index}
                 aria-label={
                   isDone ? `${label}, ${say("awards_completed")}` : label
                 }
@@ -255,11 +256,11 @@ function AwardsCard({
                   "is-on": isRowLit && place === row,
                 })}
                 style={{
-                  left: left - 62,
+                  left: left - ROW_PADDING_PX,
                   top: LIST_TOP_PX + ROW_PX * place,
                 }}
-                onPointerEnter={isEmpty ? undefined : () => pick(index)}
-                onPointerDown={isEmpty ? undefined : () => pick(index)}
+                onPointerEnter={() => pick(index)}
+                onPointerDown={() => pick(index)}
               >
                 {isDone && (
                   <>
@@ -297,7 +298,7 @@ function AwardsCard({
                     style={{
                       left:
                         rowLeft(place) - 2 - (rowLeft(row) - HIGHLIGHT.left),
-                      top: 24 + ROW_PX * (place - row),
+                      top: HIGHLIGHT.textTop + ROW_PX * (place - row),
                     }}
                   />
                 )
@@ -337,7 +338,7 @@ function AwardsCard({
         </div>
         <div
           className="p5r-awards__tabs"
-          role={isEmpty ? undefined : "tablist"}
+          role="tablist"
           style={vars({ "--plate": plate })}
         >
           <TabShapes backRef={backRef} nextRef={nextRef} />
@@ -351,6 +352,7 @@ function AwardsCard({
                   "is-back": by < 0,
                 })}
                 aria-label={say(by < 0 ? "previous_group" : "next_group")}
+                onKeyDown={onKeyDown}
                 onClick={() => turnGroup(by)}
               />
             ))}
@@ -366,7 +368,13 @@ function AwardsCard({
           {tabs.map(([left, tabTop, points], group) => {
             const isOn = group === picked.group;
             const art = (tint?: string) => (
-              <Part id={`w:t${group}`} x={left} y={tabTop} tint={tint} />
+              <Part
+                id={`w:t${group}`}
+                x={left}
+                y={tabTop}
+                tint={tint}
+                text={say(`awards_${GROUPS[group]}`)}
+              />
             );
             const content = (
               <>
@@ -389,13 +397,6 @@ function AwardsCard({
               </>
             );
             const className = cn("p5r-awards__tab", { "is-on": isOn });
-            if (isEmpty) {
-              return (
-                <div key={points} className={className}>
-                  {content}
-                </div>
-              );
-            }
             return (
               <button
                 key={points}
@@ -411,6 +412,7 @@ function AwardsCard({
                 onPointerLeave={() => setHoveredTab(null)}
                 onFocus={() => setHoveredTab(group)}
                 onBlur={() => setHoveredTab(null)}
+                onKeyDown={onKeyDown}
                 onClick={() => openGroup(group)}
               >
                 {content}
@@ -418,10 +420,7 @@ function AwardsCard({
             );
           })}
         </div>
-        <div
-          className={cn("p5r-awards__star", { "p5r-tip-host": !isEmpty })}
-          tabIndex={isEmpty ? undefined : 0}
-        >
+        <TipHost className="p5r-awards__star">
           <TotalStar share={done / Math.max(1, all.length)} />
           <Tip tone="dark" kind="awards">
             <span className="p5r-tip__figure">
@@ -435,7 +434,7 @@ function AwardsCard({
               ])}
             />
           </Tip>
-        </div>
+        </TipHost>
         {!isEmpty && (
           <div className="p5r-awards__details">
             <AwardDetails award={award} />

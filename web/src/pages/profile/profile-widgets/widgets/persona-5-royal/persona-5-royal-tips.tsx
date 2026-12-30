@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ComponentPropsWithoutRef, ReactNode } from "react";
 import cn from "classnames";
 import { MAX_RANK, type PersonaInfo } from "./persona-5-royal-data";
 import { useGame } from "./persona-5-royal-game";
@@ -13,14 +13,17 @@ const STAT_KEYS = ["st", "ma", "en", "ag", "lu"];
 const MAX_STAT = 99;
 const PASSIVE = "passive";
 const HASH_STEP = 7919;
+const RANDOM = { step: 1103515245, shift: 12345, size: 2147483648 };
+const DAY_NUMBER = { widthShare: 1.5, monthShare: 0.8 };
+const FOCUSABLE = { tabIndex: 0 };
 
 export type TipTone = keyof typeof PANEL_JITTER;
 
 function jaggedPoints(seed: number): string {
   let state = seed * HASH_STEP;
   const next = () => {
-    state = (state * 1103515245 + 12345) % 2147483648;
-    return state / 2147483648;
+    state = (state * RANDOM.step + RANDOM.shift) % RANDOM.size;
+    return state / RANDOM.size;
   };
   const { w, h } = PANEL;
   const points = [
@@ -74,6 +77,23 @@ export function Tip({
   );
 }
 
+export function TipHost({
+  as: Tag = "div",
+  isActive = true,
+  className,
+  ...rest
+}: Readonly<
+  ComponentPropsWithoutRef<"div"> & { as?: "div" | "span"; isActive?: boolean }
+>) {
+  return (
+    <Tag
+      {...(isActive && FOCUSABLE)}
+      className={cn(className, { "p5r-tip-host": isActive })}
+      {...rest}
+    />
+  );
+}
+
 export const TipTitle = ({ children }: Readonly<{ children: string }>) => (
   <span className="p5r-tip__title">
     <Ransom size={ransomSize(children, TITLE.w, TITLE.size)}>{children}</Ransom>
@@ -112,9 +132,17 @@ export const TipDay = ({
 }>) => (
   <span className="p5r-tip__day">
     <span className="p5r-tip__numbers">
-      <Sprite id={`day:${month}`} fit={[h * 1.5, h * 0.8]} text={`${month}`} />
+      <Sprite
+        id={`day:${month}`}
+        fit={[h * DAY_NUMBER.widthShare, h * DAY_NUMBER.monthShare]}
+        text={`${month}`}
+      />
       <i />
-      <Sprite id={`day:${day}`} fit={[h * 1.5, h]} text={`${day}`} />
+      <Sprite
+        id={`day:${day}`}
+        fit={[h * DAY_NUMBER.widthShare, h]}
+        text={`${day}`}
+      />
     </span>
     {children}
   </span>

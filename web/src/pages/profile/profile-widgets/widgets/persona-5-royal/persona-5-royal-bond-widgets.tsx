@@ -32,6 +32,7 @@ import {
   PersonaTitle,
   RankStars,
   Tip,
+  TipHost,
 } from "./persona-5-royal-tips";
 import { persona5RoyalWidget } from "./persona-5-royal-widget";
 
@@ -111,9 +112,8 @@ function StatName({ stat }: Readonly<{ stat: string }>) {
   const rect = sprite(`soc:${stat}`);
   const { h, max, stretch, translated } = STAT_ART;
   const isShort = isTranslated && /Know|Charm|Guts/.test(stat);
-  const w = rect
-    ? Math.min(max, (rect[3] / rect[4]) * h * (isShort ? translated : stretch))
-    : max;
+  const widen = isShort ? translated : stretch;
+  const w = rect ? Math.min(max, (rect[3] / rect[4]) * h * widen) : max;
   return (
     <span className="p5r-social__stat">
       <Sprite
@@ -212,12 +212,12 @@ function SocialCard({ stats }: Readonly<{ stats: readonly SocialStat[] }>) {
               const [x, y] = corner(index, shape.r + shape.reach);
               const [w, h] = shape.icon;
               return (
-                <span
+                <TipHost
+                  as="span"
                   key={stat.stat}
-                  className={cn("p5r-social__icon p5r-tip-host", {
+                  className={cn("p5r-social__icon", {
                     "is-lit": lit === stat.stat,
                   })}
-                  tabIndex={0}
                   style={{
                     left: x - w / 2,
                     top: y - h / 2,
@@ -231,7 +231,7 @@ function SocialCard({ stats }: Readonly<{ stats: readonly SocialStat[] }>) {
                     className="p5r-sprite--inverted"
                   />
                   <SocialTip {...stat} />
-                </span>
+                </TipHost>
               );
             })}
           </div>
@@ -239,10 +239,9 @@ function SocialCard({ stats }: Readonly<{ stats: readonly SocialStat[] }>) {
       )}
       <div className="p5r-social__rows">
         {stats.map((stat) => (
-          <div
+          <TipHost
             key={stat.stat}
-            className="p5r-social__row p5r-tip-host"
-            tabIndex={0}
+            className="p5r-social__row"
             {...light(stat.stat)}
           >
             <StatName stat={stat.stat} />
@@ -261,7 +260,7 @@ function SocialCard({ stats }: Readonly<{ stats: readonly SocialStat[] }>) {
               ))}
             </span>
             <SocialTip {...stat} />
-          </div>
+          </TipHost>
         ))}
       </div>
     </div>
@@ -292,10 +291,10 @@ export const Persona5RoyalSocialWidget = persona5RoyalWidget({
   summary: (stats, { t }) =>
     t("widget_persona_5_royal_social_summary", {
       stats: stats
-        .map(
-          ({ stat, rank }) =>
-            `${t(`widget_persona_5_royal_stat_${stat.toLowerCase()}`)} ${rank}/${MAX_SOCIAL_RANK}`
-        )
+        .map(({ stat, rank }) => {
+          const label = t(`widget_persona_5_royal_stat_${stat.toLowerCase()}`);
+          return `${label} ${rank}/${MAX_SOCIAL_RANK}`;
+        })
         .join(", "),
     }),
   render: (stats, view) => (
@@ -311,6 +310,7 @@ const DECKS = {
   wide: { logo: 150, h: 232, rows: 3, max: 104, gap: 14, space: 12, side: 36 },
 };
 const CARD_SHAPE = 2;
+const MIN_CARD_STEP = 0.5;
 const DECK_GAIN = 1.02;
 const LOOSE_DECK_GAIN = 1.2;
 const RANK_ART = { rank: [0.5, 0.5], max: [0.75, 0.45] } as const;
@@ -459,7 +459,7 @@ function dealDeck(
     const card = Math.min(
       max,
       (h - (row - 1) * gap) / row / CARD_SHAPE,
-      width / (1 + 0.5 * Math.max(0, perRow - 1))
+      width / (1 + MIN_CARD_STEP * Math.max(0, perRow - 1))
     );
     const step =
       perRow > 1 ? Math.min(card + space, (width - card) / (perRow - 1)) : card;
@@ -541,10 +541,9 @@ function ConfidantsCard({
               const isMax = rank >= MAX_RANK;
               const [w, h] = RANK_ART[isMax ? "max" : "rank"];
               return (
-                <div
+                <TipHost
                   key={id}
-                  className="p5r-confidants__card p5r-tip-host"
-                  tabIndex={0}
+                  className="p5r-confidants__card"
                   style={{
                     marginLeft: index ? Math.round(step - card) : 0,
                     ...vars({
@@ -571,7 +570,7 @@ function ConfidantsCard({
                     <span className="p5r-confidants__heart">♥</span>
                   )}
                   <ConfidantTip confidant={confidant} />
-                </div>
+                </TipHost>
               );
             })}
           </div>
@@ -628,6 +627,42 @@ const COLUMN_EDGE_PX = 2;
 const TWO_COLUMNS_ABOVE = 5;
 const CROWD_ABOVE = 6;
 const LARGE_ROW_PX = 44;
+const VITAL_LABEL_SHARE = 0.78;
+const SOLO_DIGIT_PX = { long: 17, short: 22 };
+const MIN_WIDE_ROWS = 3;
+const HUGE_HEAD_PX = 104;
+const MAX_HEAD_PX = 82;
+const SMALL_TEXT = { nameShare: 0.4, vitalShare: 0.33 };
+const CROWD_TEXT = { nameShare: 0.32, vitalShare: 0.28 };
+const MAX_SMALL_NAME_PX = 12;
+const SMALL_LEVEL_SHARE = 0.56;
+const TEAMS = {
+  wide: {
+    ...SMALL_TEXT,
+    top: 34,
+    maxPitch: Infinity,
+    headShare: 1.32,
+    rowShare: 0.88,
+  },
+  narrow: {
+    ...SMALL_TEXT,
+    top: 34,
+    maxPitch: 76,
+    headShare: 1.3,
+    rowShare: 0.86,
+  },
+  crowd: {
+    ...CROWD_TEXT,
+    top: 27,
+    maxPitch: 76,
+    headShare: 1.3,
+    rowShare: 0.94,
+  },
+};
+const TEAM_TEXT = {
+  huge: { nameSize: 25, vitalSize: 19, levelSize: 26 },
+  large: { nameSize: 16, vitalSize: 13, levelSize: 17 },
+};
 const LONG_DIGITS_ABOVE = 99;
 const MISSING_THIEVES = [
   "Ryuji",
@@ -667,31 +702,32 @@ function lineUp(count: number, width: number, height: number): ThiefRow {
   const isWide = cardWidth(width) !== "narrow";
   const hasColumns = isWide && count > TWO_COLUMNS_ABOVE;
   const perColumn = hasColumns ? Math.ceil(count / 2) : count;
-  const rows = isWide && !hasColumns ? Math.max(3, count) : perColumn;
+  const rows =
+    isWide && !hasColumns ? Math.max(MIN_WIDE_ROWS, count) : perColumn;
   const isCrowd = !isWide && count > CROWD_ABOVE;
-  const top = isCrowd ? 27 : 34;
-  const pitch = Math.min(
-    isWide ? Infinity : 76,
-    (height - top - TEAM_BOTTOM_PX) / rows
-  );
+  let team = isWide ? TEAMS.wide : TEAMS.narrow;
+  if (isCrowd) team = TEAMS.crowd;
+  const { top } = team;
+  const pitch = Math.min(team.maxPitch, (height - top - TEAM_BOTTOM_PX) / rows);
   const isHuge = isWide && !hasColumns;
   const isLarge = isWide || pitch > LARGE_ROW_PX;
   const head = Math.round(
-    Math.min(pitch * (isWide ? 1.32 : 1.3), isHuge ? 104 : 82)
+    Math.min(pitch * team.headShare, isHuge ? HUGE_HEAD_PX : MAX_HEAD_PX)
   );
-  const rowHeight = pitch * (isWide ? 0.88 : isCrowd ? 0.94 : 0.86);
+  const rowHeight = pitch * team.rowShare;
+  let text = {
+    nameSize: Math.min(MAX_SMALL_NAME_PX, pitch * team.nameShare),
+    vitalSize: pitch * team.vitalShare,
+    levelSize: Math.round(pitch * SMALL_LEVEL_SHARE),
+  };
+  if (isHuge) text = TEAM_TEXT.huge;
+  else if (isLarge) text = TEAM_TEXT.large;
   const columnW = (width - COLUMN_EDGE_PX * 2 - COLUMN_GAP_PX) / 2;
   return {
     head,
     isLarge,
     isHuge,
-    nameSize: isHuge
-      ? 25
-      : isLarge
-        ? 16
-        : Math.min(12, pitch * (isCrowd ? 0.32 : 0.4)),
-    vitalSize: isHuge ? 19 : isLarge ? 13 : pitch * (isCrowd ? 0.28 : 0.33),
-    levelSize: isHuge ? 26 : isLarge ? 17 : Math.round(pitch * 0.56),
+    ...text,
     styleOf: (index) => {
       const column = hasColumns ? Math.floor(index / perColumn) : 0;
       const row = hasColumns ? index % perColumn : index;
@@ -727,7 +763,11 @@ const Vital = ({
   const color = kind === "hp" ? HP_COLOR : SP_COLOR;
   return (
     <span className="p5r-thieves__vital" style={vars({ "--c": color })}>
-      <Sprite id={`pl:${kind}`} h={Math.round(size * 0.78)} tint={color} />
+      <Sprite
+        id={`pl:${kind}`}
+        h={Math.round(size * VITAL_LABEL_SHARE)}
+        tint={color}
+      />
       <Figures value={value} h={size} tint={color} />
     </span>
   );
@@ -765,12 +805,11 @@ function SoloThief({ thief }: Readonly<{ thief: Thief }>) {
   const isWide = cardWidth(box.w) !== "narrow";
   const isLong = Math.min(hp, sp) > LONG_DIGITS_ABOVE;
   return (
-    <div
+    <TipHost
       className={cn("p5r-thieves p5r-thieves--solo", {
         "p5r-thieves--wide": isWide,
-        "p5r-tip-host": persona,
       })}
-      tabIndex={persona ? 0 : undefined}
+      isActive={Boolean(persona)}
     >
       <i className="p5r-thieves__lines" />
       <i className="p5r-thieves__slash" />
@@ -788,7 +827,11 @@ function SoloThief({ thief }: Readonly<{ thief: Thief }>) {
         ).map(([kind, value, color]) => (
           <div key={kind}>
             <Sprite id={`hl:${kind}`} fit={[18, 12]} />
-            <Digits value={value} set="bd" h={isLong ? 17 : 22} />
+            <Digits
+              value={value}
+              set="bd"
+              h={SOLO_DIGIT_PX[isLong ? "long" : "short"]}
+            />
             <u style={vars({ "--c": color })} />
           </div>
         ))}
@@ -802,7 +845,7 @@ function SoloThief({ thief }: Readonly<{ thief: Thief }>) {
       </div>
       <Banner>{say("no_thieves")}</Banner>
       {persona && <ThiefTip member={member} persona={persona} />}
-    </div>
+    </TipHost>
   );
 }
 
@@ -834,14 +877,13 @@ function ThievesCard({ thieves }: Readonly<{ thieves: readonly Thief[] }>) {
       {thieves.map(({ member, level, hp, sp, persona }, index) => {
         const mask = `mask:${member}`;
         return (
-          <div
+          <TipHost
             key={member}
             className={cn("p5r-thieves__member", {
               "is-large": isLarge,
               "is-huge": isHuge,
-              "p5r-tip-host": persona,
             })}
-            tabIndex={persona ? 0 : undefined}
+            isActive={Boolean(persona)}
             style={{
               ...line.styleOf(index),
               ...vars({ "--zn": `${nameSize}px` }),
@@ -876,7 +918,7 @@ function ThievesCard({ thieves }: Readonly<{ thieves: readonly Thief[] }>) {
               </span>
             </span>
             {persona && <ThiefTip member={member} persona={persona} />}
-          </div>
+          </TipHost>
         );
       })}
       <CardLabel>

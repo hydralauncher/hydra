@@ -40,11 +40,18 @@ import {
 } from "./persona-5-royal-parts";
 import type { Palace } from "./persona-5-royal-names";
 import { STAR_PATH } from "./persona-5-royal-stars";
-import { Tip, TipDay, TipLines, TipTitle } from "./persona-5-royal-tips";
+import {
+  Tip,
+  TipDay,
+  TipHost,
+  TipLines,
+  TipTitle,
+} from "./persona-5-royal-tips";
 import { persona5RoyalWidget } from "./persona-5-royal-widget";
 
 const DAYS_IN_WEEK = 7;
 const SATURDAY = 6;
+const DAY_TILT = { spread: 37, steps: 9, middle: 4 };
 const WEEKDAY_TILTS = [-6, 3, -4, 5, -3, 4, -5];
 const PAGE_ROOM_PX = 100;
 const MAX_DAY_PX = 32;
@@ -129,8 +136,8 @@ function CalendarDay({
   else if (distance > 0) relative = say("in_days", { count: distance });
 
   return (
-    <div
-      className={cn("p5r-calendar__day p5r-tip-host", {
+    <TipHost
+      className={cn("p5r-calendar__day", {
         "is-past": isPast,
         "is-today": isToday,
         "is-selected": isSelected,
@@ -138,12 +145,11 @@ function CalendarDay({
         "is-start": open && startsAt(open, month, day),
         "is-end": open && endsAt(open, month, day),
       })}
-      tabIndex={0}
       onPointerEnter={onSelect}
       onFocus={onSelect}
       style={vars({
         "--k": order,
-        "--r": `${((day * 37) % 9) - 4}deg`,
+        "--r": `${((day * DAY_TILT.spread) % DAY_TILT.steps) - DAY_TILT.middle}deg`,
         ...(day === 1 && { gridColumnStart: weekday + 1 }),
       })}
     >
@@ -194,7 +200,7 @@ function CalendarDay({
           </span>
         )}
       </Tip>
-    </div>
+    </TipHost>
   );
 }
 
@@ -226,7 +232,7 @@ function CalendarCard({ value }: Readonly<{ value: CalendarData }>) {
         type="button"
         className={cn("p5r-calendar__turn", { "is-back": by < 0 })}
         aria-label={target ? monthName(game, target) : undefined}
-        hidden={!target}
+        disabled={!target}
         onClick={() => {
           setSelected(null);
           setPage({ month: target, turn: by });
@@ -554,12 +560,11 @@ function JourneyCard({ slots }: Readonly<{ slots: readonly DatedSlot[] }>) {
         const openText = palaceStart(palace);
         const endText = palaceEnd(palace);
         return (
-          <div
+          <TipHost
             key={palace[0]}
-            className={cn("p5r-journey__palace p5r-tip-host", {
+            className={cn("p5r-journey__palace", {
               "is-done": end <= today,
             })}
-            tabIndex={0}
             style={{
               left: axisLeft(shareOf(start)),
               width: axisWidth(shareOf(drawnEnd) - shareOf(start - 1)),
@@ -575,7 +580,7 @@ function JourneyCard({ slots }: Readonly<{ slots: readonly DatedSlot[] }>) {
               {name(palace[0])}
             </span>
             <PalaceTip palace={palace} dates={`${openText} – ${endText}`} />
-          </div>
+          </TipHost>
         );
       })}
       <div className="p5r-journey__axis" />
@@ -598,13 +603,13 @@ function JourneyCard({ slots }: Readonly<{ slots: readonly DatedSlot[] }>) {
         const left = axisLeft(shareOf(slotDay(slot)));
         const isLast = slot === last;
         return (
-          <span
+          <TipHost
+            as="span"
             key={slot.slot}
-            className={cn("p5r-tip-host", {
+            className={cn({
               "p5r-journey__star": isLast,
               "p5r-journey__save": !isLast,
             })}
-            tabIndex={0}
             style={{ left, ...vars({ "--d": index }) }}
           >
             {isLast && (
@@ -616,7 +621,7 @@ function JourneyCard({ slots }: Readonly<{ slots: readonly DatedSlot[] }>) {
               slot={slot}
               showsLevel={!isLast && !levels.some((item) => item.slot === slot)}
             />
-          </span>
+          </TipHost>
         );
       })}
       {levels.map(({ slot, isLow }) => (

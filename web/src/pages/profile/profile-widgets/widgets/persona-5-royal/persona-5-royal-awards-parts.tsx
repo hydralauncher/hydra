@@ -29,6 +29,14 @@ const FRAME = { w: 176, h: 116 };
 const STICKER = { zoom: 1.62, rise: 14 };
 const REGISTRY_AWARD = 1;
 const MAXIMUM_AWARD = 20;
+const REGISTRY_BAR = {
+  left: 9,
+  top: 15,
+  bottom: 29.5,
+  rise: 0.054,
+  drop: 0.024,
+};
+const CONDITION = { left: 893, top: 523, step: 30, maxWidth: 360 };
 const VALUE_AT = { x: 1266, y: 622 };
 const SMALL_ART = { w: 128, y: 638 };
 const MAXIMUM = { x: 1152, w: 122, shift: 50 };
@@ -38,6 +46,12 @@ const INK = "#050505";
 const GOLD = "#ffe100";
 const STAR_DIGIT_STEP = 30;
 const STAR_DIGIT_ROOM = 31;
+const STAR_NUMBER = {
+  back: 141,
+  backPercent: 145,
+  front: 148,
+  frontPercent: 155,
+};
 const MIN_STAR_FILL = 0.14;
 
 const LINE_PX = 30.5;
@@ -97,7 +111,6 @@ export function InkLine({
       ref={ref}
       className={cn("p5r-awards__line", className)}
       style={{ width, height: LINE_PX, ...style }}
-      aria-hidden="true"
     />
   );
 }
@@ -108,6 +121,7 @@ export function Part({
   y,
   zoom = HALF,
   tint,
+  text,
   className,
 }: Readonly<{
   id: string;
@@ -115,6 +129,7 @@ export function Part({
   y: number;
   zoom?: number;
   tint?: string;
+  text?: string;
   className?: string;
 }>) {
   const { sprite } = useGame();
@@ -126,6 +141,7 @@ export function Part({
       w={rect[3] * zoom}
       h={rect[4] * zoom}
       tint={tint}
+      text={text}
       className={cn("p5r-awards__part", className)}
       style={{ left: x, top: y }}
     />
@@ -214,6 +230,7 @@ function PartRow({
         x={at}
         y={y}
         tint={colorOf(index)}
+        text={char}
       />
     );
   });
@@ -290,7 +307,9 @@ function RegistryValue({ share }: Readonly<{ share: number }>) {
     (sum, char) => sum + widthOf(char),
     0
   );
-  const right = 9 + (PERCENT.w * share) / 100;
+  const right = REGISTRY_BAR.left + (PERCENT.w * share) / 100;
+  const barTop = REGISTRY_BAR.top - REGISTRY_BAR.rise * share;
+  const barBottom = REGISTRY_BAR.bottom + REGISTRY_BAR.drop * share;
   return (
     <>
       <svg
@@ -305,7 +324,7 @@ function RegistryValue({ share }: Readonly<{ share: number }>) {
         <path fill={INK} d="M7 14 151 8 151 33 9 31Z" />
         <path
           fill="#ff2412"
-          d={`M9 15 ${right} ${15 - 0.054 * share} ${right} ${29.5 + 0.024 * share} 10 29.5Z`}
+          d={`M9 15 ${right} ${barTop} ${right} ${barBottom} 10 29.5Z`}
         />
       </svg>
       <PartRow
@@ -323,6 +342,7 @@ function RegistryValue({ share }: Readonly<{ share: number }>) {
         y={SMALL_ART.y}
         zoom={0.36}
         tint="#ffffff"
+        text="%"
       />
     </>
   );
@@ -331,7 +351,7 @@ function RegistryValue({ share }: Readonly<{ share: number }>) {
 const grouped = (value: number) => value.toLocaleString("en-US");
 
 function AwardValue({ award }: Readonly<{ award: Award }>) {
-  const { sprite } = useGame();
+  const { sprite, say } = useGame();
   const { id, progress, goal, isDone } = award;
   const value = Math.min(progress, goal);
   if (id === REGISTRY_AWARD) {
@@ -348,6 +368,7 @@ function AwardValue({ award }: Readonly<{ award: Award }>) {
         x={VALUE_AT.x - (rect[3] * zoom) / 2}
         y={SMALL_ART.y - (rect[4] * zoom) / 2}
         zoom={zoom}
+        text={isDone ? say("awards_completed") : undefined}
       />
     );
   }
@@ -380,79 +401,96 @@ function AwardValue({ award }: Readonly<{ award: Award }>) {
 }
 
 export function AwardDetails({ award }: Readonly<{ award: Award }>) {
-  const { table } = useGame();
-  const { id, goal, medals, isDone } = award;
+  const { table, say, number } = useGame();
+  const { id, progress, goal, medals, isDone } = award;
   const lines = (table.conditions[id] ?? "")
     .replace("{n}", String(goal))
     .split("\n");
+  const reward = isDone
+    ? say("awards_completed")
+    : say("awards_reward", { count: medals });
   return (
     <>
-      <svg
-        className="p5r-awards__part"
-        style={{ left: 816, top: 396 }}
-        width="600"
-        height="310"
-        viewBox="816 396 600 310"
-        aria-hidden="true"
-      >
-        <path
-          fill={INK}
-          d="M824 480 1282 480 1289 592 1388 584 1405 692 1128 675 1129 652 862 658Z"
-        />
-        <path
-          fill={isDone ? "#141414" : INK}
-          d="M1146 448 1341 434 1332 519 1148 517Z"
-        />
-        {!isDone && (
-          <path fill="#fff" d="M1163 461 1327 444 1318 508 1166 513Z" />
-        )}
-        <path
-          fill="#fff"
-          d="M837 491 1277 491 1284 603 1379 594 1396 680 1138 667 1140 643 870 649Z"
-        />
-        <path
-          fill={INK}
-          d="M853 505 1267 502 1274 611 1374 602 1384 670 1145 659 1147 636 873 642Z"
-        />
-      </svg>
-      <Part id="w:c2" x={851} y={444} tint={INK} />
-      <Part id="w:c1" x={855} y={453} />
-      <Part id="w:cd" x={862} y={459} />
-      <Part id="w:rp" x={1147} y={408} />
-      <Part id="w:rw" x={1155} y={413} />
-      <i className="p5r-awards__spark is-first" />
-      <i className="p5r-awards__spark is-second" />
-      <i className="p5r-awards__spark is-third" />
-      {isDone ? (
-        <>
-          <Part id="w:aq" x={1198} y={437} />
-          <Part id="w:cl" x={958} y={560} className="p5r-awards__cleared" />
-        </>
-      ) : (
-        <>
-          <Part id="w:pm" x={1188} y={458} tint={INK} />
-          <PartRow
-            text={String(medals)}
-            prefix="w:r"
-            x={1232}
-            y={459}
-            isCentered={false}
-            gap={1}
-            colorOf={() => INK}
-          />
-        </>
-      )}
-      {lines.map((line, index) => (
-        <InkLine
-          key={index}
-          text={line.trim()}
-          color={isDone ? "#a3a3a3" : "#ffffff"}
-          maxWidth={360}
+      <p className="p5r-awards__words">
+        {[
+          lines.map((line) => line.trim()).join(" "),
+          say("awards_progress", {
+            value: number(Math.min(progress, goal)),
+            goal: number(goal),
+          }),
+          reward,
+        ].join(" ")}
+      </p>
+      <div aria-hidden="true">
+        <svg
           className="p5r-awards__part"
-          style={{ left: 893, top: 523 + 30 * index }}
-        />
-      ))}
-      <AwardValue award={award} />
+          style={{ left: 816, top: 396 }}
+          width="600"
+          height="310"
+          viewBox="816 396 600 310"
+        >
+          <path
+            fill={INK}
+            d="M824 480 1282 480 1289 592 1388 584 1405 692 1128 675 1129 652 862 658Z"
+          />
+          <path
+            fill={isDone ? "#141414" : INK}
+            d="M1146 448 1341 434 1332 519 1148 517Z"
+          />
+          {!isDone && (
+            <path fill="#fff" d="M1163 461 1327 444 1318 508 1166 513Z" />
+          )}
+          <path
+            fill="#fff"
+            d="M837 491 1277 491 1284 603 1379 594 1396 680 1138 667 1140 643 870 649Z"
+          />
+          <path
+            fill={INK}
+            d="M853 505 1267 502 1274 611 1374 602 1384 670 1145 659 1147 636 873 642Z"
+          />
+        </svg>
+        <Part id="w:c2" x={851} y={444} tint={INK} />
+        <Part id="w:c1" x={855} y={453} />
+        <Part id="w:cd" x={862} y={459} />
+        <Part id="w:rp" x={1147} y={408} />
+        <Part id="w:rw" x={1155} y={413} />
+        <i className="p5r-awards__spark is-first" />
+        <i className="p5r-awards__spark is-second" />
+        <i className="p5r-awards__spark is-third" />
+        {isDone ? (
+          <>
+            <Part id="w:aq" x={1198} y={437} />
+            <Part id="w:cl" x={958} y={560} className="p5r-awards__cleared" />
+          </>
+        ) : (
+          <>
+            <Part id="w:pm" x={1188} y={458} tint={INK} />
+            <PartRow
+              text={String(medals)}
+              prefix="w:r"
+              x={1232}
+              y={459}
+              isCentered={false}
+              gap={1}
+              colorOf={() => INK}
+            />
+          </>
+        )}
+        {lines.map((line, index) => (
+          <InkLine
+            key={index}
+            text={line.trim()}
+            color={isDone ? "#a3a3a3" : "#ffffff"}
+            maxWidth={CONDITION.maxWidth}
+            className="p5r-awards__part"
+            style={{
+              left: CONDITION.left,
+              top: CONDITION.top + CONDITION.step * index,
+            }}
+          />
+        ))}
+        <AwardValue award={award} />
+      </div>
     </>
   );
 }
@@ -481,22 +519,29 @@ export function TotalStar({ share }: Readonly<{ share: number }>) {
         <Part
           key={`back${index}`}
           id={`w:b${digit}`}
-          x={141 + index * STAR_DIGIT_STEP}
+          x={STAR_NUMBER.back + index * STAR_DIGIT_STEP}
           y={77}
           tint={INK}
         />
       ))}
-      <Part id="w:b%" x={145 + width} y={99} tint={INK} />
+      <Part id="w:b%" x={STAR_NUMBER.backPercent + width} y={99} tint={INK} />
       {digits.map((digit, index) => (
         <Part
           key={index}
           id={`w:p${digit}`}
-          x={148 + index * STAR_DIGIT_STEP}
+          text={digit}
+          x={STAR_NUMBER.front + index * STAR_DIGIT_STEP}
           y={84}
           tint={color}
         />
       ))}
-      <Part id="w:p%" x={155 + width} y={111} tint={color} />
+      <Part
+        id="w:p%"
+        text="%"
+        x={STAR_NUMBER.frontPercent + width}
+        y={111}
+        tint={color}
+      />
     </>
   );
 }

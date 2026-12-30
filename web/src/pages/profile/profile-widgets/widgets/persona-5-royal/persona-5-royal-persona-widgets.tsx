@@ -1,5 +1,10 @@
 import cn from "classnames";
-import { mapRecords, readNum, readRecords } from "../slot-game/raw-read";
+import {
+  mapRecords,
+  readNum,
+  readOptionalNum,
+  readRecords,
+} from "../slot-game/raw-read";
 import {
   readPersona,
   readText,
@@ -20,6 +25,7 @@ import {
   PersonaTip,
   SkillTip,
   Tip,
+  TipHost,
   TipLines,
   TipTitle,
   useElement,
@@ -106,7 +112,7 @@ function PersonaCard({ stock }: Readonly<{ stock: readonly PersonaInfo[] }>) {
     <div className={cn("p5r-persona", className)}>
       <PersonaArt id={persona.id} />
       <CardLabel>{say("persona")}</CardLabel>
-      <div className="p5r-persona__title p5r-tip-host" tabIndex={0}>
+      <TipHost className="p5r-persona__title">
         <div className="p5r-persona__level">
           <i>{say("level_mark")}</i>
           <b>{persona.level}</b>
@@ -126,7 +132,7 @@ function PersonaCard({ stock }: Readonly<{ stock: readonly PersonaInfo[] }>) {
           {traitHelp && <p>{traitHelp}</p>}
           <TipLines lines={[[say("experience"), number(experience)]]} />
         </Tip>
-      </div>
+      </TipHost>
       <div className="p5r-persona__stats">
         {persona.stats.map((value, index) => (
           <div key={STATS[index]} className="p5r-persona__stat">
@@ -145,15 +151,11 @@ function PersonaCard({ stock }: Readonly<{ stock: readonly PersonaInfo[] }>) {
       </div>
       <div className="p5r-persona__skills">
         {persona.skills.map((skill) => (
-          <div
-            key={skill}
-            className="p5r-persona__skill p5r-tip-host"
-            tabIndex={0}
-          >
+          <TipHost key={skill} className="p5r-persona__skill">
             <Sprite id={`ic:${elementOf(skill)}`} fit={[36, 12]} />
             <FitText>{name(skill)}</FitText>
             <SkillTip skill={skill} />
-          </div>
+          </TipHost>
         ))}
       </div>
       <div className="p5r-persona__stock">
@@ -164,16 +166,15 @@ function PersonaCard({ stock }: Readonly<{ stock: readonly PersonaInfo[] }>) {
         </div>
         <div className="p5r-persona__stock-list">
           {others.map((other, index) => (
-            <div
+            <TipHost
               key={`${other.id}:${index}`}
-              className="p5r-persona__stock-item p5r-tip-host"
-              tabIndex={0}
+              className="p5r-persona__stock-item"
               style={vars({ "--k": index, "--odd": index % 2 })}
             >
               <FitText>{name(other.name)}</FitText>
               <b>{say("level_short", { level: other.level })}</b>
               <PersonaTip persona={other} />
-            </div>
+            </TipHost>
           ))}
         </div>
       </div>
@@ -192,10 +193,10 @@ export const Persona5RoyalPersonaWidget = persona5RoyalWidget({
           name: persona.name,
           level: persona.level,
           stats: persona.stats
-            .map(
-              (value, index) =>
-                `${t(`widget_persona_5_royal_stat_${STATS[index]}`)} ${value}`
-            )
+            .map((value, index) => {
+              const label = t(`widget_persona_5_royal_stat_${STATS[index]}`);
+              return `${label} ${value}`;
+            })
             .join(", "),
           skills: persona.skills.join(", ") || "–",
           stock: others.length + 1,
@@ -215,6 +216,8 @@ const BUTTERFLIES = [
   { left: 0.5, top: 112, wait: 0.9 },
 ];
 const LAVENZA_PX = { small: 104, wide: 150 };
+const VELVET_LIGHT =
+  "linear-gradient(200deg, rgba(40, 90, 220, 0.34), rgba(4, 8, 30, 0.62) 75%)";
 const WHITE = "#fff";
 const PALE_BLUE = "#5fd2ff";
 
@@ -234,7 +237,7 @@ function VelvetCard({ registered }: Readonly<{ registered: number }>) {
       <i
         className="p5r-velvet__wall"
         style={{
-          backgroundImage: `linear-gradient(200deg, rgba(40, 90, 220, 0.34), rgba(4, 8, 30, 0.62) 75%)${wall ? `, ${wall}` : ""}`,
+          backgroundImage: [VELVET_LIGHT, wall].filter(Boolean).join(", "),
         }}
       />
       <Sprite
@@ -282,10 +285,11 @@ function VelvetCard({ registered }: Readonly<{ registered: number }>) {
 export const Persona5RoyalVelvetWidget = persona5RoyalWidget({
   type: "g_persona_5_royal_velvet",
   needsNames: true,
-  read: (data, { compendium }) => ({
-    registered: Math.min(readNum(data, "registered"), compendium),
-    all: compendium,
-  }),
+  read: (data, { compendium }) => {
+    const registered = readOptionalNum(data, "registered");
+    if (registered === null) return null;
+    return { registered: Math.min(registered, compendium), all: compendium };
+  },
   summary: ({ registered, all }, { t }) =>
     t("widget_persona_5_royal_velvet_summary", {
       total: registered,
@@ -341,11 +345,7 @@ function ItemsCard({
       <CardLabel>{say("items")}</CardLabel>
       <div className="p5r-items__list">
         {categories.map(({ id, icon, distinct, total, top }) => (
-          <div
-            key={id}
-            className={cn("p5r-items__item", { "p5r-tip-host": total > 0 })}
-            tabIndex={total > 0 ? 0 : undefined}
-          >
+          <TipHost key={id} className="p5r-items__item" isActive={total > 0}>
             <Sprite id={`ic:${icon}`} fit={[36, 12]} />
             <FitText>{say(`items_${id}`)}</FitText>
             <b>{number(total)}</b>
@@ -364,7 +364,7 @@ function ItemsCard({
                 />
               </Tip>
             )}
-          </div>
+          </TipHost>
         ))}
       </div>
     </div>
@@ -394,10 +394,10 @@ export const Persona5RoyalItemsWidget = persona5RoyalWidget({
   summary: (categories, { t, number }) =>
     t("widget_persona_5_royal_items_summary", {
       items: categories
-        .map(
-          ({ id, total }) =>
-            `${t(`widget_persona_5_royal_items_${id}`)} ${number(total)}`
-        )
+        .map(({ id, total }) => {
+          const label = t(`widget_persona_5_royal_items_${id}`);
+          return `${label} ${number(total)}`;
+        })
         .join(", "),
     }),
   render: (categories, view) => (

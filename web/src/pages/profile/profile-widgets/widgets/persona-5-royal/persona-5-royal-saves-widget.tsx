@@ -77,7 +77,6 @@ function Question({ text }: Readonly<{ text: string }>) {
       ref={ref}
       className="p5r-saves__question"
       style={{ left: QUESTION.x, top: QUESTION.y - h / 2, width, height: h }}
-      aria-hidden="true"
     />
   );
 }
