@@ -189,7 +189,11 @@ export function RequestsCard({
     };
     if (!(event.key in moves)) return;
     event.preventDefault();
-    choose(moves[event.key]);
+    const index = Math.max(0, Math.min(list.length - 1, moves[event.key]));
+    choose(index);
+    event.currentTarget
+      .querySelectorAll<HTMLElement>(".r6")
+      [index]?.focus({ preventScroll: true });
   };
   const thumb = Math.max(16, (VISIBLE / list.length) * VISIBLE * ROW);
   const thumbTop =
@@ -243,7 +247,7 @@ export function RequestsCard({
               <button
                 key={request.number}
                 type="button"
-                className={cn("r6 p3r-host", status)}
+                className={cn("r6 p3r-host", status, index === current && "on")}
                 role="option"
                 aria-selected={index === current}
                 tabIndex={-1}

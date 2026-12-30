@@ -60,9 +60,13 @@ function Figure({ persona }: Readonly<{ persona: Persona }>) {
   );
 }
 
+const DENSE_STOCK = 10;
+const BUSY_STOCK = 7;
+const ROW_HEIGHT = { dense: 20, busy: 22, roomy: 25 };
+
 const rowHeight = (count: number) => {
-  if (count > 10) return 20;
-  return count > 7 ? 22 : 25;
+  if (count > DENSE_STOCK) return ROW_HEIGHT.dense;
+  return count > BUSY_STOCK ? ROW_HEIGHT.busy : ROW_HEIGHT.roomy;
 };
 
 export function PersonaCard({ data, size }: Readonly<P3RCardProps>) {

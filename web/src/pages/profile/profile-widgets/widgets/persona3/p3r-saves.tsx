@@ -7,6 +7,7 @@ import {
   type MouseEvent,
 } from "react";
 import cn from "classnames";
+import { WidgetEmpty } from "../widget-empty";
 import { mapRecords, readFlag, readId, readNum } from "../slot-game/raw-read";
 import {
   heroName,
@@ -45,6 +46,7 @@ const TIMES = [
 function useAtlasImages() {
   const { art } = useP3R();
   const [images, setImages] = useState<SavesScene["images"]>({});
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     let cancelled = false;
     for (const name of ATLASES) {
@@ -57,18 +59,21 @@ function useAtlasImages() {
           setImages((current) => ({ ...current, [name]: image }));
         }
       };
+      image.onerror = () => {
+        if (!cancelled) setFailed(true);
+      };
       image.src = url;
     }
     return () => {
       cancelled = true;
     };
   }, [art]);
-  return images;
+  return { images, failed };
 }
 
 export function SavesCard({ data, size, aigis }: Readonly<P3RCardProps>) {
   const view = useP3R();
-  const images = useAtlasImages();
+  const { images, failed } = useAtlasImages();
   const canvas = useRef<HTMLCanvasElement>(null);
   const rows = useMemo(() => {
     const entries = mapRecords<[number, SaveRow, boolean]>(
@@ -186,6 +191,15 @@ export function SavesCard({ data, size, aigis }: Readonly<P3RCardProps>) {
       setTurned(scroll);
     }
   };
+
+  if (failed) {
+    return (
+      <WidgetEmpty
+        label={view.t("widget_g_p3r_saves_name")}
+        text={view.t("widget_p3r_empty_not_loaded")}
+      />
+    );
+  }
 
   return (
     <Tile

@@ -6,6 +6,8 @@ import { Dg, Fit, formatNumber, pick, playTime, useP3R } from "./p3r-kit";
 import { Tile } from "./p3r-tile";
 import type { P3RCardProps } from "./p3r-widget";
 
+const INTRO_WAIT_MS = 1600;
+
 function useHeroVideos(aigis: boolean, wide: boolean) {
   const { art } = useP3R();
   const water = useRef<HTMLVideoElement>(null);
@@ -37,7 +39,7 @@ function useHeroVideos(aigis: boolean, wide: boolean) {
         .catch(() => setLooping(true));
     };
     const begin = () => setStarted(true);
-    const timer = window.setTimeout(begin, 1600);
+    const timer = window.setTimeout(begin, INTRO_WAIT_MS);
     introVideo.addEventListener("playing", begin, { once: true });
     introVideo.addEventListener("ended", swap, { once: true });
     play(waterVideo);

@@ -1,3 +1,14 @@
+const FIRST_BLINK_S = 1.4;
+const BLINK_STAGGER_S = 0.83;
+const BLINK_S = 0.19;
+const BLINK_PAUSE_S = 2.2;
+const BLINK_PAUSE_SPREAD_S = 4.2;
+const DOUBLE_BLINK_GAP_S = 0.12;
+const SINGLE_AFTER_DOUBLE = 0.22;
+const SINGLE_BLINK = 0.2;
+const EYES_SHUT_AT = 0.42;
+const EYES_OPEN_AT = 0.55;
+
 const EYES: Readonly<Record<number, readonly (readonly number[])[]>> = {
   1: [
     [36.5, 31.3, 5.5, 3.1, 0],
@@ -156,7 +167,8 @@ export function animatePortrait(
   let last = 0;
   let visible = true;
   let stopped = false;
-  let nextBlink = performance.now() / 1000 + 1.4 + order * 0.83;
+  let nextBlink =
+    performance.now() / 1000 + FIRST_BLINK_S + order * BLINK_STAGGER_S;
   let double = true;
 
   const observer = new IntersectionObserver((entries) => {
@@ -179,13 +191,20 @@ export function animatePortrait(
     context.bindTexture(context.TEXTURE_2D, texture);
     let blink = 0;
     if (time > nextBlink) {
-      const phase = (time - nextBlink) / 0.19;
+      const phase = (time - nextBlink) / BLINK_S;
       if (phase >= 1) {
-        nextBlink = time + (double ? 2.2 + Math.random() * 4.2 : 0.12);
-        double = double || Math.random() > 0.22 ? Math.random() > 0.2 : true;
-      } else if (phase < 0.42) blink = phase / 0.42;
-      else if (phase < 0.55) blink = 1;
-      else blink = 1 - (phase - 0.55) / 0.45;
+        nextBlink =
+          time +
+          (double
+            ? BLINK_PAUSE_S + Math.random() * BLINK_PAUSE_SPREAD_S
+            : DOUBLE_BLINK_GAP_S);
+        double =
+          double || Math.random() > SINGLE_AFTER_DOUBLE
+            ? Math.random() > SINGLE_BLINK
+            : true;
+      } else if (phase < EYES_SHUT_AT) blink = phase / EYES_SHUT_AT;
+      else if (phase < EYES_OPEN_AT) blink = 1;
+      else blink = 1 - (phase - EYES_OPEN_AT) / (1 - EYES_OPEN_AT);
     }
     const [aspect, faceX, faceY, faceHeight] = shape;
     const eyes = EYES[member] ?? [];
