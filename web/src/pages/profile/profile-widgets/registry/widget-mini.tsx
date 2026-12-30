@@ -579,6 +579,49 @@ const MINI: Partial<Record<WidgetType, readonly Block[]>> = {
     ["l", 4, 64, 16, 8],
     ...repeat(8, (index) => [["i", 24 + index * 9.4, 10, 8.4, 80]]),
   ],
+  g_vampire_survivors_treasure: [
+    ["i", 30, 50, 40, 30],
+    ...repeat(3, (index) => [["c", 14 + index * 28, 18, 18, 18]]),
+    ["t", 28, 86, 44, 8],
+  ],
+  g_vampire_survivors_survivor: [
+    ["i", 6, 6, 40, 58],
+    ["t", 52, 8, 42, 9],
+    ...repeat(3, (index) => [["b", 52, 26 + index * 13, 42, 6]]),
+    ...repeat(6, (index) => [["c", 6 + index * 15, 72, 13, 22]]),
+  ],
+  g_vampire_survivors_bestiary: [
+    ...repeat(4, (row) =>
+      repeat(4, (col) => [["i", 6 + col * 14, 14 + row * 20, 12, 17]])
+    ),
+    ["i", 66, 14, 28, 58],
+    ["a", 68, 78, 24, 10],
+  ],
+  g_vampire_survivors_powerups: [
+    ["t", 30, 5, 40, 9],
+    ...repeat(3, (row) =>
+      repeat(6, (col) => [["i", 6 + col * 15, 19 + row * 26, 13, 23]])
+    ),
+  ],
+  g_vampire_survivors_arcanas: [
+    ["t", 30, 5, 40, 9],
+    ...repeat(3, (row) =>
+      repeat(8, (col) => [["i", 6 + col * 11.2, 19 + row * 26, 9, 23]])
+    ),
+  ],
+  g_vampire_survivors_stages: [
+    ["t", 30, 5, 40, 9],
+    ...repeat(2, (row) =>
+      repeat(3, (col) => [["i", 6 + col * 30.5, 20 + row * 38, 27, 30]])
+    ),
+  ],
+  g_vampire_survivors_results: [
+    ...repeat(3, (index) => [
+      ["c", 7, 18 + index * 26, 8, 14],
+      ["l", 20, 22 + index * 26, 34, 8],
+      ["a", 68, 22 + index * 26, 25, 9],
+    ]),
+  ],
   g_re4_story: withArt([
     ["t", 6, 14, 34, 8],
     ...repeat(3, (index) => [
