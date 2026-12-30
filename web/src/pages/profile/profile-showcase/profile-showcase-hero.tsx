@@ -101,7 +101,8 @@ function ProfileShowcaseHeroContent({
 
   const handlePhotoDrag = (event: PointerEvent) => {
     if (!canDragPhoto || !adjustable.avatar || event.button !== 0) return;
-    if ((event.target as HTMLElement).closest("[data-media]")) return;
+    if ((event.target as HTMLElement).closest("[data-media], .image-adjust"))
+      return;
     dragImage("avatar", adjustable.avatar, event, (next) =>
       adjust("avatar", next)
     );
@@ -182,6 +183,7 @@ function ProfileShowcaseHeroContent({
               />
             )}
           </button>
+          {canDragPhoto && <ImageAdjustControl kind="avatar" />}
           {isEditing && <ProfileMediaButton kind="avatar" />}
         </div>
         {isEditing && (

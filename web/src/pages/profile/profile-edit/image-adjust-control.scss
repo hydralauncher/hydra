@@ -82,4 +82,61 @@ $fade-duration: 0.15s;
       }
     }
   }
+
+  &--photo {
+    display: contents;
+
+    .image-adjust__move {
+      position: absolute;
+      z-index: 1;
+      top: 50%;
+      left: 50%;
+      width: 36px;
+      height: 36px;
+      padding: 0;
+      justify-content: center;
+      border-radius: 50%;
+      translate: -50% -50%;
+      transition: opacity $fade-duration;
+      @include glass;
+
+      @include globals.phone {
+        top: 40%;
+        width: 28px;
+        height: 28px;
+      }
+    }
+
+    .image-adjust__zoom {
+      position: absolute;
+      z-index: 1;
+      right: 8px;
+      bottom: 8px;
+      left: 8px;
+      box-sizing: border-box;
+      height: 28px;
+      padding: 0 10px 0 8px;
+      border-radius: 8px;
+      transition: opacity $fade-duration;
+      @include glass;
+
+      @include globals.phone {
+        right: 4px;
+        bottom: 4px;
+        left: 4px;
+        height: 24px;
+        padding: 0 8px;
+
+        svg {
+          display: none;
+        }
+      }
+    }
+
+    input {
+      flex: 1;
+      width: auto;
+      min-width: 0;
+    }
+  }
 }

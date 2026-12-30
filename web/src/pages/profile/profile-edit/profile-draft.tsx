@@ -70,7 +70,9 @@ interface ProfileDraftContextValue {
 }
 
 const adjustableOf = (image: AvatarPick | null | undefined) =>
-  image && image.origin !== "recent" && !image.isAnimated ? image : null;
+  image && !("origin" in image && image.origin) && !image.isAnimated
+    ? image
+    : null;
 
 const getNameError = (name: string, savedName: string, t: TFunction) => {
   if (name === savedName) return null;

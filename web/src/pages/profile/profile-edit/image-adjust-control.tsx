@@ -1,3 +1,4 @@
+import cn from "classnames";
 import type { CSSProperties, KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { SearchIcon } from "@primer/octicons-react";
@@ -35,10 +36,11 @@ export function ImageAdjustControl({ kind }: Readonly<{ kind: MediaKind }>) {
     adjust(kind, nudgeImage(kind, image, arrow[0] * by, arrow[1] * by));
   };
 
+  const isOnPhoto = kind === "avatar";
   const filled = ((image.adjust.z - ZOOM_MIN) / (ZOOM_MAX - ZOOM_MIN)) * 100;
 
   return (
-    <div className="image-adjust">
+    <div className={cn("image-adjust", { "image-adjust--photo": isOnPhoto })}>
       <button
         type="button"
         className="image-adjust__move"
@@ -50,8 +52,8 @@ export function ImageAdjustControl({ kind }: Readonly<{ kind: MediaKind }>) {
           dragImage(kind, image, event, (next) => adjust(kind, next));
         }}
       >
-        <MoveIcon size={14} />
-        <span>{t("edit_profile_drag")}</span>
+        <MoveIcon size={isOnPhoto ? 16 : 14} />
+        {!isOnPhoto && <span>{t("edit_profile_drag")}</span>}
       </button>
       <label className="image-adjust__zoom" title={t("zoom")}>
         <SearchIcon size={14} />

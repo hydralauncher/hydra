@@ -242,8 +242,17 @@ $dots-fade-height: 180px;
       cursor: grab;
       touch-action: none;
 
+      .profile-edit__chip--avatar {
+        visibility: hidden;
+      }
+
       &:active {
         cursor: grabbing;
+
+        .image-adjust__move,
+        .image-adjust__zoom:not(:hover) {
+          opacity: 0;
+        }
       }
     }
   }

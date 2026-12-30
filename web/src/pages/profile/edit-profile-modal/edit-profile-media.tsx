@@ -8,7 +8,6 @@ import {
   getProfileImageSize,
 } from "../profile-image-metadata";
 import { centered } from "../profile-edit/image-adjust";
-import { ImageAdjustControl } from "../profile-edit/image-adjust-control";
 import { useProfileDraft, type MediaKind } from "../profile-edit/profile-draft";
 import { TrayPanel } from "../profile-widgets/edit/tray-panel";
 import {
@@ -158,7 +157,6 @@ export function EditProfileMedia({ kind }: Readonly<{ kind: MediaKind }>) {
                 <p className="edit-profile-media__hint">
                   {t(`edit_profile_${kind}_hint`)}
                 </p>
-                {isAvatar && <ImageAdjustControl kind="avatar" />}
                 {isAnimatedPick && (
                   <p className="edit-profile-media__hint">
                     {t("edit_profile_animated_hint")}
