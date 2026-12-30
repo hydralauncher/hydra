@@ -60,6 +60,35 @@ export function formatMoment(iso: string | null | undefined): string {
   return `${lower} at ${time}`;
 }
 
+/** `Yesterday, 7:43 PM`, `Dec 27, 9:10 PM`, `Dec 27, 2025`: a save's time, short enough for a column. */
+export function formatWhen(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const days = Math.round((startOfDay(new Date()) - startOfDay(date)) / 86_400_000);
+  const time = date.toLocaleTimeString(LOCALE, { hour: "numeric", minute: "2-digit" });
+  if (days <= 0) return `Today, ${time}`;
+  if (days === 1) return `Yesterday, ${time}`;
+  // an older year takes the room of the time
+  if (date.getFullYear() !== new Date().getFullYear()) return formatDate(iso);
+  const day = date.toLocaleDateString(LOCALE, { day: "numeric", month: "short" });
+  return `${day}, ${time}`;
+}
+
+const SIZE_UNITS = ["B", "KB", "MB", "GB"];
+
+/** `148 B`, `1.5 KB`, `96 KB`. */
+export function formatSize(bytes: number): string {
+  let value = Math.max(0, bytes);
+  let unit = 0;
+  while (value >= 1024 && unit < SIZE_UNITS.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  const digits = unit > 0 && value < 10 ? 1 : 0;
+  return `${value.toFixed(digits)} ${SIZE_UNITS[unit]}`;
+}
+
 const STEAM_ART = "https://shared.steamstatic.com/store_item_assets/steam/apps";
 
 // A custom game has only the art the player gave it.
@@ -67,6 +96,28 @@ const STEAM_ART = "https://shared.steamstatic.com/store_item_assets/steam/apps";
 export function heroUrl(game: Game): string | null {
   if (game.libraryHeroImageUrl) return game.libraryHeroImageUrl;
   return game.shop === "custom" ? null : `${STEAM_ART}/${game.objectId}/library_hero.jpg`;
+}
+
+/**
+ * A game's wide art (460 x 215, with its logo), best first: Steam's own name
+ * for it when Steam knows the game (newer games keep it under a hash), the
+ * plain name, then Hydra's art. A custom game has its cover alone.
+ */
+export function headerUrls(game: Game): string[] {
+  if (game.shop === "custom") return [];
+  const overview = (
+    window as unknown as {
+      appStore?: { GetAppOverviewByAppID(id: number): { header_filename?: string } | null };
+    }
+  ).appStore?.GetAppOverviewByAppID(Number(game.objectId));
+  const base = `${STEAM_ART}/${game.objectId}`;
+  const named = overview?.header_filename ? [`${base}/${overview.header_filename}`] : [];
+  return [...named, `${base}/header.jpg`, ...(game.libraryHeroImageUrl ? [game.libraryHeroImageUrl] : [])];
+}
+
+/** A custom game's cover. */
+export function coverUrl(game: Game): string | null {
+  return game.coverImageUrl || game.iconUrl || null;
 }
 
 export function iconUrl(game: Game): string | null {

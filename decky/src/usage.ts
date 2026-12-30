@@ -12,6 +12,8 @@ export type Screen =
   | "account"
   | "game"
   | "add_game"
+  | "rename_game"
+  | "save_picker"
   | "remove_location"
   /** The plugin can't work: the reason follows. */
   | "blocked_launcher_running"
@@ -25,6 +27,7 @@ export type Button =
   // home
   | "account"
   | "recent_game"
+  | "review_game"
   | "playing_game"
   | "add_to_hydra"
   | "add_as_new_game"
@@ -40,13 +43,18 @@ export type Button =
   | "keep_cloud_save"
   | "automatic_sync_on"
   | "automatic_sync_off"
+  | "name_and_artwork"
+  | "no_match"
   // save folders
-  | "choose_save_folder"
+  | "choose_save_location"
+  | "picker_place"
+  | "picker_open_folder"
+  | "picker_up"
+  | "picker_use_file"
+  | "picker_use_folder"
   | "choose_other_folder"
   | "pick_written_file"
   | "add_save_folder"
-  | "back_up_folder"
-  | "back_up_file"
   | "picker_picked"
   | "picker_closed"
   | "location_menu"
@@ -76,6 +84,7 @@ export type Toast =
   | "choose_folder"
   | "close_launcher"
   | "add_failed"
+  | "rename_failed"
   | "upload_failed";
 
 export type UsageAction =

@@ -25,6 +25,7 @@ pub fn view(app: &App) -> Value {
         "displayName": text("displayName"),
         "username": text("username"),
         "profileImageUrl": text("profileImageUrl"),
+        "backgroundImageUrl": text("backgroundImageUrl"),
         "createdAt": text("createdAt"),
         "hasCloud": app.cloud_ctx().has_active_subscription(),
         "cloudEndsAt": cloud_end(&user),
