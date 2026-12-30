@@ -217,7 +217,8 @@ export interface Browse {
 }
 
 /** `path`: `null` for where the game's saves most likely are. */
-export const browse = callable<[string, string | null], Answer<Browse>>("browse");
+/** `listed`: how many entries of the folder to list, when the first page left some out. */
+export const browse = callable<[string, string | null, number | null], Answer<Browse>>("browse");
 
 export const getSaveLocations = callable<[string], Answer<SaveLocations>>("save_locations");
 export const getSessionFiles = callable<[string], Answer<SessionFile[]>>("session_files");

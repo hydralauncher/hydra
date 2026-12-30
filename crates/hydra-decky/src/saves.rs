@@ -470,7 +470,7 @@ pub fn change(app: &App, game: &GameRef, raw_path: &str, path: &str, kind: &str)
     tracked(game, SaveLocationChange::Moved, Some(kind == "file"), moved)
 }
 
-/// The most entries of a folder the picker lists.
+/// The entries of a folder the picker lists at first, and each time it asks for more.
 const LISTED: usize = 400;
 
 /// A place the picker offers to start from: its label, its group (`game`,
@@ -499,7 +499,7 @@ fn picker_places(
         }
     }
     let home = PathBuf::from(hydra_cloud_save::paths::home_dir());
-    // native games keep their saves in hidden folders, which the list leaves out
+    // native games keep their saves here: a shortcut past the hidden names, which the list puts last
     places.push((".local/share", "device", home.join(".local").join("share")));
     places.push((".config", "device", home.join(".config")));
     places.push(("Home", "device", home));
@@ -531,7 +531,8 @@ fn shown_path(prefix: Option<&Path>, path: &Path) -> String {
 /// `{ "places": [{ "label", "group", "path" }], "path", "parent", "trail",
 /// "shown", "entries": [{ "name", "path", "kind", "sizeBytes", "modifiedAt",
 /// "changed", "plain" }], "more" }`
-pub fn browse(app: &App, game: &GameRef, path: Option<&str>) -> Res<Value> {
+pub fn browse(app: &App, game: &GameRef, path: Option<&str>, listed: Option<usize>) -> Res<Value> {
+    let listed = listed.unwrap_or(LISTED).max(LISTED);
     let (game_root, prefix) = roots(app, game).unwrap_or((None, None));
     let places = picker_places(game_root.as_deref(), prefix.as_deref());
     let folder = match path {
@@ -555,13 +556,12 @@ pub fn browse(app: &App, game: &GameRef, path: Option<&str>) -> Res<Value> {
                 end + AFTER_END,
             )
         });
-    // (changed, is a file, name in lower case) sorts the list
-    let mut entries: Vec<((bool, bool, String), Value)> = Vec::new();
+    // (changed, hidden, is a file, name in lower case) sorts the list: hidden
+    // names come last, since a game can keep its saves in one (`~/.game`)
+    let mut entries: Vec<((bool, bool, bool, String), Value)> = Vec::new();
     for entry in listing.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
-        if name.starts_with('.') {
-            continue;
-        }
+        let hidden = name.starts_with('.');
         // through links: Proton's Documents can be one
         let Ok(metadata) = std::fs::metadata(entry.path()) else {
             continue;
@@ -571,7 +571,7 @@ pub fn browse(app: &App, game: &GameRef, path: Option<&str>) -> Res<Value> {
         let changed = !is_dir
             && matches!((modified, session), (Some(at), Some((from, to))) if at >= from && at <= to);
         entries.push((
-            (!changed, !is_dir, name.to_lowercase()),
+            (!changed, hidden, !is_dir, name.to_lowercase()),
             json!({
                 "name": name,
                 "path": entry.path().to_string_lossy(),
@@ -584,7 +584,7 @@ pub fn browse(app: &App, game: &GameRef, path: Option<&str>) -> Res<Value> {
         ));
     }
     entries.sort_by(|a, b| a.0.cmp(&b.0));
-    let more = entries.len() > LISTED;
+    let more = entries.len() > listed;
     let place = places
         .iter()
         .filter(|(_, _, root)| folder.starts_with(root))
@@ -610,7 +610,7 @@ pub fn browse(app: &App, game: &GameRef, path: Option<&str>) -> Res<Value> {
         "parent": folder.parent().map(|parent| parent.to_string_lossy().into_owned()),
         "trail": trail,
         "shown": shown_path(prefix.as_deref(), &folder),
-        "entries": entries.into_iter().take(LISTED).map(|(_, entry)| entry).collect::<Vec<_>>(),
+        "entries": entries.into_iter().take(listed).map(|(_, entry)| entry).collect::<Vec<_>>(),
         "more": more,
     }))
 }

@@ -47,6 +47,9 @@ const GROUPS: [BrowsePlace["group"], string, IconName][] = [
   ["device", "This device", "home"],
 ];
 
+/** The entries one "Show more" adds. */
+const MORE = 400;
+
 /** The list on the right is a folder, or the files the last session changed. */
 type View = { kind: "folder"; path: string | null } | { kind: "changed" };
 
@@ -69,6 +72,8 @@ function Picker({
   const [data, setData] = useState<Browse | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const asked = useRef(0);
+  // how many entries to ask for: more than the backend's first page once the player asks
+  const [listed, setListed] = useState<number | null>(null);
   const confirmed = useDialogUsage("save_picker");
 
   const folder = view.kind === "folder" ? view.path : undefined;
@@ -76,7 +81,7 @@ function Picker({
     if (folder === undefined) return;
     const ask = ++asked.current;
     setLoading(true);
-    void browse(game.key, folder)
+    void browse(game.key, folder, listed)
       .then((answer) => {
         if (ask !== asked.current) return;
         if (answer.ok) {
@@ -92,7 +97,7 @@ function Picker({
       .finally(() => {
         if (ask === asked.current) setLoading(false);
       });
-  }, [game.key, folder]);
+  }, [game.key, folder, listed]);
 
   // After the first listing: the backend runs one command at a time. The
   // store's copy can be of an older session, so the picker asks again.
@@ -119,12 +124,17 @@ function Picker({
     done(null);
     closeModal?.();
   };
+  const showMore = () => {
+    click("picker_show_more");
+    setListed((data?.entries.length ?? 0) + MORE);
+  };
   const showChanged = () => {
     click("picker_place");
     setView({ kind: "changed" });
   };
   const open = (path: string, button: "picker_place" | "picker_open_folder" | "picker_up") => {
     click(button);
+    setListed(null);
     setView({ kind: "folder", path });
   };
 
@@ -313,7 +323,17 @@ function Picker({
               )}
               {!failure && here?.entries.map(entry)}
               {!failure && here?.more && (
-                <div style={{ padding: 12, fontSize: 12, color: MUTED }}>This folder holds more than the list shows.</div>
+                <Focusable
+                  className="hydra-picker-item"
+                  focusClassName="hydra-focus"
+                  noFocusRing
+                  onActivate={showMore}
+                  onClick={showMore}
+                  onOKActionDescription="Show more"
+                >
+                  <Icon name="folder" />
+                  <span className="hydra-ell">Show more of this folder</span>
+                </Focusable>
               )}
               {view.kind === "changed" &&
                 offered.map((file) => {

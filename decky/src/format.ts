@@ -76,6 +76,8 @@ export function formatWhen(iso: string | null | undefined): string {
 }
 
 const SIZE_UNITS = ["B", "KB", "MB", "GB"];
+/** Below this a scaled size keeps one decimal: `1.5 KB`, but `96 KB`. */
+const SIZE_DECIMAL_BELOW = 10;
 
 /** `148 B`, `1.5 KB`, `96 KB`. */
 export function formatSize(bytes: number): string {
@@ -85,7 +87,7 @@ export function formatSize(bytes: number): string {
     value /= 1024;
     unit += 1;
   }
-  const digits = unit > 0 && value < 10 ? 1 : 0;
+  const digits = unit > 0 && value < SIZE_DECIMAL_BELOW ? 1 : 0;
   return `${value.toFixed(digits)} ${SIZE_UNITS[unit]}`;
 }
 

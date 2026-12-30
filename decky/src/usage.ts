@@ -50,6 +50,7 @@ export type Button =
   | "picker_place"
   | "picker_open_folder"
   | "picker_up"
+  | "picker_show_more"
   | "picker_use_file"
   | "picker_use_folder"
   | "choose_other_folder"

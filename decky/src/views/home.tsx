@@ -24,6 +24,9 @@ function saveLine(game: Game): { icon: "up" | "warn" | "cloud"; text: string; at
   if (cloud.state === "remote-ahead") {
     return { icon: "warn", text: "Newer save in the cloud. This session won't upload.", attention: true };
   }
+  if (cloud.state === "partial") {
+    return { icon: "warn", text: "Last sync is incomplete. This session won't upload.", attention: true };
+  }
   return cloud.automatic
     ? { icon: "up", text: "Save uploads when you quit", attention: false }
     : { icon: "cloud", text: "Automatic sync is off", attention: false };

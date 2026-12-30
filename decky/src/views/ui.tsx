@@ -259,7 +259,8 @@ export function Opt({
 
 /** A picture that falls back to the next address when one fails, and to an empty tile at the end. */
 export function Art({ urls, style }: { urls: (string | null | undefined)[]; style: CSSProperties }) {
-  const list = urls.filter((url): url is string => !!url);
+  // the same address twice would stop the fallback at the one that failed
+  const list = Array.from(new Set(urls.filter((url): url is string => !!url)));
   const key = list.join("\n");
   const [failed, setFailed] = useState(0);
   useEffect(() => setFailed(0), [key]);

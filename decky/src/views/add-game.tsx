@@ -140,7 +140,7 @@ function Suggestions({
                 <Cover url={null} />
                 <div style={{ minWidth: 0 }}>
                   <div>None of these</div>
-                  <div className={gamepadDialogClasses.FieldDescription}>Keep the title as typed, without artwork</div>
+                  <div className={gamepadDialogClasses.FieldDescription}>Keep the title as typed, without a match</div>
                 </div>
               </div>
             }
