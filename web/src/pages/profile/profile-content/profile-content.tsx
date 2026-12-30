@@ -546,7 +546,12 @@ export function ProfileContent() {
             showScreenshots={isScreenshotsEnabled}
             showMissions={canShowMissions}
             isSticky={activeTab !== "overview"}
-            actions={<ProfileTabActions />}
+            actions={
+              <ProfileTabActions
+                isEditing={isEditing}
+                onEdit={handleStartEditing}
+              />
+            }
             onTabChange={handleTabChange}
           />
 

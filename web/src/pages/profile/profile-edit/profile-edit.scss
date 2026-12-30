@@ -150,7 +150,7 @@ $hover-duration: 0.2s;
 
     &:hover,
     &[aria-expanded="true"] {
-      background-color: rgba(60, 60, 60, 0.8);
+      background-color: $glass-hover;
     }
 
     &--avatar {

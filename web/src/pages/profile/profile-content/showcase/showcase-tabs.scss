@@ -49,7 +49,7 @@ $float-gap: 8px;
       --tab-padding: #{$tab-padding-tight};
     }
 
-    &:has([data-step="4"]) .showcase-tabs__tab > svg {
+    &:has([data-step="3"]) .showcase-tabs__tab > svg {
       display: none;
     }
 

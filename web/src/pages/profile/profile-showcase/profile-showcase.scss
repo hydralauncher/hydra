@@ -484,6 +484,10 @@ $dots-fade-height: 180px;
   align-items: center;
   gap: globals.$spacing-unit;
 
+  &[inert] {
+    opacity: globals.$disabled-opacity;
+  }
+
   .button {
     height: 40px;
     min-height: 40px;
@@ -532,7 +536,21 @@ $dots-fade-height: 180px;
     font-variant-numeric: tabular-nums;
   }
 
-  &[data-step="1"] {
+  &[data-step="2"],
+  &[data-step="3"] {
+    .profile-showcase-actions__label--until-2 {
+      display: none;
+    }
+
+    .button:has(.profile-showcase-actions__label--until-2) {
+      width: 40px;
+      padding: 0;
+    }
+  }
+
+  &[data-step="1"],
+  &[data-step="2"],
+  &[data-step="3"] {
     .profile-showcase-actions__label--until-1 {
       display: none;
     }
