@@ -2,8 +2,7 @@ import { useMemo } from "react";
 import { useWidgetLibrary } from "../profile-widgets/widgets/use-widget-library";
 
 const TOP_PLAYED = 20;
-export const PHOTO_GAMES = 3;
-export const BANNER_GAMES = 4;
+const BANNER_GAMES = 4;
 
 const shuffle = <T>(items: readonly T[]) => {
   const copy = [...items];
@@ -14,18 +13,16 @@ const shuffle = <T>(items: readonly T[]) => {
   return copy;
 };
 
-export function useRandomArtGames() {
-  const library = useWidgetLibrary();
+export function useRandomArtGames(enabled: boolean) {
+  const library = useWidgetLibrary(enabled);
 
-  return useMemo(() => {
-    const picked = shuffle(
-      [...(library ?? [])]
-        .sort((a, b) => b.playTimeInSeconds - a.playTimeInSeconds)
-        .slice(0, TOP_PLAYED)
-    );
-    return {
-      photoGames: picked.slice(0, PHOTO_GAMES),
-      bannerGames: picked.slice(PHOTO_GAMES, PHOTO_GAMES + BANNER_GAMES),
-    };
-  }, [library]);
+  return useMemo(
+    () =>
+      shuffle(
+        [...(library ?? [])]
+          .sort((a, b) => b.playTimeInSeconds - a.playTimeInSeconds)
+          .slice(0, TOP_PLAYED)
+      ).slice(0, BANNER_GAMES),
+    [library]
+  );
 }

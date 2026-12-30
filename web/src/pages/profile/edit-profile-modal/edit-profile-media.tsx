@@ -37,10 +37,10 @@ export function EditProfileMedia({ kind }: Readonly<{ kind: MediaKind }>) {
   const { t } = useTranslation("user_profile");
   const { hasActiveSubscription, userDetails } = useUserDetails();
   const { showErrorToast } = useToast();
-  const { photoGames, bannerGames } = useRandomArtGames();
   const { draft, images, background, isSaving, change, prepare, setOpenMedia } =
     useProfileDraft();
   const isAvatar = kind === "avatar";
+  const artGames = useRandomArtGames(!isAvatar);
   const hasImages = isAvatar || background.mode !== "NONE";
   const isLocked = !isAvatar && !hasActiveSubscription;
   const picked = draft[kind];
@@ -195,14 +195,14 @@ export function EditProfileMedia({ kind }: Readonly<{ kind: MediaKind }>) {
                       onClick={() => change({ banner: null })}
                     />
                   )}
-                  {(isAvatar ? photoGames : bannerGames).map((game) => (
-                    <EditProfileGameTile
-                      key={`${kind}-${game.shop}-${game.objectId}`}
-                      game={game}
-                      kind={isAvatar ? "icons" : "heroes"}
-                      onPick={(url) => void pickGameArt(url)}
-                    />
-                  ))}
+                  {!isAvatar &&
+                    artGames.map((game) => (
+                      <EditProfileGameTile
+                        key={`${game.shop}-${game.objectId}`}
+                        game={game}
+                        onPick={(url) => void pickGameArt(url)}
+                      />
+                    ))}
                 </div>
               </>
             )}
