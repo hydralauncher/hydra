@@ -3,6 +3,7 @@
 use serde_json::{Map, Value, json};
 
 use crate::code::ErrorCode;
+use crate::engine::COMMAND_FAILED;
 
 const MAX_VERSION_LEN: usize = 32;
 /// A screen's or a button's name.
@@ -458,7 +459,7 @@ impl Event {
                 ("save_location", properties)
             }
             Event::CommandFailed { command, error } => (
-                "command_failed",
+                COMMAND_FAILED,
                 json!({ "command": name(command), "error_code": error.as_str() }),
             ),
         };

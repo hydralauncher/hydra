@@ -82,11 +82,17 @@ pub(crate) struct Draft {
 
 impl Draft {
     fn is_error(&self) -> bool {
-        self.name == EXCEPTION
+        is_error(self.name)
     }
 }
 
+/// The events the error share is of, not the usage share.
+fn is_error(name: &str) -> bool {
+    matches!(name, EXCEPTION | COMMAND_FAILED)
+}
+
 pub(crate) const EXCEPTION: &str = "$exception";
+pub(crate) const COMMAND_FAILED: &str = "command_failed";
 pub(crate) const SUMMARY: &str = "ui_summary";
 
 /// What a stored line says it is.
@@ -955,7 +961,7 @@ impl Engine {
         let head = |line| serde_json::from_str::<Head>(line).ok();
         for line in queue.lines() {
             if let Some(head) = head(line) {
-                self.queue_line(line.to_string(), head.event == EXCEPTION);
+                self.queue_line(line.to_string(), is_error(head.event));
             }
         }
         let summary = counters.trim();

@@ -37,7 +37,7 @@ on the desktop turns it off here too, and deletes what waits to be sent.
 - `ui_summary`, an hour after the first of them: how often each screen was
   shown, each button pressed (`screen:button`) and each toast shown. The share
   with detail (`detailPercent`) sends every screen and click as well.
-- `command_failed` and `$exception`.
+- `command_failed` and `$exception`, by the error share (`errorsPercent`).
 
 No event has a game's name or id, a title someone typed, or a path. The names
 of screens, buttons and toasts are the lists in `src/usage.ts`: a new button

@@ -166,6 +166,16 @@ fn id_of(user: Option<&Value>) -> Option<&str> {
     once::owner(user?.get("id")?.as_str())
 }
 
+/// Switched off: nothing stays, of the sessions that run either. The caller
+/// has the database, so no other command uses the state file.
+fn forget(state_dir: &Path) {
+    once::forget(folder(state_dir));
+    let mut state = State::load(state_dir);
+    if state.forget_facts() {
+        state.save();
+    }
+}
+
 // ---- every command --------------------------------------------------------
 
 /// What the database says, once it was read.
@@ -197,8 +207,7 @@ pub fn collect(db: &Db, api: &HydraApi, state_dir: &Path) {
         user: id_of(user.as_ref()).map(str::to_string),
     });
     let Some(options) = options else {
-        // switched off: nothing stays
-        once::forget(folder(state_dir));
+        forget(state_dir);
         return;
     };
     once::collect(options);
@@ -284,7 +293,7 @@ pub fn send(state_dir: &Path) -> Res<Value> {
     let (db, _) = app::open_database(SEND_ATTEMPTS)?;
     let off = json!({ "on": false, "again": null });
     let Some(options) = allowed(&db, state_dir) else {
-        once::forget(folder(state_dir));
+        forget(state_dir);
         return Ok(off);
     };
     let api = HydraApi::new(db.clone(), hydra_store::http_client());
@@ -319,7 +328,7 @@ pub fn keep(state_dir: &Path) -> Res<Value> {
         let user = signed_in(&db, &api);
         once::keep(folder(state_dir), id_of(user.as_ref()), entries);
     } else {
-        once::forget(folder(state_dir));
+        forget(state_dir);
     }
     Ok(json!({}))
 }

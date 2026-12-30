@@ -216,12 +216,7 @@ pub fn tick(app: &App, game: &GameRef, delta: f64) -> Res<Value> {
         Some(false) => {}
     }
     let mut state = app.state.borrow_mut();
-    let changed = if usage::wanted() {
-        state.add_played(&game.key(), delta)
-    } else {
-        state.forget_facts(&game.key())
-    };
-    if changed {
+    if state.add_played(&game.key(), delta) {
         state.save();
     }
     Ok(json!({}))

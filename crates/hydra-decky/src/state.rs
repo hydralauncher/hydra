@@ -118,13 +118,14 @@ impl State {
         true
     }
 
-    /// The usage data was switched off while the game runs. False when the
-    /// session has no facts.
-    pub fn forget_facts(&mut self, key: &str) -> bool {
-        self.section_mut("sessions")
-            .get_mut(key)
-            .and_then(Value::as_object_mut)
-            .is_some_and(|session| session.remove("facts").is_some())
+    /// The usage data was switched off. False when no session has facts.
+    pub fn forget_facts(&mut self) -> bool {
+        let mut had = false;
+        for session in self.section_mut("sessions").values_mut() {
+            let facts = session.as_object_mut().and_then(|s| s.remove("facts"));
+            had |= facts.is_some();
+        }
+        had
     }
 
     /// Ends the session, and keeps when it ran as the game's last session.
@@ -212,13 +213,15 @@ mod tests {
     fn a_session_has_facts_only_while_they_are_wanted() {
         let mut state = State::load(Path::new("no such folder"));
         state.start_session("1", true, None, None);
-        assert!(!state.add_played("1", 1000.0) && !state.forget_facts("1"));
+        assert!(!state.add_played("1", 1000.0) && !state.forget_facts());
         assert_eq!(state.session("1").unwrap().as_object().unwrap().len(), 2);
 
         state.start_session("1", true, None, Some(json!({ "playedMs": 500.0 })));
         assert!(state.add_played("1", 1000.0));
         assert_eq!(state.session("1").unwrap()["facts"]["playedMs"], 1500.0);
-        assert!(state.forget_facts("1") && !state.add_played("1", 1000.0));
+        state.start_session("2", true, None, Some(json!({})));
+        assert!(state.forget_facts() && !state.forget_facts());
+        assert!(!state.add_played("1", 1000.0) && !state.add_played("2", 1000.0));
         assert_eq!(state.session("1").unwrap().as_object().unwrap().len(), 2);
     }
 }

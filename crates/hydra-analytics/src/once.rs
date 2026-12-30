@@ -18,14 +18,14 @@ use serde_json::{Map, Value, json};
 
 use crate::clock::{self, HOUR, MINUTE};
 use crate::disk::Files;
-use crate::engine::{self, Draft, EXCEPTION, SUMMARY};
+use crate::engine::{self, COMMAND_FAILED, Draft, EXCEPTION, SUMMARY};
 use crate::event::{self, Event};
 use crate::{Options, code::ErrorCode};
 
 /// The events a run may hand on. Another name is dropped.
 const EVENTS: &[&str] = &[
     "cloud_save",
-    "command_failed",
+    COMMAND_FAILED,
     "game_added",
     "game_session",
     "save_location",
@@ -304,7 +304,7 @@ fn repeats(draft: &Draft) -> Option<String> {
     let text = |name: &str| draft.properties.get(name).and_then(Value::as_str);
     let code = text("error_code").unwrap_or_default();
     match draft.name {
-        "command_failed" => Some(format!("{}:{code}", text("command").unwrap_or_default())),
+        COMMAND_FAILED => Some(format!("{}:{code}", text("command").unwrap_or_default())),
         // offline, every request fails, each from a place of its own
         EXCEPTION if ErrorCode::names_connectivity(code) => Some(code.to_string()),
         EXCEPTION => {
