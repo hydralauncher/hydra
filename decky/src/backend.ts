@@ -52,10 +52,10 @@ export interface Account {
   profileImageUrl: string | null;
   createdAt: string | null;
   hasCloud: boolean;
-  /** When Hydra Cloud ends, or ended; `null` when it renews by itself or never was. */
+  /** When Hydra Cloud ends, ended or is next paid; `null` when it never was. */
   cloudEndsAt: string | null;
-  /** When a subscription that renews by itself is next paid. */
-  cloudRenewsAt: string | null;
+  /** The subscription pays itself again at its end. */
+  cloudRenews: boolean;
   /** The profile's totals: only [`getAccount`] asks for them, `null` when they can't be had. */
   games?: number | null;
   playTimeInSeconds?: number | null;

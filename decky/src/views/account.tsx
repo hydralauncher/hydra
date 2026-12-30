@@ -82,15 +82,15 @@ interface CloudPlan {
   action?: string;
 }
 
-function cloudPlan({ hasCloud, cloudEndsAt, cloudRenewsAt }: Account): CloudPlan {
+function cloudPlan({ hasCloud, cloudEndsAt, cloudRenews }: Account): CloudPlan {
   const needs = "Cloud saves need a Hydra Cloud subscription";
   if (!hasCloud) {
     return cloudEndsAt
       ? { label: `Ended on ${formatDate(cloudEndsAt)}`, detail: needs, action: "Renew Hydra Cloud" }
       : { label: "Not subscribed", detail: needs, action: "Get Hydra Cloud" };
   }
-  if (cloudRenewsAt) return { label: "Active", detail: `Renews on ${formatDate(cloudRenewsAt)}` };
-  if (!cloudEndsAt) return { label: "Active", detail: "No end date" };
+  if (!cloudEndsAt) return { label: "Active", detail: "Cloud saves sync on this device" };
+  if (cloudRenews) return { label: "Active", detail: `Renews on ${formatDate(cloudEndsAt)}` };
   const ends = `Ends on ${formatDate(cloudEndsAt)}`;
   if (Date.parse(cloudEndsAt) - Date.now() > RENEW_WITHIN_DAYS * DAY_MS) {
     return { label: "Active", detail: `${ends}. Automatic renewal is disabled.` };
