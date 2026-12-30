@@ -207,8 +207,11 @@ export function RequestsCard({
   };
   const onListSettled = (event: TransitionEvent) => {
     if (event.target !== event.currentTarget) return;
-    pending.current?.focus({ preventScroll: true });
+    const row = pending.current;
     pending.current = null;
+    if (row?.closest(".tl") === document.activeElement) {
+      row.focus({ preventScroll: true });
+    }
   };
   const thumb = Math.max(16, (VISIBLE / list.length) * VISIBLE * ROW);
   const thumbTop =
