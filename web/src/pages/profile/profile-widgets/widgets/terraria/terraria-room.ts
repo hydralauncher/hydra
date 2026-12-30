@@ -1,6 +1,10 @@
 import { BLOCKS, OBJECTS, WALLS } from "./terraria-atlas";
 
 const M = 3;
+const FLAME_STAGGER_MS = 170;
+const DUST_CYCLE_MS = 5200;
+const GOLD_CYCLE_MS = 1500;
+
 type Lamp = [number, number, number, number, number, number?];
 type Light = [number, number, Lamp];
 type Cells = Record<string, string>;
@@ -482,7 +486,7 @@ class Room {
       x: this.ox + x * sc,
       y: this.oy + y * sc,
       scale: sc,
-      delay: -i * 170,
+      delay: -i * FLAME_STAGGER_MS,
     }));
     for (const { x, y } of ores) {
       const spot = (kind: "dust" | "gold", a: number, b: number, ms: number) =>
@@ -493,8 +497,8 @@ class Room {
           scale: sc,
           delay: -Math.round(rnd(x, y, a + 7) * ms),
         });
-      spot("dust", 1, 2, 5200);
-      spot("gold", 4, 5, 1500);
+      spot("dust", 1, 2, DUST_CYCLE_MS);
+      spot("gold", 4, 5, GOLD_CYCLE_MS);
     }
     for (const [name, x, y] of this.objects) {
       if (name !== "fire0") continue;

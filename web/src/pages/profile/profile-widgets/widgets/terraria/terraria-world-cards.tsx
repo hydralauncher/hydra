@@ -76,6 +76,8 @@ const TROPHY_LAYOUT: Record<
 
 const BRAIN = 2;
 const EATER_FRAME = 17;
+const EMBERS = 10;
+const EMBER_STAGGER_MS = 730;
 
 export function Bosses({ data, size, world }: Readonly<WorldCard>) {
   const { lang, own } = useTerraria();
@@ -793,7 +795,7 @@ export function Guide({ data, size, natural, world }: Readonly<WorldCard>) {
           ))}
         </At>
       )}
-      {Array.from({ length: 10 }, (_, i) => (
+      {Array.from({ length: EMBERS }, (_, i) => (
         <i
           key={i}
           className="tr__ab tr__em"
@@ -801,7 +803,7 @@ export function Guide({ data, size, natural, world }: Readonly<WorldCard>) {
             {
               left: (i * 131 + 40) % width,
               top: lava,
-              "--d": `${-i * 730}ms`,
+              "--d": `${-i * EMBER_STAGGER_MS}ms`,
               "--h": `${small ? -120 : -230}px`,
               "--k": `${((i % 3) - 1) * 30}px`,
             } as CSSProperties

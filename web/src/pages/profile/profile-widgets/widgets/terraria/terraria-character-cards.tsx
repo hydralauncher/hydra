@@ -438,6 +438,9 @@ const STARS = [
   [95, 80],
 ];
 
+const CLOUD_TRACK_PERCENT = 100;
+const STAR_STAGGER_MS = 370;
+
 function Sky() {
   return (
     <div className="tr__ab tr__sky">
@@ -453,7 +456,7 @@ function Sky() {
           style={
             {
               top: y,
-              "--d": `${(-x * s) / 100}s`,
+              "--d": `${(-x * s) / CLOUD_TRACK_PERCENT}s`,
               "--s": `${s}s`,
             } as React.CSSProperties
           }
@@ -476,7 +479,7 @@ function Sky() {
             style={{
               left: `${x}%`,
               top: y,
-              animationDelay: `${-i * 370}ms`,
+              animationDelay: `${-i * STAR_STAGGER_MS}ms`,
             }}
           >
             <Art id={`star${i % 2}`} width={12} height={12} />

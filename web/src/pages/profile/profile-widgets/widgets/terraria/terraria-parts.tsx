@@ -35,6 +35,7 @@ type SizeKey = keyof typeof NATURAL;
 
 const MAX_SCALE = 1.6;
 const FRAME_MS = 90;
+const LIVE_VISIBLE_RATIO = 0.1;
 
 const isSizeKey = (key: string): key is SizeKey => key in NATURAL;
 
@@ -92,7 +93,7 @@ function useOnScreen(ref: React.RefObject<HTMLElement | null>) {
     if (!node) return;
     const observer = new IntersectionObserver(
       ([entry]) => setLive(entry.isIntersecting),
-      { threshold: 0.1 }
+      { threshold: LIVE_VISIBLE_RATIO }
     );
     observer.observe(node);
     return () => observer.disconnect();
