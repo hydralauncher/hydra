@@ -183,6 +183,8 @@ import {
   NineSolsDatabaseWidget,
   NineSolsNodesWidget,
 } from "../widgets/nine-sols/nine-sols-world-widgets";
+import type { Persona5RoyalWidgetType } from "../widgets/persona-5-royal/persona-5-royal-types";
+import { persona5RoyalWidgets } from "../widgets/persona-5-royal/persona-5-royal-widgets";
 import { Re4CapsWidget } from "../widgets/re4/re4-caps-widget";
 import { Re4CaseWidget } from "../widgets/re4/re4-case-widget";
 import { Re4MercenariesWidget } from "../widgets/re4/re4-mercenaries-widget";
@@ -232,7 +234,8 @@ export type StatsGame =
   | "resident-evil-7"
   | "hades"
   | "hades2"
-  | "nine-sols";
+  | "nine-sols"
+  | "persona-5-royal";
 
 export interface WidgetSpec extends WidgetShape {
   id: WidgetType;
@@ -361,6 +364,13 @@ const nineSols = (
   Component: ComponentType<WidgetProps>
 ): WidgetPresentation =>
   spec(id, "games", { flush: true, statsGame: "nine-sols", Component });
+
+const persona5Royal = (id: Persona5RoyalWidgetType): WidgetPresentation =>
+  spec(id, "games", {
+    flush: true,
+    statsGame: "persona-5-royal",
+    Component: persona5RoyalWidgets[id],
+  });
 
 export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
   spec("now", "profile", {
@@ -602,6 +612,21 @@ export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
   nineSols("g_nine_sols_database", NineSolsDatabaseWidget),
   nineSols("g_nine_sols_heals", NineSolsHealsWidget),
   nineSols("g_nine_sols_qi", NineSolsQiWidget),
+  persona5Royal("g_persona_5_royal_card"),
+  persona5Royal("g_persona_5_royal_date"),
+  persona5Royal("g_persona_5_royal_playtime"),
+  persona5Royal("g_persona_5_royal_social"),
+  persona5Royal("g_persona_5_royal_confidants"),
+  persona5Royal("g_persona_5_royal_thieves"),
+  persona5Royal("g_persona_5_royal_persona"),
+  persona5Royal("g_persona_5_royal_calendar"),
+  persona5Royal("g_persona_5_royal_velvet"),
+  persona5Royal("g_persona_5_royal_calling"),
+  persona5Royal("g_persona_5_royal_run"),
+  persona5Royal("g_persona_5_royal_items"),
+  persona5Royal("g_persona_5_royal_journey"),
+  persona5Royal("g_persona_5_royal_saves"),
+  persona5Royal("g_persona_5_royal_awards"),
 ];
 
 const BY_ID = new Map(WIDGET_REGISTRY.map((item) => [item.id, item]));

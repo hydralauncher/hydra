@@ -579,6 +579,98 @@ const MINI: Partial<Record<WidgetType, readonly Block[]>> = {
     ["l", 4, 64, 16, 8],
     ...repeat(8, (index) => [["i", 24 + index * 9.4, 10, 8.4, 80]]),
   ],
+  g_persona_5_royal_card: withArt([
+    ["a", 6, 18, 34, 14],
+    ["t", 6, 40, 24, 6],
+    ["t", 6, 72, 20, 16],
+    ["l", 40, 34, 22, 8],
+    ["l", 38, 50, 26, 8],
+  ]),
+  g_persona_5_royal_date: withArt([
+    ["a", 8, 12, 48, 30],
+    ["i", 64, 12, 20, 20],
+    ["t", 8, 48, 56, 12],
+    ["b", 38, 74, 56, 14],
+  ]),
+  g_persona_5_royal_playtime: [
+    ["i", 58, 10, 32, 60],
+    ["a", 8, 34, 40, 12],
+    ["t", 8, 60, 46, 16],
+    ["l", 8, 84, 34, 5],
+  ],
+  g_persona_5_royal_social: [
+    ["c", 8, 14, 30, 72],
+    ...repeat(5, (index) => [
+      ["t", 48, 12 + index * 16, 18, 9],
+      ["b", 70, 13 + index * 16, 24, 7],
+    ]),
+  ],
+  g_persona_5_royal_confidants: [
+    ["a", 5, 6, 28, 10],
+    ...repeat(3, (row) =>
+      repeat(8, (index) => [["i", 5 + index * 11.4, 22 + row * 23, 9.6, 20]])
+    ),
+    ["l", 5, 93, 24, 4],
+  ],
+  g_persona_5_royal_thieves: repeat(8, (index) => [
+    ["i", 8, 8 + index * 11, 20, 9],
+    ["b", 30, 9 + index * 11, 62, 7],
+  ]),
+  g_persona_5_royal_persona: [
+    ["i", 5, 14, 26, 64],
+    ["t", 5, 82, 24, 9],
+    ...repeat(5, (index) => [["b", 36, 14 + index * 15, 24, 8]]),
+    ...repeat(5, (index) => [["l", 66, 14 + index * 15, 28, 8]]),
+  ],
+  g_persona_5_royal_calendar: [
+    ["a", 6, 6, 38, 12],
+    ...repeat(5, (row) =>
+      repeat(7, (index) => [
+        ["i", 6 + index * 12.8, 26 + row * 13.4, 10.8, 10.4],
+      ])
+    ),
+  ],
+  g_persona_5_royal_velvet: withArt([
+    ["t", 8, 10, 60, 12],
+    ["a", 8, 36, 40, 26],
+    ["b", 0, 80, 100, 11],
+  ]),
+  g_persona_5_royal_calling: [
+    ["a", 6, 18, 40, 54],
+    ["t", 54, 16, 36, 10],
+    ["l", 54, 36, 40, 5],
+    ["l", 54, 46, 38, 5],
+    ["l", 54, 56, 30, 5],
+    ["l", 68, 82, 26, 4],
+  ],
+  g_persona_5_royal_run: [
+    ["t", 8, 10, 44, 8],
+    ["i", 8, 26, 66, 18],
+    ["a", 8, 52, 30, 20],
+    ["l", 8, 82, 44, 7],
+  ],
+  g_persona_5_royal_items: repeat(6, (index) => [
+    ["i", 8, 10 + index * 14, 18, 8],
+    ["l", 32, 11 + index * 14, 36, 6],
+    ["t", 78, 10 + index * 14, 14, 8],
+  ]),
+  g_persona_5_royal_journey: [
+    ["t", 5, 8, 24, 10],
+    ["b", 5, 58, 90, 5],
+    ...repeat(5, (index) => [["i", 9 + index * 14, 28, 9, 28]]),
+    ["a", 78, 20, 17, 62],
+  ],
+  g_persona_5_royal_saves: [
+    ["t", 12, 8, 26, 14],
+    ["a", 24, 24, 72, 28],
+    ...repeat(4, (index) => [["b", 34 + index * 4, 56 + index * 10, 60, 7]]),
+  ],
+  g_persona_5_royal_awards: [
+    ["a", 6, 6, 42, 10],
+    ...repeat(7, (index) => [["l", 9 + index, 24 + index * 8, 30, 4]]),
+    ["i", 66, 14, 18, 32],
+    ["b", 58, 62, 38, 26],
+  ],
   g_re4_story: withArt([
     ["t", 6, 14, 34, 8],
     ...repeat(3, (index) => [
