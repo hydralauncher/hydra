@@ -25,6 +25,7 @@
 //! runs ([`cloud::sweep`]: at start, after a game closes). A session whose
 //! save was not in step when the game started uploads nothing when it ends.
 
+mod account;
 mod app;
 mod cloud;
 mod custom;
@@ -117,6 +118,8 @@ fn run(args: &[String]) -> Res<Value> {
     let app = app::App::open(&state_dir)?;
     match command {
         "status" => app.status(),
+        "account" => Ok(account::view(&app)),
+        "checkout" => account::checkout(&app),
         "sync-library" => library::sync(&app),
         "recents" => library::recents(&app),
         "game" => library::game(&app, &game(args, 2)?),

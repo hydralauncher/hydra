@@ -1,8 +1,12 @@
 import { create } from "zustand";
-import type { Cloud, Game, SaveLocations, SessionFile, ShortcutInfo, Status } from "./backend";
+import type { Account, Cloud, Game, SaveLocations, SessionFile, ShortcutInfo, Status } from "./backend";
 
 /** Games are named by their key: the Steam app id, or `custom:<object id>`. */
-export type Route = { name: "home" } | { name: "game"; key: string };
+export type Route =
+  // `from`: the page the player comes back from
+  | { name: "home"; from?: "account" }
+  | { name: "account" }
+  | { name: "game"; key: string };
 
 export interface RunningSession {
   startedAt: number;
@@ -57,6 +61,7 @@ interface Store {
   sessionFiles: Record<string, SessionFile[]>;
   route: Route;
   setStatus: (status: Status | null, blocked: string | null) => void;
+  setAccount: (account: Account) => void;
   setRecents: (recents: Game[]) => void;
   /** A game that was just played: updated, or put first in the recents. */
   putGame: (game: Game) => void;
@@ -124,6 +129,8 @@ export const useStore = create<Store>((set) => ({
   sessionFiles: {},
   route: { name: "home" },
   setStatus: (status, blocked) => set({ status, blocked }),
+  setAccount: (account) =>
+    set((state) => (state.status ? { status: { ...state.status, ...account } } : {})),
   setRecents: (recents) =>
     set((state) => {
       // A running game stays listed: one whose session counts no playtime

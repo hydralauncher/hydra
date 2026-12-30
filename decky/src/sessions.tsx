@@ -3,6 +3,7 @@ import { Router } from "@decky/ui";
 import type { AppLifetimeNotification } from "@decky/ui/dist/globals/steam-client/GameSessions";
 import {
   endSession,
+  getAccount,
   getGame,
   getRecents,
   getSaveLocations,
@@ -47,6 +48,18 @@ function blockOn(error: string) {
 export async function refreshRecents() {
   const recents = await getRecents();
   if (recents.ok) useStore.getState().setRecents(recents.data);
+}
+
+/** The account as it is now. Another one signed in on the desktop: everything loads again. */
+export async function refreshAccount() {
+  const answer = await getAccount();
+  if (!answer.ok) {
+    blockOn(answer.error);
+    return;
+  }
+  const { status, setAccount } = useStore.getState();
+  if (status && status.id !== answer.data.id) await boot();
+  else setAccount(answer.data);
 }
 
 /** A game's save folders, and for a custom game without one, what its last session wrote. */
