@@ -1,50 +1,43 @@
+import { isRecord } from "../slot-game/slot-section";
 import {
   mapRecords,
+  readFlag,
   readNum,
   readOptionalNum,
+  readRecords,
   type Raw,
 } from "../slot-game/raw-read";
-import { isRecord } from "../slot-game/slot-section";
+import type { GameFiles } from "../game-engine/game-files";
+import { readText, titleCase } from "../game-engine/save-text";
 import type {
-  DayRow,
-  Palace,
-  Persona5RoyalNames,
-} from "./persona-5-royal-names";
+  Persona5RoyalData,
+  Persona5RoyalTables,
+  PersonaCard,
+  SaveRow,
+} from "./persona-5-royal-types";
 
-const MONTH_DAYS = [30, 31, 30, 31, 31, 30, 31, 30, 31, 31, 28, 31];
-const SCHOOL_START_MONTH = 4;
-const SCHOOL_START_YEAR = 2016;
-const DAY_MS = 86_400_000;
-const SECONDS_IN_MINUTE = 60;
-const MINUTES_IN_HOUR = 60;
-const NO_SCHOOL = 1;
-const FIRST_DAY = { month: 4, day: 9 };
-const DAY_WITHOUT_SCHOOL = "Daytime";
-const SCHOOL_TIMES = new Set(["Lunchtime", "Afternoon", "After School"]);
-const FINAL_PALACE = "???";
-const FINAL_RULER = "Maruki";
+const DAY_OFF_TIME = "Daytime";
+const SAVE_SLOTS = 16;
+const PERSONA_STATS = 5;
+const FAITH_AS_SUMIRE_RANK = 5;
+const HOLIDAYS = new Set([
+  "4/29",
+  "5/3",
+  "5/4",
+  "5/5",
+  "7/18",
+  "8/11",
+  "9/19",
+  "9/22",
+  "10/10",
+  "11/3",
+  "11/23",
+  "12/23",
+  "2/11",
+  "3/20",
+]);
 
-export const MAX_RANK = 10;
-export const MAX_SOCIAL_RANK = 5;
-export const SCHOOL_MONTHS = [4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3];
-export const SOCIAL_STATS = [
-  "Knowledge",
-  "Charm",
-  "Proficiency",
-  "Guts",
-  "Kindness",
-] as const;
-export const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const WEEKDAY_IDS = [
-  "sunday",
-  "monday",
-  "tuesday",
-  "wednesday",
-  "thursday",
-  "friday",
-  "saturday",
-];
-const TIMES: Readonly<Record<string, string>> = {
+const TIMES: Record<string, string> = {
   early_morning: "Early Morning",
   morning: "Morning",
   lunchtime: "Lunchtime",
@@ -53,7 +46,8 @@ const TIMES: Readonly<Record<string, string>> = {
   evening: "Evening",
   late_night: "Late Night",
 };
-const DIFFICULTIES: Readonly<Record<string, string>> = {
+
+const DIFFICULTIES: Record<string, string> = {
   safe: "Safety",
   easy: "Easy",
   normal: "Normal",
@@ -61,182 +55,258 @@ const DIFFICULTIES: Readonly<Record<string, string>> = {
   merciless: "Merciless",
 };
 
-export interface GameDate {
-  month: number;
-  day: number;
-  weekday: string;
-  time: string | null;
-}
-
-export interface SaveSlot {
-  slot: number;
-  date: GameDate | null;
-  location: string;
-  level: number;
-  seconds: number;
-  thieves: number;
-  confidants: number;
-  money: number | null;
-  difficulty: string;
-  newGamePlus: number;
-  name: string;
-}
-
-export interface PersonaInfo {
-  id: number;
-  name: string;
-  level: number;
-  experience: number;
-  stats: number[];
-  skills: string[];
-  trait: string;
-}
-
-export const readText = (source: Raw, key: string): string => {
-  const value = source[key];
-  return typeof value === "string" ? value.trim() : "";
+const CATEGORIES: Record<string, string> = {
+  consumable: "consumable",
+  skill_card: "skillcard",
+  treasure: "treasure",
+  key_item: "key",
+  tool: "tool",
+  outfit: "outfit",
+  accessory: "accessory",
+  armor: "armor",
+  melee: "melee",
+  ranged: "ranged",
 };
 
-export const amount = (value: number | null) =>
-  value === null ? null : Math.max(0, Math.floor(value));
+const SOCIAL_STATS = [
+  "Knowledge",
+  "Charm",
+  "Proficiency",
+  "Guts",
+  "Kindness",
+] as const;
 
-export const capital = (id: string) => id.charAt(0).toUpperCase() + id.slice(1);
+const PARTY = [
+  "Joker",
+  "Ryuji",
+  "Morgana",
+  "Ann",
+  "Yusuke",
+  "Makoto",
+  "Haru",
+  "Futaba",
+  "Akechi",
+  "Kasumi",
+] as const;
 
-export function yearDay(month: number, day: number): number {
-  const index =
-    (month + MONTH_DAYS.length - SCHOOL_START_MONTH) % MONTH_DAYS.length;
-  return MONTH_DAYS.slice(0, index).reduce((sum, days) => sum + days, day - 1);
-}
+const isDayOff = (month: number, day: number, weekday: string) => {
+  if (weekday === "Sun" || HOLIDAYS.has(`${month}/${day}`)) return true;
+  if (month === 8 || (month === 7 && day >= 25)) return true;
+  return (month === 12 && day >= 25) || (month === 1 && day <= 9);
+};
 
-export const YEAR_DAYS = MONTH_DAYS.reduce((sum, days) => sum + days, 0);
+const readDate = (value: unknown) => {
+  const date = isRecord(value) ? value : {};
+  const month = Math.min(12, Math.max(1, readNum(date, "month", 4)));
+  const day = Math.min(31, Math.max(1, readNum(date, "day", 9)));
+  const weekday = titleCase(readText(date, "weekday")).slice(0, 3) || "Sat";
+  const time = TIMES[readText(date, "timeOfDay")] ?? DAY_OFF_TIME;
+  return {
+    month,
+    day,
+    weekday,
+    time:
+      time === "Afternoon" && isDayOff(month, day, weekday)
+        ? DAY_OFF_TIME
+        : time,
+  };
+};
 
-export const playedDay = ({ month, day }: Pick<GameDate, "month" | "day">) =>
-  yearDay(month, day) - yearDay(FIRST_DAY.month, FIRST_DAY.day) + 1;
+const readPersona =
+  (elements: Record<string, number>) =>
+  (persona: Raw): PersonaCard => {
+    const stats: unknown[] = Array.isArray(persona.stats) ? persona.stats : [];
+    return {
+      id: readNum(persona, "id"),
+      name: readText(persona, "name"),
+      lv: readNum(persona, "level"),
+      trait: readText(persona, "trait"),
+      exp: readNum(persona, "experience"),
+      skills: mapRecords(persona.skills, (skill) => {
+        const name = readText(skill, "name");
+        return name
+          ? { name, el: elements[String(readNum(skill, "id"))] ?? 255 }
+          : null;
+      }),
+      stats: Array.from({ length: PERSONA_STATS }, (_, index) =>
+        readNum({ value: stats[index] }, "value")
+      ),
+    };
+  };
 
-export const yearOf = (month: number) =>
-  month >= SCHOOL_START_MONTH ? SCHOOL_START_YEAR : SCHOOL_START_YEAR + 1;
-
-export function dayRow(
-  names: Persona5RoyalNames,
-  month: number,
-  day: number
-): DayRow | null {
-  const index = Math.round(
-    (Date.UTC(yearOf(month), month - 1, day) -
-      Date.UTC(SCHOOL_START_YEAR, SCHOOL_START_MONTH - 1, 1)) /
-      DAY_MS
+const readSocial = (value: unknown) => {
+  const rows = new Map(
+    readRecords(value).map((row) => [titleCase(readText(row, "stat")), row])
   );
-  return names.days[index] ?? null;
-}
+  return Object.fromEntries(
+    SOCIAL_STATS.map((stat) => {
+      const row = rows.get(stat) ?? {};
+      return [
+        stat,
+        {
+          pts: readNum(row, "points"),
+          rank: Math.min(5, Math.max(1, readNum(row, "rank", 1))),
+          next: readOptionalNum(row, "nextRankAt"),
+        },
+      ];
+    })
+  );
+};
 
-export const isDayOff = (row: DayRow | null) => row?.[0] === NO_SCHOOL;
-
-export const isNight = (time: string | null) =>
-  time === "Evening" || time === "Late Night";
-
-export function weatherAt(row: DayRow | null, time: string | null): string {
-  if (!row) return "";
-  if (isNight(time)) return row[3];
-  return time === "Early Morning" || time === "Morning" ? row[1] : row[2];
-}
-
-export function readDate(
-  value: unknown,
-  names: Persona5RoyalNames
-): GameDate | null {
-  if (!isRecord(value)) return null;
-  const month = readNum(value, "month");
-  const day = readNum(value, "day");
-  const weekday = WEEKDAYS[WEEKDAY_IDS.indexOf(readText(value, "weekday"))];
-  const isDay = Number.isInteger(day) && day >= 1 && day <= 31;
-  if (!SCHOOL_MONTHS.includes(month) || !isDay || !weekday) return null;
-  const time = TIMES[readText(value, "timeOfDay")] ?? null;
-  const isFree =
-    time !== null &&
-    SCHOOL_TIMES.has(time) &&
-    isDayOff(dayRow(names, month, day));
-  return { month, day, weekday, time: isFree ? DAY_WITHOUT_SCHOOL : time };
-}
-
-export const readDifficulty = (source: Raw) =>
-  DIFFICULTIES[readText(source, "difficulty")] ?? "";
-
-export const fullName = (source: Raw) =>
-  [readText(source, "firstName"), readText(source, "lastName")]
-    .filter(Boolean)
-    .join(" ");
-
-export const readSlots = (
-  value: unknown,
-  names: Persona5RoyalNames
-): SaveSlot[] =>
-  mapRecords(value, (item) => ({
-    slot: readNum(item, "slot"),
-    date: readDate(item.date, names),
-    location: readText(item, "location"),
-    level: readNum(item, "level"),
-    seconds: readNum(item, "playTimeSeconds"),
-    thieves: readNum(item, "thieves"),
-    confidants: readNum(item, "confidants"),
-    money: readOptionalNum(item, "money"),
-    difficulty: readDifficulty(item),
-    newGamePlus: readNum(item, "newGamePlus"),
-    name: fullName(item),
-  }));
-
-export function readPersona(value: unknown): PersonaInfo | null {
-  if (!isRecord(value)) return null;
-  const skills = Array.isArray(value.skills) ? value.skills : [];
-  const stats = Array.isArray(value.stats) ? value.stats : [];
+const readSaveRow = (slot: Raw): SaveRow => {
+  const { month, day, weekday, time } = readDate(slot.date);
   return {
-    id: readNum(value, "id"),
-    name: readText(value, "name"),
-    level: readNum(value, "level"),
-    experience: readNum(value, "experience"),
-    stats: Array.from({ length: 5 }, (_, index) =>
-      typeof stats[index] === "number" ? stats[index] : 0
-    ),
-    skills: skills.filter((name): name is string => typeof name === "string"),
-    trait: readText(value, "trait"),
-  };
-}
-
-export const hoursAndMinutes = (seconds: number) => {
-  const minutes = Math.floor(Math.max(0, seconds) / SECONDS_IN_MINUTE);
-  return {
-    hours: Math.floor(minutes / MINUTES_IN_HOUR),
-    minutes: String(minutes % MINUTES_IN_HOUR).padStart(2, "0"),
+    slot: readNum(slot, "slot"),
+    m: month,
+    d: day,
+    wd: weekday,
+    t: time,
+    loc: readText(slot, "location"),
+    lv: readNum(slot, "level", 1),
+    sec: readNum(slot, "playTimeSeconds"),
+    conf: readNum(slot, "confidants"),
+    party: readNum(slot, "thieves"),
+    money: readNum(slot, "money"),
+    diff: DIFFICULTIES[readText(slot, "difficulty")] ?? "Normal",
+    cycle: readNum(slot, "newGamePlus"),
+    first: readText(slot, "firstName"),
   };
 };
 
-export interface Target {
-  palace: Palace;
-  left: number;
-  isInside: boolean;
-}
+const readTopItems = (data: Raw) => {
+  const top: Record<string, unknown> = Object.fromEntries(
+    Object.values(CATEGORIES).map((category) => [category, []])
+  );
+  for (const row of readRecords(data.categories)) {
+    const category = CATEGORIES[readText(row, "category")];
+    if (!category) continue;
+    top[category] = mapRecords(row.top, (item) => {
+      const name = readText(item, "name");
+      return name ? [name, readNum(item, "count")] : null;
+    });
+  }
+  const outfits = isRecord(data.outfits) ? data.outfits : {};
+  top.of = Object.fromEntries(
+    PARTY.filter((name) => readNum(outfits, name.toLowerCase()) > 0).map(
+      (name) => [name, readNum(outfits, name.toLowerCase())]
+    )
+  );
+  return top;
+};
 
-const deadlineOf = (palace: Palace) => yearDay(palace[6], palace[7]);
+const readAwards = (value: unknown, count: number) => {
+  if (!Array.isArray(value)) return undefined;
+  const progress = Array.from({ length: count }, () => 0);
+  for (const award of readRecords(value)) {
+    const id = readNum(award, "id", -1);
+    if (id >= 0 && id < count) progress[id] = readNum(award, "progress");
+  }
+  return progress;
+};
 
-export function targetOf(
-  names: Persona5RoyalNames,
-  date: GameDate,
-  location: string
-): Target {
-  const place = names.locations[location] ?? location;
-  const today = yearDay(date.month, date.day);
-  const inside = names.palaces.find(([id]) => place.includes(id));
-  const palace =
-    inside ??
-    names.palaces.find((item) => deadlineOf(item) >= today) ??
-    names.palaces.at(-1)!;
+const readTables = (files: GameFiles): Persona5RoyalTables => {
+  const names = Object.keys(files).find((name) => name.startsWith("names/"));
   return {
-    palace,
-    left: deadlineOf(palace) - today,
-    isInside: Boolean(inside),
+    ...(files.tables as Persona5RoyalTables),
+    names: files[names ?? "names/en"] as Persona5RoyalTables["names"],
+    places: files.places as Persona5RoyalTables["places"],
+    portraits: files.portraits as Persona5RoyalTables["portraits"],
+  };
+};
+
+export function readPersona5Royal(
+  data: Raw,
+  files: GameFiles
+): Persona5RoyalData {
+  const tables = readTables(files);
+  const { month, day, weekday, time } = readDate(data.date);
+  const persona = readPersona(tables.el ?? {});
+  const rows = readRecords(data.slots).map(readSaveRow);
+  const slots: unknown[] = Array.from({ length: SAVE_SLOTS }, () => null);
+  for (const row of rows) {
+    if (row.slot < 1 || row.slot > SAVE_SLOTS) continue;
+    slots[row.slot - 1] = [
+      row.m,
+      row.d,
+      row.wd,
+      row.t,
+      row.loc,
+      row.lv,
+      row.sec,
+      row.diff,
+      row.cycle,
+      row.first,
+    ];
+  }
+  const last = slots.findLastIndex(Boolean);
+  const first = readText(data, "firstName");
+  const save = {
+    name: `${first} ${readText(data, "lastName")}`.trim(),
+    first,
+    group: readText(data, "teamName"),
+    seconds: readNum(data, "playTimeSeconds"),
+    month,
+    dom: day,
+    wday: weekday,
+    timeName: time,
+    location: readText(data, "location"),
+    cycle: readNum(data, "newGamePlus"),
+    diff: DIFFICULTIES[readText(data, "difficulty")] ?? "Normal",
+    level: readNum(data, "level", 1),
+    clear: readFlag(data, "cleared") ? 1 : 0,
+    money: readNum(data, "money"),
+    social: readSocial(data.stats),
+    confidants: mapRecords(data.confidants, (bond) => {
+      const arcana = readText(bond, "arcana");
+      const rank = Math.min(10, Math.max(1, readNum(bond, "rank", 1)));
+      if (!tables.who[arcana]) return null;
+      return {
+        id: readNum(bond, "id"),
+        arcana,
+        rank,
+        points: readNum(bond, "points"),
+        romance: readFlag(bond, "romance"),
+        sumire: arcana === "Faith" && rank > FAITH_AS_SUMIRE_RANK,
+      };
+    }),
+    party: mapRecords(data.thieves, (member) => {
+      const name = titleCase(readText(member, "member"));
+      if (!(PARTY as readonly string[]).includes(name)) return null;
+      return {
+        name,
+        joined: true,
+        lv: readNum(member, "level", 1),
+        hp: readNum(member, "hp"),
+        sp: readNum(member, "sp"),
+        persona: isRecord(member.persona) ? persona(member.persona) : null,
+      };
+    }),
+    stock: mapRecords(data.personas, persona),
+    comp: Math.min(tables.compTot, readNum(data, "registered")),
+    inv: Object.fromEntries(
+      readRecords(data.categories).flatMap((row) => {
+        const category = CATEGORIES[readText(row, "category")];
+        return category
+          ? [[category, [readNum(row, "distinct"), readNum(row, "total")]]]
+          : [];
+      })
+    ),
+    journey: [...rows].sort(
+      (a, b) =>
+        a.cycle - b.cycle ||
+        ((a.m + 8) % 12) - ((b.m + 8) % 12) ||
+        a.d - b.d ||
+        a.sec - b.sec
+    ),
+  };
+  return {
+    ...tables,
+    saves: { save },
+    slots: { save: slots.slice(0, last + 1) },
+    ex: { ...tables.ex, top: { save: readTopItems(data) } },
+    aw: {
+      ...tables.aw,
+      p: { save: readAwards(data.awards, tables.aw.g.length) },
+    },
   };
 }
-
-export const rulerOf = ([id]: Palace) =>
-  id === FINAL_PALACE ? FINAL_RULER : id;
-
-export const isFinal = ([id]: Palace) => id === FINAL_PALACE;
