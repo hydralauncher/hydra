@@ -6,7 +6,7 @@ import type { UserGame } from "@types";
 const GRID_GAP = 16;
 const COVER_ASPECT_RATIO = 3 / 2;
 const UNMEASURED_ROW_HEIGHT = 300;
-const ROW_OVERSCAN = 2;
+const ROW_OVERSCAN = 4;
 
 // Mirrors .profile-content__games-grid:
 // `repeat(auto-fill, minmax(180px, 1fr))`, 140px on phones.
