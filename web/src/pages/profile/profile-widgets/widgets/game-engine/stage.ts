@@ -3,6 +3,7 @@ import type { EngineTile, GameEngine } from "./engine-types";
 const MAX_SCALE = 1.2;
 const BACKDROP_ZOOM = 1.12;
 const FLOAT_MARGIN_PX = 12;
+const LATE_REFIT_MS = 1500;
 const ENTRANCES = new Set(["in", "pop"]);
 
 const plainText = (html: string) => {
@@ -215,7 +216,7 @@ export function mountStage({
   changes.observe(board, { childList: true });
   const resize = new ResizeObserver(fit);
   resize.observe(host);
-  const settled = setTimeout(refit, 1500);
+  const settled = setTimeout(refit, LATE_REFIT_MS);
   fonts
     .then(() => document.fonts.ready)
     .then(() => {
