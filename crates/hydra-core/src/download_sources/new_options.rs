@@ -42,7 +42,7 @@ pub fn check(db: &Db) -> bool {
     }
     let now_ms = chrono::Utc::now().timestamp_millis();
     let since = stored_or_yesterday(db, keys::DOWNLOAD_SOURCES_CHECK_BASELINE);
-    let changed = count_since(db, &since, None);
+    let changed = count_since(db, &since);
     for (key, value) in [
         (keys::DOWNLOAD_SOURCES_SINCE_VALUE, &since),
         (keys::DOWNLOAD_SOURCES_CHECK_BASELINE, &iso(now_ms)),
@@ -52,16 +52,6 @@ pub fn check(db: &Db) -> bool {
         }
     }
     changed
-}
-
-/// Adds the downloads of `sources`, which came after the last [`check`], to the
-/// badges, counted from the same time. The other sources are not counted again:
-/// that would bring back a badge the user cleared. True when a badge changed.
-pub fn add_sources(db: &Db, sources: &[String]) -> bool {
-    enabled(db) && {
-        let since = stored_or_yesterday(db, keys::DOWNLOAD_SOURCES_SINCE_VALUE);
-        count_since(db, &since, Some(sources))
-    }
 }
 
 /// Whether the badges are on and there is a source to count.
@@ -77,8 +67,7 @@ fn stored_or_yesterday(db: &Db, key: &str) -> String {
         .unwrap_or_else(|| iso(chrono::Utc::now().timestamp_millis() - DAY_MS))
 }
 
-/// Counts every source, or adds only the ones in `added` to the known numbers.
-fn count_since(db: &Db, since: &str, added: Option<&[String]>) -> bool {
+fn count_since(db: &Db, since: &str) -> bool {
     let store = Store::of(db);
     let mut changed = false;
     let _ = db.for_each::<Value>(keys::GAMES, |key, game| {
@@ -91,7 +80,6 @@ fn count_since(db: &Db, since: &str, added: Option<&[String]>) -> bool {
             .read()
             .indexes
             .iter()
-            .filter(|(id, _)| added.is_none_or(|added| added.contains(id)))
             .flat_map(|(_, index)| index.downloads(&page))
             .filter(|download| text(download, "createdAt") > since)
             .count() as u64;
@@ -99,11 +87,6 @@ fn count_since(db: &Db, since: &str, added: Option<&[String]>) -> bool {
             .get("newDownloadOptionsCount")
             .and_then(Value::as_u64)
             .unwrap_or_default();
-        let count = if added.is_some() {
-            known + count
-        } else {
-            count
-        };
         if known == count {
             return;
         }
