@@ -79,10 +79,23 @@ const EMPTY_TABLES = {
 
 const isTables = (value: unknown): value is BmwTables =>
   isRecord(value) &&
-  isRecord(value.items) &&
-  isRecord(value.w) &&
-  Array.isArray(value.trees) &&
-  Array.isArray(value.ach);
+  [
+    value.items,
+    value.w,
+    value.suits,
+    value.tal,
+    value.relics,
+    value.chap,
+    value.shr,
+    value.med,
+    value.twin,
+    value.hub,
+  ].every(isRecord) &&
+  [value.trees, value.ach, value.seen, value.medo, value.spo].every(
+    Array.isArray
+  ) &&
+  isRecord(value.tx) &&
+  [value.tx.t, value.tx.s, value.tx.cd, value.tx.w].every(isRecord);
 
 export const useBmwTables = createGameText(EMPTY_TABLES, isTables);
 
