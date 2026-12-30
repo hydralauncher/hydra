@@ -222,7 +222,8 @@ export function mountStage({
       if (signal.aborted) return;
       engine.fitText();
       refit();
-    });
+    })
+    .catch(() => undefined);
 
   signal.addEventListener("abort", () => {
     clearTimeout(settled);

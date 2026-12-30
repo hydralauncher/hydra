@@ -1080,7 +1080,8 @@ p=lid(p,e0,g.x);p=lid(p,e1,g.y);vec2 v=vec2(p.x/A,p.y);if(v.x<0.||v.x>1.||v.y<0.
         })
         .then(() => {
           if (v.isConnected) pPl1(v);
-        });
+        })
+        .catch(() => {});
       return;
     }
     v.src = vb(u);
@@ -1321,9 +1322,11 @@ p=lid(p,e0,g.x);p=lid(p,e1,g.y);vec2 v=vec2(p.x/A,p.y);if(v.x<0.||v.x>1.||v.y<0.
               VB[u] = u;
             })
         )
-      ).then(() => {
-        if (S1.isConnected) heroVid(R);
-      });
+      )
+        .then(() => {
+          if (S1.isConnected) heroVid(R);
+        })
+        .catch(() => {});
       return;
     }
     const go = (v) => v.play().catch(() => {});
@@ -3014,7 +3017,7 @@ p=lid(p,e0,g.x);p=lid(p,e1,g.y);vec2 v=vec2(p.x/A,p.y);if(v.x<0.||v.x>1.||v.y<0.
       on = b ? W[b - 1] : null,
       rows = r.map((v, i) => [v, i]).filter((x) => x[0] > 0);
     const ds = (v, h) => [...String(v)].map((c) => spr("tf:" + c, h)).join("");
-    const vz = (348 / vn[1]) * (b ? 1 : 1);
+    const vz = 348 / vn[1];
     return (
       '<div class="tl s42 tar7' +
       (E ? " e7" : "") +
