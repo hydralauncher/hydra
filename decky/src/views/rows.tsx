@@ -1,7 +1,7 @@
 import { Field } from "@decky/ui";
 import type { ReactNode } from "react";
 import type { Cloud, Game } from "../backend";
-import { cloudLine, formatDay, formatPlaytime, iconUrl, titleOf } from "../format";
+import { cloudLine, formatDay, formatMoment, formatPlaytime, iconUrl, titleOf } from "../format";
 
 /** The colour of a line that asks something of the player. */
 export const ATTENTION = "#ffc56e";
@@ -27,6 +27,11 @@ function CloudIcon({ attention }: { attention: boolean }) {
 export function CloudStatus({ cloud }: { cloud: Cloud | null | undefined }) {
   const line = cloudLine(cloud);
   if (!line) return null;
+  // The detail goes on after the label: a date keeps its capitals ("Dec 16", "PM").
+  const detail =
+    cloud?.state === "synced"
+      ? formatMoment(cloud.remoteUpdatedAt)
+      : line.detail.charAt(0).toLowerCase() + line.detail.slice(1);
   return (
     <div
       style={{
@@ -39,7 +44,7 @@ export function CloudStatus({ cloud }: { cloud: Cloud | null | undefined }) {
       }}
     >
       <CloudIcon attention={line.attention} />
-      <span>{line.detail && !line.attention ? `${line.label}, ${line.detail.toLowerCase()}` : line.label}</span>
+      <span>{detail && !line.attention ? `${line.label}, ${detail}` : line.label}</span>
     </div>
   );
 }

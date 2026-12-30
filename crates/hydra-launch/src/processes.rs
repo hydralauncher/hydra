@@ -23,6 +23,8 @@ pub struct ProcessInfo {
     pub name: String,
     pub exe: Option<String>,
     pub cwd: Option<String>,
+    /// When it started, in seconds since the Unix epoch.
+    pub started_at: u64,
     /// Linux: WINEPREFIX, STEAM_COMPAT_DATA_PATH, APPIMAGE and
     /// HYDRA_EPIC_INVOCATION_ID only (linux_process.rs ENV_ALLOWLIST).
     pub environ: HashMap<String, String>,
@@ -42,6 +44,15 @@ impl ProcessInfo {
             .get(key)
             .map(String::as_str)
             .filter(|v| !v.is_empty())
+    }
+
+    /// The program it runs: the Windows executable of a Wine process, else
+    /// its own.
+    pub fn program(&self) -> Option<&str> {
+        self.pe_executable_path
+            .as_deref()
+            .or(self.exe.as_deref())
+            .filter(|path| !path.is_empty())
     }
 }
 
@@ -91,6 +102,7 @@ pub(crate) fn sysinfo_list() -> Vec<ProcessInfo> {
                 parent_pid: p.parent().map(|pid| pid.as_u32()),
                 exe: p.exe().map(|e| e.to_string_lossy().into_owned()),
                 cwd: p.cwd().map(|c| c.to_string_lossy().into_owned()),
+                started_at: p.start_time(),
                 ..ProcessInfo::default()
             };
             #[cfg(target_os = "linux")]

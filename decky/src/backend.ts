@@ -43,11 +43,24 @@ export interface Game {
   cloud: Cloud | null;
 }
 
-export interface Status {
+/** The signed-in account. */
+export interface Account {
+  id: string | null;
   displayName: string | null;
   username: string | null;
   profileImageUrl: string | null;
+  createdAt: string | null;
+  /** The account's page on the web. */
+  profileUrl: string | null;
   hasCloud: boolean;
+  /** When Hydra Cloud ends, or ended; `null` when it renews by itself or never was. */
+  cloudEndsAt: string | null;
+  /** The profile's totals: only [`getAccount`] asks for them, `null` when they can't be had. */
+  games?: number | null;
+  playTimeInSeconds?: number | null;
+}
+
+export interface Status extends Account {
   /** The games (keys) the backend holds a session for. */
   running: string[];
   /** The running games whose session adds no Hydra playtime. */
@@ -73,6 +86,9 @@ export interface SweepChange {
 }
 
 export const getStatus = callable<[], Answer<Status>>("status");
+export const getAccount = callable<[], Answer<Account>>("account");
+/** Hydra Cloud's checkout page, signed in as this account. */
+export const getCheckout = callable<[], Answer<{ url: string }>>("checkout");
 export const syncLibrary = callable<[], Answer<unknown>>("sync_library");
 export const getRecents = callable<[], Answer<Game[]>>("recents");
 export const getGame = callable<[string], Answer<Game>>("game");
@@ -176,11 +192,14 @@ export const setCloudAutomatic = callable<[string, boolean], Answer<Cloud>>(
   "cloud_automatic"
 );
 export const sweep = callable<[], Answer<SweepChange[]>>("sweep");
+/** A line in the plugin's log, for problems nobody sees in the panel. */
+export const logProblem = callable<[string], void>("log");
 
 export const getSessionsStartedAt = callable<[], Record<string, number>>(
   "sessions_started_at"
 );
-export const startSession = callable<[string, string, boolean], Answer<SessionStart | null>>(
+/** `startedAt`: when the game started (milliseconds since the epoch) if before now, else 0. */
+export const startSession = callable<[string, string, boolean, number], Answer<SessionStart | null>>(
   "session_start"
 );
 export const resumeSession = callable<[string], void>("session_resume");

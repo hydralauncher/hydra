@@ -1,10 +1,11 @@
 import { definePlugin } from "@decky/api";
-import { PanelSection, PanelSectionRow, Spinner, staticClasses } from "@decky/ui";
+import { PanelSection, PanelSectionRow, Spinner, staticClasses, useQuickAccessVisible } from "@decky/ui";
 import { useEffect } from "react";
 import { HydraLogo } from "./components/hydra-logo";
 import { installPlayBarButton } from "./playbar";
-import { boot, onAppLifetime } from "./sessions";
+import { boot, catchUp, onAppLifetime } from "./sessions";
 import { findGame, useStore } from "./store";
+import { AccountButton, AccountPage } from "./views/account";
 import { Blocked } from "./views/blocked";
 import { GamePage } from "./views/game";
 import { Home } from "./views/home";
@@ -12,12 +13,14 @@ import { Home } from "./views/home";
 function Title() {
   const route = useStore((state) => state.route);
   const game = useStore((state) => (route.name === "game" ? findGame(state, route.key) : undefined));
+  const title = (route.name === "account" ? "Account" : game?.title) || "Hydra";
   return (
-    <div
-      className={staticClasses.Title}
-      style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
-    >
-      {(route.name === "game" && game?.title) || "Hydra"}
+    <div style={{ display: "flex", alignItems: "center", flex: 1, minWidth: 0 }}>
+      {/* the row has the title's shadow too: this one would dim the buttons beside it */}
+      <div className={staticClasses.Title} style={{ flex: 1, minWidth: 0, boxShadow: "none" }}>
+        <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{title}</span>
+      </div>
+      {route.name === "home" && <AccountButton />}
     </div>
   );
 }
@@ -26,9 +29,15 @@ function Content() {
   const status = useStore((state) => state.status);
   const blocked = useStore((state) => state.blocked);
   const route = useStore((state) => state.route);
+  const visible = useQuickAccessVisible();
 
   // Decky's own back button leaves the plugin. The next visit starts at the list.
   useEffect(() => () => useStore.getState().setRoute({ name: "home" }), []);
+
+  // The player opens the panel to see the game they play.
+  useEffect(() => {
+    if (visible && status) catchUp();
+  }, [visible, status]);
 
   if (blocked) return <Blocked reason={blocked} />;
   if (!status) {
@@ -43,6 +52,7 @@ function Content() {
     );
   }
   if (route.name === "game") return <GamePage gameKey={route.key} />;
+  if (route.name === "account") return <AccountPage />;
   return <Home />;
 }
 

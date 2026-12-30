@@ -55,6 +55,8 @@ impl Process {
             parent_pid: (self.id.parent_pid != 0).then_some(self.id.parent_pid),
             name: self.name.clone(),
             exe: self.path.clone(),
+            started_at: (self.id.created - UNIX_EPOCH_FILETIME).max(0) as u64
+                / FILETIME_UNITS_PER_SECOND as u64,
             ..ProcessInfo::default()
         }
     }
@@ -280,24 +282,29 @@ mod tests {
 
     use crate::processes::{ProcessInfo, sysinfo_list};
 
-    type Details = (Option<u32>, String, Option<String>);
+    type Details = (Option<u32>, String, Option<String>, u64);
 
     fn by_pid(list: Vec<ProcessInfo>) -> HashMap<u32, Details> {
         list.into_iter()
-            .map(|p| (p.pid, (p.parent_pid, p.name, p.exe)))
+            .map(|p| (p.pid, (p.parent_pid, p.name, p.exe, p.started_at)))
             .collect()
     }
 
     #[test]
     fn the_snapshot_agrees_with_sysinfo() {
         let before = by_pid(sysinfo_list());
-        let first = by_pid(super::shared_list().to_vec());
-        let cached = by_pid(super::shared_list().to_vec());
+        let mut first = by_pid(super::shared_list().to_vec());
+        let mut cached = by_pid(super::shared_list().to_vec());
         let after = by_pid(sysinfo_list());
         let mut compared = 0;
         for (pid, expected) in before {
             if after.get(&pid) != Some(&expected) {
                 continue;
+            }
+            // sysinfo has no start time for a process it can't open
+            if expected.3 == 0 {
+                first.entry(pid).and_modify(|details| details.3 = 0);
+                cached.entry(pid).and_modify(|details| details.3 = 0);
             }
             assert_eq!(first.get(&pid), Some(&expected), "pid {pid}");
             assert_eq!(cached.get(&pid), Some(&expected), "pid {pid}");
@@ -325,7 +332,7 @@ mod tests {
         let after = super::shared_list();
         assert!(!std::sync::Arc::ptr_eq(&during, &after));
         assert!(after.iter().all(|process| process.pid != pid));
-        let (parent, name, exe) = found.unwrap();
+        let (parent, name, exe, _) = found.unwrap();
         assert_eq!(parent, Some(std::process::id()));
         assert!(name.eq_ignore_ascii_case("ping.exe"));
         assert!(exe.unwrap().to_lowercase().ends_with("\\ping.exe"));
