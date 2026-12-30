@@ -6,7 +6,7 @@ const GAME_FOLDERS: Readonly<Record<string, string>> = {
   "dave-the-diver": "dave-the-diver/v1",
   hades2: "hades-2",
   "nine-sols": "nine-sols/v1",
-  "persona-3-reload": "persona-3-reload/v1",
+  "persona-3-reload": "persona-3-reload/v2",
   re4: "resident-evil-4-2005/v2",
   "resident-evil-7": "resident-evil-7/v2",
 };

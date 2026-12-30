@@ -1,12 +1,6 @@
-import type { WidgetSettings } from "../../layout/layout-document";
-import { isRecord, readSlotSection } from "../slot-game/slot-section";
-import type { SlotSection } from "../slot-game/slot-section";
+import { isRecord } from "../slot-game/slot-section";
 import { makeSlotSettings } from "../slot-game/slot-settings";
-import {
-  useGameSlots,
-  useSlotSection,
-  type SlotSectionState,
-} from "../slot-game/use-slot-section";
+import { useGameSlots } from "../slot-game/use-slot-section";
 import { isP3RType, P3R_STORIES } from "./p3r-types";
 
 export interface P3RStory {
@@ -37,18 +31,3 @@ export const useP3RStories = () =>
 
 export const hasUsableP3RStory = (slots: readonly P3RStory[] | null) =>
   slots?.some((story) => story.hasStats) ?? false;
-
-export const useP3RSection = (
-  widgetId: string,
-  settings: WidgetSettings,
-  type: string,
-  isEditing: boolean
-): SlotSectionState<SlotSection> =>
-  useSlotSection(
-    widgetId,
-    settings,
-    type,
-    isEditing,
-    readSlotSection,
-    stories.read
-  );

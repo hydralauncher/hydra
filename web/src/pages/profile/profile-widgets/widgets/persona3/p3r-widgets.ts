@@ -1,77 +1,56 @@
-import { CompendiumCard, ItemsCard, SocialCard } from "./p3r-bag";
-import { CalendarCard } from "./p3r-calendar";
-import { HeroCard } from "./p3r-hero";
-import { LinksCard } from "./p3r-links";
-import { PartyCard } from "./p3r-party";
-import { PersonaCard } from "./p3r-persona";
-import { RequestsCard } from "./p3r-requests";
-import { SavesCard } from "./p3r-saves";
-import { MoonCard, TodayCard } from "./p3r-sky";
-import { TartarusCard } from "./p3r-tartarus";
-import { p3rWidget } from "./p3r-widget";
+import type { ComponentType } from "react";
+import { createEngineWidget } from "../game-engine/engine-widget";
+import type { EngineGame } from "../game-engine/engine-widget";
+import { createLanguagePicker } from "../game-engine/game-language";
+import type { WidgetProps } from "../widget-props";
+import { readP3R } from "./p3r-data";
+import { p3rFiles } from "./p3r-files";
+import type { P3RData, P3RWidgetType } from "./p3r-types";
+import { readP3RStory } from "./use-p3r";
 
-export const P3RHeroWidget = p3rWidget({
-  type: "g_p3r_hero",
-  sizes: ["3x1", "2x1", "4x1"],
-  Card: HeroCard,
-});
-export const P3RTodayWidget = p3rWidget({
-  type: "g_p3r_today",
-  sizes: ["2x1", "1x1"],
-  Card: TodayCard,
-});
-export const P3RLinksWidget = p3rWidget({
-  type: "g_p3r_links",
-  sizes: ["3x2", "2x2", "4x2"],
-  Card: LinksCard,
-});
-export const P3RCompendiumWidget = p3rWidget({
-  type: "g_p3r_compendium",
-  sizes: ["1x1", "2x1"],
-  Card: CompendiumCard,
-});
-export const P3RSocialWidget = p3rWidget({
-  type: "g_p3r_social",
-  sizes: ["2x2", "3x1"],
-  Card: SocialCard,
-});
-export const P3RItemsWidget = p3rWidget({
-  type: "g_p3r_items",
-  sizes: ["1x1", "2x1"],
-  Card: ItemsCard,
-});
-export const P3RPartyWidget = p3rWidget({
-  type: "g_p3r_party",
-  sizes: ["2x2", "3x2"],
-  Card: PartyCard,
-});
-export const P3RPersonaWidget = p3rWidget({
-  type: "g_p3r_persona",
-  sizes: ["2x3", "4x2"],
-  Card: PersonaCard,
-});
-export const P3RCalendarWidget = p3rWidget({
-  type: "g_p3r_calendar",
-  sizes: ["2x2"],
-  Card: CalendarCard,
-});
-export const P3RMoonWidget = p3rWidget({
-  type: "g_p3r_moon",
-  sizes: ["1x1", "2x1"],
-  Card: MoonCard,
-});
-export const P3RSavesWidget = p3rWidget({
-  type: "g_p3r_saves",
-  sizes: ["4x2"],
-  Card: SavesCard,
-});
-export const P3RRequestsWidget = p3rWidget({
-  type: "g_p3r_requests",
-  sizes: ["4x2"],
-  Card: RequestsCard,
-});
-export const P3RTartarusWidget = p3rWidget({
-  type: "g_p3r_tartarus",
-  sizes: ["4x2"],
-  Card: TartarusCard,
-});
+const game: EngineGame<P3RData> = {
+  prefix: "widget_p3r",
+  load: async () => {
+    const [{ createP3REngine }, { p3rLook }] = await Promise.all([
+      import("./engine/p3r-engine.js"),
+      import("./engine/p3r-look"),
+    ]);
+    return { createEngine: createP3REngine, look: p3rLook };
+  },
+  files: p3rFiles,
+  read: readP3R,
+  readSlot: readP3RStory,
+  ...createLanguagePicker([
+    { id: "en", locale: "en" },
+    { id: "de", locale: "de" },
+    { id: "es", locale: "es" },
+    { id: "fr", locale: "fr" },
+    { id: "it", locale: "it" },
+    { id: "ja", locale: "ja" },
+    { id: "ko", locale: "ko" },
+    { id: "pl", locale: "pl" },
+    { id: "pt-BR", locale: "pt-BR" },
+    { id: "ru", locale: "ru" },
+    { id: "tr", locale: "tr" },
+    { id: "zh", locale: "zh-Hans" },
+  ]),
+};
+
+const widget = (type: P3RWidgetType, tile: string, ...sizes: string[]) =>
+  createEngineWidget(game, { type, tile, sizes });
+
+export const p3rWidgets: Record<P3RWidgetType, ComponentType<WidgetProps>> = {
+  g_p3r_hero: widget("g_p3r_hero", "hero", "3x1", "2x1", "4x1"),
+  g_p3r_today: widget("g_p3r_today", "today", "2x1", "1x1"),
+  g_p3r_moon: widget("g_p3r_moon", "full-moon", "1x1", "2x1"),
+  g_p3r_links: widget("g_p3r_links", "social-links", "3x2", "2x2", "4x2"),
+  g_p3r_social: widget("g_p3r_social", "social-stats", "2x2", "3x1"),
+  g_p3r_party: widget("g_p3r_party", "party", "2x2", "3x2"),
+  g_p3r_persona: widget("g_p3r_persona", "persona", "2x3", "4x2"),
+  g_p3r_compendium: widget("g_p3r_compendium", "compendium", "1x1", "2x1"),
+  g_p3r_items: widget("g_p3r_items", "items", "1x1", "2x1"),
+  g_p3r_calendar: widget("g_p3r_calendar", "calendar", "2x2"),
+  g_p3r_saves: widget("g_p3r_saves", "saves", "4x2"),
+  g_p3r_requests: widget("g_p3r_requests", "requests", "4x2"),
+  g_p3r_tartarus: widget("g_p3r_tartarus", "tartarus", "4x2"),
+};
