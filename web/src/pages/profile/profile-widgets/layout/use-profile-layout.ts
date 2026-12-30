@@ -329,6 +329,9 @@ export function useProfileLayout(
     seedWidgets: loaded?.snapshot.widgets ?? null,
     isDefault: loaded?.overview.isDefault ?? false,
     isSaving,
+    isDirty:
+      state.widgets !== savedRef.current.widgets ||
+      state.highlightColor !== savedRef.current.highlightColor,
     retry,
     save,
     discard,

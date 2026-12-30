@@ -52,6 +52,7 @@ interface ProfileDraftContextValue {
   background: ProfileBackgroundSettings;
   nameError: string | null;
   isSaving: boolean;
+  isDirty: boolean;
   openMedia: MediaKind | null;
   setOpenMedia: (kind: MediaKind | null) => void;
   adjust: (kind: MediaKind, adjust: ShotCrop) => void;
@@ -190,6 +191,12 @@ export function ProfileDraftProvider({
     background,
     nameError,
     isSaving,
+    isDirty:
+      name !== savedName ||
+      bio !== savedBio ||
+      draft.avatar !== undefined ||
+      draft.banner !== undefined ||
+      !isSameBackground(background, savedBackground),
     openMedia,
     setOpenMedia,
     adjust,

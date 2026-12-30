@@ -81,6 +81,7 @@ import { useWidgetActions, type CellTarget } from "./use-widget-actions";
 import { takeThumb } from "./widget-flight";
 import { WidgetFrame } from "./widget-frame";
 import { EditProfileMedia } from "../../edit-profile-modal/edit-profile-media";
+import { LeaveEditGuard } from "../../profile-edit/leave-edit-guard";
 import { useProfileDraft } from "../../profile-edit/profile-draft";
 import { EditTray } from "../edit/edit-tray";
 import { useWidgetTour } from "../tour/use-widget-tour";
@@ -163,7 +164,11 @@ export function WidgetCanvas({
     [overview, seedWidgets, owner, userId]
   );
   const selection = useSelection();
-  const { openMedia, setOpenMedia } = useProfileDraft();
+  const {
+    openMedia,
+    setOpenMedia,
+    isDirty: isProfileDirty,
+  } = useProfileDraft();
 
   useEffect(() => {
     if (!editing) return;
@@ -589,10 +594,27 @@ export function WidgetCanvas({
     if (!editing) onEditingChange(true);
   };
 
+  const cancelEditing = () => {
+    openSettings.cancel();
+    arrivals.cancelAll();
+    layout.discard();
+    hideToast();
+    slideBarOut(layerRef.current);
+    onCancel();
+  };
+
+  const leaveGuard = (
+    <LeaveEditGuard
+      isActive={owner && editing && (isProfileDirty || layout.isDirty)}
+      onLeave={cancelEditing}
+    />
+  );
+
   if (layout.hasLoadFailed) {
     return (
       <div className="widget-canvas">
         <LayoutLoadError onRetry={layout.retry} />
+        {leaveGuard}
         {owner && editing && (
           <EditLayer ref={layerRef}>
             {openMedia && (
@@ -633,6 +655,7 @@ export function WidgetCanvas({
       })}
       data-loaded={layout.isLoaded}
     >
+      {leaveGuard}
       {canArrange && <DotGrid fieldRef={fieldRef} />}
       <TipEnabledContext.Provider value={!editing}>
         <HighlightContext.Provider value={layout.highlightColor}>
@@ -755,14 +778,7 @@ export function WidgetCanvas({
                 wasDragged={() => draggedRef.current}
                 onShowTips={tourActions.showTips}
                 isSaving={isSaving || isSavingProfile}
-                onCancel={() => {
-                  openSettings.cancel();
-                  arrivals.cancelAll();
-                  layout.discard();
-                  hideToast();
-                  slideBarOut(layerRef.current);
-                  onCancel();
-                }}
+                onCancel={cancelEditing}
                 onSave={onSave}
               />
             )}
