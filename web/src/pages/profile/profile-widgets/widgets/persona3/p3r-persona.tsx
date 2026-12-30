@@ -130,6 +130,7 @@ export function PersonaCard({ data, size }: Readonly<P3RCardProps>) {
     <Tile
       size={size}
       name="pers4"
+      phone={size.w === 4}
       style={{ "--h": `${rowHeight(stock.length)}px` } as CSSProperties}
       summary={stock
         .map((persona) => `${gameName(view, persona.name)} ${persona.level}`)

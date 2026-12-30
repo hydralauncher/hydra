@@ -18,11 +18,19 @@ export interface TileSize {
 
 const CELL = 168;
 const GAP = 12;
+const PHONE_WIDTH = 354;
+const PHONE_RATIO = 1.4;
 const TIP_CLASSES = {
   host: "p3r-host",
   tip: "p3r-src",
   layer: "p3r p3r-layer",
 };
+
+export interface TileLayout {
+  w: number;
+  h: number;
+  phone: boolean;
+}
 
 export const tileWidth = (columns: number) => columns * (CELL + GAP) - GAP;
 
@@ -33,6 +41,9 @@ interface TileProps extends HTMLAttributes<HTMLDivElement> {
   bg?: ReactNode;
   tip?: ReactNode;
   interactive?: boolean;
+  fit?: "box" | "column" | "stretch";
+  phone?: boolean;
+  onLayout?: (layout: TileLayout) => void;
 }
 
 export function Tile({
@@ -42,6 +53,9 @@ export function Tile({
   bg,
   tip: hint,
   interactive,
+  fit = "box",
+  phone,
+  onLayout,
   className,
   children,
   style,
@@ -71,10 +85,23 @@ export function Tile({
     return () => observer.disconnect();
   }, []);
 
-  const scale = frame ? Math.min(frame.w / width, frame.h / height) : 1;
-  const full = frame
-    ? { w: frame.w / scale, h: frame.h / scale }
-    : { w: width, h: height };
+  const narrow = Boolean(phone && frame && frame.w / frame.h < PHONE_RATIO);
+  let scale = 1;
+  let full = { w: width, h: height };
+  if (frame) {
+    scale = narrow
+      ? frame.w / PHONE_WIDTH
+      : Math.min(frame.w / width, frame.h / height);
+    full = { w: frame.w / scale, h: frame.h / scale };
+  }
+  const stretched = narrow || fit === "stretch";
+  const boxWidth = stretched ? full.w : width;
+  const boxHeight = stretched || fit === "column" ? full.h : height;
+
+  useLayoutEffect(() => {
+    onLayout?.({ w: full.w, h: full.h, phone: narrow });
+  }, [onLayout, full.w, full.h, narrow]);
+
   const code = `${size.w}${size.h}`;
 
   return (
@@ -87,6 +114,7 @@ export function Tile({
           `s${code}`,
           size.variant && ["szt", `v${code}`],
           name,
+          narrow && "ph",
           className
         )}
         role={interactive ? "group" : "img"}
@@ -106,10 +134,10 @@ export function Tile({
         <div
           className="p3r-box"
           style={{
-            left: (full.w - width) / 2,
-            top: (full.h - height) / 2,
-            width,
-            height,
+            left: (full.w - boxWidth) / 2,
+            top: (full.h - boxHeight) / 2,
+            width: boxWidth,
+            height: boxHeight,
           }}
         >
           {children}

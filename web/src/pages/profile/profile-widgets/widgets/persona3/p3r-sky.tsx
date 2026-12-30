@@ -16,6 +16,7 @@ import { Dg, Fit, Sp, Tip, TipHead, useP3R } from "./p3r-kit";
 import { Tile } from "./p3r-tile";
 import type { P3RCardProps } from "./p3r-widget";
 
+const WAVE_DEPTH = 240;
 const wave = (start: number, swing: number, bottom: number) =>
   `M0 ${start}${Array.from(
     { length: 12 },
@@ -29,7 +30,7 @@ function Wave({
   return (
     <svg
       className={className}
-      viewBox="0 0 1044 168"
+      viewBox={`0 0 1044 ${WAVE_DEPTH}`}
       preserveAspectRatio="none"
     >
       <path d={path} />
@@ -73,6 +74,7 @@ export function TodayCard({ data, size, aigis }: Readonly<P3RCardProps>) {
     <Tile
       size={size}
       name="date4"
+      fit="stretch"
       className={cn(darkHour ? "dh" : night && "nt", aigis && "ax4")}
       summary={shortDate(view, date.month, date.day)}
       tabIndex={0}
@@ -103,7 +105,7 @@ export function TodayCard({ data, size, aigis }: Readonly<P3RCardProps>) {
       <span className="dw4">
         <Sp id={`dw:${kind}`} w={332} />
       </span>
-      <Wave className="w4a" path={wave(52, 22, 168)} />
+      <Wave className="w4a" path={wave(52, 22, WAVE_DEPTH)} />
       <Wave className="w4b" path={wave(72, -20, 118)} />
       <i className="d4f" />
       <div className="d4d">

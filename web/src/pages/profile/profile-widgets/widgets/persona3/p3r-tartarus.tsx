@@ -104,6 +104,8 @@ function Abyss({ data, size }: Readonly<P3RCardProps>) {
     <Tile
       size={size}
       name="tar7"
+      fit="stretch"
+      phone
       className={cn("ab7", !explored && "e7")}
       style={{ "--a1": colors[0], "--a2": colors[1] } as CSSProperties}
       summary={`${title}: ${explored ? `${name} ${depth || ""}, ${summary}` : view.t("widget_p3r_empty_tartarus")}`}
@@ -191,6 +193,8 @@ function Tower({ data, size }: Readonly<P3RCardProps>) {
     <Tile
       size={size}
       name="tar7"
+      fit="stretch"
+      phone
       className={cn(!explored && "e7")}
       summary={`${title}: ${explored ? summary : view.t("widget_p3r_empty_tartarus")}`}
       bg={<i className="sk7" />}

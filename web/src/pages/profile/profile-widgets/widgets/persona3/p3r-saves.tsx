@@ -18,17 +18,19 @@ import {
   shortDate,
 } from "./p3r-data";
 import { EmptyPlate, playTime, useP3R } from "./p3r-kit";
-import { Arrow, Tile } from "./p3r-tile";
+import { Arrow, Tile, tileWidth, type TileLayout } from "./p3r-tile";
 import type { P3RCardProps } from "./p3r-widget";
 import {
   paint,
-  VISIBLE_ROWS,
+  savesView,
+  visibleRows,
   type AtlasName,
   type SaveRow,
   type SavesScene,
 } from "./saves-renderer";
 
 const SLOTS = 20;
+const SLOPE = 564 / 1920;
 const ATLASES: readonly AtlasName[] = ["c", "a", "en", "pt"];
 const DIFFICULTIES = ["peaceful", "easy", "normal", "hard", "merciless"];
 const TIMES = [
@@ -114,8 +116,19 @@ export function SavesCard({ data, size, aigis }: Readonly<P3RCardProps>) {
     };
   }, [data.saves, view, aigis]);
 
+  const [layout, setLayout] = useState<TileLayout>({
+    w: 0,
+    h: 0,
+    phone: false,
+  });
+  const screen = savesView(layout.w, layout.h, layout.phone);
+  const visible = visibleRows(screen);
+  const extra =
+    !screen.phone && layout.w
+      ? Math.max(0, layout.w - tileWidth(size.w)) / 2 / screen.zoom
+      : 0;
   const count = Math.max(SLOTS, rows.highest);
-  const last = count - VISIBLE_ROWS;
+  const last = count - visible;
   const clampScroll = (value: number) => Math.max(0, Math.min(last, value));
   const [chosen, setChosen] = useState<number | null>(null);
   const [turned, setTurned] = useState<number | null>(null);
@@ -134,6 +147,7 @@ export function SavesCard({ data, size, aigis }: Readonly<P3RCardProps>) {
       count: empty ? SLOTS : count,
       selected: empty ? -10 : selected,
       scroll: empty ? 0 : scroll,
+      view: screen,
     };
     const draw = () => paint(scene, element);
     draw();
@@ -163,7 +177,7 @@ export function SavesCard({ data, size, aigis }: Readonly<P3RCardProps>) {
   const go = (next: number) => {
     const index = Math.max(0, Math.min(count - 1, next));
     let top = scroll;
-    if (index - top > VISIBLE_ROWS - 2) top = index - VISIBLE_ROWS + 2;
+    if (index - top > visible - 2) top = index - visible + 2;
     if (index - top < 1) top = index - 1;
     setChosen(index);
     setTurned(clampScroll(top));
@@ -181,12 +195,12 @@ export function SavesCard({ data, size, aigis }: Readonly<P3RCardProps>) {
   };
   const onClick = (event: MouseEvent<HTMLCanvasElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
-    const y = ((event.clientY - box.top) / box.height) * 944;
+    const y = ((event.clientY - box.top) / box.height) * screen.height;
     const top = 119 + (selected - scroll) * 130;
     if (y >= top && y <= top + 170) return;
     if (y < 104) return;
     const index = Math.floor((y - 144) / 130 + scroll);
-    if (index >= scroll && index < count && index < scroll + VISIBLE_ROWS) {
+    if (index >= scroll && index < count && index < scroll + visible) {
       setChosen(index);
       setTurned(scroll);
     }
@@ -205,6 +219,9 @@ export function SavesCard({ data, size, aigis }: Readonly<P3RCardProps>) {
     <Tile
       size={size}
       name="sv8"
+      fit="column"
+      phone
+      onLayout={setLayout}
       className={cn(empty ? "e8" : aigis && "ax8")}
       summary={
         empty
@@ -217,9 +234,16 @@ export function SavesCard({ data, size, aigis }: Readonly<P3RCardProps>) {
     >
       <div className="ld8">
         <svg className="bs8" viewBox="0 0 1920 1200">
-          <path fill="#fff" d="M0 0H1920V585L0 21Z" />
-          <path fill="#030d68" d="M1520 0H1920V117Z" />
-          <g className="lg8" fillRule="evenodd">
+          <path
+            fill="#fff"
+            d={`M${-extra} 0H${1920 + extra}V${585 + extra * SLOPE}L${-extra} ${21 - extra * SLOPE}Z`}
+          />
+          <path fill="#030d68" d={`M${1520 + extra} 0h400v117Z`} />
+          <g
+            className="lg8"
+            fillRule="evenodd"
+            transform={`translate(${extra} 0)`}
+          >
             <path
               transform="translate(1362 224) rotate(16.5)"
               fill="#d8d7da"
@@ -247,7 +271,7 @@ export function SavesCard({ data, size, aigis }: Readonly<P3RCardProps>) {
         onClick={empty ? undefined : onClick}
       />
       {banner && (
-        <span className="pm8">
+        <span className="pm8" style={{ marginLeft: extra * screen.zoom }}>
           <i
             style={{
               left: view.pt ? 1600 : 1650,

@@ -1,6 +1,7 @@
 import {
   useRef,
   useState,
+  type CSSProperties,
   type KeyboardEvent,
   type TransitionEvent,
 } from "react";
@@ -18,7 +19,7 @@ import {
   useP3R,
 } from "./p3r-kit";
 import type { RequestInfo, Word } from "./p3r-text";
-import { Arrow, Tile } from "./p3r-tile";
+import { Arrow, Tile, tileWidth, type TileLayout } from "./p3r-tile";
 import type { P3RCardProps } from "./p3r-widget";
 
 const VISIBLE = 6;
@@ -139,6 +140,14 @@ export function RequestsCard({
   const [selected, setSelected] = useState(0);
   const [first, setFirst] = useState(0);
   const pending = useRef<HTMLElement | null>(null);
+  const [layout, setLayout] = useState<TileLayout>({
+    w: 0,
+    h: 0,
+    phone: false,
+  });
+  const height = tileWidth(size.h);
+  const spare = !layout.phone && layout.h ? Math.max(0, layout.h - height) : 0;
+  const visible = VISIBLE + Math.floor(spare / ROW);
   const table = view.text.requests[aigis ? "aigis" : "main"];
   const list = mapRecords<Request>(data.requests, (item) => {
     const number = readNum(item, "number");
@@ -174,7 +183,7 @@ export function RequestsCard({
     );
   }
 
-  const last = Math.max(0, list.length - VISIBLE);
+  const last = Math.max(0, list.length - visible);
   const scrollTo = (next: number) => {
     const top = Math.max(0, Math.min(last, next));
     setFirst(top);
@@ -184,15 +193,15 @@ export function RequestsCard({
     const index = Math.max(0, Math.min(list.length - 1, next));
     setSelected(index);
     return scrollTo(
-      index > first + VISIBLE - 1 ? index - VISIBLE + 1 : Math.min(index, first)
+      index > first + visible - 1 ? index - visible + 1 : Math.min(index, first)
     );
   };
   const onKeyDown = (event: KeyboardEvent) => {
     const moves: Record<string, number> = {
       ArrowDown: current + 1,
       ArrowUp: current - 1,
-      PageDown: current + VISIBLE,
-      PageUp: current - VISIBLE,
+      PageDown: current + visible,
+      PageUp: current - visible,
       Home: 0,
       End: list.length - 1,
     };
@@ -213,14 +222,23 @@ export function RequestsCard({
       row.focus({ preventScroll: true });
     }
   };
-  const thumb = Math.max(16, (VISIBLE / list.length) * VISIBLE * ROW);
+  const thumb = Math.max(16, (visible / list.length) * visible * ROW);
   const thumbTop =
-    ((VISIBLE * ROW - thumb) * first) / Math.max(1, list.length - VISIBLE);
+    ((visible * ROW - thumb) * first) / Math.max(1, list.length - visible);
 
   return (
     <Tile
       size={size}
       name="req6"
+      fit="column"
+      phone
+      onLayout={setLayout}
+      style={
+        {
+          "--x": `${spare}px`,
+          "--n": visible,
+        } as CSSProperties
+      }
       summary={`${title} ${completed}/${total}`}
       interactive
       tabIndex={0}
@@ -276,7 +294,7 @@ export function RequestsCard({
                   <Digits value={request.number} h={17} />
                 </span>
                 <b>
-                  <Fit max={292}>{pick(view, info.t)}</Fit>
+                  <Fit max={layout.phone ? 204 : 292}>{pick(view, info.t)}</Fit>
                 </b>
                 <span className="d6">
                   {info.e ? shortDate(view, info.e[0], info.e[1]) : <i />}
@@ -290,7 +308,7 @@ export function RequestsCard({
           })}
         </div>
       </div>
-      {list.length > VISIBLE && (
+      {list.length > visible && (
         <>
           <span className="sb6">
             <i style={{ height: thumb, top: thumbTop }} />
