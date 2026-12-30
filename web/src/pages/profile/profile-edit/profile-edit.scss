@@ -14,6 +14,7 @@ $hover-duration: 0.2s;
   border: 1px solid $field-border;
   border-radius: 8px;
   background-color: $field-bg;
+  backdrop-filter: blur(18px);
   font-family: inherit;
   transition:
     border-color ease $hover-duration,
