@@ -37,6 +37,13 @@ $hover-duration: 0.2s;
   }
 }
 
+@keyframes profile-error-in {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+}
+
 @keyframes profile-chip-in {
   from {
     opacity: 0;
@@ -108,10 +115,58 @@ $hover-duration: 0.2s;
     }
   }
 
+  &__name-place {
+    position: relative;
+    display: flex;
+    align-self: stretch;
+  }
+
   &__error {
+    position: absolute;
+    z-index: 2;
+    bottom: calc(100% + 10px);
+    left: -#{$field-pad + 1px};
+    width: max-content;
+    max-width: 100%;
+    box-sizing: border-box;
     margin: 0;
+    padding: 6px 10px;
+    border: 1px solid $float-border;
+    border-radius: 8px;
+    background: $float-bg;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
     font-size: globals.$hint-font-size;
+    line-height: 18px;
     color: $overlap-text;
+    pointer-events: none;
+    animation: profile-error-in 0.18s ease-out;
+
+    &::after {
+      content: "";
+      position: absolute;
+      top: 100%;
+      left: 16px;
+      width: 8px;
+      height: 8px;
+      box-sizing: border-box;
+      border: solid $float-border;
+      border-width: 0 1px 1px 0;
+      background: inherit;
+      translate: 0 -4px;
+      rotate: 45deg;
+    }
+
+    @include globals.phone {
+      right: 0;
+      bottom: calc(100% + 6px);
+      left: auto;
+      max-width: calc(100% - 92px);
+
+      &::after {
+        right: 16px;
+        left: auto;
+      }
+    }
   }
 
   &__banner-tools {

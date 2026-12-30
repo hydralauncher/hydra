@@ -12,23 +12,25 @@ export function ProfileHeroFields() {
 
   return (
     <>
-      <input
-        type="text"
-        className="profile-edit__name"
-        value={name}
-        aria-label={t("display_name")}
-        aria-invalid={nameError !== null}
-        aria-describedby={nameError ? errorId : undefined}
-        autoComplete="off"
-        spellCheck={false}
-        disabled={isSaving}
-        onChange={(event) => change({ name: event.target.value })}
-      />
-      {nameError && (
-        <p id={errorId} className="profile-edit__error" role="alert">
-          {nameError}
-        </p>
-      )}
+      <div className="profile-edit__name-place">
+        <input
+          type="text"
+          className="profile-edit__name"
+          value={name}
+          aria-label={t("display_name")}
+          aria-invalid={nameError !== null}
+          aria-describedby={nameError ? errorId : undefined}
+          autoComplete="off"
+          spellCheck={false}
+          disabled={isSaving}
+          onChange={(event) => change({ name: event.target.value })}
+        />
+        {nameError && (
+          <p id={errorId} className="profile-edit__error" role="alert">
+            {nameError}
+          </p>
+        )}
+      </div>
       <div className="profile-edit__bio-place">
         <p className="profile-showcase-hero__bio" aria-hidden>
           {bio || bioPlaceholder}
