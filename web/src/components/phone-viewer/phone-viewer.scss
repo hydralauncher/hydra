@@ -554,6 +554,12 @@ $fade: 0.2s;
   }
 
   &__sheet {
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    color: inherit;
+
     @include sheet.surface;
     @include sheet.enter;
 

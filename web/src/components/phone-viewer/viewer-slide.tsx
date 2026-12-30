@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -50,7 +51,7 @@ export function ViewerSlide({
   const isActive = offset === 0;
   const shownAspect = aspect ?? loadedAspect ?? DEFAULT_ASPECT;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = mediaRef.current;
     if (!element) return;
     const onLoad = ({ target }: Event) => {

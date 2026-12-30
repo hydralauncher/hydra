@@ -18,7 +18,7 @@ export function ViewerSheet({
   children,
 }: Readonly<ViewerSheetProps>) {
   const { t } = useTranslation("screenshots");
-  const sheetRef = useRef<HTMLElement>(null);
+  const sheetRef = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -32,10 +32,10 @@ export function ViewerSheet({
   }, [isOpen]);
 
   return (
-    <section
+    <dialog
       ref={sheetRef}
       className={cn("phone-viewer__sheet", `phone-viewer__sheet--${kind}`)}
-      role="dialog"
+      open={isOpen}
       aria-modal="true"
       aria-label={label}
       tabIndex={-1}
@@ -50,6 +50,6 @@ export function ViewerSheet({
         onClick={onClose}
       />
       {children}
-    </section>
+    </dialog>
   );
 }

@@ -109,9 +109,8 @@ const closeBefore = (onDone: () => void) => (action: () => void) => () => {
   action();
 };
 
-const openReport = (isSignedIn: boolean, showReportModal: () => void) => {
-  if (isSignedIn) showReportModal();
-  else void bridge.openAuthWindow(AuthPage.SignIn);
+const openSignIn = () => {
+  void bridge.openAuthWindow(AuthPage.SignIn);
 };
 
 interface ShotOptionsProps {
@@ -205,9 +204,7 @@ export function ShotOptions({
           icon={ReportIcon}
           label={t(isReported ? "reported" : "report_screenshot")}
           isDisabled={isReported || actions.reportingIds.has(id)}
-          onSelect={select(() =>
-            openReport(Boolean(userDetails), modals.showReportModal)
-          )}
+          onSelect={select(userDetails ? modals.showReportModal : openSignIn)}
         />
       )}
     </>
@@ -294,7 +291,7 @@ export function SouvenirOptions({
           icon={ReportIcon}
           label={t(isReported ? "souvenir_reported" : "report_souvenir")}
           isDisabled={isReporting || isReported}
-          onSelect={select(() => openReport(canLike, modals.showReportModal))}
+          onSelect={select(canLike ? modals.showReportModal : openSignIn)}
         />
       )}
     </>

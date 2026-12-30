@@ -68,7 +68,7 @@ const getAxis = (x: number, y: number): Axis | null => {
 
 const getSpeed = ({ samples }: Gesture, axis: Axis) => {
   const first = samples[0];
-  const last = samples[samples.length - 1];
+  const last = samples.at(-1) ?? first;
   const elapsed = last.time - first.time;
   return elapsed > 0 ? (last[axis] - first[axis]) / elapsed : 0;
 };
@@ -136,7 +136,11 @@ export function useSwipe(
   }, [activeKey, index, keys, trackRef]);
 
   useEffect(() => {
-    if (isLocked) zoomRef.current?.reset(true);
+    if (!isLocked) return;
+    zoomRef.current?.reset(true);
+    if (!gestureRef.current) return;
+    gestureRef.current = null;
+    placeRef.current(0, 0, true);
   }, [isLocked]);
 
   useEffect(() => {
@@ -214,9 +218,8 @@ export function useSwipe(
     const moveZoomed = (previous: Sample, sample: Sample) => {
       if (pointers.size > 1) {
         if (!isPinching) return;
-        const [other] = [...pointers.values()].filter(
-          (point) => point !== sample
-        );
+        const other = [...pointers.values()].find((point) => point !== sample);
+        if (!other) return;
         zoom.move(
           getMiddle(previous, other),
           getMiddle(sample, other),
@@ -233,6 +236,7 @@ export function useSwipe(
       if (!previous) return;
       const sample = toSample(event);
       pointers.set(event.pointerId, sample);
+      if (latestRef.current.isLocked) return;
       if (pointers.size > 1 || zoom.isZoomed) {
         moveZoomed(previous, sample);
         return;
@@ -315,6 +319,7 @@ export function useSwipe(
     };
 
     const onResize = () => zoom.reset(false);
+    onPageZoom();
 
     surface.addEventListener("pointerdown", onPointerDown);
     surface.addEventListener("pointermove", onPointerMove);
