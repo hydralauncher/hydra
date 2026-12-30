@@ -13,6 +13,7 @@ import type { Re4WidgetType } from "../widgets/re4/re4-types";
 import type { DaveWidgetType } from "../widgets/dave/dave-types";
 import type { HadesWidgetType } from "../widgets/hades/hades-types";
 import type { Hades2WidgetType } from "../widgets/hades2/hades2-types";
+import type { P3RWidgetType } from "../widgets/persona3/p3r-types";
 import type { Re7WidgetType } from "../widgets/re7/re7-types";
 import type { NineSolsWidgetType } from "../widgets/nine-sols/nine-sols-types";
 
@@ -44,7 +45,8 @@ export type WidgetType =
   | HadesWidgetType
   | Hades2WidgetType
   | Re7WidgetType
-  | NineSolsWidgetType;
+  | NineSolsWidgetType
+  | P3RWidgetType;
 
 export type WidgetSettings = Record<string, unknown>;
 

@@ -223,6 +223,25 @@ import { HxRankWidget as Hx2RankWidget } from "../widgets/hades2/hx2-rank-widget
 
 export type WidgetCategory = "profile" | "stats" | "games";
 
+import { P3RSettings } from "../settings/p3r-settings";
+import type { P3RWidgetType } from "../widgets/persona3/p3r-types";
+import { normalizeP3RSettings } from "../widgets/persona3/use-p3r";
+import {
+  P3RCalendarWidget,
+  P3RCompendiumWidget,
+  P3RHeroWidget,
+  P3RItemsWidget,
+  P3RLinksWidget,
+  P3RMoonWidget,
+  P3RPartyWidget,
+  P3RPersonaWidget,
+  P3RRequestsWidget,
+  P3RSavesWidget,
+  P3RSocialWidget,
+  P3RTartarusWidget,
+  P3RTodayWidget,
+} from "../widgets/persona3/p3r-widgets";
+
 export type StatsGame =
   | "balatro"
   | "cuphead"
@@ -232,7 +251,8 @@ export type StatsGame =
   | "resident-evil-7"
   | "hades"
   | "hades2"
-  | "nine-sols";
+  | "nine-sols"
+  | "persona-3-reload";
 
 export interface WidgetSpec extends WidgetShape {
   id: WidgetType;
@@ -361,6 +381,24 @@ const nineSols = (
   Component: ComponentType<WidgetProps>
 ): WidgetPresentation =>
   spec(id, "games", { flush: true, statsGame: "nine-sols", Component });
+
+const p3r = (
+  id: P3RWidgetType,
+  Component: ComponentType<WidgetProps>
+): WidgetPresentation =>
+  spec(id, "games", {
+    flush: true,
+    statsGame: "persona-3-reload",
+    normalizeSettings: normalizeP3RSettings,
+    Component,
+    Settings: P3RSettings,
+  });
+
+const p3rMain = (
+  id: P3RWidgetType,
+  Component: ComponentType<WidgetProps>
+): WidgetPresentation =>
+  spec(id, "games", { flush: true, statsGame: "persona-3-reload", Component });
 
 export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
   spec("now", "profile", {
@@ -602,6 +640,19 @@ export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
   nineSols("g_nine_sols_database", NineSolsDatabaseWidget),
   nineSols("g_nine_sols_heals", NineSolsHealsWidget),
   nineSols("g_nine_sols_qi", NineSolsQiWidget),
+  p3r("g_p3r_hero", P3RHeroWidget),
+  p3r("g_p3r_today", P3RTodayWidget),
+  p3rMain("g_p3r_links", P3RLinksWidget),
+  p3r("g_p3r_compendium", P3RCompendiumWidget),
+  p3r("g_p3r_social", P3RSocialWidget),
+  p3r("g_p3r_items", P3RItemsWidget),
+  p3r("g_p3r_party", P3RPartyWidget),
+  p3r("g_p3r_persona", P3RPersonaWidget),
+  p3rMain("g_p3r_calendar", P3RCalendarWidget),
+  p3rMain("g_p3r_moon", P3RMoonWidget),
+  p3r("g_p3r_saves", P3RSavesWidget),
+  p3r("g_p3r_requests", P3RRequestsWidget),
+  p3r("g_p3r_tartarus", P3RTartarusWidget),
 ];
 
 const BY_ID = new Map(WIDGET_REGISTRY.map((item) => [item.id, item]));

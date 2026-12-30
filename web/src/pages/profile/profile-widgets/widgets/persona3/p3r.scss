@@ -1,0 +1,51 @@
+.p3r,
+.p3r-fit {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.p3r {
+  font:
+    15px/1.35 "P3R Amr",
+    "Segoe UI",
+    sans-serif;
+  color: #fff;
+}
+
+.p3r .p3r-fit .tl {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+
+.p3r .p3r-box {
+  position: absolute;
+}
+
+.p3r .p3r-src[hidden] {
+  display: none;
+}
+
+.p3r-filters {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+.p3r-layer {
+  position: static;
+  width: auto;
+  height: auto;
+  overflow: visible;
+}
+
+.p3r .pr7:has(> :nth-child(7)) {
+  top: 36px;
+
+  .rw7 {
+    height: 30px;
+  }
+}
