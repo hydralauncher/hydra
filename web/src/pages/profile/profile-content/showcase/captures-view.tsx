@@ -162,7 +162,7 @@ function Captures({
   const showCommentCount = isFeatureEnabled(Feature.ScreenshotComments);
   const userId = userProfile.id;
   const hasCloud = Boolean(userProfile.hasActiveSubscription);
-  const isPhone = usePhoneLayout() !== null;
+  const hasPhoneViewer = usePhoneLayout() !== null;
   const topRef = useRef<HTMLDivElement>(null);
   const [sort, setSort] = useState(readCaptureSort);
   const [souvenirSort, setSouvenirSort] = useState(readCaptureSouvenirSort);
@@ -391,7 +391,7 @@ function Captures({
   const endRef = useLoadAhead(
     canLoadNext,
     isViewedCardComing ||
-      (isPhone && needsMoreCaptures(viewedKey, items, loadedItems)),
+      (hasPhoneViewer && needsMoreCaptures(viewedKey, items, loadedItems)),
     loadNext
   );
 
@@ -642,7 +642,7 @@ function Captures({
       {renderContent()}
       <div ref={endRef} />
 
-      {isPhone ? (
+      {hasPhoneViewer ? (
         <>
           <PhoneViewer
             items={viewerItems}
