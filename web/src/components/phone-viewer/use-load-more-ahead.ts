@@ -11,6 +11,7 @@ export function useLoadMoreAhead(
   const isNeeded = isNearListEnd(index, length);
 
   useEffect(() => {
+    if (!isNeeded) attemptRef.current = null;
     const attempt = `${index}:${length}`;
     if (!isNeeded || !onLoadMore || attemptRef.current === attempt) return;
     attemptRef.current = attempt;
