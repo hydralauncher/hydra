@@ -64,7 +64,9 @@ function SpiritsCard({ data, v }: Readonly<CardProps<SpiritDesign>>) {
       : 8000 + (equipped % 100);
   }
   const first = got.includes(equippedBase) ? equippedBase : got[0];
-  const { selected, popped, pick, onKeyDown } = usePicks(first);
+  const { selected, popped, pick, onKeyDown } = usePicks(first, (id) =>
+    by.has(id)
+  );
 
   if (v.count) {
     const item =

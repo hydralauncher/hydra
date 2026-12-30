@@ -37,7 +37,9 @@ function MedCard({ data, v }: Readonly<CardProps<MedDesign>>) {
   const all = tables.medo;
   const got = visited(data, tables);
   const has = new Set(got);
-  const { selected, popped, pick, onKeyDown } = usePicks(got[got.length - 1]);
+  const { selected, popped, pick, onKeyDown } = usePicks(got.at(-1)!, (id) =>
+    has.has(id)
+  );
   const P = v.cw + 6;
   const Q = v.chh + 6;
   const spot = tables.med[selected];

@@ -98,7 +98,9 @@ function DiaryBody({
   );
   const [open, setOpen] = useState(firstGroup);
   const [turned, setTurned] = useState(false);
-  const rows = usePicks<number>(latest ?? groups[firstGroup].got[0]);
+  const rows = usePicks<number>(latest ?? groups[firstGroup].got[0], (id) =>
+    by.has(id)
+  );
   const listRef = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {

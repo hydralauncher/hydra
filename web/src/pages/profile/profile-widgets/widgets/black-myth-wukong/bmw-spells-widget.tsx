@@ -18,7 +18,9 @@ const spellsOf = (data: Record<string, unknown>, tables: BmwTables) =>
 function SpellsCard({ data, v }: Readonly<CardProps<SpellDesign>>) {
   const view = useBmw();
   const spells = spellsOf(data, view.tables);
-  const { selected, popped, pick, onKeyDown } = usePicks(spells[0]);
+  const { selected, popped, pick, onKeyDown } = usePicks(spells[0], (id) =>
+    spells.includes(id)
+  );
   const [aimed, setAimed] = useState<number | null>(null);
   const items = new Map(
     spells.map((id) => {

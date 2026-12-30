@@ -234,7 +234,10 @@ export interface Picks<K> {
   onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
 }
 
-export function usePicks<K extends string | number>(initial: K): Picks<K> {
+export function usePicks<K extends string | number>(
+  initial: K,
+  exists: (key: K) => boolean = () => true
+): Picks<K> {
   const [state, setState] = useState<{ selected: K; popped: K | null }>({
     selected: initial,
     popped: null,
@@ -261,7 +264,8 @@ export function usePicks<K extends string | number>(initial: K): Picks<K> {
     event.preventDefault();
     buttons[buttons.indexOf(button) + step]?.focus();
   }, []);
-  return { ...state, pick, onKeyDown };
+  const selected = exists(state.selected) ? state.selected : initial;
+  return { selected, popped: state.popped, pick, onKeyDown };
 }
 
 const TAB: Record<string, number> = {

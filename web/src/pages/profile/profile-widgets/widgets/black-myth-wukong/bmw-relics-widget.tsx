@@ -33,7 +33,8 @@ function RelicsCard({ data, v }: Readonly<CardProps<RelicDesign>>) {
   const ids = relicIds(tables);
   const by = new Map(list<Relic>(data.relics).map((r) => [r.id, r]));
   const { selected, popped, pick, onKeyDown } = usePicks(
-    ids.find((id) => by.has(id))!
+    ids.find((id) => by.has(id))!,
+    (id) => by.has(id)
   );
   const { k } = v;
   const [cx, cy] = v.at;

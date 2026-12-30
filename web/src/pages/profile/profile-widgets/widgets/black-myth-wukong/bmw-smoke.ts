@@ -14,6 +14,7 @@ export function startSmoke(canvas: HTMLCanvasElement, source: SmokeSource) {
     antialias: false,
   });
   if (!gl) return () => undefined;
+  const release = () => gl.getExtension("WEBGL_lose_context")?.loseContext();
   const program = gl.createProgram()!;
   const attach = (type: number, code: string) => {
     const shader = gl.createShader(type)!;
@@ -24,7 +25,7 @@ export function startSmoke(canvas: HTMLCanvasElement, source: SmokeSource) {
   attach(gl.VERTEX_SHADER, VERTEX);
   attach(gl.FRAGMENT_SHADER, source.fs);
   gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return () => undefined;
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return release;
   gl.useProgram(program);
   const time = gl.getUniformLocation(program, "T");
 
@@ -99,5 +100,6 @@ export function startSmoke(canvas: HTMLCanvasElement, source: SmokeSource) {
     stopped = true;
     observer.disconnect();
     if (frame) cancelAnimationFrame(frame);
+    release();
   };
 }
