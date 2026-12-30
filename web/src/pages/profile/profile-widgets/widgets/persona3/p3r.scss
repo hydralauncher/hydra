@@ -246,6 +246,9 @@
 
   .p4l {
     top: 36px;
+    height: 168px;
+    overflow: hidden auto;
+    scrollbar-width: thin;
     --h: 24px;
   }
 
@@ -292,6 +295,58 @@
 .p3r .date4 svg.w4a,
 .p3r .date4 svg.w4b {
   height: 240px;
+}
+
+.p3r .tl.pers4.e0.ph {
+  .p4e {
+    top: 40px;
+  }
+
+  .p4q {
+    zoom: 0.8;
+    right: 30px;
+    top: 30px;
+  }
+}
+
+.p3r .tl.req6.e6.ph .epl {
+  left: 0;
+  bottom: 110px;
+}
+
+.p3r .tl.ab7.ph {
+  .pi7 {
+    left: 10px !important;
+    top: 4px;
+    zoom: 0.7;
+  }
+
+  .ti7 {
+    left: 66px;
+    top: 14px;
+  }
+
+  .pa7 {
+    top: 66px;
+    width: 224px;
+  }
+
+  .mp7 {
+    left: 222px;
+    top: 100px;
+    transform: scale(0.5);
+    transform-origin: 0 0;
+  }
+
+  .wd7 {
+    left: 236px;
+  }
+
+  .ba7 {
+    left: 0;
+    bottom: 14px;
+    width: 330px;
+  }
 }
 
 .p3r .pr7:has(> :nth-child(7)) {

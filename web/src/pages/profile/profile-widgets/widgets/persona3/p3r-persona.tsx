@@ -94,6 +94,7 @@ export function PersonaCard({ data, size }: Readonly<P3RCardProps>) {
       <Tile
         size={size}
         name="pers4"
+        phone={size.w === 4}
         className="e0"
         summary={view.t("widget_p3r_empty_stock")}
         bg={bg}

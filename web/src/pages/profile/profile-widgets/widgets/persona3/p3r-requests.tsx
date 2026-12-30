@@ -173,6 +173,8 @@ export function RequestsCard({
       <Tile
         size={size}
         name="req6"
+        fit="column"
+        phone
         className="e6"
         summary={view.t("widget_p3r_empty_requests")}
       >
@@ -294,7 +296,7 @@ export function RequestsCard({
                   <Digits value={request.number} h={17} />
                 </span>
                 <b>
-                  <Fit max={layout.phone ? 204 : 292}>{pick(view, info.t)}</Fit>
+                  <Fit max={layout.phone ? 188 : 292}>{pick(view, info.t)}</Fit>
                 </b>
                 <span className="d6">
                   {info.e ? shortDate(view, info.e[0], info.e[1]) : <i />}
