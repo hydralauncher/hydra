@@ -316,7 +316,7 @@ const LOOSE_DECK_GAIN = 1.2;
 const RANK_ART = { rank: [0.5, 0.5], max: [0.75, 0.45] } as const;
 const CARD_TILTS = [-2.4, -1.2, 0, 1.2, 2.4];
 const FAITH_ABILITIES = 36;
-const FAITH_IDS = [33, 34];
+const FAITH_IDS = new Set([33, 34]);
 const SUMIRE = "Sumire";
 const ARCANA_ROOM = { w: 176, size: 22 };
 const ABILITY_ROOM = { w: 400, size: 23 };
@@ -336,7 +336,7 @@ function ConfidantAbility({ confidant }: Readonly<{ confidant: Confidant }>) {
   const { id, rank, points } = confidant;
   const isMax = rank >= MAX_RANK;
   const abilities =
-    names.abilities[FAITH_IDS.includes(id) ? FAITH_ABILITIES : id] ?? [];
+    names.abilities[FAITH_IDS.has(id) ? FAITH_ABILITIES : id] ?? [];
   const ability = isMax
     ? (abilities.findLast(([at]) => at === MAX_RANK) ?? abilities.at(-1))
     : abilities.find(([at]) => at > rank);

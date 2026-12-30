@@ -228,7 +228,7 @@ export function targetOf(
   const palace =
     inside ??
     names.palaces.find((item) => deadlineOf(item) >= today) ??
-    names.palaces[names.palaces.length - 1];
+    names.palaces.at(-1)!;
   return {
     palace,
     left: deadlineOf(palace) - today,

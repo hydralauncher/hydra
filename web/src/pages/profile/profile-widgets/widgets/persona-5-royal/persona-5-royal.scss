@@ -1254,7 +1254,9 @@ $font-condensed:
       left: -4px;
       top: -6px;
       color: #ff3b6b;
-      font: 20px/1 Arial;
+      font:
+        20px/1 Arial,
+        sans-serif;
       text-shadow:
         1px 1px 0 #000,
         -1px -1px 0 #fff;
@@ -3195,7 +3197,9 @@ $font-condensed:
     z-index: 3;
     transform: rotate(-8deg) scale(0.4);
     opacity: 0;
-    transition: 0.4s cubic-bezier(0.2, 1.6, 0.4, 1);
+    transition:
+      opacity 0.4s cubic-bezier(0.2, 1.6, 0.4, 1),
+      transform 0.4s cubic-bezier(0.2, 1.6, 0.4, 1);
   }
 
   &:before {
@@ -4412,7 +4416,6 @@ $font-condensed:
     right: -10px;
     top: 8px;
     height: 32px;
-    color: #0a0a0a;
 
     b {
       position: absolute;
@@ -4427,6 +4430,7 @@ $font-condensed:
         sans-serif;
       white-space: nowrap;
       font-size: 14px;
+      color: #0a0a0a;
     }
   }
 
@@ -4440,13 +4444,13 @@ $font-condensed:
     right: -12px;
     top: 48px;
     height: 70px;
-    color: #0a0a0a;
 
     > span {
       position: absolute;
       inset: 3px 5px 4px 3px;
       background: #fff;
       clip-path: polygon(0 8%, 100% 0, 97% 100%, 3% 95%);
+      color: #0a0a0a;
     }
 
     .p5r-tip__arcana-label {
