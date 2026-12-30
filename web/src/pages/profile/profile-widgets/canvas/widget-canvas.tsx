@@ -14,7 +14,6 @@ import { useTranslation } from "react-i18next";
 import cn from "classnames";
 import {
   GRID_COLUMNS,
-  fits,
   offeredRows,
   overlaps,
   sizeLabel,
@@ -29,6 +28,7 @@ import {
   type WidgetType,
 } from "../layout/layout-document";
 import { maxRows } from "../layout/layout-rules";
+import type { RoomChange } from "../layout/make-room";
 import { useProfileLayout } from "../layout/use-profile-layout";
 import { WidgetMini } from "../registry/widget-mini";
 import { HighlightContext } from "../widgets/highlight-context";
@@ -61,7 +61,7 @@ import {
   type PendingFlip,
 } from "./drop-motion";
 import { useArrivals } from "./use-arrivals";
-import { useCanvasDrag, type DragInfo } from "./use-canvas-drag";
+import { useCanvasDrag, type DragInfo, type DragKind } from "./use-canvas-drag";
 import { useCanvasKeys } from "./use-canvas-keys";
 import { useCanvasToast } from "./use-canvas-toast";
 import { scrollToWidget } from "./page-scroll";
@@ -76,8 +76,14 @@ import {
 } from "./use-open-settings";
 import { trayContent, useSelection, type TrayContent } from "./use-selection";
 import { useTrayPlacement, type TrayBox } from "./use-tray-placement";
+import { useSettled } from "./use-settled";
 import { useTitleOffset } from "./use-title-offset";
-import { useWidgetActions, type CellTarget } from "./use-widget-actions";
+import {
+  arrange,
+  useWidgetActions,
+  type CellTarget,
+} from "./use-widget-actions";
+import { useWidgetShift } from "./use-widget-shift";
 import { takeThumb } from "./widget-flight";
 import { WidgetFrame } from "./widget-frame";
 import { EditProfileMedia } from "../../edit-profile-modal/edit-profile-media";
@@ -90,7 +96,14 @@ import { hideTip } from "../tooltip/cursor-tip-store";
 import { TipEnabledContext } from "../tooltip/use-tip";
 import "./widget-canvas.scss";
 
+const CHANGE_OF: Record<DragKind, RoomChange> = {
+  move: "move",
+  resize: "resize",
+  new: "add",
+};
+
 const NEW_MS = 700;
+const MAKE_ROOM_MS = 90;
 const CLICK_BLOCK_MS = 80;
 
 const TOAST_BOTTOM = 64;
@@ -292,13 +305,18 @@ export function WidgetCanvas({
     return true;
   };
 
+  const handledShift = useRef<string | null>(null);
   const { drag, ghost, chipRef, draggedRef, startDrag, consumeFlip } =
     useCanvasDrag({
       gridRef,
       enabled: canArrange,
       placed,
-      onMove: actions.updateRect,
-      onResize: actions.updateRect,
+      onMove: (id, rect) => {
+        if (actions.place(id, rect, "move")) handledShift.current = id;
+      },
+      onResize: (id, rect) => {
+        if (actions.place(id, rect, "resize")) handledShift.current = id;
+      },
       onDrop: (type, rect) => {
         const id = actions.add(type, rect);
         if (id) {
@@ -409,8 +427,10 @@ export function WidgetCanvas({
     ...actions,
     resizeTo: (id: string, size: WidgetSize) => {
       const from = gridRef.current ? rectOf(gridRef.current, id) : null;
+      if (!resizeTo(id, size)) return false;
       pendingResize.current = { id, from };
-      resizeTo(id, size);
+      handledShift.current = id;
+      return true;
     },
   };
 
@@ -518,6 +538,18 @@ export function WidgetCanvas({
     [draggedRef, narrow, select, toggle]
   );
 
+  const { planFor } = actions;
+  const planAt = useCallback(
+    (rect: GridRect | null) =>
+      drag && rect
+        ? planFor(drag.id ?? null, rect, CHANGE_OF[drag.kind])
+        : null,
+    [drag, planFor]
+  );
+  const settledGhost = useSettled(ghost, MAKE_ROOM_MS);
+  const plan = useMemo(() => planAt(ghost), [planAt, ghost]);
+  const preview = useMemo(() => planAt(settledGhost), [planAt, settledGhost]);
+
   const shown = useMemo(
     () =>
       !layout.isLoaded || layout.hasLoadFailed
@@ -550,25 +582,33 @@ export function WidgetCanvas({
       ? placed.find((p) => p.id === drag.id)
       : undefined;
   const badShown =
-    canEdit && drag?.kind === "new" && ghost
+    canEdit && drag?.kind === "new" && ghost && !plan
       ? overlaps([...placed, { ...ghost, id: "", type: drag.type ?? "" }])
       : bad;
-  const ghostValid = ghost
-    ? ghost.row + ghost.h - 1 <= maxRows() &&
-      fits(placed, ghost, drag?.kind === "new" ? undefined : drag?.id)
-    : true;
+  const ghostValid = !ghost || plan !== null;
+  const landing = plan?.rect ?? ghost;
 
   const tourStep = tour?.steps[tour.index];
   const tourWidgetId =
     tour && tourStep !== "color" && tourStep !== "add" ? tour.widgetId : null;
 
-  const frames = canArrange ? list : shown;
+  const arranged = useMemo(
+    () => (preview ? arrange(list, preview.moved) : list),
+    [list, preview]
+  );
+  const frames = canArrange ? arranged : shown;
+  useWidgetShift({
+    gridRef,
+    enabled: canArrange,
+    widgets: frames,
+    handledRef: handledShift,
+  });
   const isBare = canEdit && frames.length === 0;
 
   let footprintLabel = "";
   if (ghost && !(dragWidget && drag?.kind === "resize")) {
     const size = sizeLabel(ghost.w, ghost.h);
-    const head = ghostValid ? "" : `${t("widget_overlaps")} · `;
+    const head = ghostValid ? "" : `${t("widget_no_space")} · `;
     footprintLabel = dragWidget
       ? `${head}${size}`
       : `${head}${drag?.type ? t(`widget_${drag.type}_name`) : ""} · ${size}`;
@@ -668,7 +708,11 @@ export function WidgetCanvas({
             >
               {canArrange && (
                 <CanvasCells
-                  placed={leavingIds.size ? list.map(toPlaced) : placed}
+                  placed={
+                    leavingIds.size || preview?.moved.size
+                      ? arranged.map(toPlaced)
+                      : placed
+                  }
                   rows={rows}
                   target={selection.panel === "library" ? target : null}
                   onPick={(cell) => {
@@ -681,15 +725,15 @@ export function WidgetCanvas({
                 />
               )}
 
-              {ghost && (
+              {landing && (
                 <div
                   className={cn("widget-canvas__footprint", {
                     "widget-canvas__footprint--move": Boolean(dragWidget),
                     "widget-canvas__footprint--bad": !ghostValid,
                   })}
                   style={{
-                    gridColumn: `${ghost.col} / span ${ghost.w}`,
-                    gridRow: `${ghost.row} / span ${ghost.h}`,
+                    gridColumn: `${landing.col} / span ${landing.w}`,
+                    gridRow: `${landing.row} / span ${landing.h}`,
                   }}
                 >
                   {footprintLabel}
@@ -705,7 +749,10 @@ export function WidgetCanvas({
                   isSelected={canEdit && selection.ids.includes(widget.id)}
                   isDragging={drag?.kind === "move" && drag.id === widget.id}
                   isResizing={drag?.kind === "resize" && drag.id === widget.id}
-                  isBad={Boolean(badShown[widget.id])}
+                  isBad={
+                    Boolean(badShown[widget.id]) ||
+                    (!ghostValid && drag?.id === widget.id)
+                  }
                   isNew={widget.id === newId}
                   isLeaving={leavingIds.has(widget.id)}
                   isTour={widget.id === tourWidgetId}

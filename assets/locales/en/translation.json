@@ -3071,6 +3071,7 @@
     "widget_category_profile": "Profile",
     "widget_category_stats": "Stats",
     "widget_overlaps": "Overlaps",
+    "widget_no_space": "No room",
     "widget_resize": "Drag to resize",
     "widget_remove": "Remove widget",
     "widget_hours_short": "{{hours}} h",

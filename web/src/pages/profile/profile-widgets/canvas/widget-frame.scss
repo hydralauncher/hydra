@@ -158,6 +158,11 @@ $bar-shown: ":is(.widget-frame--editing#{$hovered}, .widget-frame--editing:focus
       0 0 0 -8px transparent;
   }
 
+  &--bad.widget-frame--lift,
+  &--bad.widget-frame--sizing {
+    --ol: #{$overlap-red};
+  }
+
   &__placeholder {
     height: 100%;
     display: flex;

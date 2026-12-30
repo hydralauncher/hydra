@@ -9,6 +9,7 @@ import {
   type GridRect,
   type WidgetSize,
 } from "../layout/grid-model";
+import { makeRoom, type RoomChange } from "../layout/make-room";
 import {
   repairLayout,
   toPlaced,
@@ -35,6 +36,17 @@ interface WidgetActionsOptions {
   onAdded: (id: string) => void;
 }
 
+export const arrange = (
+  widgets: readonly LayoutWidget[],
+  rects: ReadonlyMap<string, GridRect>
+): readonly LayoutWidget[] => {
+  if (rects.size === 0) return widgets;
+  return widgets.map((widget) => {
+    const rect = rects.get(widget.id);
+    return rect ? withRect(widget, rect) : widget;
+  });
+};
+
 export function useWidgetActions({
   widgets,
   commitWidgets,
@@ -48,14 +60,32 @@ export function useWidgetActions({
     [t]
   );
 
+  const planFor = useCallback(
+    (id: string | null, rect: GridRect, change: RoomChange) =>
+      makeRoom({ placed, id, rect, change, maxRows: maxRows() }),
+    [placed]
+  );
+
   const add = useCallback(
     (type: WidgetType, at: GridRect | CellTarget | null): string | null => {
       const spec = widgetSpec(type);
       if (spec.singleton && widgets.some((w) => w.type === type)) return null;
-      const rect = !hasWidgetSlot(placed)
-        ? null
-        : at && "w" in at
-          ? at
+      const isDrop = at !== null && "w" in at;
+      if (isDrop && hasWidgetSlot(placed)) {
+        const plan = planFor(null, at, "add");
+        if (!plan) {
+          say(t("widgets_no_free_spot", { size: sizeLabel(at.w, at.h) }));
+          return null;
+        }
+        const dropped = createWidget(type, plan.rect);
+        commitWidgets([...arrange(widgets, plan.moved), dropped]);
+        onAdded(dropped.id);
+        say(t("widgets_added", { name: nameOf(type) }), true);
+        return dropped.id;
+      }
+      const rect =
+        isDrop || !hasWidgetSlot(placed)
+          ? null
           : fitRect(placed, spec.sizes, at);
       if (!rect) {
         say(t("widgets_no_room"));
@@ -67,13 +97,25 @@ export function useWidgetActions({
       say(t("widgets_added", { name: nameOf(type) }), true);
       return widget.id;
     },
-    [commitWidgets, nameOf, onAdded, placed, say, t, widgets]
+    [commitWidgets, nameOf, onAdded, placed, planFor, say, t, widgets]
   );
 
   const updateRect = useCallback(
     (id: string, rect: GridRect) =>
       commitWidgets(widgets.map((w) => (w.id === id ? withRect(w, rect) : w))),
     [commitWidgets, widgets]
+  );
+
+  const place = useCallback(
+    (id: string, rect: GridRect, change: RoomChange) => {
+      const plan = planFor(id, rect, change);
+      if (!plan) return false;
+      commitWidgets(
+        arrange(widgets, new Map([...plan.moved, [id, plan.rect]]))
+      );
+      return true;
+    },
+    [commitWidgets, planFor, widgets]
   );
 
   const updateSettings = useCallback(
@@ -120,10 +162,13 @@ export function useWidgetActions({
         maxRows() - widget.size.h + 1
       );
       if (col === widget.pos.col && row === widget.pos.row) return false;
-      updateRect(id, { col, row, w: widget.size.w, h: widget.size.h });
-      return true;
+      return place(
+        id,
+        { col, row, w: widget.size.w, h: widget.size.h },
+        "move"
+      );
     },
-    [updateRect, widgets]
+    [place, widgets]
   );
 
   const shiftOrder = useCallback(
@@ -147,15 +192,18 @@ export function useWidgetActions({
   const resizeTo = useCallback(
     (id: string, [w, h]: WidgetSize) => {
       const widget = widgets.find((item) => item.id === id);
-      if (!widget) return;
-      updateRect(id, {
+      if (!widget) return false;
+      const rect = {
         col: Math.min(widget.pos.col, GRID_COLUMNS - w + 1),
         row: Math.min(widget.pos.row, maxRows() - h + 1),
         w,
         h,
-      });
+      };
+      if (place(id, rect, "resize")) return true;
+      say(t("widgets_no_free_spot", { size: sizeLabel(w, h) }));
+      return false;
     },
-    [updateRect, widgets]
+    [place, say, t, widgets]
   );
 
   const moveToFree = useCallback(
@@ -200,8 +248,9 @@ export function useWidgetActions({
     placed,
     nameOf,
     say,
+    planFor,
+    place,
     add,
-    updateRect,
     updateSettings,
     removeMany,
     clearAll,

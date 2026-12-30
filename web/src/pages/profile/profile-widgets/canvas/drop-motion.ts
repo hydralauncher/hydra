@@ -39,6 +39,7 @@ const FRAME_CONTROLS =
   ".widget-frame__bar, .widget-frame__bad, .widget-frame__size, .widget-frame__resize";
 const HELD = ".widget-frame--lift, .widget-frame--sizing";
 const RESIZE_ID = "widget-resize";
+const SHIFT_ID = "widget-shift";
 const RESIZE_DURATION = 320;
 const RESIZE_EASE = "cubic-bezier(.22,1,.36,1)";
 
@@ -189,6 +190,23 @@ export function playDrop(grid: HTMLElement, flip: PendingFlip) {
   }
   slam(el);
   thud(grid, flip.id, SLAM_THUD_DELAY);
+}
+
+export function playShift(el: HTMLElement, dx: number, dy: number) {
+  if (!el.animate) return;
+  const shown = el.getBoundingClientRect();
+  for (const animation of el.getAnimations()) {
+    if (animation.id === SHIFT_ID) animation.cancel();
+  }
+  const settled = el.getBoundingClientRect();
+  const x = dx + shown.left - settled.left;
+  const y = dy + shown.top - settled.top;
+  el.animate([{ translate: `${x}px ${y}px` }, { translate: "0px 0px" }], {
+    id: SHIFT_ID,
+    duration: RESIZE_DURATION,
+    easing: RESIZE_EASE,
+    composite: "add",
+  });
 }
 
 export const rectOf = (grid: HTMLElement, id: string) =>

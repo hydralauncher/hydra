@@ -175,7 +175,13 @@ export const WidgetFrame = memo(function WidgetFrame({
               </button>
             </div>
             {isBad && (
-              <span className="widget-frame__bad">{t("widget_overlaps")}</span>
+              <span className="widget-frame__bad">
+                {t(
+                  isDragging || isResizing
+                    ? "widget_no_space"
+                    : "widget_overlaps"
+                )}
+              </span>
             )}
             {isResizing && (
               <span className="widget-frame__size">
