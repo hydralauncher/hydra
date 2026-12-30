@@ -36,6 +36,8 @@ const TIMES = [
   "night",
   "late_night",
 ];
+const TIME_WEATHER = [0, 0, 0, 1, 2, 2, 2];
+const DAILY_WEATHERS = 3;
 const DIFFICULTIES = ["storyteller", "easy", "normal", "hard", "regicide"];
 const NORMAL = DIFFICULTIES.indexOf("normal");
 const VIRTUES = ["courage", "wisdom", "tolerance", "eloquence", "imagination"];
@@ -95,6 +97,18 @@ const readDate = (source: Raw) => {
     phase: TIMES.indexOf(readText(source, "timeOfDay")),
     isClear: false,
   };
+};
+
+const readWeather = (value: unknown, data: Raw) => {
+  const { day, phase, isClear } = readDate(data);
+  const weather = asRecord(value);
+  const region = asRecord(weather.regions)[readText(data, "location")];
+  const [skies, temperatures] = (asRecord(weather.days)[String(region)] ??
+    []) as [string?, number[]?];
+  const index = day * DAILY_WEATHERS + (TIME_WEATHER[phase] ?? 0);
+  const temperature = temperatures?.[index];
+  if (isClear || !skies || temperature === undefined) return null;
+  return [Number(skies[index]), temperature];
 };
 
 const readDifficulty = (source: Raw) => {
@@ -260,6 +274,12 @@ export function readMetaphor(data: Raw, files: GameFiles): MetaphorData {
   const hero = party.find(({ id }) => id === MEMBERS.protagonist.id);
   const weapon = hero?.equip[0] ?? "";
   const slot = readNum(data, "current");
+  const defeated = mapRecords(data.enemies, (enemy) => {
+    const name =
+      readText(enemies, String(readNum(enemy, "id"))) ||
+      readText(enemy, "name");
+    return name ? [readNum(enemy, "count"), [name]] : null;
+  });
   const slots = readSaveRows(data.slots);
   const save = {
     ...readDate(data),
@@ -309,8 +329,7 @@ export function readMetaphor(data: Raw, files: GameFiles): MetaphorData {
       tx: words.tx,
       pl: file("places"),
       sv: {
-        save:
-          "slots" in data ? slots : { [slot]: { df: readDifficulty(data) } },
+        save: "slots" in data ? slots : { [slot]: readSaveRow(data) },
       },
     },
     qs: {
@@ -331,15 +350,11 @@ export function readMetaphor(data: Raw, files: GameFiles): MetaphorData {
         ],
       },
     },
+    wx: { save: readWeather(files.weather, data) },
     bt: {
       save: {
-        r: COUNTS.map((count) => readNum(data, count)),
-        e: mapRecords(data.enemies, (enemy) => {
-          const name =
-            readText(enemies, String(readNum(enemy, "id"))) ||
-            readText(enemy, "name");
-          return name ? [readNum(enemy, "count"), [name]] : null;
-        }),
+        r: COUNTS.map((count) => (defeated.length ? readNum(data, count) : 0)),
+        e: defeated,
         n: readNum(data, "enemyTypes"),
       },
     },

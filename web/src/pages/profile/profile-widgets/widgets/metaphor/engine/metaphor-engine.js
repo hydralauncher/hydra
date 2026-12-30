@@ -1117,7 +1117,7 @@ export function createMetaphorEngine({ page, data: D, language, base }) {
   }
   const ROYAL = [12, 18, 33, 49, 53, 57];
   function wArch() {
-    const A = S.arch,
+    const A = S.arch.filter((a) => !ROYAL.includes(a[0])),
       cur = S.party[0].cur,
       have = {};
     A.forEach((a) => (have[a[0]] = a));
