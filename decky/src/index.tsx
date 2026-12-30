@@ -1,9 +1,9 @@
 import { definePlugin } from "@decky/api";
-import { PanelSection, PanelSectionRow, Spinner, staticClasses } from "@decky/ui";
+import { PanelSection, PanelSectionRow, Spinner, staticClasses, useQuickAccessVisible } from "@decky/ui";
 import { useEffect } from "react";
 import { HydraLogo } from "./components/hydra-logo";
 import { installPlayBarButton } from "./playbar";
-import { boot, onAppLifetime } from "./sessions";
+import { boot, catchUp, onAppLifetime } from "./sessions";
 import { findGame, useStore } from "./store";
 import { Blocked } from "./views/blocked";
 import { GamePage } from "./views/game";
@@ -26,9 +26,15 @@ function Content() {
   const status = useStore((state) => state.status);
   const blocked = useStore((state) => state.blocked);
   const route = useStore((state) => state.route);
+  const visible = useQuickAccessVisible();
 
   // Decky's own back button leaves the plugin. The next visit starts at the list.
   useEffect(() => () => useStore.getState().setRoute({ name: "home" }), []);
+
+  // The player opens the panel to see the game they play.
+  useEffect(() => {
+    if (visible && status) catchUp();
+  }, [visible, status]);
 
   if (blocked) return <Blocked reason={blocked} />;
   if (!status) {

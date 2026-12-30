@@ -176,11 +176,14 @@ export const setCloudAutomatic = callable<[string, boolean], Answer<Cloud>>(
   "cloud_automatic"
 );
 export const sweep = callable<[], Answer<SweepChange[]>>("sweep");
+/** A line in the plugin's log, for problems nobody sees in the panel. */
+export const logProblem = callable<[string], void>("log");
 
 export const getSessionsStartedAt = callable<[], Record<string, number>>(
   "sessions_started_at"
 );
-export const startSession = callable<[string, string, boolean], Answer<SessionStart | null>>(
+/** `startedAt`: when the game started (milliseconds since the epoch) if before now, else 0. */
+export const startSession = callable<[string, string, boolean, number], Answer<SessionStart | null>>(
   "session_start"
 );
 export const resumeSession = callable<[string], void>("session_resume");

@@ -89,6 +89,10 @@ class Plugin:
             decky.logger.warning(f"backend {args[0]}: {answer.get('error')}: {answer.get('message')}")
         return answer
 
+    async def log(self, message: str):
+        """What the panel ran into, for the plugin's log: Steam's own log keeps none of it."""
+        decky.logger.warning(f"panel: {message}")
+
     # ---- the account and its games
 
     async def status(self):
@@ -184,7 +188,11 @@ class Plugin:
         """The running sessions' start times, in milliseconds since the epoch."""
         return {key: int(s.started_at * 1000) for key, s in self.sessions.items()}
 
-    async def session_start(self, key: str, title: str, shortcut: bool = False):
+    async def session_start(
+        self, key: str, title: str, shortcut: bool = False, started_at: int = 0
+    ):
+        """`started_at`: when the game started, in milliseconds since the epoch,
+        if before now (it ran before the panel followed it); 0 for now."""
         async with self._game_lock(key):
             if key in self.sessions:
                 return {"ok": True, "data": None}
@@ -193,12 +201,13 @@ class Plugin:
                 answer = await self._end(key, self.closing[key])
                 if answer.get("error") == "launcher_running":
                     return answer
-            args = ["session-start", key, title]
-            if shortcut:
-                args.append("shortcut")
+            args = ["session-start", key, title, "shortcut" if shortcut else ""]
+            if started_at:
+                args.append(str(int(started_at)))
             answer = await self._run(*args)
             if answer.get("ok"):
-                self._track(key)
+                # the backend counted the time until now
+                self._track(key, started_at / 1000 if started_at else None)
             return answer
 
     async def session_resume(self, key: str):
