@@ -1,0 +1,308 @@
+import {
+  createContext,
+  useContext,
+  useMemo,
+  useRef,
+  type CSSProperties,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
+import cn from "classnames";
+import type { TFunction } from "i18next";
+import { useTranslation } from "react-i18next";
+import { userProfileContext } from "@renderer/context";
+import { useGameArt, type GameArt } from "../slot-game/game-art";
+import { useStatsSection } from "../slot-game/stats-section";
+import { useFitScale } from "../slot-game/use-fit-scale";
+import { useGameTip } from "../slot-game/game-tip-layer";
+import { pickSizeKey } from "../slot-game/size-key";
+import { WidgetEmpty } from "../widget-empty";
+import type { WidgetProps } from "../widget-props";
+import {
+  textLanguage,
+  useLisData,
+  useLisGameText,
+  type LisData,
+  type LisText,
+} from "./lis-game-text";
+import type { LisWidgetType } from "./lis-types";
+import { useLisFit } from "./use-lis-fit";
+import "../widget-text.scss";
+import "./lis.scss";
+
+export type SizeKey = "1x1" | "2x1" | "2x2" | "4x1" | "4x2";
+
+const SIZE_KEYS: readonly SizeKey[] = ["1x1", "2x1", "2x2", "4x1", "4x2"];
+
+export const DESIGN: Record<SizeKey, [number, number]> = {
+  "1x1": [168, 168],
+  "2x1": [348, 168],
+  "2x2": [348, 348],
+  "4x1": [708, 168],
+  "4x2": [708, 348],
+};
+
+const BLEED_PX = 14;
+const MAX_SCALE = 1.6;
+const COMPACT_FROM = 10_000;
+
+const isSizeKey = (key: string): key is SizeKey =>
+  (SIZE_KEYS as readonly string[]).includes(key);
+
+export interface LisView {
+  art: GameArt;
+  data: LisData;
+  text: LisText;
+  z: SizeKey;
+  t: TFunction<"user_profile">;
+  n: (value: number) => string;
+  short: (value: number) => string;
+  time: (seconds: number) => string;
+}
+
+const ViewContext = createContext<LisView | null>(null);
+
+export const useLisView = () => useContext(ViewContext) as LisView;
+
+const CSS_ART = [
+  "ad",
+  "ar",
+  "bf",
+  "check",
+  "env",
+  "frame",
+  "leaf",
+  "lp",
+  "qrew",
+  "rtitle",
+  "sel1",
+  "sel2",
+  "sel3",
+  "sl1",
+  "sl2",
+  "sl3",
+  "tab",
+  "wb",
+  "cur_dark1",
+  "cur_dark2",
+  "cur_dark3",
+  "cur_light1",
+  "cur_light2",
+  "cur_light3",
+];
+
+export const artVars = (art: GameArt): CSSProperties =>
+  Object.fromEntries(
+    CSS_ART.flatMap((id) => {
+      const src = art.src(id);
+      return src ? [[`--lis-${id}`, `url(${JSON.stringify(src)})`]] : [];
+    })
+  ) as CSSProperties;
+
+function rove(event: KeyboardEvent<HTMLElement>) {
+  if (!event.key.startsWith("Arrow")) return;
+  const active = event.target as HTMLElement;
+  const group = active.closest(".lis-rov");
+  if (!group) return;
+  const items = [...group.querySelectorAll<HTMLElement>("[tabindex]")];
+  const from = items.indexOf(active);
+  const step = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : -1;
+  const next = items[from + step];
+  if (from < 0 || !next) return;
+  event.preventDefault();
+  active.tabIndex = -1;
+  next.tabIndex = 0;
+  next.focus();
+}
+
+function LisStage({
+  view,
+  label,
+  isEditing,
+  className,
+  children,
+}: Readonly<{
+  view: LisView;
+  label: string;
+  isEditing: boolean;
+  className: string;
+  children: ReactNode;
+}>) {
+  const outer = useRef<HTMLDivElement>(null);
+  const [width, height] = DESIGN[view.z];
+  const fit = useFitScale(
+    outer,
+    width + BLEED_PX,
+    height + BLEED_PX,
+    MAX_SCALE
+  );
+  const card = useRef<HTMLDivElement>(null);
+  useLisFit(card);
+  const tip = useGameTip(card, isEditing, {
+    host: "lis-host",
+    tip: "lis-tip",
+    layer: "lis-tip-layer",
+  });
+  const vars = useMemo(() => artVars(view.art), [view.art]);
+  const { i18n } = useTranslation();
+  const lang = textLanguage(i18n.language);
+
+  return (
+    <div ref={outer} className="lis">
+      <div
+        ref={card}
+        role="group"
+        aria-label={label}
+        inert={isEditing}
+        lang={lang}
+        className={cn("lis-w", `lis-s${view.z}`, className, {
+          "lis-w--ready": fit,
+        })}
+        style={{
+          ...vars,
+          transform: fit
+            ? `translate(${(fit.w - width * fit.k) / 2}px, ${(fit.h - height * fit.k) / 2}px) scale(${fit.k})`
+            : undefined,
+        }}
+        onKeyDown={rove}
+        {...tip.handlers}
+      >
+        {children}
+      </div>
+      {tip.layer}
+    </div>
+  );
+}
+
+interface LisSpec<T> {
+  type: LisWidgetType;
+  read: (data: Record<string, unknown>) => T | null;
+  render: (value: T, view: LisView) => ReactNode;
+}
+
+export function lisWidget<T>(spec: LisSpec<T>) {
+  const card = spec.type.slice("g_lis_".length);
+
+  function LisCard({
+    data,
+    base,
+    size,
+    isEditing,
+  }: Readonly<{
+    data: Record<string, unknown>;
+    base: string;
+    size: WidgetProps["size"];
+    isEditing: boolean;
+  }>) {
+    const { t, i18n } = useTranslation("user_profile");
+    const art = useGameArt(base);
+    const tables = useLisData(base && `${base}/data`);
+    const text = useLisGameText(
+      base && `${base}/text/${textLanguage(i18n.language)}`
+    );
+    const z = pickSizeKey(spec.type, size, SIZE_KEYS, isSizeKey);
+    const format = useMemo(
+      () => new Intl.NumberFormat(i18n.language),
+      [i18n.language]
+    );
+    const value = useMemo(() => spec.read(data), [data]);
+    const label = t(`widget_${spec.type}_name`);
+
+    if (!art || !tables || !text) return <div className="lis" />;
+    if (!tables.scn.length || !text.ept.length) {
+      return (
+        <WidgetEmpty label={label} text={t("widget_lis_empty_not_loaded")} />
+      );
+    }
+    const view: LisView = {
+      art,
+      data: tables,
+      text,
+      z,
+      t,
+      n: (amount) => format.format(amount),
+      short: (amount) =>
+        amount < COMPACT_FROM
+          ? format.format(amount)
+          : new Intl.NumberFormat(i18n.language, {
+              notation: "compact",
+              maximumFractionDigits: 0,
+            }).format(amount),
+      time: (seconds) => {
+        const hours = Math.floor(seconds / 3600);
+        const minutes = Math.floor((seconds % 3600) / 60);
+        if (hours) {
+          return t("widget_lis_time_hours", {
+            hours,
+            minutes: String(minutes).padStart(2, "0"),
+          });
+        }
+        return t("widget_lis_time_minutes", {
+          minutes: minutes || seconds < 1 ? minutes : "<1",
+          interpolation: { escapeValue: false },
+        });
+      },
+    };
+    if (value === null) {
+      return <WidgetEmpty label={label} text={t("widget_lis_empty_record")} />;
+    }
+    return (
+      <ViewContext.Provider value={view}>
+        <LisStage
+          view={view}
+          label={label}
+          isEditing={isEditing}
+          className={`lis-w-${card}`}
+        >
+          {spec.render(value, view)}
+        </LisStage>
+      </ViewContext.Provider>
+    );
+  }
+
+  return function LisWidget({
+    widgetId,
+    settings,
+    size,
+    isEditing,
+  }: Readonly<WidgetProps>) {
+    const { isMe } = useContext(userProfileContext);
+    const { t } = useTranslation("user_profile");
+    const { section, pending, unsaved } = useStatsSection(
+      widgetId,
+      settings,
+      spec.type,
+      isEditing
+    );
+    const label = t(`widget_${spec.type}_name`);
+
+    if (!section) {
+      if (pending) return <div className="lis" />;
+      return (
+        <WidgetEmpty
+          label={label}
+          text={t(
+            unsaved
+              ? "widget_lis_empty_after_save"
+              : "widget_lis_empty_no_stats"
+          )}
+        />
+      );
+    }
+    const { data, state } = section;
+    if (state !== "ok" || !data) {
+      let message = t("widget_lis_empty_no_stats");
+      if (state === "hidden") message = t("widget_lis_empty_hidden");
+      else if (isMe) message = t("widget_lis_empty_no_stats_owner");
+      return <WidgetEmpty label={label} text={message} />;
+    }
+    return (
+      <LisCard
+        data={data}
+        base={section.assetsBaseUrl}
+        size={size}
+        isEditing={isEditing}
+      />
+    );
+  };
+}

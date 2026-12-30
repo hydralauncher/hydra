@@ -43,6 +43,7 @@ import {
 } from "../widgets/hades2/use-hades2";
 import { useHasRe7Save } from "../widgets/re7/use-re7";
 import { useHasNineSolsSave } from "../widgets/nine-sols/use-nine-sols";
+import { useHasLisSave } from "../widgets/life-is-strange/use-lis";
 
 type Filter = "all" | WidgetCategory;
 
@@ -87,6 +88,7 @@ export function WidgetsPanel({
   const hades2Slots = useHades2Slots();
   const hasRe7Save = useHasRe7Save();
   const hasNineSolsSave = useHasNineSolsSave();
+  const hasLisSave = useHasLisSave();
   const statsKnown: Record<StatsGame, boolean> = {
     balatro: balatroSlots !== null,
     cuphead: cupheadSlots !== null,
@@ -97,6 +99,7 @@ export function WidgetsPanel({
     hades2: hades2Slots !== null,
     "resident-evil-7": hasRe7Save !== null,
     "nine-sols": hasNineSolsSave !== null,
+    "life-is-strange-remastered": hasLisSave !== null,
   };
   const hasStats: Record<StatsGame, boolean> = {
     balatro: hasBalatroStats,
@@ -110,6 +113,7 @@ export function WidgetsPanel({
     hades2: hasUsableHades2Slot(hades2Slots?.slots ?? null),
     "resident-evil-7": hasRe7Save === true,
     "nine-sols": hasNineSolsSave === true,
+    "life-is-strange-remastered": hasLisSave === true,
   };
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");

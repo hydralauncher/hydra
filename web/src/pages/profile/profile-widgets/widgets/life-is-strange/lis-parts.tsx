@@ -1,0 +1,382 @@
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
+import cn from "classnames";
+import { useTranslation } from "react-i18next";
+import { useLisView } from "./lis-widget";
+import { textLanguage } from "./lis-game-text";
+
+const FADE_MS = 170;
+const REVEAL_MS = 560;
+
+export function ragged(
+  w: number,
+  h: number,
+  seed: number,
+  [t, r, b, l]: [number, number, number, number]
+): CSSProperties {
+  let q = seed * 7919 + 17;
+  const random = () => (q = (q * 16807) % 2147483647) / 2147483647;
+  const points: [number, number][] = [];
+  const run = (length: number, add: (p: number, v: number) => void) => {
+    let p = 0;
+    let v = random();
+    while (p < length) {
+      add(p, v);
+      v = Math.max(0, Math.min(1, v + (random() - 0.5) * 0.9));
+      p += 5 + random() * 13;
+    }
+  };
+  run(w, (p, v) => points.push([p, t * v]));
+  run(h, (p, v) => points.push([w - r * v, p]));
+  run(w, (p, v) => points.push([w - p, h - b * v]));
+  run(h, (p, v) => points.push([l * v, h - p]));
+  const path = points
+    .map(([x, y]) => `${x.toFixed(1)}px ${y.toFixed(1)}px`)
+    .join(",");
+  return { clipPath: `polygon(${path})` };
+}
+
+export function useSpriteStyle() {
+  const { art, data } = useLisView();
+  return (id: string): CSSProperties | null => {
+    const rect = data.sp[id];
+    if (!rect) return null;
+    const [atlas, x, y, w, h] = rect;
+    const size = data.as[atlas];
+    const src = art.src(atlas);
+    if (!size || !src) return null;
+    const [width, height] = size;
+    return {
+      backgroundImage: `url(${JSON.stringify(src)})`,
+      backgroundPosition: `${((x / (width - w)) * 100).toFixed(3)}% ${((y / (height - h)) * 100).toFixed(3)}%`,
+      backgroundSize: `${((width / w) * 100).toFixed(3)}% ${((height / h) * 100).toFixed(3)}%`,
+      backgroundRepeat: "no-repeat",
+    };
+  };
+}
+
+export function Art({
+  id,
+  className,
+  style,
+}: Readonly<{ id: string; className?: string; style?: CSSProperties }>) {
+  const { art, data } = useLisView();
+  const sprite = useSpriteStyle();
+  const rect = data.sp[id];
+  if (rect) {
+    const [, , , w, h] = rect;
+    return (
+      <img
+        className={className}
+        src={`data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='${w}' height='${h}'/%3E`}
+        alt=""
+        draggable={false}
+        style={{ ...sprite(id), ...style }}
+      />
+    );
+  }
+  const src = art.src(id);
+  if (!src) return null;
+  return (
+    <img
+      className={className}
+      src={src}
+      alt=""
+      draggable={false}
+      style={style}
+    />
+  );
+}
+
+export function SceneArt({ index }: Readonly<{ index: number }>) {
+  const { data } = useLisView();
+  const sprite = useSpriteStyle();
+  const scene = data.scn[index];
+  return (
+    <i className="lis-cvi" style={(scene && sprite(scene[2])) ?? undefined} />
+  );
+}
+
+export function Book({
+  w,
+  h,
+  seed,
+  right,
+  photos,
+  children,
+}: Readonly<{
+  w: number;
+  h: number;
+  seed: number;
+  right?: boolean;
+  photos?: boolean;
+  children?: ReactNode;
+}>) {
+  const width = w + 10;
+  const height = h + 10;
+  return (
+    <div className="lis-bk">
+      <i
+        className="lis-u"
+        style={{
+          left: -6,
+          top: 22,
+          width: w + 12,
+          height: h - 16,
+          ...ragged(w + 12, h - 16, seed + 5, [0, 1.5, 2.5, 1.5]),
+        }}
+      />
+      <i
+        className="lis-u lis-v"
+        style={{
+          left: -5,
+          top: 20,
+          width: w + 11,
+          height: h - 16,
+          ...ragged(w + 11, h - 16, seed + 9, [0, 1.5, 2.5, 1]),
+        }}
+      />
+      <div
+        className="lis-pg"
+        style={{
+          width,
+          height,
+          ...ragged(width, height, seed, [0, 1.6, 2.4, 1.6]),
+        }}
+      >
+        <Art
+          id={photos ? "book_ph" : "book"}
+          className="lis-pp"
+          style={{ left: right ? -359 : 0 }}
+        />
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export const Leaf = () => (
+  <div className="lis-lf">
+    <div style={ragged(372, 367, 3, [0, 0, 2.6, 0])} />
+  </div>
+);
+
+export const Scratch = ({ kind }: Readonly<{ kind: 1 | 2 | 3 }>) => (
+  <div className={`lis-sp lis-sp${kind}`} />
+);
+
+export const Selection = () => (
+  <span className="lis-dr" aria-hidden="true">
+    <i />
+    <i />
+    <i />
+  </span>
+);
+
+export const Pen = () => <i className="lis-pen" aria-hidden="true" />;
+
+export function Empty() {
+  const { z, t } = useLisView();
+  let back = <Scratch kind={2} />;
+  if (z === "4x2") back = <Book w={708} h={348} seed={4} />;
+  if (z === "2x2") back = <Book w={348} h={348} seed={5} right />;
+  return (
+    <>
+      {back}
+      <div className="lis-empty">
+        <Pen />
+        <span className="lis-wob">{t("widget_lis_nothing")}</span>
+      </div>
+    </>
+  );
+}
+
+export function Tip({
+  title,
+  rows,
+  notes,
+}: Readonly<{
+  title?: string;
+  rows?: [string, string][];
+  notes?: string[];
+}>) {
+  const { art } = useLisView();
+  const { i18n } = useTranslation();
+  const vars = Object.fromEntries(
+    [1, 2, 3].map((i) => [`--lis-sel${i}`, `url("${art.src(`sel${i}`)}")`])
+  ) as CSSProperties;
+  return (
+    <span className="lis-tip">
+      <span
+        className="lis-tip__box"
+        style={vars}
+        data-lang={textLanguage(i18n.language)}
+      >
+        <Selection />
+        <span className="lis-tip__text lis-wob">
+          {title && <b>{title}</b>}
+          {rows && rows.length > 0 && (
+            <span className="lis-tip__rows">
+              {rows.map(([label, value]) => (
+                <span key={label}>
+                  <span>{label}</span>
+                  <span>{value}</span>
+                </span>
+              ))}
+            </span>
+          )}
+          {notes?.map((note) => (
+            <span key={note}>{note}</span>
+          ))}
+        </span>
+      </span>
+    </span>
+  );
+}
+
+export const spoken = (
+  title?: string,
+  rows?: [string, string][],
+  notes?: string[]
+) =>
+  [title, ...(rows ?? []).map((row) => row.join(" ")), ...(notes ?? [])]
+    .filter(Boolean)
+    .join(", ");
+
+export function tipProps(label: string, index: number) {
+  return {
+    tabIndex: index ? -1 : 0,
+    role: "img",
+    "aria-label": label,
+  } as const;
+}
+
+export function Arrow({
+  step,
+  disabled,
+  onGo,
+}: Readonly<{
+  step: -1 | 1;
+  disabled: boolean;
+  onGo: (step: number) => void;
+}>) {
+  const { t } = useLisView();
+  return (
+    <button
+      type="button"
+      className={cn("lis-aw", { "lis-aw--left": step < 0 })}
+      aria-label={t(step < 0 ? "widget_lis_previous" : "widget_lis_next")}
+      disabled={disabled}
+      onClick={() => onGo(step)}
+    >
+      <i className="lis-ar" />
+    </button>
+  );
+}
+
+export function Nav({
+  index,
+  length,
+  label,
+  onGo,
+}: Readonly<{
+  index: number;
+  length: number;
+  label: string;
+  onGo: (step: number) => void;
+}>) {
+  return (
+    <div className="lis-nav">
+      <Arrow step={-1} disabled={index <= 0} onGo={onGo} />
+      <span className="lis-wob">{label}</span>
+      <Arrow step={1} disabled={index >= length - 1} onGo={onGo} />
+    </div>
+  );
+}
+
+export function usePage(initial: number, length: number) {
+  const [picked, setPicked] = useState<number | null>(null);
+  const index = Math.max(0, Math.min(length - 1, picked ?? initial));
+  return [index, (step: number) => setPicked(index + step)] as const;
+}
+
+export function Fade({
+  id,
+  children,
+}: Readonly<{ id: string; children: ReactNode }>) {
+  const [old, setOld] = useState<{ id: string; node: ReactNode } | null>(null);
+  const last = useRef({ id, node: children });
+  if (last.current.id !== id) {
+    setOld(last.current);
+  }
+  last.current = { id, node: children };
+
+  useEffect(() => {
+    if (!old) return;
+    const timer = window.setTimeout(() => setOld(null), FADE_MS);
+    return () => window.clearTimeout(timer);
+  }, [old]);
+
+  return (
+    <>
+      {old && old.id !== id && (
+        <div key={old.id} className="lis-in" inert aria-hidden="true">
+          {old.node}
+        </div>
+      )}
+      <div key={id} className={cn("lis-in", { "lis-in--enter": old })}>
+        {children}
+      </div>
+    </>
+  );
+}
+
+export function Cover({
+  back,
+  title,
+  note,
+  children,
+}: Readonly<{
+  back: ReactNode;
+  title: string;
+  note: string;
+  children: ReactNode;
+}>) {
+  const { z } = useLisView();
+  const [state, setState] = useState<"closed" | "going" | "open">("closed");
+
+  useEffect(() => {
+    if (state !== "going") return;
+    const timer = window.setTimeout(() => setState("open"), REVEAL_MS);
+    return () => window.clearTimeout(timer);
+  }, [state]);
+
+  return (
+    <Fade id={state === "open" ? "open" : "cover"}>
+      {state === "open" ? (
+        children
+      ) : (
+        <>
+          {back}
+          <button
+            type="button"
+            className={cn("lis-cvr", { "lis-cvr--go": state === "going" })}
+            aria-label={`${title}. ${note}`}
+            onClick={() => setState("going")}
+          >
+            <i className="lis-bf" />
+            <span className="lis-ct2">
+              {z !== "1x1" && <b className="lis-wob">{title}</b>}
+              <small>{note}</small>
+            </span>
+          </button>
+        </>
+      )}
+    </Fade>
+  );
+}

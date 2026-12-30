@@ -1,0 +1,217 @@
+import { readEpisodes, readScenes } from "./lis-data";
+import { sceneIndex } from "./lis-lookup";
+import { lisWidget, type LisView } from "./lis-widget";
+import {
+  Art,
+  Book,
+  Leaf,
+  Scratch,
+  SceneArt,
+  Selection,
+  Tip,
+  ragged,
+  spoken,
+  tipProps,
+} from "./lis-parts";
+
+type Scenes = NonNullable<ReturnType<typeof readScenes>>;
+type Episodes = ReturnType<typeof readEpisodes>;
+
+const EPISODES = [1, 2, 3, 4, 5];
+
+function Scenes({ value, view }: Readonly<{ value: Scenes; view: LisView }>) {
+  const { z, t, n, time, data, text } = view;
+  const scenes = value.scenes.flatMap((scene) => {
+    const at = sceneIndex(data, scene);
+    return at >= 0 ? [{ ...scene, at, title: text.sc[at] ?? scene.name }] : [];
+  });
+  const rows = (scene: (typeof scenes)[number]): [string, string][] => [
+    [t("widget_lis_time_spent"), time(scene.seconds)],
+    [t("widget_lis_rewinds"), n(scene.rewinds)],
+    ...(scene.hints
+      ? [[t("widget_lis_hints"), n(scene.hints)] as [string, string]]
+      : []),
+  ];
+  const longest = [...scenes].sort((a, b) => b.seconds - a.seconds);
+
+  const polaroid = (scene: (typeof scenes)[number], i: number) => {
+    const info: [string, string][] = [
+      ...rows(scene).slice(1),
+      [t("widget_lis_episodes"), String(scene.episode)] as [string, string],
+    ].slice(0, 3) as [string, string][];
+    return (
+      <div
+        key={scene.at}
+        className="lis-pol lis-host"
+        {...tipProps(spoken(`${scene.title} ${time(scene.seconds)}`, info), i)}
+      >
+        <div className="lis-im lis-cv">
+          <SceneArt index={scene.at} />
+        </div>
+        <p>{scene.title}</p>
+        <b>{time(scene.seconds)}</b>
+        <Tip rows={info} />
+      </div>
+    );
+  };
+
+  if (z === "4x1") {
+    return (
+      <>
+        <Scratch kind={2} />
+        <div className="lis-s5 lis-rov">
+          {longest.slice(0, 5).map(polaroid)}
+        </div>
+      </>
+    );
+  }
+  if (z === "2x2") {
+    return (
+      <>
+        <Leaf />
+        <div className="lis-hd">
+          <span className="lis-h" data-fit="14">
+            {t("widget_lis_longest")}
+          </span>
+        </div>
+        <div className="lis-s4 lis-rov">
+          {longest.slice(0, 4).map(polaroid)}
+        </div>
+      </>
+    );
+  }
+  return (
+    <>
+      <Book w={708} h={348} seed={9} />
+      <div className="lis-tl lis-rov">
+        {EPISODES.map((episode, i) => {
+          const mine = scenes.filter((scene) => scene.episode === episode);
+          return (
+            <div key={episode}>
+              <div className="lis-t">
+                <b data-fit="12">{text.ept[i]}</b>
+                <small>
+                  {mine.length
+                    ? time(value.times[i] ?? 0)
+                    : t("widget_lis_episode", { number: episode })}
+                </small>
+              </div>
+              {mine.length ? (
+                <div className="lis-seg">
+                  {mine.map((scene, at) => (
+                    <span
+                      key={scene.at}
+                      className="lis-cv lis-host"
+                      style={{ flexGrow: Math.max(scene.seconds, 30) }}
+                      {...tipProps(spoken(scene.title, rows(scene)), at)}
+                    >
+                      <SceneArt index={scene.at} />
+                      <Tip title={scene.title} rows={rows(scene)} />
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <div className="lis-seg lis-no">
+                  {t("widget_lis_not_reached")}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
+function EpisodesCard({
+  value,
+  view,
+}: Readonly<{ value: Episodes; view: LisView }>) {
+  const { z, t, n, time, text, art } = view;
+  const image = (episode: number) => ({
+    backgroundImage: `url("${art.src(`e${episode}`)}")`,
+  });
+  if (z === "2x1") {
+    const episode = value.current;
+    return (
+      <div className="lis-ep1">
+        <div className="lis-cutb" style={ragged(356, 176, 11, [3, 3, 3, 3])}>
+          <div className="lis-im" style={image(episode)} />
+          <div className="lis-dk" />
+        </div>
+        <Selection />
+        <Art id="logo" className="lis-lg" />
+        <div className="lis-x lis-wob">
+          <div>
+            <small>{t("widget_lis_episode", { number: episode })}</small>
+            <b>{text.ept[episode - 1]}</b>
+          </div>
+          <small>
+            {t("widget_lis_played")} {time(value.playTime)}
+          </small>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="lis-ep5 lis-rov">
+      {EPISODES.map((number, i) => {
+        const episode = value.episodes[i];
+        const played = episode?.playTime ?? 0;
+        let title: string | undefined;
+        if (episode?.finished) title = t("widget_lis_finished");
+        else if (!played) title = t("widget_lis_not_reached");
+        const rows: [string, string][] =
+          episode && played
+            ? [
+                [t("widget_lis_photos"), `${episode.photos}/10`],
+                [t("widget_lis_rewinds"), n(episode.rewinds)],
+                [t("widget_lis_documents"), n(episode.documents)],
+              ]
+            : [];
+        const name = text.ept[i] ?? "";
+        return (
+          <div
+            key={number}
+            className={`lis-host${played ? "" : " lis-no"}`}
+            {...tipProps(
+              spoken(
+                `${t("widget_lis_episode", { number })} ${name}`,
+                rows,
+                title ? [title] : []
+              ),
+              i
+            )}
+          >
+            <div
+              className="lis-cp"
+              style={ragged(142.4, 176, 20 + i, [3, 2.5, 3, 2.5])}
+            >
+              <div className="lis-im" style={image(number)} />
+              <div className="lis-dk" />
+            </div>
+            <Selection />
+            <div className="lis-x lis-wob">
+              <small>{t("widget_lis_episode", { number })}</small>
+              <b data-fit="13">{name}</b>
+              {played > 0 && <small>{time(played)}</small>}
+            </div>
+            <Tip title={title} rows={rows} />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+export const LisScenesWidget = lisWidget({
+  type: "g_lis_scenes",
+  read: readScenes,
+  render: (value, view) => <Scenes value={value} view={view} />,
+});
+
+export const LisEpisodesWidget = lisWidget({
+  type: "g_lis_episodes",
+  read: readEpisodes,
+  render: (value, view) => <EpisodesCard value={value} view={view} />,
+});

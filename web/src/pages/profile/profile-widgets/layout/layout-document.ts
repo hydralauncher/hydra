@@ -15,6 +15,7 @@ import type { HadesWidgetType } from "../widgets/hades/hades-types";
 import type { Hades2WidgetType } from "../widgets/hades2/hades2-types";
 import type { Re7WidgetType } from "../widgets/re7/re7-types";
 import type { NineSolsWidgetType } from "../widgets/nine-sols/nine-sols-types";
+import type { LisWidgetType } from "../widgets/life-is-strange/lis-types";
 
 export const DEFAULT_HIGHLIGHT_COLOR = "#8a6cff";
 
@@ -44,7 +45,8 @@ export type WidgetType =
   | HadesWidgetType
   | Hades2WidgetType
   | Re7WidgetType
-  | NineSolsWidgetType;
+  | NineSolsWidgetType
+  | LisWidgetType;
 
 export type WidgetSettings = Record<string, unknown>;
 

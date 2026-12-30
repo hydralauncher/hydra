@@ -498,6 +498,63 @@ const MINI: Partial<Record<WidgetType, readonly Block[]>> = {
       ["b", 54, 58 + index * 10, 24 + index * 4, 5],
     ]),
   ],
+  g_lis_journal: [
+    ["i", 5, 6, 42, 86],
+    ["i", 53, 6, 42, 86],
+    ...repeat(6, (index) => [
+      ["l", 10, 18 + index * 11, 32, 4],
+      ["l", 58, 18 + index * 11, 32, 4],
+    ]),
+  ],
+  g_lis_photos: [
+    ...repeat(5, (index) => [
+      ["i", 8 + index * 17, 12, 14, 32],
+      ["i", 8 + index * 17, 50, 14, 32],
+    ]),
+    ["b", 32, 88, 36, 8],
+  ],
+  g_lis_choices: [
+    ["t", 6, 8, 40, 9],
+    ...repeat(2, (col) =>
+      repeat(2, (row) => [["i", 6 + col * 48, 24 + row * 27, 40, 23]])
+    ),
+    ...repeat(8, (index) => [["i", 8 + index * 11, 80, 9, 14]]),
+  ],
+  g_lis_rewinds: [
+    ["c", 56, 8, 36, 68],
+    ["a", 8, 54, 30, 24],
+    ["l", 8, 82, 40, 6],
+  ],
+  g_lis_characters: [
+    ...repeat(3, (row) =>
+      repeat(4, (col) => [["c", 8 + col * 23, 9 + row * 30, 15, 22]])
+    ),
+  ],
+  g_lis_messages: [
+    ["a", 5, 6, 90, 12],
+    ...repeat(5, (row) =>
+      repeat(2, (col) => [["b", 6 + col * 46, 26 + row * 12, 42, 8]])
+    ),
+  ],
+  g_lis_scenes: [
+    ...repeat(5, (row) => [
+      ["l", 5, 12 + row * 17, 18, 6],
+      ["i", 26, 9 + row * 17, 24, 13],
+      ["i", 52, 9 + row * 17, 18, 13],
+      ["i", 72, 9 + row * 17, 23, 13],
+    ]),
+  ],
+  g_lis_episodes: [
+    ...repeat(5, (index) => [["i", 2 + index * 19.4, 4, 18.4, 92]]),
+  ],
+  g_lis_alyssa: [
+    ["t", 6, 8, 40, 12],
+    ...repeat(5, (index) => [["i", 6 + index * 18.4, 30, 15, 58]]),
+  ],
+  g_lis_lisa: [
+    ["i", 18, 8, 64, 58],
+    ["a", 12, 74, 76, 16],
+  ],
   g_nine_sols_record: [
     ["i", 24, 4, 52, 54],
     ["a", 8, 62, 44, 12],
