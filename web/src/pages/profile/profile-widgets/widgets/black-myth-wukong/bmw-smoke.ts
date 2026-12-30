@@ -6,6 +6,8 @@ export interface SmokeSource {
 const VERTEX =
   "#version 300 es\nout vec4 v5;void main(){vec2 p=vec2(gl_VertexID&1,gl_VertexID>>1)*2.;v5=vec4(p.x,p.y*10.44,1.,1.);gl_Position=vec4(p*2.-1.,0.,1.);}";
 
+const MAX_PIXEL_RATIO = 2;
+
 export function startSmoke(canvas: HTMLCanvasElement, source: SmokeSource) {
   const gl = canvas.getContext("webgl2", {
     premultipliedAlpha: true,
@@ -34,6 +36,7 @@ export function startSmoke(canvas: HTMLCanvasElement, source: SmokeSource) {
   source.tex.forEach(([url, clampX, clampY, srgb], index) => {
     gl.uniform1i(gl.getUniformLocation(program, `t${index}`), index);
     const image = new Image();
+    image.crossOrigin = "anonymous";
     image.onload = () => {
       if (stopped) return;
       gl.activeTexture(gl.TEXTURE0 + index);
@@ -72,7 +75,7 @@ export function startSmoke(canvas: HTMLCanvasElement, source: SmokeSource) {
     frame = 0;
     if (stopped || !visible || gl.isContextLost()) return;
     if (!waiting) {
-      const ratio = Math.min(2, window.devicePixelRatio || 1);
+      const ratio = Math.min(MAX_PIXEL_RATIO, window.devicePixelRatio || 1);
       const width = Math.round(canvas.offsetWidth * ratio);
       const height = Math.round(canvas.offsetHeight * ratio);
       if (canvas.width !== width || canvas.height !== height) {

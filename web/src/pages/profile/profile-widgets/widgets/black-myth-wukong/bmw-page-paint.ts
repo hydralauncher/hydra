@@ -229,6 +229,8 @@ export async function createPagePainter(
   return painter;
 }
 
+const MAX_FRAME_MS = 50;
+
 export const runAnimation = (
   alive: () => boolean,
   ms: number,
@@ -239,7 +241,7 @@ export const runAnimation = (
     let last = performance.now();
     const step = (now: number) => {
       if (!alive()) return end();
-      t = Math.min(1, t + Math.min(50, Math.max(0, now - last)) / ms);
+      t = Math.min(1, t + Math.min(MAX_FRAME_MS, Math.max(0, now - last)) / ms);
       last = now;
       frame(t);
       if (t < 1) requestAnimationFrame(step);

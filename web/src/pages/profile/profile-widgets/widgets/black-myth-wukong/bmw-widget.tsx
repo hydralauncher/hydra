@@ -106,8 +106,8 @@ function fitDesign<V>(
   const all = Object.values(spec.variants);
   const readable = all.filter((design) => scaleOf(design) >= READABLE_SCALE);
   const best = readable.length
-    ? readable.reduce((a, b) => (b.w * b.h > a.w * a.h ? b : a))
-    : all.reduce((a, b) => (scaleOf(b) > scaleOf(a) ? b : a));
+    ? readable.reduce((a, b) => (b.w * b.h > a.w * a.h ? b : a), readable[0])
+    : all.reduce((a, b) => (scaleOf(b) > scaleOf(a) ? b : a), all[0]);
   return sized(best);
 }
 
@@ -241,11 +241,10 @@ function BmwCard<V>({
   const { t } = useTranslation("user_profile");
   const art = useGameArt(assetsBaseUrl);
   const tables = useBmwTables(assetsBaseUrl);
-  const ref = useRef<HTMLDivElement>(null);
+  const [outer, setOuter] = useState<HTMLDivElement | null>(null);
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
 
   useLayoutEffect(() => {
-    const outer = ref.current;
     if (!outer) return;
     const measure = () => {
       const { clientWidth: w, clientHeight: h } = outer;
@@ -256,7 +255,7 @@ function BmwCard<V>({
     const observer = new ResizeObserver(measure);
     observer.observe(outer);
     return () => observer.disconnect();
-  }, []);
+  }, [outer]);
 
   const view = useView(assetsBaseUrl, art as GameArt, tables as BmwTables);
   const ready = art && tables;
@@ -276,7 +275,7 @@ function BmwCard<V>({
   );
 
   return (
-    <div ref={ref} className="stats-fit">
+    <div ref={setOuter} className="stats-fit">
       {ready && box && (
         <BmwContext.Provider value={view}>
           <CardRoot
@@ -329,6 +328,7 @@ export function createBmwWidget<V>(spec: Spec<V>) {
     }
     return (
       <BmwCard
+        key={section.slot}
         spec={spec}
         assetsBaseUrl={section.assetsBaseUrl}
         data={data}

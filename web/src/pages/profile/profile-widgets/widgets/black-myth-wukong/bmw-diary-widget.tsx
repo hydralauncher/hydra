@@ -3,6 +3,7 @@ import cn from "classnames";
 import { createBmwWidget, Pane, type CardProps } from "./bmw-widget";
 import {
   Background,
+  EmptyCard,
   Fit,
   Head,
   Pic,
@@ -282,6 +283,18 @@ function DiaryBody({
 function DiaryCard(props: Readonly<CardProps<DiaryDesign>>) {
   const view = useBmw();
   const journal = useBmwFile<BmwJournal>(view.base, "journal.json");
+  if (journal === null) {
+    return (
+      <EmptyCard
+        icon="guai"
+        title={view.t("widget_g_bmw_diary_name")}
+        hint={view.t("widget_black_myth_wukong_empty_not_loaded")}
+        background="bg_notes"
+        width={props.v.w}
+        height={props.v.h}
+      />
+    );
+  }
   if (!journal) return <Background n="bg_notes" />;
   return <DiaryBody {...props} journal={journal} />;
 }

@@ -56,10 +56,15 @@ export const paragraphsOf = (texts: string[]) =>
 
 const files = new Map<string, Promise<unknown>>();
 
-export function useBmwFile<T>(base: string, name: string): T | null {
+export function useBmwFile<T>(
+  base: string,
+  name: string
+): T | null | undefined {
   const safe = safeAssetBase(base);
   const url = safe ? `${safe}/${name}` : "";
-  const [state, setState] = useState<{ url: string; value: T } | null>(null);
+  const [state, setState] = useState<{ url: string; value: T | null } | null>(
+    null
+  );
 
   useEffect(() => {
     if (!url) return;
@@ -77,13 +82,13 @@ export function useBmwFile<T>(base: string, name: string): T | null {
         });
       files.set(url, pending);
     }
-    pending.then((value) => {
-      if (!cancelled && value) setState({ url, value: value as T });
+    void pending.then((value) => {
+      if (!cancelled) setState({ url, value: (value as T) || null });
     });
     return () => {
       cancelled = true;
     };
   }, [url]);
 
-  return state?.url === url ? state.value : null;
+  return state?.url === url ? state.value : undefined;
 }

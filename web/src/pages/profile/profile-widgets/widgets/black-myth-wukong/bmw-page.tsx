@@ -8,6 +8,7 @@ import {
   type PagePainter,
 } from "./bmw-page-paint";
 
+const DRAW_VISIBILITY_THRESHOLD = 0.4;
 const FIRST_MS = 4000;
 const AGAIN_MS = 150;
 const SCROLL_HEIGHT = 540;
@@ -116,7 +117,7 @@ function PageImage({
             if (!cancelled) setDrawing(false);
           });
       },
-      { threshold: 0.4 }
+      { threshold: DRAW_VISIBILITY_THRESHOLD }
     );
     observer.observe(node);
     return () => {
