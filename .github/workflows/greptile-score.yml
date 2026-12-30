@@ -1,3 +1,7 @@
+# Disabled while we use CodeRabbit for reviews. To restore: uncomment the
+# issue_comment trigger, require "Greptile 5/5" on main again and re-enable
+# Greptile reviews for this repo.
+
 name: Greptile score
 
 # Greptile's own check passes at any score. This posts the "Greptile 5/5"
@@ -7,8 +11,8 @@ name: Greptile score
 # number to post its status again.
 
 on:
-  issue_comment:
-    types: [created, edited]
+  # issue_comment:
+  #   types: [created, edited]
   workflow_dispatch:
     inputs:
       pr:
