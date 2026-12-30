@@ -293,6 +293,38 @@ fn str_field<'a>(game: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
         .filter(|s| !s.is_empty())
 }
 
+/// The executables the user added next to the game's own.
+fn tracking_paths(game: &Map<String, Value>) -> impl Iterator<Item = &str> {
+    game.get("trackingExecutablePaths")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .filter(|path| !path.is_empty())
+}
+
+/// Whether the program at `path` is another library game's: one of its
+/// executables, or what it runs as. A second entry for the same executable is
+/// the same game.
+fn is_another_game(
+    library: &BTreeMap<String, Map<String, Value>>,
+    key: &str,
+    executable: &str,
+    path: &str,
+) -> bool {
+    library.iter().any(|(other, game)| {
+        let own = str_field(game, "executablePath");
+        other != key
+            && game.get("isDeleted").and_then(Value::as_bool) == Some(false)
+            && !own.is_some_and(|own| crate::same_path(own, executable))
+            && (own
+                .into_iter()
+                .chain(tracking_paths(game))
+                .any(|own| crate::same_path(own, path))
+                || running_program(other).is_some_and(|program| crate::same_path(&program, path)))
+    })
+}
+
 fn now_iso() -> String {
     library_actions::now_iso()
 }
@@ -507,15 +539,7 @@ impl Watcher {
                 }
                 continue;
             };
-            let tracking: Vec<String> = game
-                .get("trackingExecutablePaths")
-                .and_then(Value::as_array)
-                .map(|a| {
-                    a.iter()
-                        .filter_map(|v| v.as_str().filter(|s| !s.is_empty()).map(str::to_string))
-                        .collect()
-                })
-                .unwrap_or_default();
+            let tracking: Vec<String> = tracking_paths(game).map(str::to_string).collect();
             let lower = executable.to_lowercase();
             let is_batch = lower.ends_with(".bat") || lower.ends_with(".cmd");
             let candidates: Vec<String> = if let Some(targets) =
@@ -698,14 +722,9 @@ impl Watcher {
                 None,
             )
         };
-        let is_other_game = |path: &str| {
-            library.iter().any(|(other, game)| {
-                other != key
-                    && str_field(game, "executablePath")
-                        .is_some_and(|executable| crate::same_path(executable, path))
-            })
-        };
-        handoff::follow(&followed, programs, folder, is_other_game)
+        handoff::follow(&followed, programs, folder, |path| {
+            is_another_game(library, key, executable, path)
+        })
     }
 
     /// A game without an executable gets the path of a running process that
@@ -1227,6 +1246,45 @@ pub fn track_playtime_in(
         library_actions::with_hydra_claim(&key, task)
     } else {
         task()
+    }
+}
+
+#[cfg(test)]
+mod other_game_tests {
+    use super::*;
+
+    #[test]
+    fn a_program_of_another_library_game_is_told_apart() {
+        let record = |executable: &str, tracking: &[&str], is_deleted: bool| {
+            let Value::Object(game) = json!({
+                "executablePath": executable, "trackingExecutablePaths": tracking,
+                "isDeleted": is_deleted,
+            }) else {
+                unreachable!()
+            };
+            game
+        };
+        let library = BTreeMap::from([
+            ("steam:1".to_string(), record("/games/launcher", &[], false)),
+            (
+                "custom:same".to_string(),
+                record("/games/launcher", &["/games/one"], false),
+            ),
+            (
+                "steam:2".to_string(),
+                record("/games/two", &["/games/two-dx12"], false),
+            ),
+            ("steam:3".to_string(), record("/games/three", &[], true)),
+        ]);
+        let is_another = |path| is_another_game(&library, "steam:1", "/games/launcher", path);
+        assert!(is_another("/games/two"));
+        assert!(is_another("/games/two-dx12"));
+        assert!(!is_another("/games/one"));
+        assert!(!is_another("/games/three"));
+        assert!(!is_another("/games/two-vulkan"));
+        set_running_program("steam:2", "/games/two-vulkan");
+        assert!(is_another("/games/two-vulkan"));
+        forget_running_program("steam:2");
     }
 }
 
