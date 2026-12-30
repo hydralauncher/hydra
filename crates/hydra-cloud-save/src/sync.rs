@@ -1173,6 +1173,14 @@ impl Run<'_> {
         let delete_ids = &merge.delete_local_entry_ids;
         let mut committed = None;
         if proposal_changed {
+            if let Some(active) = &analysis.active_remote_snapshot {
+                restore::back_up_superseded(
+                    self.ctx,
+                    &self.game,
+                    &SnapshotRef::from(active),
+                    &analysis.superseded_remote_files,
+                )?;
+            }
             let mut unresolved = merge.unresolved_remote_entry_ids.clone();
             if upload_only {
                 unresolved.extend(restore_ids.iter().cloned());
