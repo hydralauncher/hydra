@@ -12,6 +12,9 @@ name: Release control (Hydra)
 #   version is never installed, and installs running it skip the rollout of
 #   the next release. Pulling also halts its own rollout. The newest stable
 #   release and the newest prerelease carry the list, so both are re-signed.
+# - electron-rollout: the share of Hydra 4 installs that move to the version,
+#   in its latest.yml (0 stops it). Those apps read the file from GitHub, so
+#   nothing is signed. Only the latest release's file counts.
 #
 # Runs from main only, in the "release" environment (see release.yml); each
 # secret is set on the steps that use it.
@@ -24,7 +27,7 @@ on:
         required: true
       action:
         type: choice
-        options: [halt, resume, reschedule, pull, unpull]
+        options: [halt, resume, reschedule, pull, unpull, electron-rollout]
         required: true
       schedule:
         description: "reschedule: percentages, one step per interval"
@@ -32,6 +35,9 @@ on:
       step-hours:
         description: "reschedule: hours between steps"
         default: "24"
+      electron-percentage:
+        description: "electron-rollout: share of Hydra 4 installs, 0 to 100"
+        required: false
 
 concurrency:
   group: neo-release
@@ -67,7 +73,23 @@ jobs:
       - name: Check out Git repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - name: Change the Electron app's rollout
+        if: ${{ inputs.action == 'electron-rollout' }}
+        env:
+          PERCENTAGE: ${{ inputs.electron-percentage }}
+        run: |
+          if [ -z "$PERCENTAGE" ]; then
+            echo "::error::electron-rollout needs electron-percentage"
+            exit 1
+          fi
+          mkdir "$RUNNER_TEMP/electron" && cd "$RUNNER_TEMP/electron"
+          gh release download "v$VERSION" -R "$GITHUB_REPOSITORY" -p latest.yml -p hydra-installer.exe
+          python3 "$GITHUB_WORKSPACE/tools/release/electron_update.py" --version "$VERSION" \
+            --installer hydra-installer.exe --percentage "$PERCENTAGE" --out latest.yml
+          gh release upload "v$VERSION" latest.yml -R "$GITHUB_REPOSITORY" --clobber
+
       - name: Write the signing key
+        if: ${{ inputs.action != 'electron-rollout' }}
         env:
           SIGNING_KEY: ${{ secrets.NEO_RELEASE_SIGNING_KEY }}
         run: |
@@ -111,6 +133,7 @@ jobs:
             --endpoint-url "$S3_ENDPOINT" --only-show-errors
 
       - name: Rewrite and re-sign the manifests
+        if: ${{ inputs.action != 'electron-rollout' }}
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.S3_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.S3_SECRET_ACCESS_KEY }}
