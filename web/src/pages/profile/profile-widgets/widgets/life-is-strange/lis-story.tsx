@@ -142,9 +142,10 @@ function EpisodesCard({
   view,
 }: Readonly<{ value: Episodes; view: LisView }>) {
   const { z, t, n, time, text, art } = view;
-  const image = (episode: number) => ({
-    backgroundImage: `url("${art.src(`e${episode}`)}")`,
-  });
+  const image = (episode: number) => {
+    const src = art.src(`e${episode}`);
+    return src ? { backgroundImage: `url("${src}")` } : undefined;
+  };
   if (z === "2x1") {
     const episode = value.current;
     return (
