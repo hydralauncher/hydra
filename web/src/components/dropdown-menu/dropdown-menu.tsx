@@ -60,6 +60,7 @@ export function DropdownMenu({
             focusOnClose
               ? (event) => {
                   event.preventDefault();
+                  if (document.querySelector("[data-hydra-dialog]")) return;
                   focusOnClose.current?.focus({ preventScroll: true });
                 }
               : undefined
