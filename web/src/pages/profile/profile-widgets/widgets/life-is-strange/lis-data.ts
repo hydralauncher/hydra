@@ -102,11 +102,15 @@ export const readCharacters = (data: Raw) => {
 };
 
 export const readMessages = (data: Raw) => {
-  const contacts = mapRecords(data.contacts, (item) => ({
-    name: str(item, "name"),
-    received: readNum(item, "received"),
-    read: readNum(item, "read"),
-  }));
+  const contacts = mapRecords(data.contacts, (item) => {
+    const name = str(item, "name");
+    if (!name) return null;
+    return {
+      name,
+      received: readNum(item, "received"),
+      read: readNum(item, "read"),
+    };
+  });
   if (!contacts.length) return null;
   return {
     received: readNum(data, "received"),
@@ -134,7 +138,7 @@ export const readScenes = (data: Raw) => {
 
 export const readEpisodes = (data: Raw) => ({
   playTime: readNum(data, "playTimeSeconds"),
-  current: readNum(data, "current", 1),
+  current: Math.min(FINAL_EPISODE, Math.max(1, readNum(data, "current", 1))),
   episodes: readRecords(data.episodes).map((item) => ({
     finished: readFlag(item, "finished"),
     playTime: readNum(item, "playTimeSeconds"),

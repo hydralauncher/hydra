@@ -220,9 +220,12 @@ export function Tip({
   const { art } = useLisView();
   const { i18n } = useTranslation();
   const selection = (i: number) => art.src(`sel${i}`);
-  const vars = Object.fromEntries(
-    [1, 2, 3].map((i) => [`--lis-sel${i}`, `url("${selection(i)}")`])
-  ) as CSSProperties;
+  const vars = {
+    ...Object.fromEntries(
+      [1, 2, 3].map((i) => [`--lis-sel${i}`, `url("${selection(i)}")`])
+    ),
+    "--lis-ad": `url("${art.src("ad")}")`,
+  } as CSSProperties;
   return (
     <span className="lis-tip">
       <span
@@ -247,6 +250,7 @@ export function Tip({
             <span key={note}>{note}</span>
           ))}
         </span>
+        <i className="lis-tip__tail" />
       </span>
     </span>
   );

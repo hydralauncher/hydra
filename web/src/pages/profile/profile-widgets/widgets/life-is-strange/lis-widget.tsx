@@ -15,7 +15,6 @@ import { userProfileContext } from "@renderer/context";
 import { useGameArt, type GameArt } from "../slot-game/game-art";
 import { useStatsSection } from "../slot-game/stats-section";
 import { useFitScale } from "../slot-game/use-fit-scale";
-import { useGameTip } from "../slot-game/game-tip-layer";
 import { pickSizeKey } from "../slot-game/size-key";
 import { WidgetEmpty } from "../widget-empty";
 import type { WidgetProps } from "../widget-props";
@@ -28,6 +27,7 @@ import {
 } from "./lis-game-text";
 import type { LisWidgetType } from "./lis-types";
 import { useLisFit } from "./use-lis-fit";
+import { useLisTip } from "./use-lis-tip";
 import "../widget-text.scss";
 import "./lis.scss";
 
@@ -45,6 +45,7 @@ export const DESIGN: Record<SizeKey, [number, number]> = {
 
 const BLEED_PX = 12;
 const MAX_SCALE = 1.6;
+const OFFSCREEN_MARGIN = "120px";
 const COMPACT_FROM = 10_000;
 const SECONDS_PER_MINUTE = 60;
 const SECONDS_PER_HOUR = 3600;
@@ -127,6 +128,19 @@ function useRovingFocus(ref: RefObject<HTMLElement | null>) {
   }, [ref]);
 }
 
+function usePauseOffscreen(ref: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const card = ref.current;
+    if (!card || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      ([entry]) => card.toggleAttribute("data-off", !entry.isIntersecting),
+      { rootMargin: OFFSCREEN_MARGIN }
+    );
+    observer.observe(card);
+    return () => observer.disconnect();
+  }, [ref]);
+}
+
 function rove(event: KeyboardEvent) {
   if (!event.key.startsWith("Arrow")) return;
   const active = event.target as HTMLElement;
@@ -167,11 +181,8 @@ function LisStage({
   const card = useRef<HTMLDivElement>(null);
   useLisFit(card);
   useRovingFocus(card);
-  const tip = useGameTip(card, isEditing, {
-    host: "lis-host",
-    tip: "lis-tip",
-    layer: "lis-tip-layer",
-  });
+  usePauseOffscreen(card);
+  const tip = useLisTip(card, isEditing);
   const vars = useMemo(() => artVars(view.art), [view.art]);
   const { i18n } = useTranslation();
   const lang = textLanguage(i18n.language);

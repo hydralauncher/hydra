@@ -1,9 +1,13 @@
 import type { LisData, LisText } from "./lis-game-text";
 import type { Choice, SceneRef } from "./lis-data";
 
+const plainName = (name: string) =>
+  name.replaceAll("–", "-").replaceAll("’", "'");
+
 export const sceneIndex = (data: LisData, scene: SceneRef) => {
+  const name = plainName(scene.name);
   const exact = data.scn.findIndex(
-    (row) => row[1] === scene.id && row[3] === scene.name
+    (row) => row[1] === scene.id && plainName(row[3]) === name
   );
   return exact >= 0 ? exact : data.scn.findIndex((row) => row[1] === scene.id);
 };

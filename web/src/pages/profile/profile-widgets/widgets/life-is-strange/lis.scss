@@ -2142,6 +2142,11 @@
   }
 }
 
+.lis-w[data-off],
+.lis-w[data-off] * {
+  animation-play-state: paused !important;
+}
+
 .lis-tip-layer > .lis-tip {
   position: fixed;
   z-index: 1000;
@@ -2150,8 +2155,18 @@
   display: block;
   width: max-content;
   max-width: 250px;
+  transform-origin: 0 0;
   pointer-events: none;
   visibility: hidden;
+}
+
+.lis-tip__tail {
+  position: absolute;
+  width: 30px;
+  height: 34px;
+  background: var(--lis-ad) 0 0 / 300% 100% no-repeat;
+  filter: drop-shadow(-1px 1px 0 #000);
+  animation: lis-bx 1s step-end infinite;
 }
 
 .lis-tip__box {
@@ -2226,4 +2241,17 @@
 
 .lis-tip__rows > span + span {
   margin-top: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lis-w,
+  .lis-w *,
+  .lis-tip * {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .lis-dr i:first-child {
+    opacity: 1 !important;
+  }
 }

@@ -194,12 +194,15 @@ function WideJournal({ pages }: Readonly<{ pages: Page[] }>) {
   );
 }
 
-function SquareJournal({ pages }: Readonly<{ pages: Page[] }>) {
-  const halves = pages.flatMap((page, at) =>
+const pageHalves = (pages: Page[]) =>
+  pages.flatMap((page, at) =>
     [0, 1]
       .filter((side) => page.shown.some((item) => half(item) === side))
       .map((side) => ({ page, side, at }))
   );
+
+function SquareJournal({ pages }: Readonly<{ pages: Page[] }>) {
+  const halves = pageHalves(pages);
   const [index, go] = usePage(halves.length - 1, halves.length);
   const { page, side, at } = halves[index];
   return (
@@ -243,7 +246,11 @@ function JournalCard({
         wide ? (
           <Book {...WIDE_BOOK} seed={2} />
         ) : (
-          <Book {...SQUARE_BOOK} seed={3} />
+          <Book
+            {...SQUARE_BOOK}
+            seed={3}
+            right={pageHalves(pages).at(-1)?.side === 1}
+          />
         )
       }
       title={t("widget_lis_journal")}

@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import cn from "classnames";
+import { prefersReducedMotion } from "../../canvas/drop-motion";
 import { readRewinds } from "./lis-data";
 import { sceneIndex } from "./lis-lookup";
 import { lisWidget, type LisView } from "./lis-widget";
@@ -47,6 +48,7 @@ function useWind() {
   };
 
   const wind = () => {
+    if (prefersReducedMotion()) return;
     const s = state.current;
     s.dir = -1;
     s.hold = 0;
