@@ -86,7 +86,7 @@ export function attachDragBars(page: EnginePage, bars: readonly DragBar[]) {
 
   const move = (event: PointerEvent) => {
     const current = drag;
-    if (!current || event.pointerId !== current.pointerId) return;
+    if (current?.pointerId !== event.pointerId) return;
     event.stopImmediatePropagation();
     if (!(event.buttons & 1) || !current.element.isConnected) {
       stop();
@@ -96,7 +96,7 @@ export function attachDragBars(page: EnginePage, bars: readonly DragBar[]) {
   };
 
   const release = (event: PointerEvent) => {
-    if (!drag || event.pointerId !== drag.pointerId) return;
+    if (drag?.pointerId !== event.pointerId) return;
     event.stopImmediatePropagation();
     stop();
     setTimeout(() => {

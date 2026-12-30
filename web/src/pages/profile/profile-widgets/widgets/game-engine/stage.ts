@@ -20,6 +20,28 @@ const skipEntrance = (tile: HTMLElement) => {
     .join(", ");
 };
 
+function nameItems(tile: HTMLElement, engine: GameEngine, label: string) {
+  for (const item of tile.querySelectorAll<HTMLElement>("[data-tip]")) {
+    if (item.closest("svg") || item.tagName === "BUTTON") continue;
+    if (item.hasAttribute("aria-label")) continue;
+    const own = plainText(item.innerHTML);
+    const tip = plainText(engine.tips.get(item.dataset.tip ?? "") ?? "");
+    const prefix = own && !tip.startsWith(own) ? `${own}. ` : "";
+    item.setAttribute("role", "img");
+    item.setAttribute("aria-label", prefix + tip || label);
+  }
+}
+
+function hidePictures(tile: HTMLElement) {
+  for (const picture of tile.querySelectorAll("canvas,video,svg")) {
+    const named = picture.closest("[role=img],[role=button]");
+    if (named && picture.closest("[role=img]") !== tile) continue;
+    if (picture.getAttribute("role")) continue;
+    if (picture.querySelector("[tabindex]")) continue;
+    picture.setAttribute("aria-hidden", "true");
+  }
+}
+
 function nameTile(
   tile: HTMLElement,
   engine: GameEngine,
@@ -35,22 +57,8 @@ function nameTile(
     const hasControls = tile.querySelector("button,[tabindex]");
     tile.setAttribute("role", hasControls ? "group" : "img");
   }
-  for (const item of tile.querySelectorAll<HTMLElement>("[data-tip]")) {
-    if (item.closest("svg") || item.tagName === "BUTTON") continue;
-    if (item.hasAttribute("aria-label")) continue;
-    const own = plainText(item.innerHTML);
-    const tip = plainText(engine.tips.get(item.dataset.tip ?? "") ?? "");
-    const prefix = own && !tip.startsWith(own) ? `${own}. ` : "";
-    item.setAttribute("role", "img");
-    item.setAttribute("aria-label", prefix + tip || label);
-  }
-  for (const picture of tile.querySelectorAll("canvas,video,svg")) {
-    const named = picture.closest("[role=img],[role=button]");
-    if (named && picture.closest("[role=img]") !== tile) continue;
-    if (picture.getAttribute("role")) continue;
-    if (picture.querySelector("[tabindex]")) continue;
-    picture.setAttribute("aria-hidden", "true");
-  }
+  nameItems(tile, engine, label);
+  hidePictures(tile);
 }
 
 function paintBackdrop(
