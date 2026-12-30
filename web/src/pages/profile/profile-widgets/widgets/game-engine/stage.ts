@@ -4,6 +4,7 @@ const MAX_SCALE = 1.2;
 const BACKDROP_ZOOM = 1.12;
 const FLOAT_MARGIN_PX = 12;
 const LATE_REFIT_MS = 1500;
+const VISIBLE_MARGIN = "80px";
 const ENTRANCES = new Set(["in", "pop"]);
 
 const plainText = (html: string) => {
@@ -185,7 +186,7 @@ export function mountStage({
         target.classList.toggle("zz", !isIntersecting);
       }
     },
-    { rootMargin: "80px" }
+    { rootMargin: VISIBLE_MARGIN }
   );
 
   const settle = () => {

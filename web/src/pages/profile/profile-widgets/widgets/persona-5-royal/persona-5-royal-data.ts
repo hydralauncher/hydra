@@ -89,6 +89,19 @@ const PARTY = [
   "Kasumi",
 ] as const;
 
+const OUTFIT_OWNERS = [
+  "Joker",
+  "Ryuji",
+  "Ann",
+  "Yusuke",
+  "Makoto",
+  "Haru",
+  "Akechi",
+  "Kasumi",
+  "Futaba",
+  "Morgana",
+] as const;
+
 const isDayOff = (month: number, day: number, weekday: string) => {
   if (weekday === "Sun" || HOLIDAYS.has(`${month}/${day}`)) return true;
   if (month === 8 || (month === 7 && day >= 25)) return true;
@@ -146,7 +159,7 @@ const readSocial = (value: unknown) => {
         {
           pts: readNum(row, "points"),
           rank: Math.min(5, Math.max(1, readNum(row, "rank", 1))),
-          next: readOptionalNum(row, "nextRankAt"),
+          next: readOptionalNum(row, "nextRankAt") || null,
         },
       ];
     })
@@ -187,9 +200,9 @@ const readTopItems = (data: Raw) => {
   }
   const outfits = isRecord(data.outfits) ? data.outfits : {};
   top.of = Object.fromEntries(
-    PARTY.filter((name) => readNum(outfits, name.toLowerCase()) > 0).map(
-      (name) => [name, readNum(outfits, name.toLowerCase())]
-    )
+    OUTFIT_OWNERS.filter(
+      (name) => readNum(outfits, name.toLowerCase()) > 0
+    ).map((name) => [name, readNum(outfits, name.toLowerCase())])
   );
   return top;
 };
