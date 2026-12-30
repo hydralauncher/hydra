@@ -172,7 +172,6 @@ export function Highlight({
   useEffect(() => {
     const element = ref.current;
     if (!element || !highlight.length) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const frames = [...highlight, highlight[0]].map((clipPath) => ({
       clipPath,
     }));

@@ -131,17 +131,15 @@ function AwardsCard({
   const turnGroup = (by: number) => {
     const group = (picked.group + by + groups.length) % groups.length;
     openGroup(group);
-    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      (by > 0 ? nextRef : backRef).current?.animate(
-        [
-          { translate: "0 0" },
-          { translate: `${NUDGE_PX * by}px ${-4 * by}px`, offset: 0.34 },
-          { translate: `${6 * by}px ${-by}px`, offset: 0.67 },
-          { translate: "0 0" },
-        ],
-        { duration: NUDGE_MS }
-      );
-    }
+    (by > 0 ? nextRef : backRef).current?.animate(
+      [
+        { translate: "0 0" },
+        { translate: `${NUDGE_PX * by}px ${-4 * by}px`, offset: 0.34 },
+        { translate: `${6 * by}px ${-by}px`, offset: 0.67 },
+        { translate: "0 0" },
+      ],
+      { duration: NUDGE_MS }
+    );
     return group;
   };
   const scrollTo = (row: number) => {

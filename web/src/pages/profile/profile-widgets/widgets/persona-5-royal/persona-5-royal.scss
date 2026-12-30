@@ -148,10 +148,8 @@ $font-condensed:
   }
 
   .p5r-sprite {
-    @media (prefers-reduced-motion: no-preference) {
-      animation: p5r-drop 0.45s cubic-bezier(0.2, 1.8, 0.4, 1) backwards;
-      animation-delay: calc(0.25s + var(--d, 0) * 60ms);
-    }
+    animation: p5r-drop 0.45s cubic-bezier(0.2, 1.8, 0.4, 1) backwards;
+    animation-delay: calc(0.25s + var(--d, 0) * 60ms);
   }
 }
 
@@ -271,24 +269,18 @@ $font-condensed:
     clip-path: polygon(38% 0, 100% 0, 100% 100%, 0 100%);
     z-index: 1;
     box-shadow: none;
+    animation: p5r-shard 0.5s cubic-bezier(0.2, 1, 0.3, 1) 0.1s backwards;
     background: #d0d0d0;
-
-    @media (prefers-reduced-motion: no-preference) {
-      animation: p5r-shard 0.5s cubic-bezier(0.2, 1, 0.3, 1) 0.1s backwards;
-    }
 
     .p5r-stars {
       position: absolute;
       width: 528px;
       height: 168px;
+      transition: transform 0.7s cubic-bezier(0.2, 1, 0.3, 1);
       transform-origin: 70% 50%;
       left: -14px;
       top: -14px;
       overflow: hidden;
-
-      @media (prefers-reduced-motion: no-preference) {
-        transition: transform 0.7s cubic-bezier(0.2, 1, 0.3, 1);
-      }
     }
 
     &::after {
@@ -324,45 +316,33 @@ $font-condensed:
     }
 
     &.is-entering {
-      @media (prefers-reduced-motion: no-preference) {
-        animation: p5r-joker-punch 0.72s var(--dl) both;
-      }
+      animation: p5r-joker-punch 0.72s var(--dl) both;
 
       .p5r-phantom__frames {
-        @media (prefers-reduced-motion: no-preference) {
-          animation:
-            p5r-joker-frames 0.3s steps(10, jump-none) var(--dl) both,
-            p5r-joker-leave 0.72s var(--dl) both;
-        }
+        animation:
+          p5r-joker-frames 0.3s steps(10, jump-none) var(--dl) both,
+          p5r-joker-leave 0.72s var(--dl) both;
       }
 
       .p5r-phantom__pose {
-        @media (prefers-reduced-motion: no-preference) {
-          animation: p5r-joker-body 0.72s var(--dl) both;
-        }
+        animation: p5r-joker-body 0.72s var(--dl) both;
       }
 
       .p5r-phantom__left {
         i {
-          @media (prefers-reduced-motion: no-preference) {
-            animation: p5r-joker-hand 0.72s var(--dl) both;
-          }
+          animation: p5r-joker-hand 0.72s var(--dl) both;
         }
       }
 
       .p5r-phantom__right {
         i {
-          @media (prefers-reduced-motion: no-preference) {
-            animation: p5r-joker-hand 0.72s var(--dl) both;
-          }
+          animation: p5r-joker-hand 0.72s var(--dl) both;
         }
       }
     }
 
     &.is-striking {
-      @media (prefers-reduced-motion: no-preference) {
-        animation: p5r-joker-land 0.6s both;
-      }
+      animation: p5r-joker-land 0.6s both;
     }
 
     .p5r-phantom__frames {
@@ -415,32 +395,23 @@ $font-condensed:
 
     &.is-entering.is-striking {
       .p5r-phantom__frames {
+        animation: none;
         opacity: 0;
-
-        @media (prefers-reduced-motion: no-preference) {
-          animation: none;
-        }
       }
 
       .p5r-phantom__pose {
-        @media (prefers-reduced-motion: no-preference) {
-          animation: p5r-body-strike 0.6s ease both;
-        }
+        animation: p5r-body-strike 0.6s ease both;
       }
 
       .p5r-phantom__left {
         i {
-          @media (prefers-reduced-motion: no-preference) {
-            animation: p5r-hand-strike 0.6s cubic-bezier(0.3, 0.7, 0.25, 1) both;
-          }
+          animation: p5r-hand-strike 0.6s cubic-bezier(0.3, 0.7, 0.25, 1) both;
         }
       }
 
       .p5r-phantom__right {
         i {
-          @media (prefers-reduced-motion: no-preference) {
-            animation: p5r-hand-strike 0.6s cubic-bezier(0.3, 0.7, 0.25, 1) both;
-          }
+          animation: p5r-hand-strike 0.6s cubic-bezier(0.3, 0.7, 0.25, 1) both;
         }
       }
     }
@@ -640,15 +611,12 @@ $font-condensed:
 
 .p5r-date {
   background-position: 30% 50%;
+  animation:
+    p5r-pop 0.55s cubic-bezier(0.2, 1.4, 0.4, 1) calc(var(--i, 0) * 55ms)
+      backwards,
+    p5r-city 34s ease-in-out 1s infinite alternate;
   background-size: auto 112%;
-
-  @media (prefers-reduced-motion: no-preference) {
-    animation:
-      p5r-pop 0.55s cubic-bezier(0.2, 1.4, 0.4, 1) calc(var(--i, 0) * 55ms)
-        backwards,
-      p5r-city 34s ease-in-out 1s infinite alternate;
-    animation-name: p5r-pop, p5r-city;
-  }
+  animation-name: p5r-pop, p5r-city;
 
   .p5r-date__shade {
     position: absolute;
@@ -693,9 +661,7 @@ $font-condensed:
     &.is-urgent {
       .p5r-date__count {
         u {
-          @media (prefers-reduced-motion: no-preference) {
-            animation: p5r-urgent 1s steps(1) infinite;
-          }
+          animation: p5r-urgent 1s steps(1) infinite;
         }
       }
     }
@@ -762,10 +728,8 @@ $font-condensed:
 
   &:hover {
     .p5r-date__piece {
-      @media (prefers-reduced-motion: no-preference) {
-        animation: p5r-restick 0.42s cubic-bezier(0.2, 1.8, 0.4, 1)
-          calc(var(--k) * 50ms) both;
-      }
+      animation: p5r-restick 0.42s cubic-bezier(0.2, 1.8, 0.4, 1)
+        calc(var(--k) * 50ms) both;
     }
   }
 }
@@ -799,12 +763,9 @@ $font-condensed:
     position: absolute;
     left: -14px;
     top: 22px;
+    transition: transform 0.5s cubic-bezier(0.2, 1.6, 0.4, 1);
     z-index: 1;
-
-    @media (prefers-reduced-motion: no-preference) {
-      transition: transform 0.5s cubic-bezier(0.2, 1.6, 0.4, 1);
-      animation: p5r-hat 3s ease-in-out infinite;
-    }
+    animation: p5r-hat 3s ease-in-out infinite;
   }
 
   .p5r-time__joker {
@@ -813,11 +774,8 @@ $font-condensed:
     bottom: -8px;
     z-index: 1;
     filter: grayscale(0.2);
+    animation: p5r-breathe 2.6s ease-in-out infinite;
     transform-origin: 50% 100%;
-
-    @media (prefers-reduced-motion: no-preference) {
-      animation: p5r-breathe 2.6s ease-in-out infinite;
-    }
   }
 
   .p5r-time__logo {
@@ -861,12 +819,9 @@ $font-condensed:
     z-index: 2;
     opacity: 0;
     transform: scale(0.3);
-
-    @media (prefers-reduced-motion: no-preference) {
-      transition:
-        opacity 0.35s,
-        transform 0.35s;
-    }
+    transition:
+      opacity 0.35s,
+      transform 0.35s;
   }
 
   &:hover {
@@ -908,13 +863,10 @@ $font-condensed:
     display: flex;
     align-items: center;
     color: #fff;
+    transition: transform 0.15s;
     height: 28px;
     padding: 0 6px 0 2px;
     gap: 9px;
-
-    @media (prefers-reduced-motion: no-preference) {
-      transition: transform 0.15s;
-    }
 
     &:hover {
       transform: translateX(-4px);
@@ -950,19 +902,18 @@ $font-condensed:
   }
 
   .p5r-social__value {
+    animation:
+      p5r-radar 0.7s cubic-bezier(0.2, 1.5, 0.4, 1) 0.25s backwards,
+      p5r-pulse 3s ease-in-out 1.2s infinite;
     transform-origin: 112px 74px;
     fill: rgba(229, 25, 28, 0.9);
     stroke: #fff;
     stroke-linejoin: round;
-
-    @media (prefers-reduced-motion: no-preference) {
-      animation:
-        p5r-radar 0.7s cubic-bezier(0.2, 1.5, 0.4, 1) 0.25s backwards,
-        p5r-pulse 3s ease-in-out 1.2s infinite;
-    }
   }
 
   .p5r-social__icon {
+    animation: p5r-icon-bob 5s ease-in-out infinite;
+    animation-delay: calc(var(--k) * -0.64s);
     position: absolute;
     z-index: 3;
     width: 40px;
@@ -972,12 +923,7 @@ $font-condensed:
     rotate: var(--r);
     cursor: default;
     outline: none;
-
-    @media (prefers-reduced-motion: no-preference) {
-      animation: p5r-icon-bob 5s ease-in-out infinite;
-      animation-delay: calc(var(--k) * -0.64s);
-      transition: scale 0.18s cubic-bezier(0.2, 1.9, 0.4, 1);
-    }
+    transition: scale 0.18s cubic-bezier(0.2, 1.9, 0.4, 1);
 
     .p5r-sprite {
       position: relative;
@@ -1070,10 +1016,7 @@ $font-condensed:
     stroke-dasharray: 2 8;
     opacity: 0.6;
     transform-origin: 112px 74px;
-
-    @media (prefers-reduced-motion: no-preference) {
-      animation: p5r-orbit 60s linear infinite;
-    }
+    animation: p5r-orbit 60s linear infinite;
 
     + .p5r-social__ring {
       fill: #000;
@@ -1109,10 +1052,7 @@ $font-condensed:
     stroke: #ffd400;
     stroke-width: 3;
     opacity: 0;
-
-    @media (prefers-reduced-motion: no-preference) {
-      transition: opacity 0.15s;
-    }
+    transition: opacity 0.15s;
 
     &.is-lit {
       opacity: 1;
@@ -1262,15 +1202,12 @@ $font-condensed:
 
   .p5r-confidants__card {
     position: relative;
+    transition: transform 0.2s;
     cursor: default;
     transform: rotate(var(--rot, 0deg));
+    animation: p5r-deal 0.45s cubic-bezier(0.2, 1.5, 0.4, 1) backwards;
+    animation-delay: calc(0.2s + var(--d, 0) * 35ms);
     z-index: calc(60 - var(--d));
-
-    @media (prefers-reduced-motion: no-preference) {
-      transition: transform 0.2s;
-      animation: p5r-deal 0.45s cubic-bezier(0.2, 1.5, 0.4, 1) backwards;
-      animation-delay: calc(0.2s + var(--d, 0) * 35ms);
-    }
 
     &:hover {
       transform: translateY(-8px) rotate(-4deg) scale(1.08);
@@ -1281,10 +1218,7 @@ $font-condensed:
         box-shadow:
           0 0 0 2px #fff,
           4px 5px 0 $red;
-
-        @media (prefers-reduced-motion: no-preference) {
-          animation: none;
-        }
+        animation: none;
       }
     }
 
@@ -1297,21 +1231,15 @@ $font-condensed:
         box-shadow:
           0 0 0 2px #fff,
           4px 5px 0 $red;
-
-        @media (prefers-reduced-motion: no-preference) {
-          animation: none;
-        }
+        animation: none;
       }
     }
 
     .p5r-confidants__face {
       display: block;
       box-shadow: 2px 3px 0 rgba(0, 0, 0, 0.6);
-
-      @media (prefers-reduced-motion: no-preference) {
-        animation: p5r-count-bob 7s ease-in-out infinite;
-        animation-delay: calc(var(--d) * -0.53s);
-      }
+      animation: p5r-count-bob 7s ease-in-out infinite;
+      animation-delay: calc(var(--d) * -0.53s);
     }
 
     .p5r-confidants__rank {
@@ -1556,11 +1484,8 @@ $font-condensed:
     left: 2px;
     right: 7px;
     transform: translateX(var(--x));
-
-    @media (prefers-reduced-motion: no-preference) {
-      animation: p5r-strip-in 0.4s cubic-bezier(0.2, 1.35, 0.4, 1) backwards;
-      animation-delay: calc(0.15s + var(--d) * 35ms);
-    }
+    animation: p5r-strip-in 0.4s cubic-bezier(0.2, 1.35, 0.4, 1) backwards;
+    animation-delay: calc(0.15s + var(--d) * 35ms);
 
     > .p5r-sprite {
       position: absolute;
@@ -1587,21 +1512,15 @@ $font-condensed:
     transform: translateX(var(--x));
     z-index: 2;
     outline: none;
-
-    @media (prefers-reduced-motion: no-preference) {
-      animation: p5r-strip-in 0.4s cubic-bezier(0.2, 1.35, 0.4, 1) backwards;
-      animation-delay: calc(0.15s + var(--d) * 35ms);
-    }
+    animation: p5r-strip-in 0.4s cubic-bezier(0.2, 1.35, 0.4, 1) backwards;
+    animation-delay: calc(0.15s + var(--d) * 35ms);
 
     &:hover {
       z-index: 4;
 
       .p5r-thieves__masked {
         opacity: 1;
-
-        @media (prefers-reduced-motion: no-preference) {
-          animation: p5r-mask-in 0.28s cubic-bezier(0.2, 1.7, 0.4, 1);
-        }
+        animation: p5r-mask-in 0.28s cubic-bezier(0.2, 1.7, 0.4, 1);
       }
     }
 
@@ -1610,10 +1529,7 @@ $font-condensed:
 
       .p5r-thieves__masked {
         opacity: 1;
-
-        @media (prefers-reduced-motion: no-preference) {
-          animation: p5r-mask-in 0.28s cubic-bezier(0.2, 1.7, 0.4, 1);
-        }
+        animation: p5r-mask-in 0.28s cubic-bezier(0.2, 1.7, 0.4, 1);
       }
     }
 
@@ -1982,12 +1898,9 @@ $font-condensed:
           top: 0;
           bottom: 0;
           background: $red;
-
-          @media (prefers-reduced-motion: no-preference) {
-            transition: width 0.6s;
-            animation: p5r-grow 0.7s cubic-bezier(0.2, 1.2, 0.4, 1) backwards;
-            animation-delay: calc(0.3s + var(--d, 0) * 70ms);
-          }
+          transition: width 0.6s;
+          animation: p5r-grow 0.7s cubic-bezier(0.2, 1.2, 0.4, 1) backwards;
+          animation-delay: calc(0.3s + var(--d, 0) * 70ms);
         }
       }
 
@@ -2022,12 +1935,9 @@ $font-condensed:
       background: rgba(255, 255, 255, 0.07);
       padding: 1px 4px 1px 2px;
       transform: skew(-10deg);
-
-      @media (prefers-reduced-motion: no-preference) {
-        transition:
-          background 0.15s,
-          transform 0.15s;
-      }
+      transition:
+        background 0.15s,
+        transform 0.15s;
 
       span {
         font:
@@ -2071,19 +1981,14 @@ $font-condensed:
   }
 
   .p5r-persona__shadow {
+    animation: p5r-float 4.2s ease-in-out infinite reverse;
     filter: brightness(0) invert(1);
     opacity: 1;
     translate: 5px 4px;
-
-    @media (prefers-reduced-motion: no-preference) {
-      animation: p5r-float 4.2s ease-in-out infinite reverse;
-    }
   }
 
   .p5r-persona__image {
-    @media (prefers-reduced-motion: no-preference) {
-      animation: p5r-float 4.2s ease-in-out infinite;
-    }
+    animation: p5r-float 4.2s ease-in-out infinite;
   }
 
   .p5r-label {
@@ -2209,11 +2114,8 @@ $font-condensed:
     color: #fff;
     outline: none;
     flex: none;
-
-    @media (prefers-reduced-motion: no-preference) {
-      animation: p5r-slide-in 0.35s cubic-bezier(0.2, 1.4, 0.4, 1) backwards;
-      animation-delay: calc(0.35s + var(--k) * 30ms);
-    }
+    animation: p5r-slide-in 0.35s cubic-bezier(0.2, 1.4, 0.4, 1) backwards;
+    animation-delay: calc(0.35s + var(--k) * 30ms);
 
     span {
       white-space: nowrap;
@@ -2295,9 +2197,7 @@ $font-condensed:
 
   &:hover {
     .p5r-persona__image {
-      @media (prefers-reduced-motion: no-preference) {
-        animation-duration: 1.4s;
-      }
+      animation-duration: 1.4s;
     }
   }
 }
@@ -2539,10 +2439,7 @@ $font-condensed:
       position: relative;
       z-index: 1;
       transform: rotate(var(--r));
-
-      @media (prefers-reduced-motion: no-preference) {
-        transition: transform 0.16s cubic-bezier(0.2, 1.8, 0.4, 1);
-      }
+      transition: transform 0.16s cubic-bezier(0.2, 1.8, 0.4, 1);
     }
 
     .p5r-calendar__cursor {
@@ -2551,14 +2448,11 @@ $font-condensed:
       top: 50%;
       background: $red;
       transform: rotate(-28deg) skewX(-24deg) scale(0);
+      transition: transform 0.16s cubic-bezier(0.2, 1.8, 0.4, 1);
       z-index: 0;
       width: 44px;
       height: 36px;
       margin: -18px 0 0 -22px;
-
-      @media (prefers-reduced-motion: no-preference) {
-        transition: transform 0.16s cubic-bezier(0.2, 1.8, 0.4, 1);
-      }
     }
 
     &.is-selected {
@@ -2593,10 +2487,7 @@ $font-condensed:
         -1px -1px 0 #000,
         1px -1px 0 #000,
         -1px 1px 0 #000;
-
-      @media (prefers-reduced-motion: no-preference) {
-        animation: p5r-today 2.4s ease-in-out infinite;
-      }
+      animation: p5r-today 2.4s ease-in-out infinite;
     }
 
     .p5r-calendar__dot {
@@ -2735,16 +2626,13 @@ $font-condensed:
     cursor: pointer;
     display: grid;
     place-items: center;
+    transition: transform 0.15s;
     width: 20px;
     height: 22px;
     border-radius: 0;
     background: #fff;
     clip-path: polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%);
     flex: none;
-
-    @media (prefers-reduced-motion: no-preference) {
-      transition: transform 0.15s;
-    }
 
     i {
       width: 0;
@@ -2898,18 +2786,14 @@ $font-condensed:
 .p5r-calendar--turned {
   .p5r-calendar__head {
     b {
-      @media (prefers-reduced-motion: no-preference) {
-        animation: p5r-month-in 0.38s cubic-bezier(0.2, 1.5, 0.4, 1) backwards;
-      }
+      animation: p5r-month-in 0.38s cubic-bezier(0.2, 1.5, 0.4, 1) backwards;
     }
   }
 
   .p5r-calendar__grid {
     .p5r-calendar__day {
-      @media (prefers-reduced-motion: no-preference) {
-        animation: p5r-day-in 0.34s cubic-bezier(0.2, 1.7, 0.4, 1)
-          calc(var(--k, 0) * 11ms) backwards;
-      }
+      animation: p5r-day-in 0.34s cubic-bezier(0.2, 1.7, 0.4, 1)
+        calc(var(--k, 0) * 11ms) backwards;
     }
   }
 }
@@ -2925,10 +2809,7 @@ $font-condensed:
   background: #e5141b;
   box-shadow: 14px 0 0 #000;
   transform: skewX(-18deg) translateX(-60%);
-
-  @media (prefers-reduced-motion: no-preference) {
-    animation: p5r-sweep 0.36s cubic-bezier(0.6, 0, 0.3, 1) forwards;
-  }
+  animation: p5r-sweep 0.36s cubic-bezier(0.6, 0, 0.3, 1) forwards;
 }
 
 .p5r-velvet {
@@ -2945,17 +2826,14 @@ $font-condensed:
 
   .p5r-velvet__lavenza {
     position: absolute;
+    transition:
+      transform 0.4s,
+      opacity 0.4s;
+    animation: p5r-bob 4s ease-in-out infinite;
     right: -14px;
     bottom: 14px;
     opacity: 1;
     z-index: 1;
-
-    @media (prefers-reduced-motion: no-preference) {
-      transition:
-        transform 0.4s,
-        opacity 0.4s;
-      animation: p5r-bob 4s ease-in-out infinite;
-    }
   }
 
   .p5r-velvet__butterfly {
@@ -2965,10 +2843,7 @@ $font-condensed:
     height: 10px;
     pointer-events: none;
     opacity: 0.85;
-
-    @media (prefers-reduced-motion: no-preference) {
-      animation: p5r-fly 3.8s ease-in-out infinite;
-    }
+    animation: p5r-fly 3.8s ease-in-out infinite;
 
     &:before {
       content: "";
@@ -2981,10 +2856,7 @@ $font-condensed:
       box-shadow: 0 0 8px #5fd2ff;
       left: 0;
       transform-origin: right center;
-
-      @media (prefers-reduced-motion: no-preference) {
-        animation: p5r-flap 0.3s infinite alternate;
-      }
+      animation: p5r-flap 0.3s infinite alternate;
     }
 
     &:after {
@@ -2998,10 +2870,7 @@ $font-condensed:
       right: 0;
       transform-origin: left center;
       border-radius: 30% 70% 40% 60%;
-
-      @media (prefers-reduced-motion: no-preference) {
-        animation: p5r-flap 0.3s infinite alternate;
-      }
+      animation: p5r-flap 0.3s infinite alternate;
     }
   }
 
@@ -3017,10 +2886,7 @@ $font-condensed:
     background-size: 100% auto;
     z-index: 2;
     filter: brightness(1.1);
-
-    @media (prefers-reduced-motion: no-preference) {
-      transition: transform 0.6s cubic-bezier(0.3, 1.3, 0.4, 1);
-    }
+    transition: transform 0.6s cubic-bezier(0.3, 1.3, 0.4, 1);
   }
 
   .p5r-velvet__percent {
@@ -3072,10 +2938,7 @@ $font-condensed:
       background: linear-gradient(90deg, #1c4fe0, #42c4ff);
       clip-path: polygon(0 10%, 100% 0, calc(100% - 6px) 100%, 0 100%);
       transform-origin: 0 50%;
-
-      @media (prefers-reduced-motion: no-preference) {
-        animation: p5r-fill 0.9s 0.35s cubic-bezier(0.2, 1, 0.3, 1) backwards;
-      }
+      animation: p5r-fill 0.9s 0.35s cubic-bezier(0.2, 1, 0.3, 1) backwards;
     }
 
     b {
@@ -3127,21 +2990,14 @@ $font-condensed:
 
     .p5r-velvet__butterfly {
       opacity: 1;
-
-      @media (prefers-reduced-motion: no-preference) {
-        animation: p5r-fly 2.6s ease-in-out infinite;
-      }
+      animation: p5r-fly 2.6s ease-in-out infinite;
 
       &:before {
-        @media (prefers-reduced-motion: no-preference) {
-          animation: p5r-flap 0.25s infinite alternate;
-        }
+        animation: p5r-flap 0.25s infinite alternate;
       }
 
       &:after {
-        @media (prefers-reduced-motion: no-preference) {
-          animation: p5r-flap 0.25s infinite alternate;
-        }
+        animation: p5r-flap 0.25s infinite alternate;
       }
     }
 
@@ -3186,20 +3042,14 @@ $font-condensed:
     perspective: 600px;
     z-index: 2;
     transform: rotate(-7deg);
-
-    @media (prefers-reduced-motion: no-preference) {
-      animation: p5r-flap-card 4.4s ease-in-out infinite;
-    }
+    animation: p5r-flap-card 4.4s ease-in-out infinite;
   }
 
   .p5r-calling__flip {
     position: absolute;
     inset: 0;
     transform-style: preserve-3d;
-
-    @media (prefers-reduced-motion: no-preference) {
-      transition: transform 0.7s cubic-bezier(0.3, 1.4, 0.5, 1);
-    }
+    transition: transform 0.7s cubic-bezier(0.3, 1.4, 0.5, 1);
   }
 
   .p5r-calling__front {
@@ -3309,10 +3159,7 @@ $font-condensed:
     z-index: 2;
     transform: rotate(-6deg);
     filter: invert(1) drop-shadow(2px 2px 0 $red);
-
-    @media (prefers-reduced-motion: no-preference) {
-      animation: p5r-jitter 2.4s steps(2) infinite;
-    }
+    animation: p5r-jitter 2.4s steps(2) infinite;
   }
 
   .p5r-run__cycle {
@@ -3348,10 +3195,7 @@ $font-condensed:
     z-index: 3;
     transform: rotate(-8deg) scale(0.4);
     opacity: 0;
-
-    @media (prefers-reduced-motion: no-preference) {
-      transition: 0.4s cubic-bezier(0.2, 1.6, 0.4, 1);
-    }
+    transition: 0.4s cubic-bezier(0.2, 1.6, 0.4, 1);
   }
 
   &:before {
@@ -3402,12 +3246,9 @@ $font-condensed:
     background: #000;
     padding: 2px 6px 2px 3px;
     transform: skew(-10deg);
+    transition: transform 0.15s;
     margin-right: 6px;
     gap: 4px;
-
-    @media (prefers-reduced-motion: no-preference) {
-      transition: transform 0.15s;
-    }
 
     span {
       font:
@@ -3549,13 +3390,10 @@ $font-condensed:
     border-left: 3px solid $red;
     transform: skewX(-10deg);
     cursor: default;
+    animation: p5r-palace-in 0.5s cubic-bezier(0.2, 1.3, 0.4, 1)
+      calc(0.3s + var(--i) * 0.07s) backwards;
     background-size: auto;
     z-index: calc(11 - var(--i, 0));
-
-    @media (prefers-reduced-motion: no-preference) {
-      animation: p5r-palace-in 0.5s cubic-bezier(0.2, 1.3, 0.4, 1)
-        calc(0.3s + var(--i) * 0.07s) backwards;
-    }
 
     &.is-done {
       background: repeating-linear-gradient(
@@ -3590,13 +3428,10 @@ $font-condensed:
     background: linear-gradient(90deg, $red 0 80%, #ff6a6d 90%, $red);
     background-size: 300% 100%;
     transform-origin: left;
+    animation:
+      p5r-axis 1s cubic-bezier(0.3, 0.8, 0.3, 1) 0.3s backwards,
+      p5r-progress 3.5s linear 1.3s infinite;
     z-index: 12;
-
-    @media (prefers-reduced-motion: no-preference) {
-      animation:
-        p5r-axis 1s cubic-bezier(0.3, 0.8, 0.3, 1) 0.3s backwards,
-        p5r-progress 3.5s linear 1.3s infinite;
-    }
   }
 
   .p5r-journey__month {
@@ -3617,13 +3452,10 @@ $font-condensed:
     border: 2px solid #000;
     translate: -50% -50%;
     rotate: 45deg;
+    animation: p5r-dot 0.35s cubic-bezier(0.2, 1.8, 0.4, 1) backwards;
+    animation-delay: calc(0.45s + var(--d, 0) * 45ms);
+    transition: scale 0.15s;
     z-index: 13;
-
-    @media (prefers-reduced-motion: no-preference) {
-      animation: p5r-dot 0.35s cubic-bezier(0.2, 1.8, 0.4, 1) backwards;
-      animation-delay: calc(0.45s + var(--d, 0) * 45ms);
-      transition: scale 0.15s;
-    }
 
     &:hover {
       scale: 1.6;
@@ -3665,14 +3497,11 @@ $font-condensed:
     stroke: #fff;
     stroke-width: 0.14;
     overflow: visible;
+    animation:
+      p5r-star-in 1.4s cubic-bezier(0.2, 1.8, 0.4, 1) 0.9s backwards,
+      p5r-spin 5s linear 2.3s infinite;
     outline: none;
     z-index: 14;
-
-    @media (prefers-reduced-motion: no-preference) {
-      animation:
-        p5r-star-in 1.4s cubic-bezier(0.2, 1.8, 0.4, 1) 0.9s backwards,
-        p5r-spin 5s linear 2.3s infinite;
-    }
   }
 
   .p5r-journey__current {
@@ -3687,12 +3516,8 @@ $font-condensed:
     padding: 2px 6px;
     transform: skewX(-12deg);
     box-shadow: 3px 3px 0 #000;
+    animation: p5r-current-in 0.5s cubic-bezier(0.2, 1.5, 0.4, 1) 1.1s backwards;
     z-index: 16;
-
-    @media (prefers-reduced-motion: no-preference) {
-      animation: p5r-current-in 0.5s cubic-bezier(0.2, 1.5, 0.4, 1) 1.1s
-        backwards;
-    }
 
     b {
       font: 400 14px/1 $font-condensed;
@@ -3847,10 +3672,7 @@ $font-condensed:
     background: #ebebeb;
     transform: translate(calc(var(--at) * 139px), calc(var(--at) * 247px))
       rotate(-30deg);
-
-    @media (prefers-reduced-motion: no-preference) {
-      transition: transform 0.26s cubic-bezier(0.3, 0.9, 0.3, 1);
-    }
+    transition: transform 0.26s cubic-bezier(0.3, 0.9, 0.3, 1);
   }
 
   .p5r-saves__logo {
@@ -3866,12 +3688,9 @@ $font-condensed:
     position: absolute;
     z-index: 40;
     cursor: pointer;
+    transition: transform 0.15s cubic-bezier(0.2, 1.9, 0.4, 1);
     width: 81px;
     height: 70px;
-
-    @media (prefers-reduced-motion: no-preference) {
-      transition: transform 0.15s cubic-bezier(0.2, 1.9, 0.4, 1);
-    }
 
     &.is-up {
       rotate: -24deg;
@@ -4004,13 +3823,10 @@ $font-condensed:
       left: 0;
       top: 0;
       transform: translate(calc(var(--bx) - 60px), 0);
+      transition: transform 0.42s cubic-bezier(0.2, 0.8, 0.2, 1);
       width: calc(100% + 400px);
       background-size: auto 100%;
       height: 100%;
-
-      @media (prefers-reduced-motion: no-preference) {
-        transition: transform 0.42s cubic-bezier(0.2, 0.8, 0.2, 1);
-      }
     }
   }
 
@@ -4101,10 +3917,7 @@ $font-condensed:
     width: 56px;
     height: 50px;
     cursor: pointer;
-
-    @media (prefers-reduced-motion: no-preference) {
-      transition: transform 0.15s cubic-bezier(0.2, 1.9, 0.4, 1);
-    }
+    transition: transform 0.15s cubic-bezier(0.2, 1.9, 0.4, 1);
 
     &.is-up {
       top: 368px;
@@ -4223,10 +4036,7 @@ $font-condensed:
     inset: 0;
     background: #ff1d00;
     clip-path: var(--plate);
-
-    @media (prefers-reduced-motion: no-preference) {
-      transition: clip-path 0.133s cubic-bezier(0.4, 0.4, 0.4, 0.9);
-    }
+    transition: clip-path 0.133s cubic-bezier(0.4, 0.4, 0.4, 0.9);
   }
 
   .p5r-awards__tab-hover {
@@ -4238,13 +4048,10 @@ $font-condensed:
 
   .p5r-awards__tab-name {
     clip-path: var(--plate);
+    transition: clip-path 0.133s cubic-bezier(0.4, 0.4, 0.4, 0.9);
     position: absolute;
     inset: 0;
     opacity: 1;
-
-    @media (prefers-reduced-motion: no-preference) {
-      transition: clip-path 0.133s cubic-bezier(0.4, 0.4, 0.4, 0.9);
-    }
   }
 
   .p5r-awards__tab-hint {
@@ -4269,10 +4076,7 @@ $font-condensed:
         rgba(120, 50, 230, 0.28) 50%,
         transparent
       );
-
-      @media (prefers-reduced-motion: no-preference) {
-        animation: p5r-light-first 17s ease-in-out infinite alternate;
-      }
+      animation: p5r-light-first 17s ease-in-out infinite alternate;
     }
 
     &.is-second {
@@ -4284,10 +4088,7 @@ $font-condensed:
         rgba(20, 150, 120, 0.22) 50%,
         transparent
       );
-
-      @media (prefers-reduced-motion: no-preference) {
-        animation: p5r-light-second 23s ease-in-out infinite alternate;
-      }
+      animation: p5r-light-second 23s ease-in-out infinite alternate;
     }
   }
 
@@ -4307,10 +4108,7 @@ $font-condensed:
       46% 46%
     );
     transform: scale(0);
-
-    @media (prefers-reduced-motion: no-preference) {
-      animation: p5r-glint 1.9s ease-in-out infinite;
-    }
+    animation: p5r-glint 1.9s ease-in-out infinite;
 
     &.is-first {
       left: 1136px;
@@ -4320,19 +4118,13 @@ $font-condensed:
     &.is-second {
       left: 1216px;
       top: 394px;
-
-      @media (prefers-reduced-motion: no-preference) {
-        animation-delay: 0.6s;
-      }
+      animation-delay: 0.6s;
     }
 
     &.is-third {
       left: 1166px;
       top: 440px;
-
-      @media (prefers-reduced-motion: no-preference) {
-        animation-delay: 1.2s;
-      }
+      animation-delay: 1.2s;
     }
   }
 
@@ -4343,11 +4135,8 @@ $font-condensed:
     width: 250px;
     height: 172px;
     outline: none;
+    transition: transform 0.2s cubic-bezier(0.2, 1.9, 0.4, 1);
     transform-origin: 92px 84px;
-
-    @media (prefers-reduced-motion: no-preference) {
-      transition: transform 0.2s cubic-bezier(0.2, 1.9, 0.4, 1);
-    }
 
     &:focus-visible {
       transform: scale(1.07) rotate(-3deg);
@@ -4398,19 +4187,14 @@ $font-condensed:
       calc(var(--ty) - var(--y))
     );
     transform-origin: 0 0;
-
-    @media (prefers-reduced-motion: no-preference) {
-      transition: transform 0.42s cubic-bezier(0.2, 0.8, 0.2, 1);
-    }
+    transition: transform 0.42s cubic-bezier(0.2, 0.8, 0.2, 1);
 
     .p5r-sprite {
       position: absolute;
     }
 
     &.is-entering {
-      @media (prefers-reduced-motion: no-preference) {
-        animation: p5r-ribbon-in 0.36s cubic-bezier(0.2, 0.8, 0.2, 1);
-      }
+      animation: p5r-ribbon-in 0.36s cubic-bezier(0.2, 0.8, 0.2, 1);
     }
   }
 
@@ -4529,10 +4313,8 @@ $font-condensed:
     position: relative;
 
     &.is-on {
-      @media (prefers-reduced-motion: no-preference) {
-        animation: p5r-star-pop 0.3s cubic-bezier(0.2, 1.8, 0.4, 1) backwards;
-        animation-delay: calc(0.08s + var(--k) * 40ms);
-      }
+      animation: p5r-star-pop 0.3s cubic-bezier(0.2, 1.8, 0.4, 1) backwards;
+      animation-delay: calc(0.08s + var(--k) * 40ms);
     }
 
     &::after {
@@ -4605,14 +4387,11 @@ $font-condensed:
 
   .p5r-tip__portrait {
     position: absolute;
+    animation: p5r-tip-portrait 0.3s cubic-bezier(0.2, 1.3, 0.4, 1) backwards;
     left: 0;
     bottom: 32px;
     filter: drop-shadow(3px 0 0 #fff) drop-shadow(-3px 0 0 #fff)
       drop-shadow(0 -3px 0 #fff);
-
-    @media (prefers-reduced-motion: no-preference) {
-      animation: p5r-tip-portrait 0.3s cubic-bezier(0.2, 1.3, 0.4, 1) backwards;
-    }
   }
 
   .p5r-tip__logo {
@@ -4628,15 +4407,12 @@ $font-condensed:
     background: #0a0a0a;
     transform: rotate(-4deg);
     clip-path: polygon(0 6%, 100% 0, 98% 100%, 2% 96%);
+    animation: p5r-tip-strip 0.26s cubic-bezier(0.2, 1.4, 0.4, 1) backwards;
     left: 158px;
     right: -10px;
     top: 8px;
     height: 32px;
     color: #0a0a0a;
-
-    @media (prefers-reduced-motion: no-preference) {
-      animation: p5r-tip-strip 0.26s cubic-bezier(0.2, 1.4, 0.4, 1) backwards;
-    }
 
     b {
       position: absolute;
@@ -4658,16 +4434,13 @@ $font-condensed:
     position: absolute;
     background: #0a0a0a;
     clip-path: polygon(0 8%, 100% 0, 97% 100%, 3% 95%);
+    animation: p5r-tip-strip 0.26s cubic-bezier(0.2, 1.4, 0.4, 1) backwards;
+    animation-delay: 0.04s;
     left: 186px;
     right: -12px;
     top: 48px;
     height: 70px;
     color: #0a0a0a;
-
-    @media (prefers-reduced-motion: no-preference) {
-      animation: p5r-tip-strip 0.26s cubic-bezier(0.2, 1.4, 0.4, 1) backwards;
-      animation-delay: 0.04s;
-    }
 
     > span {
       position: absolute;
@@ -4761,12 +4534,9 @@ $font-condensed:
     box-shadow: 0 0 0 3px #0a0a0a;
     transform: rotate(-12deg);
     line-height: 0;
+    animation: p5r-tip-card 0.3s cubic-bezier(0.2, 1.7, 0.4, 1) backwards;
     left: 152px;
     top: 46px;
-
-    @media (prefers-reduced-motion: no-preference) {
-      animation: p5r-tip-card 0.3s cubic-bezier(0.2, 1.7, 0.4, 1) backwards;
-    }
   }
 
   .p5r-tip__burst {
@@ -4776,10 +4546,7 @@ $font-condensed:
     width: 226px;
     height: 226px;
     transform: rotate(-12deg);
-
-    @media (prefers-reduced-motion: no-preference) {
-      animation: p5r-tip-burst 0.4s cubic-bezier(0.2, 1.6, 0.4, 1) backwards;
-    }
+    animation: p5r-tip-burst 0.4s cubic-bezier(0.2, 1.6, 0.4, 1) backwards;
   }
 
   .p5r-tip__rank {
@@ -4794,11 +4561,7 @@ $font-condensed:
     padding: 6px 16px 6px 13px;
     clip-path: polygon(0 12%, 100% 0, 94% 100%, 5% 92%);
     transform: rotate(-7deg);
-
-    @media (prefers-reduced-motion: no-preference) {
-      animation: p5r-tip-stamp 0.32s cubic-bezier(0.2, 1.9, 0.4, 1) 0.1s
-        backwards;
-    }
+    animation: p5r-tip-stamp 0.32s cubic-bezier(0.2, 1.9, 0.4, 1) 0.1s backwards;
 
     i {
       &:not(.p5r-sprite) {
@@ -4810,10 +4573,7 @@ $font-condensed:
   }
 
   .p5r-tip__ability {
-    @media (prefers-reduced-motion: no-preference) {
-      animation: p5r-tip-stamp 0.3s cubic-bezier(0.2, 1.7, 0.4, 1) 0.06s
-        backwards;
-    }
+    animation: p5r-tip-stamp 0.3s cubic-bezier(0.2, 1.7, 0.4, 1) 0.06s backwards;
   }
 
   .p5r-tip__ability-head {
@@ -4873,11 +4633,8 @@ $font-condensed:
   clip-path: polygon(5px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
   margin-left: calc(var(--odd) * 7px);
   margin-right: calc((1 - var(--odd)) * 9px);
-
-  @media (prefers-reduced-motion: no-preference) {
-    animation: p5r-tip-line 0.24s cubic-bezier(0.2, 1.5, 0.4, 1) backwards;
-    animation-delay: calc(0.05s + var(--i) * 28ms);
-  }
+  animation: p5r-tip-line 0.24s cubic-bezier(0.2, 1.5, 0.4, 1) backwards;
+  animation-delay: calc(0.05s + var(--i) * 28ms);
 
   span {
     font: 10.5px/1.15 $font-heavy;
@@ -5103,10 +4860,7 @@ $font-condensed:
     max-width: calc(100% - 6px);
     clip-path: polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%);
     transform-origin: 0 50%;
-
-    @media (prefers-reduced-motion: no-preference) {
-      animation: p5r-fill 0.45s cubic-bezier(0.2, 1.2, 0.4, 1) 0.1s backwards;
-    }
+    animation: p5r-fill 0.45s cubic-bezier(0.2, 1.2, 0.4, 1) 0.1s backwards;
   }
 }
 
@@ -5271,16 +5025,13 @@ $font-condensed:
   margin: 12px 0 9px;
 
   > span {
+    animation: p5r-tip-line 0.24s cubic-bezier(0.2, 1.5, 0.4, 1) backwards;
+    animation-delay: calc(0.05s + var(--i) * 28ms);
     position: relative;
     display: flex;
     align-items: baseline;
     gap: 4px;
     padding-bottom: 8px;
-
-    @media (prefers-reduced-motion: no-preference) {
-      animation: p5r-tip-line 0.24s cubic-bezier(0.2, 1.5, 0.4, 1) backwards;
-      animation-delay: calc(0.05s + var(--i) * 28ms);
-    }
   }
 
   b {
@@ -5310,6 +5061,8 @@ $font-condensed:
   gap: 3px 6px;
 
   > span {
+    animation: p5r-tip-line 0.24s cubic-bezier(0.2, 1.5, 0.4, 1) backwards;
+    animation-delay: calc(0.05s + var(--i) * 28ms);
     display: flex;
     align-items: center;
     gap: 6px;
@@ -5317,11 +5070,6 @@ $font-condensed:
     padding: 3px 6px 3px 5px;
     clip-path: polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%);
     min-width: 0;
-
-    @media (prefers-reduced-motion: no-preference) {
-      animation: p5r-tip-line 0.24s cubic-bezier(0.2, 1.5, 0.4, 1) backwards;
-      animation-delay: calc(0.05s + var(--i) * 28ms);
-    }
 
     &:nth-child(4n + 1) {
       background: #343434;
@@ -5550,10 +5298,7 @@ $font-condensed:
 
   path {
     fill: $red;
-
-    @media (prefers-reduced-motion: no-preference) {
-      animation: p5r-tip-corner 0.5s cubic-bezier(0.2, 1.7, 0.4, 1) backwards;
-    }
+    animation: p5r-tip-corner 0.5s cubic-bezier(0.2, 1.7, 0.4, 1) backwards;
 
     &:nth-child(even) {
       fill: #fff;
@@ -6083,11 +5828,5 @@ $font-condensed:
     display: block;
     visibility: hidden;
     isolation: isolate;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .p5r-calendar__sweep {
-    display: none;
   }
 }

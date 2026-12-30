@@ -110,9 +110,6 @@ interface CardData {
   difficulty: string;
 }
 
-const prefersStill = () =>
-  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
 function JokerPose({ strikes }: Readonly<{ strikes: number }>) {
   const ref = useRef<HTMLDivElement>(null);
   const frames = useArtUrl("jkf");
@@ -121,7 +118,6 @@ function JokerPose({ strikes }: Readonly<{ strikes: number }>) {
   const right = useArtUrl("jkr");
 
   useEffect(() => {
-    if (prefersStill()) return;
     const timer = window.setTimeout(
       () => {
         ref.current?.parentElement?.animate(
@@ -173,7 +169,7 @@ function PhantomCard({ value }: Readonly<{ value: CardData }>) {
     MONEY_SIZES.find(({ above }) => money.length > above)?.size ?? 0;
   const strike = () => {
     const now = performance.now();
-    if (now - lastStrike.current < STRIKE_PAUSE_MS || prefersStill()) return;
+    if (now - lastStrike.current < STRIKE_PAUSE_MS) return;
     lastStrike.current = now;
     setStrikes((count) => count + 1);
   };

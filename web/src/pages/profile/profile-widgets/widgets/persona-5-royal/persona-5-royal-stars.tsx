@@ -143,7 +143,6 @@ export function StarWall({
       bursts.forEach((burst) => drawBurst(context, burst, time / 1000));
     };
     draw(0);
-    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     let frame = 0;
     let last = 0;
     const tick = (time: number) => {
@@ -152,21 +151,14 @@ export function StarWall({
       last = time;
       draw(time);
     };
-    let isVisible = false;
-    const sync = () => {
-      cancelAnimationFrame(frame);
-      if (isVisible && !motion.matches) frame = requestAnimationFrame(tick);
-    };
     const observer = new IntersectionObserver(([entry]) => {
-      isVisible = entry.isIntersecting;
-      sync();
+      cancelAnimationFrame(frame);
+      if (entry.isIntersecting) frame = requestAnimationFrame(tick);
     });
     observer.observe(canvas);
-    motion.addEventListener("change", sync);
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
-      motion.removeEventListener("change", sync);
     };
   }, [stars, w, h, x, y, coverW, coverH, zoom, scale]);
 

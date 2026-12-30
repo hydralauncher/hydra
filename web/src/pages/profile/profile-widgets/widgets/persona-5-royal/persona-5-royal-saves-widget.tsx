@@ -175,11 +175,6 @@ function SavesCard({ slots }: Readonly<{ slots: readonly SaveSlot[] }>) {
 
   useEffect(() => {
     if (positionRef.current === selected) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      positionRef.current = selected;
-      draw();
-      return;
-    }
     const from = positionRef.current;
     const pages = Math.min(TURN_PAGES, Math.abs(selected - from));
     turnRef.current = {
