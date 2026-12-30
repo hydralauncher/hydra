@@ -98,7 +98,8 @@ function Face({
   size: number;
   q: number;
 }>) {
-  const iconSize = form ? size * 0.82 : (f ? 120 : 112) * u;
+  const plainIcon = f ? 120 : 112;
+  const iconSize = form ? size * 0.82 : plainIcon * u;
   return (
     <>
       <Mid n={`tn${f}`} x={c} y={c} w={q} className="bmw-f" />
