@@ -37,10 +37,14 @@ import {
 
 export type MediaKind = "avatar" | "banner";
 
+export type AvatarPick =
+  (DraftImage & { origin?: "pixel" }) | { origin: "recent"; path: string };
+
 interface ProfileDraft {
   name?: string;
   bio?: string;
-  avatar?: DraftImage | null;
+  avatar?: AvatarPick | null;
+  uploadedAvatar?: DraftImage;
   banner?: DraftImage | null;
   background?: ProfileBackgroundSettings;
 }
@@ -59,13 +63,14 @@ interface ProfileDraftContextValue {
   setOpenMedia: (kind: MediaKind | null) => void;
   adjust: (kind: MediaKind, adjust: ShotCrop) => void;
   change: (patch: ProfileDraft) => void;
+  pickAvatar: (next: AvatarPick | null | undefined) => void;
   discard: () => void;
   prepare: (task: Promise<void>) => Promise<void>;
   save: (saveWidgets: () => Promise<boolean>) => Promise<boolean>;
 }
 
-const adjustableOf = (image: DraftImage | null | undefined) =>
-  image && !image.isAnimated ? image : null;
+const adjustableOf = (image: AvatarPick | null | undefined) =>
+  image && image.origin !== "recent" && !image.isAnimated ? image : null;
 
 const getNameError = (name: string, savedName: string, t: TFunction) => {
   if (name === savedName) return null;
@@ -79,7 +84,7 @@ const getNameError = (name: string, savedName: string, t: TFunction) => {
 };
 
 const getShownImage = (
-  image: DraftImage | null | undefined,
+  image: AvatarPick | null | undefined,
   saved: string | null | undefined
 ) => (image === undefined ? saved : image?.path) ?? null;
 
@@ -103,9 +108,12 @@ const buildProfilePatch = async (
     patch.backgroundBlur = background.blur;
     patch.backgroundPanel = background.hasPanel;
   }
-  if (avatar !== undefined) {
+  if (avatar?.origin === "recent") {
+    patch.recentProfileImageUrl = avatar.path;
+  } else if (avatar !== undefined) {
     patch.profileImageUrl =
       avatar && (await renderDraftImage(avatar, "avatar"));
+    if (avatar?.origin === "pixel") patch.isPixelAvatar = true;
   }
   if (banner !== undefined) {
     const { mode } = background ?? saved.background;
@@ -150,6 +158,16 @@ export function ProfileDraftProvider({
   const change = useCallback(
     (patch: ProfileDraft) => update({ ...draftRef.current, ...patch }),
     [update]
+  );
+  const pickAvatar = useCallback(
+    (next: AvatarPick | null | undefined) => {
+      const { avatar, uploadedAvatar } = draftRef.current;
+      change({
+        avatar: next,
+        uploadedAvatar: avatar && !avatar.origin ? avatar : uploadedAvatar,
+      });
+    },
+    [change]
   );
   const adjust = useCallback(
     (kind: MediaKind, next: ShotCrop) => {
@@ -254,6 +272,7 @@ export function ProfileDraftProvider({
       setOpenMedia,
       adjust,
       change,
+      pickAvatar,
       discard,
       prepare,
       save,
@@ -269,6 +288,7 @@ export function ProfileDraftProvider({
       name,
       nameError,
       openMedia,
+      pickAvatar,
       prepare,
       save,
       savedAvatarUrl,

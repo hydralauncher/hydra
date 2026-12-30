@@ -33,6 +33,22 @@
     gap: 10px;
   }
 
+  &__photos {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 8px;
+
+    @media (max-width: 480px) {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+
+  &__tile-loading {
+    aspect-ratio: 1;
+    border-radius: 8px;
+    border: 1px solid globals.$border-color;
+  }
+
   &__tile {
     position: relative;
     min-width: 0;
@@ -62,6 +78,27 @@
 
     &--on {
       border-color: globals.$muted-color;
+    }
+
+    &--compact {
+      padding: 4px;
+
+      .edit-profile-media__thumb {
+        height: auto;
+        aspect-ratio: 1;
+
+        img {
+          width: 100%;
+          height: 100%;
+        }
+      }
+
+      .edit-profile-media__check {
+        top: 2px;
+        right: 2px;
+        width: 16px;
+        height: 16px;
+      }
     }
   }
 

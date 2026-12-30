@@ -20,6 +20,7 @@ import {
   useProfileBackground,
   useProfileDraft,
 } from "../profile-edit/profile-draft";
+import { useRecentPhotos } from "../profile-edit/use-recent-photos";
 import { ProfileHeroFields } from "../profile-edit/profile-hero-fields";
 import { ProfileMediaButton } from "../profile-edit/profile-media-button";
 import { ProfilePageBackground } from "../profile-background/profile-page-background";
@@ -88,6 +89,7 @@ function ProfileShowcaseHeroContent({
     adjustable: adjustableBanner,
   } = useProfileBackground();
   const { images, adjustable, adjust, openMedia, isSaving } = useProfileDraft();
+  useRecentPhotos(isEditing && isMe);
   const canDragBanner =
     isEditing &&
     openMedia === "banner" &&

@@ -101,10 +101,17 @@ const uploadImage = async (
 export const updateProfile = async (
   request: UpdateProfileRequest
 ): Promise<UserProfile> => {
-  const { profileImageUrl, backgroundImageUrl, ...payload } = request;
+  const {
+    profileImageUrl,
+    recentProfileImageUrl,
+    backgroundImageUrl,
+    ...payload
+  } = request;
   const body: Record<string, unknown> = { ...payload };
 
-  if (profileImageUrl !== undefined) {
+  if (recentProfileImageUrl) {
+    body.profileImageUrl = recentProfileImageUrl;
+  } else if (profileImageUrl !== undefined) {
     body.profileImageUrl =
       profileImageUrl === null
         ? null

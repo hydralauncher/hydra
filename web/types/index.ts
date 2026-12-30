@@ -701,6 +701,8 @@ export interface UpdateProfileRequest {
   screenshotsVisibility?: ProfileVisibility;
   screenshotCommentsPolicy?: ScreenshotCommentsPolicy;
   profileImageUrl?: string | null;
+  recentProfileImageUrl?: string;
+  isPixelAvatar?: boolean;
   backgroundImageUrl?: string | null;
   backgroundMode?: ProfileBackgroundMode;
   backgroundDim?: number;
