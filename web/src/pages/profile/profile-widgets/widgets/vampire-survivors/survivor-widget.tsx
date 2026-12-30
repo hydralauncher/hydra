@@ -12,6 +12,8 @@ import {
   Sprite,
   Tipped,
   Walker,
+  ONE_COLUMN_BELOW,
+  SHORT_BELOW,
 } from "./vampire-survivors-parts";
 import {
   vampireSurvivorsWidget,
@@ -22,6 +24,10 @@ const FALLBACK_BACKGROUND = "background_forest";
 const TALL_MIN_WIDTH = 588;
 const ROW_MIN_WIDTH = 588;
 const LONG_SHORT_NUMBER = 7;
+const NARROW_BELOW = 560;
+const LARGE_PORTRAIT = 180;
+const MEDIUM_PORTRAIT = 120;
+const ARM = { small: 36, medium: 44, large: 60 };
 
 const weaponIcon = (view: VampireSurvivorsView, id: string) => {
   const weapon = view.names.characters[id]?.[0];
@@ -44,9 +50,9 @@ function Portrait({
   const background =
     view.names.stages[survivor.stage ?? ""]?.[1] ?? FALLBACK_BACKGROUND;
   const weapon = weaponIcon(view, survivor.id);
-  let armSize = 36;
-  if (width > 180) armSize = 60;
-  else if (width > 120) armSize = 44;
+  let armSize = ARM.small;
+  if (width > LARGE_PORTRAIT) armSize = ARM.large;
+  else if (width > MEDIUM_PORTRAIT) armSize = ARM.medium;
   return (
     <div className="vs-pane vs-portrait" style={{ width, height }}>
       <div className="vs-pane__bg">
@@ -97,8 +103,8 @@ function SurvivorCard({
   const [selected, setSelected] = useState(0);
   const { language } = locale;
   const survivor = survivors[selected] ?? survivors[0];
-  const isSingle = view.box.w < 340;
-  const isShort = view.box.h < 200;
+  const isSingle = view.box.w < ONE_COLUMN_BELOW;
+  const isShort = view.box.h < SHORT_BELOW;
   const nameOf = (id: string) =>
     gameName(view.names, language, "char", id) ?? id;
   const weaponName = (id: string) => {
@@ -287,8 +293,8 @@ export const VampireSurvivorsSurvivorWidget = vampireSurvivorsWidget<
     }),
   render: (survivors, view) => {
     let minWidth = 0;
-    if (view.box.w >= 340 && view.box.w < 560) {
-      minWidth = view.box.h < 200 ? ROW_MIN_WIDTH : TALL_MIN_WIDTH;
+    if (view.box.w >= ONE_COLUMN_BELOW && view.box.w < NARROW_BELOW) {
+      minWidth = view.box.h < SHORT_BELOW ? ROW_MIN_WIDTH : TALL_MIN_WIDTH;
     }
     return (
       <Card view={view} minWidth={minWidth}>

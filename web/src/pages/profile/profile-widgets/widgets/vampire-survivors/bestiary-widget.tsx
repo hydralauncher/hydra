@@ -10,6 +10,7 @@ import {
   Panel,
   Sprite,
   Tipped,
+  SHORT_BELOW,
 } from "./vampire-survivors-parts";
 import {
   vampireSurvivorsWidget,
@@ -161,7 +162,7 @@ export const VampireSurvivorsBestiaryWidget = vampireSurvivorsWidget<Enemy[]>({
       kills: text.number(first.kills),
     }),
   render: (enemies, view) => {
-    const isShort = view.box.h < 200;
+    const isShort = view.box.h < SHORT_BELOW;
     return (
       <Card view={view} minWidth={isShort ? ROW_MIN_WIDTH : GRID_MIN_WIDTH}>
         {({ width }) =>

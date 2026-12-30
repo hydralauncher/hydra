@@ -22,21 +22,25 @@ const FEW = 16;
 const TALL_FROM = 500;
 const TEN_RANKS = 5;
 const PADDING = { x: 40, y: 82 };
+const WIDE_FROM = 1000;
+const MEDIUM_FROM = 700;
+const WIDE_MANY = 21;
+const MEDIUM_MANY = 18;
 
 function grid(count: number, { width, height }: Surface) {
   const few = count <= FEW;
   const isTall = height >= TALL_FROM;
   let columns: number;
-  if (width >= 1000) {
+  if (width >= WIDE_FROM) {
     if (few) columns = 8;
-    else columns = count > 21 ? 9 : 7;
-  } else if (width >= 700) {
+    else columns = count > WIDE_MANY ? 9 : 7;
+  } else if (width >= MEDIUM_FROM) {
     if (few) columns = 8;
-    else columns = count > 18 ? 9 : 6;
+    else columns = count > MEDIUM_MANY ? 9 : 6;
   } else if (isTall) columns = few ? 4 : 5;
   else columns = few ? 4 : 7;
   const rows = Math.ceil(count / columns);
-  const gap = isTall || width >= 1000 ? 8 : 5;
+  const gap = isTall || width >= WIDE_FROM ? 8 : 5;
   const cellWidth = Math.floor(
     (width - PADDING.x - (columns - 1) * gap) / columns
   );
@@ -49,9 +53,9 @@ function grid(count: number, { width, height }: Surface) {
     gap,
     cellWidth,
     cellHeight,
-    hasNames: width >= 700 || isTall || few,
+    hasNames: width >= MEDIUM_FROM || isTall || few,
     isWide: cellWidth > cellHeight * 1.6,
-    isRoomy: width >= 700 || isTall,
+    isRoomy: width >= MEDIUM_FROM || isTall,
   };
 }
 

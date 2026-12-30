@@ -2,7 +2,14 @@ import { useTranslation } from "react-i18next";
 import { readResults, type ResultsValue } from "./vampire-survivors-data";
 import { playTime } from "./vampire-survivors-format";
 import { uiText } from "./vampire-survivors-names";
-import { Card, Line, Panel, Sprite } from "./vampire-survivors-parts";
+import {
+  Card,
+  Line,
+  Panel,
+  Sprite,
+  ONE_COLUMN_BELOW,
+  SHORT_BELOW,
+} from "./vampire-survivors-parts";
 import {
   vampireSurvivorsWidget,
   type VampireSurvivorsView,
@@ -10,6 +17,8 @@ import {
 
 const SHORT_ROWS = 3;
 const LONG_FIGURE = 9;
+const FIGURE_SIZE = 40;
+const LONG_FIGURE_SIZE = 36;
 
 function Results({
   view,
@@ -21,7 +30,7 @@ function Results({
   const label = (id: string) => uiText(view.names, language, id);
   const { number } = view.text;
 
-  if (view.box.w < 340) {
+  if (view.box.w < ONE_COLUMN_BELOW) {
     const kills = number(value.kills);
     return (
       <Panel className="vs-results vs-results--single">
@@ -30,7 +39,10 @@ function Results({
           <Sprite view={view} sheet="icons" name="ui_SkullToken" zoom={3} />
           <span
             className="vs-gold"
-            style={{ fontSize: kills.length > LONG_FIGURE ? 36 : 40 }}
+            style={{
+              fontSize:
+                kills.length > LONG_FIGURE ? LONG_FIGURE_SIZE : FIGURE_SIZE,
+            }}
           >
             {kills}
           </span>
@@ -59,7 +71,7 @@ function Results({
         ]
       : null,
   ].filter((row): row is string[] => row !== null);
-  const isShort = view.box.h < 200;
+  const isShort = view.box.h < SHORT_BELOW;
 
   return (
     <Panel

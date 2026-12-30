@@ -26,6 +26,8 @@ const FRAMES = [
   "check-off",
 ];
 const WALK_MS = 600;
+export const ONE_COLUMN_BELOW = 340;
+export const SHORT_BELOW = 200;
 
 export interface Surface {
   width: number;

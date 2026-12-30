@@ -9,6 +9,7 @@ import {
   Sprite,
   Tipped,
   type Surface,
+  ONE_COLUMN_BELOW,
 } from "./vampire-survivors-parts";
 import {
   vampireSurvivorsWidget,
@@ -154,7 +155,7 @@ export const VampireSurvivorsStagesWidget = vampireSurvivorsWidget<StageRow[]>({
       total: text.number(stages.length),
     }),
   render: (stages, view) => {
-    const isSingle = view.box.w < 340;
+    const isSingle = view.box.w < ONE_COLUMN_BELOW;
     return (
       <Card view={view} minWidth={isSingle ? 0 : MIN_WIDTH}>
         {(surface) =>

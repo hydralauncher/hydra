@@ -12,6 +12,7 @@ import {
   Sprite,
   Tipped,
   type Surface,
+  SHORT_BELOW,
 } from "./vampire-survivors-parts";
 import {
   vampireSurvivorsWidget,
@@ -251,7 +252,7 @@ function Treasure({
   surface: Surface;
 }>) {
   const { t, i18n: locale } = useTranslation("user_profile");
-  const isMini = view.box.h < 200;
+  const isMini = view.box.h < SHORT_BELOW;
   const layout = stage(surface, isMini);
   const { scale, border, top } = layout;
   const gold = view.text.number(value.gold);
