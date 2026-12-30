@@ -64,7 +64,7 @@ fn surface(display: *mut c_void, drawable: c_ulong) -> Option<Surface> {
 pub unsafe extern "C" fn glXSwapBuffers(display: *mut c_void, drawable: c_ulong) {
     let swapping = Swapping::enter();
     if swapping.is_some() {
-        before_swap(drawable as u64, || surface(display, drawable));
+        before_swap(drawable as usize, || surface(display, drawable));
     }
     if let Some(next) = unsafe { SWAP.get::<Swap>() } {
         unsafe { next(display, drawable) };
@@ -81,7 +81,7 @@ pub unsafe extern "C" fn glXSwapBuffersMscOML(
 ) -> i64 {
     let swapping = Swapping::enter();
     if swapping.is_some() {
-        before_swap(drawable as u64, || surface(display, drawable));
+        before_swap(drawable as usize, || surface(display, drawable));
     }
     match unsafe { SWAP_MSC.get::<SwapMsc>() } {
         Some(next) => unsafe { next(display, drawable, target, divisor, remainder) },
