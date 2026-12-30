@@ -1,5 +1,5 @@
 import type { LisData, LisText, JournalPage, PageText } from "./lis-game-text";
-import { readJournal } from "./lis-data";
+import { readJournal, WIDE_BOOK, SQUARE_BOOK } from "./lis-data";
 import { sceneIndex } from "./lis-lookup";
 import { lisWidget, useLisView, type LisView } from "./lis-widget";
 import {
@@ -15,6 +15,9 @@ import {
 } from "./lis-parts";
 
 const PAGE_SCALE = 0.374;
+const GAME_UNIT = 1.5;
+const GAME_CENTER = { x: 960, y: 540 };
+const FIT_TOTAL_PX = 30;
 const HALF_PAGE_PX = 359;
 
 type Journal = ReturnType<typeof readJournal>;
@@ -60,16 +63,16 @@ export function Spread({
   return (
     <>
       {items.map(([id, x, y, rotate, width]) => {
-        const top = ((540 + y * 1.5) * PAGE_SCALE).toFixed(1);
+        const top = ((GAME_CENTER.y + y * GAME_UNIT) * PAGE_SCALE).toFixed(1);
         return (
           <div
             key={id}
             className="lis-jt"
             data-top={top}
             style={{
-              left: (960 + x * 1.5) * PAGE_SCALE - offset,
+              left: (GAME_CENTER.x + x * GAME_UNIT) * PAGE_SCALE - offset,
               top: Number(top),
-              width: width ? width * 1.5 * PAGE_SCALE : undefined,
+              width: width ? width * GAME_UNIT * PAGE_SCALE : undefined,
               whiteSpace: width ? undefined : "pre",
               rotate: rotate ? `${rotate}deg` : undefined,
             }}
@@ -163,7 +166,7 @@ function WideJournal({ pages }: Readonly<{ pages: Page[] }>) {
   return (
     <>
       <Fade id={`${index}`}>
-        <Book w={708} h={348} seed={2}>
+        <Book {...WIDE_BOOK} seed={2}>
           <Sheet page={page} />
         </Book>
         <PageNumber page={index + 1} pages={pages.length} />
@@ -184,7 +187,7 @@ function SquareJournal({ pages }: Readonly<{ pages: Page[] }>) {
   return (
     <>
       <Fade id={`${index}`}>
-        <Book w={348} h={348} seed={3} right={side === 1}>
+        <Book {...SQUARE_BOOK} seed={3} right={side === 1}>
           <Sheet page={page} side={side} />
         </Book>
         <PageNumber page={at + 1} pages={pages.length} side={side} />
@@ -205,7 +208,7 @@ function JournalCard({
         <Scratch kind={2} />
         <div className="lis-jc">
           <Pen />
-          <b className="lis-big lis-wob" data-fit="30">
+          <b className="lis-big lis-wob" data-fit={FIT_TOTAL_PX}>
             {n(value.entries)}
           </b>
           <span className="lis-lab">{t("widget_lis_entries")}</span>
@@ -220,9 +223,9 @@ function JournalCard({
     <Cover
       back={
         wide ? (
-          <Book w={708} h={348} seed={2} />
+          <Book {...WIDE_BOOK} seed={2} />
         ) : (
-          <Book w={348} h={348} seed={3} />
+          <Book {...SQUARE_BOOK} seed={3} />
         )
       }
       title={t("widget_lis_journal")}

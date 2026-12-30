@@ -1,4 +1,4 @@
-import { readAlyssa, readLisa, type Choice } from "./lis-data";
+import { readAlyssa, readLisa, type Choice, FIT_TITLE_PX } from "./lis-data";
 import { choiceText, otherOutcomes, sceneIndex } from "./lis-lookup";
 import { lisWidget, type LisView } from "./lis-widget";
 import { Art, Cover, Scratch, Tip, spoken, tipProps } from "./lis-parts";
@@ -21,6 +21,7 @@ const PLANTS = [
 ];
 
 const DEAD = "PlantDead";
+const SCENE_CODE_LENGTH = 5;
 
 const find = (choices: Choice[], id: string) =>
   choices.find((choice) => choice.id === id);
@@ -35,7 +36,7 @@ function AlyssaCard({
     ([id, outcome]) => find(value.choices, id)?.outcome === outcome
   ).length;
   const sceneOf = (id: string) => {
-    const code = id.slice(0, 5);
+    const code = id.slice(0, SCENE_CODE_LENGTH);
     const reached = value.scenes.find((scene) => scene.id === code);
     const at = reached
       ? sceneIndex(data, reached)
@@ -50,10 +51,12 @@ function AlyssaCard({
     >
       <Scratch kind={big ? 3 : 2} />
       <div className="lis-hd">
-        <span className="lis-h" data-fit="14">
+        <span className="lis-h" data-fit={FIT_TITLE_PX}>
           {t("widget_lis_alyssa")}
         </span>
-        <b className="lis-wob">{helped}/5</b>
+        <b className="lis-wob">
+          {helped}/{HELPS.length}
+        </b>
       </div>
       <div className="lis-strip lis-rov lis-helps">
         {HELPS.map(([id, outcome], i) => {

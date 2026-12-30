@@ -7,6 +7,15 @@ import {
 } from "../slot-game/raw-read";
 import { isRecord } from "../slot-game/slot-section";
 
+export const EPISODES = [1, 2, 3, 4, 5];
+export const PHOTOS_PER_EPISODE = 10;
+export const FINAL_EPISODE = EPISODES.length;
+export const TOTAL_PHOTOS = EPISODES.length * PHOTOS_PER_EPISODE;
+export const FIT_TITLE_PX = 14;
+export const FIT_NAME_PX = 12;
+export const WIDE_BOOK = { w: 708, h: 348 };
+export const SQUARE_BOOK = { w: 348, h: 348 };
+
 const str = (source: Raw, key: string): string => {
   const value = source[key];
   return typeof value === "string" ? value : "";

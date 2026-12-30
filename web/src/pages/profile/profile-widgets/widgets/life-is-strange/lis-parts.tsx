@@ -9,9 +9,18 @@ import cn from "classnames";
 import { useTranslation } from "react-i18next";
 import { useLisView } from "./lis-widget";
 import { textLanguage } from "./lis-game-text";
+import { WIDE_BOOK, SQUARE_BOOK } from "./lis-data";
 
 const FADE_MS = 170;
 const REVEAL_MS = 560;
+const SEED_SPREAD = 7919;
+const SEED_OFFSET = 17;
+const LEHMER_FACTOR = 16807;
+const LEHMER_MODULUS = 2147483647;
+const DRIFT = 0.9;
+const MIN_STEP_PX = 5;
+const STEP_RANGE_PX = 13;
+const BOOK_BLEED_PX = 10;
 
 export function ragged(
   w: number,
@@ -19,10 +28,10 @@ export function ragged(
   seed: number,
   [t, r, b, l]: [number, number, number, number]
 ): CSSProperties {
-  let q = seed * 7919 + 17;
+  let q = seed * SEED_SPREAD + SEED_OFFSET;
   const random = () => {
-    q = (q * 16807) % 2147483647;
-    return q / 2147483647;
+    q = (q * LEHMER_FACTOR) % LEHMER_MODULUS;
+    return q / LEHMER_MODULUS;
   };
   const points: [number, number][] = [];
   const run = (length: number, add: (p: number, v: number) => void) => {
@@ -30,8 +39,8 @@ export function ragged(
     let v = random();
     while (p < length) {
       add(p, v);
-      v = Math.max(0, Math.min(1, v + (random() - 0.5) * 0.9));
-      p += 5 + random() * 13;
+      v = Math.max(0, Math.min(1, v + (random() - 0.5) * DRIFT));
+      p += MIN_STEP_PX + random() * STEP_RANGE_PX;
     }
   };
   run(w, (p, v) => points.push([p, t * v]));
@@ -120,8 +129,8 @@ export function Book({
   photos?: boolean;
   children?: ReactNode;
 }>) {
-  const width = w + 10;
-  const height = h + 10;
+  const width = w + BOOK_BLEED_PX;
+  const height = h + BOOK_BLEED_PX;
   return (
     <div className="lis-bk">
       <i
@@ -186,8 +195,8 @@ export const Pen = () => <i className="lis-pen" aria-hidden="true" />;
 export function Empty() {
   const { z, t } = useLisView();
   let back = <Scratch kind={2} />;
-  if (z === "4x2") back = <Book w={708} h={348} seed={4} />;
-  if (z === "2x2") back = <Book w={348} h={348} seed={5} right />;
+  if (z === "4x2") back = <Book {...WIDE_BOOK} seed={4} />;
+  if (z === "2x2") back = <Book {...SQUARE_BOOK} seed={5} right />;
   return (
     <>
       {back}

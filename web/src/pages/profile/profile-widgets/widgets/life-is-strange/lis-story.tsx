@@ -1,4 +1,12 @@
-import { readEpisodes, readScenes } from "./lis-data";
+import {
+  readEpisodes,
+  readScenes,
+  EPISODES,
+  PHOTOS_PER_EPISODE,
+  FIT_TITLE_PX,
+  FIT_NAME_PX,
+  WIDE_BOOK,
+} from "./lis-data";
 import { sceneIndex } from "./lis-lookup";
 import { lisWidget, type LisView } from "./lis-widget";
 import {
@@ -17,7 +25,11 @@ import {
 type Scenes = NonNullable<ReturnType<typeof readScenes>>;
 type Episodes = ReturnType<typeof readEpisodes>;
 
-const EPISODES = [1, 2, 3, 4, 5];
+const ROW_SCENES = 5;
+const GRID_SCENES = 4;
+const INFO_ROWS = 3;
+const MIN_SEGMENT_SECONDS = 30;
+const CARD = { w: 142.4, h: 176, seed: 20 };
 
 function Scenes({ value, view }: Readonly<{ value: Scenes; view: LisView }>) {
   const { z, t, n, time, data, text } = view;
@@ -38,7 +50,7 @@ function Scenes({ value, view }: Readonly<{ value: Scenes; view: LisView }>) {
     const info: [string, string][] = [
       ...rows(scene).slice(1),
       [t("widget_lis_episodes"), String(scene.episode)] as [string, string],
-    ].slice(0, 3) as [string, string][];
+    ].slice(0, INFO_ROWS) as [string, string][];
     return (
       <div
         key={scene.at}
@@ -60,7 +72,7 @@ function Scenes({ value, view }: Readonly<{ value: Scenes; view: LisView }>) {
       <>
         <Scratch kind={2} />
         <div className="lis-s5 lis-rov">
-          {longest.slice(0, 5).map((scene, i) => polaroid(scene, i))}
+          {longest.slice(0, ROW_SCENES).map((scene, i) => polaroid(scene, i))}
         </div>
       </>
     );
@@ -70,26 +82,26 @@ function Scenes({ value, view }: Readonly<{ value: Scenes; view: LisView }>) {
       <>
         <Leaf />
         <div className="lis-hd">
-          <span className="lis-h" data-fit="14">
+          <span className="lis-h" data-fit={FIT_TITLE_PX}>
             {t("widget_lis_longest")}
           </span>
         </div>
         <div className="lis-s4 lis-rov">
-          {longest.slice(0, 4).map((scene, i) => polaroid(scene, i))}
+          {longest.slice(0, GRID_SCENES).map((scene, i) => polaroid(scene, i))}
         </div>
       </>
     );
   }
   return (
     <>
-      <Book w={708} h={348} seed={9} />
+      <Book {...WIDE_BOOK} seed={9} />
       <div className="lis-tl lis-rov">
         {EPISODES.map((episode, i) => {
           const mine = scenes.filter((scene) => scene.episode === episode);
           return (
             <div key={episode}>
               <div className="lis-t">
-                <b data-fit="12">{text.ept[i]}</b>
+                <b data-fit={FIT_NAME_PX}>{text.ept[i]}</b>
                 <small>
                   {mine.length
                     ? time(value.times[i] ?? 0)
@@ -102,7 +114,9 @@ function Scenes({ value, view }: Readonly<{ value: Scenes; view: LisView }>) {
                     <span
                       key={scene.at}
                       className="lis-cv lis-host"
-                      style={{ flexGrow: Math.max(scene.seconds, 30) }}
+                      style={{
+                        flexGrow: Math.max(scene.seconds, MIN_SEGMENT_SECONDS),
+                      }}
                       {...tipProps(spoken(scene.title, rows(scene)), at)}
                     >
                       <SceneArt index={scene.at} />
@@ -164,7 +178,10 @@ function EpisodesCard({
         const rows: [string, string][] =
           episode && played
             ? [
-                [t("widget_lis_photos"), `${episode.photos}/10`],
+                [
+                  t("widget_lis_photos"),
+                  `${episode.photos}/${PHOTOS_PER_EPISODE}`,
+                ],
                 [t("widget_lis_rewinds"), n(episode.rewinds)],
                 [t("widget_lis_documents"), n(episode.documents)],
               ]
@@ -185,7 +202,7 @@ function EpisodesCard({
           >
             <div
               className="lis-cp"
-              style={ragged(142.4, 176, 20 + i, [3, 2.5, 3, 2.5])}
+              style={ragged(CARD.w, CARD.h, CARD.seed + i, [3, 2.5, 3, 2.5])}
             >
               <div className="lis-im" style={image(number)} />
               <div className="lis-dk" />

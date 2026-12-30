@@ -1,4 +1,11 @@
-import { readCharacters, readMessages } from "./lis-data";
+import {
+  readCharacters,
+  readMessages,
+  FIT_TITLE_PX,
+  FIT_NAME_PX,
+  WIDE_BOOK,
+  SQUARE_BOOK,
+} from "./lis-data";
 import { characterName } from "./lis-lookup";
 import { lisWidget, type LisView } from "./lis-widget";
 import { Spread } from "./lis-journal";
@@ -20,6 +27,12 @@ type Characters = NonNullable<ReturnType<typeof readCharacters>>;
 type Messages = NonNullable<ReturnType<typeof readMessages>>;
 type Person = Characters["characters"][number];
 type Contact = Messages["contacts"][number];
+
+const WIDE_LIST_ROWS = 10;
+const LIST_ROWS = 5;
+const TOP_PEOPLE = 4;
+
+const FIT_COUNT_PX = 9;
 
 const ORDER = [
   "chloe",
@@ -109,12 +122,12 @@ function Characters({
       <>
         <Scratch kind={3} />
         <div className="lis-hd">
-          <span className="lis-h" data-fit="14">
+          <span className="lis-h" data-fit={FIT_TITLE_PX}>
             {t("widget_lis_lines")}
           </span>
         </div>
         <div className="lis-ch4 lis-rov">
-          {talkative.slice(0, 4).map((person, i) => (
+          {talkative.slice(0, TOP_PEOPLE).map((person, i) => (
             <div
               key={person.key}
               className="lis-host"
@@ -124,7 +137,7 @@ function Characters({
               )}
             >
               <Art id={`c_${person.key}`} />
-              <span data-fit="12">{person.title}</span>
+              <span data-fit={FIT_NAME_PX}>{person.title}</span>
               <b>{n(person.lines)}</b>
               <Tip rows={chats(person)} />
             </div>
@@ -136,7 +149,7 @@ function Characters({
   if (z === "2x2") {
     return (
       <>
-        <Book w={348} h={348} seed={7} right />
+        <Book {...SQUARE_BOOK} seed={7} right />
         <div className="lis-chs lis-rov">
           {known.map((person, i) => (
             <div
@@ -145,7 +158,7 @@ function Characters({
               {...tipProps(spoken(person.title, rows(person)), i)}
             >
               <Art id={`c_${person.key}`} />
-              <span data-fit="12">{person.title}</span>
+              <span data-fit={FIT_NAME_PX}>{person.title}</span>
               <Tip rows={rows(person)} />
             </div>
           ))}
@@ -157,7 +170,7 @@ function Characters({
   return (
     <>
       <Fade id={person.key}>
-        <Book w={708} h={348} seed={8}>
+        <Book {...WIDE_BOOK} seed={8}>
           <div className="lis-sh">
             <Art id={`p_${person.key}`} className="lis-ov" />
             <Spread
@@ -201,7 +214,7 @@ function Messages({
           : "t_privatenumber"),
     }))
     .sort((a, b) => b.received - a.received || a.title.localeCompare(b.title));
-  const per = z === "4x2" ? 10 : 5;
+  const per = z === "4x2" ? WIDE_LIST_ROWS : LIST_ROWS;
   const pages = Math.ceil(contacts.length / per);
   const [index, go] = usePage(0, pages);
 
@@ -222,7 +235,7 @@ function Messages({
           </div>
         </div>
         <div className="lis-mrow lis-rov">
-          {contacts.slice(0, 4).map((contact, i) => {
+          {contacts.slice(0, TOP_PEOPLE).map((contact, i) => {
             const rows: [string, string][] = [
               [t("widget_lis_read"), n(contact.read)],
               [t("widget_lis_unread"), n(unread(contact))],
@@ -237,7 +250,7 @@ function Messages({
                 )}
               >
                 <Art id={contact.avatar} />
-                <span data-fit="9">{short(contact.received)}</span>
+                <span data-fit={FIT_COUNT_PX}>{short(contact.received)}</span>
                 <Tip rows={rows} />
               </div>
             );
@@ -272,7 +285,7 @@ function Messages({
                 {...tipProps(spoken(contact.title, rows), i)}
               >
                 <Art id={contact.avatar} className="lis-av" />
-                <span data-fit="12">{contact.title}</span>
+                <span data-fit={FIT_NAME_PX}>{contact.title}</span>
                 <b>{n(contact.received)}</b>
                 <i />
                 <Tip rows={rows} />

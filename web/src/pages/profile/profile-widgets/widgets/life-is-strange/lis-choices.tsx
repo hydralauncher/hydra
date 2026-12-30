@@ -1,4 +1,10 @@
-import { readChoices, type Choice } from "./lis-data";
+import {
+  readChoices,
+  type Choice,
+  FINAL_EPISODE,
+  FIT_TITLE_PX,
+  WIDE_BOOK,
+} from "./lis-data";
 import { choiceText, otherOutcomes } from "./lis-lookup";
 import { lisWidget, useLisView, type LisView } from "./lis-widget";
 import {
@@ -22,6 +28,9 @@ const FINAL = "E5_MAJ_1";
 const SAVED_CHLOE = "SavedChloe";
 const CHLOE_ART = "M_E5_7A_SaveChloe";
 const TOWN_ART = "M_E5_7A_SaveTown";
+const FINAL_OPTION_PX = 18;
+const SQUARE_ROWS = 4;
+const SQUARE_MAJORS_ONLY = 3;
 
 const useChoiceArt = () => {
   const { data } = useLisView();
@@ -94,7 +103,7 @@ function Last({ choice }: Readonly<{ choice: Choice }>) {
           <Art id={art(choice)} />
         )}
         <div>
-          <span className="lis-h" data-fit="14">
+          <span className="lis-h" data-fit={FIT_TITLE_PX}>
             {title}
           </span>
           <Options choice={choice} />
@@ -110,7 +119,7 @@ function Book4x2({
 }: Readonly<{ episode: number; majors: Choice[] }>) {
   const { data, text } = useLisView();
   const art = useChoiceArt();
-  const final = episode === 5 && majors.length > 0;
+  const final = episode === FINAL_EPISODE && majors.length > 0;
   if (!final) {
     return (
       <div className="lis-cgrid">
@@ -134,7 +143,7 @@ function Book4x2({
               id={outcome === SAVED_CHLOE ? CHLOE_ART : TOWN_ART}
               className={chosen ? "lis-p" : "lis-p lis-off"}
             />
-            <ul className="lis-opts" style={{ fontSize: 18 }}>
+            <ul className="lis-opts" style={{ fontSize: FINAL_OPTION_PX }}>
               <li className={chosen ? "lis-y" : undefined}>
                 {choiceText(data, text, FINAL, outcome)}
               </li>
@@ -180,16 +189,16 @@ function Episodes({ choices }: Readonly<{ choices: Choice[] }>) {
   return (
     <>
       <Fade id={`${episode}`}>
-        {z === "2x2" ? <Leaf /> : <Book w={708} h={348} seed={6} />}
+        {z === "2x2" ? <Leaf /> : <Book {...WIDE_BOOK} seed={6} />}
         <div className="lis-sc-t">{title}</div>
         {z === "2x2" ? (
           <div
-            className={`lis-clist lis-rov${majors.length < 4 ? " lis-few" : ""}`}
+            className={`lis-clist lis-rov${majors.length < SQUARE_ROWS ? " lis-few" : ""}`}
           >
             {majors.map((choice, i) => row(choice, i, false))}
-            {majors.length < 3 &&
+            {majors.length < SQUARE_MAJORS_ONLY &&
               minors
-                .slice(0, 4 - majors.length)
+                .slice(0, SQUARE_ROWS - majors.length)
                 .map((choice, i) => row(choice, majors.length + i, true))}
           </div>
         ) : (
@@ -234,7 +243,7 @@ function ChoicesCard({
   if (!choices.length || (short && !lastMajor)) return <Empty />;
 
   let back = <Scratch kind={3} />;
-  if (z === "4x2") back = <Book w={708} h={348} seed={6} />;
+  if (z === "4x2") back = <Book {...WIDE_BOOK} seed={6} />;
   if (z === "2x2") back = <Leaf />;
   return (
     <Cover

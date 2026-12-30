@@ -14,6 +14,13 @@ const HOLD_MS = 180;
 const END_POINT: [number, number] = [38.3, 35.2];
 const BAR_PX = 88;
 
+const MAX_FRAME_MS = 50;
+const FIRST_FRAME_MS = 16;
+const DASH_GAP_PX = 20;
+const VORTEX = { w: 180, h: 166 };
+const MASK = { w: 200, h: 190 };
+const DOT_PX = 38;
+
 function useWind() {
   const path = useRef<SVGPathElement>(null);
   const [progress, setProgress] = useState(1);
@@ -24,7 +31,7 @@ function useWind() {
 
   const step = (now: number) => {
     const s = state.current;
-    const dt = s.at ? Math.min(50, now - s.at) : 16;
+    const dt = s.at ? Math.min(MAX_FRAME_MS, now - s.at) : FIRST_FRAME_MS;
     s.at = now;
     const length = s.dir < 0 ? BACK_MS : FORWARD_MS;
     s.p = Math.max(LOW, Math.min(1, s.p + (s.dir * dt) / length));
@@ -67,38 +74,44 @@ function Vortex({
       ? path.current.getPointAtLength(length * progress)
       : { x: points.at(-1)![0], y: points.at(-1)![1] };
   return (
-    <svg className="lis-vx" viewBox="0 0 180 166" aria-hidden="true">
+    <svg
+      className="lis-vx"
+      viewBox={`0 0 ${VORTEX.w} ${VORTEX.h}`}
+      aria-hidden="true"
+    >
       <mask
         id={mask}
         maskUnits="userSpaceOnUse"
         x="-10"
         y="-10"
-        width="200"
-        height="190"
+        width={MASK.w}
+        height={MASK.h}
       >
         <path
           ref={path}
           d={d}
           style={
             progress < 1
-              ? { strokeDasharray: `${length * progress} ${length + 20}` }
+              ? {
+                  strokeDasharray: `${length * progress} ${length + DASH_GAP_PX}`,
+                }
               : undefined
           }
         />
       </mask>
       <image
         href={view.art.src("vortex")}
-        width="180"
-        height="166"
+        width={VORTEX.w}
+        height={VORTEX.h}
         mask={`url(#${mask})`}
       />
       <g transform={`translate(${tip.x} ${tip.y})`}>
         <image
           href={view.art.src("dot")}
-          x="-19"
-          y="-19"
-          width="38"
-          height="38"
+          x={-DOT_PX / 2}
+          y={-DOT_PX / 2}
+          width={DOT_PX}
+          height={DOT_PX}
         />
       </g>
     </svg>

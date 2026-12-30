@@ -1,6 +1,15 @@
 import { useState, type CSSProperties } from "react";
 import type { LisData } from "./lis-game-text";
-import { readPhotos } from "./lis-data";
+import {
+  readPhotos,
+  EPISODES,
+  PHOTOS_PER_EPISODE,
+  TOTAL_PHOTOS,
+  FIT_TITLE_PX,
+  FIT_NAME_PX,
+  WIDE_BOOK,
+  SQUARE_BOOK,
+} from "./lis-data";
 import { lisWidget, useLisView, type LisView } from "./lis-widget";
 import {
   Arrow,
@@ -43,8 +52,13 @@ const SMALL_SLOTS: [number, number, number][] = [
 ];
 
 const LONG = new Set(["51", "55"]);
-const PER_EPISODE = 10;
-const EPISODES = [1, 2, 3, 4, 5];
+const START_PILE_TURN = 3;
+const PILE_PREVIEW = 3;
+const BIG_PHOTO_PX = 112;
+const SMALL_PHOTO_PX = 81;
+const LONG_PHOTO_SCALE = 1.05;
+const LONG_PHOTO_RATIO = 1.0875;
+const PHOTO_RATIO = 1.154;
 
 function takenSlots(data: LisData, value: Photos): string[] {
   const taken = new Set<string>();
@@ -71,7 +85,7 @@ function Pile({ taken }: Readonly<{ taken: string[] }>) {
   const short = taken
     .filter((slot) => !LONG.has(slot))
     .sort((a, b) => a.localeCompare(b));
-  const [turn, setTurn] = useState(3);
+  const [turn, setTurn] = useState(START_PILE_TURN);
   const picture = (offset: number) =>
     short.length
       ? `f${short[(turn + offset) % short.length]}u`
@@ -103,7 +117,9 @@ function Pile({ taken }: Readonly<{ taken: string[] }>) {
         )}
       </div>
       <div className="lis-pn">
-        <span>{taken.length}/50</span>
+        <span>
+          {taken.length}/{TOTAL_PHOTOS}
+        </span>
       </div>
     </>
   );
@@ -115,10 +131,12 @@ function Strip({ taken }: Readonly<{ taken: string[] }>) {
     <>
       <Scratch kind={2} />
       <div className="lis-hd">
-        <span className="lis-h" data-fit="14">
+        <span className="lis-h" data-fit={FIT_TITLE_PX}>
           {t("widget_lis_photos")}
         </span>
-        <b className="lis-wob">{taken.length}/50</b>
+        <b className="lis-wob">
+          {taken.length}/{TOTAL_PHOTOS}
+        </b>
       </div>
       <div className="lis-stk lis-rov">
         {EPISODES.map((episode, at) => {
@@ -126,7 +144,7 @@ function Strip({ taken }: Readonly<{ taken: string[] }>) {
             .filter((slot) => Number(slot[0]) === episode)
             .sort((a, b) => a.localeCompare(b));
           const missing = Array.from(
-            { length: PER_EPISODE },
+            { length: PHOTOS_PER_EPISODE },
             (_, i) => `${episode}${i}`
           ).filter((slot) => !mine.includes(slot));
           const shown = [
@@ -134,7 +152,7 @@ function Strip({ taken }: Readonly<{ taken: string[] }>) {
             ...missing.map((slot) => `${slot}l`),
           ]
             .filter((id) => !LONG.has(id.slice(0, 2)))
-            .slice(0, 3)
+            .slice(0, PILE_PREVIEW)
             .reverse();
           const title = t("widget_lis_episode", { number: episode });
           const notes = [text.ept[at] ?? ""];
@@ -149,7 +167,9 @@ function Strip({ taken }: Readonly<{ taken: string[] }>) {
                   <Art id={`f${id}`} />
                 </span>
               ))}
-              <b>{mine.length}/10</b>
+              <b>
+                {mine.length}/{PHOTOS_PER_EPISODE}
+              </b>
               <Tip title={title} notes={notes} />
             </div>
           );
@@ -169,21 +189,23 @@ function Collection({
   const big = z === "4x2";
   const count = taken.filter((slot) => Number(slot[0]) === episode).length;
   const spots = big ? SKETCH_SLOTS : SMALL_SLOTS;
-  const baseWidth = big ? 112 : 81;
+  const baseWidth = big ? BIG_PHOTO_PX : SMALL_PHOTO_PX;
   return (
     <>
       <Fade id={`${episode}`}>
         {big ? (
-          <Book w={708} h={348} seed={4} photos />
+          <Book {...WIDE_BOOK} seed={4} photos />
         ) : (
-          <Book w={348} h={348} seed={5} photos right />
+          <Book {...SQUARE_BOOK} seed={5} photos right />
         )}
         <div className="lis-rov">
           {spots.map(([x, y, rotate], i) => {
             const slot = `${episode}${i}`;
             const got = taken.includes(slot);
             const long = got && LONG.has(slot);
-            const width = long ? Math.round(baseWidth * 1.05) : baseWidth;
+            const width = long
+              ? Math.round(baseWidth * LONG_PHOTO_SCALE)
+              : baseWidth;
             const code = data.slots[slot];
             const scene = data.scn.findIndex((row) => row[1] === code);
             const title = text.sc[scene] ?? "";
@@ -195,7 +217,8 @@ function Collection({
                 style={
                   {
                     left: x - width / 2,
-                    top: y - (width * (long ? 1.0875 : 1.154)) / 2,
+                    top:
+                      y - (width * (long ? LONG_PHOTO_RATIO : PHOTO_RATIO)) / 2,
                     width,
                     rotate: `${rotate}deg`,
                   } as CSSProperties
@@ -219,13 +242,13 @@ function Collection({
       <div className="lis-plab">
         <Arrow step={-1} disabled={index <= 0} onGo={go} />
         <div className="lis-fr">
-          <b key={`count-${episode}`} data-fit="12">
+          <b key={`count-${episode}`} data-fit={FIT_NAME_PX}>
             {t("widget_lis_episode", { number: episode })}
             {"  "}
-            {count}/10
+            {count}/{PHOTOS_PER_EPISODE}
           </b>
           {big && (
-            <b key={`title-${episode}`} data-fit="12">
+            <b key={`title-${episode}`} data-fit={FIT_NAME_PX}>
               {text.ept[index]}
             </b>
           )}

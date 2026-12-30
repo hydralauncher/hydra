@@ -46,6 +46,8 @@ export const DESIGN: Record<SizeKey, [number, number]> = {
 const BLEED_PX = 14;
 const MAX_SCALE = 1.6;
 const COMPACT_FROM = 10_000;
+const SECONDS_PER_MINUTE = 60;
+const SECONDS_PER_HOUR = 3600;
 
 const isSizeKey = (key: string): key is SizeKey =>
   (SIZE_KEYS as readonly string[]).includes(key);
@@ -233,8 +235,10 @@ export function lisWidget<T>(spec: LisSpec<T>) {
                 maximumFractionDigits: 0,
               }).format(amount),
         time: (seconds) => {
-          const hours = Math.floor(seconds / 3600);
-          const minutes = Math.floor((seconds % 3600) / 60);
+          const hours = Math.floor(seconds / SECONDS_PER_HOUR);
+          const minutes = Math.floor(
+            (seconds % SECONDS_PER_HOUR) / SECONDS_PER_MINUTE
+          );
           if (hours) {
             return t("widget_lis_time_hours", {
               hours,
