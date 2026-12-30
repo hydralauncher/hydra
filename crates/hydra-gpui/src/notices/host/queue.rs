@@ -130,13 +130,14 @@ impl Queue {
         self.entries.push_front(entry);
     }
 
-    pub fn take(&mut self, quiet: bool, app_visible: bool) -> Option<Entry> {
+    pub fn take(&mut self, away: bool, quiet: bool, app_visible: bool) -> Option<Entry> {
         let ready = |entry: &Entry| app_visible || !entry.in_app;
         let index = self
             .entries
             .iter()
             .position(|entry| {
-                !entry.sample
+                !away
+                    && !entry.sample
                     && ready(entry)
                     && (!quiet || entry.preview || !quiet_kind(entry.notice.kind))
             })
@@ -266,7 +267,7 @@ impl Queue {
         );
         notice.game = (!across).then(|| merged.games.first().cloned()).flatten();
         notice.fan = fan;
-        notice.on_click = on_click;
+        notice.on_click = on_click.filter(|_| !across);
         notice.silent = silent;
         notice.classic = classic;
         self.entries.insert(

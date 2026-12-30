@@ -109,6 +109,7 @@ struct Run {
     started: Option<Instant>,
     due: f32,
     hover: bool,
+    pointed: bool,
     exited: bool,
 }
 
@@ -716,7 +717,10 @@ fn next(now: Instant, cx: &mut App) -> Option<Duration> {
         return Some(AWAY_REST);
     }
     let app_visible = crate::shell::main_window_active(cx);
-    let Some(entry) = with(cx, |host, _| host.queue.take(env.quiet, app_visible))? else {
+    let Some(entry) = with(cx, |host, _| {
+        host.queue.take(env.away, env.quiet, app_visible)
+    })?
+    else {
         with(cx, |host, _| host.rest_until = Some(now + QUIET_REST));
         if !held && let Some(surface) = with(cx, |host, _| host.surface.take())? {
             close(surface, cx);
@@ -758,6 +762,7 @@ fn next(now: Instant, cx: &mut App) -> Option<Duration> {
             started: None,
             due: 0.0,
             hover: false,
+            pointed: false,
             exited: false,
         });
     });
@@ -1020,7 +1025,12 @@ fn leave(cx: &mut App) {
 pub fn pointer_released(button: MouseButton, cx: &mut App) {
     let clicked = read(cx, |host| {
         let run = host.run.as_ref()?;
-        (run.route == Route::Window && !run.layer && run.started.is_some() && !run.exited)
+        let clickable = match run.route {
+            Route::Window => !run.layer,
+            Route::App => true,
+            _ => false,
+        };
+        (clickable && run.started.is_some() && !run.exited)
             .then(|| run.entry.notice.on_click.clone())
     });
     let Some(Some(on_click)) = clicked else {
@@ -1036,6 +1046,15 @@ pub fn pointer_released(button: MouseButton, cx: &mut App) {
         _ => return,
     }
     leave(cx);
+}
+
+pub fn pointed(id: u64, inside: bool, cx: &mut App) {
+    with(cx, |host, _| {
+        if let Some(run) = host.run.as_mut().filter(|run| run.id == id) {
+            run.pointed = inside;
+        }
+    });
+    kick(cx);
 }
 
 fn elapsed(host: &Host, run: &Run) -> f32 {
@@ -1123,7 +1142,14 @@ fn tick(now: Instant, slept: bool, cx: &mut App) -> Option<Duration> {
         }
         interactive = !layer;
     }
-    let hovered = interactive && hovered(cx);
+    let hovered = match route {
+        Route::App => read(cx, |host| {
+            host.run
+                .as_ref()
+                .is_some_and(|run| run.pointed && !run.exited)
+        })?,
+        _ => interactive && hovered(cx),
+    };
     let (notice, t, exited, pinned) = with(cx, |host, cx| {
         let pinned = host.pinned.is_some();
         let run = host.run.as_mut()?;
@@ -1286,7 +1312,7 @@ impl Host {
             stage: run.stage,
             animating: animating && !pinned && !resting && run.started.is_some(),
             waiting: run.started.is_none() && !pinned,
-            interactive: !run.layer && !run.exited,
+            interactive: (!run.layer || route == Route::App) && !run.exited,
         })
     }
 
@@ -1320,6 +1346,7 @@ impl Render for Host {
             .left(px(0.0))
             .size_full()
             .child(view::layers(&snapshot, &geometry, window, cx))
+            .children(view::target(&snapshot, &geometry))
             .into_any_element()
     }
 }

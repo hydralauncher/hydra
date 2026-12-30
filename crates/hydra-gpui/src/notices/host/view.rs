@@ -2,7 +2,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use gpui::{
     AnyElement, App, Context, Entity, InteractiveElement, IntoElement, MouseButton, MouseUpEvent,
-    ParentElement, Render, Styled, Subscription, Window, div, px,
+    ParentElement, Render, StatefulInteractiveElement, Styled, Subscription, Window, div, px,
 };
 
 use super::super::card::{self, Area, Scene};
@@ -122,7 +122,6 @@ pub struct Snapshot {
     pub stage: bool,
     pub animating: bool,
     pub waiting: bool,
-    #[cfg_attr(windows, allow(dead_code))]
     pub interactive: bool,
 }
 
@@ -282,6 +281,27 @@ impl NoticeWindow {
 
 fn released(button: MouseButton) -> impl Fn(&MouseUpEvent, &mut Window, &mut App) + 'static {
     move |_, _, cx| super::pointer_released(button, cx)
+}
+
+pub fn target(snapshot: &Snapshot, geometry: &Geometry) -> Option<AnyElement> {
+    if !snapshot.interactive || snapshot.waiting {
+        return None;
+    }
+    let rect = card_rect(&snapshot.notice, &snapshot.position, geometry);
+    let id = snapshot.id;
+    Some(
+        crate::overlay::block_presses(div().id(("notice-card", id)))
+            .absolute()
+            .left(px(rect.x))
+            .top(px(rect.y))
+            .w(px(rect.width))
+            .h(px(rect.height))
+            .on_hover(move |inside, _, cx| super::pointed(id, *inside, cx))
+            .on_mouse_up(MouseButton::Left, released(MouseButton::Left))
+            .on_mouse_up(MouseButton::Right, released(MouseButton::Right))
+            .on_mouse_up(MouseButton::Middle, released(MouseButton::Middle))
+            .into_any_element(),
+    )
 }
 
 impl Render for NoticeWindow {

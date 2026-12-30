@@ -23,7 +23,25 @@ pub fn picture(url: &str) -> Option<Picture> {
 }
 
 pub fn open_page(path: String) -> Click {
-    Rc::new(move |cx| crate::shell::focus_main_and_navigate(path.clone(), cx))
+    Rc::new(move |cx| {
+        if !crate::big_picture::open_page(&path, cx) {
+            crate::shell::focus_main_and_navigate(path.clone(), cx);
+        }
+    })
+}
+
+fn open_achievements(unlock: &UnlockNotice) -> Click {
+    let (shop, object_id) = (unlock.shop.clone(), unlock.object_id.clone());
+    let title = unlock.game_title.clone();
+    Rc::new(move |cx| {
+        let path = hydra_bp_data::helpers::game::game_achievements_path(&shop, &object_id);
+        if !crate::big_picture::open_page(&path, cx) {
+            crate::shell::focus_main_and_navigate(
+                crate::nav::achievements_path(&shop, &object_id, &title, None),
+                cx,
+            );
+        }
+    })
 }
 
 pub fn for_this_account(click: Click, cx: &App) -> Click {
@@ -161,18 +179,20 @@ pub fn achievements(unlock: &UnlockNotice, art: Option<Picture>, cx: &mut App) {
             .filter_map(|i| picture(&unlock.achievements[*i].icon_url))
             .take(FAN_MAX)
             .collect();
+        several.on_click = Some(open_achievements(unlock));
         notices::push(several, cx);
     } else {
         for index in &regular {
-            notices::push(achievement(unlock, *index, unlocked_at(*index), None), cx);
+            let mut notice = achievement(unlock, *index, unlocked_at(*index), None);
+            notice.on_click = Some(open_achievements(unlock));
+            notices::push(notice, cx);
         }
     }
     for index in 0..len {
         if unlock.achievements[index].platinum {
-            notices::push(
-                achievement(unlock, index, unlocked_at(index), art.as_ref()),
-                cx,
-            );
+            let mut notice = achievement(unlock, index, unlocked_at(index), art.as_ref());
+            notice.on_click = Some(open_achievements(unlock));
+            notices::push(notice, cx);
         }
     }
 }
