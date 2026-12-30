@@ -14,11 +14,14 @@ function startOfDay(date: Date): number {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
 }
 
+/** From how many hours a total has no minutes. */
+const WHOLE_HOURS_FROM = 100;
+
 /** `2,102h`, and as [`formatPlaytime`] below a hundred hours. */
 export function formatTotalPlaytime(milliseconds: number): string {
   // rounded, as the profile shows it
   const hours = Math.round(milliseconds / 3_600_000);
-  return hours < 100 ? formatPlaytime(milliseconds) : `${hours.toLocaleString()}h`;
+  return hours < WHOLE_HOURS_FROM ? formatPlaytime(milliseconds) : `${hours.toLocaleString()}h`;
 }
 
 /** `Jan 5, 2027`. */

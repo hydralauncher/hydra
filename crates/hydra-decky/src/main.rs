@@ -118,7 +118,7 @@ fn run(args: &[String]) -> Res<Value> {
     let app = app::App::open(&state_dir)?;
     match command {
         "status" => app.status(),
-        "account" => Ok(account::view(&app)),
+        "account" => Ok(account::with_totals(&app)),
         "checkout" => account::checkout(&app),
         "sync-library" => library::sync(&app),
         "recents" => library::recents(&app),

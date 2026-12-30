@@ -60,8 +60,11 @@ export function AccountButton() {
   );
 }
 
-/** A total the API did not answer. */
-const UNKNOWN = "Unavailable";
+/** One of the profile's totals: empty until the first answer. */
+function total(value: number | null | undefined, format: (value: number) => string): string {
+  if (value === undefined) return "";
+  return value === null ? "Unavailable" : format(value);
+}
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** From how many days before its end Hydra Cloud asks to be renewed. */
@@ -106,7 +109,7 @@ export function AccountPage() {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
 
-  // The totals and the subscription are from when the plugin loaded.
+  // Only this page asks for the totals. The subscription is from when the plugin loaded.
   useEffect(() => void refreshAccount(), []);
 
   if (!account) return null;
@@ -153,13 +156,13 @@ export function AccountPage() {
         </PanelSectionRow>
         <PanelSectionRow>
           <Field label="Games" bottomSeparator="standard">
-            <span style={{ fontVariantNumeric: "tabular-nums" }}>{account.games?.toLocaleString() ?? UNKNOWN}</span>
+            <span style={{ fontVariantNumeric: "tabular-nums" }}>{total(account.games, (games) => games.toLocaleString())}</span>
           </Field>
         </PanelSectionRow>
         <PanelSectionRow>
           <Field label="Playtime" bottomSeparator="none">
             <span style={{ fontVariantNumeric: "tabular-nums" }}>
-              {account.playTimeInSeconds === null ? UNKNOWN : formatTotalPlaytime(account.playTimeInSeconds * 1000)}
+              {total(account.playTimeInSeconds, (seconds) => formatTotalPlaytime(seconds * 1000))}
             </span>
           </Field>
         </PanelSectionRow>

@@ -55,9 +55,9 @@ export interface Account {
   hasCloud: boolean;
   /** When Hydra Cloud ends, or ended; `null` when it renews by itself or never was. */
   cloudEndsAt: string | null;
-  /** The profile's totals, `null` without a connection. */
-  games: number | null;
-  playTimeInSeconds: number | null;
+  /** The profile's totals: only [`getAccount`] asks for them, `null` when they can't be had. */
+  games?: number | null;
+  playTimeInSeconds?: number | null;
 }
 
 export interface Status extends Account {

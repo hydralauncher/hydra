@@ -11,6 +11,9 @@ use serde_json::{Value, json};
 use crate::app::App;
 use crate::{Res, fail};
 
+/// The backend runs one command at a time: a running game's wait meanwhile.
+const TOTALS_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(4);
+
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 /// A subscription Hydra gave for good still has an end, decades away. An end
 /// this far off is none.
@@ -22,9 +25,6 @@ pub fn view(app: &App) -> Value {
     app.refresh_user();
     let user: Value = app.db.get(keys::USER).unwrap_or(Value::Null);
     let text = |name: &str| user.get(name).and_then(Value::as_str);
-    let totals = text("id")
-        .map(|id| profile_totals(app, id))
-        .unwrap_or_default();
     json!({
         "id": text("id"),
         "displayName": text("displayName"),
@@ -34,16 +34,31 @@ pub fn view(app: &App) -> Value {
         "profileUrl": text("id").and_then(|id| profile_url(&config::web_url(), id)),
         "hasCloud": app.cloud_ctx().has_active_subscription(),
         "cloudEndsAt": cloud_end(&user, chrono::Utc::now().timestamp_millis()),
-        "games": totals.pointer("/libraryCount"),
-        "playTimeInSeconds": totals.pointer("/totalPlayTimeInSeconds/value"),
     })
+}
+
+/// The account with its profile's totals, for the account page alone: nothing
+/// else waits for them.
+pub fn with_totals(app: &App) -> Value {
+    let mut account = view(app);
+    let totals = account["id"]
+        .as_str()
+        .map(|id| profile_totals(app, id))
+        .unwrap_or_default();
+    account["games"] = json!(totals.get("libraryCount"));
+    account["playTimeInSeconds"] = json!(totals.pointer("/totalPlayTimeInSeconds/value"));
+    account
 }
 
 /// The profile's own totals. The library's records would add up to less: they
 /// hold no playtime of Steam's.
 fn profile_totals(app: &App, id: &str) -> Value {
+    let options = Options {
+        needs_auth: true,
+        timeout: Some(TOTALS_TIMEOUT),
+    };
     app.api
-        .get(&format!("/users/{id}/stats"), &[], Options::default())
+        .get(&format!("/users/{id}/stats"), &[], options)
         .unwrap_or_else(|error| {
             log::warn!("profile totals: {error:?}");
             Value::Null
