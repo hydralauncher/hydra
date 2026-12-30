@@ -650,8 +650,7 @@ $font: "Crimson Wukong", georgia, serif;
   }
 }
 
-.bmw-wk .bmw-jb.in,
-.bmw-wk .bmw-db.in {
+.bmw-wk .bmw-open.in {
   animation:
     bmw-up 0.4s,
     bmw-upo 0.4s;
@@ -1173,8 +1172,33 @@ $font: "Crimson Wukong", georgia, serif;
   opacity: 0;
 }
 
+@keyframes bmw-sw {
+  0% {
+    translate: 70px 0;
+    animation-timing-function: cubic-bezier(0.0423, 0, 0.2348, 1);
+  }
+
+  100% {
+    translate: 0 0;
+  }
+}
+
+@keyframes bmw-swo {
+  0% {
+    opacity: 0;
+    animation-timing-function: cubic-bezier(0.0638, 0, 0.3801, 1);
+  }
+
+  100% {
+    opacity: 1;
+  }
+}
+
 .bmw-td {
   position: absolute;
+  animation:
+    bmw-sw 0.3s 0.133s both,
+    bmw-swo 0.3s 0.133s both;
   display: flex;
   flex-direction: column;
 

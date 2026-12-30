@@ -368,7 +368,11 @@ export function TalentInfo({
   else if (title.length > 19) titleSize = 17;
 
   return (
-    <div className="bmw-td" style={{ left: x, top: y, width: w, height: h }}>
+    <div
+      key={`${tab}:${selected}`}
+      className="bmw-td"
+      style={{ left: x, top: y, width: w, height: h }}
+    >
       <Pic n="detbg" x={-w * 0.16} y={0} w={w * 1.32} h={h * 1.08} />
       <Pic n="dtb" x={-26} y={-2} w={w + 80} h={40} />
       <h3 style={{ fontSize: titleSize }}>{title}</h3>
@@ -395,7 +399,7 @@ export function TalentInfo({
           </span>
         </div>
       )}
-      <ScrollBox className="bmw-db" tabIndex={-1} resetKey={selected} animate>
+      <ScrollBox className="bmw-db" tabIndex={-1} resetKey={selected}>
         <p>{paragraphsOf([text])}</p>
       </ScrollBox>
       {s && s.level < s.max && s.cost ? (

@@ -49,6 +49,8 @@ const CATEGORIES = [
 
 const LAST_ORDER = 999;
 
+const TALL_PAGE_HEIGHT = 160;
+
 const storyOf = (card: JournalCard, entry: Entry) =>
   entry.portraitCompleted === false && !entry.storyStage
     ? []
@@ -64,6 +66,8 @@ function DiaryBody({
   const entries = list<Entry>(save.list).filter((e) => journal.cards[e.id]);
   const by = new Map(entries.map((entry) => [entry.id, entry]));
   const at = chapterId(data.chapter);
+  const unlocked = list<number>(save.unlockOrder).filter((id) => by.has(id));
+  const newest = (ids: number[]) => unlocked.findLast((id) => ids.includes(id));
   const groups = CATEGORIES.map(([category, key, field]) => {
     const all = Object.keys(journal.cards)
       .map(Number)
@@ -85,12 +89,16 @@ function DiaryBody({
     };
   });
   const seen = useRef(new Set<number>()).current;
+  const latest = unlocked[unlocked.length - 1];
   const firstGroup = Math.max(
     0,
-    groups.findIndex((group) => group.got.length > 0)
+    groups.findIndex((group) =>
+      latest === undefined ? group.got.length > 0 : group.got.includes(latest)
+    )
   );
   const [open, setOpen] = useState(firstGroup);
-  const rows = usePicks<number>(groups[firstGroup].got[0]);
+  const [turned, setTurned] = useState(false);
+  const rows = usePicks<number>(latest ?? groups[firstGroup].got[0]);
   const listRef = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
@@ -110,9 +118,11 @@ function DiaryBody({
             const progress = record(save[group.field]);
             const got = num(progress.count);
             const total = num(progress.total) || group.total;
-            const shown = group.got[group.got.length - 1] ?? null;
+            const shown =
+              newest(group.got) ?? group.got[group.got.length - 1] ?? null;
             const cw = v.w / 2;
             const ch = v.h / 2;
+            const pageHeight = v.tall ? Math.min(ch, TALL_PAGE_HEIGHT) : ch;
             return (
               <div
                 key={group.key}
@@ -127,9 +137,9 @@ function DiaryBody({
                 <JournalPage
                   id={shown}
                   journal={journal}
-                  x={v.tall ? cw - 110 : 121}
-                  y={0}
-                  h={ch}
+                  x={v.tall ? cw - 106 : 121}
+                  y={ch - pageHeight}
+                  h={pageHeight}
                   seen={seen}
                   animate={false}
                 />
@@ -207,6 +217,7 @@ function DiaryBody({
                 onClick={() => {
                   if (index === open) return;
                   setOpen(index);
+                  setTurned(true);
                   rows.pick(group.got[0]);
                 }}
               >
@@ -219,7 +230,7 @@ function DiaryBody({
                 </b>
               </button>
               {index === open && (
-                <ScrollBox className="bmw-open">
+                <ScrollBox className={cn("bmw-open", { in: turned })}>
                   <div onKeyDown={rows.onKeyDown}>
                     {group.ids.map((id) =>
                       by.has(id) ? (
@@ -264,12 +275,7 @@ function DiaryBody({
             {view.has("line") && (
               <img className="bmw-ln" src={view.url("line")} alt="" />
             )}
-            <ScrollBox
-              className="bmw-jb"
-              tabIndex={-1}
-              resetKey={selected}
-              animate
-            >
+            <ScrollBox className="bmw-jb" tabIndex={-1} resetKey={selected}>
               <p className="bmw-poem">{view.T(card.p)}</p>
               <p>{paragraphsOf(storyOf(card, entry).map(view.T))}</p>
             </ScrollBox>

@@ -59,6 +59,7 @@ function EquipCard({ data, v }: Readonly<CardProps<EquipDesign>>) {
     : (Object.keys(lo).find((slot) => worn(slot)) ?? "");
   const { selected, popped, pick, onKeyDown } = usePicks<string>(first);
   const items: Record<string, ReturnType<typeof view.item>> = {};
+  const spellIds: Record<string, number | undefined> = {};
 
   const { s, x: x0, gx } = v;
   const W = 286 * s;
@@ -206,6 +207,7 @@ function EquipCard({ data, v }: Readonly<CardProps<EquipDesign>>) {
             const item = view.item(id);
             const key = `h${index}`;
             if (item) items[key] = item;
+            spellIds[key] = id;
             return (
               <HexBox
                 key={key}
@@ -264,6 +266,8 @@ function EquipCard({ data, v }: Readonly<CardProps<EquipDesign>>) {
         {v.d ? (
           <Detail
             item={chosen}
+            id={spellIds[selected]}
+            spell={selected in spellIds}
             x={v.d[0]}
             y={v.d[1]}
             w={v.d[2]}

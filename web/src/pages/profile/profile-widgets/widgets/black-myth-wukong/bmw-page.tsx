@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import cn from "classnames";
 import { useBmw } from "./bmw-view";
 import type { BmwJournal } from "./bmw-types";
@@ -29,11 +29,20 @@ function PageImage({
   h,
   seen,
   animate,
-}: Readonly<PageProps & { seen: Set<number>; animate: boolean }>) {
+  leaving,
+  onGone,
+}: Readonly<
+  PageProps & {
+    seen: Set<number>;
+    animate: boolean;
+    leaving: boolean;
+    onGone: () => void;
+  }
+>) {
   const view = useBmw();
   const root = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLDivElement>(null);
-  const [drawing, setDrawing] = useState(false);
+  const pen = useRef<PagePainter | null>(null);
 
   const k = h / SCROLL_HEIGHT;
   const w = Math.round(290 * k);
@@ -41,7 +50,7 @@ function PageImage({
   const name = id === null ? "" : `j${id}`;
   const ring = id === null ? undefined : journal.ring[id];
   const sheet = id !== null && journal.pc.includes(id);
-  const inked = id !== null && !journal.whole.includes(id) && view.has(name);
+  const inked = id !== null && !sheet && view.has(name);
   const paper = view.url(
     id !== null && journal.whole.includes(id) ? "paperb" : "paper"
   );
@@ -66,8 +75,36 @@ function PageImage({
   ].map((value) => Number(value.toFixed(7)));
 
   const animated = animate && id !== null && view.has(`o${id}`);
+  const [drawing, setDrawing] = useState(animated);
 
   useEffect(() => {
+    if (!leaving) return;
+    const box = frame.current;
+    const painter = pen.current;
+    if (!box || !painter) {
+      onGone();
+      return;
+    }
+    let cancelled = false;
+    const from = painter.progress;
+    box.append(painter.canvas);
+    setDrawing(true);
+    runAnimation(
+      () => !cancelled,
+      AGAIN_MS,
+      (p) => painter.paint(from * (1 - p) ** 3)
+    ).then(() => {
+      if (!cancelled) onGone();
+    });
+    return () => {
+      cancelled = true;
+      painter.canvas.remove();
+      setDrawing(false);
+    };
+  }, [leaving, onGone]);
+
+  useEffect(() => {
+    if (leaving) return;
     const node = root.current;
     const box = frame.current;
     if (!node || !box || !animated || id === null) return;
@@ -100,6 +137,7 @@ function PageImage({
       if (!alive()) return;
       painter.paint(0);
       box.append(painter.canvas);
+      pen.current = painter;
       const current = painter;
       await runAnimation(alive, returning ? AGAIN_MS : FIRST_MS, (p) =>
         current.paint(returning ? 1 - (1 - p) ** 3 : p)
@@ -113,8 +151,9 @@ function PageImage({
         draw()
           .catch(() => undefined)
           .finally(() => {
+            if (cancelled) return;
             painter?.canvas.remove();
-            if (!cancelled) setDrawing(false);
+            setDrawing(false);
           });
       },
       { threshold: DRAW_VISIBILITY_THRESHOLD }
@@ -126,7 +165,7 @@ function PageImage({
       painter?.canvas.remove();
       setDrawing(false);
     };
-  }, [animated, id, name, inked, paper, ring, sheet, seen, view]);
+  }, [animated, id, leaving, name, inked, paper, ring, sheet, seen, view]);
 
   return (
     <div
@@ -178,15 +217,19 @@ function PageImage({
 }
 
 export function JournalPage({
-  seen,
+  id,
   animate = true,
   ...props
 }: Readonly<PageProps & { seen: Set<number>; animate?: boolean }>) {
+  const [shown, setShown] = useState(id);
+  const onGone = useCallback(() => setShown(id), [id]);
   return (
     <PageImage
-      key={props.id ?? "none"}
-      seen={seen}
+      key={shown ?? "none"}
+      id={shown}
       animate={animate}
+      leaving={shown !== id}
+      onGone={onGone}
       {...props}
     />
   );

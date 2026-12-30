@@ -182,13 +182,11 @@ export function ScrollBox({
   style,
   resetKey,
   children,
-  animate,
   ...rest
 }: Readonly<{
   className?: string;
   style?: CSSProperties;
   resetKey?: string | number;
-  animate?: boolean;
   children: ReactNode;
   role?: string;
   "aria-label"?: string;
@@ -196,8 +194,6 @@ export function ScrollBox({
 }>) {
   const ref = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState({ up: false, dn: false });
-  const first = useRef(true);
-  const [entering, setEntering] = useState(false);
 
   const shade = useCallback(() => {
     const el = ref.current;
@@ -211,14 +207,7 @@ export function ScrollBox({
   useLayoutEffect(() => {
     if (ref.current) ref.current.scrollTop = 0;
     shade();
-    if (!animate || first.current) {
-      first.current = false;
-      return;
-    }
-    setEntering(false);
-    const frame = requestAnimationFrame(() => setEntering(true));
-    return () => cancelAnimationFrame(frame);
-  }, [resetKey, shade, animate]);
+  }, [resetKey, shade]);
 
   useEffect(() => {
     const frame = requestAnimationFrame(shade);
@@ -228,7 +217,7 @@ export function ScrollBox({
   return (
     <div
       ref={ref}
-      className={cn("bmw-scroll", className, { ...edges, in: entering })}
+      className={cn("bmw-scroll", className, edges)}
       style={style}
       onScroll={shade}
       {...rest}
@@ -550,7 +539,7 @@ export function Detail({
         ) : null}
         <h3>{T(item.n)}</h3>
       </div>
-      <ScrollBox className="bmw-db" tabIndex={-1} resetKey={resetKey} animate>
+      <ScrollBox className="bmw-db" tabIndex={-1} resetKey={resetKey}>
         {item.a && (
           <ul>
             {item.a.map(([key, value]) => (
