@@ -4047,6 +4047,7 @@
     "widget_metaphor_camp_summary": "{{name}}, level {{level}}, playtime {{time}}, money {{money}}, MAG {{mag}}",
     "widget_metaphor_carried": "{{total}} carried",
     "widget_metaphor_date_summary": "{{date}}, day {{day}} in Euchronia",
+    "widget_metaphor_story_over": "The story is over.",
     "widget_metaphor_days_in": "Days in Euchronia",
     "widget_metaphor_difficulty": "Difficulty",
     "widget_metaphor_empty_slot": "Empty",

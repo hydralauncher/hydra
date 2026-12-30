@@ -20,6 +20,7 @@ import {
   hostProps,
   Sprite,
   spriteSize,
+  EmptyPlate,
 } from "./metaphor-parts";
 import { Bar, Meter, RankValue, TipCard, VitalsRow } from "./metaphor-tips";
 import {
@@ -194,7 +195,7 @@ export const MetaphorCampWidget = metaphorWidget({
 function dayEvents(view: MetaphorView, date: SaveDay) {
   const { days, events, ranges } = view.data;
   const index = (month: number, day: number) => dayIndexOf(days, month, day);
-  const today = date.month ? index(date.month, date.day) : -1;
+  const today = date.month ? index(date.month, date.day) : date.dayIndex;
   const current = new Set<string>();
   events.forEach(([month, day, en, pt]) => {
     if (month === date.month && day === date.day) {
@@ -333,6 +334,13 @@ function dateCard(date: SaveDay, view: MetaphorView) {
       <div className={cn({ "mf-zd3": wide })}>
         <FieldDate view={view} date={date} />
       </div>
+      {!date.month && (
+        <EmptyPlate
+          view={view}
+          text={view.t("widget_metaphor_story_over")}
+          width={wide ? 150 : 130}
+        />
+      )}
       {wide && (
         <div className="mf-zd0">
           <div className="mf-zd1">

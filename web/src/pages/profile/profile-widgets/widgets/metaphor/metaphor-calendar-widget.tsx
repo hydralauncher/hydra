@@ -58,7 +58,7 @@ function Day({
   const { index, own, spans } = eventsOfDay(view, month, day);
   const weekday = index % 5;
   const today = month === date.month && day === date.day;
-  const past = index < dayIndexOf(view.data.days, date.month, date.day);
+  const past = index < date.dayIndex;
   const [span] = spans;
   let edge = "middle";
   if (span && index === span.from) edge = "start";
@@ -130,7 +130,8 @@ function Calendar({
   view,
   date,
 }: Readonly<{ view: MetaphorView; date: SaveDay }>) {
-  const home = MONTHS.includes(date.month) ? date.month : MONTHS[0];
+  let home = MONTHS.includes(date.month) ? date.month : MONTHS[0];
+  if (!date.month && date.dayIndex) home = MONTHS[MONTHS.length - 1];
   const [turn, setTurn] = useState({ month: home, direction: 0 });
   const { month, direction } = turn;
   const length = view.data.days[month - 1] ?? 30;

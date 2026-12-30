@@ -4003,6 +4003,7 @@
     "widget_metaphor_camp_summary": "{{name}}, nível {{level}}, tempo {{time}}, dinheiro {{money}}, MAG {{mag}}",
     "widget_metaphor_carried": "{{total}} na bolsa",
     "widget_metaphor_date_summary": "{{date}}, dia {{day}} em Euchronia",
+    "widget_metaphor_story_over": "A história acabou.",
     "widget_metaphor_days_in": "Dias em Euchronia",
     "widget_metaphor_difficulty": "Dificuldade",
     "widget_metaphor_empty_slot": "Vazio",
