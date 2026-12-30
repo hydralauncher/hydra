@@ -138,6 +138,8 @@ struct Engine {
     user: Option<Option<String>>,
     locale: String,
     drafts: Vec<Draft>,
+    /// The `ui_click` of a click whose listeners still run ([`begin_click`]).
+    held: Option<Draft>,
     /// Sent once a day ([`run`]).
     daily: Option<Draft>,
     counters: Counters,
@@ -186,38 +188,7 @@ pub fn init(options: Options) {
             options.software_rendering,
         );
     }
-    let mut new = Engine {
-        locale: event::language(&options.locale),
-        options: None,
-        phase: Phase::Idle,
-        generation: 0,
-        working: false,
-        quitting: false,
-        collecting: false,
-        wipe: false,
-        read_settings: false,
-        send: false,
-        save_queue: false,
-        save_state: false,
-        save_counters: false,
-        remove_crashes: false,
-        started: false,
-        gates: Gates::default(),
-        settings: None,
-        pc: None,
-        state: None,
-        user: None,
-        drafts: Vec::new(),
-        daily: None,
-        counters: Counters::default(),
-        counters_saved: 0,
-        queue: VecDeque::new(),
-        queue_bytes: 0,
-        sequence: 0,
-        last_send: None,
-        send_failed: false,
-        places: None,
-    };
+    let mut new = Engine::new(&options.locale);
     let enabled = options.enabled;
     new.options = Some(Arc::new(options));
     if enabled {
@@ -250,6 +221,8 @@ pub fn set_enabled(enabled: bool) {
 
 pub fn set_user(id: Option<&str>) {
     with(|engine| {
+        // the user before this one clicked
+        engine.release_click();
         let user = Some(id.map(str::to_string));
         let left = matches!(&engine.user, Some(Some(_))) && engine.user != user;
         engine.user = user;
@@ -266,7 +239,10 @@ pub fn set_user(id: Option<&str>) {
 }
 
 pub fn set_locale(code: &str) {
-    with(|engine| engine.locale = event::language(code));
+    with(|engine| {
+        engine.release_click();
+        engine.locale = event::language(code);
+    });
 }
 
 pub fn screen(name: &'static str) {
@@ -303,33 +279,31 @@ pub fn no_screen() {
 
 pub fn click(click: Click) {
     with(|engine| {
-        let now = engine.count();
-        engine.counters.click(click, now);
-        if crate::flags() & DETAIL != 0 {
-            let mut properties = object(json!({
-                "screen": engine.counters.current(),
-                "button": click.button,
-                "input": click.input.name(),
-            }));
-            if let Some(detail) = click.detail {
-                properties.insert("detail".into(), json!(detail));
-            }
-            if let Some(area) = click.area {
-                properties.insert("area".into(), json!(area));
-            }
-            engine.emit(Draft {
-                name: "ui_click",
-                properties,
-                up: now,
-                minor: true,
-            });
-        }
+        engine.hold_click(click, crate::flags() & DETAIL != 0);
+        engine.release_click();
         engine.wake();
     });
 }
 
+/// [`click`], with its `ui_click` kept back until [`end_click`], or until
+/// something else is sent: [`detail`] can still add to it.
+pub fn begin_click(click: Click) {
+    with(|engine| {
+        engine.hold_click(click, crate::flags() & DETAIL != 0);
+        engine.wake();
+    });
+}
+
+pub fn end_click() {
+    with(|engine| {
+        if engine.release_click() {
+            engine.wake();
+        }
+    });
+}
+
 pub fn detail(button: &'static str, detail: &'static str) {
-    with(|engine| engine.counters.detail(button, detail));
+    with(|engine| engine.add_detail(button, detail));
 }
 
 pub fn typed(field: &'static str) {
@@ -434,6 +408,7 @@ pub fn on_quit() {
         if engine.quitting {
             return false;
         }
+        engine.release_click();
         engine.quitting = true;
         crate::set_flags(crate::flags() & CRASHES);
         if engine.phase == Phase::On && engine.gates.usage {
@@ -559,6 +534,42 @@ fn object(value: Value) -> Map<String, Value> {
 }
 
 impl Engine {
+    fn new(locale: &str) -> Self {
+        Engine {
+            locale: event::language(locale),
+            options: None,
+            phase: Phase::Idle,
+            generation: 0,
+            working: false,
+            quitting: false,
+            collecting: false,
+            wipe: false,
+            read_settings: false,
+            send: false,
+            save_queue: false,
+            save_state: false,
+            save_counters: false,
+            remove_crashes: false,
+            started: false,
+            gates: Gates::default(),
+            settings: None,
+            pc: None,
+            state: None,
+            user: None,
+            drafts: Vec::new(),
+            held: None,
+            daily: None,
+            counters: Counters::default(),
+            counters_saved: 0,
+            queue: VecDeque::new(),
+            queue_bytes: 0,
+            sequence: 0,
+            last_send: None,
+            send_failed: false,
+            places: None,
+        }
+    }
+
     fn is_debug(&self) -> bool {
         self.options.as_ref().is_some_and(|o| o.debug)
     }
@@ -602,6 +613,7 @@ impl Engine {
         self.settings = None;
         self.state = None;
         self.drafts.clear();
+        self.held = None;
         self.counters.reset();
         self.queue.clear();
         self.queue_bytes = 0;
@@ -668,6 +680,52 @@ impl Engine {
             self.save_counters = true;
         }
         now
+    }
+
+    /// Counts a click and, when single events are wanted (`detailed`), keeps
+    /// its `ui_click` until [`Self::release_click`].
+    fn hold_click(&mut self, click: Click, detailed: bool) {
+        self.release_click();
+        let now = self.count();
+        self.counters.click(click, now);
+        if !detailed {
+            return;
+        }
+        let mut properties = object(json!({
+            "screen": self.counters.current(),
+            "button": click.button,
+            "input": click.input.name(),
+        }));
+        if let Some(detail) = click.detail {
+            properties.insert("detail".into(), json!(detail));
+        }
+        if let Some(area) = click.area {
+            properties.insert("area".into(), json!(area));
+        }
+        self.held = Some(Draft {
+            name: "ui_click",
+            properties,
+            up: now,
+            minor: true,
+        });
+    }
+
+    fn add_detail(&mut self, button: &'static str, detail: &'static str) {
+        self.counters.detail(button, detail);
+        if let Some(held) = &mut self.held
+            && held.properties.get("button").and_then(Value::as_str) == Some(button)
+        {
+            held.properties.insert("detail".into(), json!(detail));
+        }
+    }
+
+    /// Emits the click kept back. True when there was one.
+    fn release_click(&mut self) -> bool {
+        let Some(held) = self.held.take() else {
+            return false;
+        };
+        self.emit(held);
+        true
     }
 
     /// The counts so far become a `ui_summary`.
@@ -830,6 +888,8 @@ impl Engine {
     /// Queues an event (or keeps it until the settings are read). False when
     /// it was dropped.
     fn emit(&mut self, draft: Draft) -> bool {
+        // what the click led to comes after it
+        self.release_click();
         match self.phase {
             Phase::Idle | Phase::Off => false,
             Phase::Pending => {
@@ -1255,4 +1315,69 @@ fn send() {
             engine.send_failed = true;
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Input;
+
+    /// Its events stay in `drafts`.
+    fn engine() -> Engine {
+        let mut engine = Engine::new("en");
+        engine.phase = Phase::Pending;
+        engine
+    }
+
+    #[test]
+    fn a_click_gets_the_detail_its_listener_adds() {
+        let mut engine = engine();
+        engine.hold_click(Click::new("modal_close", Input::Mouse), true);
+        engine.add_detail("modal_close", "whats_new");
+        // for a button that wasn't clicked
+        engine.add_detail("home_tab", "hot");
+        assert!(engine.drafts.is_empty());
+
+        assert!(engine.release_click());
+        assert!(!engine.release_click());
+        assert_eq!(engine.drafts.len(), 1);
+        assert_eq!(engine.drafts[0].name, "ui_click");
+        assert_eq!(engine.drafts[0].properties["button"], "modal_close");
+        assert_eq!(engine.drafts[0].properties["detail"], "whats_new");
+    }
+
+    #[test]
+    fn what_a_click_leads_to_comes_after_it() {
+        let mut engine = engine();
+        engine.hold_click(Click::new("game_card", Input::Mouse), true);
+        engine.emit(Draft {
+            name: "$screen",
+            properties: Map::new(),
+            up: clock::up_ms(),
+            minor: true,
+        });
+        engine.hold_click(Click::new("play", Input::Mouse), true);
+        engine.hold_click(Click::new("back", Input::Mouse), true);
+        engine.release_click();
+        let sent: Vec<_> = engine
+            .drafts
+            .iter()
+            .map(|d| {
+                d.properties
+                    .get("button")
+                    .map_or(json!(d.name), Value::clone)
+            })
+            .collect();
+        assert_eq!(sent, ["game_card", "$screen", "play", "back"]);
+    }
+
+    #[test]
+    fn without_single_events_a_click_is_only_counted() {
+        let mut engine = engine();
+        engine.hold_click(Click::new("modal_close", Input::Mouse), false);
+        engine.add_detail("modal_close", "whats_new");
+        assert!(!engine.release_click());
+        assert!(engine.drafts.is_empty());
+        assert!(!engine.counters.is_empty());
+    }
 }

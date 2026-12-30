@@ -249,8 +249,25 @@ pub fn click(click: Click) {
     refresh_settings(flags);
 }
 
-/// [`Click::detail`] for a click that was just counted, when only its listener
-/// knows it.
+/// [`click`], before the click's listeners run: until [`end_click`], one of
+/// them can still say which element it was ([`detail`]).
+pub fn begin_click(click: Click) {
+    let flags = flags();
+    if flags & USAGE == 0 {
+        return;
+    }
+    engine::begin_click(click);
+    refresh_settings(flags);
+}
+
+/// The listeners of the click passed to [`begin_click`] have run.
+pub fn end_click() {
+    // whatever the flags say now: a listener may have changed them
+    engine::end_click();
+}
+
+/// [`Click::detail`] for the click under way ([`begin_click`]), when only its
+/// listener knows it.
 pub fn detail(button: &'static str, detail: &'static str) {
     if flags() & USAGE != 0 {
         engine::detail(event::name(button), event::name(detail));

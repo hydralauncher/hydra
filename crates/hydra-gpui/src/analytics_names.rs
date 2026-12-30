@@ -219,14 +219,20 @@ fn item(list: &str, index: usize) -> Option<&'static str> {
     }
 }
 
+/// The places [`place`] gives a number of their own.
+const NUMBERED_PLACES: [&str; 10] = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"];
+/// The last place of each group after those.
+const NEAR_PLACES_END: usize = 20;
+const MIDDLE_PLACES_END: usize = 50;
+const FAR_PLACES_END: usize = 100;
+
 /// An item's place in its list (`index` starts at 0). The first ten by number,
 /// then in groups: a long list would fill the summary.
 pub fn place(index: usize) -> &'static str {
-    const FIRST: [&str; 10] = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"];
-    FIRST.get(index).copied().unwrap_or(match index {
-        ..20 => "11_20",
-        20..50 => "21_50",
-        50..100 => "51_100",
+    NUMBERED_PLACES.get(index).copied().unwrap_or(match index {
+        ..NEAR_PLACES_END => "11_20",
+        NEAR_PLACES_END..MIDDLE_PLACES_END => "21_50",
+        MIDDLE_PLACES_END..FAR_PLACES_END => "51_100",
         _ => "101_up",
     })
 }
@@ -365,6 +371,21 @@ const DETAILED: &[&str] = &[
     "lb-metric-",
     "side-metric:",
     "mine-row-",
+    // the catalogue and the library
+    "mode-",
+    "catalogue-mode-",
+    "cat-",
+    "search-shop-",
+    // the game page
+    "shots-tab-",
+    "sort-",
+    // notifications
+    "tab-",
+    // image crop
+    "crop-",
+    // settings
+    "screenshots-",
+    "account-update-",
 ];
 
 const WORDS: &[&str] = &[
@@ -381,6 +402,12 @@ const WORDS: &[&str] = &[
     "account_privacy",
     "developer",
     "emulation",
+    "email",
+    "password",
+    "gamepad",
+    "sound",
+    "toast",
+    "visibility",
     // a game's options
     "assets",
     "cloud",
@@ -404,6 +431,17 @@ const WORDS: &[&str] = &[
     "protondb",
     "requirements",
     "stats",
+    // a game's screenshots and reviews
+    "mine",
+    "community",
+    "date",
+    "score",
+    "votes",
+    // notifications
+    "unread",
+    // image crop
+    "rotate",
+    "reset",
     // the filters
     "genres",
     "tags",
@@ -431,6 +469,7 @@ const WORDS: &[&str] = &[
     "steam",
     "epic",
     "custom",
+    "modern",
     // the profile
     "library",
     "reviews",
@@ -478,8 +517,6 @@ const WORDS: &[&str] = &[
 fn exact_detail(id: &str) -> Option<&'static str> {
     Some(match id {
         // the catalogue
-        "mode-modern" | "catalogue-mode-modern" => "modern",
-        "mode-classics" | "catalogue-mode-classics" => "classics",
         "filter-chip" | "filter-chip-x" => "chip",
         "proton-tier" => "protondb",
         "recomp-toggle" => "recompiled",
@@ -491,9 +528,6 @@ fn exact_detail(id: &str) -> Option<&'static str> {
         "page-last" | "page-last-number" => "last",
         "page-jump" | "page-jump-open" => "jump",
         // the library
-        "cat-all" => "all",
-        "cat-pc" => "pc",
-        "cat-classics" => "classics",
         "installed-only" => "installed",
         "clear-filters" => "clear",
         "collection-hidden" => "hidden",
@@ -502,9 +536,7 @@ fn exact_detail(id: &str) -> Option<&'static str> {
         "library-filters-list-view-button" => "list",
         "scan-auto" => "auto",
         "scan-manual" => "manual",
-        "search-shop-pc" => "pc",
-        "search-shop-classics" => "classics",
-        // the game page
+        // the game page and the media of What's New
         "gallery-prev" | "gallery-next" | "lightbox-prev" | "lightbox-next" | "similar-prev"
         | "similar-next" | "media-viewer-prev" | "media-viewer-next" => "arrows",
         "gallery-thumb" | "gallery-bar-thumb" | "film-thumb" | "bp-game-media-dot" => "thumbnail",
@@ -512,15 +544,18 @@ fn exact_detail(id: &str) -> Option<&'static str> {
         "desc-image" => "description",
         "gallery-fullscreen"
         | "video-fullscreen"
+        | "whats-new-fullscreen"
         | "lightbox-corner"
         | "lightbox-exit-fullscreen" => "fullscreen",
         "video-big-play" | "video-play" => "play",
         "video-mute" | "video-volume" | "video-volume-slider" => "volume",
         "video-quality" | "video-quality-option" => "quality",
         "video-progress" => "seek",
-        "lightbox" | "lightbox-backdrop" | "lightbox-close" => "close",
-        "shots-tab-mine" => "mine",
-        "shots-tab-community" => "community",
+        "lightbox"
+        | "lightbox-backdrop"
+        | "lightbox-close"
+        | "whats-new-viewer"
+        | "whats-new-viewer-close" => "close",
         "shots-load-more" => "more",
         "shots-sort" => "sort",
         "shots-hide-spoilers" => "spoilers",
@@ -529,17 +564,11 @@ fn exact_detail(id: &str) -> Option<&'static str> {
         "game-my-screenshots-view-all" => "all",
         "req-min" => "minimum",
         "req-rec" => "recommended",
-        "sort-date" => "date",
-        "sort-score" => "score",
-        "sort-votes" => "votes",
         "see-all-achievements" => "all",
         // achievements
         "achievements-sort" => "sort",
         "achievements-status" => "status",
         "achievements-compare-filter" => "compare",
-        // notifications
-        "tab-all" => "all",
-        "tab-unread" => "unread",
         // the profile
         "profile-platform" => "platform",
         "profile-sort" => "sort",
@@ -567,29 +596,18 @@ fn exact_detail(id: &str) -> Option<&'static str> {
         "whats-new-pill-reaction" => "bar",
         "whats-new-video" => "video",
         "whats-new-cover" | "whats-new-picture" => "picture",
-        "whats-new-fullscreen" => "fullscreen",
-        "whats-new-viewer" | "whats-new-viewer-close" => "close",
         // image crop
-        "crop-grid" => "grid",
         "crop-zoom-in" | "crop-zoom-out" | "crop-slider" => "zoom",
-        "crop-rotate" => "rotate",
-        "crop-reset" => "reset",
         // settings that share a name
         "settings-position" | "notifications-achievements-position-select" => "position",
         "settings-test-notification" | "notifications-achievements-test-button" => "test",
         "volume-slider" => "volume",
-        "screenshots-gamepad" => "gamepad",
-        "screenshots-sound" => "sound",
-        "screenshots-toast" => "toast",
         "screenshots-hide-community" => "hide_community",
-        "screenshots-visibility" => "visibility",
         "settings-profile-visibility" => "profile",
         "settings-souvenirs-visibility" => "souvenirs",
         "settings-screenshots-visibility" => "screenshots",
         "settings-comments-policy" => "comments",
         "account-gifts" => "gifts",
-        "account-update-email" => "email",
-        "account-update-password" => "password",
         "account-two-factor" => "two_factor",
         "check-downloadNotificationsEnabled" | "download-notifications-enabled" => "downloads",
         "check-repackUpdatesNotificationsEnabled" | "repack-updates-notifications-enabled" => {

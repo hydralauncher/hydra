@@ -2826,7 +2826,7 @@ dependencies = [
 [[package]]
 name = "gpui-ce"
 version = "0.3.0"
-source = "git+https://github.com/hydralauncher/gpui-ce?rev=c06642a03d1fbb69174fd30a1e662a579ad14454#c06642a03d1fbb69174fd30a1e662a579ad14454"
+source = "git+https://github.com/hydralauncher/gpui-ce?rev=ac76f047f547d3e30be86223041cc0442160c94d#ac76f047f547d3e30be86223041cc0442160c94d"
 dependencies = [
  "accesskit",
  "anyhow",
@@ -2962,7 +2962,7 @@ dependencies = [
 [[package]]
 name = "gpui_ce_elements"
 version = "0.3.0"
-source = "git+https://github.com/hydralauncher/gpui-ce?rev=c06642a03d1fbb69174fd30a1e662a579ad14454#c06642a03d1fbb69174fd30a1e662a579ad14454"
+source = "git+https://github.com/hydralauncher/gpui-ce?rev=ac76f047f547d3e30be86223041cc0442160c94d#ac76f047f547d3e30be86223041cc0442160c94d"
 dependencies = [
  "derive_setters",
  "gpui-ce",
@@ -3137,7 +3137,7 @@ dependencies = [
 [[package]]
 name = "gpui_ce_parley"
 version = "0.3.0"
-source = "git+https://github.com/hydralauncher/gpui-ce?rev=c06642a03d1fbb69174fd30a1e662a579ad14454#c06642a03d1fbb69174fd30a1e662a579ad14454"
+source = "git+https://github.com/hydralauncher/gpui-ce?rev=ac76f047f547d3e30be86223041cc0442160c94d#ac76f047f547d3e30be86223041cc0442160c94d"
 dependencies = [
  "anyhow",
  "fontique",
@@ -3179,7 +3179,7 @@ dependencies = [
 [[package]]
 name = "gpui_ce_render"
 version = "0.3.0"
-source = "git+https://github.com/hydralauncher/gpui-ce?rev=c06642a03d1fbb69174fd30a1e662a579ad14454#c06642a03d1fbb69174fd30a1e662a579ad14454"
+source = "git+https://github.com/hydralauncher/gpui-ce?rev=ac76f047f547d3e30be86223041cc0442160c94d#ac76f047f547d3e30be86223041cc0442160c94d"
 dependencies = [
  "gpui-ce",
  "naga 24.0.0",
@@ -3269,7 +3269,7 @@ dependencies = [
 [[package]]
 name = "gpui_ce_wgpu"
 version = "0.3.0"
-source = "git+https://github.com/hydralauncher/gpui-ce?rev=c06642a03d1fbb69174fd30a1e662a579ad14454#c06642a03d1fbb69174fd30a1e662a579ad14454"
+source = "git+https://github.com/hydralauncher/gpui-ce?rev=ac76f047f547d3e30be86223041cc0442160c94d#ac76f047f547d3e30be86223041cc0442160c94d"
 dependencies = [
  "anyhow",
  "etagere",
@@ -3303,7 +3303,7 @@ dependencies = [
 [[package]]
 name = "gpui_ce_windows"
 version = "0.3.0"
-source = "git+https://github.com/hydralauncher/gpui-ce?rev=c06642a03d1fbb69174fd30a1e662a579ad14454#c06642a03d1fbb69174fd30a1e662a579ad14454"
+source = "git+https://github.com/hydralauncher/gpui-ce?rev=ac76f047f547d3e30be86223041cc0442160c94d#ac76f047f547d3e30be86223041cc0442160c94d"
 dependencies = [
  "accesskit",
  "accesskit_windows",

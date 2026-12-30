@@ -395,6 +395,7 @@ fn modal_frame_inner(
     let dialog = crate::analytics_names::dialog(&id);
     let close_x = on_close.clone();
     let close_backdrop = on_close.clone();
+    let closing = anim.closing;
     let custom = custom_header.is_some();
     let Extras {
         header_actions,
@@ -678,7 +679,10 @@ fn modal_frame_inner(
         .on_mouse_down(MouseButton::Left, move |_, window, cx| {
             cx.default_global::<BackdropPresses>().0 += 1;
             if outside_closes {
-                analytics::used_one("modal_dismiss", dialog, Input::Mouse);
+                // a second press while it fades out closes nothing
+                if !closing {
+                    analytics::used_one("modal_dismiss", dialog, Input::Mouse);
+                }
                 close_backdrop(window, cx)
             }
         })

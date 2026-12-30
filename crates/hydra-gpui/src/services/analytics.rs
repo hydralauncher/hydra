@@ -367,7 +367,7 @@ fn on_click(click: &ClickObservation<'_>, window: &Window, cx: &mut App) {
     let now = match names::element(click.id) {
         // at once: the listener may leave the screen
         Found::Button(name, detail) => {
-            hydra_analytics::click(
+            hydra_analytics::begin_click(
                 hydra_analytics::Click::new(name, input)
                     .detail(detail)
                     .area(area(click)),
@@ -395,6 +395,7 @@ fn count_unknown() {
 fn end_click() {
     count_unknown();
     CLICK.set(Click::None);
+    hydra_analytics::end_click();
 }
 
 /// A press that no click listener hears (a menu that opens on the press, a
@@ -440,6 +441,9 @@ pub fn detail(button: &'static str, detail: &'static str) {
 /// card's cover or its title, a banner's side.
 const WIDE: f32 = 240.0;
 const TALL: f32 = 120.0;
+/// Where a side's middle part starts and ends.
+const ONE_THIRD: f32 = 1.0 / 3.0;
+const TWO_THIRDS: f32 = 2.0 / 3.0;
 
 fn area(click: &ClickObservation<'_>) -> Option<&'static str> {
     let ClickEvent::Mouse(mouse) = click.event else {
@@ -463,8 +467,8 @@ fn area_at(x: f32, y: f32, width: f32, height: f32) -> Option<&'static str> {
         ["bottom_left", "bottom", "bottom_right"],
     ];
     let third = |at: f32, length: f32| match at / length {
-        ..0.333 => 0,
-        0.333..0.667 => 1,
+        ..ONE_THIRD => 0,
+        ONE_THIRD..TWO_THIRDS => 1,
         _ => 2,
     };
     let (is_wide, is_tall) = (width >= WIDE, height >= TALL);

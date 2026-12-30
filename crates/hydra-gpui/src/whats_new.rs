@@ -632,6 +632,9 @@ impl WhatsNew {
             cx.notify();
             return false;
         }
+        if o.anim.closing {
+            return false;
+        }
         o.anim.close();
         if let Some(p) = self.player.as_mut() {
             p.pause();
