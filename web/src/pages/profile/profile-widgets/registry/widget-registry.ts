@@ -221,6 +221,10 @@ import { HxGatheringWidget as Hx2GatheringWidget } from "../widgets/hades2/hx2-g
 import { HxRecordsWidget as Hx2RecordsWidget } from "../widgets/hades2/hx2-records-widget";
 import { HxRankWidget as Hx2RankWidget } from "../widgets/hades2/hx2-rank-widget";
 
+import type { Ets2WidgetType } from "../widgets/ets2/ets2-types";
+import { Ets2DriverWidget } from "../widgets/ets2/ets2-driver-widget";
+import { Ets2MapWidget } from "../widgets/ets2/ets2-map-widget";
+
 export type WidgetCategory = "profile" | "stats" | "games";
 
 export type StatsGame =
@@ -232,7 +236,8 @@ export type StatsGame =
   | "resident-evil-7"
   | "hades"
   | "hades2"
-  | "nine-sols";
+  | "nine-sols"
+  | "euro-truck-simulator-2";
 
 export interface WidgetSpec extends WidgetShape {
   id: WidgetType;
@@ -361,6 +366,16 @@ const nineSols = (
   Component: ComponentType<WidgetProps>
 ): WidgetPresentation =>
   spec(id, "games", { flush: true, statsGame: "nine-sols", Component });
+
+const ets2 = (
+  id: Ets2WidgetType,
+  Component: ComponentType<WidgetProps>
+): WidgetPresentation =>
+  spec(id, "games", {
+    flush: true,
+    statsGame: "euro-truck-simulator-2",
+    Component,
+  });
 
 export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
   spec("now", "profile", {
@@ -602,6 +617,8 @@ export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
   nineSols("g_nine_sols_database", NineSolsDatabaseWidget),
   nineSols("g_nine_sols_heals", NineSolsHealsWidget),
   nineSols("g_nine_sols_qi", NineSolsQiWidget),
+  ets2("g_ets2_map", Ets2MapWidget),
+  ets2("g_ets2_driver", Ets2DriverWidget),
 ];
 
 const BY_ID = new Map(WIDGET_REGISTRY.map((item) => [item.id, item]));

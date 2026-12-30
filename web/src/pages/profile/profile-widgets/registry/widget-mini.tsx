@@ -498,6 +498,19 @@ const MINI: Partial<Record<WidgetType, readonly Block[]>> = {
       ["b", 54, 58 + index * 10, 24 + index * 4, 5],
     ]),
   ],
+  g_ets2_map: [
+    ["i", 0, 0, 100, 100],
+    ["a", 6, 82, 34, 10],
+    ["l", 30, 34, 34, 4],
+    ["c", 26, 30, 8, 12],
+    ["c", 62, 46, 8, 12],
+  ],
+  g_ets2_driver: [
+    ["c", 6, 8, 16, 26],
+    ["a", 26, 14, 24, 9],
+    ...repeat(5, (index) => [["l", 56, 16 + index * 15, 38, 6]]),
+    ...repeat(6, (index) => [["i", 6 + index * 7.5, 74, 6.5, 14]]),
+  ],
   g_nine_sols_record: [
     ["i", 24, 4, 52, 54],
     ["a", 8, 62, 44, 12],
