@@ -483,6 +483,7 @@ impl ChatWindow {
             &query_state,
             |w: &mut Self, state, _: &gpui_elements::editable_text::TextChanged, cx| {
                 w.query = state.read(cx).as_str().to_string();
+                crate::services::analytics::searched("chat_list", &w.query);
                 cx.notify();
             },
         );
@@ -497,7 +498,8 @@ impl ChatWindow {
         let emoji_query = crate::components::text_field::text_state(cx);
         let emoji_sub = cx.subscribe(
             &emoji_query,
-            |w: &mut Self, _, _: &gpui_elements::editable_text::TextChanged, cx| {
+            |w: &mut Self, state, _: &gpui_elements::editable_text::TextChanged, cx| {
+                crate::services::analytics::searched("chat_emoji", state.read(cx).as_str());
                 w.emoji_hover = None;
                 cx.notify();
             },
@@ -505,7 +507,8 @@ impl ChatWindow {
         let picker_query = crate::components::text_field::text_state(cx);
         let picker_sub = cx.subscribe(
             &picker_query,
-            |w: &mut Self, _, _: &gpui_elements::editable_text::TextChanged, cx| {
+            |w: &mut Self, state, _: &gpui_elements::editable_text::TextChanged, cx| {
+                crate::services::analytics::searched("chat_friends", state.read(cx).as_str());
                 if let Some(p) = w.friend_picker.as_mut() {
                     p.active = 0;
                 }

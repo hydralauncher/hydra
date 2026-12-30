@@ -210,6 +210,22 @@ pub(super) fn next_stats_flip() -> std::time::Duration {
     std::time::Duration::from_millis(flip - at)
 }
 
+/// Marks a game the user added by hand.
+fn custom_pill() -> Div {
+    div()
+        .h(px(24.))
+        .px(px(8.))
+        .flex_none()
+        .flex()
+        .items_center()
+        .rounded(px(6.))
+        .bg(black(0.72))
+        .text_size(px(theme::TINY_SIZE))
+        .font_weight(gpui::FontWeight::SEMIBOLD)
+        .text_color(hex(theme::MUTED))
+        .child(tr("screenshots.custom_game_tag"))
+}
+
 fn tracks(width: f32) -> usize {
     (((width + 16.0) / 216.0).floor() as usize).max(1)
 }
@@ -438,9 +454,17 @@ impl ProfilePage {
         None
     }
 
+    /// Only the owner of a custom game has a page for it.
+    fn can_open(&self, game: &Value) -> bool {
+        self.is_me() || text(game, "shop") != "custom"
+    }
+
     /// The achievements page (with the user) for subscribers' games that
     /// have achievements, else the game page.
     fn open_game(&mut self, game: &Value, cx: &mut Context<Self>) {
+        if !self.can_open(game) {
+            return;
+        }
         if !self.subscribed() || num(game, "achievementCount") as i64 == 0 {
             cx.emit(crate::nav::NavEvent::Navigate(game_details_path(game)));
             return;
@@ -499,7 +523,9 @@ impl ProfilePage {
         );
         // .user-library-game__wrapper: transform scale(1.05) on hover,
         // scale(1.02) while pressed (transition: all ease 0.2s)
-        let hovered = self.hovered_card.as_deref() == Some(key.as_str());
+        let can_open = self.can_open(game);
+        let custom = text(game, "shop") == "custom";
+        let hovered = can_open && self.hovered_card.as_deref() == Some(key.as_str());
         let cover_source = ((autoplay || hovered) && cover.is_some())
             .then(|| {
                 plan.as_ref()
@@ -636,7 +662,7 @@ impl ProfilePage {
         };
         div()
             .id(SharedString::from(format!("profile-card-{key}")))
-            .map(crate::components::focus::keyboard_button)
+            .when(can_open, crate::components::focus::keyboard_button)
             .absolute()
             .left(px(left))
             .top(px(top))
@@ -650,8 +676,10 @@ impl ProfilePage {
             .map(|d| {
                 crate::custom_theme::apply::surface(d, crate::custom_theme::slot::LIBRARY_GAME, 4.)
             })
-            .cursor_pointer()
-            .active(|s| s.opacity(theme::ACTIVE_OPACITY))
+            .when(can_open, |d| {
+                d.cursor_pointer()
+                    .active(|s| s.opacity(theme::ACTIVE_OPACITY))
+            })
             .on_hover(cx.listener(move |page, hovered: &bool, _, cx| {
                 if *hovered {
                     page.hovered_card = Some(hover_key.clone());
@@ -727,6 +755,7 @@ impl ProfilePage {
                     .flex()
                     .items_center()
                     .gap(px(4.))
+                    .when(custom, |d| d.child(custom_pill()))
                     .when(concealed || hidden, |d| {
                         // the hidden game badge's tooltip
                         let owner = format!("profile-game-hidden-{key}");
@@ -1367,7 +1396,7 @@ impl ProfilePage {
                 .as_ref()
                 .and_then(|st| st.get("libraryCount"))
                 .and_then(Value::as_f64)
-                .map(format_number)
+                .map(|games| format_number(games + self.custom_games_count))
                 .unwrap_or_default();
             column = column
                 .child(Self::section_header(tr("user_profile.library"), count))

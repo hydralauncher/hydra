@@ -55,11 +55,14 @@ pub fn sign_out(cx: &mut App) {
     if let Err(error) = core.db.remove_backups() {
         log::warn!("could not remove the damaged database's backup: {error}");
     }
-    for sublevel in [keys::GAMES, keys::DOWNLOADS, keys::DOWNLOAD_LAYOUT_STATE] {
-        for (key, _) in core.db.entries::<Value>(sublevel).unwrap_or_default() {
-            let _ = core.db.delete_in(sublevel, &key);
+    // A sync that still runs writes under this lock, for the old session only.
+    hydra_core::library_actions::with_write_lock(|| {
+        for sublevel in [keys::GAMES, keys::DOWNLOADS, keys::DOWNLOAD_LAYOUT_STATE] {
+            for (key, _) in core.db.entries::<Value>(sublevel).unwrap_or_default() {
+                let _ = core.db.delete_in(sublevel, &key);
+            }
         }
-    }
+    });
     // the emulator and RetroArch scan data
     hydra_emulators::config::reset_scan_data(&core.db);
     app::reload_user(cx);

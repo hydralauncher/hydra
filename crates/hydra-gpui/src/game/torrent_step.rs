@@ -62,6 +62,7 @@ impl TorrentStep {
             &search,
             |page: &mut GamePage, state, _: &TextChanged, cx| {
                 let text = state.read(cx).as_str().to_string();
+                crate::services::analytics::searched("download_files", &text);
                 if let Some(t) = page.download.torrent.as_mut() {
                     t.search_text = text;
                 }

@@ -201,7 +201,7 @@ fn track(game_id: &str, stage: DownloadStage, error: Option<hydra_analytics::Err
     }
 }
 
-fn downloader_code(downloader: Downloader) -> &'static str {
+pub(crate) fn downloader_code(downloader: Downloader) -> &'static str {
     match downloader {
         Downloader::RealDebrid => "real_debrid",
         Downloader::Torrent => "torrent",

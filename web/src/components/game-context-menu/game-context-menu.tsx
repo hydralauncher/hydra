@@ -64,6 +64,7 @@ export function GameContextMenu({
   const { userDetails } = useUserDetails();
   const group = useLibraryGamePresentation(game);
   const preferenceGame = group ?? game;
+  const isCustomGame = game.shop === "custom";
   const { updateLibrary } = useLibrary();
   const [showConfirmRemoveLibrary, setShowConfirmRemoveLibrary] =
     useState(false);
@@ -198,6 +199,8 @@ export function GameContextMenu({
     }
   };
 
+  // The account keeps no collections for custom games.
+  const assignableCollections = isCustomGame ? [] : collections;
   const collectionSubmenu: ContextMenuItemData[] = [
     {
       id: "favorite",
@@ -213,7 +216,7 @@ export function GameContextMenu({
       closeOnClick: false,
       disabled: isDeleting,
     },
-    ...collections.map((collection) => ({
+    ...assignableCollections.map((collection) => ({
       id: `collection-${collection.id}`,
       label: collection.name,
       icon: localCollectionIds.includes(collection.id) ? (
@@ -234,22 +237,26 @@ export function GameContextMenu({
       closeOnClick: false,
       disabled: isDeleting,
     })),
-    {
-      id: "collection-create",
-      label: t("create_collection"),
-      icon: <PlusIcon size={16} />,
-      separator: collections.length > 0,
-      onClick: () => {
-        if (!userDetails) {
-          bridge.openAuthWindow(AuthPage.SignIn);
-          return;
-        }
+    ...(isCustomGame
+      ? []
+      : [
+          {
+            id: "collection-create",
+            label: t("create_collection"),
+            icon: <PlusIcon size={16} />,
+            separator: collections.length > 0,
+            onClick: () => {
+              if (!userDetails) {
+                bridge.openAuthWindow(AuthPage.SignIn);
+                return;
+              }
 
-        setShowCreateCollectionModal(true);
-      },
-      closeOnClick: false,
-      disabled: isDeleting || Boolean(pendingCollectionId),
-    },
+              setShowCreateCollectionModal(true);
+            },
+            closeOnClick: false,
+            disabled: isDeleting || Boolean(pendingCollectionId),
+          },
+        ]),
   ];
 
   const items: ContextMenuItemData[] = [
@@ -277,39 +284,39 @@ export function GameContextMenu({
       icon: <GearIcon size={16} />,
       disabled: isDeleting,
       submenu: [
-        {
-          id: "pin-game",
-          label:
-            (isPinned ?? preferenceGame.isPinned ?? false)
-              ? t("unpin_game")
-              : t("pin_game"),
-          icon:
-            (isPinned ?? preferenceGame.isPinned ?? false) ? (
-              <PinSlashIcon size={16} />
-            ) : (
-              <PinIcon size={16} />
-            ),
-          onClick: onPinToggle ?? handleTogglePin,
-          disabled: isDeleting,
-        },
-        ...(game.shop === "custom"
+        ...(isCustomGame
           ? []
           : [
               {
-                id: "hide-game",
-                label: visibility.isHiddenFromOthers
-                  ? t("unhide_game")
-                  : t("hide_game"),
-                icon: <EyeClosedIcon size={16} />,
-                onClick: () =>
-                  void handleVisibilityChange(
-                    "isHiddenFromOthers",
-                    !visibility.isHiddenFromOthers
+                id: "pin-game",
+                label:
+                  (isPinned ?? preferenceGame.isPinned ?? false)
+                    ? t("unpin_game")
+                    : t("pin_game"),
+                icon:
+                  (isPinned ?? preferenceGame.isPinned ?? false) ? (
+                    <PinSlashIcon size={16} />
+                  ) : (
+                    <PinIcon size={16} />
                   ),
-                closeOnClick: false,
-                disabled: isDeleting || isVisibilityPending || !userDetails,
+                onClick: onPinToggle ?? handleTogglePin,
+                disabled: isDeleting,
               },
             ]),
+        {
+          id: "hide-game",
+          label: visibility.isHiddenFromOthers
+            ? t("unhide_game")
+            : t("hide_game"),
+          icon: <EyeClosedIcon size={16} />,
+          onClick: () =>
+            void handleVisibilityChange(
+              "isHiddenFromOthers",
+              !visibility.isHiddenFromOthers
+            ),
+          closeOnClick: false,
+          disabled: isDeleting || isVisibilityPending || !userDetails,
+        },
         {
           id: "conceal-game",
           label: visibility.isConcealed ? t("reveal_game") : t("conceal_game"),

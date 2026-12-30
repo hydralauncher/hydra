@@ -71,6 +71,8 @@ fn tracked_target(
                 .map(str::to_string),
         );
     }
+    // the game its launcher started
+    executable_paths.extend(hydra_launch::watcher::running_program(game_key));
     GameTarget {
         game_key: game_key.to_string(),
         shop: text(game, "shop").unwrap_or_default(),

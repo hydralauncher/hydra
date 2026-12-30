@@ -568,6 +568,7 @@ impl RecompilationPage {
             vec![
                 cx.subscribe(&search, |page: &mut Self, state, _: &TextChanged, cx| {
                     page.mods.query = state.read(cx).as_str().to_string();
+                    crate::services::analytics::searched("recompilation_mods", &page.mods.query);
                     page.search_mods(cx);
                 }),
             ];

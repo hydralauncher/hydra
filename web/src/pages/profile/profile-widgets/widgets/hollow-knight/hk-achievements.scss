@@ -145,21 +145,29 @@
     left: calc(var(--u) * 24);
     right: calc(var(--u) * 24);
     top: calc(var(--u) * 18);
+    height: calc(var(--u) * 198.77);
     display: grid;
-    grid-template-columns: repeat(13, 1fr);
+    grid-template: repeat(5, minmax(0, 1fr)) / repeat(13, minmax(0, 1fr));
     gap: calc(var(--u) * 2);
   }
   .ag-cell {
     appearance: none;
     border: 0;
     background: none;
-    padding: calc(var(--u) * 3);
+    padding: 0;
     margin: 0;
-    aspect-ratio: 1;
+    min-width: 0;
+    min-height: 0;
     position: relative;
     cursor:
       var(--hk-game-ui-cursor) 4 1,
       default;
+  }
+  .ag-cell .ach-ic {
+    position: absolute;
+    inset: calc(var(--u) * 3);
+    width: calc(100% - var(--u) * 6);
+    height: calc(100% - var(--u) * 6);
   }
   .ag-cell:focus-visible {
     outline: none;

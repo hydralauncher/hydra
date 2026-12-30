@@ -155,7 +155,9 @@ pub fn capture(request: SouvenirRequest, current: &dyn Fn() -> bool) -> bool {
     let (executable_paths, wine_prefix_path) = match port {
         Some(port) => (port.executable_paths, port.wine_prefix_path),
         None => {
-            let executables = executable_paths(game.as_ref());
+            let mut executables = executable_paths(game.as_ref());
+            // the game its launcher started
+            executables.extend(hydra_launch::watcher::running_program(&request.game_key));
             let prefix = wine_prefix_path(game.as_ref(), &request.object_id, &executables, &prefs);
             (executables, prefix)
         }

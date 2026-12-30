@@ -690,6 +690,7 @@ impl BigPicture {
         value: String,
         cx: &mut Context<Self>,
     ) {
+        crate::services::analytics::searched("sidebar_search", &value);
         self.sidebar.search_generation += 1;
         let generation = self.sidebar.search_generation;
         cx.spawn(async move |this, cx| {

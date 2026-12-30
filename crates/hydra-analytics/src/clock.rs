@@ -62,7 +62,13 @@ pub fn correct(date: &str) {
 
 /// The wall time (ms since 1970) at a time since boot.
 pub fn wall(up_ms: u64) -> i64 {
-    OFFSET.load(Ordering::Relaxed) + up_ms as i64
+    OFFSET.load(Ordering::Relaxed).wrapping_add(up_ms as i64)
+}
+
+/// The time since boot at a wall time, for [`wall`]. A time before this boot
+/// wraps around, and [`wall`] gives it back all the same.
+pub fn up_at(wall_ms: i64) -> u64 {
+    wall_ms.wrapping_sub(OFFSET.load(Ordering::Relaxed)) as u64
 }
 
 /// Days since 1970 (UTC), for the daily caps.

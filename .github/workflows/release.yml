@@ -22,8 +22,8 @@ name: Release (Hydra)
 # PEM) and the HYDRA_UPDATE_PUBLIC_KEY variable (its public half).
 #
 # Releases ship from main only. The sign-windows and publish jobs run in the
-# "release" environment: it takes runs from main alone and asks for no
-# approval (hydra-api's neo.ts sets it), and secrets stored there reach only
+# "release" environment: it takes runs from main alone and each job
+# waits for an approval (hydra-api's neo.ts sets it), and secrets stored there reach only
 # those two jobs and aur.yml's. Each secret is set on the steps that use it, not on the
 # whole job.
 

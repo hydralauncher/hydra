@@ -12,6 +12,7 @@ use hydra_db::{Db, keys};
 use serde_json::{Map, Value, json};
 
 use crate::api::{ApiError, HydraApi, Options};
+use crate::custom_games_sync;
 use crate::game_requests::{self, AuthScope};
 
 type Obj = Map<String, Value>;
@@ -255,6 +256,7 @@ pub fn set_favorite(
     update_game_record(db, &key, |game| {
         game.insert("favorite".into(), Value::Bool(favorite));
     })?;
+    custom_games_sync::changed(shop);
     Ok(())
 }
 
@@ -316,15 +318,19 @@ pub fn set_visibility(
         .filter(|g| !truthy(g.get("isDeleted")))
         .ok_or(ActionError::NotFoundLocal)?;
     if shop == "custom" {
-        if field != Visibility::Concealed {
-            return Err(ActionError::NotFoundLocal);
-        }
-        let _guard = WRITE_QUEUE.lock().unwrap_or_else(|e| e.into_inner());
-        let mut game = game;
-        game.insert("isHiddenFromOthers".into(), Value::Bool(false));
-        game.insert("isConcealed".into(), Value::Bool(value));
-        db.put_in(keys::GAMES, &key, &game)?;
-        return Ok((false, value));
+        let updated = update_game_record(db, &key, |game| {
+            let name = match field {
+                Visibility::HiddenFromOthers => "isHiddenFromOthers",
+                Visibility::Concealed => "isConcealed",
+            };
+            game.insert(name.into(), Value::Bool(value));
+        })?
+        .ok_or(ActionError::NotFoundLocal)?;
+        custom_games_sync::changed(shop);
+        return Ok((
+            truthy(updated.get("isHiddenFromOthers")),
+            truthy(updated.get("isConcealed")),
+        ));
     }
     let path = format!(
         "/profile/games/{shop}/{object_id}/{}",
@@ -796,7 +802,8 @@ pub fn remove_from_library(
         .collect();
     {
         let _guard = WRITE_QUEUE.lock().unwrap_or_else(|e| e.into_inner());
-        let mut updated = game.clone();
+        // A sync may have written to the record since it was read.
+        let mut updated = local_game(db, &key).unwrap_or_else(|| game.clone());
         // No executable path.
         updated.insert("executablePath".into(), Value::Null);
         updated.insert("isDeleted".into(), Value::Bool(true));
@@ -825,6 +832,7 @@ pub fn remove_from_library(
     for path in local_assets {
         let _ = std::fs::remove_file(path);
     }
+    custom_games_sync::changed(shop);
     Ok(())
 }
 
@@ -891,10 +899,13 @@ pub fn change_playtime(
                     game.insert("playTimeInMilliseconds".into(), Value::from(seconds * 1000));
                     game.insert("hasManuallyUpdatedPlaytime".into(), Value::Bool(true));
                     game.insert("unsyncedDeltaPlayTimeInMilliseconds".into(), Value::from(0));
+                    custom_games_sync::mark_playtime_replaced(game);
                 })
             })
             .map_err(|_| ActionError::ContextChanged)?
-    })
+    })?;
+    custom_games_sync::changed(shop);
+    Ok(())
 }
 
 /// DELETE /profile/games/:shop/:id/playtime when synced, then zero the
@@ -932,9 +943,12 @@ pub fn reset_playtime(
                 game.insert("lastTimePlayed".into(), Value::Null);
                 game.insert("hasManuallyUpdatedPlaytime".into(), Value::Bool(false));
                 game.insert("unsyncedDeltaPlayTimeInMilliseconds".into(), Value::from(0));
+                custom_games_sync::mark_playtime_replaced(game);
             })
         })
-        .map_err(|_| ActionError::ContextChanged)?
+        .map_err(|_| ActionError::ContextChanged)??;
+    custom_games_sync::changed(shop);
+    Ok(())
 }
 
 fn has_remote_id(game: &Obj) -> bool {

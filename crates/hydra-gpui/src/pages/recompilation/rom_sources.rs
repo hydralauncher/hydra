@@ -142,6 +142,7 @@ impl RomSources {
             &filter,
             |page: &mut RecompilationPage, state, _: &TextChanged, cx| {
                 let text = state.read(cx).as_str().to_string();
+                crate::services::analytics::searched("recompilation_roms", &text);
                 if let Some(r) = page.rom_sources.as_mut() {
                     r.filter_text = text;
                 }

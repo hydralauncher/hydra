@@ -30,6 +30,7 @@ import {
   appendProfileLibraryFilterParams,
   getProfileLibraryFilter,
   shouldShowSteamLibraryBadge,
+  withCustomGames,
   type LibraryCategory,
   type ProfileLibraryFilter,
 } from "./pages/library/library-category";
@@ -442,6 +443,7 @@ export {
   appendProfileLibraryFilterParams,
   getProfileLibraryFilter,
   shouldShowSteamLibraryBadge,
+  withCustomGames,
   type ProfileLibraryFilter,
 };
 

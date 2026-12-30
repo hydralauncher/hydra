@@ -112,7 +112,8 @@ export function HeroPanelActions() {
     showSuccessToast(t("link_copied"));
   };
 
-  const copyLinkButton = (
+  // Only its owner can open the page of a custom game.
+  const copyLinkButton = shop !== "custom" && (
     <Button
       data-track="game_copy_link"
       onClick={copyGameLink}

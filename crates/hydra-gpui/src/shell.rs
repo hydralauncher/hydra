@@ -3,6 +3,7 @@
 //! back/forward arrows.
 
 use std::cell::Cell;
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use futures::channel::oneshot;
@@ -80,6 +81,8 @@ pub struct Shell {
     /// The history: paths, and the current entry.
     history: Vec<String>,
     index: usize,
+    /// Where the catalogue was left, by history entry.
+    catalogue_places: HashMap<usize, crate::pages::catalogue::Place>,
     /// Middle-click autoscroll while active.
     autoscroll: Option<crate::autoscroll::Autoscroll>,
     sidebar_width: f32,
@@ -574,6 +577,7 @@ impl Shell {
             groups: Rc::new(Vec::new()),
             all_groups: Rc::new(Vec::new()),
             history: vec![start_path(&args)],
+            catalogue_places: HashMap::new(),
             index: 0,
             autoscroll: None,
             sidebar_width,
@@ -674,12 +678,20 @@ impl Shell {
     }
 
     pub fn on_nav(&mut self, event: NavEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.location().route() == RouteName::Catalogue
+            && let Some(page) = &self.catalogue
+        {
+            let place = page.read(cx).place();
+            self.catalogue_places.insert(self.index, place);
+        }
         match event {
             NavEvent::Navigate(path) => {
                 if self.history[self.index] == path {
                     return;
                 }
                 self.history.truncate(self.index + 1);
+                let left = self.index;
+                self.catalogue_places.retain(|entry, _| *entry <= left);
                 self.history.push(path);
                 self.index += 1;
             }
@@ -694,6 +706,7 @@ impl Shell {
             NavEvent::Reset(path) => {
                 self.history = vec![path];
                 self.index = 0;
+                self.catalogue_places.clear();
             }
             NavEvent::Back if self.index > 0 => self.index -= 1,
             NavEvent::Forward if self.index + 1 < self.history.len() => self.index += 1,
@@ -881,9 +894,18 @@ impl Shell {
             page.update(cx, |p, _| p.release(window));
         }
         if route == RouteName::Catalogue {
+            // only Back and Forward find a place here
+            let place = self.catalogue_places.get(&self.index).copied();
+            let returning = place
+                .zip(self.catalogue.as_ref())
+                .is_some_and(|(place, page)| page.read(cx).is_current(place));
             // Settings > Download sources: "N download options" opens the
-            // catalogue on that source
-            if let (Some(id), Some(page)) = (location.param("downloadSourceId"), &self.catalogue) {
+            // catalogue on that source (coming back keeps what was changed
+            // there since)
+            if !returning
+                && let (Some(id), Some(page)) =
+                    (location.param("downloadSourceId"), &self.catalogue)
+            {
                 let id = id.to_string();
                 page.update(cx, |p, cx| p.show_download_source(&id, cx));
             }
@@ -906,6 +928,10 @@ impl Shell {
                 (self.pending_catalogue_title.take(), &self.catalogue)
             {
                 page.update(cx, |p, cx| p.set_title(&title, cx));
+            }
+            // after the title: a new search starts at the top
+            if let (Some(place), Some(page)) = (place, &self.catalogue) {
+                page.update(cx, |p, cx| p.restore(place, cx));
             }
         }
         if route == RouteName::Settings {

@@ -117,7 +117,7 @@ pub fn next_random_game(
     });
 }
 
-const CATEGORIES: [&str; 3] = ["hot", "weekly", "achievements"];
+pub(crate) const CATEGORIES: [&str; 3] = ["hot", "weekly", "achievements"];
 
 /// A `grid-auto-flow: column` card row's card width when the theme's
 /// .game-card has no px min-width or width.
