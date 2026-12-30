@@ -15,6 +15,7 @@ pub mod args;
 pub mod batch;
 #[cfg(windows)]
 mod galaxy;
+mod handoff;
 pub mod launcher_status;
 pub mod linux_match;
 pub mod overlay;
@@ -644,6 +645,7 @@ pub fn launch_game(
     };
     let key = format!("{shop}:{object_id}");
     remember_launch(db, &key, executable, launch_options);
+    handoff::remember_launch(&key);
     // A Steam install's executable goes through Steam
     let steam = (shop == "steam")
         .then(|| {
@@ -1015,6 +1017,11 @@ pub fn close_game(db: &Db, shop: &str, object_id: &str) {
         && !executable.to_lowercase().ends_with(".cmd")
     {
         targets.insert(0, executable.to_string());
+    }
+    if let Some(program) = watcher::running_program(&key)
+        && !targets.iter().any(|target| same_path(target, &program))
+    {
+        targets.push(program);
     }
     let launched_pid = watcher::launched_pid(&key);
     let linux = cfg!(target_os = "linux");

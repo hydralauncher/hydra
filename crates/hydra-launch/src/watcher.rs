@@ -3,7 +3,7 @@
 //! locally every tick and send it to the API every 3 minutes and when the
 //! game closes.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
@@ -14,7 +14,9 @@ use hydra_core::library_actions;
 use hydra_db::{Db, SublevelCache, keys};
 use serde_json::{Map, Value, json};
 
+use crate::handoff;
 use crate::linux_match::{self, LinuxProcess};
+use crate::overlay::model::Anchor;
 use crate::{processes, wine};
 
 /// How often the watcher looks at the running processes.
@@ -26,6 +28,8 @@ const TICKS_TO_UPDATE_API: u64 = 3 * 60 * 1000 / INTERVAL_MS;
 #[derive(Clone, Copy, Debug)]
 struct Session {
     first_tick: Instant,
+    /// When the game's first program started (seconds since the Unix epoch).
+    started_at: u64,
     last_tick: Instant,
     last_sync_tick: Instant,
     count_hydra_playtime: bool,
@@ -200,6 +204,36 @@ pub fn forget_launched_pid(key: &str) {
         .as_mut()
     {
         map.remove(key);
+    }
+}
+
+static RUNNING_PROGRAMS: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
+
+fn set_running_program(key: &str, program: &str) {
+    RUNNING_PROGRAMS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get_or_insert_with(HashMap::new)
+        .insert(key.to_string(), program.to_string());
+}
+
+/// The program a running game runs as: one of its own executables, or the one
+/// its launcher started.
+pub fn running_program(key: &str) -> Option<String> {
+    RUNNING_PROGRAMS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .and_then(|programs| programs.get(key).cloned())
+}
+
+fn forget_running_program(key: &str) {
+    if let Some(programs) = RUNNING_PROGRAMS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_mut()
+    {
+        programs.remove(key);
     }
 }
 
@@ -456,6 +490,7 @@ impl Watcher {
         let mut saved = true;
         let map = &search.processes;
         let linux = cfg!(target_os = "linux");
+        let programs = handoff::Programs::new(&list);
         let linux_processes = processes::linux_processes(&list);
         let by_pid: HashMap<u32, &LinuxProcess> =
             linux_processes.iter().map(|p| (p.pid, p)).collect();
@@ -568,6 +603,8 @@ impl Watcher {
                 if matched.is_none() && !complete {
                     continue;
                 }
+            } else if matched.is_none() {
+                matched = self.follow_launcher(key, game, executable, &programs, library.entries());
             }
             let matched = matched.as_ref();
             let tracked = self
@@ -583,8 +620,20 @@ impl Watcher {
                 continue;
             };
             match (matched, tracked) {
-                (Some(_), true) => self.on_tick(key, &game),
-                (Some(path), false) => self.on_open(key, &game, path),
+                (Some(path), true) => {
+                    if running_program(key).as_ref() != Some(path) {
+                        log::info!("[ProcessWatcher] {key} goes on as {path}");
+                        set_running_program(key, path);
+                    }
+                    self.on_tick(key, &game);
+                }
+                (Some(path), false) => {
+                    // the look that finds a program comes up to a tick late
+                    let started_at = programs.started_at(path).unwrap_or_else(|| {
+                        handoff::now_seconds().saturating_sub(INTERVAL_MS.div_ceil(1000))
+                    });
+                    self.on_open(key, &game, path, started_at);
+                }
                 (None, _) => self.on_close(key, &game),
             }
         }
@@ -597,6 +646,66 @@ impl Watcher {
         drop(library);
         *self.tick.lock().unwrap_or_else(|e| e.into_inner()) += 1;
         self.notify();
+    }
+
+    /// The program a game goes on with when none of its own executables run
+    /// (handoff.rs).
+    fn follow_launcher(
+        &self,
+        key: &str,
+        game: &Map<String, Value>,
+        executable: &str,
+        programs: &handoff::Programs<'_>,
+        library: &BTreeMap<String, Map<String, Value>>,
+    ) -> Option<String> {
+        let shop = str_field(game, "shop").unwrap_or_default();
+        let object_id = str_field(game, "objectId").unwrap_or_default();
+        let session = self
+            .sessions
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(key)
+            .copied()
+            .map(|session| handoff::Session {
+                opened: session.first_tick,
+                started_at: session.started_at,
+                program: running_program(key).unwrap_or_else(|| executable.to_string()),
+            });
+        let followed = handoff::Game {
+            executable,
+            known: &executables::file_names(shop, object_id),
+            session,
+            launched_at: handoff::recent_launch(key),
+        };
+        let folder = || {
+            let game: Option<Map<String, Value>> = self.db.get_in(keys::GAMES, key);
+            let download: Option<Map<String, Value>> = self.db.get_in(keys::DOWNLOADS, key);
+            let steam = (shop == "steam")
+                .then(|| {
+                    hydra_core::steam_apps::install_directory_for_executable(
+                        object_id,
+                        executable.as_ref(),
+                        &hydra_core::steam_link::SteamPaths::detect().libraries,
+                    )
+                })
+                .flatten();
+            Anchor::from_game(
+                executable,
+                game.as_ref(),
+                download.as_ref(),
+                steam.as_deref(),
+                None,
+                None,
+            )
+        };
+        let is_other_game = |path: &str| {
+            library.iter().any(|(other, game)| {
+                other != key
+                    && str_field(game, "executablePath")
+                        .is_some_and(|executable| crate::same_path(executable, path))
+            })
+        };
+        handoff::follow(&followed, programs, folder, is_other_game)
     }
 
     /// A game without an executable gets the path of a running process that
@@ -653,7 +762,7 @@ impl Watcher {
         saved
     }
 
-    fn on_open(&self, key: &str, game: &Map<String, Value>, matched: &str) {
+    fn on_open(&self, key: &str, game: &Map<String, Value>, matched: &str, started_at: u64) {
         let scope = PlaytimeScope::capture(self.api.as_deref(), key);
         let now = Instant::now();
         // TODO(launch): the Epic playtime policy for unmanaged Epic games.
@@ -674,12 +783,14 @@ impl Watcher {
                 key.to_string(),
                 Session {
                     first_tick: now,
+                    started_at,
                     last_tick: now,
                     last_sync_tick: now,
                     count_hydra_playtime,
                     sync_steam_on_exit,
                 },
             );
+        set_running_program(key, matched);
         log::info!("[ProcessWatcher] {key} opened ({matched})");
         // The launcher window, hiding to the tray (`hideToTrayOnGameStart`),
         // the achievement files and screenshots follow in the app
@@ -829,6 +940,7 @@ impl Watcher {
             .unwrap_or_else(|e| e.into_inner())
             .remove(key);
         forget_launched_pid(key);
+        forget_running_program(key);
         crate::power_save::mark_game_closed(key);
         if let Some(hooks) = MANAGED.get() {
             hooks.on_close(key, game);
@@ -1178,6 +1290,89 @@ mod idle_tests {
         assert!(!is_running_after(1));
         drop(watcher);
         drop(db);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_session_outlives_its_launcher() {
+        use std::io::Write;
+        const KEY: &str = "custom:handoff";
+        let root = std::env::temp_dir().join(format!("hydra-handoff-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let folder = root.join("game");
+        std::fs::create_dir_all(&folder).unwrap();
+        let system = std::path::PathBuf::from(std::env::var_os("SystemRoot").unwrap());
+        let (launcher, program) = (folder.join("launcher.exe"), folder.join("handoff.exe"));
+        std::fs::copy(system.join("System32").join("cmd.exe"), &launcher).unwrap();
+        std::fs::copy(system.join("System32").join("PING.EXE"), &program).unwrap();
+        let program = program.to_string_lossy().into_owned();
+        let db = Arc::new(Db::open(root.join("db")).unwrap());
+        let game = json!({
+            "shop": "custom", "objectId": "handoff", "title": "Handoff",
+            "executablePath": launcher, "isDeleted": false,
+        });
+        db.put_in(keys::GAMES, KEY, &game).unwrap();
+        // what the app's windows show as playing, one entry per broadcast
+        let shown: Arc<Mutex<Vec<Vec<String>>>> = Arc::default();
+        let broadcasts = shown.clone();
+        let watcher = Watcher::new(
+            db.clone(),
+            None,
+            Box::new(move |running| {
+                let ids = running.into_iter().map(|game| game.id).collect();
+                broadcasts.lock().unwrap().push(ids);
+            }),
+        );
+        let is_running = || {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            watcher.watch();
+            watcher.is_running(KEY)
+        };
+        let quit = || {
+            let running = processes::list()
+                .into_iter()
+                .find(|p| p.exe.as_deref() == Some(program.as_str()))
+                .unwrap();
+            processes::kill_hard(running.pid).unwrap();
+        };
+        let start = || {
+            std::process::Command::new(&program)
+                .args(["-n", "60", "127.0.0.1"])
+                .stdout(std::process::Stdio::null())
+                .spawn()
+                .unwrap()
+        };
+
+        let mut started = std::process::Command::new(&launcher)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        assert!(is_running());
+        let mut input = started.stdin.take().unwrap();
+        writeln!(input, "start /b \"\" \"{program}\" -n 60 127.0.0.1").unwrap();
+        writeln!(input, "exit").unwrap();
+        started.wait().unwrap();
+        assert!(is_running());
+        assert_eq!(running_program(KEY).as_deref(), Some(program.as_str()));
+        assert_eq!(*shown.lock().unwrap(), [[KEY], [KEY]]);
+        quit();
+        assert!(!is_running());
+        assert_eq!(shown.lock().unwrap().last(), Some(&Vec::new()));
+        assert_eq!(running_program(KEY), None);
+
+        let mut unseen = start();
+        assert!(!is_running());
+        unseen.kill().unwrap();
+        unseen.wait().unwrap();
+        handoff::remember_launch(KEY);
+        let mut launched = start();
+        assert!(is_running());
+        launched.kill().unwrap();
+        launched.wait().unwrap();
+        assert!(!is_running());
+        drop((unseen, launched, watcher, db));
         let _ = std::fs::remove_dir_all(&root);
     }
 }
