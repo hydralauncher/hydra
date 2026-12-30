@@ -33,12 +33,28 @@
     background: $inset-bg;
     text-align: center;
 
+    @include globals.phone {
+      padding-inline: 8px;
+    }
+
     img {
       width: 72px;
       height: 72px;
       margin-bottom: 14px;
       object-fit: contain;
       filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.45));
+    }
+
+    b,
+    p {
+      display: -webkit-box;
+      overflow: hidden;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+
+      @include globals.phone {
+        -webkit-line-clamp: 3;
+      }
     }
 
     b {

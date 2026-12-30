@@ -36,8 +36,8 @@ export function BadgesDialog({ onClose }: Readonly<{ onClose: () => void }>) {
             return (
               <li key={badge.name} className="badges-dialog__badge">
                 <img src={badge.badge.url} alt="" loading="lazy" />
-                <b>{badge.title}</b>
-                <p>{badge.description}</p>
+                <b title={badge.title}>{badge.title}</b>
+                <p title={badge.description}>{badge.description}</p>
                 {date && (
                   <time dateTime={date}>
                     {t("widget_tip_earned", {
