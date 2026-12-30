@@ -40,7 +40,7 @@
 .mf-gr {
   position: absolute;
   inset: -120px 0 0 -700px;
-  background: var(--mf-gu) 0 120px/700px auto repeat;
+  background: var(--mf-gu) 50% 50% / cover no-repeat;
   opacity: 0.16;
   mix-blend-mode: screen;
   pointer-events: none;
@@ -124,7 +124,7 @@
 }
 
 .mf-gr {
-  animation: mf-grd 90s linear infinite;
+  animation: mf-grd 90s linear infinite alternate;
 }
 
 @keyframes mf-grd {
@@ -3391,7 +3391,7 @@
 .mf-sh0 {
   position: absolute;
   left: calc(280px + (100% - 708px) / 2);
-  right: 0;
+  right: calc(-1 * var(--mf-over, 0px));
   bottom: 0;
   height: 90px;
   background: linear-gradient(0deg, rgba(6, 12, 14, 0.62), transparent);
@@ -3410,7 +3410,7 @@
 .mf-fl0 {
   position: absolute;
   left: calc(284px + (100% - 708px) / 2);
-  right: 0;
+  right: calc(-1 * var(--mf-over, 0px));
   top: 300px;
   height: 8px;
   overflow: hidden;
@@ -4270,6 +4270,11 @@
   bottom: 0;
   width: 708px;
   height: 348px;
+}
+
+.mf-party.mf-v32 .mf-sh0,
+.mf-party.mf-v32 .mf-fl0 {
+  right: calc(-1 * var(--mf-over, 0px) / 0.75);
 }
 
 .mf-party.mf-v32 .mf-ls0 {

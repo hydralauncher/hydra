@@ -266,7 +266,13 @@ function partyCard(party: Party, view: MetaphorView) {
       <Grain />
       <div
         className="mf-stage"
-        style={{ left: (view.box.w - width) / 2, width }}
+        style={
+          {
+            left: (view.box.w - width) / 2,
+            width,
+            "--mf-over": `${Math.max(0, (view.box.w - width) / 2)}px`,
+          } as CSSProperties
+        }
       >
         <span className="mf-pw">
           <FitSprite view={view} id="w:party" w={560} h={62} />

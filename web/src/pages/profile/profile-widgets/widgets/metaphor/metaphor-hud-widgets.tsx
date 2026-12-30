@@ -324,7 +324,7 @@ function dateCard(date: SaveDay, view: MetaphorView) {
   return (
     <div
       className={cn("mf-tl mf-date mf-bgp", {
-        "mf-s21": wide,
+        "mf-s21 mf-v21": wide,
         "mf-host": !wide,
       })}
       {...(wide ? {} : hostProps(view, title))}
