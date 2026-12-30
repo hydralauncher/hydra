@@ -1,5 +1,6 @@
 import { createBmwWidget, Pane, type CardProps } from "./bmw-widget";
 import {
+  ArrowKeys,
   Background,
   CountText,
   Detail,
@@ -120,7 +121,7 @@ function SpiritsCard({ data, v }: Readonly<CardProps<SpiritDesign>>) {
           {owned.length} / {all.length}
         </Txt>
         <ScrollBox style={{ left: x, top: y, width: c * P + 10, height: gh }}>
-          <div onKeyDown={onKeyDown}>
+          <ArrowKeys label={view.w("spirit")} onKeyDown={onKeyDown}>
             <div style={{ height: rows * P + 8 }} />
             {order.map((id, index) => (
               <ItemBox
@@ -138,7 +139,7 @@ function SpiritsCard({ data, v }: Readonly<CardProps<SpiritDesign>>) {
                 onPick={() => pick(id)}
               />
             ))}
-          </div>
+          </ArrowKeys>
         </ScrollBox>
         {v.d ? (
           <Detail

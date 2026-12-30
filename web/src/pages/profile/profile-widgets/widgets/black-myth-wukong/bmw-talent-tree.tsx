@@ -1,7 +1,12 @@
 import cn from "classnames";
 import { Mid, Pic, ScrollBox, Fit } from "./bmw-parts";
 import { paragraphsOf, useBmw } from "./bmw-view";
-import { coreArt, isSpellColumn, type TalentModel } from "./bmw-talent-model";
+import {
+  coreArt,
+  isSpellColumn,
+  type NodeState,
+  type TalentModel,
+} from "./bmw-talent-model";
 
 const NODE_SIZE = [122, 150, 186];
 const FORMS_TAB = 5;
@@ -22,6 +27,113 @@ function Glow({
 }: Readonly<{ name: string; at: number; size: number; className: string }>) {
   return (
     <i className={cn("bmw-gx", className)} style={sheet(name, at, at, size)} />
+  );
+}
+
+function Steps({
+  s,
+  form,
+  c,
+  u,
+  f,
+}: Readonly<{
+  s: NodeState;
+  form: boolean;
+  c: number;
+  u: number;
+  f: number;
+}>) {
+  if (form) {
+    return (
+      <svg
+        className="bmw-p"
+        aria-hidden="true"
+        viewBox="-60 -8 120 16"
+        style={{
+          left: c - 60 * u,
+          top: -20 * u,
+          width: 120 * u,
+          height: 16 * u,
+        }}
+      >
+        {Array.from({ length: s.max }, (_, index) => (
+          <circle
+            key={index}
+            cx={(index - (s.max - 1) / 2) * 20}
+            r="7"
+            fill={index < s.level ? "#ffef9a" : "#050404"}
+          />
+        ))}
+      </svg>
+    );
+  }
+  const x = c + (f ? 64 : 50) * u;
+  const y = c + (f ? 52 : 40) * u;
+  return (
+    <>
+      <Mid n={`td${s.max}`} x={x} y={y} w={128 * u} />
+      {s.level ? (
+        <Mid n={`tl${Math.min(6, s.level)}`} x={x} y={y} w={128 * u} />
+      ) : null}
+    </>
+  );
+}
+
+function Face({
+  id,
+  s,
+  form,
+  c,
+  u,
+  f,
+  size,
+  q,
+}: Readonly<{
+  id: number;
+  s: NodeState;
+  form: boolean;
+  c: number;
+  u: number;
+  f: number;
+  size: number;
+  q: number;
+}>) {
+  const iconSize = form ? size * 0.82 : (f ? 120 : 112) * u;
+  return (
+    <>
+      <Mid n={`tn${f}`} x={c} y={c} w={q} className="bmw-f" />
+      {s.can && (
+        <>
+          <Glow
+            name={`cn${"abc"[f]}`}
+            at={c}
+            size={form ? 270 * u : q}
+            className="bmw-cn"
+          />
+          <Glow
+            name="cnr"
+            at={c}
+            size={(form ? 512 : 400) * u}
+            className="bmw-cnr"
+          />
+        </>
+      )}
+      <Glow name={`fl${f}`} at={c} size={q} className="bmw-fl" />
+      {s.shut ? (
+        <span className="bmw-lk" style={{ fontSize: Math.max(12, 46 * u) }}>
+          {s.need}
+        </span>
+      ) : (
+        <Mid
+          n={form ? `i${s.spell}` : `t${id}`}
+          x={c}
+          y={c}
+          w={iconSize}
+          className="bmw-gl"
+        />
+      )}
+      {s.shut && <Mid n="tlk" x={c} y={c} w={q} />}
+    </>
   );
 }
 
@@ -55,10 +167,8 @@ function Node({
   const q = (256 * size) / base;
   const c = size / 2;
   const u = size / base;
-  const ripple = (core ? 360 : form ? 480 : 300) * u;
-  const iconSize = form ? size * 0.82 : f ? 120 * u : 112 * u;
-  const badge = c + (f ? 64 : 50) * u;
-  const badgeY = c + (f ? 52 : 40) * u;
+  const plainRipple = form ? 480 : 300;
+  const ripple = (core ? 360 : plainRipple) * u;
   const name = view.T(talent?.n);
   return (
     <button
@@ -73,79 +183,9 @@ function Node({
         {core ? (
           <Mid n={core} x={c} y={c} w={size * 1.6} className="bmw-f" />
         ) : (
-          <>
-            <Mid n={`tn${f}`} x={c} y={c} w={q} className="bmw-f" />
-            {s.can && (
-              <>
-                <Glow
-                  name={`cn${"abc"[f]}`}
-                  at={c}
-                  size={form ? 270 * u : q}
-                  className="bmw-cn"
-                />
-                <Glow
-                  name="cnr"
-                  at={c}
-                  size={(form ? 512 : 400) * u}
-                  className="bmw-cnr"
-                />
-              </>
-            )}
-            <Glow name={`fl${f}`} at={c} size={q} className="bmw-fl" />
-            {s.shut ? (
-              <span
-                className="bmw-lk"
-                style={{ fontSize: Math.max(12, 46 * u) }}
-              >
-                {s.need}
-              </span>
-            ) : (
-              <Mid
-                n={form ? `i${s.spell}` : `t${id}`}
-                x={c}
-                y={c}
-                w={iconSize}
-                className="bmw-gl"
-              />
-            )}
-            {s.shut && <Mid n="tlk" x={c} y={c} w={q} />}
-          </>
+          <Face id={id} s={s} form={form} c={c} u={u} f={f} size={size} q={q} />
         )}
-        {s.max >= 2 &&
-          (form ? (
-            <svg
-              className="bmw-p"
-              aria-hidden="true"
-              viewBox="-60 -8 120 16"
-              style={{
-                left: c - 60 * u,
-                top: -20 * u,
-                width: 120 * u,
-                height: 16 * u,
-              }}
-            >
-              {Array.from({ length: s.max }, (_, index) => (
-                <circle
-                  key={index}
-                  cx={(index - (s.max - 1) / 2) * 20}
-                  r="7"
-                  fill={index < s.level ? "#ffef9a" : "#050404"}
-                />
-              ))}
-            </svg>
-          ) : (
-            <>
-              <Mid n={`td${s.max}`} x={badge} y={badgeY} w={128 * u} />
-              {s.level ? (
-                <Mid
-                  n={`tl${Math.min(6, s.level)}`}
-                  x={badge}
-                  y={badgeY}
-                  w={128 * u}
-                />
-              ) : null}
-            </>
-          ))}
+        {s.max >= 2 && <Steps s={s} form={form} c={c} u={u} f={f} />}
       </span>
       <span
         className="bmw-rp"

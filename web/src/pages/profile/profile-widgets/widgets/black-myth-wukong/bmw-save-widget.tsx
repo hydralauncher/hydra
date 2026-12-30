@@ -32,7 +32,7 @@ function SaveCard({ data, v }: Readonly<CardProps<SaveDesign>>) {
           month: "short",
           year: "numeric",
         })
-        .replace(/\./g, "")
+        .replaceAll(".", "")
     : "";
   const { r, x, y, z, nz, pr, vx = 0, cx = 0 } = v;
   const width = v.w - x - pr;

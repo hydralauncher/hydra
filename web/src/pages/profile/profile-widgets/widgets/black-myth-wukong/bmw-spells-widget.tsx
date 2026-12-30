@@ -1,7 +1,14 @@
 import { useState } from "react";
 import cn from "classnames";
 import { createBmwWidget, Pane, type CardProps } from "./bmw-widget";
-import { Background, Detail, HexBox, Txt, usePicks } from "./bmw-parts";
+import {
+  ArrowKeys,
+  Background,
+  Detail,
+  HexBox,
+  Txt,
+  usePicks,
+} from "./bmw-parts";
 import { list, record, useBmw } from "./bmw-view";
 import type { BmwTables } from "./bmw-types";
 
@@ -85,7 +92,10 @@ function SpellsCard({ data, v }: Readonly<CardProps<SpellDesign>>) {
     <>
       <Background n="bg_talent" />
       <Pane>
-        <div onKeyDown={onKeyDown}>
+        <ArrowKeys
+          label={view.t("widget_g_bmw_spells_name")}
+          onKeyDown={onKeyDown}
+        >
           {spells.map((id, index) => (
             <HexBox
               key={id}
@@ -99,7 +109,7 @@ function SpellsCard({ data, v }: Readonly<CardProps<SpellDesign>>) {
               onPick={() => pick(id)}
             />
           ))}
-        </div>
+        </ArrowKeys>
         <Detail
           item={items.get(selected)}
           id={selected}

@@ -1,6 +1,7 @@
 import cn from "classnames";
 import { createBmwWidget, Pane, type CardProps } from "./bmw-widget";
 import {
+  ArrowKeys,
   Background,
   Detail,
   HexBox,
@@ -73,9 +74,7 @@ function EquipCard({ data, v }: Readonly<CardProps<EquipDesign>>) {
     item: ReturnType<typeof view.item>,
     part: string,
     key: string,
-    x: number,
-    by: number,
-    scale: number,
+    [x, by, scale]: [number, number, number],
     rank?: number
   ) => {
     if (item) items[key] = item;
@@ -103,22 +102,21 @@ function EquipCard({ data, v }: Readonly<CardProps<EquipDesign>>) {
     y += H + v.gy;
     return (
       <div key={row[0]}>
-        {row.map((slot, index) =>
-          slot === "spirit" &&
-          !worn(slot) &&
-          record(data.unlocks).spirits === false
-            ? null
-            : box(
-                true,
-                worn(slot),
-                slot,
-                slot,
-                x0 + index * (W + gx),
-                rowY,
-                s,
-                slot === "spirit" && worn(slot) ? num(spirit.rank) : undefined
-              )
-        )}
+        {row.map((slot, index) => {
+          const item = worn(slot);
+          const isSpirit = slot === "spirit";
+          if (isSpirit && !item && record(data.unlocks).spirits === false) {
+            return null;
+          }
+          return box(
+            true,
+            item,
+            slot,
+            slot,
+            [x0 + index * (W + gx), rowY, s],
+            isSpirit && item ? num(spirit.rank) : undefined
+          );
+        })}
         {rowIndex === 0 && v.lv ? (
           <>
             <Mid
@@ -166,18 +164,18 @@ function EquipCard({ data, v }: Readonly<CardProps<EquipDesign>>) {
 
   const gourd = (by: number, x: number, pitch: number, scale: number) => (
     <>
-      {box(false, view.item(lo.gourd), "gourd", "gourd", x, by, scale)}
-      {box(false, view.item(lo.drink), "drink", "drink", x + pitch, by, scale)}
+      {box(false, view.item(lo.gourd), "gourd", "gourd", [x, by, scale])}
+      {box(false, view.item(lo.drink), "drink", "drink", [
+        x + pitch,
+        by,
+        scale,
+      ])}
       {soaks.map((id, index) =>
-        box(
-          false,
-          view.item(id),
-          "soak",
-          `s${index}`,
+        box(false, view.item(id), "soak", `s${index}`, [
           x + (2 + index) * pitch,
           by,
-          scale
-        )
+          scale,
+        ])
       )}
     </>
   );
@@ -188,15 +186,11 @@ function EquipCard({ data, v }: Readonly<CardProps<EquipDesign>>) {
   const lower = (
     <>
       {curios.map((id, index) =>
-        box(
-          false,
-          view.item(id),
-          "curio",
-          `c${index}`,
+        box(false, view.item(id), "curio", `c${index}`, [
           x0 + index * cp,
           curioY + cy0,
-          cs
-        )
+          cs,
+        ])
       )}
       {one ? (
         gourd(curioY + cy0, spx, cp, cs)
@@ -250,10 +244,13 @@ function EquipCard({ data, v }: Readonly<CardProps<EquipDesign>>) {
     <>
       <Background n="bg_gear" />
       <Pane>
-        <div onKeyDown={onKeyDown}>
+        <ArrowKeys
+          label={view.t("widget_g_bmw_equip_name")}
+          onKeyDown={onKeyDown}
+        >
           {nodes}
           {lower}
-        </div>
+        </ArrowKeys>
         {v.nm ? (
           <div
             className="bmw-nm1"
@@ -263,7 +260,7 @@ function EquipCard({ data, v }: Readonly<CardProps<EquipDesign>>) {
           </div>
         ) : null}
         {res}
-        {v.d ? (
+        {v.d && (
           <Detail
             item={chosen}
             id={spellIds[selected]}
@@ -281,7 +278,8 @@ function EquipCard({ data, v }: Readonly<CardProps<EquipDesign>>) {
               ).length
             }
           />
-        ) : v.cap ? (
+        )}
+        {!v.d && v.cap ? (
           <div
             className="bmw-cap"
             style={{ left: v.x, top: v.cap, width: v.w - 2 * v.x }}

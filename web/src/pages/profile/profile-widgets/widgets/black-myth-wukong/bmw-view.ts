@@ -52,7 +52,7 @@ export const chapterId = (chapter: unknown) => {
 };
 
 export const paragraphsOf = (texts: string[]) =>
-  texts.join("\n").split(/\n+/).join("\n");
+  texts.join("\n").replaceAll(/\n+/g, "\n");
 
 const files = new Map<string, Promise<unknown>>();
 

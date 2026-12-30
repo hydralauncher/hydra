@@ -90,6 +90,7 @@ export function TalentHub({
           : [extra.slice(0, 3), extra.slice(3, 7), extra.slice(7)];
     }
     const name = T(model.trees[i].n);
+    const picture = view.url(`hu${id}`);
     return (
       <button
         key={i}
@@ -114,7 +115,7 @@ export function TalentHub({
               top: (H - z) / 2,
               width: z,
               height: z,
-              backgroundImage: `url("${view.url(`hu${id}`)}")`,
+              backgroundImage: `url("${picture}")`,
             }}
           />
         ) : (

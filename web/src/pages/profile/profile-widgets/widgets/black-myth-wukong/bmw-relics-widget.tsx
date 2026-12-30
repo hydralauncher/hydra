@@ -1,6 +1,6 @@
 import cn from "classnames";
 import { createBmwWidget, Pane, type CardProps } from "./bmw-widget";
-import { Background, Mid, Pic, usePicks } from "./bmw-parts";
+import { ArrowKeys, Background, Mid, Pic, usePicks } from "./bmw-parts";
 import { list, paragraphsOf, useBmw } from "./bmw-view";
 import type { BmwTables } from "./bmw-types";
 
@@ -53,7 +53,10 @@ function RelicsCard({ data, v }: Readonly<CardProps<RelicDesign>>) {
           w={1201 * k}
           h={1329 * k}
         />
-        <div onKeyDown={onKeyDown}>
+        <ArrowKeys
+          label={view.t("widget_g_bmw_relics_name")}
+          onKeyDown={onKeyDown}
+        >
           {ids.map((id, i) => {
             const got = by.has(id);
             const z = 236 * k;
@@ -89,7 +92,7 @@ function RelicsCard({ data, v }: Readonly<CardProps<RelicDesign>>) {
               </button>
             );
           })}
-        </div>
+        </ArrowKeys>
         <div
           key={selected}
           className={cn("bmw-rd-box", { in: popped !== null })}
@@ -103,7 +106,7 @@ function RelicsCard({ data, v }: Readonly<CardProps<RelicDesign>>) {
               <small>
                 {paragraphsOf([
                   T(tables.tal[relic.pas]?.d?.[0] ?? relic.ty),
-                ]).replace(/\n/g, " ")}
+                ]).replaceAll("\n", " ")}
               </small>
             )}
             {view.has("line") && (

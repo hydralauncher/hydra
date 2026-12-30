@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import cn from "classnames";
 import { createBmwWidget, Pane, type CardProps } from "./bmw-widget";
 import {
+  ArrowKeys,
   Background,
   EmptyCard,
   Fit,
@@ -232,7 +233,7 @@ function DiaryBody({
               </button>
               {index === open && (
                 <ScrollBox className={cn("bmw-open", { in: turned })}>
-                  <div onKeyDown={rows.onKeyDown}>
+                  <ArrowKeys label={group.name} onKeyDown={rows.onKeyDown}>
                     {group.ids.map((id) =>
                       by.has(id) ? (
                         <button
@@ -253,7 +254,7 @@ function DiaryBody({
                         </div>
                       )
                     )}
-                  </div>
+                  </ArrowKeys>
                 </ScrollBox>
               )}
             </div>

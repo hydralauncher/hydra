@@ -118,7 +118,7 @@ export function Head({
   );
 }
 
-export const paragraphs = (text: string) => text.split(/\n+/).join("\n");
+export const paragraphs = (text: string) => text.replaceAll(/\n+/g, "\n");
 
 export const bg = (url: string): CSSProperties => ({
   backgroundImage: url ? `url(${url})` : undefined,
@@ -268,6 +268,22 @@ export function usePicks<K extends string | number>(
   return { selected, popped: state.popped, pick, onKeyDown };
 }
 
+export function ArrowKeys({
+  label,
+  onKeyDown,
+  children,
+}: Readonly<{
+  label: string;
+  onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
+  children: ReactNode;
+}>) {
+  return (
+    <div role="toolbar" aria-label={label} tabIndex={-1} onKeyDown={onKeyDown}>
+      {children}
+    </div>
+  );
+}
+
 const TAB: Record<string, number> = {
   head: 1,
   body: 2,
@@ -309,6 +325,51 @@ export function useOffset() {
     (item?.i ? (tables.off?.[item.i] ?? 0) : 0) / 100;
 }
 
+function WearTab({
+  item,
+  part,
+  button,
+  W,
+  H,
+  M,
+}: Readonly<{
+  item: Item | undefined;
+  part: string;
+  button?: boolean;
+  W: number;
+  H: number;
+  M: number;
+}>) {
+  const tab = TAB[part];
+  if (!item) {
+    return (
+      <span className="bmw-off">
+        <Mid
+          n={`tab${tab}`}
+          x={W / 2}
+          y={H / 2}
+          w={H * 0.5}
+          className="bmw-dim"
+        />
+      </span>
+    );
+  }
+  return (
+    <>
+      <span className="bmw-off">
+        <Mid n={`wear${item.t}`} x={W / 2} y={H} w={M * 1.16} />
+        <Mid n={`tab${tab}`} x={W / 2} y={H} w={M * 0.56} />
+      </span>
+      {button && (
+        <span className="bmw-on">
+          <Mid n="wearck" x={W / 2} y={H} w={M * 1.16} />
+          <Mid n={`tabk${tab}`} x={W / 2} y={H} w={M * 0.56} />
+        </span>
+      )}
+    </>
+  );
+}
+
 export function ItemBox({
   wide,
   item,
@@ -338,7 +399,6 @@ export function ItemBox({
     ? view.T(item.n)
     : `${view.w(PART_WORD[part] ?? part)}: ${view.w("empty")}`;
   const Tag = button ? "button" : "div";
-  const tabSize = item ? M * 0.56 : H * 0.5;
   return (
     <Tag
       className={cn("bmw-sl", { "bmw-no": !item, pk: popped })}
@@ -382,26 +442,7 @@ export function ItemBox({
         />
       ) : null}
       {hasTab ? (
-        <>
-          <span className="bmw-off">
-            {item ? (
-              <Mid n={`wear${item.t}`} x={W / 2} y={H} w={M * 1.16} />
-            ) : null}
-            <Mid
-              n={`tab${TAB[part]}`}
-              x={W / 2}
-              y={H + (item ? 0 : -H / 2)}
-              w={tabSize}
-              className={item ? undefined : "bmw-dim"}
-            />
-          </span>
-          {item && button && (
-            <span className="bmw-on">
-              <Mid n="wearck" x={W / 2} y={H} w={M * 1.16} />
-              <Mid n={`tabk${TAB[part]}`} x={W / 2} y={H} w={M * 0.56} />
-            </span>
-          )}
-        </>
+        <WearTab item={item} part={part} button={button} W={W} H={H} M={M} />
       ) : null}
     </Tag>
   );
@@ -466,6 +507,30 @@ export function HexBox({
   );
 }
 
+function SuitEffects({
+  suit,
+  worn,
+}: Readonly<{ suit: number; worn?: (set: number) => number }>) {
+  const view = useBmw();
+  const set = view.tables.suits[suit];
+  if (!set) return null;
+  const count = worn?.(suit) ?? 0;
+  return (
+    <>
+      <h4>{view.T(set.n)}</h4>
+      {set.fx.map(([pieces, text]) => (
+        <p key={pieces} className={cn("bmw-su", { "bmw-x": count < pieces })}>
+          <img
+            src={view.url(`suit${pieces}${count >= pieces ? "" : "x"}`)}
+            alt={String(pieces)}
+          />
+          {paragraphs(view.T(text))}
+        </p>
+      ))}
+    </>
+  );
+}
+
 export function Detail({
   item,
   id,
@@ -496,8 +561,6 @@ export function Detail({
   const { T } = view;
   const style = { left: x, top: y, width: w, height: h, fontSize: z };
   if (!item) return <div className="bmw-dt" style={style} />;
-  const set = item.s === undefined ? undefined : view.tables.suits[item.s];
-  const count = set && worn ? worn(item.s as number) : 0;
   const cost = spell && id ? view.tables.tx.s[id] : undefined;
   const described = spell && id ? view.tables.tx.cd[id] : undefined;
   const effect = described?.[0] ? described : item.fx;
@@ -574,23 +637,7 @@ export function Detail({
           </p>
         ) : null}
         {heading("eqd", item.pas)}
-        {set && (
-          <>
-            <h4>{T(set.n)}</h4>
-            {set.fx.map(([pieces, text]) => (
-              <p
-                key={pieces}
-                className={cn("bmw-su", { "bmw-x": count < pieces })}
-              >
-                <img
-                  src={view.url(`suit${pieces}${count >= pieces ? "" : "x"}`)}
-                  alt={String(pieces)}
-                />
-                {paragraphs(T(text))}
-              </p>
-            ))}
-          </>
-        )}
+        {item.s !== undefined && <SuitEffects suit={item.s} worn={worn} />}
         {item.br && !described?.[0] && (
           <p className="bmw-q">{paragraphs(T(item.br))}</p>
         )}

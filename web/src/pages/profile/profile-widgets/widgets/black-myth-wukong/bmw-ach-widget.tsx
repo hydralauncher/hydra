@@ -73,50 +73,43 @@ function AchCard({ data, v }: Readonly<CardProps<AchDesign>>) {
           {got.size} / {total}
         </Txt>
         <ScrollBox
-          className="bmw-ag"
           tabIndex={0}
-          role="list"
-          aria-label={view.t("widget_bmw_ach_count")}
-          style={{
-            left: 16,
-            top: 42,
-            width: v.w - 32,
-            height: v.h - 54,
-            gridTemplateColumns: `repeat(${v.c},1fr)`,
-          }}
+          style={{ left: 16, top: 42, width: v.w - 32, height: v.h - 54 }}
         >
-          {shown.map(([id, name, description]) => {
-            const entry = progress.get(id);
-            const ok = got.has(id);
-            const required = entry?.required ?? 0;
-            return (
-              <div
-                key={id}
-                role="listitem"
-                className={cn("bmw-ac", { "bmw-x": !ok })}
-              >
-                <img src={view.url(icon(id))} alt="" />
+          <ul
+            className="bmw-ag"
+            aria-label={view.t("widget_bmw_ach_count")}
+            style={{ gridTemplateColumns: `repeat(${v.c},1fr)` }}
+          >
+            {shown.map(([id, name, description]) => {
+              const entry = progress.get(id);
+              const ok = got.has(id);
+              const required = entry?.required ?? 0;
+              return (
+                <li key={id} className={cn("bmw-ac", { "bmw-x": !ok })}>
+                  <img src={view.url(icon(id))} alt="" />
+                  <div>
+                    <b>{T(name)}</b>
+                    <p>{T(description)}</p>
+                  </div>
+                  {!ok && required > 1 ? (
+                    <em>
+                      {view.nf(entry?.progress)}/{view.nf(required)}
+                    </em>
+                  ) : null}
+                </li>
+              );
+            })}
+            {hidden > 0 && (
+              <li className="bmw-ac bmw-x">
+                <img src={view.url("hexno")} alt="" />
                 <div>
-                  <b>{T(name)}</b>
-                  <p>{T(description)}</p>
+                  <b>{view.t("widget_bmw_hidden", { count: hidden })}</b>
+                  <p>{view.t("widget_bmw_hidden_hint")}</p>
                 </div>
-                {!ok && required > 1 ? (
-                  <em>
-                    {view.nf(entry?.progress)}/{view.nf(required)}
-                  </em>
-                ) : null}
-              </div>
-            );
-          })}
-          {hidden > 0 && (
-            <div role="listitem" className="bmw-ac bmw-x">
-              <img src={view.url("hexno")} alt="" />
-              <div>
-                <b>{view.t("widget_bmw_hidden", { count: hidden })}</b>
-                <p>{view.t("widget_bmw_hidden_hint")}</p>
-              </div>
-            </div>
-          )}
+              </li>
+            )}
+          </ul>
         </ScrollBox>
       </Pane>
     </>

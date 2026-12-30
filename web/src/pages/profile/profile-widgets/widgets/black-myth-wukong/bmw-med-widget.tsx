@@ -1,6 +1,7 @@
 import cn from "classnames";
 import { createBmwWidget, Pane, type CardProps } from "./bmw-widget";
 import {
+  ArrowKeys,
   Background,
   Head,
   Mid,
@@ -98,7 +99,7 @@ function MedCard({ data, v }: Readonly<CardProps<MedDesign>>) {
             </Txt>
           </>
         )}
-        <div onKeyDown={onKeyDown}>
+        <ArrowKeys label={view.w("med")} onKeyDown={onKeyDown}>
           {v.scroll ? (
             <ScrollBox
               style={{ left: v.x, top: v.y, width: v.c * P, height: v.scroll }}
@@ -109,7 +110,7 @@ function MedCard({ data, v }: Readonly<CardProps<MedDesign>>) {
           ) : (
             cells
           )}
-        </div>
+        </ArrowKeys>
         {v.d ? (
           <div
             className="bmw-mb"

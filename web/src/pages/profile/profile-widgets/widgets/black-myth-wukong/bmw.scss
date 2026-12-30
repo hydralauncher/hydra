@@ -865,28 +865,26 @@ $font: "Crimson Wukong", georgia, serif;
   opacity: 0.75;
 }
 
-.bmw-low {
-  &.bmw-dl {
-    gap: 4px;
+.bmw-low.bmw-dl {
+  gap: 4px;
 
-    .bmw-cat {
-      height: 33px;
-    }
+  .bmw-cat {
+    height: 33px;
+  }
 
-    .bmw-row {
-      height: 29px;
-    }
+  .bmw-row {
+    height: 29px;
+  }
 
-    ~ .bmw-jt h3 {
-      font-size: 24px;
-    }
+  ~ .bmw-jt h3 {
+    font-size: 24px;
+  }
 
-    ~ .bmw-jt .bmw-jb {
-      font-size: 15px;
+  ~ .bmw-jt .bmw-jb {
+    font-size: 15px;
 
-      .bmw-poem {
-        font-size: 1em;
-      }
+    .bmw-poem {
+      font-size: 1em;
     }
   }
 }
@@ -1913,6 +1911,9 @@ $font: "Crimson Wukong", georgia, serif;
 }
 
 .bmw-wk .bmw-ag {
+  margin: 0;
+  padding: 0;
+  list-style: none;
   display: grid;
   gap: 6px 10px;
   align-content: start;

@@ -175,14 +175,23 @@ function CardRoot<V>({
       entries.forEach((entry) => setOff(!entry.isIntersecting))
     );
     observer.observe(el);
-    return () => observer.disconnect();
+    const listeners = new AbortController();
+    const { signal } = listeners;
+    el.addEventListener("pointerdown", () => setLive(true), { signal });
+    el.addEventListener("keydown", () => setLive(true), { signal });
+    el.addEventListener("pointerleave", () => setLive(false), { signal });
+    return () => {
+      observer.disconnect();
+      listeners.abort();
+    };
   }, []);
 
   const vars = useMemo(() => {
     const sheets: Record<string, string> = {};
     for (const sheet of FX_SHEETS) {
       if (view.has(`fx_${sheet}`)) {
-        sheets[`--fx-${sheet}`] = `url("${view.url(`fx_${sheet}`)}")`;
+        const url = view.url(`fx_${sheet}`);
+        sheets[`--fx-${sheet}`] = `url("${url}")`;
       }
     }
     if (view.has("cursor")) {
@@ -212,9 +221,6 @@ function CardRoot<V>({
       aria-label={view.t(`widget_${spec.type}_name`)}
       inert={isEditing}
       style={{ ...vars, width, height, transform: `scale(${k})` }}
-      onPointerDown={() => setLive(true)}
-      onKeyDown={() => setLive(true)}
-      onPointerLeave={() => setLive(false)}
     >
       <PaneContext.Provider value={pane}>
         <BleedContext.Provider value={bleed}>

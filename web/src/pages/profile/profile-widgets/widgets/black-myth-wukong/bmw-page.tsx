@@ -50,6 +50,7 @@ function PageImage({
   const name = id === null ? "" : `j${id}`;
   const ring = id === null ? undefined : journal.ring[id];
   const sheet = id !== null && journal.pc.includes(id);
+  const ringName = sheet ? "ringd" : "ring";
   const inked = id !== null && !sheet && view.has(name);
   const paper = view.url(
     id !== null && journal.whole.includes(id) ? "paperb" : "paper"
@@ -123,7 +124,7 @@ function PageImage({
         paper: inked ? paper : null,
         bare: sheet ? view.url(`u${id}`) : null,
         rise: sheet ? view.url("dis") : null,
-        ring: ring ? view.url(sheet ? "ringd" : "ring") : null,
+        ring: ring ? view.url(ringName) : null,
         ringBox: ringImage
           ? [
               ringImage.offsetLeft,
@@ -167,7 +168,19 @@ function PageImage({
       painter?.canvas.remove();
       setDrawing(false);
     };
-  }, [animated, id, leaving, name, inked, paper, ring, sheet, seen, view]);
+  }, [
+    animated,
+    id,
+    leaving,
+    name,
+    inked,
+    paper,
+    ring,
+    ringName,
+    sheet,
+    seen,
+    view,
+  ]);
 
   return (
     <div
@@ -203,7 +216,7 @@ function PageImage({
         {ring && (
           <img
             className="bmw-dyr"
-            src={view.url(sheet ? "ringd" : "ring")}
+            src={view.url(ringName)}
             alt=""
             style={{
               left: `${ring[0] / 10.24}%`,

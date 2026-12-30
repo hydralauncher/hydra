@@ -56,7 +56,7 @@ const cubic = (curve: Curve, t: number) => {
     }
     return bezier(lo, p, p + ly, q - ry, q);
   }
-  return curve[curve.length - 1][1];
+  return curve.at(-1)![1];
 };
 
 const lookup = (p: number, range: number, curve: (s: number) => number) => {

@@ -108,7 +108,7 @@ function TreeScreen({
         {model.trees.map((tree, i) =>
           i > 1 && !known(i) ? (
             <button
-              key={i}
+              key={tree.n[0]}
               type="button"
               className="bmw-tab bmw-lock"
               disabled
@@ -118,7 +118,7 @@ function TreeScreen({
             </button>
           ) : (
             <button
-              key={i}
+              key={tree.n[0]}
               type="button"
               className={cn("bmw-tab", { pk: tabs.popped === i })}
               aria-pressed={i === tab}
