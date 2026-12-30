@@ -159,13 +159,15 @@ function CyberwareBody({
     let cancelled = false;
     let timer: number | undefined;
     const started = performance.now();
-    prefetch(src).then((ok) => {
-      if (!ok || cancelled) return;
-      timer = window.setTimeout(
-        () => setMovie(zoomed),
-        Math.max(0, FLY_MS * MOVIE_AT - (performance.now() - started))
-      );
-    });
+    prefetch(src)
+      .then((ok) => {
+        if (!ok || cancelled) return;
+        timer = window.setTimeout(
+          () => setMovie(zoomed),
+          Math.max(0, FLY_MS * MOVIE_AT - (performance.now() - started))
+        );
+      })
+      .catch(() => undefined);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);

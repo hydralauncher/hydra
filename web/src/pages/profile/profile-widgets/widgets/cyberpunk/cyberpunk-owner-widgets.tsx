@@ -585,8 +585,9 @@ function PerksBody({
   const { w, h } = useCell();
   const { t } = view.text;
   const sum = trees.reduce((total, tree) => total + tree.points, 0);
-  const top = trees.reduce((best, tree) =>
-    tree.points > best.points ? tree : best
+  const top = trees.reduce(
+    (best, tree) => (tree.points > best.points ? tree : best),
+    trees[0]
   );
   const nameOf = (tree: Tree) => t(`widget_cyberpunk_tree_${tree.id}`);
   const bar = (tree: Tree) => (
