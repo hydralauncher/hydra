@@ -465,7 +465,7 @@ export function LibraryFiltersMenu({
             </div>
           )}
 
-          {stores.length > 1 && (
+          {(stores.length > 1 || (isPhone && filters.store)) && (
             <>
               <TabMenuSeparator />
               <TabMenuHeading>

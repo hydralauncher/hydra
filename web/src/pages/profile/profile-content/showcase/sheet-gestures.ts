@@ -94,4 +94,5 @@ export function followSwipe(
   sheet.addEventListener("touchmove", handleMove, { passive: false, signal });
   sheet.addEventListener("touchend", handleEnd, { signal });
   sheet.addEventListener("touchcancel", release, { signal });
+  signal.addEventListener("abort", release);
 }
