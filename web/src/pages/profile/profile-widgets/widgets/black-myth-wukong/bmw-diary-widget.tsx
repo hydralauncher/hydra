@@ -250,7 +250,7 @@ function DiaryBody({
                       ) : (
                         <div key={id} className="bmw-row bmw-no">
                           <Fit n="grdk" />
-                          <span>None</span>
+                          <span>{view.t("widget_bmw_unknown")}</span>
                         </div>
                       )
                     )}

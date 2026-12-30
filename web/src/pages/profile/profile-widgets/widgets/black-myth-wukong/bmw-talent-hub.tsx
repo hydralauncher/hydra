@@ -81,6 +81,7 @@ export function TalentHub({
     const [used, total] = model.spent(model.trees[i]);
     const ty = H / 2 + q(ability ? 98 : 64);
     const extra = ability ? [] : mine(i);
+    const open = ability || extra.length > 0;
     const pip = q(24);
     let rows: number[][] = [];
     if (extra.length >= 2) {
@@ -96,8 +97,8 @@ export function TalentHub({
         key={i}
         type="button"
         className={cn("bmw-hb", { ab: ability, at: aimed === i })}
-        disabled={!id}
-        aria-label={id ? `${name}, ${used} / ${total}` : name}
+        disabled={!open}
+        aria-label={open ? `${name}, ${used} / ${total}` : name}
         style={{ left: x - W / 2, top: y - H / 2, width: W, height: H }}
         onPointerEnter={() => setAimed(i)}
         onPointerLeave={() => setAimed(-1)}
@@ -125,7 +126,7 @@ export function TalentHub({
           className="bmw-dn"
           style={{ ["--y" as string]: `${q(ability ? 18 : 26)}px` }}
         >
-          {id ? (
+          {open ? (
             <>
               <Mid n="hbn" x={W / 2} y={ty - q(19)} w={q(270)} h={q(100)} />
               <span
