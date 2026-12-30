@@ -65,7 +65,7 @@ export async function loadSessionFiles(key: string) {
 
 /** A problem with a running game, for the plugin's log. */
 function report(name: string, id: string | number, problem: string, message?: string) {
-  const line = `${name} (${id}): ${problem}${message ? `: ${message}` : ""}`;
+  const line = [`${name} (${id})`, problem, message].filter(Boolean).join(": ");
   console.error("Hydra:", line);
   void logProblem(line).catch(() => undefined);
 }
@@ -101,6 +101,12 @@ function runningApps(): SteamApp[] {
 
 /** Until the plugin's first look at the running games is done. */
 let booting = true;
+
+/**
+ * Saved sessions of a game that may still run: a running shortcut's lookup
+ * failed, so its game isn't known. The game's next start claims its session.
+ */
+const unclaimed = new Set<string>();
 
 /** The account, the library and the saves, when the plugin loads. */
 export async function boot() {
@@ -138,9 +144,12 @@ export async function boot() {
   const tracked = await getSessionsStartedAt();
   for (const key of status.data.running) {
     if (running.has(key)) continue;
-    // It may be the running shortcut whose lookup failed: catchUp tries again.
-    if (!lookupFailed) await gameClosed(key);
-    else if (tracked[key]) await trackSession(key, tracked[key], !status.data.notCounting.includes(key));
+    if (!lookupFailed) {
+      await gameClosed(key);
+      continue;
+    }
+    unclaimed.add(key);
+    if (tracked[key]) await trackSession(key, tracked[key], !status.data.notCounting.includes(key));
   }
   for (const [key, { title, shortcut, launched }] of running) {
     const counts = !status.data.notCounting.includes(key);
@@ -154,6 +163,8 @@ export async function boot() {
     }
   }
   booting = false;
+  // the unknown game can have closed meanwhile
+  closeUnclaimed();
 
   await syncLibrary();
   await refreshRecents();
@@ -184,7 +195,7 @@ async function trackSession(key: string, startedAt: number, counts: boolean) {
 /** While no game runs, saves made elsewhere are put in place. */
 async function sweepSaves() {
   const { sessions, pending } = useStore.getState();
-  if (Object.keys(sessions).length > 0 || Object.keys(pending).length > 0) return;
+  if (Object.keys(sessions).length > 0 || Object.keys(pending).length > 0 || unclaimed.size > 0) return;
   const changes = await sweep();
   if (!changes.ok) return;
   for (const { game, cloud } of changes.data) {
@@ -214,6 +225,7 @@ async function gameStarted(key: string, title: string, shortcut: boolean, launch
     report(title, key, `session start failed (${started.error})`, started.message);
     return;
   }
+  unclaimed.delete(key);
   if (!started.data) return;
   const { game, added, cloud, countsPlaytime } = started.data;
   const store = useStore.getState();
@@ -268,6 +280,7 @@ export function shortcutAdded(pending: PendingShortcut, started: SessionStart, l
 }
 
 async function gameClosed(key: string) {
+  unclaimed.delete(key);
   const store = useStore.getState();
   store.endSession(key);
   // With automatic sync on, the session's save uploads now.
@@ -324,6 +337,12 @@ function appClosed(appId: string) {
   if (key) void gameClosed(key);
 }
 
+/** The last game closed: so did the unidentified ones. */
+function closeUnclaimed(closing?: SteamApp) {
+  if (runningApps().some((app) => app.appid !== closing?.appid)) return;
+  for (const key of [...unclaimed]) void gameClosed(key);
+}
+
 const active = new Set<string>();
 /** Each app's start and close, one after the other. */
 const queues = new Map<string, Promise<void>>();
@@ -376,8 +395,6 @@ export function onAppLifetime(notification: AppLifetimeNotification) {
     const store = useStore.getState();
     const key = keyOf(appId);
     if (started || store.pending[appId] || (key && store.sessions[key])) appClosed(appId);
-    // A session whose shortcut was never identified ends with the last game.
-    if (runningApps().some((other) => other.appid !== app.appid)) return;
-    for (const left of Object.keys(useStore.getState().sessions)) void gameClosed(left);
+    closeUnclaimed(app);
   });
 }
