@@ -183,6 +183,14 @@ import {
   NineSolsDatabaseWidget,
   NineSolsNodesWidget,
 } from "../widgets/nine-sols/nine-sols-world-widgets";
+import type { VampireSurvivorsWidgetType } from "../widgets/vampire-survivors/vampire-survivors-types";
+import { VampireSurvivorsArcanasWidget } from "../widgets/vampire-survivors/arcanas-widget";
+import { VampireSurvivorsBestiaryWidget } from "../widgets/vampire-survivors/bestiary-widget";
+import { VampireSurvivorsPowerUpsWidget } from "../widgets/vampire-survivors/powerups-widget";
+import { VampireSurvivorsResultsWidget } from "../widgets/vampire-survivors/results-widget";
+import { VampireSurvivorsStagesWidget } from "../widgets/vampire-survivors/stages-widget";
+import { VampireSurvivorsSurvivorWidget } from "../widgets/vampire-survivors/survivor-widget";
+import { VampireSurvivorsTreasureWidget } from "../widgets/vampire-survivors/treasure-widget";
 import { Re4CapsWidget } from "../widgets/re4/re4-caps-widget";
 import { Re4CaseWidget } from "../widgets/re4/re4-case-widget";
 import { Re4MercenariesWidget } from "../widgets/re4/re4-mercenaries-widget";
@@ -232,7 +240,8 @@ export type StatsGame =
   | "resident-evil-7"
   | "hades"
   | "hades2"
-  | "nine-sols";
+  | "nine-sols"
+  | "vampire-survivors";
 
 export interface WidgetSpec extends WidgetShape {
   id: WidgetType;
@@ -361,6 +370,12 @@ const nineSols = (
   Component: ComponentType<WidgetProps>
 ): WidgetPresentation =>
   spec(id, "games", { flush: true, statsGame: "nine-sols", Component });
+
+const vampireSurvivors = (
+  id: VampireSurvivorsWidgetType,
+  Component: ComponentType<WidgetProps>
+): WidgetPresentation =>
+  spec(id, "games", { flush: true, statsGame: "vampire-survivors", Component });
 
 export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
   spec("now", "profile", {
@@ -602,6 +617,31 @@ export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
   nineSols("g_nine_sols_database", NineSolsDatabaseWidget),
   nineSols("g_nine_sols_heals", NineSolsHealsWidget),
   nineSols("g_nine_sols_qi", NineSolsQiWidget),
+  vampireSurvivors(
+    "g_vampire_survivors_treasure",
+    VampireSurvivorsTreasureWidget
+  ),
+  vampireSurvivors(
+    "g_vampire_survivors_survivor",
+    VampireSurvivorsSurvivorWidget
+  ),
+  vampireSurvivors(
+    "g_vampire_survivors_bestiary",
+    VampireSurvivorsBestiaryWidget
+  ),
+  vampireSurvivors(
+    "g_vampire_survivors_powerups",
+    VampireSurvivorsPowerUpsWidget
+  ),
+  vampireSurvivors(
+    "g_vampire_survivors_arcanas",
+    VampireSurvivorsArcanasWidget
+  ),
+  vampireSurvivors("g_vampire_survivors_stages", VampireSurvivorsStagesWidget),
+  vampireSurvivors(
+    "g_vampire_survivors_results",
+    VampireSurvivorsResultsWidget
+  ),
 ];
 
 const BY_ID = new Map(WIDGET_REGISTRY.map((item) => [item.id, item]));

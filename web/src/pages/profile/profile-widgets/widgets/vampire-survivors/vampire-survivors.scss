@@ -1,0 +1,721 @@
+$ink: #1b1b2c;
+$panel: #4a4f70;
+$white: #ffffff;
+$gold: #ffd34d;
+$dim: #c3c8e6;
+$lime: #e4ea32;
+$tip-ink: #2b2030;
+
+.vampire-survivors-fit {
+  &--treasure,
+  &--survivor,
+  &--bestiary,
+  &--powerups,
+  &--arcanas,
+  &--stages,
+  &--results {
+    background: $panel;
+  }
+}
+
+.vs-root {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  color: $white;
+  font:
+    22px / 1 VampireSurvivorsLana,
+    "Segoe UI",
+    sans-serif;
+  text-shadow: 0 2px 0 $ink;
+
+  * {
+    box-sizing: border-box;
+    min-width: 0;
+    image-rendering: pixelated;
+  }
+}
+
+.vs-panel {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 16px;
+  border: 12px solid transparent;
+  border-image: var(--vs-frame1-c4) 6 fill / 12px;
+  background: $panel;
+}
+
+.vs-title {
+  flex: none;
+  overflow: hidden;
+  line-height: 26px;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vs-sprite {
+  display: inline-block;
+  flex: none;
+  background-repeat: no-repeat;
+}
+
+.vs-cover {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.vs-smooth {
+  image-rendering: auto !important;
+}
+
+.vs-missing {
+  opacity: 0.55;
+}
+
+.vs-gold {
+  color: $gold;
+}
+
+.vs-dim {
+  color: $dim;
+}
+
+.vs-lime {
+  color: $lime;
+}
+
+.vs-center {
+  justify-content: center;
+  text-align: center;
+}
+
+.vs-big {
+  font-size: 33px;
+}
+
+.vs-cut {
+  overflow: hidden;
+  line-height: 26px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vs-wrap {
+  max-height: 72px;
+  overflow: hidden;
+  line-height: 24px;
+  overflow-wrap: anywhere;
+}
+
+.vs-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+
+  &__icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 32px;
+  }
+
+  &__value {
+    margin-left: auto;
+    padding-left: 10px;
+    white-space: nowrap;
+  }
+}
+
+.vs-rows {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: space-evenly;
+}
+
+button.vs-host {
+  position: relative;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-shadow: inherit;
+  appearance: none;
+  cursor: default;
+
+  &:hover,
+  &:focus-visible {
+    z-index: 2;
+    filter: brightness(1.15);
+  }
+
+  &:focus-visible {
+    outline: 2px solid $gold;
+    outline-offset: 1px;
+  }
+}
+
+.vs-tip-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  pointer-events: none;
+
+  > span {
+    position: fixed;
+    visibility: hidden;
+    display: block;
+  }
+}
+
+.vs-tip {
+  display: block;
+  max-width: 300px;
+  padding: 4px 6px;
+  border: 12px solid transparent;
+  border-image-slice: 8 fill;
+  border-image-width: 14px;
+  color: $tip-ink;
+  font:
+    18px / 21px VampireSurvivorsLana,
+    "Segoe UI",
+    sans-serif;
+  image-rendering: pixelated;
+
+  b {
+    display: block;
+    font-size: 22px;
+    font-weight: 400;
+    line-height: 25px;
+  }
+}
+
+.vs-frame {
+  border: 6px solid transparent;
+  border-image: var(--vs-frameb) 4 fill / 8px;
+}
+
+button.vs-frame {
+  border: 6px solid transparent;
+  border-image: var(--vs-frameb) 4 fill / 8px;
+}
+
+button.vs-frame--lit {
+  border-image-source: var(--vs-frameb-bold);
+}
+
+button.vs-frame--gold {
+  border-image-source: var(--vs-frameb-gold);
+  background: $panel;
+}
+
+.vs-grid {
+  display: grid;
+  flex: 1;
+  align-content: center;
+  justify-content: center;
+}
+
+.vs-pane {
+  position: relative;
+  display: grid;
+  overflow: hidden;
+  place-items: center;
+  border: 8px solid transparent;
+  border-image: var(--vs-frame5-c4) 11 / 16px;
+  isolation: isolate;
+
+  &__bg {
+    position: absolute;
+    inset: -4px;
+    z-index: -1;
+  }
+}
+
+.vs-portrait {
+  flex: none;
+}
+
+.vs-walker {
+  display: grid;
+  place-items: end center;
+}
+
+.vs-in {
+  animation: vs-in 0.4s ease-out both;
+}
+
+.vs-orn {
+  padding: 0;
+  border-width: 0;
+  border-image: none;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: calc(var(--vs-border) * -0.3);
+    border: var(--vs-border) solid transparent;
+    border-image: var(--vs-frame5-c4) 11 fill / var(--vs-border);
+  }
+}
+
+.vs-clip {
+  position: absolute;
+  overflow: hidden;
+}
+
+.vs-beams {
+  position: absolute;
+  inset: 0;
+  animation: vs-fade 0.4s 0.35s both;
+}
+
+.vs-chest {
+  position: absolute;
+  background-image: var(--vs-chest);
+  background-position-x: var(--vs-chest-rest);
+  animation: vs-chest 0.55s steps(8) backwards;
+}
+
+.vs-coin {
+  position: absolute;
+  pointer-events: none;
+  animation: vs-fall 4s linear infinite;
+}
+
+button.vs-disc {
+  position: absolute;
+}
+
+.vs-disc__back {
+  position: absolute;
+  inset: 0;
+}
+
+.vs-disc__icon {
+  position: relative;
+  display: grid;
+}
+
+.vs-disc__num {
+  position: absolute;
+  top: 92%;
+  left: 50%;
+  transform: translateX(-50%);
+  text-shadow:
+    1px 1px $ink,
+    -1px -1px $ink,
+    1px -1px $ink,
+    -1px 1px $ink;
+  white-space: nowrap;
+}
+
+.vs-spin {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  animation: vs-spin 9s linear infinite;
+
+  i {
+    position: absolute;
+    bottom: 0;
+    left: -2px;
+    width: 4px;
+    transform-origin: 50% 100%;
+    background: repeating-linear-gradient($white 0 3px, transparent 3px 4px);
+    mask: linear-gradient(transparent, #000 70%);
+  }
+}
+
+button.vs-gold-total {
+  position: absolute;
+  right: 0;
+  left: 0;
+  width: max-content;
+  margin: auto;
+}
+
+.vs-mini {
+  position: absolute;
+  top: 34px;
+  right: 16px;
+  display: grid;
+  gap: 8px;
+  width: 112px;
+  text-align: center;
+
+  &__figure {
+    font-size: 44px;
+  }
+
+  &__label {
+    font-size: 18px;
+    line-height: 21px;
+  }
+}
+
+.vs-survivor {
+  &--single {
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+    padding: 2px;
+  }
+
+  &--row {
+    flex-direction: row;
+    gap: 14px;
+    padding: 2px 6px 2px 2px;
+  }
+
+  &--tall {
+    gap: 10px;
+    padding: 4px;
+  }
+
+  &__side {
+    display: grid;
+    flex: 1;
+    gap: 10px;
+  }
+
+  &__top {
+    display: flex;
+    flex: 1;
+    gap: 16px;
+  }
+
+  &__col {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+  }
+
+  &--tall &__col {
+    padding: 4px 6px 0 0;
+  }
+
+  &__name {
+    max-height: 72px;
+    overflow: hidden;
+    font-size: 33px;
+    line-height: 36px;
+  }
+}
+
+.vs-arm {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  display: grid;
+  place-items: center;
+  border: 0 solid transparent;
+  border-image: var(--vs-frameb) 4 fill;
+  filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.4));
+}
+
+.vs-selector {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+  height: 86px;
+}
+
+button.vs-chr {
+  display: block;
+  border: 6px solid transparent;
+  border-image: var(--vs-frame1-c2) 6 fill / 8px;
+
+  &:hover,
+  &:focus-visible {
+    filter: none;
+    outline: 0;
+  }
+
+  &:hover::after,
+  &:focus-visible::after,
+  &.vs-chr--on::after {
+    content: "";
+    position: absolute;
+    inset: -11px;
+    border: 14px solid transparent;
+    border-image: var(--vs-select) 7 / 14px;
+  }
+}
+
+.vs-chr__who {
+  position: absolute;
+  bottom: 17px;
+  left: 0;
+  display: grid;
+  place-items: end center;
+  width: 58px;
+}
+
+.vs-chr__weapon {
+  position: absolute;
+  right: 0;
+  bottom: 18px;
+  filter: drop-shadow(1px 1px 0 rgba(0, 0, 0, 0.53));
+}
+
+.vs-chr__count {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  font-size: 18px;
+  text-align: center;
+  white-space: nowrap;
+
+  &--long {
+    bottom: 2px;
+    font-size: 14px;
+  }
+}
+
+.vs-bestiary-row {
+  padding: 0;
+
+  &__grid {
+    display: grid;
+    flex: 1;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 6px;
+  }
+
+  button.vs-bestiary-row__cell {
+    align-content: space-between;
+  }
+
+  &__art {
+    display: grid;
+    place-items: center;
+    height: 84px;
+  }
+}
+
+.vs-bestiary {
+  gap: 6px;
+  padding: 2px 4px 4px;
+
+  &__body {
+    display: flex;
+    flex: 1;
+    gap: 14px;
+    min-height: 0;
+  }
+
+  &__grid {
+    display: grid;
+    flex: 1;
+    gap: 4px;
+  }
+
+  &__detail {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  &__art {
+    flex: 1;
+  }
+}
+
+.vs-powerups {
+  gap: 6px;
+  padding: 4px 8px 6px;
+}
+
+button.vs-power {
+  align-content: space-evenly;
+  overflow: visible;
+  border: 6px solid transparent;
+  border-image: var(--vs-frame1-c2) 6 fill / 8px;
+
+  &:hover,
+  &:focus-visible {
+    filter: none;
+    outline: 0;
+  }
+
+  &:hover::after,
+  &:focus-visible::after {
+    content: "";
+    position: absolute;
+    inset: -11px;
+    border: 14px solid transparent;
+    border-image: var(--vs-select) 7 / 14px;
+  }
+}
+
+button.vs-power--max {
+  border-image-source: var(--vs-frame1-max);
+}
+
+.vs-power__row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.vs-power__text {
+  display: grid;
+  flex: 1;
+  justify-items: center;
+  gap: 5px;
+}
+
+.vs-power__name {
+  max-width: 100%;
+  line-height: 20px;
+}
+
+.vs-power__icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  border: 0 solid transparent;
+  border-image: var(--vs-framed) 4 fill;
+}
+
+.vs-checks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.vs-check {
+  background-image: var(--vs-check-off);
+  background-size: 100% 100%;
+
+  &--on {
+    background-image: var(--vs-check-on);
+  }
+}
+
+.vs-arcanas {
+  gap: 8px;
+  padding: 2px 4px 4px;
+}
+
+.vs-stages {
+  gap: 4px;
+  padding: 2px 4px 4px;
+
+  &__grid {
+    align-content: space-evenly;
+    gap: 6px 10px;
+  }
+}
+
+.vs-stage__name,
+.vs-stage__stat {
+  width: 100%;
+  font-size: 18px;
+}
+
+.vs-stage__name {
+  line-height: 20px;
+  text-align: left;
+}
+
+.vs-stat__clears {
+  gap: 4px;
+  margin-left: auto;
+}
+
+.vs-top-stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #000;
+}
+
+.vs-shade {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  padding: 26px 12px 10px;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.85) 45%);
+}
+
+.vs-results {
+  gap: 6px;
+  padding: 4px 14px 6px;
+
+  &--short {
+    padding: 4px 10px;
+  }
+
+  &--single {
+    justify-content: center;
+    gap: 12px;
+    padding: 6px;
+  }
+
+  &__row {
+    gap: 12px;
+  }
+}
+
+@keyframes vs-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@keyframes vs-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes vs-chest {
+  from {
+    background-position-x: 0;
+  }
+
+  to {
+    background-position-x: var(--vs-chest-run);
+  }
+}
+
+@keyframes vs-fall {
+  from {
+    transform: translateY(-30px);
+    opacity: 0;
+  }
+
+  15%,
+  85% {
+    opacity: 1;
+  }
+
+  to {
+    transform: translateY(60px);
+    opacity: 0;
+  }
+}
+
+@keyframes vs-spin {
+  to {
+    rotate: 360deg;
+  }
+}
