@@ -55,9 +55,12 @@ function useIconLayers(view: GeometryDashView, kind: IconKind) {
   useEffect(() => {
     if (!key || ready) return;
     let cancelled = false;
-    Promise.all(key.split(" ").map(probe)).then((loaded) => {
-      if (!cancelled) setResult({ key, ok: loaded.every(Boolean) });
-    });
+    const settle = (ok: boolean) => {
+      if (!cancelled) setResult({ key, ok });
+    };
+    Promise.all(key.split(" ").map(probe))
+      .then((loaded) => settle(loaded.every(Boolean)))
+      .catch(() => settle(false));
     return () => {
       cancelled = true;
     };
