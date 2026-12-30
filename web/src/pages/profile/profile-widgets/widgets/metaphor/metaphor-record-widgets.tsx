@@ -15,6 +15,7 @@ import {
 } from "./metaphor-parts";
 import { TipCard } from "./metaphor-tips";
 import { gameName, type MetaphorView } from "./metaphor-view";
+import { PAIR_WIDTH } from "./metaphor-view";
 import { metaphorWidget } from "./metaphor-widget";
 
 const ROCKS = ["q:kf1", "q:kf2", "q:kf3", "q:kf4"];
@@ -148,7 +149,7 @@ function rankingCard(ranking: Ranking, view: MetaphorView) {
 export const MetaphorRankingWidget = metaphorWidget({
   type: "g_metaphor_ranking",
   variant: (_size, width) =>
-    width >= 300
+    width >= PAIR_WIDTH
       ? { name: "v21", w: 348, h: 168 }
       : { name: "v11", w: 168, h: 168 },
   read: readRanking,

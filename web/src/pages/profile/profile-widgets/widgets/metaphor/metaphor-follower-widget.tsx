@@ -14,6 +14,7 @@ import {
 } from "./metaphor-parts";
 import { RankValue, TipCard } from "./metaphor-tips";
 import { gameName, pick, type MetaphorView } from "./metaphor-view";
+import { WIDE_WIDTH, MID_WIDTH } from "./metaphor-view";
 import { metaphorWidget } from "./metaphor-widget";
 
 const MAX_RANK = 8;
@@ -75,7 +76,12 @@ function Octagon({
   return (
     <span className="mf-oc" style={{ width: size, height: size }}>
       <Sprite view={view} id="octb" h={size * 0.94} className="mf-ob" />
-      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
+      <svg
+        width={size}
+        height={size}
+        viewBox={`0 0 ${size} ${size}`}
+        aria-hidden="true"
+      >
         {Array.from({ length: rank }, (_, i) => (
           <polygon
             key={i}
@@ -327,8 +333,10 @@ function followersCard(saved: Saved, view: MetaphorView) {
 export const MetaphorFollowersWidget = metaphorWidget({
   type: "g_metaphor_followers",
   variant: (size, width) => {
-    if (size.w === 4 && width >= 600) return { name: "v42", w: 708, h: 348 };
-    if (size.w >= 3 && width >= 440) return { name: "v32", w: 528, h: 348 };
+    if (size.w === 4 && width >= WIDE_WIDTH)
+      return { name: "v42", w: 708, h: 348 };
+    if (size.w >= 3 && width >= MID_WIDTH)
+      return { name: "v32", w: 528, h: 348 };
     return { name: "v22", w: 348, h: 348 };
   },
   read: readFollowers,

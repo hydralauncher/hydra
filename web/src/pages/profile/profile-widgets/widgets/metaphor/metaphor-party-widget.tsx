@@ -22,6 +22,7 @@ import {
 } from "./metaphor-parts";
 import { RankValue, TipCard } from "./metaphor-tips";
 import { gameName, pick, share, type MetaphorView } from "./metaphor-view";
+import { WIDE_WIDTH, MID_WIDTH } from "./metaphor-view";
 import { metaphorWidget } from "./metaphor-widget";
 
 const readParty = (data: Record<string, unknown>) => ({
@@ -359,8 +360,9 @@ function partyCard(party: Party, view: MetaphorView) {
 export const MetaphorPartyWidget = metaphorWidget({
   type: "g_metaphor_party",
   variant: (size, width) => {
-    if (size.w === 4 && width >= 600) return { name: "v42", w: 708, h: 348 };
-    if (width >= 440) return { name: "v32", w: 528, h: 348 };
+    if (size.w === 4 && width >= WIDE_WIDTH)
+      return { name: "v42", w: 708, h: 348 };
+    if (width >= MID_WIDTH) return { name: "v32", w: 528, h: 348 };
     return { name: "v22", w: 348, h: 348 };
   },
   read: readParty,

@@ -23,6 +23,7 @@ import {
 import { Meter, TipCard } from "./metaphor-tips";
 import { gearIcon } from "./metaphor-party-widget";
 import { gameName, pick, share, type MetaphorView } from "./metaphor-view";
+import { WIDE_WIDTH, PAIR_WIDTH } from "./metaphor-view";
 import { metaphorWidget } from "./metaphor-widget";
 
 const CATEGORY_ICONS: Record<string, string> = {
@@ -64,7 +65,7 @@ const categoryName = (view: MetaphorView, category: string) =>
   view.t(`widget_metaphor_category_${category}`);
 
 const small = (_size: unknown, width: number) =>
-  width >= 300
+  width >= PAIR_WIDTH
     ? { name: "v21", w: 348, h: 168 }
     : { name: "v11", w: 168, h: 168 };
 
@@ -356,7 +357,7 @@ export const MetaphorParametersWidget = metaphorWidget({
   hasControls: true,
 });
 
-const ROYAL = [12, 18, 33, 49, 53, 57];
+const ROYAL = new Set([12, 18, 33, 49, 53, 57]);
 const MASTERED_RANK = 20;
 
 const readArchetypes = (data: Record<string, unknown>) => ({
@@ -375,7 +376,7 @@ type Archetypes = ReturnType<typeof readArchetypes>;
 function archetypeCard(value: Archetypes, view: MetaphorView) {
   const ids = Object.keys(view.data.archetypes)
     .map(Number)
-    .filter((id) => !ROYAL.includes(id))
+    .filter((id) => !ROYAL.has(id))
     .sort((a, b) => a - b);
   const owned = ids.filter((id) => value.owned.has(id)).length;
   const mastered = ids.filter(
@@ -487,7 +488,7 @@ export const MetaphorArchetypesWidget = metaphorWidget({
   type: "g_metaphor_archetypes",
   variant: (size, width) => {
     if (size.h >= 2) return { name: "v22", w: 348, h: 348 };
-    return width >= 600
+    return width >= WIDE_WIDTH
       ? { name: "v41", w: 708, h: 168 }
       : { name: "narrow", w: 348, h: 168 };
   },

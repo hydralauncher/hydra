@@ -80,3 +80,7 @@ export const dayIndexOf = (days: number[], month: number, day: number) => {
   }
   return total + day - 1;
 };
+
+export const WIDE_WIDTH = 600;
+export const MID_WIDTH = 440;
+export const PAIR_WIDTH = 300;

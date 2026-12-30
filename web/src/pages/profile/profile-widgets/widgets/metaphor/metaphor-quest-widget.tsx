@@ -19,6 +19,7 @@ import {
 import { TipCard } from "./metaphor-tips";
 import { dragBar } from "./metaphor-drag";
 import { gameName, pick, two, type MetaphorView } from "./metaphor-view";
+import { WIDE_WIDTH } from "./metaphor-view";
 import { metaphorWidget } from "./metaphor-widget";
 import type { MetaphorQuestText } from "./metaphor-text";
 
@@ -567,7 +568,7 @@ function QuestBoard({ view, log }: Readonly<{ view: MetaphorView; log: Log }>) {
 export const MetaphorQuestsWidget = metaphorWidget({
   type: "g_metaphor_quests",
   variant: (_size, width) =>
-    width >= 600
+    width >= WIDE_WIDTH
       ? { name: "wide", w: 708, h: 348 }
       : { name: "narrow", w: 348, h: 348 },
   read: readLog,

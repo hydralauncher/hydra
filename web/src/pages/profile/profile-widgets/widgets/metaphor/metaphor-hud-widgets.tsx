@@ -35,6 +35,7 @@ import {
   wordAt,
   type MetaphorView,
 } from "./metaphor-view";
+import { WIDE_WIDTH, MID_WIDTH, PAIR_WIDTH } from "./metaphor-view";
 import { metaphorWidget } from "./metaphor-widget";
 
 const readCamp = (data: Record<string, unknown>) => ({
@@ -169,8 +170,9 @@ function campCard(camp: Camp, view: MetaphorView) {
 }
 
 const campVariant = (size: { w: number }, width: number) => {
-  if (size.w === 4 && width >= 600) return { name: "v41", w: 708, h: 168 };
-  if (size.w >= 3 && width >= 440) return { name: "v31", w: 528, h: 168 };
+  if (size.w === 4 && width >= WIDE_WIDTH)
+    return { name: "v41", w: 708, h: 168 };
+  if (size.w >= 3 && width >= MID_WIDTH) return { name: "v31", w: 528, h: 168 };
   return { name: "v21", w: 348, h: 168 };
 };
 
@@ -361,7 +363,7 @@ function dateCard(date: SaveDay, view: MetaphorView) {
 export const MetaphorDateWidget = metaphorWidget({
   type: "g_metaphor_date",
   variant: (_size, width) =>
-    width >= 300
+    width >= PAIR_WIDTH
       ? { name: "v21", w: 348, h: 168 }
       : { name: "v11", w: 168, h: 168 },
   read: readDay,
@@ -472,7 +474,13 @@ function Crown({
       <span className="mf-moon">
         <FitSprite view={view} id="moon" w={240} h={1000} />
       </span>
-      <svg className="mf-vs" width="528" height="168" viewBox="0 0 528 168">
+      <svg
+        className="mf-vs"
+        width="528"
+        height="168"
+        viewBox="0 0 528 168"
+        aria-hidden="true"
+      >
         {[1, 2, 3, 4, 5].map((level) => (
           <ellipse
             key={level}

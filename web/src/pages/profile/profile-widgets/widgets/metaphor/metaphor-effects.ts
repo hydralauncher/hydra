@@ -34,7 +34,7 @@ const shrinkFont = (
   min: number
 ) => {
   element.style.fontSize = "";
-  let size = parseFloat(getComputedStyle(element).fontSize);
+  let size = Number.parseFloat(getComputedStyle(element).fontSize);
   while (!fits(element) && size > min) {
     size -= 0.5;
     element.style.fontSize = `${size}px`;
@@ -84,15 +84,24 @@ export function useMetaphorFit(ref: RefObject<HTMLElement | null>) {
   });
   useEffect(() => {
     let cancelled = false;
-    document.fonts?.ready.then(() => {
+    void document.fonts?.ready.then(() => {
       if (!cancelled && ref.current) fitTexts(ref.current);
     });
     const onLoaded = () => {
       if (ref.current) fitTexts(ref.current);
     };
     document.fonts?.addEventListener("loadingdone", onLoaded);
+    const content = new MutationObserver(onLoaded);
+    if (ref.current) {
+      content.observe(ref.current, {
+        childList: true,
+        characterData: true,
+        subtree: true,
+      });
+    }
     return () => {
       cancelled = true;
+      content.disconnect();
       document.fonts?.removeEventListener("loadingdone", onLoaded);
     };
   }, [ref]);

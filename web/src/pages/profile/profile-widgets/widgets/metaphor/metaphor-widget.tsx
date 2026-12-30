@@ -128,7 +128,7 @@ function Card<T>({
   const text = useMetaphorText(assetsBaseUrl);
   const [measure, outer] = useElementSize<HTMLDivElement>();
 
-  if (art && text && !hasText(text)) {
+  if (art && text && (!hasText(text) || !art.item("bg"))) {
     return (
       <WidgetEmpty
         label={t(`widget_${spec.type}_name`)}

@@ -4544,9 +4544,17 @@
   transform: scale(0.29);
 }
 
-.mf-sv8.mf-narrow .mf-tr8,
-.mf-sv8.mf-narrow .mf-ab8 {
+.mf-sv8.mf-narrow .mf-tr8 {
   display: none;
+}
+
+.mf-sv8.mf-narrow .mf-ab8 {
+  top: auto;
+  bottom: 8px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: rgba(6, 12, 12, 0.86);
 }
 
 .mf-qs9.mf-narrow .mf-sh9,

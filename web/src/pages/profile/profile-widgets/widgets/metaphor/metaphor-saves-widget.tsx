@@ -24,10 +24,16 @@ import {
   type SavesImages,
 } from "./metaphor-saves-canvas";
 import type { MetaphorView } from "./metaphor-view";
+import { WIDE_WIDTH } from "./metaphor-view";
 import { metaphorWidget } from "./metaphor-widget";
 
 const MIN_SLOTS = 21;
 const PAGE = 3;
+const SCROLL_MAX_MS = 260;
+const SCROLL_BASE_MS = 150;
+const SCROLL_PER_ROW_MS = 22;
+const PAGER_RIGHT = 37;
+const PAGER_LEFT: Record<number, number> = { [-1]: 74, [1]: 38 };
 
 const readSaves = (data: Raw) => {
   return {
@@ -153,7 +159,7 @@ function SaveList({
   }, [atlasUrl, cursorUrl, schedule]);
 
   useLayoutEffect(() => {
-    paint.current();
+    schedule();
   });
 
   const move = (selected: number, scroll: number) => {
@@ -171,8 +177,8 @@ function SaveList({
       state.to = scroll;
       state.started = now;
       state.duration = Math.min(
-        260,
-        150 + Math.abs(scroll - state.scroll) * 22
+        SCROLL_MAX_MS,
+        SCROLL_BASE_MS + Math.abs(scroll - state.scroll) * SCROLL_PER_ROW_MS
       );
     }
     setScrolled(scroll);
@@ -207,7 +213,7 @@ function SaveList({
   };
 
   const point = (event: MouseEvent<HTMLDivElement>) => {
-    if (view.isEditing) return;
+    if (view.isEditing || (event.target as Element).closest(".mf-tr8")) return;
     const index = hit(event);
     if (index === motion.current.selected) return;
     if (index >= 0) setFocused(index);
@@ -282,7 +288,6 @@ function SaveList({
             className="mf-tr8"
             style={{ left: layout.width - 76 }}
             {...dragBar((part) => scrollTo(Math.round(part * maxScroll)))}
-            onClick={(event) => event.stopPropagation()}
           >
             <i
               className="mf-tk8"
@@ -299,14 +304,15 @@ function SaveList({
         />
       )}
       {!empty &&
-        !narrow &&
         [-1, 1].map((by) => (
           <button
             key={by}
             type="button"
             tabIndex={-1}
             className={cn("mf-ab8", by < 0 ? "mf-up" : "mf-dn")}
-            style={{ left: view.box.w - 37 }}
+            style={{
+              left: view.box.w - (narrow ? PAGER_LEFT[by] : PAGER_RIGHT),
+            }}
             aria-label={view.t(
               by < 0 ? "widget_metaphor_previous" : "widget_metaphor_next"
             )}
@@ -323,7 +329,7 @@ function SaveList({
 export const MetaphorSavesWidget = metaphorWidget({
   type: "g_metaphor_saves",
   variant: (_size, width) =>
-    width >= 600
+    width >= WIDE_WIDTH
       ? { name: "wide", w: 708, h: 348 }
       : { name: "narrow", w: 348, h: 348 },
   read: readSaves,

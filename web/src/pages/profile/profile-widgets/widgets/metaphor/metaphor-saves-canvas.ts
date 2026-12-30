@@ -43,9 +43,12 @@ export const savesLayout = (
     height: boxHeight / scale,
     x: narrow ? 40 : 523,
     row: narrow ? width - 60 : width - 658,
-    visible: narrow ? 6 : 4,
+    visible: narrow ? 5 : 4,
   };
 };
+
+const listBottom = (layout: SavesLayout) =>
+  layout.narrow ? ROW_TOP + layout.visible * ROW_STEP : layout.height;
 
 export const rowAt = (
   layout: SavesLayout,
@@ -53,7 +56,12 @@ export const rowAt = (
   y: number,
   scroll: number
 ) => {
-  if (x < layout.x || x > layout.x + layout.row || y < FIRST_ROW_EDGE) {
+  if (
+    x < layout.x ||
+    x > layout.x + layout.row ||
+    y < FIRST_ROW_EDGE ||
+    y > listBottom(layout)
+  ) {
     return -1;
   }
   const position = (y - ROW_TOP) / ROW_STEP + scroll;
@@ -107,13 +115,17 @@ export interface SavesFrame {
 }
 
 export const TRAIL_MS = 67;
+const CURSOR_FIRST_MS = 33;
+const CURSOR_SECOND_MS = 58;
+const CURSOR_INTRO_MS = 92;
+const CURSOR_LOOP_STEP_MS = 100;
 
 export function cursorFrameAt(view: MetaphorView, age: number) {
   const { e, n } = view.data.cursor;
-  if (age < 33) return 0;
-  if (age < 58) return 1;
-  if (age < 92) return 2;
-  return e + (Math.floor((age - 92) / 100) % n);
+  if (age < CURSOR_FIRST_MS) return 0;
+  if (age < CURSOR_SECOND_MS) return 1;
+  if (age < CURSOR_INTRO_MS) return 2;
+  return e + (Math.floor((age - CURSOR_INTRO_MS) / CURSOR_LOOP_STEP_MS) % n);
 }
 
 const WHITE = "#ffffff";
@@ -373,6 +385,10 @@ export function drawSaves(
   context.clearRect(0, 0, canvasWidth, height);
   context.textBaseline = "alphabetic";
   context.imageSmoothingQuality = "high";
+  context.save();
+  context.beginPath();
+  context.rect(0, 0, canvasWidth, listBottom(layout));
+  context.clip();
 
   frame.trail.forEach(({ index, age }) => {
     const progress = age / TRAIL_MS;
@@ -419,4 +435,5 @@ export function drawSaves(
     drawRow(index, index === frame.selected);
     context.restore();
   }
+  context.restore();
 }
