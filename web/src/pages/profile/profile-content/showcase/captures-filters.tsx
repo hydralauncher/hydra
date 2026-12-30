@@ -13,6 +13,7 @@ import {
   type CaptureGame,
   type CaptureSort,
 } from "./capture-model";
+import { LibraryFiltersIcon } from "./library-icons";
 import {
   TabMenu,
   TabMenuHeading,
@@ -98,6 +99,11 @@ export function CapturesGameMenu({
         if (!isOpen) return;
         fitBelowTrigger();
         onOpen();
+      }}
+      square={{
+        icon: <LibraryFiltersIcon size={20} />,
+        value: label,
+        isActive: value !== ALL_GAMES,
       }}
       trigger={
         <>
@@ -186,6 +192,10 @@ export function CapturesSortMenu({
       label={t("sort_by", { ns: "screenshots" })}
       track="profile_sort"
       minWidth={SORT_MENU_MIN_WIDTH}
+      square={{
+        icon: <SortDescIcon size={20} />,
+        value: t(selected.label),
+      }}
       trigger={
         <>
           <SortDescIcon size={16} />

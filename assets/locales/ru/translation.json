@@ -2450,7 +2450,12 @@
     "souvenir_visibility_failed": "Не удалось обновить видимость сувенира",
     "souvenirs_visibility_updated": "Видимость сувениров обновлена",
     "souvenirs_visibility_updated_description": "Теперь ваши сувениры видны: {{visibility}}.",
-    "loading_souvenirs": "Загрузка сувениров..."
+    "loading_souvenirs": "Загрузка сувениров...",
+    "widget_case_search": "Поиск игр",
+    "library_search_count_one": "Поиск по {{count}} игре",
+    "library_search_count_few": "Поиск по {{count}} играм",
+    "library_search_count_many": "Поиск по {{count}} играм",
+    "library_search_count_other": "Поиск по {{count}} игры"
   },
   "library": {
     "library": "Библиотека",

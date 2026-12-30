@@ -2482,6 +2482,8 @@
     "filters_show": "Show",
     "library_sort_title_asc": "Title A–Z",
     "library_sort_title_desc": "Title Z–A",
+    "library_search_count_one": "Search {{count}} game",
+    "library_search_count_other": "Search {{count}} games",
     "filter_hidden_games": "Hidden games",
     "filter_hidden_games_tip": "Only you can see hidden games.",
     "filter_only_completed": "Only 100% completed",

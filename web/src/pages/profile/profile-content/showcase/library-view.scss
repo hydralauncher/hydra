@@ -50,11 +50,5 @@
 
   &__sort {
     display: contents;
-
-    @include globals.phone {
-      display: flex;
-      flex: 1 1 100%;
-      justify-content: flex-end;
-    }
   }
 }

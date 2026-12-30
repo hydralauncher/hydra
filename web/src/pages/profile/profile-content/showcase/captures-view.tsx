@@ -10,6 +10,10 @@ import {
 import { useTranslation } from "react-i18next";
 import { ChevronDownIcon, LockIcon, TrophyIcon } from "@primer/octicons-react";
 import { ScreenshotLightbox } from "@renderer/components/screenshots";
+import {
+  PHONE_LAYOUT_QUERY,
+  useMediaQuery,
+} from "@renderer/components/sidebar/sidebar-state";
 import { userProfileContext } from "@renderer/context";
 import { useFeature, useFormat, useUserDetails } from "@renderer/hooks";
 import { buildProfilePath, getSouvenirKey } from "@shared";
@@ -154,6 +158,7 @@ function Captures({
   const { userDetails } = useUserDetails();
   const { isFeatureEnabled, Feature } = useFeature();
   const showCommentCount = isFeatureEnabled(Feature.ScreenshotComments);
+  const isPhone = useMediaQuery(PHONE_LAYOUT_QUERY);
   const userId = userProfile.id;
   const hasCloud = Boolean(userProfile.hasActiveSubscription);
   const topRef = useRef<HTMLDivElement>(null);
@@ -548,6 +553,35 @@ function Captures({
     );
   };
 
+  const chips = showsChips && (
+    <TabChips
+      label={t("tab_title", { ns: "screenshots" })}
+      chips={[
+        {
+          key: "all",
+          label: t("shots_all"),
+          count:
+            shotsTotal === undefined || souvenirsTotal === undefined
+              ? undefined
+              : shotsTotal + souvenirsTotal,
+          isSelected: isAll,
+          to: buildProfilePath(userId, "screenshots"),
+        },
+        {
+          key: "souvenirs",
+          label: t("souvenirs"),
+          icon: <TrophyIcon size={14} />,
+          count:
+            isMe && !hasCloud && souvenirsTotal === 0
+              ? undefined
+              : souvenirsTotal,
+          isSelected: !isAll,
+          to: buildProfilePath(userId, "souvenirs"),
+        },
+      ]}
+    />
+  );
+
   return (
     <div className="captures">
       <div ref={topRef} className="captures__top" />
@@ -562,63 +596,40 @@ function Captures({
         />
       )}
 
-      {showsToolbar && (
-        <TabToolbar>
-          <CountLabel
-            kind="shots"
-            shown={shownTotal}
-            total={countTotal}
-            isLoading={isCountLoading}
-          />
-          <CapturesGameMenu
-            games={games}
-            total={statuses.includes("loading") ? undefined : kindTotal}
-            value={game}
-            isComplete={areGamesComplete}
-            isDisabled={statuses.includes("loading") && !isFiltered}
-            onOpen={() => setNeedsAllCounts(true)}
-            onChange={changeGame}
-          />
-          <CapturesSortMenu
-            kind={kind}
-            sort={sort}
-            souvenirSort={souvenirSort}
-            isGrouped={isGrouped}
-            onSortChange={changeSort}
-            onSouvenirSortChange={changeSouvenirSort}
-            onGroupedChange={changeGrouping}
-          />
+      {(showsToolbar || (isPhone && showsChips)) && (
+        <TabToolbar chips={isPhone && chips}>
+          {showsToolbar && (
+            <>
+              <CountLabel
+                kind="shots"
+                shown={shownTotal}
+                total={countTotal}
+                isLoading={isCountLoading}
+              />
+              <CapturesGameMenu
+                games={games}
+                total={statuses.includes("loading") ? undefined : kindTotal}
+                value={game}
+                isComplete={areGamesComplete}
+                isDisabled={statuses.includes("loading") && !isFiltered}
+                onOpen={() => setNeedsAllCounts(true)}
+                onChange={changeGame}
+              />
+              <CapturesSortMenu
+                kind={kind}
+                sort={sort}
+                souvenirSort={souvenirSort}
+                isGrouped={isGrouped}
+                onSortChange={changeSort}
+                onSouvenirSortChange={changeSouvenirSort}
+                onGroupedChange={changeGrouping}
+              />
+            </>
+          )}
         </TabToolbar>
       )}
 
-      {showsChips && (
-        <TabChips
-          label={t("tab_title", { ns: "screenshots" })}
-          chips={[
-            {
-              key: "all",
-              label: t("shots_all"),
-              count:
-                shotsTotal === undefined || souvenirsTotal === undefined
-                  ? undefined
-                  : shotsTotal + souvenirsTotal,
-              isSelected: isAll,
-              to: buildProfilePath(userId, "screenshots"),
-            },
-            {
-              key: "souvenirs",
-              label: t("souvenirs"),
-              icon: <TrophyIcon size={14} />,
-              count:
-                isMe && !hasCloud && souvenirsTotal === 0
-                  ? undefined
-                  : souvenirsTotal,
-              isSelected: !isAll,
-              to: buildProfilePath(userId, "souvenirs"),
-            },
-          ]}
-        />
-      )}
+      {!isPhone && chips}
 
       {renderContent()}
       <div ref={endRef} />

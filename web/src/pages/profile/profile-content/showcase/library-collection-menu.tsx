@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import * as DropdownMenuPrimitive from "@radix-ui/react-dropdown-menu";
@@ -10,7 +10,7 @@ import {
 } from "@primer/octicons-react";
 import type { GameCollection } from "@types";
 import {
-  MENU_COLLISION_PADDING,
+  TabMenuContent,
   TabMenuHeading,
   TabMenuItem,
   TabMenuSeparator,
@@ -91,6 +91,9 @@ export function LibraryCollectionMenu({
   const { t } = useTranslation(["user_profile", "library"]);
   const actionRef = useRef<LibraryCollectionAction | null>(null);
   const clickRef = useRef<MouseEvent | null>(null);
+  const [shown, setShown] = useState(menu);
+  if (menu && menu !== shown) setShown(menu);
+  const name = shown?.collection.name ?? "";
   const choose = (action: LibraryCollectionAction) => () => {
     actionRef.current = action;
     if (clickRef.current) ignoreRepeatedPress(clickRef.current);
@@ -108,59 +111,55 @@ export function LibraryCollectionMenu({
           <span
             aria-hidden
             className="library-collection-anchor"
-            style={{ left: menu?.x ?? 0, top: menu?.y ?? 0 }}
+            style={{ left: shown?.x ?? 0, top: shown?.y ?? 0 }}
           />
         </DropdownMenuPrimitive.Trigger>,
         document.body
       )}
-      <DropdownMenuPrimitive.Portal>
-        <DropdownMenuPrimitive.Content
-          align="start"
-          loop
-          sideOffset={MENU_SIDE_OFFSET}
-          collisionPadding={MENU_COLLISION_PADDING}
-          aria-label={menu?.collection.name}
-          className="showcase-menu"
-          style={{ width: MENU_WIDTH }}
-          onClickCapture={({ nativeEvent }) => {
-            clickRef.current = nativeEvent.detail > 0 ? nativeEvent : null;
-          }}
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            const action = actionRef.current;
-            actionRef.current = null;
-            onClosed(action);
-          }}
-        >
-          <TabMenuHeading>{menu?.collection.name}</TabMenuHeading>
-          <TabMenuItem
-            icon={<PencilIcon size={16} />}
-            label={t("rename_collection", { ns: "library" })}
-            track="collection_edit"
-            onSelect={choose("rename")}
-          />
-          <TabMenuItem
-            icon={<PlusIcon size={16} />}
-            label={t("collection_show_on_overview")}
-            track="profile_collection_show_on_overview"
-            onSelect={choose("show-on-overview")}
-          />
-          <TabMenuItem
-            icon={<LinkIcon size={16} />}
-            label={t("collection_copy_link")}
-            track="profile_collection_copy_link"
-            onSelect={choose("copy")}
-          />
-          <TabMenuSeparator />
-          <TabMenuItem
-            icon={<TrashIcon size={16} />}
-            label={t("delete_collection", { ns: "library" })}
-            tone="danger"
-            track="collection_edit"
-            onSelect={choose("delete")}
-          />
-        </DropdownMenuPrimitive.Content>
-      </DropdownMenuPrimitive.Portal>
+      <TabMenuContent
+        label={name}
+        align="start"
+        sideOffset={MENU_SIDE_OFFSET}
+        style={{ width: MENU_WIDTH }}
+        onClose={onClose}
+        onClickCapture={({ nativeEvent }) => {
+          clickRef.current = nativeEvent.detail > 0 ? nativeEvent : null;
+        }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          const action = actionRef.current;
+          actionRef.current = null;
+          onClosed(action);
+        }}
+      >
+        <TabMenuHeading>{name}</TabMenuHeading>
+        <TabMenuItem
+          icon={<PencilIcon size={16} />}
+          label={t("rename_collection", { ns: "library" })}
+          track="collection_edit"
+          onSelect={choose("rename")}
+        />
+        <TabMenuItem
+          icon={<PlusIcon size={16} />}
+          label={t("collection_show_on_overview")}
+          track="profile_collection_show_on_overview"
+          onSelect={choose("show-on-overview")}
+        />
+        <TabMenuItem
+          icon={<LinkIcon size={16} />}
+          label={t("collection_copy_link")}
+          track="profile_collection_copy_link"
+          onSelect={choose("copy")}
+        />
+        <TabMenuSeparator />
+        <TabMenuItem
+          icon={<TrashIcon size={16} />}
+          label={t("delete_collection", { ns: "library" })}
+          tone="danger"
+          track="collection_edit"
+          onSelect={choose("delete")}
+        />
+      </TabMenuContent>
     </DropdownMenuPrimitive.Root>
   );
 }
