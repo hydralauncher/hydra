@@ -58,9 +58,27 @@ function EquipCard({ data, v }: Readonly<CardProps<EquipDesign>>) {
   const first = worn("weapon")
     ? "weapon"
     : (Object.keys(lo).find((slot) => worn(slot)) ?? "");
-  const { selected, popped, pick, onKeyDown } = usePicks<string>(first);
-  const items: Record<string, ReturnType<typeof view.item>> = {};
+  const curios = pad(list<number>(lo.curios), 2);
+  const soaks = pad(
+    list<number>(lo.soaks),
+    (view.item(lo.drink) as { so?: number } | undefined)?.so ?? 0
+  );
   const spellIds: Record<string, number | undefined> = {};
+  SPELL_ORDER.forEach((kind, index) => {
+    spellIds[`h${index}`] = list<number>(lo.spells).find(
+      (spell) => Math.floor(spell / 100) === kind
+    );
+  });
+  const itemOf = (key: string) => {
+    const index = Number(key.slice(1));
+    if (key in spellIds) return view.item(spellIds[key]);
+    if (key === `c${index}`) return view.item(curios[index]);
+    if (key === `s${index}`) return view.item(soaks[index]);
+    return worn(key);
+  };
+  const { selected, popped, pick, onKeyDown } = usePicks<string>(first, (key) =>
+    Boolean(itemOf(key))
+  );
 
   const { s, x: x0, gx } = v;
   const W = 286 * s;
@@ -76,25 +94,22 @@ function EquipCard({ data, v }: Readonly<CardProps<EquipDesign>>) {
     key: string,
     [x, by, scale]: [number, number, number],
     rank?: number
-  ) => {
-    if (item) items[key] = item;
-    return (
-      <ItemBox
-        key={key}
-        wide={wide}
-        item={item}
-        part={part}
-        x={x}
-        y={by}
-        s={scale}
-        rank={rank}
-        button={!v.still && Boolean(item)}
-        pressed={key === selected}
-        popped={key === popped}
-        onPick={() => pick(key)}
-      />
-    );
-  };
+  ) => (
+    <ItemBox
+      key={key}
+      wide={wide}
+      item={item}
+      part={part}
+      x={x}
+      y={by}
+      s={scale}
+      rank={rank}
+      button={!v.still && Boolean(item)}
+      pressed={key === selected}
+      popped={key === popped}
+      onPick={() => pick(key)}
+    />
+  );
 
   const rows = v.line ? [[...ROWS[0], ...ROWS[1]]] : ROWS;
   const nodes = rows.map((row, rowIndex) => {
@@ -143,11 +158,6 @@ function EquipCard({ data, v }: Readonly<CardProps<EquipDesign>>) {
   });
 
   const bs = s * (v.bs ?? 1);
-  const curios = pad(list<number>(lo.curios), 2);
-  const soaks = pad(
-    list<number>(lo.soaks),
-    (view.item(lo.drink) as { so?: number } | undefined)?.so ?? 0
-  );
   const nc = curios.length;
   const sg = v.sg ?? 10;
   const hz = v.hz ?? B * 0.92;
@@ -181,7 +191,6 @@ function EquipCard({ data, v }: Readonly<CardProps<EquipDesign>>) {
   );
 
   const curioY = y;
-  const spells = list<number>(lo.spells);
   const rowY2 = curioY + B + (v.g2 || v.gy);
   const lower = (
     <>
@@ -196,12 +205,8 @@ function EquipCard({ data, v }: Readonly<CardProps<EquipDesign>>) {
         gourd(curioY + cy0, spx, cp, cs)
       ) : (
         <>
-          {SPELL_ORDER.map((kind, index) => {
-            const id = spells.find((spell) => Math.floor(spell / 100) === kind);
-            const item = view.item(id);
-            const key = `h${index}`;
-            if (item) items[key] = item;
-            spellIds[key] = id;
+          {Object.keys(spellIds).map((key, index) => {
+            const item = itemOf(key);
             return (
               <HexBox
                 key={key}
@@ -222,7 +227,7 @@ function EquipCard({ data, v }: Readonly<CardProps<EquipDesign>>) {
     </>
   );
 
-  const chosen = items[selected];
+  const chosen = itemOf(selected);
   const res = v.line ? null : (
     <div
       className="bmw-res"
@@ -244,19 +249,26 @@ function EquipCard({ data, v }: Readonly<CardProps<EquipDesign>>) {
     <>
       <Background n="bg_gear" />
       <Pane>
-        <ArrowKeys
-          label={view.t("widget_g_bmw_equip_name")}
-          onKeyDown={onKeyDown}
-        >
-          {nodes}
-          {lower}
-        </ArrowKeys>
+        {v.still ? (
+          <>
+            {nodes}
+            {lower}
+          </>
+        ) : (
+          <ArrowKeys
+            label={view.t("widget_g_bmw_equip_name")}
+            onKeyDown={onKeyDown}
+          >
+            {nodes}
+            {lower}
+          </ArrowKeys>
+        )}
         {v.nm ? (
           <div
             className="bmw-nm1"
             style={{ left: x0, top: v.y - 30, width: top - 190 }}
           >
-            {view.T((chosen ?? worn(selected))?.n)}
+            {view.T(chosen?.n)}
           </div>
         ) : null}
         {res}
