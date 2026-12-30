@@ -22,4 +22,10 @@
     height: 28px;
     color: rgba(255, 255, 255, 0.95);
   }
+
+  &--plain {
+    display: inline-flex;
+    flex-shrink: 0;
+    color: globals.$soft-color;
+  }
 }

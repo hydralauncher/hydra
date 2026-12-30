@@ -13,6 +13,7 @@ import { useSubscription } from "@renderer/hooks/use-subscription";
 import { CaptureGameIcon } from "../profile-content/showcase/capture-game-icon";
 import { gameIcon, gameKey } from "../profile-widgets/widgets/game-art";
 import { ProfileDialog } from "./profile-dialog";
+import { ProfileDialogScroll } from "./profile-dialog-scroll";
 import "./stats-dialog.scss";
 
 interface StatProps {
@@ -103,7 +104,7 @@ export function StatsDialog({ onClose }: Readonly<{ onClose: () => void }>) {
       title={t("stats_and_activity")}
       onClose={onClose}
     >
-      <div className="stats-dialog__content profile-dialog__scroll">
+      <ProfileDialogScroll className="stats-dialog__content">
         <ul className="stats-dialog__stats" aria-busy={!userStats}>
           {!userStats &&
             Array.from({ length: 4 }, (_, index) => (
@@ -178,7 +179,14 @@ export function StatsDialog({ onClose }: Readonly<{ onClose: () => void }>) {
           >
             <CaptureGameIcon title={game.title} iconUrl={gameIcon(game)} />
             <span className="stats-dialog__game-text">
-              <b>{game.title}</b>
+              <span className="stats-dialog__game-title">
+                <b>{game.title}</b>
+                <GameVisibilityBadge
+                  variant="plain"
+                  isHiddenFromOthers={game.isHiddenFromOthers}
+                  isConcealed={game.isConcealed}
+                />
+              </span>
               {game.lastTimePlayed && (
                 <span>
                   {t("last_time_played", {
@@ -191,17 +199,12 @@ export function StatsDialog({ onClose }: Readonly<{ onClose: () => void }>) {
                 </span>
               )}
             </span>
-            <GameVisibilityBadge
-              hasPlainTitle
-              isHiddenFromOthers={game.isHiddenFromOthers}
-              isConcealed={game.isConcealed}
-            />
             <span className="stats-dialog__time">
               {formatPlayTime(game.playTimeInSeconds || 0)}
             </span>
           </Link>
         ))}
-      </div>
+      </ProfileDialogScroll>
     </ProfileDialog>
   );
 }

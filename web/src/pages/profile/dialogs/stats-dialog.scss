@@ -135,7 +135,7 @@
     min-width: 0;
 
     b,
-    span {
+    > span:last-child:not(:first-child) {
       overflow: hidden;
       white-space: nowrap;
       text-overflow: ellipsis;
@@ -148,11 +148,18 @@
       color: globals.$muted-color;
     }
 
-    span {
+    > span:last-child:not(:first-child) {
       font-size: globals.$small-font-size;
       line-height: 16px;
       color: globals.$subtle-color;
     }
+  }
+
+  &__game-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
   }
 
   &__time {

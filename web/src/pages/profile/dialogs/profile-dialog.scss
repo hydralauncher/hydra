@@ -103,6 +103,34 @@
     flex-direction: column;
   }
 
+  &__view {
+    position: relative;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset: auto 0 0;
+      height: 56px;
+      background: linear-gradient(transparent, rgba(0, 0, 0, 0.6));
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+
+    &--more::after {
+      opacity: 1;
+    }
+  }
+
+  &__end {
+    height: 1px;
+    margin-top: -1px;
+  }
+
   &__scroll {
     flex: 1;
     min-height: 0;

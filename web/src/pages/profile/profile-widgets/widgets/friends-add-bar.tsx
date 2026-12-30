@@ -1,77 +1,105 @@
-import type { FormEvent } from "react";
+import type { FormEvent, MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { CopyIcon, PersonAddIcon } from "@primer/octicons-react";
+import { PersonAddIcon } from "@primer/octicons-react";
+import { Link } from "react-router";
 import { Button } from "@renderer/components";
-import type { useAddFriend } from "../../profile-content/use-add-friend";
+import { useUserDetails } from "@renderer/hooks";
+import { useAddFriend } from "@renderer/pages/friends-window/use-add-friend";
+import { buildProfilePath } from "@shared";
+import type { FriendRequest } from "@types";
+import type { WidgetFriend } from "./friends-api";
+import { FriendAvatar } from "./friends-avatar";
+import { FriendRowPlaceholder } from "./friends-row";
+import { useFriendByCode } from "./use-friend-by-code";
 
 interface AddFriendBarProps {
-  adding: ReturnType<typeof useAddFriend>;
+  friends: WidgetFriend[];
+  sentRequests: FriendRequest[];
+  onVisit: (event: MouseEvent) => void;
 }
 
-export function AddFriendBar({ adding }: Readonly<AddFriendBarProps>) {
+export function AddFriendBar({
+  friends,
+  sentRequests,
+  onVisit,
+}: Readonly<AddFriendBarProps>) {
   const { t } = useTranslation("user_profile");
-  const {
-    myCode,
-    friendCode,
-    isAddingFriend,
-    changeFriendCode,
-    copyMyCode,
-    addFriend,
-    seeProfile,
-  } = adding;
+  const { t: tFriends } = useTranslation("friends_window");
+  const { userDetails } = useUserDetails();
+  const isFriend = (userId: string) => friends.some(({ id }) => id === userId);
+  const { friendCode, changeFriendCode, isSending, sendRequest } = useAddFriend(
+    { isFriend, onOpenProfile: () => undefined }
+  );
+  const lookup = useFriendByCode(friendCode);
+
+  const blockedReason = () => {
+    if (friendCode === userDetails?.id) return tFriends("cannot_add_yourself");
+    if (isFriend(friendCode)) return tFriends("already_friends");
+    if (sentRequests.some(({ id }) => id === friendCode)) return t("pending");
+    return null;
+  };
+  const reason = blockedReason();
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    addFriend();
+    void sendRequest();
   };
 
   return (
-    <section className="friends-dialog__add">
-      <h4 className="profile-dialog__heading">{t("add_friends")}</h4>
-      <form className="friends-dialog__add-form" onSubmit={submit}>
-        <label className="friends-dialog__search friends-dialog__code-field">
-          <PersonAddIcon size={16} />
-          <input
-            type="text"
-            autoComplete="off"
-            spellCheck={false}
-            value={friendCode}
-            placeholder={t("friend_code")}
-            aria-label={t("friend_code")}
-            onChange={(event) => changeFriendCode(event.target.value)}
-          />
-        </label>
-        <Button
-          type="button"
-          theme="outline"
-          data-track="friend_profile"
-          disabled={isAddingFriend}
-          onClick={seeProfile}
-        >
-          {t("see_profile")}
-        </Button>
-        <Button
-          type="submit"
-          data-track="friend_request_send"
-          disabled={isAddingFriend}
-        >
-          {isAddingFriend ? t("sending") : t("add")}
-        </Button>
-      </form>
-      {myCode && (
-        <p className="friends-dialog__my-code">
-          {t("your_friend_code")} <b>{myCode}</b>
-          <button
-            type="button"
-            data-track="profile_copy_code"
-            title={t("copy_friend_code")}
-            aria-label={t("copy_friend_code")}
-            onClick={copyMyCode}
-          >
-            <CopyIcon size={14} />
-          </button>
-        </p>
-      )}
-    </section>
+    <form className="friends-dialog__add" onSubmit={submit}>
+      <div aria-live="polite">
+        {lookup.status === "loading" && <FriendRowPlaceholder />}
+        {lookup.status === "missing" && (
+          <p className="friends-dialog__add-note">
+            {tFriends("friend_code_not_found")}
+          </p>
+        )}
+        {lookup.status === "error" && (
+          <p className="friends-dialog__add-note">{t("try_again")}</p>
+        )}
+        {lookup.status === "found" && (
+          <div className="friends-dialog__request">
+            <Link
+              to={buildProfilePath(friendCode)}
+              className="friends-row"
+              draggable={false}
+              data-track="friend_profile"
+              onClick={onVisit}
+            >
+              <FriendAvatar
+                friend={{ ...lookup.person, isOnline: false }}
+                hasStatus={false}
+              />
+              <span className="friends-row__text">
+                <b>{lookup.person.displayName}</b>
+                {reason && <span className="friends-row__line">{reason}</span>}
+              </span>
+            </Link>
+            {!reason && (
+              <Button
+                type="submit"
+                size="small"
+                data-track="friend_request_send"
+                disabled={isSending}
+              >
+                {isSending ? t("sending") : t("add")}
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
+      <label className="friends-dialog__search">
+        <PersonAddIcon size={16} />
+        <input
+          type="text"
+          autoComplete="off"
+          spellCheck={false}
+          value={friendCode}
+          placeholder={t("widget_friends_add")}
+          aria-label={t("widget_friends_add")}
+          onChange={(event) => changeFriendCode(event.target.value)}
+        />
+      </label>
+    </form>
   );
 }

@@ -4,6 +4,7 @@ import { userProfileContext } from "@renderer/context";
 import { useFormat } from "@renderer/hooks";
 import { formatMonthYear } from "../profile-widgets/tooltip/use-completion";
 import { ProfileDialog } from "./profile-dialog";
+import { ProfileDialogScroll } from "./profile-dialog-scroll";
 import "./badges-dialog.scss";
 
 export function BadgesDialog({ onClose }: Readonly<{ onClose: () => void }>) {
@@ -28,25 +29,27 @@ export function BadgesDialog({ onClose }: Readonly<{ onClose: () => void }>) {
       detail={formatNumber(earned.length)}
       onClose={onClose}
     >
-      <ul className="badges-dialog__grid profile-dialog__scroll">
-        {earned.map((badge) => {
-          const date = earnedAt.get(badge.name);
-          return (
-            <li key={badge.name} className="badges-dialog__badge">
-              <img src={badge.badge.url} alt="" loading="lazy" />
-              <b>{badge.title}</b>
-              <p>{badge.description}</p>
-              {date && (
-                <time dateTime={date}>
-                  {t("widget_tip_earned", {
-                    date: formatMonthYear(new Date(date), i18n.language),
-                  })}
-                </time>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+      <ProfileDialogScroll className="badges-dialog__content">
+        <ul className="badges-dialog__grid">
+          {earned.map((badge) => {
+            const date = earnedAt.get(badge.name);
+            return (
+              <li key={badge.name} className="badges-dialog__badge">
+                <img src={badge.badge.url} alt="" loading="lazy" />
+                <b>{badge.title}</b>
+                <p>{badge.description}</p>
+                {date && (
+                  <time dateTime={date}>
+                    {t("widget_tip_earned", {
+                      date: formatMonthYear(new Date(date), i18n.language),
+                    })}
+                  </time>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </ProfileDialogScroll>
     </ProfileDialog>
   );
 }

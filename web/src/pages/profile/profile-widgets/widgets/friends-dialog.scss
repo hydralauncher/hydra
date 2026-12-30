@@ -126,74 +126,22 @@
 
   &__add {
     flex: none;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    padding: 16px 24px 20px;
+    padding: 12px 16px 20px;
     border-top: 1px solid rgba(255, 255, 255, 0.08);
-  }
 
-  &__add-form {
-    display: flex;
-    gap: 8px;
-
-    @include globals.phone {
-      flex-wrap: wrap;
-    }
-
-    .button {
-      height: 40px;
-      min-height: 40px;
-      border-radius: 8px;
-      white-space: nowrap;
-
-      @include globals.phone {
-        flex: 1;
-      }
+    .friends-dialog__search {
+      margin: 0 8px;
     }
   }
 
-  &__code-field {
-    flex: 1;
-    margin: 0;
-
-    @include globals.phone {
-      flex: 1 0 100%;
-    }
-  }
-
-  &__my-code {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin: 0;
+  &__add-note {
+    margin: 0 8px 12px;
     font-size: globals.$hint-font-size;
-    line-height: 24px;
-    color: globals.$subtle-color;
+    line-height: 18px;
+    color: globals.$soft-color;
+  }
 
-    b {
-      font-weight: 600;
-      color: globals.$muted-color;
-      user-select: all;
-    }
-
-    button {
-      display: grid;
-      place-items: center;
-      width: 24px;
-      height: 24px;
-      border-radius: 6px;
-      color: globals.$soft-color;
-      cursor: pointer;
-
-      &:hover {
-        background: rgba(255, 255, 255, 0.08);
-        color: globals.$muted-color;
-      }
-
-      &:focus-visible {
-        outline: 2px solid globals.$muted-color;
-      }
-    }
+  [aria-live]:has(.friends-row) {
+    margin-bottom: 8px;
   }
 }

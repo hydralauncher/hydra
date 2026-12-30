@@ -1,11 +1,11 @@
-import { useMemo, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { SearchIcon } from "@primer/octicons-react";
 import { Button } from "@renderer/components";
-import { useFormat } from "@renderer/hooks";
+import { useFormat, useUserDetails } from "@renderer/hooks";
 import { ProfileDialog } from "../../dialogs/profile-dialog";
+import { ProfileDialogScroll } from "../../dialogs/profile-dialog-scroll";
 import { isPlainLeftClick } from "../../is-plain-left-click";
-import { useAddFriend } from "../../profile-content/use-add-friend";
 import { AddFriendBar } from "./friends-add-bar";
 import { SentRequests } from "./friends-sent-requests";
 import type { WidgetFriend } from "./friends-api";
@@ -42,9 +42,18 @@ export function FriendsDialog({
   const [query, setQuery] = useState("");
   const { data, status, retry } = useAllFriends(userId, isMe);
   const searchRef = useRef<HTMLInputElement>(null);
-  const adding = useAddFriend(isMe, onClose);
+  const { friendRequests, fetchFriendRequests } = useUserDetails();
 
   const friends = useMemo(() => data?.friends ?? [], [data]);
+  const sentRequests = useMemo(
+    () => friendRequests.filter(({ type }) => type === "SENT"),
+    [friendRequests]
+  );
+
+  useEffect(() => {
+    if (isMe) void fetchFriendRequests();
+  }, [isMe, fetchFriendRequests]);
+
   const isDone = status === "done";
   const needle = toSearchText(query);
   const matches = useMemo(
@@ -123,16 +132,12 @@ export function FriendsDialog({
           onChange={(event) => setQuery(event.target.value)}
         />
       </label>
-      <div
-        className="friends-dialog__list profile-dialog__scroll"
-        aria-busy={status === "loading"}
+      <ProfileDialogScroll
+        className="friends-dialog__list"
+        isBusy={status === "loading"}
       >
         {isMe && !needle && (
-          <SentRequests
-            requests={adding.sentRequests}
-            onCancel={adding.cancelRequest}
-            onVisit={closeOnVisit}
-          />
+          <SentRequests requests={sentRequests} onVisit={closeOnVisit} />
         )}
         {groups.map(
           (group) =>
@@ -183,8 +188,14 @@ export function FriendsDialog({
             {needle ? t("widget_friends_no_match") : t("widget_friends_empty")}
           </p>
         )}
-      </div>
-      {isMe && <AddFriendBar adding={adding} />}
+      </ProfileDialogScroll>
+      {isMe && (
+        <AddFriendBar
+          friends={friends}
+          sentRequests={sentRequests}
+          onVisit={closeOnVisit}
+        />
+      )}
     </ProfileDialog>
   );
 }
