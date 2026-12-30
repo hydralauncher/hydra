@@ -183,6 +183,8 @@ import {
   NineSolsDatabaseWidget,
   NineSolsNodesWidget,
 } from "../widgets/nine-sols/nine-sols-world-widgets";
+import type { MetaphorWidgetType } from "../widgets/metaphor/metaphor-types";
+import { metaphorWidgets } from "../widgets/metaphor/metaphor-widgets";
 import { Re4CapsWidget } from "../widgets/re4/re4-caps-widget";
 import { Re4CaseWidget } from "../widgets/re4/re4-case-widget";
 import { Re4MercenariesWidget } from "../widgets/re4/re4-mercenaries-widget";
@@ -232,7 +234,8 @@ export type StatsGame =
   | "resident-evil-7"
   | "hades"
   | "hades2"
-  | "nine-sols";
+  | "nine-sols"
+  | "metaphor-refantazio";
 
 export interface WidgetSpec extends WidgetShape {
   id: WidgetType;
@@ -361,6 +364,13 @@ const nineSols = (
   Component: ComponentType<WidgetProps>
 ): WidgetPresentation =>
   spec(id, "games", { flush: true, statsGame: "nine-sols", Component });
+
+const metaphor = (id: MetaphorWidgetType) =>
+  spec(id, "games", {
+    flush: true,
+    statsGame: "metaphor-refantazio",
+    Component: metaphorWidgets[id],
+  });
 
 export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
   spec("now", "profile", {
@@ -602,6 +612,20 @@ export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
   nineSols("g_nine_sols_database", NineSolsDatabaseWidget),
   nineSols("g_nine_sols_heals", NineSolsHealsWidget),
   nineSols("g_nine_sols_qi", NineSolsQiWidget),
+  metaphor("g_metaphor_camp"),
+  metaphor("g_metaphor_date"),
+  metaphor("g_metaphor_virtues"),
+  metaphor("g_metaphor_followers"),
+  metaphor("g_metaphor_items"),
+  metaphor("g_metaphor_equipment"),
+  metaphor("g_metaphor_parameters"),
+  metaphor("g_metaphor_party"),
+  metaphor("g_metaphor_calendar"),
+  metaphor("g_metaphor_archetypes"),
+  metaphor("g_metaphor_saves"),
+  metaphor("g_metaphor_quests"),
+  metaphor("g_metaphor_ranking"),
+  metaphor("g_metaphor_battle"),
 ];
 
 const BY_ID = new Map(WIDGET_REGISTRY.map((item) => [item.id, item]));

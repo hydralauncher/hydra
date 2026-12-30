@@ -1,5 +1,4 @@
 import {
-  useContext,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -9,13 +8,11 @@ import {
 import cn from "classnames";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
-import { userProfileContext } from "@renderer/context";
 import { useGameArt, type GameArt } from "./game-art";
-import type { SlotSection } from "./slot-section";
 import { WidgetEmpty } from "../widget-empty";
 import type { WidgetType } from "../../layout/layout-document";
 import type { WidgetProps } from "../widget-props";
-import { useStatsSection } from "./stats-section";
+import { StatsGate, type StatsData } from "./stats-gate";
 import "../widget-text.scss";
 import "./stats-widget.scss";
 
@@ -145,7 +142,7 @@ function StatsCard<N, T>({
 }: Readonly<{
   kit: StatsGameKit<N>;
   spec: StatsWidgetSpec<N, T>;
-  section: SlotSection & { data: Record<string, unknown> };
+  section: StatsData;
   size: WidgetProps["size"];
   isEditing: boolean;
 }>) {
@@ -209,42 +206,22 @@ export function createStatsWidget<K extends WidgetType, N>(
       size,
       isEditing,
     }: Readonly<WidgetProps>) {
-      const { isMe } = useContext(userProfileContext);
-      const { t } = useTranslation("user_profile");
-      const { section, pending, unsaved } = useStatsSection(
-        widgetId,
-        settings,
-        type,
-        isEditing
-      );
-      const label = t(`widget_${type}_name`);
-      const prefix = `${localePrefix(kit)}_empty`;
-
-      if (!section) {
-        if (pending) return <div className="stats-fit" />;
-        return (
-          <WidgetEmpty
-            label={label}
-            text={t(unsaved ? `${prefix}_after_save` : `${prefix}_no_stats`)}
-          />
-        );
-      }
-
-      const { data, state } = section;
-      if (state !== "ok" || !data) {
-        let message = t(`${prefix}_no_stats`);
-        if (state === "hidden") message = t(`${prefix}_hidden`);
-        else if (isMe) message = t(`${prefix}_no_stats_owner`);
-        return <WidgetEmpty label={label} text={message} />;
-      }
       return (
-        <StatsCard
-          kit={kit}
-          spec={spec}
-          section={{ ...section, data }}
-          size={size}
-          isEditing={isEditing}
-        />
+        <StatsGate
+          type={type}
+          prefix={localePrefix(kit)}
+          widget={{ widgetId, settings, isEditing }}
+        >
+          {(section) => (
+            <StatsCard
+              kit={kit}
+              spec={spec}
+              section={section}
+              size={size}
+              isEditing={isEditing}
+            />
+          )}
+        </StatsGate>
       );
     };
   };
