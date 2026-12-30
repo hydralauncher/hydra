@@ -1,4 +1,5 @@
 $edit-layer-z-index: 1200;
+$tip-z-index: 1400;
 $slab-ease: cubic-bezier(0.22, 1, 0.36, 1);
 $wt-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 $overlap-red: #e5484d;
@@ -25,4 +26,11 @@ $float-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
     background-color: $float-bg;
     backdrop-filter: none;
   }
+}
+
+@mixin tip-surface {
+  padding: 10px 12px;
+  border-radius: 8px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  @include glass;
 }

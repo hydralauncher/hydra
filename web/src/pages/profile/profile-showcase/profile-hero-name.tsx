@@ -5,6 +5,7 @@ import Skeleton from "react-loading-skeleton";
 import { userProfileContext } from "@renderer/context";
 import { useToast } from "@renderer/hooks";
 import { bridge } from "@renderer/platform";
+import { useTip, whenClamped } from "../profile-widgets/tooltip/use-tip";
 
 const COPIED_FEEDBACK_MS = 1200;
 
@@ -13,6 +14,7 @@ export function ProfileHeroName() {
   const { showSuccessToast } = useToast();
   const { t } = useTranslation("user_profile");
   const [isCopied, setIsCopied] = useState(false);
+  const tip = useTip();
 
   useEffect(() => {
     if (!isCopied) return;
@@ -36,12 +38,7 @@ export function ProfileHeroName() {
     <div className="profile-showcase-hero__name-row">
       <h1
         className="profile-showcase-hero__name"
-        onMouseEnter={({ currentTarget }) => {
-          currentTarget.title =
-            currentTarget.scrollWidth > currentTarget.clientWidth
-              ? userProfile.displayName
-              : "";
-        }}
+        {...tip(whenClamped(userProfile.displayName))}
       >
         {userProfile.displayName}
       </h1>

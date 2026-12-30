@@ -213,6 +213,7 @@ function ProfileShowcaseHeroContent({
                 {currentGame.title}
               </Link>
               <GameVisibilityBadge
+                hasPlainTitle
                 isHiddenFromOthers={
                   "isHiddenFromOthers" in currentGame &&
                   currentGame.isHiddenFromOthers === true

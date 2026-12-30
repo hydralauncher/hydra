@@ -10,10 +10,7 @@ import {
 import { useAppSelector } from "@renderer/hooks";
 import type { LoginStreak, PassiveProgress, PassiveType } from "@types";
 import { useProfileAccent } from "../../profile-showcase/use-profile-accent";
-import {
-  PASSIVES_PENDING_TOOLTIP_ID,
-  PendingModerationBadge,
-} from "../pending-moderation-badge";
+import { PendingModerationBadge } from "../pending-moderation-badge";
 import { STREAK_DAYS_SHOWN, buildStreakDays } from "../streak-days";
 
 const PASSIVE_RULE_KEYS: Partial<Record<PassiveType, string>> = {
@@ -127,10 +124,7 @@ export const EarnCard = memo(function EarnCard({
                     <strong>{t(`passive_${passive.type}`)}</strong>
                     <span>
                       {ruleKey ? `${t(ruleKey)} · ${today}` : today}
-                      <PendingModerationBadge
-                        count={passive.pending}
-                        tooltipId={PASSIVES_PENDING_TOOLTIP_ID}
-                      />
+                      <PendingModerationBadge count={passive.pending} />
                     </span>
                   </div>
                   <span className="missions-card__xp">+{passive.xp} XP</span>
