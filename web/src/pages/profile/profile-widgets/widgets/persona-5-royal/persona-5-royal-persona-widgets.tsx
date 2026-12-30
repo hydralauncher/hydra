@@ -23,16 +23,17 @@ import {
 } from "./persona-5-royal-parts";
 import {
   PersonaTip,
+  SkillIcon,
   SkillTip,
   Tip,
   TipHost,
   TipLines,
   TipTitle,
-  useElement,
 } from "./persona-5-royal-tips";
 import { persona5RoyalWidget } from "./persona-5-royal-widget";
 
 const TALL_FROM_PX = 250;
+const STOCK_FROM_PX = 480;
 const STOCK_SIZE = 12;
 const PERSONA_ART = { w: 230, h: 196 };
 const STATS = ["st", "ma", "en", "ag", "lu"];
@@ -101,8 +102,11 @@ function NoPersona({ className }: Readonly<{ className: string }>) {
 
 function PersonaCard({ stock }: Readonly<{ stock: readonly PersonaInfo[] }>) {
   const { box, table, name, say, number } = useGame();
-  const elementOf = useElement();
-  const className = `p5r-persona--${box.h >= TALL_FROM_PX ? "tall" : cardWidth(box.w)}`;
+  const isTall = box.h >= TALL_FROM_PX;
+  const hasStock = isTall || box.w >= STOCK_FROM_PX;
+  const className = cn(`p5r-persona--${isTall ? "tall" : cardWidth(box.w)}`, {
+    "p5r-persona--slim": !hasStock,
+  });
   const [persona, ...others] = stock;
   if (!persona) return <NoPersona className={className} />;
   const { trait, experience } = persona;
@@ -152,32 +156,34 @@ function PersonaCard({ stock }: Readonly<{ stock: readonly PersonaInfo[] }>) {
       <div className="p5r-persona__skills">
         {persona.skills.map((skill) => (
           <TipHost key={skill} className="p5r-persona__skill">
-            <Sprite id={`ic:${elementOf(skill)}`} fit={[36, 12]} />
+            <SkillIcon skill={skill} />
             <FitText>{name(skill)}</FitText>
             <SkillTip skill={skill} />
           </TipHost>
         ))}
       </div>
-      <div className="p5r-persona__stock">
-        <div className="p5r-persona__stock-head">
-          <span className="p5r-persona__stock-label">{say("stock")}</span>
-          <Digits value={stock.length} set="hd" h={14} />
-          <em>{`/${STOCK_SIZE}`}</em>
+      {hasStock && (
+        <div className="p5r-persona__stock">
+          <div className="p5r-persona__stock-head">
+            <span className="p5r-persona__stock-label">{say("stock")}</span>
+            <Digits value={stock.length} set="hd" h={14} />
+            <em>{`/${STOCK_SIZE}`}</em>
+          </div>
+          <div className="p5r-persona__stock-list">
+            {others.map((other, index) => (
+              <TipHost
+                key={`${other.id}:${index}`}
+                className="p5r-persona__stock-item"
+                style={vars({ "--k": index, "--odd": index % 2 })}
+              >
+                <FitText>{name(other.name)}</FitText>
+                <b>{say("level_short", { level: other.level })}</b>
+                <PersonaTip persona={other} />
+              </TipHost>
+            ))}
+          </div>
         </div>
-        <div className="p5r-persona__stock-list">
-          {others.map((other, index) => (
-            <TipHost
-              key={`${other.id}:${index}`}
-              className="p5r-persona__stock-item"
-              style={vars({ "--k": index, "--odd": index % 2 })}
-            >
-              <FitText>{name(other.name)}</FitText>
-              <b>{say("level_short", { level: other.level })}</b>
-              <PersonaTip persona={other} />
-            </TipHost>
-          ))}
-        </div>
-      </div>
+      )}
     </div>
   );
 }

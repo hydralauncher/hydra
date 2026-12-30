@@ -2202,6 +2202,10 @@ $font-condensed:
       animation-duration: 1.4s;
     }
   }
+
+  .p5r-no-element {
+    flex: none;
+  }
 }
 
 .p5r-persona--empty {
@@ -2374,6 +2378,17 @@ $font-condensed:
       zoom: 1;
     }
   }
+
+  .p5r-persona__stock-head {
+    gap: 2px;
+    margin-left: 0;
+
+    .p5r-persona__stock-label {
+      letter-spacing: 0;
+      padding: 2px 5px 3px;
+      margin-right: 3px;
+    }
+  }
 }
 
 .p5r-persona--narrow {
@@ -2381,6 +2396,37 @@ $font-condensed:
     .p5r-banner {
       left: -8px;
       padding-left: 18px;
+    }
+  }
+}
+
+.p5r-persona--slim {
+  .p5r-persona__stats {
+    width: auto;
+    right: 10px;
+  }
+
+  .p5r-persona__skills {
+    width: auto;
+    right: 8px;
+  }
+
+  &.p5r-persona--empty {
+    .p5r-persona__mask {
+      left: 200px;
+    }
+  }
+}
+
+.p5r-persona--medium {
+  .p5r-persona__stock-head {
+    gap: 2px;
+    margin-left: 0;
+
+    .p5r-persona__stock-label {
+      letter-spacing: 0;
+      padding: 2px 5px 3px;
+      margin-right: 3px;
     }
   }
 }
@@ -4204,6 +4250,10 @@ $font-condensed:
 
   .p5r-awards__part {
     position: absolute;
+
+    &.is-dot {
+      clip-path: inset(0 0 21% 0);
+    }
   }
 
   .p5r-awards__scrollbar {
@@ -5088,6 +5138,10 @@ $font-condensed:
     font:
       700 11px/1.25 Arial,
       sans-serif;
+  }
+
+  .p5r-no-element {
+    flex: none;
   }
 }
 

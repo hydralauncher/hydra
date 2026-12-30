@@ -11,7 +11,7 @@ const PANEL_RINGS = [1, 0.8, 0.62, 0.45, 0.28];
 const TITLE = { w: 200, size: 19 };
 const STAT_KEYS = ["st", "ma", "en", "ag", "lu"];
 const MAX_STAT = 99;
-const PASSIVE = "passive";
+const ELEMENT_ICON = { w: 36, h: 12 };
 const HASH_STEP = 7919;
 const RANDOM = { step: 1103515245, shift: 12345, size: 2147483648 };
 const DAY_NUMBER = { widthShare: 1.5, monthShare: 0.8 };
@@ -148,9 +148,14 @@ export const TipDay = ({
   </span>
 );
 
-export function useElement() {
+export function SkillIcon({ skill }: Readonly<{ skill: string }>) {
   const { names } = useGame();
-  return (skill: string) => names.elements[skill] ?? PASSIVE;
+  const element = names.elements[skill];
+  const { w, h } = ELEMENT_ICON;
+  if (!element) {
+    return <i className="p5r-no-element" style={{ width: w, height: h }} />;
+  }
+  return <Sprite id={`ic:${element}`} fit={[w, h]} />;
 }
 
 export function PersonaTitle({ persona }: Readonly<{ persona: PersonaInfo }>) {
@@ -173,7 +178,6 @@ export function PersonaTitle({ persona }: Readonly<{ persona: PersonaInfo }>) {
 
 export function PersonaSheet({ persona }: Readonly<{ persona: PersonaInfo }>) {
   const { name, say } = useGame();
-  const elementOf = useElement();
   return (
     <>
       <span className="p5r-tip__stats">
@@ -194,7 +198,7 @@ export function PersonaSheet({ persona }: Readonly<{ persona: PersonaInfo }>) {
       <span className="p5r-tip__skills">
         {persona.skills.map((skill, index) => (
           <span key={skill} style={vars({ "--i": index })}>
-            <Sprite id={`ic:${elementOf(skill)}`} fit={[36, 12]} />
+            <SkillIcon skill={skill} />
             <span>{name(skill)}</span>
           </span>
         ))}
@@ -211,14 +215,18 @@ export const PersonaTip = ({ persona }: Readonly<{ persona: PersonaInfo }>) => (
 );
 
 export function SkillTip({ skill }: Readonly<{ skill: string }>) {
-  const { table } = useGame();
-  const element = useElement()(skill);
+  const { table, names, name } = useGame();
+  const element = names.elements[skill];
   return (
     <Tip tone="dark" kind="skill">
-      <span className="p5r-tip__element">
-        <Sprite id={`ic:${element}`} fit={[72, 24]} />
-        <b>{table.elements[element]}</b>
-      </span>
+      {element ? (
+        <span className="p5r-tip__element">
+          <Sprite id={`ic:${element}`} fit={[72, 24]} />
+          <b>{table.elements[element]}</b>
+        </span>
+      ) : (
+        <TipTitle>{name(skill)}</TipTitle>
+      )}
       {table.help[skill] && <p>{table.help[skill]}</p>}
     </Tip>
   );

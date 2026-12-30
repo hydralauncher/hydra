@@ -21,6 +21,8 @@ const LINE_ROOM_PX = 4;
 const HALF = 0.5;
 const HIGHLIGHT = { w: 452, room: 82, ms: 3700 };
 const NUMBER_GAP = 2;
+const COMMA = ",";
+const DOT = ".";
 const RIBBON_STEP = 760;
 const RIBBON_EDGE = 600;
 const RIBBON_HEIGHTS = [252, 292, 236, 274];
@@ -195,7 +197,10 @@ export function Highlight({
 
 function useWidthOf(prefix: string, gap: number) {
   const { sprite } = useGame();
-  return (char: string) => (sprite(`${prefix}${char}`)?.[3] ?? 0) * HALF - gap;
+  return (char: string) => {
+    const rect = sprite(`${prefix}${char}`) ?? sprite(`${prefix}${COMMA}`);
+    return (rect?.[3] ?? 0) * HALF - gap;
+  };
 }
 
 function PartRow({
@@ -225,7 +230,8 @@ function PartRow({
     return (
       <Part
         key={index}
-        id={`${prefix}${char}`}
+        id={`${prefix}${char === DOT ? COMMA : char}`}
+        className={char === DOT ? "is-dot" : undefined}
         x={at}
         y={y}
         tint={colorOf(index)}
@@ -347,10 +353,8 @@ function RegistryValue({ share }: Readonly<{ share: number }>) {
   );
 }
 
-const grouped = (value: number) => value.toLocaleString("en-US");
-
 function AwardValue({ award }: Readonly<{ award: Award }>) {
-  const { sprite, say } = useGame();
+  const { sprite, say, number } = useGame();
   const { id, progress, goal, isDone } = award;
   const value = Math.min(progress, goal);
   if (id === REGISTRY_AWARD) {
@@ -372,7 +376,7 @@ function AwardValue({ award }: Readonly<{ award: Award }>) {
     );
   }
   const isMaximum = id === MAXIMUM_AWARD;
-  const own = grouped(value);
+  const own = number(value);
   const label = sprite("w:mx");
   const labelZoom = label ? Math.min(HALF, MAXIMUM.w / label[3]) : HALF;
   return (
@@ -387,7 +391,7 @@ function AwardValue({ award }: Readonly<{ award: Award }>) {
         />
       )}
       <PartRow
-        text={isMaximum ? own : `${own}/${grouped(goal)}`}
+        text={isMaximum ? own : `${own}/${number(goal)}`}
         prefix="w:n"
         x={VALUE_AT.x + (isMaximum ? MAXIMUM.shift : 0)}
         y={VALUE_AT.y}
