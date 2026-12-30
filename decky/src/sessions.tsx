@@ -297,7 +297,7 @@ export function shortcutAdded(pending: PendingShortcut, started: SessionStart, l
   const choose = game.shop === "custom" && !!pending.info.hasCloud;
   notify(
     "session_counts",
-    choose ? "This session counts. Choose its save folder after you quit." : "This session counts.",
+    choose ? "This session counts. Choose its save location after you quit." : "This session counts.",
     game,
     linked ? title : `${title} added to Hydra`
   );
@@ -330,7 +330,7 @@ async function gameClosed(key: string) {
   // A custom game's saves are where the player says.
   if (game?.shop === "custom" && cloud.available) {
     await loadSaves(key);
-    if (needsFolder(useStore.getState(), key)) notify("choose_folder", `${title}: choose its save folder.`, game);
+    if (needsFolder(useStore.getState(), key)) notify("choose_folder", `${title}: choose its save location.`, game);
   }
   await refreshRecents();
   await sweepSaves();

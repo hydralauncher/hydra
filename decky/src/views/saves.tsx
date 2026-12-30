@@ -1,11 +1,9 @@
 // A game's save folders: the ones Hydra found, the ones the player chose,
 // and for a custom game without one, the files its last session wrote.
 
-import { FileSelectionType, openFilePicker } from "@decky/api";
 import {
-  ButtonItem,
   ConfirmModal,
-  Field,
+  DialogButton,
   Menu,
   MenuItem,
   PanelSection,
@@ -13,7 +11,7 @@ import {
   showContextMenu,
   showModal,
 } from "@decky/ui";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import {
   addSaveLocation,
   changeSaveLocation,
@@ -25,11 +23,11 @@ import {
   type SessionFile,
 } from "../backend";
 import { notify } from "../sessions";
+import { failureText, formatSize, formatWhen } from "../format";
 import { useStore } from "../store";
 import { click, useDialogUsage } from "../usage";
-import { ATTENTION } from "./rows";
-
-const MUTED = "#b8bcbf";
+import { pickSaveLocation } from "./picker";
+import { Card, Note, Opt, State } from "./ui";
 
 const FAILURES: Record<string, string> = {
   cloud_save_custom_path_empty: "Nothing to back up there.",
@@ -41,127 +39,14 @@ const FAILURES: Record<string, string> = {
   game_running: "Quit the game first.",
 };
 
-type Kind = "dir" | "file";
-
 function knownFailure(code: string): string | null {
   if (FAILURES[code]) return FAILURES[code];
   if (code.includes("overlap")) return "Hydra already backs up part of that location.";
   return null;
 }
 
-function failureOf(answer: { error: string; message?: string }): string {
-  return knownFailure(answer.error) ?? answer.message ?? "Something went wrong.";
-}
-
-function FolderIcon() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <path d="M2.5 6.2A1.7 1.7 0 0 1 4.2 4.5h5l2.1 2.3h8.5a1.7 1.7 0 0 1 1.7 1.7v10a1.7 1.7 0 0 1-1.7 1.7H4.2a1.7 1.7 0 0 1-1.7-1.7z" />
-    </svg>
-  );
-}
-
-function FileIcon() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <path d="M6 2.5h8l5 5v12.3a1.7 1.7 0 0 1-1.7 1.7H6a1.7 1.7 0 0 1-1.7-1.7V4.2A1.7 1.7 0 0 1 6 2.5zm7.5 1.4V8h4.1z" />
-    </svg>
-  );
-}
-
-function Attention({ children }: { children: ReactNode }) {
-  return <span style={{ color: ATTENTION }}>{children}</span>;
-}
-
-function LocationRow({
-  kind,
-  name,
-  where,
-  menu,
-  pick,
-  last,
-}: {
-  kind: "dir" | "file";
-  name: string;
-  where: string;
-  menu?: () => void;
-  pick?: () => void;
-  last?: boolean;
-}) {
-  const press = pick ?? menu;
-  return (
-    <Field
-      label={
-        <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
-          <span style={{ display: "flex", color: MUTED, flexShrink: 0 }}>
-            {kind === "file" ? <FileIcon /> : <FolderIcon />}
-          </span>
-          <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{name}</span>
-        </div>
-      }
-      description={<div style={{ paddingLeft: 28 }}>{where}</div>}
-      focusable={!!press}
-      highlightOnFocus={!!press}
-      onActivate={press}
-      onOKActionDescription={pick ? "Back up this file" : undefined}
-      onOptionsButton={menu}
-      onOptionsActionDescription={menu ? "Change or remove" : undefined}
-      bottomSeparator={last ? "none" : "standard"}
-    />
-  );
-}
-
-/** A folder or a file the player picks, starting where the game's saves usually are. */
-async function pickLocation(
-  saves: SaveLocations | undefined,
-  game: Game,
-  kind: Kind
-): Promise<string | null> {
-  const start =
-    saves?.browseFrom ??
-    game.executablePath?.replace(/[\\/][^\\/]*$/, "") ??
-    "/home";
-  const select = kind === "file" ? FileSelectionType.FILE : FileSelectionType.FOLDER;
-  try {
-    const picked = await openFilePicker(select, start, true, true);
-    click("picker_picked");
-    return picked.realpath || picked.path || null;
-  } catch {
-    // closed without a pick
-    click("picker_closed");
-    return null;
-  }
-}
-
-/**
- * Folder or file: a custom game can back up a single file. A Steam game's
- * saves are folders.
- */
-function chooseKind(game: Game, then: (kind: Kind) => void) {
-  if (game.shop !== "custom") {
-    then("dir");
-    return;
-  }
-  showContextMenu(
-    <Menu label="Back up" cancelText="Cancel" onCancel={() => click("menu_closed")}>
-      <MenuItem
-        onSelected={() => {
-          click("back_up_folder");
-          then("dir");
-        }}
-      >
-        A folder
-      </MenuItem>
-      <MenuItem
-        onSelected={() => {
-          click("back_up_file");
-          then("file");
-        }}
-      >
-        A file
-      </MenuItem>
-    </Menu>
-  );
+function failureOf(answer: { error: string }): string {
+  return knownFailure(answer.error) ?? failureText(answer.error);
 }
 
 const ADDED_NOT_UPLOADED = "Location added, but its upload failed.";
@@ -197,16 +82,9 @@ function useSaveChange(game: Game) {
 }
 
 
-function timeOf(iso: string): string {
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime())
-    ? ""
-    : date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
-}
-
 /**
- * The cloud save of a custom game with no save folder: Hydra can't find its
- * saves by itself, so the player picks what it wrote, or a folder.
+ * The cloud save of a custom game with no save location: Hydra can't find
+ * its saves by itself, so the player picks what it wrote, or browses.
  */
 export function SaveFolderNeeded({
   game,
@@ -217,74 +95,54 @@ export function SaveFolderNeeded({
   running: boolean;
   files: SessionFile[] | undefined;
 }) {
-  const saves = useStore((state) => state.saves[game.key]);
   const { busy, failure, run } = useSaveChange(game);
-  const written = files ?? [];
+  const written = running ? [] : (files ?? []);
 
-  const choose = () => {
-    click(written.length > 0 ? "choose_other_folder" : "choose_save_folder");
-    chooseKind(game, async (kind) => {
-      const path = await pickLocation(saves, game, kind);
-      if (path) await run(() => addSaveLocation(game.key, path, kind), ADDED_NOT_UPLOADED);
-    });
+  const choose = async () => {
+    click(written.length > 0 ? "choose_other_folder" : "choose_save_location");
+    const picked = await pickSaveLocation(game);
+    if (picked) await run(() => addSaveLocation(game.key, picked.path, picked.kind), ADDED_NOT_UPLOADED);
   };
 
   const detail = running
-    ? "Hydra can't find the saves of a custom game by itself. Choose its folder after you quit."
+    ? "Choose it after you quit the game."
     : written.length > 0
-      ? "Hydra can't find the saves of a custom game by itself. Pick what it saved while you played, or choose its folder."
-      : "Hydra can't find the saves of a custom game by itself. Choose its folder.";
+      ? "Pick what the game saved while you played, or browse for it."
+      : "Hydra can't find the saves of a non-Steam game by itself.";
 
   return (
-    <>
-      <PanelSection title="Cloud save">
-        <PanelSectionRow>
-          <Field
-            label={<Attention>Save folder needed</Attention>}
-            description={failure ?? detail}
-            bottomSeparator="none"
-          />
-        </PanelSectionRow>
-      </PanelSection>
-      {!running && written.length > 0 && (
-        <PanelSection title="Saved while you played">
+    <PanelSection title="Cloud save">
+      <PanelSectionRow>
+        <Card>
+          <State icon="warn" label="Save location needed" detail={detail} attention />
+          {failure && <Note>{failure}</Note>}
           {written.map((file) => (
-            <PanelSectionRow key={file.path}>
-              <LocationRow
-                kind="file"
-                name={file.name}
-                where={[file.where, timeOf(file.modifiedAt)].filter(Boolean).join(" · ")}
-                pick={
-                  busy
-                    ? undefined
-                    : () => {
-                        click("pick_written_file");
-                        void run(
-                          () => addSaveLocation(game.key, file.pick.path, file.pick.kind),
-                          ADDED_NOT_UPLOADED
-                        );
-                      }
-                }
-              />
-            </PanelSectionRow>
+            <Opt
+              key={file.path}
+              icon="file"
+              title={file.name}
+              sub={[file.where, formatSize(file.sizeBytes), formatWhen(file.modifiedAt)].filter(Boolean).join(" · ")}
+              okLabel="Back up this file"
+              onPress={
+                busy
+                  ? undefined
+                  : () => {
+                      click("pick_written_file");
+                      void run(() => addSaveLocation(game.key, file.pick.path, file.pick.kind), ADDED_NOT_UPLOADED);
+                    }
+              }
+            />
           ))}
-          <PanelSectionRow>
-            <ButtonItem layout="below" disabled={busy} onClick={choose}>
-              Choose another folder
-            </ButtonItem>
-          </PanelSectionRow>
-        </PanelSection>
-      )}
-      {!running && written.length === 0 && (
-        <PanelSection>
-          <PanelSectionRow>
-            <ButtonItem layout="below" disabled={busy} onClick={choose}>
-              Choose save folder
-            </ButtonItem>
-          </PanelSectionRow>
-        </PanelSection>
-      )}
-    </>
+          {!running && (
+            <div style={{ padding: 12, borderTop: written.length > 0 ? "1px solid rgba(255, 255, 255, 0.08)" : undefined }}>
+              <DialogButton disabled={busy} onClick={() => void choose()}>
+                {busy ? "Backing up…" : written.length > 0 ? "Browse for it" : "Choose save location"}
+              </DialogButton>
+            </div>
+          )}
+        </Card>
+      </PanelSectionRow>
+    </PanelSection>
   );
 }
 
@@ -319,28 +177,27 @@ function RemoveLocationModal({
   );
 }
 
-/** The save folders section of a game whose saves sync. */
+/** The save location section of a game whose saves sync. */
 export function SaveFolders({ game, running }: { game: Game; running: boolean }) {
   const saves = useStore((state) => state.saves[game.key]);
   const { busy, failure, run } = useSaveChange(game);
   if (!saves) return null;
   const locked = busy || running;
 
-  const add = () => {
+  // A Steam game's saves are folders; a custom game can back up a single file.
+  const add = async () => {
     click("add_save_folder");
-    chooseKind(game, async (kind) => {
-      const path = await pickLocation(saves, game, kind);
-      if (path) await run(() => addSaveLocation(game.key, path, kind), ADDED_NOT_UPLOADED);
-    });
+    const picked = await pickSaveLocation(game, game.shop === "custom" ? undefined : "dir");
+    if (picked) await run(() => addSaveLocation(game.key, picked.path, picked.kind), ADDED_NOT_UPLOADED);
   };
 
   // A location keeps its kind: a file moves to another file.
   const change = async (location: SaveLocation) => {
     click("change_location");
-    const path = await pickLocation(saves, game, location.kind);
-    if (path && location.rawPath) {
+    const picked = await pickSaveLocation(game, location.kind);
+    if (picked && location.rawPath) {
       await run(
-        () => changeSaveLocation(game.key, location.rawPath!, path, location.kind),
+        () => changeSaveLocation(game.key, location.rawPath!, picked.path, location.kind),
         MOVED_NOT_UPLOADED
       );
     }
@@ -370,34 +227,40 @@ export function SaveFolders({ game, running }: { game: Game; running: boolean })
     );
   };
 
+  const custom = game.shop === "custom";
   return (
-    <PanelSection title="Save folders">
-      {saves.locations.map((location) => (
-        <PanelSectionRow key={location.rawPath ?? location.path}>
-          <LocationRow
-            kind={location.kind}
-            name={location.name}
-            where={whereOf(location)}
-            menu={location.custom && !locked ? menu(location) : undefined}
-          />
-        </PanelSectionRow>
-      ))}
+    <PanelSection title={saves.locations.length === 1 ? "Save location" : "Save locations"}>
       <PanelSectionRow>
-        <ButtonItem
-          layout="below"
-          disabled={locked}
-          description={
-            failure ??
-            (running
-              ? "Quit the game to change its save folders."
-              : game.shop === "steam"
-                ? "Only if Hydra missed some of this game's saves."
-                : undefined)
-          }
-          onClick={add}
-        >
-          Add save folder
-        </ButtonItem>
+        <Card>
+          {saves.locations.map((location) => (
+            <Opt
+              key={location.rawPath ?? location.path}
+              icon={location.kind === "file" ? "file" : "folder"}
+              title={location.name}
+              sub={whereOf(location)}
+              okLabel="Change or remove"
+              onPress={location.custom && !locked ? menu(location) : undefined}
+            />
+          ))}
+          {failure && (
+            <div style={{ paddingTop: 12 }}>
+              <Note>{failure}</Note>
+            </div>
+          )}
+          <Opt
+            title={custom ? "Add a folder or file" : "Add save folder"}
+            sub={
+              running
+                ? "Quit the game to change its save locations"
+                : busy
+                  ? "Backing up…"
+                  : custom
+                    ? "If saves are in more places"
+                    : "Only if Hydra missed some of this game's saves"
+            }
+            onPress={locked ? undefined : () => void add()}
+          />
+        </Card>
       </PanelSectionRow>
     </PanelSection>
   );

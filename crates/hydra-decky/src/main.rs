@@ -184,6 +184,18 @@ fn run(args: &[String]) -> Res<Value> {
             millis(args, 4)?,
             &game(args, 5)?,
         ),
+        "rename" => custom::rename(
+            &app,
+            &game(args, 2)?,
+            argument(args, 3, "title")?,
+            optional(args, 4).and_then(|id| id.parse().ok()),
+        ),
+        "browse" => saves::browse(
+            &app,
+            &game(args, 2)?,
+            optional(args, 3),
+            optional(args, 4).and_then(|listed| listed.parse().ok()),
+        ),
         "igdb-titles" => custom::igdb_titles(&app, optional(args, 2).unwrap_or_default()),
         "catalogue-match" => custom::catalogue_match(&app, argument(args, 2, "title")?),
         "session-files" => saves::session_files(&app, &game(args, 2)?),

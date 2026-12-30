@@ -336,6 +336,16 @@ class Plugin:
     async def shortcut(self, shortcut_id: str, executable: str, name: str):
         return await self._run("shortcut", shortcut_id, executable, name)
 
+    async def rename(self, key: str, title: str, igdb_id: int | None):
+        args = ["rename", key, title]
+        if igdb_id is not None:
+            args.append(str(int(igdb_id)))
+        return await self._run(*args)
+
+    async def browse(self, key: str, path: str | None, listed: int | None = None):
+        # an empty path is "the game's first place"
+        return await self._run("browse", key, path or "", *([str(listed)] if listed else []))
+
     async def igdb_titles(self, text: str):
         return await self._run("igdb-titles", text)
 
