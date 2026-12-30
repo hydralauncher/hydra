@@ -62,6 +62,7 @@ export interface LisText {
   b: Record<string, string>;
   nm: Record<string, string>;
   cons: string;
+  u?: Record<string, string>;
 }
 
 const EMPTY_DATA: LisData = {

@@ -43,7 +43,7 @@ export const DESIGN: Record<SizeKey, [number, number]> = {
   "4x2": [708, 348],
 };
 
-const BLEED_PX = 14;
+const BLEED_PX = 12;
 const MAX_SCALE = 1.6;
 const COMPACT_FROM = 10_000;
 const SECONDS_PER_MINUTE = 60;
@@ -52,12 +52,29 @@ const SECONDS_PER_HOUR = 3600;
 const isSizeKey = (key: string): key is SizeKey =>
   (SIZE_KEYS as readonly string[]).includes(key);
 
+type LisWords = (
+  key: string,
+  options?: Record<string, string | number>
+) => string;
+
+const WORD_PREFIX = "widget_lis_";
+
+const gameWords =
+  (text: LisText, t: TFunction<"user_profile">): LisWords =>
+  (key, options = {}) => {
+    const word = text.u?.[key.slice(WORD_PREFIX.length)];
+    if (!word) return t(key, options);
+    return word.replaceAll(/{{(\w+)}}/g, (_, name) =>
+      String(options[name] ?? "")
+    );
+  };
+
 export interface LisView {
   art: GameArt;
   data: LisData;
   text: LisText;
   z: SizeKey;
-  t: TFunction<"user_profile">;
+  t: LisWords;
   n: (value: number) => string;
   short: (value: number) => string;
   time: (seconds: number) => string;
@@ -220,12 +237,13 @@ export function lisWidget<T>(spec: LisSpec<T>) {
 
     const view = useMemo<LisView | null>(() => {
       if (!art || !tables || !text) return null;
+      const words = gameWords(text, t);
       return {
         art,
         data: tables,
         text,
         z,
-        t,
+        t: words,
         n: (amount) => format.format(amount),
         short: (amount) =>
           amount < COMPACT_FROM
@@ -240,14 +258,13 @@ export function lisWidget<T>(spec: LisSpec<T>) {
             (seconds % SECONDS_PER_HOUR) / SECONDS_PER_MINUTE
           );
           if (hours) {
-            return t("widget_lis_time_hours", {
+            return words("widget_lis_time_hours", {
               hours,
               minutes: String(minutes).padStart(2, "0"),
             });
           }
-          return t("widget_lis_time_minutes", {
+          return words("widget_lis_time_minutes", {
             minutes: minutes || seconds < 1 ? minutes : "<1",
-            interpolation: { escapeValue: false },
           });
         },
       };

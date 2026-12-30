@@ -47,7 +47,7 @@ function AlyssaCard({
     <Cover
       back={<Scratch kind={big ? 3 : 2} />}
       title={t("widget_lis_alyssa")}
-      note={t("widget_lis_spoilers")}
+      note={t("widget_lis_spoilers_choices")}
     >
       <Scratch kind={big ? 3 : 2} />
       <div className="lis-hd">
@@ -169,7 +169,7 @@ function LisaCard({ value, view }: Readonly<{ value: Lisa; view: LisView }>) {
     <Cover
       back={<Scratch kind={small ? 3 : 1} />}
       title={t("widget_lis_lisa")}
-      note={t("widget_lis_spoilers")}
+      note={t("widget_lis_spoilers_choices")}
     >
       {content()}
     </Cover>

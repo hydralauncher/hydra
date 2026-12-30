@@ -27,18 +27,36 @@ interface Page extends JournalPage {
 }
 
 const DIARY = /^Diary_(E\d_\d[A-Z])_/;
+const SCENE_AFTER: Record<string, string> = {
+  E1_2A_REWINDED: "E1_3A",
+  E1_5A_ChloeRoom_LD_ButterflyPictureGiven: "E1_5B",
+  E2_1A_VicPhotoTaken: "E2_1B",
+};
+const ROOM = "E2_1A_MaxRoom_LD_Room";
+const NO_KISS = "E5_7A_DontkissChloe";
+const KISS = "E5_7A_kissChloe";
+
+const roomOf = (choices: Journal["choices"]) => {
+  if (choices.E1_MAJ_1 === "DenounceNathan") return "SackedByNathan";
+  if (choices.E1_MAJ_2 === "VictoriaPicture") return "SackedByVictoria";
+  return "Clean";
+};
 
 function visiblePages(data: LisData, value: Journal): Page[] {
   const reached = new Set(
     value.scenes.map((scene) => data.scn[sceneIndex(data, scene)]?.[1])
   );
-  const outcomes = new Set(value.outcomes);
   const moments = new Set(value.moments);
   const on = (flag: string) => {
     const diary = DIARY.exec(flag);
     if (diary) return reached.has(diary[1]);
+    if (SCENE_AFTER[flag]) return reached.has(SCENE_AFTER[flag]);
+    if (flag.startsWith(ROOM)) {
+      return flag === `${ROOM}${roomOf(value.choices)}`;
+    }
+    if (flag === NO_KISS) return !moments.has(KISS);
     const known = data.fk[flag];
-    return known ? outcomes.has(known[1]) : moments.has(flag);
+    return known ? value.choices[known[0]] === known[1] : moments.has(flag);
   };
   const visible = (needs: string[], hides: string[]) =>
     needs.every(on) && !hides.some(on);

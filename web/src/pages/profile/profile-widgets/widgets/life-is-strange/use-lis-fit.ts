@@ -174,9 +174,12 @@ function fitOptions(list: HTMLElement) {
 }
 
 function fit(root: HTMLElement) {
+  const { transform } = root.style;
+  root.style.transform = "none";
   all(root, "[data-fit]").forEach(fitLine);
   fitPage(root);
   all(root, ".lis-opts").forEach(fitOptions);
+  root.style.transform = transform;
 }
 
 export function useLisFit(ref: RefObject<HTMLElement | null>) {

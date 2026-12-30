@@ -58,7 +58,10 @@ function loadFont(
     ...(weight ? { weight } : {}),
   })
     .load()
-    .then((ready) => document.fonts.add(ready))
+    .then((ready) => {
+      document.fonts.add(ready);
+      document.fonts.dispatchEvent(new Event("loadingdone"));
+    })
     .catch(() => {
       if (tries >= INDEX_RETRIES) {
         fonts.delete(key);

@@ -53,7 +53,7 @@ function Scenes({ value, view }: Readonly<{ value: Scenes; view: LisView }>) {
     ].slice(0, INFO_ROWS) as [string, string][];
     return (
       <div
-        key={scene.at}
+        key={`${scene.id}-${scene.name}`}
         className="lis-pol lis-host"
         {...tipProps(spoken(`${scene.title} ${time(scene.seconds)}`, info), i)}
       >
@@ -112,7 +112,7 @@ function Scenes({ value, view }: Readonly<{ value: Scenes; view: LisView }>) {
                 <div className="lis-seg">
                   {mine.map((scene, at) => (
                     <span
-                      key={scene.at}
+                      key={`${scene.id}-${scene.name}`}
                       className="lis-cv lis-host"
                       style={{
                         flexGrow: Math.max(scene.seconds, MIN_SEGMENT_SECONDS),

@@ -237,7 +237,10 @@ function ChoicesCard({
   view,
 }: Readonly<{ value: Choices; view: LisView }>) {
   const { z, t, data, text } = view;
-  const choices = value.choices.filter((choice) => data.cho[choice.id]);
+  const order = Object.keys(data.cho);
+  const choices = value.choices
+    .filter((choice) => data.cho[choice.id]?.[1].includes(choice.outcome))
+    .sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
   const lastMajor = choices.findLast((choice) => choice.kind === "major");
   const short = z === "2x1" || z === "1x1";
   if (!choices.length || (short && !lastMajor)) return <Empty />;

@@ -26,6 +26,13 @@ const strings = (value: unknown): string[] =>
     ? value.filter((item): item is string => typeof item === "string")
     : [];
 
+const outcomes = (value: unknown): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(isRecord(value) ? value : {}).filter(
+      (entry): entry is [string, string] => typeof entry[1] === "string"
+    )
+  );
+
 export interface SceneRef {
   id: string;
   name: string;
@@ -53,7 +60,7 @@ const choice = (item: Raw): Choice => ({
 export const readJournal = (data: Raw) => ({
   entries: readNum(data, "entries"),
   scenes: mapRecords(data.scenes, scene),
-  outcomes: strings(data.outcomes),
+  choices: outcomes(data.choices),
   moments: strings(data.moments),
 });
 
