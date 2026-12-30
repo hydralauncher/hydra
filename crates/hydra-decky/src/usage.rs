@@ -9,8 +9,9 @@
 //! reads the switch again first, so nothing leaves while the launcher holds the
 //! database, or before Hydra ever ran.
 //!
-//! A command that reads the switch as off deletes the folder. A `usage` run on
-//! its way sends nothing then, and `main.py` ends it.
+//! A command that reads the switch as off deletes the folder: a `usage` run on
+//! its way sends nothing after that (the two share a lock), and `main.py` ends
+//! it.
 //!
 //! No event names a game, a title the player typed, a file or a folder.
 
@@ -285,10 +286,11 @@ pub fn send(state_dir: &Path) -> Res<Value> {
     let api = HydraApi::new(db.clone(), hydra_store::http_client());
     let user = signed_in(&db, &api);
     let daily = active(&db, state_dir, api.is_logged_in(), user.as_ref());
-    // the next command needs it, and the network can be slow
-    drop((db, api));
     let sent = |again: Option<u64>| json!({ "on": true, "again": again });
-    let delivered = once::deliver(options, id_of(user.as_ref()), entries, daily, |again| {
+    let id = id_of(user.as_ref());
+    let delivered = once::deliver(options, id, entries, daily, move |again| {
+        // the next command needs it, and the network can be slow
+        drop((db, api));
         let answer = json!({ "ok": true, "data": sent(Some(again)) });
         // no one may listen any more
         let _ = writeln!(std::io::stdout(), "{answer}");
@@ -296,7 +298,7 @@ pub fn send(state_dir: &Path) -> Res<Value> {
     match delivered {
         Delivered::Again(again) => Ok(sent(again)),
         Delivered::SwitchedOff => Ok(off),
-        Delivered::Lost => fail("not_stored", "the usage data can't be written or sent"),
+        Delivered::NotStored => fail("not_stored", "the usage data can't be written"),
     }
 }
 

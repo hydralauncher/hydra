@@ -352,14 +352,16 @@ pub enum Delivered {
     /// Another run read the switch as off ([`forget`]) while this one waited
     /// for the settings: nothing was sent, and nothing is left.
     SwitchedOff,
-    /// `entries` were neither sent nor stored: the folder can't be written.
-    Lost,
+    /// `entries` can't be stored, so nothing was sent.
+    NotStored,
 }
 
 /// Sends `entries` (what [`collected`] gave and the panel's actions) as
 /// `user`'s, and `daily` once a day. Blocks until it is done. `stored` is
 /// given the seconds to run again in for a run that is cut off, once
-/// `entries` are in the folder: they must not be handed over again.
+/// `entries` are in the folder: they must not be handed over again. Until then
+/// the caller keeps every other run from reading the switch; from then on
+/// their file missing tells that one read it as off.
 pub fn deliver(
     options: Options,
     user: Option<&str>,
@@ -389,8 +391,10 @@ pub fn deliver(
     }
     let retry = RETRY / MS_PER_SECOND;
     // before anything is sent: a run that is cut off loses nothing
-    let saved = !debug && kept.save(&files);
-    if saved {
+    if !debug {
+        if !kept.save(&files) {
+            return Delivered::NotStored;
+        }
         stored(retry);
     }
     let (name, properties) = daily.into_parts();
@@ -401,20 +405,18 @@ pub fn deliver(
         minor: false,
     };
     let drafts = kept.drafts();
-    let mut queued = false;
     let ran = engine::run(
         options,
         user,
         drafts,
         daily,
         // only `forget` deletes it meanwhile
-        || saved && !files.has_kept(),
+        || !files.has_kept(),
         || {
             // the queue has them: a run that is cut off while it sends must
             // not leave them in both
             kept.waiting.clear();
             kept.save(&files);
-            queued = true;
         },
     );
     let Some(ran) = ran else {
@@ -424,11 +426,7 @@ pub fn deliver(
         return Delivered::Again(None);
     }
     if !ran.known || ran.left {
-        return if saved || queued {
-            Delivered::Again(Some(retry))
-        } else {
-            Delivered::Lost
-        };
+        return Delivered::Again(Some(retry));
     }
     let counts = ran.sends && !kept.tally.is_empty();
     Delivered::Again(counts.then(|| kept.tally.due_in(now).div_ceil(MS_PER_SECOND)))
@@ -444,10 +442,12 @@ pub fn keep(dir: PathBuf, user: Option<&str>, entries: Vec<Value>) {
     kept.save(&files);
 }
 
-/// The player switched it off: nothing stays.
+/// The player switched it off: nothing stays. Waits for a [`deliver`] that is
+/// sending; any other finds its file gone and sends nothing.
 pub fn forget(dir: PathBuf) {
     let files = Files::new(dir);
     if files.exists() {
+        let _held = files.lock();
         files.wipe();
     }
 }
@@ -550,6 +550,24 @@ mod tests {
         kept.follow(Some("first"));
         kept.add(vec![added]);
         assert_eq!(kept.waiting.len(), 1);
+    }
+
+    #[test]
+    fn a_wipe_waits_for_a_send() {
+        let dir = std::env::temp_dir().join(format!("hydra-analytics-{}", uuid::Uuid::new_v4()));
+        let files = Files::new(dir.clone());
+        assert!(files.save_kept("{}"));
+        let held = files.lock().unwrap();
+        let wipe = std::thread::spawn({
+            let dir = dir.clone();
+            move || forget(dir)
+        });
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        assert!(files.has_kept() && !wipe.is_finished());
+        drop(held);
+        wipe.join().unwrap();
+        assert!(!dir.exists());
+        std::fs::remove_file(dir.with_extension("lock")).unwrap();
     }
 
     #[test]

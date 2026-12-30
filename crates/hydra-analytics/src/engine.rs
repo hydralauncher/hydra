@@ -452,9 +452,10 @@ pub struct Ran {
 /// (and `daily`, unless today's went) and sends the queue.
 ///
 /// `forgotten` is asked once the settings are read, which can take long: true
-/// deletes everything and sends nothing (`None`). `queued` is called when the
-/// drafts need no other copy: they are in the queue's file, before anything is
-/// sent, or that couldn't be written and they were sent.
+/// deletes everything and sends nothing (`None`). From then on this run holds
+/// the folder's lock, so no wipe comes before the send is over. `queued` is
+/// called when the drafts need no other copy: they are in the queue's file,
+/// before anything is sent, or that couldn't be written and they were sent.
 pub fn run(
     options: Options,
     user: Option<&str>,
@@ -481,8 +482,13 @@ pub fn run(
     });
     // nothing is stored in debug mode
     let mut queued = (reads == Some(true)).then_some(queued);
+    let mut held = None;
     if reads == Some(true) {
         read_settings();
+        held = files.lock();
+        if held.is_none() {
+            return Some(Ran::default());
+        }
         let ran = state_of_run();
         // an install that isn't sampled has deleted its events itself
         let unsampled = ran.known && !ran.sends;
@@ -505,6 +511,7 @@ pub fn run(
     {
         queued();
     }
+    drop(held);
     Some(ran)
 }
 

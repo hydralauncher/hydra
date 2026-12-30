@@ -1,6 +1,7 @@
 //! The files in the analytics folder. Every write is a new file renamed
 //! over the old one, so a crash or power cut leaves the old or the new.
 
+use std::fs::File;
 use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 
@@ -111,6 +112,20 @@ impl Files {
             let _ = std::fs::remove_file(self.kept());
         }
         written
+    }
+
+    /// Held by a run that sends, and by one that wipes: a wipe comes before
+    /// the send's last look at the folder, or after the send. The file is
+    /// beside the folder, which a wipe deletes. `None` when it can't be made.
+    pub fn lock(&self) -> Option<File> {
+        let file = File::options()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(self.dir.with_extension("lock"))
+            .ok()?;
+        file.lock().ok()?;
+        Some(file)
     }
 
     pub fn has_kept(&self) -> bool {
