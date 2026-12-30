@@ -36,7 +36,8 @@ const ZOOM_STEP = 1.6;
 const DRAG_SLOP = 3;
 const FLAG_HEIGHT = 17;
 const COLUMN_PX = 190;
-const ROW_PX = 25;
+const PAN_STEP = 0.25;
+const FAR_ZOOM = 300;
 
 interface City {
   id: string;
@@ -220,6 +221,10 @@ function WorldMapCard({
   const [modal, setModal] = useState(false);
   const [painter, setPainter] = useState<MapPainter | null>(null);
   const [, setFrame] = useState(0);
+  const exploredRef = useRef<HTMLButtonElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const wasOpen = useRef(false);
   const drag = useRef<{
     px: number;
     py: number;
@@ -272,6 +277,12 @@ function WorldMapCard({
     setPainter(next);
     return () => next.destroy();
   }, [geometry, scene, map, names]);
+
+  useEffect(() => {
+    if (modal) closeRef.current?.focus();
+    else if (wasOpen.current) exploredRef.current?.focus();
+    wasOpen.current = modal;
+  }, [modal]);
 
   const repaint = useCallback(() => setFrame((frame) => frame + 1), []);
 
@@ -376,14 +387,18 @@ function WorldMapCard({
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
-    const step = Math.min(w, h) * 0.25 * at.u;
+    const step = Math.min(w, h) * PAN_STEP * at.u;
     const moves: Record<string, [number, number]> = {
       ArrowLeft: [-step, 0],
       ArrowRight: [step, 0],
       ArrowUp: [0, -step],
       ArrowDown: [0, step],
     };
-    if (event.key === "Escape" && modal) setModal(false);
+    if (event.key === "Tab" && modal) {
+      const next =
+        document.activeElement === closeRef.current ? listRef : closeRef;
+      next.current?.focus();
+    } else if (event.key === "Escape" && modal) setModal(false);
     else if (event.key === "+" || event.key === "=") zoomed(ZOOM_STEP);
     else if (event.key === "-") zoomed(1 / ZOOM_STEP);
     else if (moves[event.key] && !modal) {
@@ -398,7 +413,7 @@ function WorldMapCard({
   const sy = (y: number) => (y - at.cy) * k + h / 2;
   const inView = (x: number, y: number, margin: number) =>
     x > -margin && y > -margin && x < w + margin && y < h + margin;
-  const far = at.u * 10 > 300;
+  const far = at.u * 10 > FAR_ZOOM;
   const shownHover = dragging ? null : hover;
   const jobAt = scene.job && { x: sx(scene.job.x), y: sy(scene.job.y) };
   const company = map.job ? companyName(map.job.company) : "";
@@ -510,9 +525,6 @@ function WorldMapCard({
     .filter((country) => country.seen)
     .sort((a, b) => b.seen - a.seen || a.name.localeCompare(b.name));
   const columns = clamp(Math.floor((w - 48) / COLUMN_PX), 1, 4);
-  const room = columns * Math.max(1, Math.floor((h - 110) / ROW_PX));
-  const listed =
-    countries.length > room ? countries.slice(0, room - 1) : countries;
   const flags = art.src("flags");
   const explored =
     map.explored === null
@@ -530,6 +542,7 @@ function WorldMapCard({
         height: h,
         transform: `scale(${1 / scale})`,
         cursor: dragging ? "grabbing" : "grab",
+        touchAction: modal ? "auto" : "none",
       }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
@@ -537,152 +550,156 @@ function WorldMapCard({
       onPointerCancel={onPointerEnd}
       onKeyDown={onKeyDown}
     >
-      <div
-        className="ets2-map__land"
-        style={{
-          transform: `translate(${w / 2 - at.cx * k}px, ${h / 2 - at.cy * k}px) scale(${k * 10})`,
-        }}
-      >
-        <img src={art.src("map_bg")} alt="" draggable={false} />
-      </div>
-      <canvas
-        ref={canvasRef}
-        aria-hidden="true"
-        style={{ width: w, height: h }}
-      />
-
-      {geometry &&
-        scene.stops.map((stop, index) => {
-          const x = sx(stop.place.x);
-          const y = sy(stop.place.y);
-          if (!inView(x, y, 8)) return null;
-          let kind = "";
-          if (stop.hq && stop.city.garage) {
-            kind = `garage_${stop.city.garage.size}`;
-          } else if (stop.city.port) kind = "ferry_port";
-          const icon = kind && !far ? art.src(kind) : undefined;
-          const halo = `0 0 0 ${shownHover === index ? 2 : 0}px rgba(255,255,255,.85)`;
-          return (
-            <button
-              key={stop.city.id}
-              type="button"
-              className="ets2-map__pin"
-              aria-label={t("widget_ets2_pin", {
-                city: stop.place.name,
-                count: stop.city.visits,
-              })}
-              style={{ left: x, top: y, zIndex: icon ? 2 : 1 }}
-              onMouseEnter={() => setHover(index)}
-              onFocus={() => setHover(index)}
-              onMouseLeave={() => setHover(null)}
-              onBlur={() => setHover(null)}
-            >
-              {icon ? (
-                <img
-                  src={icon}
-                  alt=""
-                  draggable={false}
-                  style={{ boxShadow: halo }}
-                />
-              ) : (
-                <i style={{ boxShadow: halo }} />
-              )}
-            </button>
-          );
-        })}
-
-      {geometry && jobAt && inView(jobAt.x, jobAt.y, 40) && (
-        <button
-          type="button"
-          className="ets2-map__job"
-          aria-label={t("widget_ets2_job_pin", {
-            company: jobName,
-            city: scene.job?.name,
-          })}
+      <div className="ets2-map__content" inert={modal}>
+        <div
+          className="ets2-map__land"
           style={{
-            left: jobAt.x,
-            top: jobAt.y,
-            boxShadow: `0 0 0 ${shownHover === "job" ? 2 : 0}px rgba(255,255,255,.85)`,
+            transform: `translate(${w / 2 - at.cx * k}px, ${h / 2 - at.cy * k}px) scale(${k * 10})`,
           }}
-          onMouseEnter={() => setHover("job")}
-          onFocus={() => setHover("job")}
-          onMouseLeave={() => setHover(null)}
-          onBlur={() => setHover(null)}
         >
-          {jobLogo ? (
-            <img
-              src={jobLogo}
-              alt=""
-              draggable={false}
-              style={{ width: logoWidth, height: logoWidth / 4 }}
-            />
-          ) : (
-            <span>
-              <svg
-                width="10"
-                height="12"
-                viewBox="0 0 10 12"
-                aria-hidden="true"
+          <img src={art.src("map_bg")} alt="" draggable={false} />
+        </div>
+        <canvas
+          ref={canvasRef}
+          aria-hidden="true"
+          style={{ width: w, height: h }}
+        />
+
+        {geometry &&
+          scene.stops.map((stop, index) => {
+            const x = sx(stop.place.x);
+            const y = sy(stop.place.y);
+            if (!inView(x, y, 8)) return null;
+            let kind = "";
+            if (stop.hq && stop.city.garage) {
+              kind = `garage_${stop.city.garage.size}`;
+            } else if (stop.city.port) kind = "ferry_port";
+            const icon = kind && !far ? art.src(kind) : undefined;
+            const halo = `0 0 0 ${shownHover === index ? 2 : 0}px rgba(255,255,255,.85)`;
+            return (
+              <button
+                key={stop.city.id}
+                type="button"
+                className="ets2-map__pin"
+                aria-label={t("widget_ets2_pin", {
+                  city: stop.place.name,
+                  count: stop.city.visits,
+                })}
+                style={{ left: x, top: y, zIndex: icon ? 2 : 1 }}
+                onMouseEnter={() => setHover(index)}
+                onFocus={() => setHover(index)}
+                onMouseLeave={() => setHover(null)}
+                onBlur={() => setHover(null)}
               >
-                <path d="M1.5 11.5V1M1.5 1.5h6.5l-1.6 2.2L8 6H1.5" />
-              </svg>
-              {jobName}
-            </span>
-          )}
-        </button>
-      )}
+                {icon ? (
+                  <img
+                    src={icon}
+                    alt=""
+                    draggable={false}
+                    style={{ boxShadow: halo }}
+                  />
+                ) : (
+                  <i style={{ boxShadow: halo }} />
+                )}
+              </button>
+            );
+          })}
 
-      {scene.stops.length === 0 && (
-        <div className="ets2-map__empty">{t("widget_ets2_no_cities")}</div>
-      )}
+        {geometry && jobAt && inView(jobAt.x, jobAt.y, 40) && (
+          <button
+            type="button"
+            className="ets2-map__job"
+            aria-label={t("widget_ets2_job_pin", {
+              company: jobName,
+              city: scene.job?.name,
+            })}
+            style={{
+              left: jobAt.x,
+              top: jobAt.y,
+              boxShadow: `0 0 0 ${shownHover === "job" ? 2 : 0}px rgba(255,255,255,.85)`,
+            }}
+            onMouseEnter={() => setHover("job")}
+            onFocus={() => setHover("job")}
+            onMouseLeave={() => setHover(null)}
+            onBlur={() => setHover(null)}
+          >
+            {jobLogo ? (
+              <img
+                src={jobLogo}
+                alt=""
+                draggable={false}
+                style={{ width: logoWidth, height: logoWidth / 4 }}
+              />
+            ) : (
+              <span>
+                <svg
+                  width="10"
+                  height="12"
+                  viewBox="0 0 10 12"
+                  aria-hidden="true"
+                >
+                  <path d="M1.5 11.5V1M1.5 1.5h6.5l-1.6 2.2L8 6H1.5" />
+                </svg>
+                {jobName}
+              </span>
+            )}
+          </button>
+        )}
 
-      <button
-        type="button"
-        className="ets2-map__button ets2-map__explored"
-        aria-haspopup="dialog"
-        aria-label={t("widget_ets2_explored_label", { percent: explored })}
-        onClick={() => {
-          setModal(true);
-          setHover(null);
-        }}
-      >
-        <span>{t("widget_ets2_explored")}</span>
-        <b>{explored}</b>
-        <svg width="8" height="12" viewBox="0 0 8 12" aria-hidden="true">
-          <path d="M1.5 1.5 6 6l-4.5 4.5" />
-        </svg>
-      </button>
+        {scene.stops.length === 0 && (
+          <div className="ets2-map__empty">{t("widget_ets2_no_cities")}</div>
+        )}
 
-      <div className="ets2-map__zoom">
         <button
+          ref={exploredRef}
           type="button"
-          className="ets2-map__button"
-          aria-label={t("widget_ets2_zoom_out")}
-          onClick={() => zoomed(1 / ZOOM_STEP)}
+          className="ets2-map__button ets2-map__explored"
+          aria-haspopup="dialog"
+          aria-label={t("widget_ets2_explored_label", { percent: explored })}
+          onClick={() => {
+            setModal(true);
+            setHover(null);
+          }}
         >
-          <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
-            <path d="M2.5 7h9" />
+          <span>{t("widget_ets2_explored")}</span>
+          <b>{explored}</b>
+          <svg width="8" height="12" viewBox="0 0 8 12" aria-hidden="true">
+            <path d="M1.5 1.5 6 6l-4.5 4.5" />
           </svg>
         </button>
-        <button
-          type="button"
-          className="ets2-map__button"
-          aria-label={t("widget_ets2_zoom_in")}
-          onClick={() => zoomed(ZOOM_STEP)}
-        >
-          <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
-            <path d="M7 2.5v9M2.5 7h9" />
-          </svg>
-        </button>
+
+        <div className="ets2-map__zoom">
+          <button
+            type="button"
+            className="ets2-map__button"
+            aria-label={t("widget_ets2_zoom_out")}
+            onClick={() => zoomed(1 / ZOOM_STEP)}
+          >
+            <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+              <path d="M2.5 7h9" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            className="ets2-map__button"
+            aria-label={t("widget_ets2_zoom_in")}
+            onClick={() => zoomed(ZOOM_STEP)}
+          >
+            <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+              <path d="M7 2.5v9M2.5 7h9" />
+            </svg>
+          </button>
+        </div>
+
+        {tip}
       </div>
-
-      {tip}
 
       {modal && (
         <div className="ets2-map__veil">
           <div
             className="ets2-map__dialog"
             role="dialog"
+            aria-modal="true"
             aria-label={t("widget_ets2_exploration")}
           >
             <div className="ets2-map__dialog-head">
@@ -696,6 +713,7 @@ function WorldMapCard({
                   : t("widget_ets2_no_countries")}
               </span>
               <button
+                ref={closeRef}
                 type="button"
                 className="ets2-map__button"
                 aria-label={t("widget_ets2_close")}
@@ -712,12 +730,14 @@ function WorldMapCard({
               </button>
             </div>
             <div
+              ref={listRef}
+              tabIndex={0}
               className="ets2-map__countries"
               style={{
                 gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
               }}
             >
-              {listed.map((country) => (
+              {countries.map((country) => (
                 <div key={country.code}>
                   <i>
                     {flags && (
@@ -738,15 +758,6 @@ function WorldMapCard({
                   </em>
                 </div>
               ))}
-              {listed.length < countries.length && (
-                <div>
-                  <span>
-                    {t("widget_ets2_more", {
-                      count: countries.length - listed.length,
-                    })}
-                  </span>
-                </div>
-              )}
             </div>
           </div>
         </div>

@@ -8,6 +8,13 @@ const GOLD = "#ffc64c";
 const RED = "#df420d";
 const ROAD = "#707070";
 const FONT = "px 'ETS2 Rubik', Rubik, 'Noto Sans', sans-serif";
+const ZOOM_WINDOW_MS = 160;
+const SETTLE_DELAY_MS = 180;
+const CAPITALS_ONLY_ZOOM = 450;
+const MAJOR_CITIES_ZOOM = 260;
+const LARGE_CITIES_ZOOM = 130;
+const TOWNS_ZOOM = 70;
+const PREFAB_MAX_ZOOM = 160;
 
 export const clamp = (value: number, low: number, high: number) =>
   Math.min(Math.max(value, low), high);
@@ -94,10 +101,10 @@ function polyPath(flat: number[], close: boolean) {
 }
 
 const shownFrom = (place: MapPlace, gu: number) => {
-  if (gu > 450) return place.kind === 2 && place.rank <= 3;
-  if (gu > 260) return place.kind === 2 || place.rank <= 2;
-  if (gu > 130) return place.kind === 2 || place.rank <= 4;
-  if (gu > 70) return place.kind >= 1 || place.rank <= 6;
+  if (gu > CAPITALS_ONLY_ZOOM) return place.kind === 2 && place.rank <= 3;
+  if (gu > MAJOR_CITIES_ZOOM) return place.kind === 2 || place.rank <= 2;
+  if (gu > LARGE_CITIES_ZOOM) return place.kind === 2 || place.rank <= 4;
+  if (gu > TOWNS_ZOOM) return place.kind >= 1 || place.rank <= 6;
   return true;
 };
 
@@ -129,7 +136,7 @@ export class MapPainter {
   ) {}
 
   zooming() {
-    this.zoomUntil = performance.now() + 160;
+    this.zoomUntil = performance.now() + ZOOM_WINDOW_MS;
   }
 
   forgetLabels() {
@@ -192,7 +199,7 @@ export class MapPainter {
     if (covers && old.u === view.u) return old;
     if (covers && performance.now() < this.zoomUntil) {
       window.clearTimeout(this.settle);
-      this.settle = window.setTimeout(repaint, 180);
+      this.settle = window.setTimeout(repaint, SETTLE_DELAY_MS);
       return old;
     }
     const x0 = Math.max(BOUNDS[0], view.cx - w * view.u);
@@ -251,7 +258,7 @@ export class MapPainter {
 
     ctx.fillStyle = ROAD;
     ctx.strokeStyle = ROAD;
-    if (gu < 160) {
+    if (gu < PREFAB_MAX_ZOOM) {
       for (const key of cells) {
         const source = prefabs[key];
         if (source) {

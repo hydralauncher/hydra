@@ -4023,8 +4023,6 @@
     "widget_ets2_countries_other": "Cidades visitadas por país, {{count}} de {{total}} países",
     "widget_ets2_no_countries": "Nenhum país visitado ainda",
     "widget_ets2_close": "Fechar",
-    "widget_ets2_more_one": "e mais {{count}}",
-    "widget_ets2_more_other": "e mais {{count}}",
     "profile_layout_stats_required": "Alguns widgets precisam de estatísticas de um dos seus saves. Jogue com o Hydra aberto antes.",
     "profile_layout_slot_unlock_all": "Esse save usou Desbloquear Tudo, então não pode ser mostrado. Escolha outro save.",
     "widget_g_hk_slots_name": "Hollow Knight · Arquivos",

@@ -16,6 +16,10 @@ $gold: #ffc64c;
   touch-action: none;
   transform-origin: 0 0;
 
+  &__content {
+    display: contents;
+  }
+
   svg path {
     fill: none;
     stroke: currentColor;
@@ -295,7 +299,8 @@ $gold: #ffc64c;
     flex: 1;
     align-content: start;
     gap: 8px 14px;
-    overflow: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
     font-size: 12px;
 
     div {

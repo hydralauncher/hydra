@@ -4067,8 +4067,6 @@
     "widget_ets2_countries_other": "Cities visited per country, {{count}} of {{total}} countries",
     "widget_ets2_no_countries": "No countries visited yet",
     "widget_ets2_close": "Close",
-    "widget_ets2_more_one": "and {{count}} more",
-    "widget_ets2_more_other": "and {{count}} more",
     "profile_layout_stats_required": "Some widgets need stats from one of your saves. Play the game with Hydra open first.",
     "profile_layout_slot_unlock_all": "That save used Unlock All, so it can't be shown. Pick another save.",
     "widget_g_hk_slots_name": "Hollow Knight · Save slots",
