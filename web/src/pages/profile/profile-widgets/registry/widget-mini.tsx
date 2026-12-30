@@ -579,6 +579,96 @@ const MINI: Partial<Record<WidgetType, readonly Block[]>> = {
     ["l", 4, 64, 16, 8],
     ...repeat(8, (index) => [["i", 24 + index * 9.4, 10, 8.4, 80]]),
   ],
+  g_metaphor_camp: withArt([
+    ["a", 6, 16, 34, 18],
+    ["l", 6, 42, 26, 6],
+    ["b", 6, 72, 44, 6],
+    ["b", 6, 84, 44, 6],
+  ]),
+  g_metaphor_date: withArt([
+    ["a", 18, 22, 64, 26],
+    ["p", 30, 56, 40, 10],
+    ["p", 24, 72, 52, 14],
+  ]),
+  g_metaphor_virtues: [
+    ["c", 36, 26, 28, 60],
+    ...repeat(5, (index) => [
+      ["c", 10 + index * 19, index === 2 ? 4 : 14, 8, 18],
+    ]),
+    ["l", 4, 8, 18, 5],
+  ],
+  g_metaphor_followers: [
+    ["a", 6, 56, 30, 12],
+    ["c", 8, 12, 28, 36],
+    ...repeat(6, (index) => [["b", 42, 8 + index * 14, 52, 9]]),
+  ],
+  g_metaphor_items: [
+    ["t", 8, 8, 40, 12],
+    ...repeat(4, (index) => [
+      ["c", 8, 30 + index * 15, 8, 8],
+      ["l", 20, 32 + index * 15, 50, 6],
+      ["l", 80, 32 + index * 15, 12, 6],
+    ]),
+  ],
+  g_metaphor_equipment: [
+    ["t", 8, 8, 40, 10],
+    ...repeat(4, (index) => [
+      ["c", 8, 26 + index * 17, 12, 12],
+      ["l", 26, 29 + index * 17, 64, 6],
+    ]),
+  ],
+  g_metaphor_parameters: [
+    ["t", 8, 8, 56, 8],
+    ...repeat(5, (index) => [
+      ["a", 8, 24 + index * 14, 12, 8],
+      ["b", 26, 26 + index * 14, 66, 5],
+    ]),
+  ],
+  g_metaphor_party: [
+    ["t", 3, 5, 30, 12],
+    ...repeat(4, (index) => [
+      ["b", 4, 26 + index * 17, 36, 12],
+      ["i", 48 + index * 12, 14, 11, 80],
+    ]),
+  ],
+  g_metaphor_calendar: [
+    ["t", 6, 6, 50, 12],
+    ...repeat(5, (row) =>
+      repeat(5, (col) => [["i", 5 + col * 18.4, 34 + row * 12.6, 16, 10]])
+    ),
+  ],
+  g_metaphor_archetypes: [
+    ["a", 4, 10, 20, 14],
+    ...repeat(2, (row) =>
+      repeat(12, (col) => [["c", 4 + col * 7.8, 36 + row * 30, 6, 22]])
+    ),
+  ],
+  g_metaphor_saves: [
+    ["t", 4, 8, 30, 10],
+    ...repeat(4, (index) => [
+      ["b", 30, 24 + index * 18, 66, 14],
+      ["i", 30, 24 + index * 18, 9, 14],
+    ]),
+  ],
+  g_metaphor_quests: [
+    ["t", 6, 14, 36, 10],
+    ["b", 6, 34, 56, 32],
+    ["b", 6, 74, 24, 18],
+    ["b", 40, 74, 24, 18],
+    ...repeat(8, (index) => [["l", 72, 14 + index * 10, 24, 5]]),
+  ],
+  g_metaphor_ranking: withArt([
+    ["p", 4, 10, 52, 12],
+    ["a", 6, 36, 40, 30],
+    ["l", 6, 76, 24, 9],
+  ]),
+  g_metaphor_battle: [
+    ...repeat(4, (index) => [
+      ["a", index % 2 ? 62 : 24, index < 2 ? 8 : 40, 28, 18],
+      ["l", index % 2 ? 60 : 22, index < 2 ? 29 : 61, 32, 6],
+    ]),
+    ["b", 4, 82, 66, 12],
+  ],
   g_re4_story: withArt([
     ["t", 6, 14, 34, 8],
     ...repeat(3, (index) => [
