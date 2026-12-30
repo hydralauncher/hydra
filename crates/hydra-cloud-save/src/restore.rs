@@ -22,6 +22,7 @@ use crate::custom_path_store;
 use crate::error::{fail, Error, Result};
 use crate::model::{
     AnchorEntry, CustomPath, FileIdentity, GameId, RestoreManifest, SnapshotFile, SnapshotRef,
+    SyncAnchor,
 };
 use crate::remote;
 use crate::restore_plan::{self, PlanAction};
@@ -547,14 +548,20 @@ pub fn restore_snapshot(
                 ctx,
                 game,
                 &environment_id,
-                anchors::new_anchor(
-                    &environment_id,
-                    &manifest.snapshot.id,
-                    manifest.snapshot.version,
-                    &snapshot.aggregate_hash,
-                    manifest.files.iter().map(AnchorEntry::from).collect(),
-                    unresolved.clone(),
-                ),
+                SyncAnchor {
+                    cloud_entries: shared
+                        .as_ref()
+                        .map(|s| s.cloud_entries.clone())
+                        .unwrap_or_default(),
+                    ..anchors::new_anchor(
+                        &environment_id,
+                        &manifest.snapshot.id,
+                        manifest.snapshot.version,
+                        &snapshot.aggregate_hash,
+                        manifest.files.iter().map(AnchorEntry::from).collect(),
+                        unresolved.clone(),
+                    )
+                },
             )?;
         }
         let partial = !unresolved.is_empty() || !result.metadata_failures.is_empty();

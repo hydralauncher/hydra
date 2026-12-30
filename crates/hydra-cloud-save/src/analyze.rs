@@ -11,7 +11,7 @@ use crate::custom_path_store;
 use crate::error::{fail, Result};
 use crate::merge::{self, Direction, MergeInput, MergeResult, ObservedTarget};
 use crate::model::{
-    CloudSaveState, CustomPathBindings, FileIdentity, GameId, RemoteSnapshotSummary,
+    AnchorEntry, CloudSaveState, CustomPathBindings, FileIdentity, GameId, RemoteSnapshotSummary,
     RestoreManifest, SnapshotFile, SnapshotRef, SyncAnchor,
 };
 use crate::remote;
@@ -36,6 +36,7 @@ pub struct Analysis {
     pub restorable_emulator_entry_ids: Vec<String>,
     pub restore_missing_entry_ids: HashSet<String>,
     pub superseded_remote_files: Vec<SnapshotFile>,
+    pub shared_cloud_entries: Vec<AnchorEntry>,
     /// The local snapshot, with its context.
     pub local: LocalSnapshot,
     pub environment_id: String,
@@ -270,6 +271,7 @@ pub fn analyze(
     let mut restorable_emulator: HashSet<String> = HashSet::new();
     let mut restore_missing: HashSet<String> = HashSet::new();
     let mut superseded: Vec<SnapshotFile> = Vec::new();
+    let mut shared_cloud_entries: Vec<AnchorEntry> = Vec::new();
     let mut cloud_only: HashSet<String> = HashSet::new();
     if let Some(original) = &manifest {
         let local_ids: HashSet<String> = local.files.iter().map(|f| f.file_key()).collect();
@@ -278,6 +280,7 @@ pub fn analyze(
         {
             restore_missing = shared.kept_entry_ids;
             superseded = shared.superseded;
+            shared_cloud_entries = shared.cloud_entries;
             cloud_only = shared.cloud_only_entry_ids;
             remote_files = shared.manifest.files.clone();
             manifest = Some(shared.manifest);
@@ -409,6 +412,7 @@ pub fn analyze(
         restorable_emulator_entry_ids: restorable_emulator,
         restore_missing_entry_ids: restore_missing,
         superseded_remote_files: superseded,
+        shared_cloud_entries,
         local,
         sync_direction: direction,
         anchor,

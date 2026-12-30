@@ -12,7 +12,9 @@ use crate::ctx::Ctx;
 use crate::custom_path;
 use crate::custom_path_store;
 use crate::error::Result;
-use crate::model::{FileIdentity, GameId, RestoreManifest, SnapshotFile, SnapshotRef, SyncAnchor};
+use crate::model::{
+    AnchorEntry, FileIdentity, GameId, RestoreManifest, SnapshotFile, SnapshotRef, SyncAnchor,
+};
 use crate::restore_plan;
 
 const BACKUP_DIRECTORY: &str = "cloud-save-backups";
@@ -25,6 +27,7 @@ pub struct SharedTargets {
     pub kept_entry_ids: HashSet<String>,
     pub cloud_only_entry_ids: HashSet<String>,
     pub superseded: Vec<SnapshotFile>,
+    pub cloud_entries: Vec<AnchorEntry>,
 }
 
 fn file_name(file: &SnapshotFile) -> String {
@@ -103,10 +106,15 @@ fn portable_target(rules: &[CloudSaveRule], file: &SnapshotFile) -> Option<Strin
             .join("/")
             .replace("%LOCALAPPDATA%", "<winLocalAppData>")
             .replace("%APPDATA%", "<winAppData>")
-            .replace("<winLocalAppData>", "<home>/AppData/Local")
-            .replace("<winAppData>", "<home>/AppData/Roaming")
             .to_lowercase(),
     )
+}
+
+fn replaces(kept: &str, other: &str) -> bool {
+    kept == other
+        || other
+            .strip_prefix("<winlocalappdata>low/")
+            .is_some_and(|rest| kept.strip_prefix("<home>/appdata/locallow/") == Some(rest))
 }
 
 fn scan_priority(
@@ -131,16 +139,78 @@ fn scan_priority(
         .unwrap_or(0)
 }
 
-fn agreed(anchor: Option<&SyncAnchor>, file: &SnapshotFile) -> bool {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CloudChange {
+    Changed,
+    Pending,
+    Agreed,
+}
+
+fn cloud_change(anchor: Option<&SyncAnchor>, file: &SnapshotFile) -> CloudChange {
     let id = file.file_key();
-    anchor.is_some_and(|anchor| {
-        !anchor.unresolved_remote_entry_ids.contains(&id)
-            && anchor.entries.iter().any(|entry| {
-                entry.file_key() == id
-                    && entry.hash == file.hash
-                    && entry.size_bytes == file.size_bytes
-            })
+    let Some(anchor) = anchor else {
+        return CloudChange::Changed;
+    };
+    let unchanged = anchor
+        .cloud_entries
+        .iter()
+        .chain(&anchor.entries)
+        .find(|entry| entry.file_key() == id)
+        .is_some_and(|entry| entry.hash == file.hash && entry.size_bytes == file.size_bytes);
+    if !unchanged {
+        CloudChange::Changed
+    } else if anchor.unresolved_remote_entry_ids.contains(&id) {
+        CloudChange::Pending
+    } else {
+        CloudChange::Agreed
+    }
+}
+
+fn newest<'a>(files: impl IntoIterator<Item = &'a SnapshotFile>) -> Option<&'a SnapshotFile> {
+    let modified = |file: &SnapshotFile| crate::contract::parse_date_ms(&file.last_modified_at);
+    files.into_iter().reduce(|best, file| {
+        if modified(file) > modified(best) {
+            file
+        } else {
+            best
+        }
     })
+}
+
+fn settled<'a>(
+    anchor: Option<&SyncAnchor>,
+    agreed: &[&'a SnapshotFile],
+) -> Option<&'a SnapshotFile> {
+    let entry = agreed.iter().find_map(|file| {
+        let id = file.file_key();
+        anchor?.entries.iter().find(|entry| entry.file_key() == id)
+    });
+    entry
+        .and_then(|entry| agreed.iter().find(|file| file.hash == entry.hash))
+        .or(agreed.first())
+        .copied()
+}
+
+fn current_content<'a>(
+    anchor: Option<&SyncAnchor>,
+    kept: &'a SnapshotFile,
+    others: &'a [SnapshotFile],
+) -> &'a SnapshotFile {
+    let with = |change: CloudChange| -> Vec<&'a SnapshotFile> {
+        std::iter::once(kept)
+            .chain(others)
+            .filter(|file| cloud_change(anchor, file) == change)
+            .collect()
+    };
+    newest(with(CloudChange::Changed))
+        .or_else(|| {
+            newest(
+                settled(anchor, &with(CloudChange::Agreed))
+                    .into_iter()
+                    .chain(with(CloudChange::Pending)),
+            )
+        })
+        .unwrap_or(kept)
 }
 
 pub fn collapse(
@@ -221,6 +291,7 @@ pub fn collapse(
         kept_entry_ids: HashSet::new(),
         cloud_only_entry_ids: HashSet::new(),
         superseded: Vec::new(),
+        cloud_entries: Vec::new(),
     };
     let mut replacements: HashMap<String, SnapshotFile> = HashMap::new();
     let mut dropped: HashSet<String> = HashSet::new();
@@ -235,14 +306,9 @@ pub fn collapse(
         });
         let kept = files.remove(0);
         let kept_id = kept.file_key();
-        let modified = |file: &SnapshotFile| crate::contract::parse_date_ms(&file.last_modified_at);
-        let mut content = &kept;
-        for file in &files {
-            if !agreed(anchor, file) && modified(file) > modified(content) {
-                content = file;
-            }
-        }
+        let content = current_content(anchor, &kept, &files);
         if content.hash != kept.hash {
+            shared.cloud_entries.push(AnchorEntry::from(&kept));
             shared.superseded.push(kept.clone());
             shared
                 .source_by_entry_id
@@ -264,13 +330,16 @@ pub fn collapse(
             shared
                 .kept_id_by_entry_id
                 .insert(id.clone(), kept_id.clone());
-            if kept_target.is_some()
-                && portable_target(&rules, file) == kept_target
+            if kept_target
+                .as_deref()
+                .zip(portable_target(&rules, file).as_deref())
+                .is_some_and(|(kept, other)| replaces(kept, other))
                 && covers(&kept_conditions, &conditions(&rules, &file.raw_path))
             {
                 if file.hash != content.hash {
                     shared.superseded.push(file.clone());
                 }
+                shared.cloud_entries.push(AnchorEntry::from(file));
                 dropped.insert(id);
             } else {
                 shared.cloud_only_entry_ids.insert(id);
