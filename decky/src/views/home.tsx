@@ -24,8 +24,10 @@ function saveLine(game: Game): { icon: "up" | "warn" | "cloud"; text: string; at
   if (cloud.state === "remote-ahead") {
     return { icon: "warn", text: "Newer save in the cloud. This session won't upload.", attention: true };
   }
+  // Says what to do, not what the session does: a save that turns partial
+  // during play can still upload under the guard its launch left.
   if (cloud.state === "partial") {
-    return { icon: "warn", text: "Last sync is incomplete. This session won't upload.", attention: true };
+    return { icon: "warn", text: "Last sync is incomplete. Sync again after you quit.", attention: true };
   }
   return cloud.automatic
     ? { icon: "up", text: "Save uploads when you quit", attention: false }
