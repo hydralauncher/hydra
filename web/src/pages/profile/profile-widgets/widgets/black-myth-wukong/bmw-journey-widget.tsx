@@ -10,6 +10,8 @@ import {
   useBmw,
 } from "./bmw-view";
 
+const NAME_LINE_HEIGHT = 1.3;
+
 interface JourneyDesign {
   ch?: number;
   low?: number;
@@ -84,7 +86,11 @@ function JourneyCard({ data, v }: Readonly<CardProps<JourneyDesign>>) {
           </Line>
           <dl
             className="bmw-st3"
-            style={{ left: 24, top: y + 30 + z * 1.3, width: v.w - 170 }}
+            style={{
+              left: 24,
+              top: y + 30 + z * NAME_LINE_HEIGHT,
+              width: v.w - 170,
+            }}
           >
             {stats(current).map(([label, value]) => (
               <div key={label}>

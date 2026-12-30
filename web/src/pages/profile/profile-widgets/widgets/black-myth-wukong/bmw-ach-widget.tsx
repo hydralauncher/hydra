@@ -1,7 +1,10 @@
 import cn from "classnames";
+import { useTranslation } from "react-i18next";
 import { createBmwWidget, Pane, type CardProps } from "./bmw-widget";
 import { Background, CountText, Head, Pic, ScrollBox, Txt } from "./bmw-parts";
 import { list, record, useBmw } from "./bmw-view";
+
+const PREVIEW_COUNT = 4;
 
 interface AchDesign {
   c?: number;
@@ -21,6 +24,7 @@ const achievementsOf = (data: Record<string, unknown>) =>
 function AchCard({ data, v }: Readonly<CardProps<AchDesign>>) {
   const view = useBmw();
   const { tables, T } = view;
+  const { t: tAch } = useTranslation("achievement");
   const entries = achievementsOf(data);
   const got = new Set(entries.filter((a) => a.completed).map((a) => a.id));
   const progress = new Map(entries.map((a) => [a.id, a]));
@@ -33,12 +37,15 @@ function AchCard({ data, v }: Readonly<CardProps<AchDesign>>) {
   const icon = (id: number) => `ac${id}${got.has(id) ? "" : "_g"}`;
 
   if (v.count) {
-    const from = Math.max(0, shown.filter(([id]) => got.has(id)).length - 4);
+    const from = Math.max(
+      0,
+      shown.filter(([id]) => got.has(id)).length - PREVIEW_COUNT
+    );
     return (
       <>
         <Background n="bg_notes" />
         <Pane>
-          {shown.slice(from, from + 4).map(([id], i) => (
+          {shown.slice(from, from + PREVIEW_COUNT).map(([id], i) => (
             <Pic
               key={id}
               n={icon(id)}
@@ -87,7 +94,10 @@ function AchCard({ data, v }: Readonly<CardProps<AchDesign>>) {
               const required = entry?.required ?? 0;
               return (
                 <li key={id} className={cn("bmw-ac", { "bmw-x": !ok })}>
-                  <img src={view.url(icon(id))} alt="" />
+                  <img
+                    src={view.url(icon(id))}
+                    alt={tAch(ok ? "unlocked" : "locked")}
+                  />
                   <div>
                     <b>{T(name)}</b>
                     <p>{T(description)}</p>

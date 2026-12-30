@@ -3,6 +3,8 @@ import { Line, Txt, bg } from "./bmw-parts";
 import { useBmw } from "./bmw-view";
 import { placeOf } from "./bmw-places";
 
+const CHAPTER_NAME_MIN_WIDTH = 300;
+
 interface ShrineDesign {
   b: number;
   z: number;
@@ -35,7 +37,7 @@ function ShrineCard({ data, v }: Readonly<CardProps<ShrineDesign>>) {
           className="bmw-gold"
         >
           {view.T(chapter?.p)}
-          {v.w < 300 ? "" : ` · ${view.T(chapter?.n)}`}
+          {v.w < CHAPTER_NAME_MIN_WIDTH ? "" : ` · ${view.T(chapter?.n)}`}
         </Line>
       </Pane>
     </>

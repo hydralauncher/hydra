@@ -78,7 +78,12 @@ function TreeScreen({
   const narrow = russian && Boolean(v.hz);
   let tabSize = fz;
   if (russian) tabSize = narrow ? 13 : 15.5;
-  const tabs = usePicks<number>(initial);
+  const known = (i: number) => model.spellsOf(i, model.known).length > 0;
+  const locked = (i: number) => i > 1 && !known(i);
+  const tabs = usePicks<number>(
+    locked(initial) ? 0 : initial,
+    (i) => !locked(i)
+  );
   const tab = tabs.selected;
   const columns = model.columns(tab);
   const first = model.firstKey(columns);
@@ -96,7 +101,6 @@ function TreeScreen({
     );
   const key = kept ? node.key : first;
   const popped = kept ? node.popped : null;
-  const known = (i: number) => model.spellsOf(i, model.known).length > 0;
 
   return (
     <Pane>
@@ -113,7 +117,7 @@ function TreeScreen({
           <img src={view.url("spk")} alt="" />
         </button>
         {model.trees.map((tree, i) =>
-          i > 1 && !known(i) ? (
+          locked(i) ? (
             <button
               key={tree.n[0]}
               type="button"

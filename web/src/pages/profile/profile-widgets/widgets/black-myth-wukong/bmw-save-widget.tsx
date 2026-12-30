@@ -3,6 +3,10 @@ import { Fit, Line, Pic, Txt, bg } from "./bmw-parts";
 import { clockLabel, num, useBmw } from "./bmw-view";
 import { isCompleted, placeOf } from "./bmw-places";
 
+const COMPACT_VALUE_X = 54;
+/* The Russian label is longer and pushes the value to the right. */
+const LONG_LABEL_SHIFT = 14;
+
 interface SaveDesign {
   r: [number, number, number, number];
   x: number;
@@ -35,8 +39,8 @@ function SaveCard({ data, v }: Readonly<CardProps<SaveDesign>>) {
         .replaceAll(".", "")
     : "";
   const { r, x, y, z, nz, pr, cx = 0 } = v;
-  const longLabel = view.language.startsWith("ru") && v.vx === 54;
-  const vx = (v.vx ?? 0) + (longLabel ? 14 : 0);
+  const longLabel = view.language.startsWith("ru") && v.vx === COMPACT_VALUE_X;
+  const vx = (v.vx ?? 0) + (longLabel ? LONG_LABEL_SHIFT : 0);
   const width = v.w - x - pr;
   const gold = [
     done && view.t("widget_bmw_completed"),
@@ -194,7 +198,7 @@ export const BmwSaveWidget = createBmwWidget<SaveDesign>({
       y: [24, 94, 118],
       z: 14.5,
       nz: 22,
-      vx: 54,
+      vx: COMPACT_VALUE_X,
       cx: 64,
       pr: 24,
     },

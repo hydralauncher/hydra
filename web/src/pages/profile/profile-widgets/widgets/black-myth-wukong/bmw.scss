@@ -1,4 +1,5 @@
 $font: "Crimson Wukong", georgia, serif;
+$reveal: 0.8s steps(24, jump-none);
 
 .bmw-wk {
   position: absolute;
@@ -588,7 +589,7 @@ $font: "Crimson Wukong", georgia, serif;
 
 .bmw-wk .bmw-sl:not(.bmw-hx).pk > .bmw-on:nth-child(2) > img {
   mask: var(--fx-box) 0 100% / 100% 2400% no-repeat;
-  animation: bmw-fx 0.8s steps(24, jump-none);
+  animation: bmw-fx $reveal;
 }
 
 .bmw-k-equip .bmw-sl.pk > .bmw-off + .bmw-on {
@@ -822,7 +823,7 @@ $font: "Crimson Wukong", georgia, serif;
 
   &.pk > .bmw-on {
     mask: var(--fx-cat) 0 100% / 100% 2400% no-repeat;
-    animation: bmw-fx 0.8s steps(24, jump-none);
+    animation: bmw-fx $reveal;
   }
 }
 
@@ -869,7 +870,7 @@ $font: "Crimson Wukong", georgia, serif;
 
   &.pk > .bmw-on {
     mask: var(--fx-row) 0 100% / 100% 2400% no-repeat;
-    animation: bmw-fx 0.8s steps(24, jump-none);
+    animation: bmw-fx $reveal;
   }
 }
 
@@ -1179,7 +1180,7 @@ $font: "Crimson Wukong", georgia, serif;
 
   &.pk > .bmw-fill > img {
     mask: var(--fx-row) 0 100% / 100% 2400% no-repeat;
-    animation: bmw-fx 0.8s steps(24, jump-none);
+    animation: bmw-fx $reveal;
   }
 }
 

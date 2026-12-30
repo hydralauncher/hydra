@@ -1181,6 +1181,8 @@
   },
   "achievement": {
     "achievement_unlocked": "成就已解锁",
+    "unlocked": "已解锁",
+    "locked": "未解锁",
     "user_achievements": "{{displayName}}的成就",
     "your_achievements": "你的成就",
     "unlocked_at": "解锁于: {{date}}",

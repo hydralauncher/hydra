@@ -103,6 +103,9 @@ export function Txt({
 }
 
 const MIN_NAME_PX = 12;
+const MAX_TITLE_WIDTH = 340;
+const MIN_MARK_PX = 34;
+const MIN_RANK_PX = 26;
 
 /* One line of text, set smaller when it is too long for its width. */
 export function Line({
@@ -145,7 +148,13 @@ export function Head({
 }: Readonly<{ text: string; x: number; y: number; w: number; z?: number }>) {
   return (
     <>
-      <Pic n="title" x={x - 24} y={y - 12} w={Math.min(w, 340)} h={46} />
+      <Pic
+        n="title"
+        x={x - 24}
+        y={y - 12}
+        w={Math.min(w, MAX_TITLE_WIDTH)}
+        h={46}
+      />
       <Txt x={x} y={y} w={w} z={z} className="bmw-h">
         {text}
       </Txt>
@@ -428,7 +437,7 @@ export function ItemBox({
   const [I, oy] = wide ? [290 * s, 0] : [209 * s, 1.2 * s];
   const ox = offset(item) * I;
   const hasTab = (wide || mark) && TAB[part];
-  const M = Math.max(110 * s, 34);
+  const M = Math.max(110 * s, MIN_MARK_PX);
   const center = (n: string) => <Mid n={n} x={W / 2} y={H / 2} w={Q} />;
   const name = item
     ? view.T(item.n)
@@ -473,7 +482,7 @@ export function ItemBox({
           n={`rzd${rank}`}
           x={W * 0.84}
           y={H * 0.2}
-          w={Math.max(H * 0.5, 26)}
+          w={Math.max(H * 0.5, MIN_RANK_PX)}
         />
       ) : null}
       {hasTab ? (
