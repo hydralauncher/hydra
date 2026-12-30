@@ -2732,7 +2732,7 @@
     "edit_profile_mode_page": "Full background",
     "edit_profile_darken": "Darken image",
     "edit_profile_blur": "Blur image",
-    "edit_profile_avatar_hint": "PNG, JPG, GIF or WEBP. Square, at least 256 × 256 px.",
+    "edit_profile_avatar_hint": "PNG, JPG or WEBP. Square, at least 256 × 256 px. Hydra Cloud subscribers can also use GIFs and animated images.",
     "edit_profile_banner_hint": "Hydra Cloud members can set a banner, animated ones included. PNG, JPG, GIF or WEBP. Pick one of 1920 × 1080 px or larger, so it stays sharp on big screens.",
     "edit_profile_current": "Current",
     "edit_profile_new": "New",
