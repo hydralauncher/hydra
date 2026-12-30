@@ -399,13 +399,16 @@ function Meter({
   );
 }
 
+const SHORT_STATS = 420;
+const TALL_STATS = 520;
+
 function StatsBody({
   view,
   stats,
 }: Readonly<{ view: CyberpunkView; stats: Stats }>) {
   const { w } = useCell();
   const { t } = view.text;
-  const wide = w === 2;
+  const wide = w === 2 || view.box.h < SHORT_STATS;
   const rows = (
     <div className="cp-col" style={{ gap: 5 }}>
       <Img
@@ -417,7 +420,7 @@ function StatsBody({
         <div
           key={attribute.id}
           className="rw2"
-          style={{ height: wide ? 44 : 40, fontSize: 16 }}
+          style={{ height: wide ? 44 : 36, fontSize: 16 }}
         >
           <span>{t(`widget_cyberpunk_attr_${attribute.id}`)}</span>
           <b className="n" style={{ fontSize: 18 }}>
@@ -482,7 +485,7 @@ function StatsBody({
     </div>
   );
   return (
-    <Frame view={view} kind="v2 vs">
+    <Frame view={view} kind="v2 vs" marks={wide || view.box.h >= TALL_STATS}>
       <div
         className="pad"
         style={{
@@ -511,7 +514,7 @@ function StatsBody({
 
 export const CyberpunkStatsWidget = cyberpunkWidget<Stats>({
   type: "g_cyberpunk_stats",
-  minWidth: (size) => (size.w === 2 ? 540 : 0),
+  minWidth: (size, box) => (size.w === 2 || box.h < SHORT_STATS ? 540 : 250),
   read: (data) => {
     const attributes = readAttributes(data.attributes);
     const level = num(data.level);
@@ -917,7 +920,7 @@ function StatusBody({
 
 export const CyberpunkStatusWidget = cyberpunkWidget<Status>({
   type: "g_cyberpunk_status",
-  minWidth: (size) => (size.w === 3 ? 600 : 440),
+  minWidth: (size) => (size.w === 3 ? 660 : 440),
   read: (data) => {
     const status = {
       level: num(data.level),

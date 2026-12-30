@@ -31,12 +31,12 @@ type CyberpunkSpec<T> = Omit<StatsSpec<T>, "summary"> & {
     text: Parameters<StatsSpec<T>["summary"]>[1],
     settings: WidgetProps["settings"]
   ) => string;
-  minWidth?: (size: WidgetProps["size"]) => number;
+  minWidth?: (size: WidgetProps["size"], box: CyberpunkView["box"]) => number;
 };
 
 function fitted<T>(spec: CyberpunkSpec<T>, size: WidgetProps["size"]) {
   return (value: T, view: CyberpunkView) => {
-    const min = spec.minWidth?.(size) ?? 0;
+    const min = spec.minWidth?.(size, view.box) ?? 0;
     if (view.box.w >= min) return spec.render(value, view);
     const scale = view.box.w / min;
     const box = { w: min, h: view.box.h / scale };

@@ -386,7 +386,7 @@ function StoryBody({
 
 export const CyberpunkStoryWidget = cyberpunkWidget<Story>({
   type: "g_cyberpunk_story",
-  minWidth: () => 520,
+  minWidth: () => 567,
   read: (data) => {
     const story = {
       main: num(data.mainJobsDone),
