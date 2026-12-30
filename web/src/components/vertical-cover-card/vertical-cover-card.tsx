@@ -22,8 +22,12 @@ import "./vertical-cover-card.scss";
 const COVER_DISPLAY_WIDTH = 300;
 const DEFAULT_DEVICE_PIXEL_RATIO = 1;
 
-/** A game cover that links to `to`. Extra actions go beside it, not inside. */
-export interface VerticalCoverCardProps extends LinkProps {
+/**
+ * A game cover that links to `to`, or a plain cover without it. Extra actions
+ * go beside it, not inside.
+ */
+export interface VerticalCoverCardProps extends Omit<LinkProps, "to"> {
+  to?: LinkProps["to"];
   gameTitle: string;
   coverImageUrls: readonly (string | null | undefined)[];
   catalogueImages?: CatalogueImages;
@@ -34,6 +38,7 @@ export interface VerticalCoverCardProps extends LinkProps {
 }
 
 export function VerticalCoverCard({
+  to,
   gameTitle,
   coverImageUrls,
   catalogueImages,
@@ -54,7 +59,7 @@ export function VerticalCoverCard({
     null
   );
   const failedImageSourcesRef = useRef(new Set<string>());
-  const cardRef = useRef<HTMLAnchorElement>(null);
+  const cardRef = useRef<HTMLAnchorElement & HTMLDivElement>(null);
   const [cardWidth, setCardWidth] = useState(COVER_DISPLAY_WIDTH);
   const coverImageUrl = imageSources[imageIndex];
   const isClassicsCover =
@@ -191,18 +196,36 @@ export function VerticalCoverCard({
     );
   };
 
+  const cardClassName = [
+    "vertical-cover-card",
+    isClassicsCover && "vertical-cover-card--classics",
+    !to && "vertical-cover-card--static",
+    className,
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  if (!to) {
+    return (
+      <div
+        ref={cardRef}
+        className={cardClassName}
+        onMouseEnter={() => setIsHovered(true)}
+        onMouseLeave={() => setIsHovered(false)}
+      >
+        {children}
+        {renderCoverMedia()}
+      </div>
+    );
+  }
+
   return (
     <Link
       data-track="game_card"
       {...linkProps}
+      to={to}
       ref={cardRef}
-      className={[
-        "vertical-cover-card",
-        isClassicsCover && "vertical-cover-card--classics",
-        className,
-      ]
-        .filter(Boolean)
-        .join(" ")}
+      className={cardClassName}
       aria-label={linkProps["aria-label"] ?? gameTitle}
       title={showTitleTooltip ? (linkProps.title ?? gameTitle) : undefined}
       onMouseEnter={(event) => {

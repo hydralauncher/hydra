@@ -3,6 +3,7 @@
 use serde_json::{Map, Value, json};
 
 use crate::code::ErrorCode;
+use crate::engine::COMMAND_FAILED;
 
 const MAX_VERSION_LEN: usize = 32;
 /// A screen's or a button's name.
@@ -120,6 +121,14 @@ impl CloudSaveTrigger {
     }
 }
 
+/// What the player did with a save folder of their own choice.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SaveLocationChange {
+    Added,
+    Moved,
+    Removed,
+}
+
 /// What started an install of the WebView2 runtime (Windows).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RuntimeInstallTrigger {
@@ -217,6 +226,57 @@ pub enum Event {
         trigger: RuntimeInstallTrigger,
         failure: Option<RuntimeInstallFailure>,
         seconds: u32,
+    },
+    /// The Decky plugin was loaded on this day, and what its account has.
+    PluginActive {
+        signed_in: bool,
+        /// Hydra Cloud.
+        has_cloud: bool,
+        steam_games: u32,
+        custom_games: u32,
+        /// Games whose saves the player keeps from syncing by themselves.
+        manual_games: u32,
+        /// Games whose save is in the cloud, as this device last saw it.
+        saved_games: u32,
+        /// Decky Loader's version.
+        loader: Version,
+    },
+    /// A game played from Steam with the Decky plugin ended.
+    GameSession {
+        shop: Shop,
+        /// A non-Steam game, added to Steam by hand.
+        shortcut: bool,
+        /// The session put the game in the library.
+        added: bool,
+        /// It added to Hydra's playtime.
+        counted: bool,
+        seconds: u32,
+        /// The save's state when the game started and after it closed, or why
+        /// it has none.
+        cloud_before: &'static str,
+        cloud_after: &'static str,
+        /// What the sync after the game did.
+        action: &'static str,
+    },
+    /// The Decky plugin put a game in the library.
+    GameAdded {
+        shop: Shop,
+        via: &'static str,
+        /// The player picked one of IGDB's titles.
+        igdb: bool,
+    },
+    SaveLocation {
+        change: SaveLocationChange,
+        shop: Shop,
+        /// A single file, or a folder. A removed one doesn't say.
+        file: Option<bool>,
+        /// Why it wasn't changed, or why its upload failed.
+        error: Option<ErrorCode>,
+    },
+    /// A request to the Decky plugin's backend failed.
+    CommandFailed {
+        command: &'static str,
+        error: ErrorCode,
     },
 }
 
@@ -326,6 +386,82 @@ impl Event {
                 }
                 ("webview_runtime_install", properties)
             }
+            Event::PluginActive {
+                signed_in,
+                has_cloud,
+                steam_games,
+                custom_games,
+                manual_games,
+                saved_games,
+                loader,
+            } => (
+                "plugin_active",
+                json!({
+                    "signed_in": signed_in,
+                    "has_cloud": has_cloud,
+                    "steam_games": steam_games,
+                    "custom_games": custom_games,
+                    "manual_games": manual_games,
+                    "saved_games": saved_games,
+                    "loader_version": loader.0,
+                }),
+            ),
+            Event::GameSession {
+                shop,
+                shortcut,
+                added,
+                counted,
+                seconds,
+                cloud_before,
+                cloud_after,
+                action,
+            } => (
+                "game_session",
+                json!({
+                    "shop": shop.name(),
+                    "shortcut": shortcut,
+                    "added": added,
+                    "counted": counted,
+                    "seconds": seconds,
+                    "cloud_before": name(cloud_before),
+                    "cloud_after": name(cloud_after),
+                    "action": name(action),
+                }),
+            ),
+            Event::GameAdded { shop, via, igdb } => (
+                "game_added",
+                json!({ "shop": shop.name(), "via": name(via), "igdb": igdb }),
+            ),
+            Event::SaveLocation {
+                change,
+                shop,
+                file,
+                error,
+            } => {
+                let mut properties = json!({
+                    "change": match change {
+                        SaveLocationChange::Added => "added",
+                        SaveLocationChange::Moved => "moved",
+                        SaveLocationChange::Removed => "removed",
+                    },
+                    "shop": shop.name(),
+                    "result": if error.is_some() { "failed" } else { "ok" },
+                });
+                if let Some(object) = properties.as_object_mut() {
+                    if let Some(file) = file {
+                        let kind = if file { "file" } else { "folder" };
+                        object.insert("kind".into(), json!(kind));
+                    }
+                    if let Some(error) = error {
+                        object.insert("error_code".into(), json!(error.as_str()));
+                    }
+                }
+                ("save_location", properties)
+            }
+            Event::CommandFailed { command, error } => (
+                COMMAND_FAILED,
+                json!({ "command": name(command), "error_code": error.as_str() }),
+            ),
         };
         (name, properties.as_object().cloned().unwrap_or_default())
     }
@@ -333,12 +469,24 @@ impl Event {
 
 /// A screen or button name, or `other` when it isn't shaped like one.
 pub(crate) fn name(name: &'static str) -> &'static str {
-    let valid = !name.is_empty()
+    if is_name(name) { name } else { "other" }
+}
+
+pub(crate) fn is_name(name: &str) -> bool {
+    !name.is_empty()
         && name.len() <= MAX_NAME_LEN
         && name
             .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'.'));
-    if valid { name } else { "other" }
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'.'))
+}
+
+/// The entry of `list` that is `text`, or `other`: how text known only at run
+/// time becomes a name.
+pub fn one_of(text: &str, list: &[&'static str]) -> &'static str {
+    list.iter()
+        .copied()
+        .find(|entry| *entry == text)
+        .unwrap_or("other")
 }
 
 /// `^[A-Za-z0-9_-]{1,200}$` (which leaves out anything with an `@`).

@@ -196,16 +196,17 @@ impl GamePage {
         r.loaded = false;
         r.viewed.clear();
         let generation = r.generation;
-        if shop == "custom" {
-            r.loaded = true;
-            return;
-        }
+        // a custom game is in no catalogue: its options are found by its title
+        let title = (shop == "custom").then(|| self.title.to_string());
         let (api, db) = (app::api(), app::db());
         let multipart = features::enabled("MULTIPART_HOSTER_DOWNLOADS");
         let enabled = features::enabled_downloaders();
         let weak = cx.entity().downgrade();
         std::thread::spawn(move || {
-            let downloads = download_sources::downloads(&db, &shop, &object_id);
+            let downloads = match title {
+                Some(title) => download_sources::downloads_by_title(&db, &title),
+                None => download_sources::downloads(&db, &shop, &object_id),
+            };
             let options = repacks::filter_downloadable(downloads, multipart, &enabled);
             let source_rows: Vec<(String, String)> = download_sources::stored(&db)
                 .iter()
@@ -742,6 +743,8 @@ impl GamePage {
             };
             date(b).cmp(&date(a))
         });
+        let by_title = self.route.shop == "custom";
+        let has_options = !sorted.is_empty();
         let term = r.filter_text.trim().to_lowercase();
         let rows: Vec<(String, String, String, &'static str, bool, bool, Value)> = sorted
             .iter()
@@ -1220,6 +1223,25 @@ impl GamePage {
                         .child(grid),
                 ),
             )
+            .when(by_title && has_options, |d| {
+                d.child(
+                    div()
+                        .pb(px(16.))
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .text_size(px(theme::HINT_SIZE))
+                        .text_color(hex(theme::SUBTLE))
+                        .child(
+                            svg()
+                                .path(icon("info-14"))
+                                .size(px(14.))
+                                .flex_none()
+                                .text_color(hex(theme::SUBTLE)),
+                        )
+                        .child(tr("game_details.custom_game_download_options_hint")),
+                )
+            })
             // div.repacks-modal__repacks
             .child(
                 div()

@@ -39,7 +39,7 @@ impl Mode {
     }
 }
 
-/// Steam, Epic, the emulator providers and the recompilations sync through
+/// Steam, Epic, custom games, the emulator providers and the recompilations sync through
 /// v2 unless it is stored off; the other games don't sync.
 fn resolve_stored_mode_for_shop(
     shop: &str,
@@ -49,6 +49,7 @@ fn resolve_stored_mode_for_shop(
 ) -> Mode {
     let v2_shop = shop == "steam"
         || shop == "epic"
+        || shop == "custom"
         || eligibility::emulator_provider(shop, platform).is_some()
         || crate::recompilation::parse_cloud_save_object_id(shop, object_id).is_some();
     if v2_shop && stored_v2_enabled.unwrap_or(true) {
@@ -487,7 +488,7 @@ pub fn can_run(ctx: &Ctx, game: &GameId) -> bool {
     if !eligibility::is_v2_supported(&game.shop, platform, &game.object_id) {
         return false;
     }
-    if game.shop == "steam" || game.shop == "epic" {
+    if matches!(game.shop.as_str(), "steam" | "epic" | "custom") {
         return crate::ctx::game_str(Some(&record), "executablePath").is_some();
     }
     // the disc (a disc-based emulator) or the ROM (RetroArch) first

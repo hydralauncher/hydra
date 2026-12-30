@@ -58,13 +58,15 @@ export const LibraryCard = memo(function LibraryCard({
   onOpenMenu,
   onToggleAddition,
 }: Readonly<LibraryCardProps>) {
-  const { t } = useTranslation(["user_profile", "library"]);
+  const { t } = useTranslation(["user_profile", "library", "screenshots"]);
   const { formatNumber } = useFormat();
   const formatPlaytime = usePlaytimeLabel();
 
   const showsAchievements = hasAchievements && game.achievementCount > 0;
   const isCompleted = showsAchievements && isLibraryGameCompleted(game);
   const percent = getCompletionPercent(game);
+  const isCustomGame = game.shop === "custom";
+  const canOpen = isMe || !isCustomGame;
   const path = showsAchievements
     ? buildGameAchievementPath({ ...game }, { userId: profileUserId })
     : buildGameDetailsPath(game);
@@ -127,7 +129,7 @@ export const LibraryCard = memo(function LibraryCard({
     <div className="library-card">
       <div className="library-card__top">
         <VerticalCoverCard
-          to={path}
+          to={canOpen ? path : undefined}
           gameTitle={game.title}
           coverImageUrls={[game.customLibraryImageUrl, game.coverImageUrl]}
           catalogueImages={game.images}
@@ -146,7 +148,16 @@ export const LibraryCard = memo(function LibraryCard({
           <span className="library-card__missing" aria-hidden="true">
             <span>{game.title}</span>
           </span>
-          {badge}
+          {(isCustomGame || badge) && (
+            <span className="library-card__badges">
+              {isCustomGame && (
+                <span className="library-card__badge library-card__badge--text">
+                  {t("custom_game_tag", { ns: "screenshots" })}
+                </span>
+              )}
+              {badge}
+            </span>
+          )}
           {showsAchievements && (
             <span className="library-card__progress">
               {isCompleted ? (
@@ -169,7 +180,7 @@ export const LibraryCard = memo(function LibraryCard({
           )}
         </VerticalCoverCard>
 
-        {isMe ? (
+        {isMe && (
           <button
             type="button"
             className="library-card__action"
@@ -181,7 +192,8 @@ export const LibraryCard = memo(function LibraryCard({
           >
             <KebabHorizontalIcon size={16} />
           </button>
-        ) : (
+        )}
+        {!isMe && !isCustomGame && (
           <button
             type="button"
             className={cn("library-card__action", {

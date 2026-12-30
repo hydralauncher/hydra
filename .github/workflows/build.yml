@@ -13,9 +13,10 @@ name: Build (Hydra)
 # The web job checks the browser app in web/ (Prettier, the type check and
 # the production build) when web/ or the translations it shares change.
 #
-# A change to docs/, Markdown or web/ alone builds no packages, but the
-# workflow still runs: CI done, the one check main requires, has to report on
-# every pull request. A path filter would leave it pending.
+# A change to docs/, Markdown, web/ or decky/ alone builds no packages, but
+# the workflow still runs: CI done, the one check main requires, has to report
+# on every pull request. A path filter would leave it pending. The Decky
+# plugin in decky/ has its own workflow, release-decky-plugin.yml.
 
 on:
   pull_request:
@@ -70,8 +71,9 @@ env:
 
 jobs:
   # Whether there is anything to build: a pull request or a push to main that
-  # only touches docs/, Markdown or web/ skips the lint and the packages, and
-  # one that touches neither web/ nor the translations skips the web job.
+  # only touches docs/, Markdown, web/ or decky/ skips the lint and the
+  # packages, and one that touches neither web/ nor the translations skips the
+  # web job.
   # Every other run (a release, a run by hand) builds everything.
   changes:
     name: Changes
@@ -109,7 +111,7 @@ jobs:
             files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE...$AFTER" \
               --jq 'if (.files | length) >= ($ENV.COMPARE_FILES_MAX | tonumber) then empty else .files[].filename end') || files=""
           fi
-          if [ -n "$files" ] && ! grep -qvE '^(docs/|web/)|\.md$' <<< "$files"; then
+          if [ -n "$files" ] && ! grep -qvE '^(docs/|web/|decky/)|\.md$' <<< "$files"; then
             code=false
           else
             code=true

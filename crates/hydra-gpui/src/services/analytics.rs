@@ -17,26 +17,10 @@ use gpui::{
     App, AppContext, BorrowAppContext, ClickObservation, ClickObserver, Global, Window, WindowId,
 };
 use hydra_analytics::{Event, Input, PcSpecs, Version, WindowSpecs};
+pub use hydra_core::usage_switch::{PREF, enabled, starts_on};
 use hydra_core::{config, logger};
-use serde_json::{Map, Value};
 
 use crate::analytics_names::{self as names, Found};
-
-/// Settings > General. Missing means on.
-pub const PREF: &str = "usageAnalytics";
-
-/// Whether the app starts with it on. Preferences that are there and can't be
-/// read may hold a switch that is off.
-pub fn starts_on(db: &hydra_db::Db, prefs: &Value) -> bool {
-    match prefs.as_object() {
-        Some(prefs) => enabled(prefs),
-        None => db.get_utf8(hydra_db::keys::USER_PREFERENCES).is_none(),
-    }
-}
-
-pub fn enabled(prefs: &Map<String, Value>) -> bool {
-    prefs.get(PREF).and_then(Value::as_bool) != Some(false)
-}
 
 /// `HYDRA_ANALYTICS_DEBUG=1`: events are printed instead of sent.
 fn debug() -> bool {
@@ -82,6 +66,7 @@ pub fn init(user_data: &Path, enabled: bool, language: &str) {
     }
     ACTIVE.store(true, Ordering::Relaxed);
     hydra_analytics::init(hydra_analytics::Options {
+        app: hydra_analytics::App::Neo,
         dir: user_data.join("analytics"),
         enabled,
         debug,
@@ -266,6 +251,7 @@ fn pc_specs() -> PcSpecs {
             version
         },
         cpu,
+        device: None,
         memory_bytes,
     }
 }

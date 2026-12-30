@@ -2,15 +2,16 @@ name: Analytics control
 
 # Changes who the analytics track, without a new build:
 # edits neo/analytics.json in the builds bucket, the remote settings file that
-# The desktop app and the web app read at startup and then once a day. Only what is filled
-# in changes. The file is cached for five minutes.
+# the desktop app and the web app read at startup and then once a day, and the
+# Decky plugin each time it sends. Only what is filled in changes. The file is
+# cached for five minutes.
 #
-# - enabled: off stops both apps, whatever the percentages say;
+# - enabled: off stops every app, whatever the percentages say;
 # - percent: usage events; errors-percent: error events; detail-percent: the
 #   share that also sends each screen and click as its own event. 0 to 100,
 #   decimals work (0.5), for the app picked;
 # - user-id: one account to look at, whatever the percentages say, for user-days
-#   days, in both apps. Its own switch still wins. The file is public, so it
+#   days, in every app. Its own switch still wins. The file is public, so it
 #   holds a hash of the id.
 
 on:
@@ -19,10 +20,10 @@ on:
       app:
         description: "The app the percentages are for"
         type: choice
-        options: [neo, web, both]
+        options: [neo, web, decky, all]
         required: true
       enabled:
-        description: "The switch for both apps"
+        description: "The switch for every app"
         type: choice
         options: [unchanged, "on", "off"]
         default: unchanged
@@ -149,11 +150,15 @@ jobs:
           if enabled is not None:
               settings["enabled"] = enabled
           settings.setdefault("enabled", True)
-          for app in ("neo", "web"):
+          # what an app without a share gets. The plugin counts everyone until
+          # it has one (hydra-analytics' settings.rs), so its share starts there.
+          nobody = {"percent": 0, "errorsPercent": 0, "detailPercent": 0}
+          everyone = {"percent": 100, "errorsPercent": 100, "detailPercent": 0}
+          for app, start in (("neo", nobody), ("web", nobody), ("decky", everyone)):
               share = settings.setdefault(app, {})
-              for key in ("percent", "errorsPercent", "detailPercent"):
-                  share.setdefault(key, 0)
-              if os.environ["APP"] in (app, "both"):
+              for key, value in start.items():
+                  share.setdefault(key, value)
+              if os.environ["APP"] in (app, "all"):
                   share.update(asked)
 
           # accounts whose days are over leave the file

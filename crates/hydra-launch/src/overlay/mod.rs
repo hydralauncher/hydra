@@ -15,7 +15,7 @@ mod evidence;
 #[cfg(windows)]
 mod injector;
 mod membership;
-mod model;
+pub(crate) mod model;
 mod persist;
 #[cfg(windows)]
 mod policy;

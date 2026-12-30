@@ -20,6 +20,14 @@
     opacity: globals.$active-opacity;
   }
 
+  &--static {
+    cursor: default;
+
+    &:active {
+      opacity: 1;
+    }
+  }
+
   &__image {
     display: block;
     width: 100%;

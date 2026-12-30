@@ -16,6 +16,7 @@ import { GallerySlider } from "./gallery-slider/gallery-slider";
 import { Sidebar } from "./sidebar/sidebar";
 import { GameReviews } from "./game-reviews";
 import { ReviewPromptBanner } from "./review-prompt-banner";
+import { CustomGameNotice } from "./custom-game-notice";
 import { useReviewPrompt } from "./use-review-prompt";
 import { useUserReviewStatus } from "./use-user-review-status";
 import { GameLogo } from "./game-logo";
@@ -442,6 +443,8 @@ export function GameDetailsContent() {
 
         <div className="game-details__description-container">
           <div className="game-details__description-content">
+            {isCustomGame && <CustomGameNotice />}
+
             <DescriptionHeader />
 
             {(showPrompt || isPromptPending) && (

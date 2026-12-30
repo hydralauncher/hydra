@@ -1,6 +1,7 @@
-//! The files in `<userData>/analytics/`. Every write is a new file renamed
+//! The files in the analytics folder. Every write is a new file renamed
 //! over the old one, so a crash or power cut leaves the old or the new.
 
+use std::fs::File;
 use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 
@@ -30,6 +31,9 @@ pub struct State {
     pub events: u32,
     #[serde(default)]
     pub errors: u32,
+    /// The day the daily event went last (`once.rs`).
+    #[serde(default)]
+    pub active_day: i64,
 }
 
 impl State {
@@ -44,6 +48,7 @@ impl State {
             day: 0,
             events: 0,
             errors: 0,
+            active_day: 0,
         }
     }
 
@@ -88,6 +93,45 @@ impl Files {
         self.dir.join("counters.json")
     }
 
+    fn kept(&self) -> PathBuf {
+        self.dir.join("kept.json")
+    }
+
+    /// What earlier runs of a program that runs once per request left
+    /// (`once.rs`).
+    pub fn load_kept(&self) -> Option<String> {
+        read(&self.kept()).ok()
+    }
+
+    /// False when it can't be written (a full disk). The old copy goes then:
+    /// what it holds may be sent already, and would be again in every run.
+    pub fn save_kept(&self, text: &str) -> bool {
+        self.create();
+        let written = write(&self.kept(), text).is_ok();
+        if !written {
+            let _ = std::fs::remove_file(self.kept());
+        }
+        written
+    }
+
+    /// Held by a run that sends, and by one that wipes: a wipe comes before
+    /// the send's last look at the folder, or after the send. The file is
+    /// beside the folder, which a wipe deletes. `None` when it can't be made.
+    pub fn lock(&self) -> Option<File> {
+        let file = File::options()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(self.dir.with_extension("lock"))
+            .ok()?;
+        file.lock().ok()?;
+        Some(file)
+    }
+
+    pub fn has_kept(&self) -> bool {
+        self.kept().exists()
+    }
+
     /// The stored state, or a new one, stored. `None` when the folder can't be
     /// used: an install that can't keep its bucket is never tracked.
     pub fn load_state(&self) -> Option<State> {
@@ -122,28 +166,28 @@ impl Files {
     }
 
     /// The queue first: a crash in between sends something twice rather than
-    /// never.
-    pub fn save(&self, snapshot: &Snapshot) {
+    /// never. False when the queue can't be written (a full disk).
+    pub fn save(&self, snapshot: &Snapshot) -> bool {
         let put = |path: &Path, text: &Option<String>| match text.as_deref() {
-            None => {}
+            None => true,
             Some("") => {
                 let _ = std::fs::remove_file(path);
+                true
             }
-            Some(text) => {
-                let _ = write(path, text);
-            }
+            Some(text) => write(path, text).is_ok(),
         };
-        put(&self.queue(), &snapshot.queue);
+        let queued = put(&self.queue(), &snapshot.queue);
         put(&self.counters(), &snapshot.counters);
         put(&self.state(), &snapshot.state);
         if snapshot.remove_crashes {
             let _ = std::fs::remove_file(self.crashes());
         }
+        queued
     }
 
     /// Everything but the state.
     pub fn remove_events(&self) {
-        for path in [self.queue(), self.counters(), self.crashes()] {
+        for path in [self.queue(), self.counters(), self.kept(), self.crashes()] {
             let _ = std::fs::remove_file(path);
         }
     }
@@ -160,7 +204,7 @@ impl Files {
     /// Opting out: nothing stays.
     pub fn wipe(&self) {
         self.remove_events();
-        for path in [self.state(), self.queue(), self.counters()] {
+        for path in [self.state(), self.queue(), self.counters(), self.kept()] {
             let _ = std::fs::remove_file(temporary(&path));
         }
         let _ = std::fs::remove_file(self.state());
@@ -188,4 +232,38 @@ fn write(path: &Path, text: &str) -> std::io::Result<()> {
     file.sync_all()?;
     drop(file);
     std::fs::rename(&temporary, path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_cannot_be_written_leaves_no_old_copy() {
+        let dir = std::env::temp_dir().join(format!("hydra-analytics-{}", Uuid::new_v4()));
+        let files = Files::new(dir.clone());
+        assert!(files.save_kept("old"));
+        // a folder in the way of the temporary file, for a full disk
+        std::fs::create_dir(temporary(&files.kept())).unwrap();
+        assert!(!files.save_kept("new"));
+        assert_eq!(files.load_kept(), None);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_queue_that_cannot_be_written_is_told() {
+        let dir = std::env::temp_dir().join(format!("hydra-analytics-{}", Uuid::new_v4()));
+        let files = Files::new(dir.clone());
+        files.create();
+        let lines = Snapshot {
+            queue: Some("{}\n".into()),
+            ..Snapshot::default()
+        };
+        assert!(files.save(&lines));
+        std::fs::create_dir(temporary(&files.queue())).unwrap();
+        assert!(!files.save(&lines));
+        // nothing of the queue to write
+        assert!(files.save(&Snapshot::default()));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }

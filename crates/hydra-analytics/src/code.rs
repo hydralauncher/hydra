@@ -180,6 +180,11 @@ impl ErrorCode {
     pub(crate) fn is_connectivity(&self) -> bool {
         CONNECTIVITY.contains(&self.as_str())
     }
+
+    /// [`Self::is_connectivity`] of a code that is only text by now.
+    pub(crate) fn names_connectivity(code: &str) -> bool {
+        CONNECTIVITY.contains(&code)
+    }
 }
 
 /// One of Hydra's own `cloud_save_*` codes ([`set_known_codes`]), not a part

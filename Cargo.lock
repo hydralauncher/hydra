@@ -3801,6 +3801,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "hydra-decky"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "hydra-analytics",
+ "hydra-cloud-save",
+ "hydra-core",
+ "hydra-db",
+ "hydra-launch",
+ "hydra-store",
+ "log",
+ "reqwest",
+ "serde_json",
+]
+
+[[package]]
 name = "hydra-downloads"
 version = "0.1.0"
 dependencies = [

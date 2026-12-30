@@ -17,6 +17,7 @@ pub use types::{GameSaveRules, GetSaveRulesForGameInput, RecompilationSaveRule, 
 /// document from the Hydra API (cached on disk); else the legacy YAML manifest
 /// (no API document cached and the API unreachable, signed out, or a shop the
 /// endpoint does not serve). A custom `source_url` always reads that YAML.
+/// A custom game has none: the user picks its save locations.
 pub async fn get_save_rules_for_game(
     input: GetSaveRulesForGameInput,
 ) -> Result<GameSaveRules, Error> {
@@ -26,6 +27,16 @@ pub async fn get_save_rules_for_game(
             input.shop,
             input.object_id,
             &recompilation_rules,
+        ));
+    }
+
+    if input.shop == "custom" {
+        hints::remember(&input.shop, &input.object_id, &SaveRuleHints::default());
+        return Ok(rules::build_game_save_rules(
+            input.shop,
+            input.object_id,
+            None,
+            SaveRuleHints::default(),
         ));
     }
 
