@@ -25,6 +25,8 @@ interface MedDesign {
   scroll?: number;
 }
 
+const GRID_GAP = 6;
+
 const visited = (data: Record<string, unknown>, tables: BmwTables) => {
   const got = new Set(
     list<{ id: number }>(data.meditationSpots).map((m) => m.id)
@@ -41,8 +43,8 @@ function MedCard({ data, v }: Readonly<CardProps<MedDesign>>) {
   const { selected, popped, pick, onKeyDown } = usePicks(got.at(-1)!, (id) =>
     has.has(id)
   );
-  const P = v.cw + 6;
-  const Q = v.chh + 6;
+  const P = v.cw + GRID_GAP;
+  const Q = v.chh + GRID_GAP;
   const spot = tables.med[selected];
 
   const cells = all.map((id, n) => {

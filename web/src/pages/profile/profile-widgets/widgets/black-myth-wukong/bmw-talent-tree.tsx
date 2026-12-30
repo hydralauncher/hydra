@@ -10,6 +10,8 @@ import {
 
 const NODE_SIZE = [122, 150, 186];
 const FORMS_TAB = 5;
+const MIN_TARGET_PX = 26;
+const MAX_TREE_SCALE = 0.42;
 
 const sheet = (name: string, x: number, y: number, size: number) => ({
   left: x - size / 2,
@@ -164,7 +166,7 @@ function Node({
   const form = id > 301100;
   const f = form ? 2 : s.big;
   const base = core ? 200 : NODE_SIZE[f];
-  const size = Math.max(26, base * k);
+  const size = Math.max(MIN_TARGET_PX, base * k);
   const q = (256 * size) / base;
   const c = size / 2;
   const u = size / base;
@@ -235,7 +237,7 @@ export function TalentTree({
   const y1 = Math.max(...ys) + 120;
   const x0 = Math.min(...xs) - 130;
   const x1 = Math.max(...xs) + 160;
-  const k = Math.min(width / (x1 - x0), height / (y1 - y0), 0.42);
+  const k = Math.min(width / (x1 - x0), height / (y1 - y0), MAX_TREE_SCALE);
   const ox = width / 2 - ((x0 + x1) / 2) * k;
   const oy = (height - (y1 - y0) * k) / 2 - y0 * k;
 
@@ -244,7 +246,7 @@ export function TalentTree({
       {shown.map((column, i) => {
         const cx = ox + at[i] * k;
         const key = `c${column.id}`;
-        const th = Math.max(26, 84 * k);
+        const th = Math.max(MIN_TARGET_PX, 84 * k);
         const tw = 620 * k;
         const spell = isSpellColumn(column.id);
         const aimed =
@@ -384,7 +386,7 @@ export function TalentInfo({
   const title = view.T(
     isColumn ? model.columns(tab).find((c) => c.id === id)?.n : talent?.n
   );
-  const described = (talent?.d ?? []).filter(Boolean);
+  const described = talent?.d ?? [];
   const cost = view.tables.tx.s[id];
   const got = isColumn
     ? !isSpellColumn(id) || model.known.has(id)

@@ -14,6 +14,8 @@ import {
 } from "./bmw-parts";
 import {
   chapterId,
+  FIRST_CHAPTER,
+  LAST_CHAPTER,
   languageFile,
   list,
   num,
@@ -85,7 +87,9 @@ function DiaryBody({
       field,
       name: view.w(key),
       ids: all.filter(
-        (id) => by.has(id) || Math.min(60, journal.ch[id] || 10) <= at
+        (id) =>
+          by.has(id) ||
+          Math.min(LAST_CHAPTER, journal.ch[id] || FIRST_CHAPTER) <= at
       ),
       got: all.filter((id) => by.has(id)),
       total: all.length,
@@ -294,7 +298,10 @@ function DiaryBody({
 
 const useJournal = createGameText(
   { cards: {} } as BmwJournal,
-  (value): value is BmwJournal => isRecord(value) && isRecord(value.cards)
+  (value): value is BmwJournal =>
+    isRecord(value) &&
+    [value.cards, value.ch, value.ring].every(isRecord) &&
+    [value.pc, value.q, value.whole].every(Array.isArray)
 );
 
 function DiaryCard(props: Readonly<CardProps<DiaryDesign>>) {

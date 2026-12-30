@@ -58,7 +58,7 @@ export interface BmwTables {
   items: Record<string, Item>;
   w: Record<string, Pair>;
   suits: Record<string, { n: Pair; fx: [number, Pair][] }>;
-  tal: Record<string, { n: Pair; d?: (Pair | null)[]; m?: number }>;
+  tal: Record<string, { n: Pair; d?: Pair[]; m?: number }>;
   trees: Tree[];
   relics: Record<
     string,
@@ -102,5 +102,4 @@ export interface BmwJournal {
   pc: number[];
   q: number[][];
   whole: number[];
-  log: Record<string, string>;
 }

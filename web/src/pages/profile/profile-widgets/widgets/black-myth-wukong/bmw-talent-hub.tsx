@@ -3,9 +3,8 @@ import cn from "classnames";
 import { Mid } from "./bmw-parts";
 import { paragraphsOf, useBmw } from "./bmw-view";
 import { createGameText } from "../slot-game/game-text";
-import { isRecord } from "../slot-game/slot-section";
 import { useBleed } from "./bmw-widget";
-import { startSmoke, type SmokeSource } from "./bmw-smoke";
+import { isSmokeSource, startSmoke, type SmokeSource } from "./bmw-smoke";
 import type { TalentModel } from "./bmw-talent-model";
 import type { Design } from "./bmw-widget";
 
@@ -16,10 +15,7 @@ export type Hub = [
   sides: [number, number, number, number, number][],
 ];
 
-const useSmokeSource = createGameText<SmokeSource | null>(
-  null,
-  (value): value is SmokeSource => isRecord(value)
-);
+const useSmokeSource = createGameText<SmokeSource | null>(null, isSmokeSource);
 
 function Smoke({
   x,

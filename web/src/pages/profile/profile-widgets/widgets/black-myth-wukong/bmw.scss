@@ -1484,19 +1484,19 @@ $font: "Crimson Wukong", georgia, serif;
   position: absolute;
 }
 
-@property --c {
+@property --bmw-frame {
   syntax: "<number>";
   inherits: false;
   initial-value: 0;
 }
 
 .bmw-hi {
-  --c: 0;
+  --bmw-frame: 0;
 
   position: absolute;
   background: 0 0 / 100% 600% no-repeat;
-  background-position-y: calc(round(var(--c) * 5) * 20%);
-  transition: --c 0.3s cubic-bezier(0.25, 1, 0.5, 1);
+  background-position-y: calc(round(var(--bmw-frame) * 5) * 20%);
+  transition: --bmw-frame 0.3s cubic-bezier(0.25, 1, 0.5, 1);
 }
 
 .bmw-hb.ab .bmw-hi {
@@ -1504,7 +1504,7 @@ $font: "Crimson Wukong", georgia, serif;
 }
 
 .bmw-hb.at .bmw-hi {
-  --c: 1;
+  --bmw-frame: 1;
 }
 
 .bmw-dn {

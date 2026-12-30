@@ -19,6 +19,9 @@ interface SpellDesign {
   d?: [number, number, number, number, { z: number; ic: number }];
 }
 
+const HEX_TOP = 32;
+const TEXT_GAP = 7;
+
 const spellsOf = (data: Record<string, unknown>, tables: BmwTables) =>
   list<number>(record(data.loadout).spells).filter((id) => tables.items[id]);
 
@@ -36,6 +39,7 @@ function SpellsCard({ data, v }: Readonly<CardProps<SpellDesign>>) {
     })
   );
   const z = v.z;
+  const hexTop = v.y ?? HEX_TOP;
 
   if (!v.d) {
     const cols = v.cols ?? spells.length;
@@ -59,10 +63,10 @@ function SpellsCard({ data, v }: Readonly<CardProps<SpellDesign>>) {
                 onFocus={() => setAimed(id)}
                 onBlur={() => setAimed(null)}
               >
-                <HexBox item={item} x={(c - z) / 2} y={v.y ?? 32} z={z} hover />
+                <HexBox item={item} x={(c - z) / 2} y={hexTop} z={z} hover />
                 <Txt
                   x={2}
-                  y={(v.y ?? 32) + z + 7}
+                  y={hexTop + z + TEXT_GAP}
                   w={c - 4}
                   z={14.5}
                   className="bmw-c bmw-two bmw-sn"
@@ -71,7 +75,7 @@ function SpellsCard({ data, v }: Readonly<CardProps<SpellDesign>>) {
                 </Txt>
                 <Txt
                   x={20 - x}
-                  y={(v.y ?? 32) + z + 7}
+                  y={hexTop + z + TEXT_GAP}
                   w={v.w - 40}
                   z={14}
                   className="bmw-c bmw-two bmw-sd"

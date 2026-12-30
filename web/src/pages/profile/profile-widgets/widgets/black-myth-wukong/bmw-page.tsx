@@ -11,7 +11,12 @@ import {
 const DRAW_VISIBILITY_THRESHOLD = 0.4;
 const FIRST_MS = 4000;
 const AGAIN_MS = 150;
+const SCROLL_WIDTH = 501.5;
 const SCROLL_HEIGHT = 540;
+const SHEET_WIDTH = 290;
+const SHEET_HEIGHT = 466;
+/* The seal's box is in pixels of a 1024 px picture; this makes it a percentage. */
+const SEAL_UNIT = 10.24;
 
 interface PageProps {
   id: number | null;
@@ -45,8 +50,8 @@ function PageImage({
   const pen = useRef<PagePainter | null>(null);
 
   const k = h / SCROLL_HEIGHT;
-  const w = Math.round(290 * k);
-  const t = Math.round(466 * k);
+  const w = Math.round(SHEET_WIDTH * k);
+  const t = Math.round(SHEET_HEIGHT * k);
   const name = id === null ? "" : `j${id}`;
   const ring = id === null ? undefined : journal.ring[id];
   const sheet = id !== null && journal.pc.includes(id);
@@ -186,7 +191,7 @@ function PageImage({
     <div
       ref={root}
       className={cn("bmw-dy", { "bmw-dr": drawing })}
-      style={{ left: x, top: y, width: 501.5 * k, height: h }}
+      style={{ left: x, top: y, width: SCROLL_WIDTH * k, height: h }}
     >
       {view.has("dyb") && (
         <img
@@ -219,10 +224,10 @@ function PageImage({
             src={view.url(ringName)}
             alt=""
             style={{
-              left: `${ring[0] / 10.24}%`,
-              top: `${ring[1] / 10.24}%`,
-              width: `${(ring[2] - ring[0]) / 10.24}%`,
-              height: `${(ring[3] - ring[1]) / 10.24}%`,
+              left: `${ring[0] / SEAL_UNIT}%`,
+              top: `${ring[1] / SEAL_UNIT}%`,
+              width: `${(ring[2] - ring[0]) / SEAL_UNIT}%`,
+              height: `${(ring[3] - ring[1]) / SEAL_UNIT}%`,
             }}
           />
         )}

@@ -36,6 +36,7 @@ const ROWS = [
   ["head", "body", "arms", "legs"],
 ];
 const SPELL_ORDER = [52, 53, 51, 50];
+const DETAIL_MIN_HEIGHT = 560;
 
 const pad = (values: number[], length: number) =>
   Array.from(
@@ -391,7 +392,7 @@ export const BmwEquipWidget = createBmwWidget<EquipDesign>({
     bg: 8,
     sg: 8,
     one: 1,
-    ...(height < 560
+    ...(height < DETAIL_MIN_HEIGHT
       ? { cap: height - 34 }
       : { d: [12, 236, 376, height - 248, { z: 15, ic: 68 }] }),
   }),

@@ -1,3 +1,5 @@
+import { isRecord } from "../slot-game/slot-section";
+
 export interface SmokeSource {
   fs: string;
   tex: [string, number, number, number][];
@@ -7,6 +9,12 @@ const VERTEX =
   "#version 300 es\nout vec4 v5;void main(){vec2 p=vec2(gl_VertexID&1,gl_VertexID>>1)*2.;v5=vec4(p.x,p.y*10.44,1.,1.);gl_Position=vec4(p*2.-1.,0.,1.);}";
 
 const MAX_PIXEL_RATIO = 2;
+
+export const isSmokeSource = (value: unknown): value is SmokeSource =>
+  isRecord(value) &&
+  typeof value.fs === "string" &&
+  Array.isArray(value.tex) &&
+  value.tex.every((tex) => Array.isArray(tex) && typeof tex[0] === "string");
 
 export function startSmoke(canvas: HTMLCanvasElement, source: SmokeSource) {
   const gl = canvas.getContext("webgl2", {
@@ -69,6 +77,7 @@ export function startSmoke(canvas: HTMLCanvasElement, source: SmokeSource) {
       );
       waiting -= 1;
     };
+    image.onerror = stop;
     image.src = url;
   });
 
@@ -96,10 +105,12 @@ export function startSmoke(canvas: HTMLCanvasElement, source: SmokeSource) {
   });
   observer.observe(canvas);
 
-  return () => {
+  function stop() {
+    if (stopped) return;
     stopped = true;
     observer.disconnect();
     if (frame) cancelAnimationFrame(frame);
     release();
-  };
+  }
+  return stop;
 }

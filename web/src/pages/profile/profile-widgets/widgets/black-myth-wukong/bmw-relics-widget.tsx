@@ -29,6 +29,8 @@ const WHEEL: [number, number][] = [
 const WHEEL_HEIGHT = 887;
 const WHEEL_TOP = 478;
 const DETAIL_HEIGHT = 230;
+const MAX_WHEEL_ROOM = 250;
+const MAX_WHEEL_SCALE = 0.3;
 
 const relicIds = (tables: BmwTables) => Object.keys(tables.relics).map(Number);
 
@@ -176,8 +178,8 @@ export const BmwRelicsWidget = createBmwWidget<RelicDesign>({
     },
   },
   tall: (height) => {
-    const room = Math.min(height - DETAIL_HEIGHT, 250);
-    const k = Math.min(0.3, room / WHEEL_HEIGHT);
+    const room = Math.min(height - DETAIL_HEIGHT, MAX_WHEEL_ROOM);
+    const k = Math.min(MAX_WHEEL_SCALE, room / WHEEL_HEIGHT);
     return {
       w: 400,
       h: height,

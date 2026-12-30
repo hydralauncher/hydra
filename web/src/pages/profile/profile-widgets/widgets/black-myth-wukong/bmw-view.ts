@@ -55,11 +55,17 @@ export const clockLabel = (seconds: unknown) =>
     .map((part) => String(Math.floor(part)).padStart(2, "0"))
     .join(":");
 
+export const FIRST_CHAPTER = 10;
+export const LAST_CHAPTER = 60;
+
 export const chapterId = (chapter: unknown) => {
   const current = record(chapter);
   return Math.min(
-    60,
-    Math.max(10, num(current.currentId) || num(current.current) * 10 || 10)
+    LAST_CHAPTER,
+    Math.max(
+      FIRST_CHAPTER,
+      num(current.currentId) || num(current.current) * 10 || FIRST_CHAPTER
+    )
   );
 };
 
