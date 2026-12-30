@@ -287,7 +287,7 @@ export const VampireSurvivorsSurvivorWidget = vampireSurvivorsWidget<
     }),
   render: (survivors, view) => {
     let minWidth = 0;
-    if (view.box.w >= 340) {
+    if (view.box.w >= 340 && view.box.w < 560) {
       minWidth = view.box.h < 200 ? ROW_MIN_WIDTH : TALL_MIN_WIDTH;
     }
     return (
