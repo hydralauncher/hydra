@@ -14,6 +14,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::resolve::{downloader_of, text};
 use super::{Event, Manager, now_ms};
+use crate::debrid::torbox::is_passing;
 use crate::errors::{DlError, DlResult, is_debrid_pending};
 use crate::layout::{self, Download};
 
@@ -252,6 +253,11 @@ impl Manager {
         };
         match result {
             Err(error) if downloader.is_some_and(|d| is_debrid_pending(&error, d)) => Ok(false),
+            // it waits already: a moment without an answer doesn't end that
+            Err(error) if downloader == Some(Downloader::TorBox) && is_passing(&error) => {
+                log::warn!("[TorBox] Could not check a download: {error}");
+                Ok(false)
+            }
             other => other,
         }
     }

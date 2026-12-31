@@ -17,7 +17,7 @@ use crate::debrid::{
     real_debrid::RealDebrid,
     torbox::{self, TorBox},
 };
-use crate::errors::{DlError, DlResult, key};
+use crate::errors::{DlError, DlResult, is_debrid_pending, key};
 use crate::filename::{extract_download_filename, sanitize_filename};
 use crate::http;
 use crate::layout::Download;
@@ -32,6 +32,8 @@ const DEFAULT_REAL_DEBRID_CONNECTIONS: usize = 4;
 const REAL_DEBRID_MAX_CONNECTIONS: usize = 8;
 /// TorBox limits the requests for one file.
 pub(crate) const TORBOX_MAX_PARALLEL_RANGES: u64 = 256;
+const TORBOX_PART_ATTEMPTS: u32 = 6;
+const TORBOX_PART_RETRY_DELAY: Duration = Duration::from_secs(5);
 const GOFILE_RANGE_SIZE: u64 = crate::http::MAX_PARALLEL_RANGE_SIZE;
 
 /// A download's direct link, file name and HTTP options.
@@ -527,8 +529,27 @@ impl Manager {
         Ok(())
     }
 
-    /// One part of a multi-part download: a link to one file.
-    async fn torbox_part_options(&self, uri: &str, path: &str) -> DlResult<JsOptions> {
+    /// One part of a multi-part download. TorBox has the parts by now, so a
+    /// failed request is tried again: an error would stop the whole download.
+    pub(crate) async fn torbox_part_options(&self, uri: &str, path: &str) -> DlResult<JsOptions> {
+        let mut attempt = 1;
+        loop {
+            match self.torbox_part(uri, path).await {
+                Err(error)
+                    if attempt < TORBOX_PART_ATTEMPTS
+                        && (torbox::is_passing(&error)
+                            || is_debrid_pending(&error, Downloader::TorBox)) =>
+                {
+                    log::warn!("[TorBox] No link for a part (attempt {attempt}): {error}");
+                    attempt += 1;
+                    tokio::time::sleep(TORBOX_PART_RETRY_DELAY).await;
+                }
+                result => return result,
+            }
+        }
+    }
+
+    async fn torbox_part(&self, uri: &str, path: &str) -> DlResult<JsOptions> {
         let token = need(self.tokens().torbox, key::TORBOX_ACCOUNT_NOT_AUTHORIZED)?;
         let client = TorBox::new(&token);
         let manifest = client.download_files(uri, false).await?;
@@ -586,9 +607,8 @@ impl Manager {
         }
         let id = crate::layout::id(download);
         self.prepared_js().remove(&id);
-        self.torbox_parts_ready(download).await?;
-        let options = self
-            .js_options(download, signal)
+        debrid::guarded(signal, self.torbox_parts_ready(download)).await?;
+        let options = debrid::guarded(signal, self.js_options(download, signal))
             .await?
             .ok_or_else(|| DlError::msg("Failed to validate download URL"))?;
         if let Some(total) = options.total_size.filter(|t| *t > 0) {

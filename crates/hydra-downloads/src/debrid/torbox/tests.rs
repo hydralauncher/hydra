@@ -12,6 +12,9 @@ use super::*;
 use crate::manager::{Event, Manager, StartPayload};
 
 const LINK: &str = "https://1fichier.com/?game";
+/// A magnet waits for 5 minutes.
+const LONGER_THAN_A_MAGNET_WAITS_MS: f64 = 60.0 * 60.0 * 1000.0;
+const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(45);
 
 #[derive(Default)]
 struct State {
@@ -22,6 +25,8 @@ struct State {
     refuse: Option<(u16, &'static str)>,
     /// The list answers with an error
     down: bool,
+    /// It does so this many times
+    hiccups: usize,
 }
 
 struct Server {
@@ -71,6 +76,10 @@ fn serve(stream: TcpStream, url: &str, state: &Mutex<State>) -> std::io::Result<
     }
     let mut state = state.lock().unwrap();
     let (status, answer) = match path {
+        "/webdl/mylist" if state.hiccups > 0 => {
+            state.hiccups -= 1;
+            (502, json!({ "success": false }))
+        }
         "/webdl/mylist" if state.down => (502, json!({ "success": false })),
         "/webdl/mylist" => (200, json!({ "success": true, "data": state.items })),
         "/webdl/requestdl" => {
@@ -222,6 +231,17 @@ async fn a_link_waits_for_a_free_slot() {
 }
 
 #[tokio::test]
+async fn a_link_torbox_did_not_answer_for_is_not_sent_again_at_once() {
+    let server = Server::start();
+    let client = server.client();
+    server.state().refuse = Some((503, ""));
+    let error = client.download_files(LINK, false).await.unwrap_err();
+    assert!(is_passing(&error));
+    assert_eq!(error_of(&client).await, key::TORBOX_TORRENT_NOT_READY);
+    assert_eq!(server.state().added.len(), 1);
+}
+
+#[tokio::test]
 async fn a_refused_link_tells_why() {
     let server = Server::start();
     let client = server.client();
@@ -246,6 +266,24 @@ fn only_file_hosters_that_work_are_offered() {
     ] });
     assert_eq!(domains_of(&body).unwrap(), ["1fichier.com"]);
     assert!(domains_of(&json!({ "data": null })).is_err());
+}
+
+/// Also after a restart, when no link is known yet.
+fn keeps_waiting_through_an_outage(server: &Server, manager: &Manager, record: Value) {
+    let mut record = record.as_object().unwrap().clone();
+    accounts().remove(&server.url);
+    server.state().down = true;
+    assert!(!manager.is_awaiting_ready(&mut record, None).unwrap());
+    server.state().down = false;
+}
+
+fn a_part_survives_an_outage(server: &Server, manager: &Manager) {
+    server.state().hiccups = 1;
+    let options = tokio::runtime::Runtime::new()
+        .unwrap()
+        .block_on(manager.torbox_part_options(LINK, ""));
+    assert_eq!(options.unwrap().url, format!("{}/file/0", server.url));
+    assert_eq!(server.state().hiccups, 0);
 }
 
 /// The whole way: the start, the wait for TorBox, and the files on the disk.
@@ -295,11 +333,15 @@ fn download(parts: Option<Vec<String>>) {
     assert_eq!(record()["awaitingDebrid"], json!(true));
     let wait = record()["debridPreparationDeadline"].as_f64().unwrap()
         - std::time::UNIX_EPOCH.elapsed().unwrap().as_millis() as f64;
-    assert!(wait > 60.0 * 60.0 * 1000.0);
+    assert!(wait > LONGER_THAN_A_MAGNET_WAITS_MS);
+    keeps_waiting_through_an_outage(&server, &manager, record());
 
     server.finish();
+    if count > 1 {
+        a_part_survives_an_outage(&server, &manager);
+    }
     manager.spawn_watch_loop();
-    let end = Instant::now() + Duration::from_secs(45);
+    let end = Instant::now() + DOWNLOAD_TIMEOUT;
     loop {
         let left = end.saturating_duration_since(Instant::now());
         match events.recv_timeout(left).expect("a finished download") {

@@ -3,7 +3,7 @@
 
 use std::collections::HashSet;
 
-use hydra_core::repacks::{Downloader, downloaders_for_uri, online_uris};
+use hydra_core::repacks::{Downloader, downloaders_for_repack_uri, online_uris};
 use serde_json::Value;
 
 use crate::{Obj, field, truthy};
@@ -83,7 +83,7 @@ pub fn downloader_availability_options(
     let mut seen: Vec<(Downloader, bool)> = Vec::new();
     for uri in strings("uris") {
         let is_available = !unavailable.contains(uri);
-        for downloader in downloaders_for_uri(uri) {
+        for downloader in downloaders_for_repack_uri(repack, uri) {
             match seen.iter_mut().find(|(d, _)| *d == downloader) {
                 Some((_, has_available)) => *has_available |= is_available,
                 None => seen.push((downloader, is_available)),
