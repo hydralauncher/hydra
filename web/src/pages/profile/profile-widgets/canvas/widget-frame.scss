@@ -40,7 +40,7 @@ $bar-shown: ":is(.widget-frame--editing#{$hovered}, .widget-frame--editing:focus
   min-width: 0;
   min-height: 0;
   border-radius: $frame-radius;
-  border: 1px solid transparent;
+  border: 1px solid $inset-border;
   background: #141414;
   overflow: hidden;
   padding: 16px;
