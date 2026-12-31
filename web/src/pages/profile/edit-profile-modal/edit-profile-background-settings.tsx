@@ -5,6 +5,7 @@ import type { ProfileBackgroundMode } from "@types";
 import {
   BACKGROUND_BLUR_MAX,
   BACKGROUND_DIM_MAX,
+  BACKGROUND_DIM_MIN,
   type ProfileBackgroundSettings,
 } from "../profile-background/profile-background";
 import { EditProfileTile } from "./edit-profile-tile";
@@ -100,6 +101,7 @@ export function EditProfileBackgroundOptions({
           <PercentSlider
             label={t("edit_profile_darken")}
             value={value.dim}
+            min={BACKGROUND_DIM_MIN}
             max={BACKGROUND_DIM_MAX}
             onChange={(dim) => onChange({ ...value, dim })}
           />
@@ -118,6 +120,7 @@ export function EditProfileBackgroundOptions({
 interface PercentSliderProps {
   label: string;
   value: number;
+  min?: number;
   max: number;
   onChange: (value: number) => void;
 }
@@ -125,6 +128,7 @@ interface PercentSliderProps {
 function PercentSlider({
   label,
   value,
+  min = 0,
   max,
   onChange,
 }: Readonly<PercentSliderProps>) {
@@ -133,7 +137,7 @@ function PercentSlider({
       <span>{label}</span>
       <input
         type="range"
-        min={0}
+        min={min}
         max={max}
         value={value}
         onChange={(event) => onChange(Number(event.target.value))}
