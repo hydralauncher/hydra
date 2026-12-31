@@ -166,7 +166,8 @@ function Picker({
     closeModal?.();
   };
   const showMore = () => {
-    if (!here) return;
+    // the row is of the folder before, until the one asked for answers
+    if (!here || loading) return;
     click("picker_show_more");
     const shown = here.entries.length;
     listedOf.current.set(here.path, shown + MORE);
