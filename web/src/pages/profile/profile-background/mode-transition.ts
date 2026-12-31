@@ -8,6 +8,14 @@ const TIMING: KeyframeAnimationOptions = {
   fill: "both",
 };
 
+const FULL_FADE: FadeSpan = [0, 1];
+const EARLY_FADE: FadeSpan = [0, 0.3];
+const LATE_FADE_IN: FadeSpan = [0.5, 0.8];
+const LATE_FADE_OUT: FadeSpan = [0.8, 1];
+const PLATE_FADE: FadeSpan = [0.35, 0.65];
+const SOFT_EDGE_PX = 260;
+const SOFT_EDGE = `linear-gradient(#000 calc(100% - ${SOFT_EDGE_PX}px), transparent)`;
+
 const HERO = ".profile-showcase-hero";
 const BANNER = ".profile-showcase-hero__banner";
 const PAGE = ".profile-page-background";
@@ -17,6 +25,9 @@ const HEAD = ".profile-showcase-hero__head";
 const PHOTO = ".profile-showcase-hero__photo";
 const TOOLS = ".profile-edit__banner-tools";
 const BODY = ".profile-body";
+const PLATED_BODY = ".profile-body--full-page, .profile-body--open";
+
+type FadeSpan = [start: number, end: number];
 
 interface ImagePlacement {
   src: string;
@@ -33,11 +44,14 @@ interface Art {
   placement: ImagePlacement | null;
 }
 
+type Shape = Omit<Art, "element">;
+
 interface Snapshot {
-  art: (Omit<Art, "element"> & { ghost: HTMLElement }) | null;
+  art: (Shape & { ghost: HTMLElement }) | null;
   photo: DOMRect | null;
   tools: DOMRect | null;
   body: DOMRect | null;
+  hasPlate: boolean;
 }
 
 let pending: Snapshot | null = null;
@@ -130,13 +144,27 @@ const play = (
   if (element) running.push(element.animate(frames, options));
 };
 
-const fadeIn = (element: HTMLElement | null) => {
-  const frames = { opacity: [0, 1] };
-  play(element, frames);
-  play(element?.closest(`${HERO}--fade`) ?? null, frames, {
-    ...TIMING,
-    pseudoElement: "::after",
-  });
+const fade = (
+  element: Element | null,
+  from: number,
+  to: number,
+  [start, end]: FadeSpan,
+  pseudoElement?: string
+) =>
+  play(
+    element,
+    [
+      { opacity: from, offset: 0 },
+      { opacity: from, offset: start },
+      { opacity: to, offset: end },
+      { opacity: to, offset: 1 },
+    ],
+    { duration: DURATION_MS, easing: "linear", fill: "both", pseudoElement }
+  );
+
+const fadeIn = (element: HTMLElement | null, span: FadeSpan) => {
+  fade(element, 0, 1, span);
+  fade(element?.closest(`${HERO}--fade`) ?? null, 0, 1, span, "::after");
 };
 
 const slide = (element: Element | null, x: number, y: number) => {
@@ -189,6 +217,37 @@ const matchPlacement = (own: ImagePlacement, other: ImagePlacement) =>
 
 const areaOf = ({ width, height }: DOMRect) => width * height;
 
+const reshape = (
+  element: HTMLElement,
+  before: Shape,
+  after: Shape,
+  hasSoftEdge: boolean
+) => {
+  const box = element.getBoundingClientRect();
+  if (!hasSoftEdge) {
+    play(element, {
+      clipPath: [
+        clipTo(box, before.region, before.radius),
+        clipTo(box, after.region, after.radius),
+      ],
+    });
+    return;
+  }
+  const isGrowing = areaOf(after.region) >= areaOf(before.region);
+  const bottomOf = ({ region, placement }: Shape, isFullPage: boolean) =>
+    isFullPage && placement
+      ? Math.max(region.bottom, placement.y + placement.height) + SOFT_EDGE_PX
+      : region.bottom;
+  const sizes = [bottomOf(before, !isGrowing), bottomOf(after, isGrowing)].map(
+    (bottom) => `100% ${bottom - box.top}px`
+  );
+  play(element, {
+    maskImage: [SOFT_EDGE, SOFT_EDGE],
+    maskRepeat: ["no-repeat", "no-repeat"],
+    maskSize: sizes,
+  });
+};
+
 const morphArt = (before: Snapshot["art"], after: Art | null) => {
   const wrapper = find(".profile__wrapper");
   if (!wrapper) return;
@@ -200,8 +259,8 @@ const morphArt = (before: Snapshot["art"], after: Art | null) => {
   const old = ghost && (ghost.matches(PAGE) ? ghost : find(BANNER, ghost));
 
   if (!before || !after || !old) {
-    fadeIn(after?.element ?? null);
-    play(ghost, { opacity: [1, 0] });
+    fadeIn(after?.element ?? null, FULL_FADE);
+    fade(ghost, 1, 0, FULL_FADE);
     return;
   }
 
@@ -218,17 +277,20 @@ const morphArt = (before: Snapshot["art"], after: Art | null) => {
   }
 
   const isGrowing = areaOf(after.region) >= areaOf(before.region);
-  const clipped = isGrowing ? after.element : old;
-  const box = clipped.getBoundingClientRect();
-  play(clipped, {
-    clipPath: [
-      clipTo(box, before.region, before.radius),
-      clipTo(box, after.region, after.radius),
-    ],
-  });
   const isBehind = after.element.matches(PAGE);
-  if (!isBehind) fadeIn(after.element);
-  play(ghost, { opacity: isBehind ? [1, 0] : [1, 1, 0] });
+  const isPageToFade =
+    (isBehind || old.matches(PAGE)) && before.radius === after.radius;
+  reshape(isGrowing ? after.element : old, before, after, isPageToFade);
+
+  if (isBehind) {
+    fade(ghost, 1, 0, EARLY_FADE);
+  } else if (isGrowing) {
+    fadeIn(after.element, EARLY_FADE);
+    fade(ghost, 1, 0, EARLY_FADE);
+  } else {
+    fadeIn(after.element, LATE_FADE_IN);
+    fade(ghost, 1, 0, isPageToFade ? LATE_FADE_IN : LATE_FADE_OUT);
+  }
 };
 
 export const captureMode = () => {
@@ -243,6 +305,7 @@ export const captureMode = () => {
     photo: rectOf(PHOTO),
     tools: rectOf(TOOLS),
     body: rectOf(BODY),
+    hasPlate: Boolean(find(PLATED_BODY)),
   };
   requestAnimationFrame(() => {
     pending = null;
@@ -273,6 +336,9 @@ export const playModeChange = () => {
     }
   }
   if (before.body && body) slide(find(BODY), 0, before.body.y - body.y);
+  if (before.hasPlate && !find(PLATED_BODY)) {
+    fade(find(BODY), 1, 0, PLATE_FADE, "::before");
+  }
   morphArt(before.art, after);
 
   const current = running;

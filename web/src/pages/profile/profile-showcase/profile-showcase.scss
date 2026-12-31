@@ -76,11 +76,29 @@ $dots-fade-height: 180px;
   }
 
   &__head {
+    position: relative;
     display: flex;
     align-items: center;
     box-sizing: border-box;
     gap: $head-gap;
     padding: 36px $profile-showcase-inline-padding;
+
+    &::before {
+      content: "";
+      position: absolute;
+      z-index: -1;
+      inset-block: 0;
+      left: calc(#{$profile-showcase-inline-padding} - 80px);
+      width: min(860px, 100%);
+      background: radial-gradient(
+        closest-side,
+        rgba(globals.$dark-background-color, 0.62) 35%,
+        transparent
+      );
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.4s ease;
+    }
 
     @include short-window {
       padding-block: 24px;
@@ -190,22 +208,10 @@ $dots-fade-height: 180px;
   }
 
   &--page &__head {
-    position: relative;
     padding-block: 56px;
 
     &::before {
-      content: "";
-      position: absolute;
-      z-index: -1;
-      inset-block: 0;
-      left: calc(#{$profile-showcase-inline-padding} - 80px);
-      width: min(860px, 100%);
-      background: radial-gradient(
-        closest-side,
-        rgba(globals.$dark-background-color, 0.62) 35%,
-        transparent
-      );
-      pointer-events: none;
+      opacity: 1;
     }
 
     @include short-window {
