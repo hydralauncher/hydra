@@ -1,19 +1,11 @@
 //! The profile's Missions tab data: the types of /profile/progress,
 //! /profile/missions and /profile/trails, the colors, the streak stages and
-//! days, the mission icons, the trails board's rules and the dev mock
-//! (`HYDRA_GAMIFICATION_MOCK=1`, or `celebrate` to replay a trail level).
+//! days, the mission icons and the trails board's rules.
 
 use serde::Deserialize;
-use serde_json::{Value, json};
 
 /// The feature flag that turns missions on.
 pub const FEATURE: &str = "GAMIFICATION";
-
-/// `HYDRA_GAMIFICATION_MOCK=1`: the flag on and every missions call
-/// (reads, claims, swaps) answered from [`mock_answer`], never the API.
-pub fn mocked() -> bool {
-    std::env::var_os("HYDRA_GAMIFICATION_MOCK").is_some_and(|v| !v.is_empty() && v != "0")
-}
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
@@ -265,28 +257,6 @@ pub fn celebrations_since(seen: &SeenTrails, trails: &[Trail]) -> Vec<QueuedCele
     queue
 }
 
-/// `HYDRA_GAMIFICATION_MOCK=celebrate`: a seen record one level behind on
-/// the first trail with a reached level (40% into it), so the board plays
-/// a level celebration on every visit.
-pub fn mock_seen(trails: &[Trail]) -> Option<SeenTrails> {
-    if std::env::var("HYDRA_GAMIFICATION_MOCK").ok().as_deref() != Some("celebrate") {
-        return None;
-    }
-    let mut seen = seen_record(trails);
-    let trail = trails.iter().find(|t| count_reached(t) > 0)?;
-    let reached = count_reached(trail);
-    let level = trail.levels.iter().find(|l| l.level == reached as i64)?;
-    let start = amount_at(trail, level, 0.0);
-    seen.insert(
-        trail.key.clone(),
-        SeenTrail {
-            reached: reached - 1,
-            current: start + (level.threshold - start) * 0.4,
-        },
-    );
-    Some(seen)
-}
-
 // ---- mission icons and texts ------------------------------------------------------
 
 /// The mission's own icon, else its category's, else a star.
@@ -424,178 +394,4 @@ pub fn streak_days(streak: &LoginStreak, now_ms: i64) -> Vec<StreakDay> {
             }
         })
         .collect()
-}
-
-// ---- the dev mock -----------------------------------------------------------------
-
-fn iso(ms: i64) -> String {
-    chrono::DateTime::from_timestamp_millis(ms)
-        .map(|d| d.to_rfc3339_opts(chrono::SecondsFormat::Millis, true))
-        .unwrap_or_default()
-}
-
-fn mission(
-    kind: &str,
-    slot: i64,
-    key: &str,
-    category: &str,
-    unit: &str,
-    state: (f64, f64, bool, bool),
-) -> Value {
-    let (current, target, complete, claimed) = state;
-    json!({
-        "kind": kind, "slot": slot, "key": key, "group": if kind == "daily" { "daily" } else { "medium" },
-        "category": category, "unit": unit, "target": target, "current": current,
-        "isComplete": complete, "isClaimed": claimed, "pending": if key == "daily.write_review" { 1 } else { 0 },
-        "xp": if kind == "daily" { 40 } else { 150 }, "coins": if kind == "daily" { 10 } else { 50 },
-    })
-}
-
-/// A mock trail: `(threshold, xp, coins)` per level, `reached` levels
-/// reached and `claimed` of them claimed.
-fn trail(
-    key: &str,
-    current: f64,
-    levels: &[(f64, i64, i64)],
-    reached: usize,
-    claimed: usize,
-) -> Value {
-    let levels: Vec<Value> = levels
-        .iter()
-        .enumerate()
-        .map(|(i, &(threshold, xp, coins))| {
-            json!({
-                "level": i + 1, "threshold": threshold, "xp": xp, "coins": coins,
-                "isReached": i < reached, "isClaimed": i < claimed,
-            })
-        })
-        .collect();
-    json!({
-        "key": key, "group": "trail", "current": current,
-        "isComplete": reached == levels.len(), "pending": if key == "reviews" { 1 } else { 0 },
-        "levels": levels,
-    })
-}
-
-/// The mock's six trails: one with a claimable level, two in progress,
-/// one with two claimable levels, one not started, one complete.
-fn mock_trails() -> Value {
-    let rewards = |thresholds: &[f64]| -> Vec<(f64, i64, i64)> {
-        thresholds
-            .iter()
-            .enumerate()
-            .map(|(i, &t)| (t, 50 * (i as i64 + 1), 10 * (i as i64 + 1)))
-            .collect()
-    };
-    json!([
-        trail(
-            "playtime",
-            137.5,
-            &rewards(&[10.0, 50.0, 100.0, 250.0, 500.0, 1000.0]),
-            3,
-            2
-        ),
-        trail(
-            "achievements",
-            412.0,
-            &rewards(&[10.0, 50.0, 100.0, 250.0, 500.0, 1000.0, 2500.0]),
-            4,
-            4
-        ),
-        trail(
-            "souvenirs",
-            3.0,
-            &rewards(&[1.0, 10.0, 25.0, 50.0, 100.0]),
-            1,
-            1
-        ),
-        trail(
-            "friends",
-            12.0,
-            &rewards(&[1.0, 5.0, 10.0, 25.0, 50.0]),
-            3,
-            1
-        ),
-        trail(
-            "reviews",
-            0.0,
-            &rewards(&[1.0, 5.0, 10.0, 25.0, 50.0]),
-            0,
-            0
-        ),
-        trail(
-            "likesReceived",
-            1200.0,
-            &rewards(&[10.0, 50.0, 100.0, 500.0, 1000.0]),
-            5,
-            5
-        ),
-    ])
-}
-
-/// The mock's answer to a missions call (None: not one of them).
-pub fn mock_answer(method: &str, path: &str, now_ms: i64) -> Option<Value> {
-    let path = path.split('?').next().unwrap_or_default();
-    let day_end = (now_ms.div_euclid(DAY_MS) + 1) * DAY_MS;
-    // HYDRA_GAMIFICATION_MOCK_STREAK=<days>: the streak (the pill's fire stages)
-    let streak = std::env::var("HYDRA_GAMIFICATION_MOCK_STREAK")
-        .ok()
-        .and_then(|v| v.parse::<i64>().ok())
-        .unwrap_or(9);
-    // HYDRA_GAMIFICATION_MOCK_COINS=<coins>: the balance (the shop's states)
-    let coins = std::env::var("HYDRA_GAMIFICATION_MOCK_COINS")
-        .ok()
-        .and_then(|v| v.parse::<i64>().ok())
-        .unwrap_or(85);
-    let progress = json!({
-        "level": 7, "xp": 1240, "xpToNextLevel": 2000, "coins": coins, "cloudBoostPercent": 20,
-        "loginStreak": { "current": streak, "record": streak.max(21), "hasPlayedToday": true },
-        "passives": [
-            { "type": "session", "xp": 20, "dailyLimit": 3, "today": 1, "pending": 0 },
-            { "type": "achievement", "xp": 5, "dailyLimit": 20, "today": 12, "pending": 0 },
-            { "type": "souvenir", "xp": 10, "dailyLimit": 5, "today": 0, "pending": 0 },
-            { "type": "review", "xp": 30, "dailyLimit": 1, "today": 0, "pending": 1 },
-            { "type": "friend", "xp": 15, "dailyLimit": 3, "today": 0, "pending": 0 },
-        ],
-    });
-    match (method, path) {
-        ("get", "/profile/progress") => Some(progress),
-        ("get", "/profile/missions") => Some(json!({
-            "cloudBoostPercent": 20,
-            "daily": {
-                "period": "mock-day", "resetsAt": iso(day_end),
-                "missions": [
-                    mission("daily", 0, "daily.play_any_30m", "play", "seconds", (1080.0, 1800.0, false, false)),
-                    mission("daily", 1, "daily.like_souvenirs", "social", "count", (2.0, 2.0, true, false)),
-                    mission("daily", 2, "daily.write_review", "content", "count", (1.0, 1.0, true, true)),
-                ],
-            },
-            "weekly": {
-                "period": "mock-week", "resetsAt": iso(day_end + 3 * DAY_MS),
-                "missions": [
-                    mission("weekly", 0, "weekly.play_three_games", "play", "count", (1.0, 3.0, false, false)),
-                    mission("weekly", 1, "weekly.play_four_days", "play", "days", (4.0, 4.0, true, false)),
-                    mission("weekly", 2, "weekly.classic_3h", "play", "seconds", (3600.0, 10800.0, false, false)),
-                    mission("weekly", 3, "weekly.platinum_game", "achievements", "count", (1.0, 1.0, true, true)),
-                ],
-            },
-            "refresh": { "isFreeAvailable": false, "price": 25 },
-        })),
-        ("get", "/profile/trails") => Some(mock_trails()),
-        // a trail claim levels up (the level-up overlay)
-        ("post", path) if path.starts_with("/profile/trails/") => Some(json!({
-            "wasClaimed": true, "xp": 150, "coins": 30,
-            "progress": { "level": 8, "xp": 90, "xpToNextLevel": 2200, "coins": 115 },
-        })),
-        ("post", path) if path.starts_with("/profile/missions/") => {
-            let progress = json!({ "level": 7, "xp": 1290, "xpToNextLevel": 2000, "coins": 95 });
-            if path.ends_with("/refresh") {
-                return Some(
-                    json!({ "wasFree": false, "mission": mission("daily", 0, "daily.play_two_games", "play", "count", (0.0, 2.0, false, false)), "progress": progress }),
-                );
-            }
-            Some(json!({ "wasClaimed": true, "xp": 40, "coins": 10, "progress": progress }))
-        }
-        _ => None,
-    }
 }

@@ -250,9 +250,10 @@ impl RecapTakeover {
         );
     }
 
-    fn close(&mut self, cx: &mut Context<Self>) {
+    /// False when it was closed or closing already.
+    fn close(&mut self, cx: &mut Context<Self>) -> bool {
         if !self.open || self.fade.target() == 0.0 {
-            return;
+            return false;
         }
         if theme::reduced_motion() {
             self.fade.jump(0.0);
@@ -260,6 +261,7 @@ impl RecapTakeover {
             self.fade.set(0.0, Instant::now());
         }
         cx.notify();
+        true
     }
 
     fn cycle(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -508,7 +510,9 @@ impl Render for RecapTakeover {
                         .text_color(hex(BODY_COLOR))
                         .hover(|s| s.text_color(white(1.0)))
                         .child(tr("recap_takeover.later"))
-                        .on_click(cx.listener(|t, _, _, cx| t.close(cx))),
+                        .on_click(cx.listener(|t, _, _, cx| {
+                            t.close(cx);
+                        })),
                     ),
             )
             .child(
@@ -537,14 +541,24 @@ impl Render for RecapTakeover {
                         .size(px(18. * scale))
                         .text_color(white(1.0)),
                 )
-                .on_click(cx.listener(|t, _, _, cx| t.close(cx))),
+                .on_click(cx.listener(|t, _, _, cx| {
+                    t.close(cx);
+                })),
             );
 
         crate::overlay::block_presses(div().id("recap-takeover"))
             .size_full()
             .key_context("RecapTakeover")
             .track_focus(&self.focus)
-            .on_action(cx.listener(|t, _: &CloseRecapTakeover, _, cx| t.close(cx)))
+            .on_action(cx.listener(|t, _: &CloseRecapTakeover, _, cx| {
+                if t.close(cx) {
+                    crate::services::analytics::used_one(
+                        "modal_dismiss",
+                        Some("recap"),
+                        hydra_analytics::Input::Keyboard,
+                    );
+                }
+            }))
             .on_action(cx.listener(|t, _: &FocusNext, window, cx| t.cycle(true, window, cx)))
             .on_action(cx.listener(|t, _: &FocusPrevious, window, cx| t.cycle(false, window, cx)))
             .opacity(opacity)

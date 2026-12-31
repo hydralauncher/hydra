@@ -255,8 +255,7 @@ fn user_screenshots_base(user_id: &str) -> String {
     format!("/users/{}/screenshots", encode_component(user_id))
 }
 
-/// A user's screenshots, of one game when `shop` is set (custom games by
-/// shop only).
+/// A user's screenshots, of one game when `shop` and `object_id` are set.
 pub fn user_screenshots_path(
     user_id: &str,
     cursor: Option<&str>,
@@ -272,14 +271,7 @@ pub fn user_screenshots_path(
             ("cursor", cursor.map(str::to_string)),
             ("sort", Some(sort.to_string())),
             ("shop", shop.map(str::to_string)),
-            (
-                "objectId",
-                if shop == Some("custom") {
-                    None
-                } else {
-                    object_id.map(str::to_string)
-                },
-            ),
+            ("objectId", object_id.map(str::to_string)),
         ]),
     )
 }

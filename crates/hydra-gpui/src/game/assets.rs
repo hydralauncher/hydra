@@ -4,8 +4,8 @@
 //!
 //! A still picture (picked, dropped on the preview, or a static SteamGridDB
 //! tile) goes through the crop (`components::image_crop`) at the tab's output
-//! size; animated ones are applied as they are. Custom games aren't
-//! supported here yet.
+//! size; animated ones are applied as they are. A custom game has no
+//! catalogue entry, so its artwork is searched by a title the user can change.
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -15,11 +15,12 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 
 use gpui::{
-    AnyElement, App, Bounds, ExternalPaths, FontWeight, InteractiveElement, IntoElement,
-    MotionDurationExt, ObjectFit, PaintQuad, ParentElement, Pixels, RenderImage, ScrollHandle,
-    SharedString, StatefulInteractiveElement, Styled, StyledImage, Window, canvas, div, img,
-    millis, point, prelude::*, px, svg,
+    AnyElement, App, AppContext, Bounds, Entity, ExternalPaths, FontWeight, InteractiveElement,
+    IntoElement, MotionDurationExt, ObjectFit, PaintQuad, ParentElement, Pixels, RenderImage,
+    ScrollHandle, SharedString, StatefulInteractiveElement, Styled, StyledImage, Window, canvas,
+    div, img, millis, point, prelude::*, px, svg,
 };
+use gpui_elements::editable_text::{EditableTextState, TextChanged};
 use hydra_core::artwork::{self, ArtworkItem, AssetChange};
 use hydra_db::keys;
 use hydra_media::images::{self, Loader, Source};
@@ -28,6 +29,7 @@ use serde_json::{Map, Value};
 use crate::anim_image::Picture;
 use crate::app::{self, tr};
 use crate::assets::icon;
+use crate::components::text_field::{FieldTheme, text_field, text_state};
 use crate::components::{ButtonTheme, button, image_crop, toast};
 use crate::theme::{self, Tween, ease, ease_in_out, hex, white};
 use crate::ui_thread;
@@ -60,9 +62,46 @@ enum TileImage {
     Failed,
 }
 
+/// The title a custom game's artwork is searched by.
+struct TitleSearch {
+    field: Entity<EditableTextState>,
+    searched: String,
+    pending: Option<gpui::Task<()>>,
+    _sub: gpui::Subscription,
+}
+
+const SEARCH_DEBOUNCE: std::time::Duration = std::time::Duration::from_millis(500);
+
+impl TitleSearch {
+    fn new(title: &str, cx: &mut gpui::Context<Self>) -> Self {
+        let field = text_state(cx);
+        field.update(cx, |field, cx| field.emplace(title, cx));
+        let sub = cx.subscribe(&field, |this: &mut Self, _, _: &TextChanged, cx| {
+            // a new keystroke drops the search it replaces
+            this.pending = Some(cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(SEARCH_DEBOUNCE).await;
+                let _ = this.update(cx, |this, cx| {
+                    let title = this.field.read(cx).as_str().trim().to_string();
+                    if title != this.searched {
+                        this.searched = title;
+                        cx.defer(reload);
+                    }
+                });
+            }));
+        });
+        Self {
+            field,
+            searched: title.trim().to_string(),
+            pending: None,
+            _sub: sub,
+        }
+    }
+}
+
 struct State {
     shop: String,
     object_id: String,
+    search: Option<Entity<TitleSearch>>,
     tab: &'static str,
     items: Vec<ArtworkItem>,
     page: usize,
@@ -107,6 +146,7 @@ impl Default for State {
         Self {
             shop: String::new(),
             object_id: String::new(),
+            search: None,
             tab: "icon",
             items: Vec::new(),
             page: 0,
@@ -177,6 +217,21 @@ fn subscriber(cx: &App) -> bool {
     app::session(cx).read(cx).has_subscription && signed_in()
 }
 
+/// Whether a change goes to the account from here. A custom game's artwork
+/// goes with the game (`services::custom_games`).
+fn uploads(shop: &str, cx: &App) -> bool {
+    shop != "custom" && subscriber(cx)
+}
+
+/// A custom game's artwork is searched by title, which needs Hydra Cloud.
+fn has_steamgriddb(shop: &str, cx: &App) -> bool {
+    if shop == "custom" {
+        subscriber(cx)
+    } else {
+        signed_in()
+    }
+}
+
 fn refresh(cx: &mut App) {
     cx.refresh_windows();
 }
@@ -193,6 +248,13 @@ fn opened(shop: &str, object_id: &str, cx: &mut App) {
     });
     let custom = shop == "custom";
     let game = game_record(shop, object_id);
+    let search = custom.then(|| {
+        let title = game
+            .get("title")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        cx.new(|cx| TitleSearch::new(title, cx))
+    });
     let text = |m: &Map<String, Value>, k: &str| {
         m.get(k)
             .and_then(Value::as_str)
@@ -214,8 +276,11 @@ fn opened(shop: &str, object_id: &str, cx: &mut App) {
         pick(&["libraryHeroImageUrl"]),
         pick(&["coverImageUrl", "libraryImageUrl", "iconUrl"]),
     ];
+    // a custom game has no artwork under the user's own
+    let defaults = if custom { Default::default() } else { defaults };
     let launchbox_warning = shop == "launchbox" && !app::preference("classicsUseHeroLayout");
     with(|s| {
+        s.search = search;
         s.defaults = defaults;
         s.classics_warning = launchbox_warning;
     });
@@ -280,11 +345,15 @@ fn refresh_preview(cx: &mut App) {
     let db = app::db();
     let game = game_record(&shop, &object_id);
     let (url_field, _) = artwork::manual_fields(tab);
-    let custom_url = game
-        .get(url_field)
-        .and_then(Value::as_str)
-        .filter(|s| !s.is_empty())
-        .map(str::to_string);
+    let custom_url = if shop == "custom" {
+        let selection = artwork::selection(&db, &shop, &object_id);
+        artwork::custom_game_url(&game, selection.as_ref(), tab)
+    } else {
+        game.get(url_field)
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+    };
     let selected = artwork::selected_id(&db, &shop, &object_id, tab);
     let has_custom = custom_url.is_some() || selected.is_some();
     // The picked SteamGridDB artwork shows like the library composes it.
@@ -356,7 +425,10 @@ fn reload(cx: &mut App) {
         }
         s.scroll = ScrollHandle::new();
     });
-    if !signed_in() || with(|s| s.shop == "custom") {
+    let (shop, search) = with(|s| (s.shop.clone(), s.search.clone()));
+    let no_title = search.is_some_and(|search| search.read(cx).searched.is_empty());
+    if no_title || !has_steamgriddb(&shop, cx) {
+        with(|s| s.has_more = false);
         refresh(cx);
         return;
     }
@@ -394,11 +466,15 @@ fn load_page(page: usize, cx: &mut App) {
         }
         (s.shop.clone(), s.object_id.clone(), s.tab)
     });
+    let title = with(|s| s.search.clone()).map(|search| search.read(cx).searched.clone());
     let request = GRID_REQUEST.load(Ordering::Relaxed);
     refresh(cx);
     ui_thread::spawn(
         "artwork-page",
-        move || artwork::fetch_page(&api, &shop, &object_id, tab, page),
+        move || match title {
+            Some(title) => artwork::fetch_title_page(&api, &title, tab, page),
+            None => artwork::fetch_page(&api, &shop, &object_id, tab, page),
+        },
         move |result, cx| {
             if GRID_REQUEST.load(Ordering::Relaxed) != request {
                 return;
@@ -944,7 +1020,7 @@ fn restore_default(cx: &mut App) {
         },
     );
     artwork::set_selection(&db, &shop, &object_id, tab, None);
-    if subscriber(cx) {
+    if uploads(&shop, cx) {
         let api = app::api();
         std::thread::spawn(move || artwork::delete_cloud(&api, &shop, &object_id, tab));
     }
@@ -1167,7 +1243,7 @@ fn apply_file(
             artwork_id,
         },
     );
-    if subscriber(cx) {
+    if uploads(&shop, cx) {
         let api = app::api();
         std::thread::spawn(move || {
             let http = hydra_store::http_client();
@@ -1209,7 +1285,7 @@ fn tile_clicked(id: i64, cx: &mut App) {
     if item.is_animated() {
         let db = app::db();
         artwork::set_selection(&db, &shop, &object_id, tab, Some((&url, item.id)));
-        if subscriber(cx) {
+        if uploads(&shop, cx) {
             let api = app::api();
             let url = url.clone();
             std::thread::spawn(move || {
@@ -1997,7 +2073,7 @@ pub(crate) fn panel(
     }
     let custom = shop == "custom";
     let signed_in = signed_in();
-    let subscription_notice = !custom && !app::session(cx).read(cx).has_subscription;
+    let subscription_notice = !app::session(cx).read(cx).has_subscription;
     let mut out = div()
         .flex()
         .flex_col()
@@ -2074,7 +2150,7 @@ pub(crate) fn panel(
         );
     }
     // the artwork section: margin-top 8px, gap 12px
-    if !custom && signed_in {
+    if has_steamgriddb(shop, cx) {
         let mut section = div().pt(px(8.)).flex().flex_col().gap(px(12.)).child(
             div()
                 .flex()
@@ -2098,6 +2174,14 @@ pub(crate) fn panel(
                     )
                 }),
         );
+        if let Some(search) = with(|s| s.search.clone()) {
+            section = section.child(text_field(
+                "asset-title-search",
+                &search.read(cx).field,
+                t("sidebar.steamgriddb_search_placeholder"),
+                FieldTheme::Primary,
+            ));
+        }
         // the stale cache's hint
         if snap.stale {
             section = section.child(

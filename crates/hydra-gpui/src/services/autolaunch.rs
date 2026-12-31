@@ -165,6 +165,14 @@ fn enable(hidden: bool) -> std::io::Result<()> {
     remove_legacy_entry(&key, &exe)
 }
 
+/// Adds this app's login item in place of the Electron app's, off in Task
+/// Manager if that one was.
+#[cfg(windows)]
+pub fn take_over(hidden: bool) -> std::io::Result<()> {
+    migrate_startup_approval(&winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER))?;
+    enable(hidden)
+}
+
 #[cfg(windows)]
 fn disable() -> std::io::Result<()> {
     use winreg::RegKey;

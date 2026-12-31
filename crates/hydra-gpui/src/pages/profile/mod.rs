@@ -111,6 +111,8 @@ pub struct ProfilePage {
     requested_sort: Option<Sort>,
     library: Vec<Value>,
     pinned: Vec<Value>,
+    /// Not in the stats' `libraryCount`.
+    custom_games_count: f64,
     library_page: usize,
     has_more: bool,
     loading_library: bool,
@@ -221,6 +223,7 @@ impl ProfilePage {
             requested_sort: None,
             library: Vec::new(),
             pinned: Vec::new(),
+            custom_games_count: 0.0,
             library_page: 0,
             has_more: true,
             loading_library: false,
@@ -730,10 +733,11 @@ impl ProfilePage {
                     }
                     page.loaded_sort = Some(sort);
                     match result {
-                        Ok((library, pinned)) => {
-                            page.has_more = library.len() == profile::LIBRARY_PAGE_SIZE;
-                            page.library = library;
-                            page.pinned = pinned;
+                        Ok(first) => {
+                            page.has_more = first.library.len() == profile::LIBRARY_PAGE_SIZE;
+                            page.library = first.library;
+                            page.pinned = first.pinned;
+                            page.custom_games_count = first.custom_games_count;
                         }
                         Err(error) => {
                             log::error!(target: "renderer", "profile library: {error}");
@@ -788,7 +792,7 @@ impl ProfilePage {
                     }
                     page.loading_library = false;
                     match result {
-                        Ok((library, _)) if !library.is_empty() => {
+                        Ok(profile::LibraryPage { library, .. }) if !library.is_empty() => {
                             let existing: HashSet<String> =
                                 page.library.iter().map(|g| text(g, "objectId")).collect();
                             page.has_more = library.len() == profile::LIBRARY_PAGE_SIZE;
@@ -1104,7 +1108,7 @@ impl ProfilePage {
                                 let is_active = tab == shown;
                                 let cell = self.tab_bounds[i].clone();
                                 div()
-                                    .id(("profile-tab", i))
+                                    .id(SharedString::from(format!("profile-tab-{}", tab.as_str())))
                                     .map(crate::components::focus::keyboard_button)
                                     .relative()
                                     .h_full()

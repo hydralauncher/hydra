@@ -312,7 +312,10 @@ impl DownloadGameModal {
         let search = InputState::new(cx);
         self._search_changed = Some(cx.subscribe(
             &search.text,
-            |_: &mut BigPicture, _, _: &gpui_elements::editable_text::TextChanged, cx| cx.notify(),
+            |_: &mut BigPicture, state, _: &gpui_elements::editable_text::TextChanged, cx| {
+                crate::services::analytics::searched("download_options", state.read(cx).as_str());
+                cx.notify();
+            },
         ));
         self.search = Some(search);
         let (search, changed) = files::new_search(access, cx);

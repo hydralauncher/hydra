@@ -1,8 +1,8 @@
 //! The Missions tab: the daily and weekly missions, their reset countdowns
 //! and the period rollover refetch, and the sidebar (level, streak and
 //! passives boxes), behind the GAMIFICATION flag on the own profile, with
-//! the missions' reads and the claim and swap actions (account writes,
-//! answered locally by `HYDRA_GAMIFICATION_MOCK=1`). The trails board is
+//! the missions' reads and the claim and swap actions (account writes).
+//! The trails board is
 //! `trails.rs`; the reward effects are `components/gamification/effects.rs`.
 
 use std::time::{Duration, Instant};
@@ -96,7 +96,7 @@ pub(super) enum Done {
     Trail { trail: String, level: i64 },
 }
 
-/// The GAMIFICATION flag (or the dev mock).
+/// The GAMIFICATION flag.
 pub(super) fn enabled() -> bool {
     gamification::enabled()
 }
@@ -113,17 +113,8 @@ pub(super) fn ts_count(key: &str, count: f64, args: &[(&str, Arg)]) -> SharedStr
     app::tr_count(&format!("user_profile.{key}"), count, args)
 }
 
-/// The API's GET / POST, or the dev mock's answer (never the API).
+/// The API's GET / POST.
 fn call(api: &HydraApi, method: &'static str, path: String) -> Result<Value, ApiError> {
-    if logic::mocked() {
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_millis() as i64);
-        return logic::mock_answer(method, &path, now).ok_or(ApiError::Status {
-            status: 404,
-            body: None,
-        });
-    }
     match method {
         "post" => api.post(&path, &Value::Null, Options::default()),
         _ => api.get(&path, &[], Options::default()),

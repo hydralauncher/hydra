@@ -1,7 +1,9 @@
+import { logger } from "@renderer/logger";
 import { bridge } from "@renderer/platform";
 import type { FriendPresenceSync, UserFriend } from "@types";
 
 export const FRIENDS_PAGE_SIZE = 100;
+const MAX_PAGES = 5;
 
 const FRIENDS_QUERY = "shop=steam&shop=epic&shop=launchbox";
 const PRESENCE_LEAD_MS = 45_000;
@@ -123,4 +125,33 @@ export async function requestFriends({
     friends: readFriends(page.friends ?? [], isMe),
   };
   return isMe ? withRecentPresence(data) : data;
+}
+
+const countOnline = (friends: readonly WidgetFriend[]) =>
+  friends.filter((friend) => friend.isOnline).length;
+
+export async function requestOwnFriends(
+  userId: string,
+  wanted: number
+): Promise<FriendsData> {
+  const page = (index: number) =>
+    requestFriends({
+      userId,
+      isMe: true,
+      take: FRIENDS_PAGE_SIZE,
+      skip: index * FRIENDS_PAGE_SIZE,
+    });
+  const data = await page(0);
+  const wantedOnline = Math.min(wanted, data.online ?? 0);
+  for (let index = 1; index < MAX_PAGES; index += 1) {
+    if (index * FRIENDS_PAGE_SIZE >= data.total) break;
+    if (countOnline(data.friends) >= wantedOnline) break;
+    try {
+      data.friends = joinFriends(data.friends, (await page(index)).friends);
+    } catch (error) {
+      logger.error("Failed to fetch more friends", error);
+      break;
+    }
+  }
+  return data;
 }

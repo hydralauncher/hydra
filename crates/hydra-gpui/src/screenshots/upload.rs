@@ -361,10 +361,11 @@ fn presign_request(
     body.insert("width".into(), json!(compressed.width));
     body.insert("height".into(), json!(compressed.height));
     body.insert("shop".into(), json!(screenshot.shop));
-    if !custom {
-        if let Some(object_id) = &screenshot.object_id {
-            body.insert("objectId".into(), json!(object_id));
-        }
+    // the account knows a custom game by its UUID; older ones have other ids
+    if let Some(object_id) = &screenshot.object_id
+        && (!custom || uuid::Uuid::parse_str(object_id).is_ok())
+    {
+        body.insert("objectId".into(), json!(object_id));
     }
     if custom {
         if let Some(title) = screenshot

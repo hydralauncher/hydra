@@ -82,6 +82,7 @@ pub fn disc_wrong_game_error_code(provider: &str) -> String {
 pub fn is_v2_eligible(shop: &str, platform: Option<&str>, object_id: &str) -> bool {
     shop == "steam"
         || shop == "epic"
+        || shop == "custom"
         || emulator_provider(shop, platform).is_some()
         || recompilation::parse_cloud_save_object_id(shop, object_id).is_some()
 }
@@ -109,7 +110,7 @@ pub fn access_action(is_authenticated: bool, has_subscription: bool) -> &'static
 /// hydra-core's `cloud_save_visibility` has the emulation saves button).
 pub fn hero_mode(shop: &str, platform: Option<&str>) -> Option<&'static str> {
     match shop {
-        "steam" | "epic" => Some("v2"),
+        "steam" | "epic" | "custom" => Some("v2"),
         "launchbox" if emulator_provider(shop, platform).is_some() => Some("v2"),
         _ => None,
     }

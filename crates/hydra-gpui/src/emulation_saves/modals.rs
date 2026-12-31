@@ -170,6 +170,7 @@ pub fn install(cx: &mut App) {
         // the query resets every card's page
         let search_sub = cx.subscribe(&search, |_: &mut Layers, state, _: &TextChanged, cx| {
             let query = state.read(cx).as_str().to_string();
+            crate::services::analytics::searched("emulator_saves", &query);
             with(|s| {
                 s.detail.query = query;
                 s.detail.pages.clear();

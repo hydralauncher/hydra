@@ -236,6 +236,7 @@ impl BigPicture {
             self.header.search.set_value(&next, cx);
             return;
         }
+        crate::services::analytics::searched("search", &next);
         if self.is_on_catalogue() {
             self.set_catalogue_title(&next, cx);
             return;
@@ -331,6 +332,7 @@ impl BigPicture {
         if self.is_on_catalogue() {
             let title = self.catalogue_title();
             if self.header.search.value(cx) != title {
+                crate::services::analytics::filled(&title);
                 self.header.search.set_value(&title, cx);
             }
         }

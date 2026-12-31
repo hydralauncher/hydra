@@ -3,6 +3,8 @@
 mod actions;
 mod assets;
 mod content;
+mod custom_details;
+mod custom_notice;
 pub(crate) mod data;
 pub(crate) mod desc_clip;
 mod download_flow;
@@ -525,6 +527,8 @@ pub struct GamePage {
     /// The sponsored prices (side_prices.rs).
     prices: side_prices::Prices,
     hltb: Option<Vec<data::Hltb>>,
+    /// A custom game's IGDB game.
+    custom: custom_details::State,
     /// The viewer is fullscreen, and whether it made the window fullscreen.
     os_fullscreen: bool,
     os_fullscreen_ours: bool,
@@ -949,6 +953,7 @@ impl GamePage {
             _activation: None,
             chrome: player_ui::Chrome::default(),
             screenshots_box: None,
+            custom: Default::default(),
             randomizer: None,
             lazy: Default::default(),
             needs_frame: false,
@@ -1029,8 +1034,22 @@ impl GamePage {
                 .filter(|s| !s.is_empty())
                 .map(str::to_string)
         };
-        let hero = custom("customHeroImageUrl").or_else(|| self.store_art.0.clone());
-        let logo = custom("customLogoImageUrl").or_else(|| self.store_art.1.clone());
+        let own = |asset_type: &str| -> Option<String> {
+            use hydra_core::artwork;
+            let game = record.as_ref()?.as_object()?;
+            let (shop, object_id) = (&self.route.shop, &self.route.object_id);
+            let picks = artwork::selection(&crate::app::db(), shop, object_id);
+            artwork::custom_game_url(game, picks.as_ref(), asset_type)
+        };
+        // a custom game has no store artwork under its own
+        let (hero, logo) = if self.route.shop == "custom" {
+            (own("hero"), own("logo"))
+        } else {
+            (
+                custom("customHeroImageUrl").or_else(|| self.store_art.0.clone()),
+                custom("customLogoImageUrl").or_else(|| self.store_art.1.clone()),
+            )
+        };
         if assets.hero != hero {
             self.images.forget("hero");
             self.images.forget("hero-blur");
@@ -1181,10 +1200,10 @@ impl GamePage {
             0
         };
         if shop == "custom" {
-            // custom games have no shop details or assets; the page skips
-            // the stats, achievements, sidebar (HLTB, ProtonDB,
-            // leaderboard), similar games and reviews
-            self.details_done = true;
+            // custom games have no assets of a shop, and their details come
+            // from IGDB; the page skips the stats, achievements, ProtonDB,
+            // leaderboard and reviews
+            self.fetch_custom_details();
             let _ = self
                 .tx
                 .unbounded_send(data::Msg::Assets(steam::Assets::default()));
@@ -1373,20 +1392,11 @@ impl GamePage {
                     if details.is_some() { "ok" } else { "none" },
                     self.opened_at.elapsed().as_millis()
                 );
-                // Steam's "Adult Only Sexual Content" descriptor (3) asks
-                // first, unless Settings turned it off
-                let nsfw = details
-                    .as_ref()
-                    .is_some_and(|d| d.content_descriptor_ids.contains(&3));
-                self.apply_details(details);
-                if nsfw
-                    && !crate::services::prefs::flag(
-                        &crate::services::prefs::get(),
-                        "disableNsfwAlert",
-                    )
-                {
-                    self.nsfw_warning(cx);
-                }
+                self.show_details(details, cx);
+            }
+            data::Msg::Custom(answer) => {
+                self.apply_custom_details(answer, cx);
+                cx.notify();
             }
             data::Msg::Classics(classics) => {
                 self.ra_game_id = classics.ra_game_id;
@@ -1480,13 +1490,27 @@ impl GamePage {
         DescBlock::Paragraph(rich::Rich::plain(self.tr("game_details.no_shop_details")))
     }
 
+    fn show_details(&mut self, details: Option<steam::AppDetails>, cx: &mut Context<Self>) {
+        // Steam's "Adult Only Sexual Content" descriptor (3) asks first,
+        // unless Settings turned it off
+        let nsfw = details
+            .as_ref()
+            .is_some_and(|d| d.content_descriptor_ids.contains(&3));
+        self.apply_details(details);
+        if nsfw && !crate::services::prefs::flag(&crate::services::prefs::get(), "disableNsfwAlert")
+        {
+            self.nsfw_warning(cx);
+        }
+    }
+
     fn apply_details(&mut self, details: Option<steam::AppDetails>) {
         self.details_done = true;
         let Some(details) = details else {
             self.desc = vec![self.no_shop_details()];
             return;
         };
-        if !details.name.is_empty() {
+        // a custom game keeps the title the user gave it
+        if !details.name.is_empty() && self.route.shop != "custom" {
             self.title = details.name.clone().into();
         }
         self.release_date = hydra_i18n::date::format_release_date(
@@ -1571,7 +1595,7 @@ impl GamePage {
             .into_iter()
             .map(|block| desc_block(block, &mut image_index))
             .collect();
-        if details.about_the_game.is_empty() {
+        if details.about_the_game.is_empty() && self.route.shop != "custom" {
             self.desc = vec![self.no_shop_details()];
         }
         // HYDRA_DEV_DESC_IMAGE=<url or path>: a description image first (dev)
@@ -2151,9 +2175,10 @@ impl Render for GamePage {
             Some(p.render_hero(now, window, cx).into_any_element())
         });
         let body = self.render_body(now, window, cx);
-        // custom games have no sidebar
         self.port_tip_frame(window, cx);
-        let sidebar = (self.route.shop != "custom").then(|| self.render_sidebar(now, window, cx));
+        let sidebar = self
+            .has_sidebar()
+            .then(|| self.render_sidebar(now, window, cx));
         let overlays = self.render_overlays(now, window, cx);
         let randomizer = self.render_randomizer(now, window, cx);
         animating |= std::mem::take(&mut self.needs_frame);

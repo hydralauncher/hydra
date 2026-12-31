@@ -174,6 +174,7 @@ impl Sidebar {
             vec![
                 cx.subscribe(&filter, |this: &mut Self, state, _: &TextChanged, cx| {
                     this.filter_text = state.read(cx).as_str().to_string();
+                    crate::services::analytics::searched("sidebar_search", &this.filter_text);
                     this.refilter(cx);
                 }),
             ];

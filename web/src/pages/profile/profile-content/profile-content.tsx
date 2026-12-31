@@ -121,6 +121,7 @@ export function ProfileContent() {
     isMe,
     userStats,
     libraryGames,
+    customGamesCount,
     pinnedGames,
     getUserStats,
     getUserProfile,
@@ -687,7 +688,7 @@ export function ProfileContent() {
                       libraryGames.length === 0 &&
                       pinnedGames.length === 0)
                   }
-                  userStats={userStats}
+                  count={userStats && userStats.libraryCount + customGamesCount}
                   onLoadMore={handleLoadMore}
                   isMe={isMe}
                   hasActiveSubscription={Boolean(

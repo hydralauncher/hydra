@@ -14,29 +14,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
 use gpui::{
-    App, AppContext, BorrowAppContext, ClickObservation, ClickObserver, Global, Window, WindowId,
+    App, AppContext, BorrowAppContext, ClickEvent, ClickObservation, ClickObserver, ElementId,
+    Global, Window, WindowId,
 };
 use hydra_analytics::{Event, Input, PcSpecs, Version, WindowSpecs};
+pub use hydra_core::usage_switch::{PREF, enabled, starts_on};
 use hydra_core::{config, logger};
-use serde_json::{Map, Value};
 
 use crate::analytics_names::{self as names, Found};
-
-/// Settings > General. Missing means on.
-pub const PREF: &str = "usageAnalytics";
-
-/// Whether the app starts with it on. Preferences that are there and can't be
-/// read may hold a switch that is off.
-pub fn starts_on(db: &hydra_db::Db, prefs: &Value) -> bool {
-    match prefs.as_object() {
-        Some(prefs) => enabled(prefs),
-        None => db.get_utf8(hydra_db::keys::USER_PREFERENCES).is_none(),
-    }
-}
-
-pub fn enabled(prefs: &Map<String, Value>) -> bool {
-    prefs.get(PREF).and_then(Value::as_bool) != Some(false)
-}
 
 /// `HYDRA_ANALYTICS_DEBUG=1`: events are printed instead of sent.
 fn debug() -> bool {
@@ -82,6 +67,7 @@ pub fn init(user_data: &Path, enabled: bool, language: &str) {
     }
     ACTIVE.store(true, Ordering::Relaxed);
     hydra_analytics::init(hydra_analytics::Options {
+        app: hydra_analytics::App::Neo,
         dir: user_data.join("analytics"),
         enabled,
         debug,
@@ -266,6 +252,7 @@ fn pc_specs() -> PcSpecs {
             version
         },
         cpu,
+        device: None,
         memory_bytes,
     }
 }
@@ -350,7 +337,8 @@ enum Click {
     None,
     /// No element of it has a name so far.
     Unknown(Input),
-    Counted,
+    /// By this name.
+    Counted(&'static str),
 }
 
 thread_local! {
@@ -362,10 +350,11 @@ thread_local! {
 /// clickable one around it: the first with a name counts, else one `other`.
 fn on_click(click: &ClickObservation<'_>, window: &Window, cx: &mut App) {
     let before = CLICK.get();
-    if matches!(before, Click::Counted) {
+    if matches!(before, Click::Counted(_)) {
         return;
     }
     if matches!(before, Click::None) {
+        TYPING.set(None);
         // the user is in this window, whatever gpui said last
         let id = window.window_handle().window_id();
         screens(|s| s.set_front(id));
@@ -377,9 +366,13 @@ fn on_click(click: &ClickObservation<'_>, window: &Window, cx: &mut App) {
     };
     let now = match names::element(click.id) {
         // at once: the listener may leave the screen
-        Found::Button(name) => {
-            hydra_analytics::click(name, input);
-            Click::Counted
+        Found::Button(name, detail) => {
+            hydra_analytics::begin_click(
+                hydra_analytics::Click::new(name, input)
+                    .detail(detail)
+                    .area(area(click)),
+            );
+            Click::Counted(name)
         }
         Found::Unknown => Click::Unknown(input),
         Found::Skip => return,
@@ -394,14 +387,15 @@ fn on_click(click: &ClickObservation<'_>, window: &Window, cx: &mut App) {
 /// The click under way has no named element: count it, on the screen it was on.
 fn count_unknown() {
     if let Click::Unknown(input) = CLICK.get() {
-        CLICK.set(Click::Counted);
-        hydra_analytics::click(names::OTHER, input);
+        CLICK.set(Click::Counted(names::OTHER));
+        hydra_analytics::click(hydra_analytics::Click::new(names::OTHER, input));
     }
 }
 
 fn end_click() {
     count_unknown();
     CLICK.set(Click::None);
+    hydra_analytics::end_click();
 }
 
 /// A press that no click listener hears (a menu that opens on the press, a
@@ -410,15 +404,114 @@ pub fn pressed(button: &'static str) {
     used(button, Input::Mouse);
 }
 
+/// The same, named by the element's id (a slider).
+pub fn pressed_on(id: &'static str) {
+    if let Found::Button(button, detail) = names::element(&ElementId::Name(id.into())) {
+        used_one(button, detail, Input::Mouse);
+    }
+}
+
 /// The same, for a key.
 pub fn typed(button: &'static str) {
     used(button, Input::Keyboard);
 }
 
 pub fn used(button: &'static str, input: Input) {
+    used_one(button, None, input);
+}
+
+/// The same, with which of the elements that share the name.
+pub fn used_one(button: &'static str, detail: Option<&'static str>, input: Input) {
     if hydra_analytics::sends_usage() {
-        hydra_analytics::click(button, input);
+        TYPING.set(None);
+        hydra_analytics::click(hydra_analytics::Click::new(button, input).detail(detail));
     }
+}
+
+/// Which of the elements that share a name was clicked, from the click's own
+/// listener: for what the element's id can't say. Dropped when the click under
+/// way counted as another button (one inside this one).
+pub fn detail(button: &'static str, detail: &'static str) {
+    if matches!(CLICK.get(), Click::Counted(name) if name == button) {
+        hydra_analytics::detail(button, detail);
+    }
+}
+
+/// From this size on, where the pointer was on a button says something: a
+/// card's cover or its title, a banner's side.
+const WIDE: f32 = 240.0;
+const TALL: f32 = 120.0;
+/// Where a side's middle part starts and ends.
+const ONE_THIRD: f32 = 1.0 / 3.0;
+const TWO_THIRDS: f32 = 2.0 / 3.0;
+
+fn area(click: &ClickObservation<'_>) -> Option<&'static str> {
+    let ClickEvent::Mouse(mouse) = click.event else {
+        return None;
+    };
+    let (at, bounds) = (mouse.up.position, click.bounds);
+    area_at(
+        f32::from(at.x - bounds.origin.x),
+        f32::from(at.y - bounds.origin.y),
+        f32::from(bounds.size.width),
+        f32::from(bounds.size.height),
+    )
+}
+
+/// The third of the width and of the height a point is in; a side that is too
+/// short to tell counts as its middle.
+fn area_at(x: f32, y: f32, width: f32, height: f32) -> Option<&'static str> {
+    const AREAS: [[&str; 3]; 3] = [
+        ["top_left", "top", "top_right"],
+        ["left", "center", "right"],
+        ["bottom_left", "bottom", "bottom_right"],
+    ];
+    let third = |at: f32, length: f32| match at / length {
+        ..ONE_THIRD => 0,
+        ONE_THIRD..TWO_THIRDS => 1,
+        _ => 2,
+    };
+    let (is_wide, is_tall) = (width >= WIDE, height >= TALL);
+    if !is_wide && !is_tall {
+        return None;
+    }
+    let column = if is_wide { third(x, width) } else { 1 };
+    let row = if is_tall { third(y, height) } else { 1 };
+    Some(AREAS[row][column])
+}
+
+// ---- searches -------------------------------------------------------------
+
+thread_local! {
+    /// The search field that was typed in last, until something else is used.
+    static TYPING: Cell<Option<&'static str>> = const { Cell::new(None) };
+    /// A hash of the text the app itself is putting in a field.
+    static FILLED: Cell<Option<u64>> = const { Cell::new(None) };
+}
+
+fn hash_of(text: &str) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    text.hash(&mut hasher);
+    hasher.finish()
+}
+
+/// The text of a search or filter field changed. Counted once, until the user
+/// does something else. `text` is only looked at to leave out a field that was
+/// cleared or that the app filled in ([`filled`]): it goes nowhere.
+pub fn searched(field: &'static str, text: &str) {
+    let filled = FILLED.take();
+    if text.is_empty() || !hydra_analytics::sends_usage() || filled == Some(hash_of(text)) {
+        return;
+    }
+    if TYPING.replace(Some(field)) != Some(field) {
+        hydra_analytics::typed(field);
+    }
+}
+
+/// The app puts `text` in a search field (a recent search, the page's own
+/// query): its change is no typing.
+pub fn filled(text: &str) {
+    FILLED.set(Some(hash_of(text)));
 }
 
 // ---- screens --------------------------------------------------------------
@@ -596,16 +689,12 @@ pub fn watch(window: &mut Window, screen: &'static str, cx: &mut App) {
 /// `window` navigated. `view` tells two pages of the same screen apart (a
 /// game's path); it is hashed here and goes nowhere.
 pub fn show(window: WindowId, screen: &'static str, view: &str) {
-    let mut hasher = DefaultHasher::new();
-    view.hash(&mut hasher);
-    show_view(|w| w.id == window, screen, hasher.finish());
+    show_view(|w| w.id == window, screen, hash_of(view));
 }
 
 /// The main window shows another part of its page (a Settings category).
 pub fn show_in_main(screen: &'static str) {
-    let mut hasher = DefaultHasher::new();
-    "".hash(&mut hasher);
-    show_view(|w| w.kind == Kind::Main, screen, hasher.finish());
+    show_view(|w| w.kind == Kind::Main, screen, hash_of(""));
 }
 
 fn show_view(is: impl Fn(&Shown) -> bool, screen: &'static str, view: u64) {
@@ -639,4 +728,27 @@ fn show_view(is: impl Fn(&Shown) -> bool, screen: &'static str, view: u64) {
 pub fn hidden(window: &Window) {
     let id = window.window_handle().window_id();
     screens(|s| s.set_visible(id, false));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_large_button_is_split_where_it_is_large() {
+        // a banner
+        assert_eq!(area_at(10.0, 10.0, 900.0, 300.0), Some("top_left"));
+        assert_eq!(area_at(450.0, 150.0, 900.0, 300.0), Some("center"));
+        assert_eq!(area_at(899.0, 299.0, 900.0, 300.0), Some("bottom_right"));
+        // a row and a cover
+        assert_eq!(area_at(899.0, 1.0, 900.0, 40.0), Some("right"));
+        assert_eq!(area_at(1.0, 299.0, 180.0, 300.0), Some("bottom"));
+        // a button
+        assert_eq!(area_at(10.0, 10.0, 120.0, 40.0), None);
+    }
+
+    #[test]
+    fn a_point_off_the_button_stays_on_its_edge() {
+        assert_eq!(area_at(-5.0, 400.0, 900.0, 300.0), Some("bottom_left"));
+    }
 }
