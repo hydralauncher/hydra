@@ -25,7 +25,7 @@ use crate::service::{DlcScope, InstallationService, Owned, StartPayload, destina
 
 /// The free space an install leaves on the disk.
 pub const MINIMUM_FREE_DISK_SPACE_BYTES: u64 = 1024 * 1024 * 1024;
-const EPIC_DOWNLOADER: i64 = hydra_core::repacks::Downloader::Epic as i64;
+const EPIC_DOWNLOADER: i64 = hydra_core::repacks::Downloader::Epic.number();
 
 pub type Download = Map<String, Value>;
 

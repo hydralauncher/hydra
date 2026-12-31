@@ -15,7 +15,7 @@ use serde::Deserialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-use super::Manifest;
+use super::{API_VERSION, Manifest};
 use crate::errors::{DlError, DlResult};
 
 const INDEX_URL: &str = "https://hosters.hydra-images.net/hosters/index.json";
@@ -25,7 +25,6 @@ const PUBLIC_KEYS: &[&str] = &["J8c5mgWDg7FxMl9uU0hWgQDvQD6g/ek5hQQUcm6TtJo="];
 const SIGNATURE_HEADER: &str = "x-hydra-signature";
 /// The signature, a line break and the list.
 const SAVED_LIST: &str = "index.signed";
-const API_VERSION: u32 = 1;
 const TIMEOUT: Duration = Duration::from_secs(20);
 const MOST_BYTES: usize = 2 * 1024 * 1024;
 
@@ -89,26 +88,35 @@ impl List {
         *self.current.write().unwrap_or_else(PoisonError::into_inner) = Some(published);
     }
 
-    pub fn manifest(&self, id: &str) -> Option<Manifest> {
+    pub fn manifests(&self) -> Vec<Manifest> {
         self.current
             .read()
             .unwrap_or_else(PoisonError::into_inner)
-            .as_ref()?
-            .manifests
-            .iter()
-            .find(|manifest| manifest.id == id)
-            .cloned()
+            .as_ref()
+            .map(|published| published.manifests.clone())
+            .unwrap_or_default()
     }
 
-    /// A script that still matches its hash.
-    pub fn script(&self, id: &str) -> Option<(Manifest, String)> {
-        let manifest = self.manifest(id)?;
-        let source = std::fs::read(self.script_path(&manifest)).ok()?;
+    /// The script, when it still matches its hash.
+    pub fn source(&self, manifest: &Manifest) -> Option<String> {
+        let source = std::fs::read(self.script_path(manifest)).ok()?;
         if hash(&source) != manifest.sha256 {
+            let id = &manifest.id;
             log::warn!("[Hosters] The saved script {id} doesn't match its hash");
             return None;
         }
-        Some((manifest, String::from_utf8(source).ok()?))
+        String::from_utf8(source).ok()
+    }
+
+    /// The saved icon file.
+    pub fn icon(&self, manifest: &Manifest) -> Option<PathBuf> {
+        let path = self.icon_path(manifest)?;
+        path.is_file().then_some(path)
+    }
+
+    fn icon_path(&self, manifest: &Manifest) -> Option<PathBuf> {
+        let icon = manifest.icon.as_ref()?;
+        is_hash(&icon.sha256).then(|| self.folder.join(format!("{}.png", icon.sha256)))
     }
 
     fn script_path(&self, manifest: &Manifest) -> PathBuf {
@@ -162,6 +170,7 @@ impl List {
         }
 
         for manifest in &published.manifests {
+            self.refresh_icon(manifest).await;
             let path = self.script_path(manifest);
             if tokio::fs::read(&path)
                 .await
@@ -169,16 +178,7 @@ impl List {
             {
                 continue;
             }
-            let url = reqwest::Url::parse(&self.url)
-                .and_then(|base| base.join(&manifest.file))
-                .map_err(|error| DlError::msg(error.to_string()))?;
-            let (_, source) = get(url.as_str()).await?;
-            if hash(&source) != manifest.sha256 {
-                return Err(DlError::msg(format!(
-                    "The script {} doesn't match its hash",
-                    manifest.id
-                )));
-            }
+            let source = self.file(&manifest.file, &manifest.sha256).await?;
             write(&path, &source)?;
             log::info!("[Hosters] Downloaded {} {}", manifest.id, manifest.version);
         }
@@ -189,12 +189,41 @@ impl List {
         Ok(())
     }
 
+    /// A file next to the list, when it matches its hash.
+    async fn file(&self, name: &str, sha256: &str) -> DlResult<Vec<u8>> {
+        let url = reqwest::Url::parse(&self.url)
+            .and_then(|base| base.join(name))
+            .map_err(|error| DlError::msg(error.to_string()))?;
+        let (_, content) = get(url.as_str()).await?;
+        if hash(&content) != sha256 {
+            return Err(DlError::msg(format!("{name} doesn't match its hash")));
+        }
+        Ok(content)
+    }
+
+    /// The scripts work without their icons, so a failure is only logged.
+    async fn refresh_icon(&self, manifest: &Manifest) {
+        let (Some(icon), Some(path)) = (&manifest.icon, self.icon_path(manifest)) else {
+            return;
+        };
+        if path.is_file() {
+            return;
+        }
+        let saved = match self.file(&icon.file, &icon.sha256).await {
+            Ok(content) => write(&path, &content),
+            Err(error) => Err(error),
+        };
+        if let Err(error) = saved {
+            log::warn!("[Hosters] No icon for {}: {error}", manifest.id);
+        }
+    }
+
     fn remove_unused(&self, published: &Published) {
         let used = |path: &Path| {
-            published
-                .manifests
-                .iter()
-                .any(|manifest| self.script_path(manifest) == path)
+            published.manifests.iter().any(|manifest| {
+                self.script_path(manifest) == path
+                    || self.icon_path(manifest).as_deref() == Some(path)
+            })
         };
         for entry in std::fs::read_dir(&self.folder)
             .into_iter()
@@ -202,7 +231,7 @@ impl List {
             .flatten()
         {
             let path = entry.path();
-            if path.extension().is_some_and(|e| e == "js") && !used(&path) {
+            if path.extension().is_some_and(|e| e == "js" || e == "png") && !used(&path) {
                 let _ = std::fs::remove_file(path);
             }
         }
@@ -214,7 +243,7 @@ fn split_saved(saved: &[u8]) -> Option<(&str, &[u8])> {
     Some((std::str::from_utf8(&saved[..end]).ok()?, &saved[end + 1..]))
 }
 
-fn is_id(id: &str) -> bool {
+pub(super) fn is_id(id: &str) -> bool {
     !id.is_empty()
         && id
             .bytes()

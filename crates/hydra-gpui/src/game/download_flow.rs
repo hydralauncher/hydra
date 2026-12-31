@@ -3,6 +3,7 @@
 //! modal and the download settings modal.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Instant;
 
 use gpui::{
@@ -95,7 +96,15 @@ impl Repacks {
 pub struct Settings {
     pub repack: Value,
     pub options: Vec<DownloadOption>,
+    /// The hosters that are still checking their links.
+    pub checking: Vec<Downloader>,
+    /// The check whose answers count; a modal opened later has its own.
+    check: Arc<()>,
+    /// The links the hosters could tell, and whether they work.
+    pub checked: Vec<(Downloader, String, bool)>,
     pub selected: Option<Downloader>,
+    /// The user picked a hoster whose links seem to be offline.
+    pub picked_offline: bool,
     pub check_in: Tween,
     pub path: String,
     pub free_space: Option<u64>,
@@ -309,8 +318,8 @@ impl GamePage {
         cx.notify();
     }
 
-    /// `HYDRA_DEV_DOWNLOAD_SETTINGS=<magnet>` with `--modal`: the download
-    /// settings modal for a sample repack with that URI (with
+    /// `HYDRA_DEV_DOWNLOAD_SETTINGS=<links>` with `--modal`: the download
+    /// settings modal for a sample repack with those links (with
     /// HYDRA_DEV_TORRENT_FILES, the torrent's file step works offline).
     pub(crate) fn open_dev_download_settings(&mut self, cx: &mut Context<Self>) -> bool {
         let Some(uri) = std::env::var("HYDRA_DEV_DOWNLOAD_SETTINGS")
@@ -323,7 +332,7 @@ impl GamePage {
             "id": "dev-repack",
             "title": "Sample option",
             "fileSize": "1.2 GB",
-            "uris": [uri],
+            "uris": uri.split_whitespace().collect::<Vec<_>>(),
             "uploadDate": null,
             "downloadSourceId": "dev",
             "downloadSourceName": "Dev",
@@ -374,6 +383,7 @@ impl GamePage {
         {
             s.repack = repack.clone();
         }
+        repacks::apply_hoster_availability(&mut s.repack, &s.checked);
         s.options = Self::settings_options(&s.repack);
         let available: Vec<Downloader> = s
             .options
@@ -381,13 +391,48 @@ impl GamePage {
             .filter(|o| o.available)
             .map(|o| o.downloader)
             .collect();
-        if s.selected.is_none_or(|d| !available.contains(&d)) {
+        let picked_offline = s.picked_offline;
+        let keep = |d: Downloader| {
+            available.contains(&d)
+                || (picked_offline && s.options.iter().any(|o| o.downloader == d && o.offline))
+        };
+        if !s.selected.is_some_and(keep) {
+            s.picked_offline = false;
             let before = s.selected;
             s.selected = repacks::default_downloader(&available);
             if s.selected != before {
                 self.reset_torrent_step(cx);
             }
         }
+    }
+
+    /// Asks the hosters whether the links of the open settings modal work.
+    fn check_links(&mut self, cx: &mut Context<Self>) {
+        let weak = cx.entity().downgrade();
+        let Some(s) = self.download.settings.as_mut() else {
+            return;
+        };
+        let check = s.check.clone();
+        let downloaders = s.options.iter().filter(|o| o.available);
+        s.checking = crate::services::hosters::check(
+            &s.repack,
+            downloaders.map(|o| o.downloader),
+            move |downloader, results, cx| {
+                let _ = weak.update(cx, |page, cx| {
+                    let settings = page.download.settings.as_mut();
+                    // the modal may be another one by now
+                    let Some(s) = settings.filter(|s| Arc::ptr_eq(&s.check, &check)) else {
+                        return;
+                    };
+                    s.checking.retain(|d| *d != downloader);
+                    let results = results.into_iter();
+                    s.checked
+                        .extend(results.map(|(link, online)| (downloader, link, online)));
+                    page.refresh_settings_options(cx);
+                    cx.notify();
+                });
+            },
+        );
     }
 
     fn open_settings(&mut self, repack: Value, cx: &mut Context<Self>) {
@@ -410,7 +455,11 @@ impl GamePage {
         self.download.settings = Some(Settings {
             repack,
             options,
+            checking: Vec::new(),
+            check: Arc::default(),
+            checked: Vec::new(),
             selected: repacks::default_downloader(&available),
+            picked_offline: false,
             check_in,
             path: String::new(),
             free_space: None,
@@ -423,6 +472,7 @@ impl GamePage {
             anim: ModalAnim::opening(),
             single_archive_key: None,
         });
+        self.check_links(cx);
         self.reset_torrent_step(cx);
         self.set_download_path(path, cx);
     }
@@ -574,6 +624,8 @@ impl GamePage {
                         page.close_repacks(cx);
                     }
                     Err(error) => {
+                        // what the hosters answered in the meantime
+                        page.refresh_settings_options(cx);
                         crate::services::download_indicator::cancel(cx);
                         // the error toast: the download error over the reason
                         let message: SharedString = if error.starts_with("download_error_") {
@@ -632,7 +684,7 @@ impl GamePage {
                 el,
             ));
         }
-        if let Some(el) = self.render_settings(now, cx) {
+        if let Some(el) = self.render_settings(now, window, cx) {
             out.push(crate::overlay::window_layer(
                 window,
                 crate::overlay::priority::DOWNLOAD_SETTINGS,
@@ -728,7 +780,7 @@ impl GamePage {
         let by_title = self.route.shop == "custom";
         let has_options = !sorted.is_empty();
         let term = r.filter_text.trim().to_lowercase();
-        let rows: Vec<(String, String, String, &'static str, bool, bool, Value)> = sorted
+        let rows: Vec<(String, String, String, bool, bool, Value)> = sorted
             .iter()
             .filter(|v| {
                 let text = |k: &str| {
@@ -790,9 +842,6 @@ impl GamePage {
                         text("downloadSourceName"),
                         upload
                     )),
-                    v.as_object()
-                        .map(repacks::availability)
-                        .unwrap_or("offline"),
                     is_new,
                     // the last downloaded option
                     r.last_download_uri.as_deref().is_some_and(|uri| {
@@ -823,34 +872,6 @@ impl GamePage {
         let drawer_open = r.drawer_open;
         let loaded = r.loaded;
 
-        // the availability orb, named in a tooltip on its left
-        let orb = |key: String, availability: &str| {
-            let (color, glow) = match availability {
-                "online" => (hex(theme::SUCCESS), theme::rgba8(28, 151, 73, 0.5)),
-                "partial" => (hex(theme::WARNING), theme::rgba8(255, 193, 7, 0.5)),
-                _ => (hex(theme::ERROR), theme::rgba8(225, 29, 72, 0.4)),
-            };
-            let dot = div()
-                .id(SharedString::from(format!("orb-{key}")))
-                .size(px(8.))
-                .rounded_full()
-                .bg(color)
-                .when(availability == "offline", |d| d.opacity(0.7))
-                .shadow(vec![
-                    BoxShadow::new(px(0.), px(0.), glow).blur_radius(px(6.)),
-                ]);
-            div()
-                .absolute()
-                .top(px(13.))
-                .right(px(12.))
-                .size(px(8.))
-                .child(crate::components::tooltip::attach(
-                    dot,
-                    format!("orb-{key}"),
-                    tr(&format!("game_details.source_{availability}")),
-                    crate::components::tooltip::Place::Left,
-                ))
-        };
         let mut list: Vec<AnyElement> = Vec::new();
         // the Steam option: a game imported from the Steam library with no
         // executable yet, kept by the filter like a "Steam" option
@@ -895,11 +916,10 @@ impl GamePage {
                             .map(|d| repack_text(d, true))
                             .child(tr("game_details.download_on_steam")),
                     )
-                    .child(orb("steam".into(), "online"))
                     .into_any_element(),
             );
         }
-        // the Epic option: the group's Epic import in the current link (no orb)
+        // the Epic option: the group's Epic import in the current link
         let epic_title = self.epic_option(&term, r.selected_sources.is_empty());
         if let Some(title) = epic_title.clone() {
             list.push(
@@ -992,9 +1012,7 @@ impl GamePage {
                     .into_any_element(),
             );
         }
-        for (i, (id, title, info, availability, is_new, last, value)) in
-            rows.into_iter().enumerate()
-        {
+        for (i, (id, title, info, is_new, last, value)) in rows.into_iter().enumerate() {
             list.push(
                 div()
                     .id(("repack", i))
@@ -1012,8 +1030,7 @@ impl GamePage {
                             .flex()
                             .items_center()
                             .gap(px(8.))
-                            // a long title wraps inside the row instead of
-                            // running under the availability orb
+                            // a long title wraps inside the row
                             .child(
                                 div()
                                     .flex_1()
@@ -1053,7 +1070,6 @@ impl GamePage {
                             .map(|d| repack_text(d, true))
                             .child(info),
                     )
-                    .child(orb(format!("repack-{i}"), availability))
                     .into_any_element(),
             );
         }
@@ -1260,7 +1276,12 @@ impl GamePage {
         ))
     }
 
-    fn render_settings(&mut self, now: Instant, cx: &mut Context<Self>) -> Option<AnyElement> {
+    fn render_settings(
+        &mut self,
+        now: Instant,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         let s = self.download.settings.as_ref()?;
         let required = s
             .repack
@@ -1276,7 +1297,7 @@ impl GamePage {
             .options
             .iter()
             .find(|o| Some(o.downloader) == s.selected)
-            .is_some_and(|o| o.available && !o.not_configured);
+            .is_some_and(|o| (o.available || o.offline) && !o.not_configured);
         let can_start = !s.starting
             && s.selected.is_some()
             && s.writable == Some(true)
@@ -1360,7 +1381,9 @@ impl GamePage {
         });
         let count = s.options.len();
         let rows = s.options.iter().enumerate().map(|(i, o)| {
-            let (state, tip) = if o.available {
+            let (state, tip) = if o.available && s.checking.contains(&o.downloader) {
+                (3, "game_details.downloader_checking")
+            } else if o.available {
                 (0, "game_details.downloader_online")
             } else if o.not_configured {
                 (2, "game_details.downloader_not_configured")
@@ -1368,7 +1391,9 @@ impl GamePage {
                 (1, "game_details.downloader_offline")
             };
             let selected = s.selected == Some(o.downloader);
-            let disabled = state == 1;
+            // a hoster can be wrong about its links, so the user may still try
+            let disabled = state == 1 && !o.offline;
+            let dimmed = state == 1 && !selected;
             let option = *o;
             // the online dot pulses (2s cosine): scale 1.1 and .7 opacity at its peak
             let phase = if state == 0 {
@@ -1418,6 +1443,7 @@ impl GamePage {
                         && s.selected != Some(option.downloader)
                     {
                         s.selected = Some(option.downloader);
+                        s.picked_offline = option.offline;
                         s.check_in.jump(0.0);
                         s.check_in.set(1.0, Instant::now());
                         page.reset_torrent_step(cx);
@@ -1427,16 +1453,22 @@ impl GamePage {
                 .child(
                     div()
                         .text_color(hex(theme::BODY))
-                        .when(disabled, |d| d.opacity(0.5))
+                        .when(dimmed, |d| d.opacity(0.5))
                         .child(o.downloader.name()),
                 )
-                // the dot (scaled around its 8px box, named in a tooltip)
+                // the dot (scaled around its 8px box), or a spinner while the
+                // hoster checks its links; named in a tooltip
                 .child(crate::components::tooltip::attach(
                     div()
                         .id(("downloader-dot", i))
                         .size(px(8.))
                         .flex_none()
-                        .child(
+                        .child(if state == 3 {
+                            // centred on the dot's box, so nothing moves
+                            div().absolute().left(px(-2.)).top(px(-2.)).child(
+                                crate::cloud_save::panel::spinner(12., hex(theme::BODY), window),
+                            )
+                        } else {
                             div()
                                 .absolute()
                                 .left(px(-0.4 * phase))
@@ -1447,8 +1479,8 @@ impl GamePage {
                                 .shadow(vec![
                                     BoxShadow::new(px(0.), px(0.), glow).blur_radius(px(6.)),
                                 ])
-                                .when(disabled, |d| d.opacity(0.5)),
-                        ),
+                                .when(dimmed, |d| d.opacity(0.5))
+                        }),
                     format!("downloader-dot-{i}"),
                     tr(tip),
                     crate::components::tooltip::Place::Top,

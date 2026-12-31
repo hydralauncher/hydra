@@ -304,6 +304,7 @@ impl Manager {
                 Some(JsOptions::new(url, &path, filename))
             }
             Downloader::TorBox => Some(self.torbox_options(download).await?),
+            Downloader::Script(_) => return Err(DlError::msg(key::HOSTER_UNLOCK_UNAVAILABLE)),
             Downloader::Hydra => return Err(DlError::msg(key::NOT_CACHED_ON_HYDRA)),
             Downloader::Torrent | Downloader::Epic => None,
         };

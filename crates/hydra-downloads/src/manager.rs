@@ -256,6 +256,7 @@ impl Manager {
             user_data: user_data.to_path_buf(),
             scripts: Arc::new(crate::hosters::scripts::Scripts::open(
                 user_data.join("Hosters"),
+                Some(db.clone()),
             )),
         };
         Arc::new(Manager {
@@ -327,19 +328,34 @@ impl Manager {
             .unwrap_or_else(PoisonError::into_inner) = Some(enabled);
     }
 
-    /// An error for a downloader that is turned off.
+    /// The hoster scripts.
+    pub fn hoster_scripts(&self) -> &Arc<crate::hosters::scripts::Scripts> {
+        &self.hosters.scripts
+    }
+
+    /// The downloads' runtime.
+    pub fn runtime(&self) -> &tokio::runtime::Handle {
+        self.runtime.handle()
+    }
+
+    /// An error for a downloader that is turned off, by a feature flag or in
+    /// the Hosters settings.
     pub(crate) fn assert_downloader_enabled(&self, downloader: Downloader) -> Result<(), DlError> {
         let enabled = self
             .enabled_downloaders
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        match enabled.as_ref() {
-            Some(enabled) if !enabled.contains(&downloader) => Err(DlError::msg(format!(
+        let flag_is_off = downloader.feature_flag().is_some()
+            && enabled
+                .as_ref()
+                .is_some_and(|enabled| !enabled.contains(&downloader));
+        if flag_is_off || hydra_core::hosters::is_off(downloader) {
+            return Err(DlError::msg(format!(
                 "{} downloads are turned off.",
                 downloader.name()
-            ))),
-            _ => Ok(()),
+            )));
         }
+        Ok(())
     }
 
     // ---- starting a download
@@ -353,7 +369,7 @@ impl Manager {
         let game_key = format!("{}:{}", payload.shop, payload.object_id);
         log::info!(
             "[Downloads] Start requested for {game_key} (downloader={})",
-            payload.downloader as i64
+            payload.downloader.number()
         );
         let mut download = self.new_download_record(&payload);
 
@@ -449,7 +465,7 @@ impl Manager {
             "progress": 0,
             "bytesDownloaded": 0,
             "downloadPath": payload.download_path,
-            "downloader": payload.downloader as i64,
+            "downloader": payload.downloader.number(),
             "uri": payload.uri,
             "folderName": null,
             "shouldSeed": false,

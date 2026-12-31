@@ -3,7 +3,7 @@
 //! runtime; the engine's thread sleeps until one of them ends.
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -24,6 +24,11 @@ use crate::user_agent;
 
 const PRELUDE: &str = include_str!("prelude.js");
 const BRIDGE: &str = include_str!("bridge.js");
+/// Not a method of a script: gives its manifest. Functions drop out of the
+/// JSON, and a regular expression in `matches` is `{ regex }`.
+const READ_MANIFEST: &str = "<manifest>";
+/// A script may leave this method out.
+const CHECK: &str = "check";
 const MEMORY_LIMIT: usize = 64 * 1024 * 1024;
 const STACK_LIMIT: usize = 512 * 1024;
 /// How long the engine may compute each time it gets control.
@@ -41,7 +46,10 @@ pub struct Call {
     pub manifest: Manifest,
     pub source: String,
     pub settings: Map<String, serde_json::Value>,
-    pub storage: PathBuf,
+    /// Where the script's storage is kept; nowhere when it only gets read
+    pub storage: Option<Arc<StorageFile>>,
+    /// Held until the script has stopped and saved its storage
+    pub turn: Option<tokio::sync::OwnedMutexGuard<()>>,
     pub network: Network,
 }
 
@@ -93,6 +101,35 @@ pub async fn unlock(call: Call, url: &str) -> Result<Unlocked, Failure> {
         .await
         .map_err(|error| Failure::new(error.message()))?;
     Ok(unlocked)
+}
+
+/// What the script's `check` says about each link: `online`, `offline` or
+/// `unknown`. Nothing from a script without that method.
+pub async fn check(call: Call, urls: &[String]) -> Result<Vec<String>, Failure> {
+    let answer = run(call, CHECK, json!(urls)).await?;
+    let states: Option<Vec<String>> = serde_json::from_value(answer)
+        .map_err(|error| Failure::new(format!("Not a list of states: {error}")))?;
+    let states = states.unwrap_or_default();
+    if !states.is_empty() && states.len() != urls.len() {
+        return Err(Failure::new("Not one state for each link"));
+    }
+    Ok(states)
+}
+
+/// What a script says about itself, as JSON.
+pub async fn manifest(source: String) -> Result<serde_json::Value, Failure> {
+    let nothing = json!({
+        "id": "new", "version": "", "apiVersion": 0, "hosts": [], "file": "", "sha256": "",
+    });
+    let call = Call {
+        manifest: serde_json::from_value(nothing).expect("an empty manifest"),
+        source,
+        settings: Map::new(),
+        storage: None,
+        turn: None,
+        network: Network::new(&[]).map_err(|error| Failure::new(error.message()))?,
+    };
+    run(call, READ_MANIFEST, serde_json::Value::Null).await
 }
 
 /// Calls `method` of the script with `argument`.
@@ -159,7 +196,7 @@ struct Engine {
 impl Engine {
     fn new(call: Call, tokio: tokio::runtime::Handle, stop: CancellationToken) -> Engine {
         Engine {
-            storage: Arc::new(Mutex::new(Storage::open(&call.storage))),
+            storage: Arc::new(Mutex::new(Storage::open(call.storage.clone()))),
             call,
             tokio,
             deadline: Deadline::new(CPU_LIMIT, stop.clone()),
@@ -219,9 +256,22 @@ impl Engine {
         ctx.globals().set("__hoster", script).map_err(failed)?;
 
         self.enter();
+        let promise = match method {
+            READ_MANIFEST => "(async () => {
+                if (typeof __hoster?.unlock !== 'function') throw new Error('No unlock method');
+                return __hoster;
+            })()"
+                .to_string(),
+            CHECK => format!(
+                "(async () => typeof __hoster.check === 'function'
+                    ? __hoster.check({argument}, __ctx)
+                    : null)()"
+            ),
+            _ => format!("__hoster.{method}({argument}, __ctx)"),
+        };
         let answer: Promise = ctx
             .eval(format!(
-                "__hoster.{method}({argument}, __ctx).then(
+                "{promise}.then(
                     (value) => JSON.stringify({{ value }}),
                     (error) => JSON.stringify({{ error: {{
                         code: typeof error?.code === 'string' ? error.code : null,
@@ -546,22 +596,61 @@ impl Stored {
     }
 }
 
+/// The file with a script's storage, until the script is removed.
+pub struct StorageFile {
+    path: PathBuf,
+    removed: Mutex<bool>,
+}
+
+impl StorageFile {
+    pub fn new(path: PathBuf) -> StorageFile {
+        StorageFile {
+            path,
+            removed: Mutex::new(false),
+        }
+    }
+
+    fn read(&self) -> Option<Vec<u8>> {
+        let removed = self.removed.lock().unwrap_or_else(PoisonError::into_inner);
+        match *removed {
+            true => None,
+            false => std::fs::read(&self.path).ok(),
+        }
+    }
+
+    fn write(&self, content: &[u8]) -> DlResult<()> {
+        let removed = self.removed.lock().unwrap_or_else(PoisonError::into_inner);
+        match *removed {
+            true => Ok(()),
+            false => list::write(&self.path, content),
+        }
+    }
+
+    /// Deletes the file. A call that still runs can't bring it back.
+    pub fn remove(&self) {
+        let mut removed = self.removed.lock().unwrap_or_else(PoisonError::into_inner);
+        *removed = true;
+        let _ = std::fs::remove_file(&self.path);
+    }
+}
+
 /// What a script keeps between runs.
 struct Storage {
-    path: PathBuf,
+    file: Option<Arc<StorageFile>>,
     entries: BTreeMap<String, Stored>,
     changed: bool,
 }
 
 impl Storage {
-    fn open(path: &Path) -> Storage {
-        let mut entries: BTreeMap<String, Stored> = std::fs::read(path)
-            .ok()
+    fn open(file: Option<Arc<StorageFile>>) -> Storage {
+        let mut entries: BTreeMap<String, Stored> = file
+            .as_ref()
+            .and_then(|file| file.read())
             .and_then(|text| serde_json::from_slice(&text).ok())
             .unwrap_or_default();
         entries.retain(|_, stored| stored.is_current());
         Storage {
-            path: path.to_path_buf(),
+            file,
             entries,
             changed: false,
         }
@@ -592,11 +681,11 @@ impl Storage {
     }
 
     fn save(&self) {
-        if !self.changed {
+        let Some(file) = self.file.as_ref().filter(|_| self.changed) else {
             return;
-        }
+        };
         let text = serde_json::to_vec(&self.entries).unwrap_or_default();
-        if let Err(error) = list::write(&self.path, &text) {
+        if let Err(error) = file.write(&text) {
             log::warn!("[Hosters] Could not save a script's storage: {error}");
         }
     }
