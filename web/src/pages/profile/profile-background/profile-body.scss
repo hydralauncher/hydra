@@ -2,6 +2,9 @@
 
 $panel-padding: 18px;
 $panel-tabs-gap: 8px;
+$bar-bottom: calc(100% - 64px);
+$screen-bottom: max(#{globals.$page-gutter}, calc(100% - 100vh));
+$slide-ease: cubic-bezier(0.22, 1, 0.36, 1);
 
 .profile-body--panel {
   position: relative;
@@ -56,5 +59,66 @@ $panel-tabs-gap: 8px;
     .showcase-tab {
       padding-inline: calc(globals.$spacing-unit * 2);
     }
+  }
+}
+
+.profile-body--slide-down::before {
+  animation: profile-panel-down 0.7s linear;
+}
+
+.profile-body--slide-up {
+  position: relative;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0
+      max(
+        #{globals.$page-gutter},
+        calc(
+          (100% - #{globals.$profile-page-max-width}) / 2 +
+            #{globals.$page-gutter}
+        )
+      )
+      $bar-bottom;
+    border-radius: 12px;
+    background-color: rgba(13, 13, 13, 0.66);
+    backdrop-filter: blur(16px);
+    pointer-events: none;
+    opacity: 0;
+    animation: profile-panel-up 0.5s linear;
+  }
+
+  > :not(.showcase-tabs) {
+    position: relative;
+  }
+}
+
+@keyframes profile-panel-down {
+  0% {
+    bottom: $bar-bottom;
+    animation-timing-function: $slide-ease;
+  }
+
+  80% {
+    bottom: $screen-bottom;
+  }
+}
+
+@keyframes profile-panel-up {
+  0% {
+    bottom: $screen-bottom;
+    opacity: 1;
+    animation-timing-function: $slide-ease;
+  }
+
+  80% {
+    bottom: $bar-bottom;
+    opacity: 1;
+  }
+
+  100% {
+    bottom: $bar-bottom;
+    opacity: 0;
   }
 }

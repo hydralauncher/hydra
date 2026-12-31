@@ -539,7 +539,7 @@ export function ProfileContent() {
         activeTab === "screenshots" && isScreenshotsEnabled;
 
       return (
-        <ProfileBody>
+        <ProfileBody isOverview={activeTab === "overview"}>
           <ShowcaseTabs
             userId={routeUserId ?? userProfile.id}
             activeTab={activeTab}

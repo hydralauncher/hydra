@@ -178,8 +178,35 @@ $dots-fade-height: 180px;
     }
   }
 
+  &--page,
+  &--fade {
+    .profile-edit__banner-tools {
+      right: $profile-showcase-inline-padding;
+
+      @include globals.phone {
+        right: calc(globals.$spacing-unit * 2);
+      }
+    }
+  }
+
   &--page &__head {
+    position: relative;
     padding-block: 56px;
+
+    &::before {
+      content: "";
+      position: absolute;
+      z-index: -1;
+      inset-block: 0;
+      left: calc(#{$profile-showcase-inline-padding} - 80px);
+      width: min(860px, 100%);
+      background: radial-gradient(
+        closest-side,
+        rgba(globals.$dark-background-color, 0.62) 35%,
+        transparent
+      );
+      pointer-events: none;
+    }
 
     @include short-window {
       padding-block: 28px;
