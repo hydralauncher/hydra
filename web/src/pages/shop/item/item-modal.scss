@@ -39,6 +39,8 @@
     display: flex;
     align-self: flex-start;
     gap: 2px;
+    min-width: 0;
+    margin: 0;
     padding: 3px;
     border: 1px solid globals.$border-color;
     border-radius: 8px;

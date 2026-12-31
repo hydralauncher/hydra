@@ -71,7 +71,6 @@ export function ShopTabs({
             className="showcase-tabs__list"
             role="tablist"
             aria-label={t("sections")}
-            onKeyDown={moveTab}
           >
             {SHOP_TABS.map((tab) => {
               const isActive = tab === activeTab;
@@ -89,6 +88,7 @@ export function ShopTabs({
                   })}
                   aria-selected={isActive}
                   onClick={() => onTabChange(tab)}
+                  onKeyDown={moveTab}
                 >
                   {labels[tab]}
                   <span className="shop-tabs__count">

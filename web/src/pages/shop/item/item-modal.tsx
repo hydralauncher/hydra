@@ -273,11 +273,7 @@ function WidgetDetails({
 
   return (
     <>
-      <div
-        className="shop-item-modal__sources"
-        role="group"
-        aria-label={t("preview")}
-      >
+      <fieldset className="shop-item-modal__sources" aria-label={t("preview")}>
         {sources.map(([value, label]) => (
           <button
             key={value}
@@ -289,7 +285,7 @@ function WidgetDetails({
             {label}
           </button>
         ))}
-      </div>
+      </fieldset>
       <div className="shop-item-modal__preview">
         <WidgetPreview item={item} userId={userId} source={source} />
         {game && (
