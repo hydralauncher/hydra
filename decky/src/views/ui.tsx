@@ -20,11 +20,12 @@ const CSS = `
 .hydra-press.hydra-focus .hydra-sub, .hydra-press.hydra-focus .hydra-dim, .hydra-press.hydra-focus .hydra-title { color: #23262e; }
 .hydra-row { display: flex; align-items: center; gap: 12px; padding: 8px 16px; margin: 0 -16px; }
 .hydra-row.hydra-focus { background: rgba(255, 255, 255, 0.15); }
-.hydra-lift.hydra-focus { box-shadow: 0 0 0 2px #fff; }
+/* inside the edge: the card cuts off what is around it */
+.hydra-lift.hydra-focus { outline: 2px solid #fff; outline-offset: -2px; border-radius: 4px; }
 .hydra-card .DialogButton { margin: 0; }
 `;
 
-/** The panel's styles, once per view that uses them. */
+/** The panel's styles, once per view that uses them. A dialog is in another window and needs its own. */
 export function Styles() {
   return <style>{CSS}</style>;
 }
