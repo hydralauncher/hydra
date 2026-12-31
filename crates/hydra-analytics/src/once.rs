@@ -1,9 +1,10 @@
 //! For a program that runs once per request: the Decky plugin's backend.
 //!
 //! Each of its runs only collects ([`collect`], [`collected`]) and hands its
-//! events to the program that starts it, the plugin's `main.py`, which also
-//! holds what the player did in the panel. Every few minutes `main.py` gives
-//! all of it to one more run, and that run sends it ([`deliver`]).
+//! events to the program that starts it, the plugin's `hydra_plugin.py`, which
+//! also holds what the player did in the panel. Every few minutes
+//! `hydra_plugin.py` gives all of it to one more run, and that run sends it
+//! ([`deliver`]).
 //!
 //! Screens, clicks and toasts are added up in `kept.json` and go as one
 //! `ui_summary` an hour after the first of them; the share with detail sends
@@ -90,8 +91,8 @@ struct Panel {
     action: Action,
 }
 
-/// One entry of what `main.py` hands over, and whose it is: the user who was
-/// signed in when it happened, if `main.py` knew of one.
+/// One entry of what `hydra_plugin.py` hands over, and whose it is: the user
+/// who was signed in when it happened, if `hydra_plugin.py` knew of one.
 #[derive(Debug, Deserialize)]
 struct Held {
     #[serde(default)]
@@ -298,8 +299,9 @@ pub fn collect(options: Options) {
     engine::collect(options);
 }
 
-/// What tells a repeated failure from a new one: `main.py` drops an event
-/// whose `once` it saw already, since a failing request fails in every run.
+/// What tells a repeated failure from a new one: `hydra_plugin.py` drops an
+/// event whose `once` it saw already, since a failing request fails in every
+/// run.
 fn repeats(draft: &Draft) -> Option<String> {
     let text = |name: &str| draft.properties.get(name).and_then(Value::as_str);
     let code = text("error_code").unwrap_or_default();

@@ -1,7 +1,7 @@
 name: Release (Decky plugin)
 
 # Builds Hydra's plugin for Decky Loader into Hydra.zip, the zip Decky
-# installs: the frontend and main.py from decky/, and its backend,
+# installs: the frontend and the Python side from decky/, and its backend,
 # crates/hydra-decky, as a Linux x86_64 binary in bin/.
 #
 # A pull request or a push to main that touches the plugin builds the zip,
@@ -13,8 +13,11 @@ name: Release (Decky plugin)
 # A run by hand on main is a release of decky/package.json's version (Decky
 # reads it from there too); bump it before releasing. The zip goes to the
 # bucket under decky/releases/<version>/, which never expires, and to
-# decky/latest/, the link that always installs the newest release; then to
-# the GitHub release decky-v<version>, a copy, as the app's releases keep.
+# decky/latest/, the link that always installs the newest release, with a
+# signed update.json that the installed plugins update themselves from; then
+# to the GitHub release decky-v<version>, a copy, as the app's releases keep.
+# The release job runs in the "release" environment, which has the signing
+# key and waits for an approval (release.yml).
 #
 # The GitHub release is never marked Latest: Hydra's Latest release is the
 # app's, and the old Electron app's updater reads it. hydra-api's
@@ -29,6 +32,7 @@ on:
       - "decky/**"
       - "crates/hydra-decky/**"
       - "tools/package/publish-decky.sh"
+      - "tools/release/decky_manifest.py"
       - ".github/workflows/release-decky-plugin.yml"
   push:
     branches:
@@ -37,6 +41,7 @@ on:
       - "decky/**"
       - "crates/hydra-decky/**"
       - "tools/package/publish-decky.sh"
+      - "tools/release/decky_manifest.py"
       - ".github/workflows/release-decky-plugin.yml"
   workflow_dispatch:
 
@@ -222,12 +227,15 @@ jobs:
           MAIN_VITE_WEB_URL: ${{ vars.MAIN_VITE_WEB_URL || 'https://app.hydralauncher.gg' }}
           HYDRA_POSTHOG_TOKEN: ${{ github.ref == 'refs/heads/main' && vars.HYDRA_POSTHOG_TOKEN || '' }}
           HYDRA_ANALYTICS_CONFIG_URL: ${{ github.ref == 'refs/heads/main' && vars.HYDRA_ANALYTICS_CONFIG_URL || '' }}
+          # without it a build never updates itself (hydra-update's build.rs)
+          HYDRA_UPDATE_PUBLIC_KEY: ${{ github.ref == 'refs/heads/main' && vars.HYDRA_UPDATE_PUBLIC_KEY || '' }}
         run: |
           set -euo pipefail
-          # a release without them would talk to no API at all, or count nobody
+          # a release without them would talk to no API at all, count nobody or
+          # never update itself
           if [ "$RELEASE" = true ]; then
             for key in MAIN_VITE_API_URL MAIN_VITE_AUTH_URL MAIN_VITE_CHECKOUT_URL \
-              HYDRA_POSTHOG_TOKEN HYDRA_ANALYTICS_CONFIG_URL; do
+              HYDRA_POSTHOG_TOKEN HYDRA_ANALYTICS_CONFIG_URL HYDRA_UPDATE_PUBLIC_KEY; do
               if [ -z "${!key}" ]; then
                 echo "::error::the $key variable isn't set"
                 exit 1
@@ -270,6 +278,7 @@ jobs:
         with:
           sparse-checkout: |
             decky/main.py
+            decky/py_modules
             decky/plugin.json
             decky/package.json
             /LICENSE
@@ -291,9 +300,10 @@ jobs:
         run: |
           set -euo pipefail
           plugin="$RUNNER_TEMP/package/Hydra"
-          mkdir -p "$plugin/bin" "$plugin/dist"
+          mkdir -p "$plugin/bin" "$plugin/dist" "$plugin/py_modules"
           cp "$RUNNER_TEMP/frontend/index.js" "$plugin/dist/"
           cp decky/main.py decky/plugin.json decky/package.json LICENSE "$plugin/"
+          cp decky/py_modules/*.py "$plugin/py_modules/"
           cp "$RUNNER_TEMP/backend/hydra-decky" "$plugin/bin/"
           # artifacts lose the executable bit; the zip keeps it
           chmod 755 "$plugin/bin/hydra-decky"
@@ -359,6 +369,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    environment: release
     permissions:
       contents: write
     env:
@@ -382,13 +393,36 @@ jobs:
       - name: Check out Git repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          sparse-checkout: tools/package/publish-decky.sh
+          sparse-checkout: |
+            tools/package/publish-decky.sh
+            tools/release
           sparse-checkout-cone-mode: false
 
       - name: Download the zip
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: decky-plugin-${{ needs.version.outputs.version }}
+
+      # before anything is published: a release the plugins can't verify stops
+      - name: Sign the update
+        env:
+          SIGNING_KEY: ${{ secrets.NEO_RELEASE_SIGNING_KEY }}
+          PUBLIC_KEY: ${{ vars.HYDRA_UPDATE_PUBLIC_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$SIGNING_KEY" ] || [ -z "$PUBLIC_KEY" ]; then
+            echo "::error::NEO_RELEASE_SIGNING_KEY or HYDRA_UPDATE_PUBLIC_KEY isn't set (hydra-api infra, github/neo.ts)"
+            exit 1
+          fi
+          umask 077
+          key="$RUNNER_TEMP/signing-key.pem"
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$SIGNING_KEY" > "$key"
+          if [ "$(python3 tools/release/manifest.py public-key --key "$key")" != "$PUBLIC_KEY" ]; then
+            echo "::error::the signing key doesn't match HYDRA_UPDATE_PUBLIC_KEY: the plugins couldn't verify this release"
+            exit 1
+          fi
+          python3 tools/release/decky_manifest.py --version "$VERSION" --zip Hydra.zip --key "$key" --out update.json
 
       # decky/releases/<version>/ and decky/latest/, then Discord
       - name: Upload to R2 and post to Discord
@@ -400,6 +434,7 @@ jobs:
           BUILDS_URL: ${{ secrets.BUILDS_URL }}
           BUILD_WEBHOOK_URL: ${{ secrets.BUILD_WEBHOOK_URL }}
           RELEASE: "true"
+          UPDATE_MANIFEST: update.json
           BRANCH_NAME: ${{ github.ref_name }}
           COMMIT: ${{ github.sha }}
           GITHUB_ACTOR_ID: ${{ github.actor_id }}

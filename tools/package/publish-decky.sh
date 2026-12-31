@@ -11,7 +11,8 @@
 # (no-cache, so the CDN doesn't keep serving the one before). A release is
 # never replaced (a retry finds its own zip there and goes on), and
 # decky/latest only moves forward: decky/latest/version.txt says which
-# release it is.
+# release it is. The installed plugins update themselves from
+# decky/latest/update.json, which goes up last, once its zip is there.
 #
 # Environment (release-decky-plugin.yml passes the repository secrets, which
 # hydra-api's infra sets in github/neo.ts):
@@ -20,6 +21,7 @@
 #                   and a release fails
 #   BUILD_WEBHOOK_URL   the Discord webhook; without it no message
 #   RELEASE         true for a release
+#   UPDATE_MANIFEST a release's signed update.json (tools/release/decky_manifest.py)
 #   VERSION         decky/package.json's version
 #   BRANCH_NAME, COMMIT, GITHUB_ACTOR, GITHUB_ACTOR_ID, RUN_URL
 #
@@ -30,6 +32,9 @@ set -euo pipefail
 zip=${1:?usage: publish-decky.sh <Hydra.zip>}
 release=${RELEASE:-false}
 : "${VERSION:?VERSION is missing}"
+if [ "$release" = true ]; then
+  : "${UPDATE_MANIFEST:?UPDATE_MANIFEST is missing}"
+fi
 
 for var in S3_ENDPOINT S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY S3_BUILDS_BUCKET_NAME BUILDS_URL; do
   if [ -z "${!var:-}" ]; then
@@ -103,6 +108,8 @@ if [ "$release" = true ]; then
     printf '%s\n' "$VERSION" > "$scratch/latest.txt"
     upload "$scratch/latest.txt" decky/latest/version.txt \
       --cache-control no-cache --content-type text/plain
+    upload "$UPDATE_MANIFEST" decky/latest/update.json \
+      --cache-control no-cache --content-type application/json
   else
     echo "::notice::decky/latest stays on $latest, which is newer than $VERSION"
   fi

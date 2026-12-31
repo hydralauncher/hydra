@@ -4,14 +4,14 @@
 //! There is one switch, the launcher's "Share usage data". It is in the
 //! launcher's database, which every command opens: the answer says how it
 //! stands and who is signed in (`"usage"`) and carries the command's own events
-//! (`"events"`), and `main.py` holds those together with what the player did in
-//! the panel, each marked with that user. The `usage` command sends them. It
-//! reads the switch again first, so nothing leaves while the launcher holds the
-//! database, or before Hydra ever ran.
+//! (`"events"`), and `hydra_plugin.py` holds those together with what the
+//! player did in the panel, each marked with that user. The `usage` command
+//! sends them. It reads the switch again first, so nothing leaves while the
+//! launcher holds the database, or before Hydra ever ran.
 //!
 //! A command that reads the switch as off deletes the folder: a `usage` run on
-//! its way sends nothing after that (the two share a lock), and `main.py` ends
-//! it.
+//! its way sends nothing after that (the two share a lock), and
+//! `hydra_plugin.py` ends it.
 //!
 //! No event names a game, a title the player typed, a file or a folder.
 
@@ -33,7 +33,7 @@ use crate::{Fail, Res, app, fail};
 
 /// A send is never urgent: it doesn't wait long for the database.
 const SEND_ATTEMPTS: u32 = 8;
-/// The entries `main.py` hands over are far smaller.
+/// The entries `hydra_plugin.py` hands over are far smaller.
 const MAX_INPUT: u64 = 1024 * 1024;
 const BYTES_PER_KILOBYTE: u64 = 1024;
 
@@ -106,7 +106,7 @@ fn debug() -> bool {
     std::env::var("HYDRA_ANALYTICS_DEBUG").is_ok_and(|v| v == "1")
 }
 
-/// The plugin's version, which `main.py` knows from Decky.
+/// The plugin's version, which `hydra_plugin.py` knows from Decky.
 fn plugin_version() -> &'static str {
     static VERSION: OnceLock<String> = OnceLock::new();
     VERSION.get_or_init(|| std::env::var("HYDRA_DECKY_VERSION").unwrap_or_default())
@@ -235,7 +235,7 @@ pub fn code_of(code: &str) -> ErrorCode {
 }
 
 /// Puts the switch, the user and the events in the command's answer, for
-/// `main.py`: the panel never gets them.
+/// `hydra_plugin.py`: the panel never gets them.
 pub fn attach(answer: &mut Value) {
     let Some(sharing) = SHARING.get() else {
         return;
@@ -282,12 +282,12 @@ fn entries() -> Res<Vec<Value>> {
     }
 }
 
-/// Sends the entries `main.py` gives on stdin, if the switch is on.
+/// Sends the entries `hydra_plugin.py` gives on stdin, if the switch is on.
 ///
 /// `{ "on": bool, "again": seconds | null }`: `again` asks for another run by
-/// then, even without anything new. The answer is printed twice, first when
-/// the entries are in the folder: `main.py` reads the last line there is, so it
-/// doesn't hand them over again when this run is killed while it sends.
+/// then, even without anything new. The answer is printed twice, first when the
+/// entries are in the folder: `hydra_plugin.py` reads the last line there is,
+/// so it doesn't hand them over again when this run is killed while it sends.
 pub fn send(state_dir: &Path) -> Res<Value> {
     logger::init(&state_dir.join("logs"));
     hydra_store::init_tls();

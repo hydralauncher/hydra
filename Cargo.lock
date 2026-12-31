@@ -3811,6 +3811,7 @@ dependencies = [
  "hydra-db",
  "hydra-launch",
  "hydra-store",
+ "hydra-update",
  "log",
  "serde_json",
 ]
