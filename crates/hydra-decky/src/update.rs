@@ -35,7 +35,8 @@ const PACKAGE: &str = "package.json";
 /// The length of every release's `package.json`, spaces included (the release
 /// workflow writes it): one disk sector. Decky doesn't load a plugin whose
 /// `package.json` is cut short, and this one is written in place. Neither its
-/// size nor a second sector can be lost on the way then.
+/// size nor a second sector can be lost on the way then. Should it break even
+/// so, the launcher installs the plugin again (`hydra_core::decky`).
 const PACKAGE_BYTES: usize = 512;
 /// Says nothing the plugin runs on.
 const LICENSE: &str = "LICENSE";

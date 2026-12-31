@@ -40,8 +40,9 @@ Decky gives `Hydra/` and `plugin.json` to root, so the plugin can't replace
 everything. A release that changes `main.py` or `plugin.json`, or adds a file or
 folder next to them, reaches people through the launcher only. The zip's
 `package.json` has only what Decky and the launcher read, filled up with spaces
-to 512 bytes: it is written over in place, and one disk sector is never written
-by halves.
+to 512 bytes: it is written over in place, and that is one disk sector, which a
+disk isn't expected to write by halves. Should it break even so, Decky doesn't
+load the plugin, and the launcher installs it again when it starts.
 
 ## Usage data
 
