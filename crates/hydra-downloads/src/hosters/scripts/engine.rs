@@ -3,7 +3,7 @@
 //! runtime; the engine's thread sleeps until one of them ends.
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -46,7 +46,9 @@ pub struct Call {
     pub source: String,
     pub settings: Map<String, serde_json::Value>,
     /// Where the script's storage is kept; nowhere when it only gets read
-    pub storage: Option<PathBuf>,
+    pub storage: Option<Arc<StorageFile>>,
+    /// Held until the script has stopped and saved its storage
+    pub turn: Option<tokio::sync::OwnedMutexGuard<()>>,
     pub network: Network,
 }
 
@@ -117,6 +119,7 @@ pub async fn manifest(source: String) -> Result<serde_json::Value, Failure> {
         source,
         settings: Map::new(),
         storage: None,
+        turn: None,
         network: Network::new(&[]).map_err(|error| Failure::new(error.message()))?,
     };
     run(call, READ_MANIFEST, serde_json::Value::Null).await
@@ -186,7 +189,7 @@ struct Engine {
 impl Engine {
     fn new(call: Call, tokio: tokio::runtime::Handle, stop: CancellationToken) -> Engine {
         Engine {
-            storage: Arc::new(Mutex::new(Storage::open(call.storage.as_deref()))),
+            storage: Arc::new(Mutex::new(Storage::open(call.storage.clone()))),
             call,
             tokio,
             deadline: Deadline::new(CPU_LIMIT, stop.clone()),
@@ -584,22 +587,57 @@ impl Stored {
     }
 }
 
+/// The file with a script's storage, until the script is removed.
+pub struct StorageFile {
+    path: PathBuf,
+    removed: Mutex<bool>,
+}
+
+impl StorageFile {
+    pub fn new(path: PathBuf) -> StorageFile {
+        StorageFile {
+            path,
+            removed: Mutex::new(false),
+        }
+    }
+
+    fn read(&self) -> Option<Vec<u8>> {
+        std::fs::read(&self.path).ok()
+    }
+
+    fn write(&self, content: &[u8]) -> DlResult<()> {
+        let removed = self.removed.lock().unwrap_or_else(PoisonError::into_inner);
+        match *removed {
+            true => Ok(()),
+            false => list::write(&self.path, content),
+        }
+    }
+
+    /// Deletes the file. A call that still runs can't bring it back.
+    pub fn remove(&self) {
+        let mut removed = self.removed.lock().unwrap_or_else(PoisonError::into_inner);
+        *removed = true;
+        let _ = std::fs::remove_file(&self.path);
+    }
+}
+
 /// What a script keeps between runs.
 struct Storage {
-    path: Option<PathBuf>,
+    file: Option<Arc<StorageFile>>,
     entries: BTreeMap<String, Stored>,
     changed: bool,
 }
 
 impl Storage {
-    fn open(path: Option<&Path>) -> Storage {
-        let mut entries: BTreeMap<String, Stored> = path
-            .and_then(|path| std::fs::read(path).ok())
+    fn open(file: Option<Arc<StorageFile>>) -> Storage {
+        let mut entries: BTreeMap<String, Stored> = file
+            .as_ref()
+            .and_then(|file| file.read())
             .and_then(|text| serde_json::from_slice(&text).ok())
             .unwrap_or_default();
         entries.retain(|_, stored| stored.is_current());
         Storage {
-            path: path.map(Path::to_path_buf),
+            file,
             entries,
             changed: false,
         }
@@ -629,11 +667,11 @@ impl Storage {
     }
 
     fn save(&self) {
-        let Some(path) = self.path.as_ref().filter(|_| self.changed) else {
+        let Some(file) = self.file.as_ref().filter(|_| self.changed) else {
             return;
         };
         let text = serde_json::to_vec(&self.entries).unwrap_or_default();
-        if let Err(error) = list::write(path, &text) {
+        if let Err(error) = file.write(&text) {
             log::warn!("[Hosters] Could not save a script's storage: {error}");
         }
     }

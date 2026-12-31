@@ -3,6 +3,7 @@
 //! modal and the download settings modal.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Instant;
 
 use gpui::{
@@ -98,6 +99,8 @@ pub struct Settings {
     pub options: Vec<DownloadOption>,
     /// The hosters that are still checking their links.
     pub checking: Vec<Downloader>,
+    /// The check whose answers count; a modal opened later has its own.
+    check: Arc<()>,
     /// The links the hosters could tell, and whether they work.
     pub checked: Vec<(String, bool)>,
     pub selected: Option<Downloader>,
@@ -428,7 +431,7 @@ impl GamePage {
         let Some(s) = self.download.settings.as_mut() else {
             return;
         };
-        let id = s.repack.get("id").cloned();
+        let check = s.check.clone();
         let downloaders = s.options.iter().filter(|o| o.available);
         s.checking = crate::services::hosters::check(
             &s.repack,
@@ -436,8 +439,8 @@ impl GamePage {
             move |downloader, results, cx| {
                 let _ = weak.update(cx, |page, cx| {
                     let settings = page.download.settings.as_mut();
-                    // another option may be open by now
-                    let Some(s) = settings.filter(|s| s.repack.get("id") == id.as_ref()) else {
+                    // the modal may be another one by now
+                    let Some(s) = settings.filter(|s| Arc::ptr_eq(&s.check, &check)) else {
                         return;
                     };
                     s.checking.retain(|d| *d != downloader);
@@ -470,6 +473,7 @@ impl GamePage {
             repack,
             options,
             checking: Vec::new(),
+            check: Arc::default(),
             checked: Vec::new(),
             selected: repacks::default_downloader(&available),
             picked_offline: false,

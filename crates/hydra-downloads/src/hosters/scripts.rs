@@ -11,9 +11,9 @@ mod net;
 mod tests;
 mod user;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use hydra_core::hosters as registry;
@@ -217,9 +217,19 @@ pub struct UserEntry {
     pub update: Option<Manifest>,
 }
 
+/// Only one call of a script runs at a time.
+#[derive(Clone)]
+struct Turn {
+    running: Arc<tokio::sync::Mutex<()>>,
+    storage: Arc<engine::StorageFile>,
+}
+
 fn user_key(id: &str) -> String {
     format!("user/{id}")
 }
+
+/// A call, with its script's key and the lock for its turn.
+type ReadyCall = (String, Arc<tokio::sync::Mutex<()>>, engine::Call);
 
 pub struct Scripts {
     /// Whether the feature is on. While it is off there are no scripts.
@@ -228,8 +238,8 @@ pub struct Scripts {
     list: List,
     user: UserScripts,
     storage: PathBuf,
-    /// One call per script at a time
-    turns: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
+    /// By key. Locked while a script is looked up for a call or removed.
+    turns: Mutex<HashMap<String, Turn>>,
     /// One update at a time
     updating: tokio::sync::Mutex<()>,
 }
@@ -290,7 +300,11 @@ impl Scripts {
             manifest,
             user: None,
         });
-        user.chain(own).collect()
+        // Two names can hash to one number: the first keeps it.
+        let mut taken = HashSet::new();
+        user.chain(own)
+            .filter(|entry| taken.insert(entry.downloader))
+            .collect()
     }
 
     /// Offers the scripts' links in the download options.
@@ -411,27 +425,41 @@ impl Scripts {
     /// are the caller's.
     pub fn remove(&self, key: &str) -> DlResult<()> {
         let id = key.strip_prefix("user/").unwrap_or_default();
-        self.user.remove(id)?;
-        let _ = std::fs::remove_file(self.storage_path(key));
+        {
+            let mut turns = self.turns();
+            self.user.remove(id)?;
+            let turn = turns.remove(key).unwrap_or_else(|| self.new_turn(key));
+            turn.storage.remove();
+        }
         self.publish();
         Ok(())
     }
 
     /// Takes the update of a script the user added, or keeps the version in
-    /// use.
-    pub fn answer_update(&self, key: &str, accept: bool) -> DlResult<()> {
+    /// use. Fails when the waiting update isn't the `reviewed` one any more.
+    pub fn answer_update(&self, key: &str, reviewed: &Manifest, accept: bool) -> DlResult<()> {
         let id = key.strip_prefix("user/").unwrap_or_default();
-        self.user.answer_update(id, accept)?;
+        self.user.answer_update(id, reviewed, accept)?;
         self.publish();
         Ok(())
     }
 
-    fn storage_path(&self, key: &str) -> PathBuf {
-        self.storage.join(format!("{key}.json"))
+    fn turns(&self) -> MutexGuard<'_, HashMap<String, Turn>> {
+        self.turns.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn new_turn(&self, key: &str) -> Turn {
+        let path = self.storage.join(format!("{key}.json"));
+        Turn {
+            running: Arc::default(),
+            storage: Arc::new(engine::StorageFile::new(path)),
+        }
     }
 
     /// A call of the script that unlocks `downloader`'s links, with its key.
-    fn call(&self, downloader: Downloader) -> DlResult<Option<(String, engine::Call)>> {
+    /// The caller waits for the script's turn.
+    fn call(&self, downloader: Downloader) -> DlResult<Option<ReadyCall>> {
+        let mut turns = self.turns();
         let Some(entry) = self.entry(downloader) else {
             return Ok(None);
         };
@@ -442,33 +470,30 @@ impl Scripts {
         let Some(source) = source else {
             return Ok(None);
         };
+        let turn = turns
+            .entry(entry.key.clone())
+            .or_insert_with(|| self.new_turn(&entry.key));
         let call = engine::Call {
             network: net::Network::new(&entry.manifest.hosts)?,
-            storage: Some(self.storage_path(&entry.key)),
+            storage: Some(turn.storage.clone()),
+            turn: None,
             settings: self.settings(&entry.key, &entry.manifest),
             manifest: entry.manifest,
             source,
         };
-        Ok(Some((entry.key, call)))
-    }
-
-    /// The script's turn: only one call of it runs at a time.
-    fn turn(&self, key: &str) -> Arc<tokio::sync::Mutex<()>> {
-        let mut turns = self.turns.lock().unwrap_or_else(PoisonError::into_inner);
-        turns.entry(key.to_string()).or_default().clone()
+        Ok(Some((entry.key, turn.running.clone(), call)))
     }
 
     /// Asks the script which of `urls` still work. Leaves out the links it
     /// can't tell, all of them when it has no such check.
     pub async fn check(&self, downloader: Downloader, urls: &[String]) -> Vec<(String, bool)> {
-        let Ok(Some((key, mut call))) = self.call(downloader) else {
+        let Ok(Some((key, running, mut call))) = self.call(downloader) else {
             return Vec::new();
         };
         // Opening the download options is no reason to open a browser page.
         call.manifest.permissions.clear();
-        let turn = self.turn(&key);
         let checked = tokio::time::timeout(CHECK_LIMIT, async {
-            let _turn = turn.lock().await;
+            call.turn = Some(running.lock_owned().await);
             engine::check(call, urls).await
         });
         let states = match checked.await {
@@ -497,11 +522,10 @@ impl Scripts {
         downloader: Downloader,
         url: &str,
     ) -> DlResult<Option<(Unlocked, Manifest)>> {
-        let Some((key, call)) = self.call(downloader)? else {
+        let Some((key, running, mut call)) = self.call(downloader)? else {
             return Ok(None);
         };
-        let turn = self.turn(&key);
-        let _turn = turn.lock().await;
+        call.turn = Some(running.lock_owned().await);
 
         let manifest = call.manifest.clone();
         log::info!("[Hosters] {key} {} unlocks a link", manifest.version);

@@ -617,7 +617,7 @@ impl SettingsPage {
         };
         review.anim.close();
         if let Some(accept) = answer {
-            if !hosters::answer_update(&review.key, accept) {
+            if !hosters::answer_update(&review.key, &review.update, accept) {
                 toast::error(tr("settings.changes_save_failed"), cx);
             }
             self.refresh_hosters(cx);

@@ -39,13 +39,13 @@ pub struct Context {
 /// An async client that follows redirects, for the hosters' pages and APIs.
 pub(crate) fn client() -> &'static reqwest::Client {
     static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
-    CLIENT.get_or_init(|| {
-        reqwest::Client::builder()
-            .user_agent(crate::user_agent::browser())
-            .connect_timeout(Duration::from_secs(20))
-            .build()
-            .expect("hoster HTTP client")
-    })
+    CLIENT.get_or_init(|| client_builder().build().expect("hoster HTTP client"))
+}
+
+fn client_builder() -> reqwest::ClientBuilder {
+    reqwest::Client::builder()
+        .user_agent(crate::user_agent::browser())
+        .connect_timeout(Duration::from_secs(20))
 }
 
 /// A blocking Hydra API call off the async runtime.

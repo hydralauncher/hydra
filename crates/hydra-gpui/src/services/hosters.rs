@@ -164,13 +164,16 @@ pub fn remove(key: &str, cx: &mut App) -> bool {
     removed
 }
 
-/// Takes the update that wants more hosts, or keeps the version in use.
-pub fn answer_update(key: &str, accept: bool) -> bool {
-    scripts().is_some_and(|scripts| match scripts.answer_update(key, accept) {
-        Ok(()) => true,
-        Err(error) => {
-            log::warn!("Failed to update a hoster: {error}");
-            false
-        }
-    })
+/// Takes the `reviewed` update that wants more hosts, or keeps the version in
+/// use.
+pub fn answer_update(key: &str, reviewed: &Manifest, accept: bool) -> bool {
+    scripts().is_some_and(
+        |scripts| match scripts.answer_update(key, reviewed, accept) {
+            Ok(()) => true,
+            Err(error) => {
+                log::warn!("Failed to update a hoster: {error}");
+                false
+            }
+        },
+    )
 }

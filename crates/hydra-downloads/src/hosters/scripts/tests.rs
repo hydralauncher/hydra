@@ -91,7 +91,8 @@ fn call(storage: PathBuf, unlock: &str) -> engine::Call {
     engine::Call {
         network: net::Network::local(&["127.0.0.1".to_string()]),
         settings: Map::from_iter([("apiKey".to_string(), "secret".into())]),
-        storage: Some(storage),
+        storage: Some(Arc::new(engine::StorageFile::new(storage))),
+        turn: None,
         source: format!("export default {{ async unlock(url, ctx) {{ {unlock} }} }};"),
         manifest,
     }
@@ -443,16 +444,20 @@ async fn a_user_script_is_added_updated_and_removed() {
     assert_eq!(script.manifest.version, "2");
     let update = script.update.unwrap();
     assert_eq!(new_hosts(&script.manifest, &update), ["other.example"]);
-    scripts.answer_update("mine", false).unwrap();
+    scripts.answer_update("mine", &update, false).unwrap();
     scripts.refresh().await.unwrap();
     assert!(scripts.all()[0].update.is_none());
 
     let more = user_script("4", r#"["mine.example", "other.example"]"#);
     server.put("/mine.js", "", more);
     scripts.refresh().await.unwrap();
+    // an answer to an earlier version doesn't count
+    assert!(scripts.answer_update("mine", &update, true).is_err());
+    assert_eq!(version(&scripts), "2");
     // and after a restart
     let scripts = UserScripts::open(&folder);
-    scripts.answer_update("mine", true).unwrap();
+    let update = scripts.all().remove(0).update.unwrap();
+    scripts.answer_update("mine", &update, true).unwrap();
     assert_eq!(version(&scripts), "4");
     let manifest = scripts.all()[0].manifest.clone();
     assert!(scripts.source(&manifest).is_some());
@@ -512,6 +517,15 @@ async fn what_is_not_a_hoster_is_refused() {
     }
     let gone = scripts.find("http://127.0.0.1:1/mine.js").await;
     assert_eq!(gone.unwrap_err(), AddError::Unreachable);
+    // a redirect to an address the user couldn't enter
+    let port = server.url.rsplit(':').next().unwrap();
+    for (host, allowed) in [("localhost", false), ("127.0.0.1", true)] {
+        let location = format!("location: http://{host}:{port}/good.js\r\n");
+        server.put("/moved.js", &location, "");
+        server.put("/good.js", "", good.clone());
+        let found = scripts.find(&format!("{}/moved.js", server.url)).await;
+        assert_eq!(found.is_ok(), allowed, "{host}");
+    }
     let _ = std::fs::remove_dir_all(folder);
 }
 
@@ -538,6 +552,64 @@ async fn a_script_checks_links() {
             .is_err()
     );
     assert!(check("async check() { return 'online'; },").await.is_err());
+    let _ = std::fs::remove_dir_all(folder);
+}
+
+#[tokio::test]
+async fn two_scripts_never_share_a_number() {
+    let (server, folder) = (Server::start(), folder("numbers"));
+    let ids = ["collision-1647", "collision-23591"];
+    let [first, second] = ids.map(|id| registry::downloader(&user_key(id)));
+    assert_eq!(first, second);
+    for id in ids {
+        let script =
+            user_script("1", r#"["mine.example"]"#).replace("\"mine\"", &format!("\"{id}\""));
+        server.put(&format!("/{id}.js"), "", script);
+    }
+    let scripts = UserScripts::open(&folder);
+    let [first, second] = ids.map(|id| format!("{}/{id}.js", server.url));
+    let first = scripts.find(&first).await.unwrap();
+    let second = scripts.find(&second).await.unwrap();
+    scripts.add(&first).unwrap();
+    assert_eq!(scripts.add(&second).unwrap_err(), AddError::AlreadyAdded);
+    let _ = std::fs::remove_dir_all(folder);
+}
+
+/// The storage of a removed script stays gone, and a check that was given up
+/// ends before the next call begins.
+#[tokio::test]
+async fn a_running_call_keeps_its_turn_and_no_removed_storage() {
+    let (server, folder) = (Server::start(), folder("turns"));
+    let script = user_script("1", r#"["mine.example"]"#).replace(
+        "async unlock(url, ctx) {",
+        "async unlock(url, ctx) { ctx.storage.set('a', 1); await ctx.sleep(300);",
+    );
+    server.put("/mine.js", "", script);
+    let list = List::with(folder.clone(), String::new(), Vec::new());
+    let scripts = Scripts::with_list(folder.clone(), None, list);
+    scripts.set_enabled(true);
+    let url = format!("{}/mine.js", server.url);
+    scripts.add(&scripts.find(&url).await.unwrap()).unwrap();
+    let mine = registry::downloader("user/mine");
+    let file = folder.join("storage/user/mine.json");
+
+    // given up: its worker still has the turn until it saved
+    let given_up = scripts.unlock(mine, "https://mine.example/1");
+    let _ = tokio::time::timeout(Duration::from_millis(150), given_up).await;
+    let running = scripts.call(mine).unwrap().unwrap().1;
+    let _turn = running.lock_owned().await;
+    assert!(file.exists());
+    drop(_turn);
+
+    let remove = async {
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        scripts.remove("user/mine").unwrap();
+        assert!(!file.exists());
+    };
+    let _ = tokio::join!(scripts.unlock(mine, "https://mine.example/1"), remove);
+    let _turn = scripts.turns();
+    assert!(_turn.is_empty() && !file.exists());
+    drop(_turn);
     let _ = std::fs::remove_dir_all(folder);
 }
 

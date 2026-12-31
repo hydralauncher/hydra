@@ -2,19 +2,21 @@
 //! one; an update that wants other hosts waits until the user agrees again.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
-use reqwest::Url;
+use hydra_core::hosters::downloader;
+use reqwest::{Url, redirect};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::{API_VERSION, Manifest, engine, list, net};
+use super::{API_VERSION, Manifest, engine, list, net, user_key};
 use crate::errors::{DlError, DlResult};
 
 const SAVED: &str = "user.json";
 const MOST_BYTES: usize = 1024 * 1024;
 const TIMEOUT: Duration = Duration::from_secs(20);
+const MOST_REDIRECTS: usize = 10;
 const LONGEST_NAME: usize = 40;
 const LONGEST_VERSION: usize = 20;
 const LONGEST_LABEL: usize = 60;
@@ -30,6 +32,13 @@ pub enum AddError {
     /// It needs a later app, or something only Hydra's own scripts get
     NotSupported,
     AlreadyAdded,
+}
+
+impl From<DlError> for AddError {
+    fn from(error: DlError) -> AddError {
+        log::warn!("[Hosters] Could not save a script: {}", error.message());
+        AddError::Unreachable
+    }
 }
 
 /// A script the user can add.
@@ -130,11 +139,21 @@ impl UserScripts {
         self.folder.join(format!("{sha256}.js"))
     }
 
-    /// Changes the saved list, on disk first.
-    fn change(&self, change: impl FnOnce(&mut Vec<Saved>)) -> DlResult<()> {
+    /// Changes the saved list, on disk first. `script` is what the change
+    /// needs on disk; an error of `change` changes nothing.
+    fn change<E: From<DlError>>(
+        &self,
+        script: Option<&Found>,
+        change: impl FnOnce(&mut Vec<Saved>) -> Result<(), E>,
+    ) -> Result<(), E> {
         let mut saved = self.saved();
         let mut next = saved.clone();
-        change(&mut next);
+        change(&mut next)?;
+        // Under the lock, so that no other change removes it as unused.
+        if let Some(found) = script {
+            let path = self.script_path(&found.manifest.sha256);
+            list::write(&path, found.source.as_bytes())?;
+        }
         let text = serde_json::to_vec_pretty(&next).map_err(|e| DlError::msg(e.to_string()))?;
         list::write(&self.folder.join(SAVED), &text)?;
         *saved = next;
@@ -163,54 +182,48 @@ impl UserScripts {
             return Err(AddError::AlreadyAdded);
         }
         let found = load(url.as_str()).await?;
-        self.refuse_same_id(&found)?;
+        refuse_same_id(&self.saved(), &found)?;
         Ok(found)
-    }
-
-    fn refuse_same_id(&self, found: &Found) -> Result<(), AddError> {
-        let same = |script: &UserScript| script.manifest.id == found.manifest.id;
-        match self.all().iter().any(same) {
-            true => Err(AddError::AlreadyAdded),
-            false => Ok(()),
-        }
     }
 
     /// Adds exactly what [`UserScripts::find`] showed.
     pub fn add(&self, found: &Found) -> Result<(), AddError> {
-        self.refuse_same_id(found)?;
-        let path = self.script_path(&found.manifest.sha256);
-        list::write(&path, found.source.as_bytes())
-            .and_then(|()| {
-                self.change(|saved| {
-                    saved.push(Saved {
-                        url: found.url.clone(),
-                        version: Version::of(found),
-                        update: None,
-                        refused: None,
-                    })
-                })
-            })
-            .map_err(|error| {
-                log::warn!("[Hosters] Could not save a script: {}", error.message());
-                AddError::Unreachable
-            })
+        self.change(Some(found), |saved| {
+            refuse_same_id(saved, found)?;
+            saved.push(Saved {
+                url: found.url.clone(),
+                version: Version::of(found),
+                update: None,
+                refused: None,
+            });
+            Ok(())
+        })
     }
 
     pub fn remove(&self, id: &str) -> DlResult<()> {
-        self.change(|saved| saved.retain(|saved| id_of(&saved.version) != id))
+        self.change(None, |saved| {
+            saved.retain(|saved| id_of(&saved.version) != id);
+            Ok(())
+        })
     }
 
-    /// Takes the waiting update, or keeps the version in use.
-    pub fn answer_update(&self, id: &str, accept: bool) -> DlResult<()> {
-        self.change(|saved| {
+    /// Takes the waiting update, or keeps the version in use. The answer only
+    /// counts for the `reviewed` update.
+    pub fn answer_update(&self, id: &str, reviewed: &Manifest, accept: bool) -> DlResult<()> {
+        self.change(None, |saved| {
             let saved = saved.iter_mut().find(|s| id_of(&s.version) == id);
-            let Some((saved, update)) = saved.and_then(|s| s.update.take().map(|u| (s, u))) else {
-                return;
+            let waiting = saved.and_then(|s| {
+                let update = s.update.take_if(|u| u.sha256 == reviewed.sha256)?;
+                Some((s, update))
+            });
+            let Some((saved, update)) = waiting else {
+                return Err(DlError::msg("The update changed since the user saw it"));
             };
             match accept {
                 true => saved.version = update,
                 false => saved.refused = Some(update.sha256),
             }
+            Ok(())
         })
     }
 
@@ -233,10 +246,11 @@ impl UserScripts {
         if *sha256 == script.manifest.sha256 {
             // The author took an update back.
             if script.update.is_some() {
-                let _ = self.change(|saved| {
+                return self.change(None, |saved| {
                     for saved in saved.iter_mut().filter(|s| s.url == script.url) {
                         saved.update = None;
                     }
+                    Ok(())
                 });
             }
             return Ok(());
@@ -253,23 +267,34 @@ impl UserScripts {
         if self.saved().iter().find(known).is_some() {
             return Ok(());
         }
-        let more = !new_hosts(&script.manifest, &found.manifest).is_empty();
-        list::write(&self.script_path(sha256), found.source.as_bytes())
-            .and_then(|()| {
-                self.change(|saved| {
-                    let Some(saved) = saved.iter_mut().find(|s| s.url == script.url) else {
-                        return;
-                    };
-                    match more {
-                        true => saved.update = Some(Version::of(&found)),
-                        false => {
-                            saved.version = Version::of(&found);
-                            saved.update = None;
-                        }
-                    }
-                })
-            })
-            .map_err(|_| AddError::Unreachable)
+        self.change(Some(&found), |saved| {
+            let same =
+                |s: &&mut Saved| s.url == script.url && id_of(&s.version) == found.manifest.id;
+            let Some(saved) = saved.iter_mut().find(same) else {
+                return Ok(());
+            };
+            // The user may have taken another version since the download began.
+            let current = saved.version.read().ok_or(AddError::NotAHoster)?;
+            match new_hosts(&current, &found.manifest).is_empty() {
+                true => {
+                    saved.version = Version::of(&found);
+                    saved.update = None;
+                }
+                false => saved.update = Some(Version::of(&found)),
+            }
+            Ok(())
+        })
+    }
+}
+
+/// Also refuses another id with the same number, which links and downloads
+/// name the script by.
+fn refuse_same_id(saved: &[Saved], found: &Found) -> Result<(), AddError> {
+    let number = |id: &str| downloader(&user_key(id));
+    let new = number(&found.manifest.id);
+    match saved.iter().any(|s| number(id_of(&s.version)) == new) {
+        true => Err(AddError::AlreadyAdded),
+        false => Ok(()),
     }
 }
 
@@ -292,14 +317,37 @@ pub fn new_hosts(current: &Manifest, update: &Manifest) -> Vec<String> {
 }
 
 fn parse_url(url: &str) -> Option<Url> {
-    let url = Url::parse(url.trim()).ok()?;
-    let local = cfg!(test) && url.host_str() == Some("127.0.0.1");
-    ((url.scheme() == "https" && url.host_str()?.contains('.')) || local).then_some(url)
+    Url::parse(url.trim()).ok().filter(is_script_url)
+}
+
+fn is_script_url(url: &Url) -> bool {
+    let host = url.host_str().unwrap_or_default();
+    let local = cfg!(test) && host == "127.0.0.1";
+    (url.scheme() == "https" && host.contains('.')) || local
+}
+
+/// A client whose redirects follow the same rules as the URL the user enters.
+fn client() -> &'static reqwest::Client {
+    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+    CLIENT.get_or_init(|| {
+        crate::hosters::client_builder()
+            .redirect(redirect::Policy::custom(|attempt| {
+                if attempt.previous().len() > MOST_REDIRECTS {
+                    return attempt.error("Too many redirects");
+                }
+                match is_script_url(attempt.url()) {
+                    true => attempt.follow(),
+                    false => attempt.error("The script redirects to an address without HTTPS"),
+                }
+            }))
+            .build()
+            .expect("hoster script HTTP client")
+    })
 }
 
 async fn load(url: &str) -> Result<Found, AddError> {
     let response = async {
-        let response = crate::hosters::client()
+        let response = client()
             .get(url)
             .timeout(TIMEOUT)
             .send()
