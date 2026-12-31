@@ -696,6 +696,7 @@ impl Engine {
                 .and_then(|id| self.downloads.get(id))
                 .and_then(|d| Self::status(d).ok())
                 .unwrap_or(Value::Null),
+            "download_files" => self.download_files(&request.params).unwrap_or(Value::Null),
             "torrent_files" => {
                 self.files(request);
                 return;
@@ -710,6 +711,34 @@ impl Engine {
             }
         };
         let _ = request.reply.send(Ok(result));
+    }
+    /// The paths (inside the save path) and sizes of the files at
+    /// `file_indices` of a download, or of all its files. Null until its
+    /// metadata is known.
+    fn download_files(&self, params: &Value) -> Result<Value> {
+        let indices = validation::indices(&params["file_indices"])?;
+        let Some(download) = params["game_id"]
+            .as_str()
+            .and_then(|id| self.downloads.get(id))
+        else {
+            return Ok(Value::Null);
+        };
+        if download.handle.status()?.metadata == 0 {
+            return Ok(Value::Null);
+        }
+        let (_, _, count) = download.handle.info()?;
+        (0..count)
+            .filter(|index| {
+                indices
+                    .as_ref()
+                    .is_none_or(|picked| picked.binary_search(&i64::from(*index)).is_ok())
+            })
+            .map(|index| {
+                let (path, length) = download.handle.file(index)?;
+                Ok(json!({"path": path, "length": length}))
+            })
+            .collect::<Result<Vec<_>>>()
+            .map(Value::Array)
     }
     fn files(&mut self, request: Request) {
         let validated = validation::magnet(&request.params["magnet"]);

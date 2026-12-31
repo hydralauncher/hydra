@@ -87,7 +87,7 @@ impl SeedStatus {
     }
 }
 
-fn selected_indices(download: &Download) -> Option<Vec<Value>> {
+pub(super) fn selected_indices(download: &Download) -> Option<Vec<Value>> {
     download
         .get("fileIndices")
         .and_then(Value::as_array)
@@ -306,6 +306,35 @@ impl Manager {
             .then(|| self.torrent_call(method, params, DEFAULT_REQUEST_TIMEOUT))
     }
 
+    /// The files a torrent download fills (the picked ones, else all of
+    /// them), while the engine has it and knows its metadata.
+    pub(crate) fn torrent_download_files(
+        &self,
+        download: &Download,
+    ) -> Option<Vec<super::disk::TorrentFile>> {
+        if downloader_of(download) != Some(Downloader::Torrent) {
+            return None;
+        }
+        let base = Path::new(download.get("downloadPath").and_then(Value::as_str)?);
+        let params = json!({
+            "game_id": layout::id(download),
+            "file_indices": selected_indices(download),
+        });
+        let files = self
+            .torrent_call_if_started("download_files", params)?
+            .ok()?;
+        files
+            .as_array()?
+            .iter()
+            .map(|file| {
+                Some(super::disk::TorrentFile {
+                    path: base.join(file.get("path")?.as_str()?),
+                    size: file.get("length")?.as_u64()?,
+                })
+            })
+            .collect()
+    }
+
     /// The torrent half of the download speed limit.
     pub(crate) fn apply_torrent_speed_limit(&self, limit: Option<u64>) {
         if let Some(Err(error)) = self.torrent_call_if_started(
@@ -420,7 +449,7 @@ impl Manager {
                 bytes_downloaded: current.get("bytesDownloaded").and_then(Value::as_f64),
                 file_size: current.get("fileSize").and_then(Value::as_f64),
             };
-            if self.halt_if_storage_full(&download, game.as_ref(), id, Some(live)) {
+            if self.halt_if_storage_full(&current, game.as_ref(), id, Some(live)) {
                 return;
             }
         }
