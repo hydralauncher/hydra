@@ -101,6 +101,8 @@ pub struct Settings {
     /// The links the hosters could tell, and whether they work.
     pub checked: Vec<(String, bool)>,
     pub selected: Option<Downloader>,
+    /// The user picked a hoster whose links seem to be offline.
+    pub picked_offline: bool,
     pub check_in: Tween,
     pub path: String,
     pub free_space: Option<u64>,
@@ -405,7 +407,13 @@ impl GamePage {
             .filter(|o| o.available)
             .map(|o| o.downloader)
             .collect();
-        if s.selected.is_none_or(|d| !available.contains(&d)) {
+        let picked_offline = s.picked_offline;
+        let keep = |d: Downloader| {
+            available.contains(&d)
+                || (picked_offline && s.options.iter().any(|o| o.downloader == d && o.offline))
+        };
+        if !s.selected.is_some_and(keep) {
+            s.picked_offline = false;
             let before = s.selected;
             s.selected = repacks::default_downloader(&available);
             if s.selected != before {
@@ -464,6 +472,7 @@ impl GamePage {
             checking: Vec::new(),
             checked: Vec::new(),
             selected: repacks::default_downloader(&available),
+            picked_offline: false,
             check_in,
             path: String::new(),
             free_space: None,
@@ -1299,7 +1308,7 @@ impl GamePage {
             .options
             .iter()
             .find(|o| Some(o.downloader) == s.selected)
-            .is_some_and(|o| o.available && !o.not_configured);
+            .is_some_and(|o| (o.available || o.offline) && !o.not_configured);
         let can_start = !s.starting
             && s.selected.is_some()
             && s.writable == Some(true)
@@ -1400,7 +1409,9 @@ impl GamePage {
                 (1, "game_details.downloader_offline")
             };
             let selected = s.selected == Some(o.downloader);
-            let disabled = state == 1;
+            // a hoster can be wrong about its links, so the user may still try
+            let disabled = state == 1 && !o.offline;
+            let dimmed = state == 1 && !selected;
             let option = *o;
             // the online dot pulses (2s cosine): scale 1.1 and .7 opacity at its peak
             let phase = if state == 0 {
@@ -1452,6 +1463,7 @@ impl GamePage {
                         && s.selected != Some(option.downloader)
                     {
                         s.selected = Some(option.downloader);
+                        s.picked_offline = option.offline;
                         s.check_in.jump(0.0);
                         s.check_in.set(1.0, Instant::now());
                         page.reset_torrent_step(cx);
@@ -1461,7 +1473,7 @@ impl GamePage {
                 .child(
                     div()
                         .text_color(hex(theme::BODY))
-                        .when(disabled, |d| d.opacity(0.5))
+                        .when(dimmed, |d| d.opacity(0.5))
                         .child(o.downloader.name()),
                 )
                 // the dot (scaled around its 8px box), or a spinner while the
@@ -1487,7 +1499,7 @@ impl GamePage {
                                 .shadow(vec![
                                     BoxShadow::new(px(0.), px(0.), glow).blur_radius(px(6.)),
                                 ])
-                                .when(disabled, |d| d.opacity(0.5))
+                                .when(dimmed, |d| d.opacity(0.5))
                         }),
                     format!("downloader-dot-{i}"),
                     tr(tip),

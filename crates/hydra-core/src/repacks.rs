@@ -462,6 +462,8 @@ pub struct DownloadOption {
     pub downloader: Downloader,
     pub available: bool,
     pub not_configured: bool,
+    /// Its links seem to be offline, but it can still try them.
+    pub offline: bool,
 }
 
 /// Account state the options depend on.
@@ -515,6 +517,7 @@ pub fn download_options(
                 downloader,
                 available: has_available && configured,
                 not_configured: has_available && !configured,
+                offline: !has_available && configured,
             })
         })
         .collect();
@@ -658,6 +661,9 @@ mod tests {
         assert_eq!(uri(&repack).as_deref(), Some(second));
         apply_hoster_availability(std::slice::from_mut(&mut repack), &offline(second));
         assert_eq!(uri(&repack).as_deref(), Some(first));
+        let ctx = OptionsContext::default();
+        let options = download_options(repack.as_object().unwrap(), &ctx, &[Downloader::Gofile]);
+        assert!(options[0].offline && !options[0].available);
     }
 
     #[test]

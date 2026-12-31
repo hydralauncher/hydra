@@ -418,7 +418,6 @@ impl DownloadGameModal {
                     // a repack picked while this ran
                     if let Some(option) = m.pending_option.take() {
                         m.selected_option = Some(option);
-                        m.check_links();
                         m.request_step(Step::Options);
                     }
                 });
@@ -455,30 +454,6 @@ impl DownloadGameModal {
         self.step_opacity.animate(1., 0., now);
     }
 
-    /// Asks the hosters whether the picked repack's links work; the ones that
-    /// don't leave the options.
-    fn check_links(&self) {
-        let Some(option) = &self.selected_option else {
-            return;
-        };
-        let (access, id) = (self.access, option.get("id").cloned());
-        crate::services::hosters::check(
-            option,
-            crate::services::features::enabled_downloaders(),
-            move |_, results, cx| {
-                update(access, cx, |m| {
-                    let option = m.selected_option.as_mut();
-                    if let Some(option) = option.filter(|o| o.get("id") == id.as_ref()) {
-                        hydra_core::repacks::apply_hoster_availability(
-                            std::slice::from_mut(option),
-                            &results,
-                        );
-                    }
-                });
-            },
-        );
-    }
-
     /// A repack picked: on to the options (once the folders are ready).
     fn next_step(&mut self, option: Value) {
         if self.preparing {
@@ -487,7 +462,6 @@ impl DownloadGameModal {
         }
         self.pending_option = None;
         self.selected_option = Some(option);
-        self.check_links();
         self.downloader = None;
         self.tabs_interacted = false;
         self.request_step(Step::Options);
