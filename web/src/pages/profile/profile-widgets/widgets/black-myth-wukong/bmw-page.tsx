@@ -154,6 +154,9 @@ function PageImage({
         current.paint(returning ? 1 - (1 - p) ** 3 : p)
       );
       seen.add(id);
+      await Promise.allSettled(
+        [...box.querySelectorAll("img")].map((image) => image.decode())
+      );
     };
     const observer = new IntersectionObserver(
       (entries) => {
