@@ -31,28 +31,6 @@ const DELETE_ARCHIVE_ID: &str = "download-game-modal-delete-archive";
 const START_ID: &str = "download-game-modal-start";
 const REGION_ID: &str = "download-game-modal-options-region";
 
-/// A downloader's display name.
-fn downloader_name(downloader: Downloader) -> &'static str {
-    match downloader {
-        Downloader::RealDebrid => "Real-Debrid",
-        Downloader::Torrent => "Torrent",
-        Downloader::Gofile => "Gofile",
-        Downloader::PixelDrain => "PixelDrain",
-        Downloader::Datanodes => "Datanodes",
-        Downloader::Mediafire => "Mediafire",
-        Downloader::TorBox => "TorBox",
-        Downloader::Hydra => "Nimbus",
-        Downloader::FuckingFast => "FuckingFast",
-        Downloader::VikingFile => "VikingFile",
-        Downloader::Rootz => "Rootz",
-        Downloader::Premiumize => "Premiumize",
-        Downloader::AllDebrid => "AllDebrid",
-        Downloader::ArchiveOrg => "Archive.org",
-        Downloader::Epic => "Epic Games",
-        Downloader::FileKeeper => "FileKeeper",
-    }
-}
-
 impl DownloadGameModal {
     /// The downloaders the repack can use (`downloader_availability_options`,
     /// available ones only) and the one to show selected.
@@ -342,8 +320,8 @@ impl DownloadGameModal {
             .iter()
             .map(|(downloader, _)| {
                 let downloader = *downloader;
-                let name = downloader_name(downloader);
-                TabsItem::new(format!("{}", downloader as i32), name)
+                let name = gpui::SharedString::from(downloader.name());
+                TabsItem::new(format!("{}", downloader.number()), name.clone())
                     .disabled(locked)
                     .label_element(move |state, _| {
                         // .download-game-modal__downloader-option-label:
@@ -361,7 +339,14 @@ impl DownloadGameModal {
                                         d.child(icon("star-fill", glyph, theme::text()))
                                     }),
                             )
-                            .child(div().flex_1().min_w_0().flex().justify_center().child(name))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .flex()
+                                    .justify_center()
+                                    .child(name.clone()),
+                            )
                             .child(
                                 div()
                                     .w(px(glyph))
@@ -381,7 +366,7 @@ impl DownloadGameModal {
             .collect();
         let value = self
             .downloader
-            .map(|d| format!("{}", d as i32))
+            .map(|d| format!("{}", d.number()))
             .unwrap_or_default();
         let list: Vec<Downloader> = downloaders.iter().map(|(d, _)| *d).collect();
         let mut tabs = Tabs::new(
@@ -392,7 +377,7 @@ impl DownloadGameModal {
                 let Some(downloader) = list
                     .iter()
                     .copied()
-                    .find(|d| format!("{}", *d as i32) == value)
+                    .find(|d| format!("{}", d.number()) == value)
                 else {
                     return;
                 };

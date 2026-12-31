@@ -51,6 +51,20 @@ fn matches(hosts: &[String], name: &str) -> bool {
     })
 }
 
+/// Whether `hosts` already reach `host`, which may be a pattern itself.
+pub fn covers(hosts: &[String], host: &str) -> bool {
+    match host.strip_prefix('*') {
+        Some("") => hosts.iter().any(|known| known == "*"),
+        Some(end) => hosts.iter().any(|known| {
+            known == "*"
+                || known
+                    .strip_prefix('*')
+                    .is_some_and(|known| known.starts_with('.') && end.ends_with(known))
+        }),
+        None => matches(hosts, host),
+    }
+}
+
 /// Whether an address is on the internet. 198.18.0.0/15 counts: some VPN apps
 /// answer every DNS query with an address from it.
 fn is_public(address: IpAddr) -> bool {

@@ -24,6 +24,9 @@ use crate::user_agent;
 
 const PRELUDE: &str = include_str!("prelude.js");
 const BRIDGE: &str = include_str!("bridge.js");
+/// Not a method of a script: gives its manifest. Functions drop out of the
+/// JSON, and a regular expression in `matches` is `{ regex }`.
+const READ_MANIFEST: &str = "<manifest>";
 const MEMORY_LIMIT: usize = 64 * 1024 * 1024;
 const STACK_LIMIT: usize = 512 * 1024;
 /// How long the engine may compute each time it gets control.
@@ -40,7 +43,8 @@ pub struct Call {
     pub manifest: Manifest,
     pub source: String,
     pub settings: Map<String, serde_json::Value>,
-    pub storage: PathBuf,
+    /// Where the script's storage is kept; nowhere when it only gets read
+    pub storage: Option<PathBuf>,
     pub network: Network,
 }
 
@@ -86,6 +90,21 @@ pub async fn unlock(call: Call, url: &str) -> Result<Unlocked, Failure> {
         .await
         .map_err(|error| Failure::new(error.message()))?;
     Ok(unlocked)
+}
+
+/// What a script says about itself, as JSON.
+pub async fn manifest(source: String) -> Result<serde_json::Value, Failure> {
+    let nothing = json!({
+        "id": "new", "version": "", "apiVersion": 0, "hosts": [], "file": "", "sha256": "",
+    });
+    let call = Call {
+        manifest: serde_json::from_value(nothing).expect("an empty manifest"),
+        source,
+        settings: Map::new(),
+        storage: None,
+        network: Network::new(&[]).map_err(|error| Failure::new(error.message()))?,
+    };
+    run(call, READ_MANIFEST, serde_json::Value::Null).await
 }
 
 /// Calls `method` of the script with `argument`.
@@ -152,7 +171,7 @@ struct Engine {
 impl Engine {
     fn new(call: Call, tokio: tokio::runtime::Handle, stop: CancellationToken) -> Engine {
         Engine {
-            storage: Arc::new(Mutex::new(Storage::open(&call.storage))),
+            storage: Arc::new(Mutex::new(Storage::open(call.storage.as_deref()))),
             call,
             tokio,
             deadline: Deadline::new(CPU_LIMIT, stop.clone()),
@@ -212,9 +231,17 @@ impl Engine {
         ctx.globals().set("__hoster", script).map_err(failed)?;
 
         self.enter();
+        let promise = match method {
+            READ_MANIFEST => "(async () => {
+                if (typeof __hoster?.unlock !== 'function') throw new Error('No unlock method');
+                return __hoster;
+            })()"
+                .to_string(),
+            _ => format!("__hoster.{method}({argument}, __ctx)"),
+        };
         let answer: Promise = ctx
             .eval(format!(
-                "__hoster.{method}({argument}, __ctx).then(
+                "{promise}.then(
                     (value) => JSON.stringify({{ value }}),
                     (error) => JSON.stringify({{ error: {{
                         code: typeof error?.code === 'string' ? error.code : null,
@@ -532,21 +559,21 @@ struct Stored {
 
 /// What a script keeps between runs.
 struct Storage {
-    path: PathBuf,
+    path: Option<PathBuf>,
     entries: BTreeMap<String, Stored>,
     changed: bool,
 }
 
 impl Storage {
-    fn open(path: &Path) -> Storage {
-        let mut entries: BTreeMap<String, Stored> = std::fs::read(path)
-            .ok()
+    fn open(path: Option<&Path>) -> Storage {
+        let mut entries: BTreeMap<String, Stored> = path
+            .and_then(|path| std::fs::read(path).ok())
             .and_then(|text| serde_json::from_slice(&text).ok())
             .unwrap_or_default();
         let now = Utc::now().timestamp_millis();
         entries.retain(|_, stored| stored.expires.is_none_or(|at| at > now));
         Storage {
-            path: path.to_path_buf(),
+            path: path.map(Path::to_path_buf),
             entries,
             changed: false,
         }
@@ -575,11 +602,11 @@ impl Storage {
     }
 
     fn save(&self) {
-        if !self.changed {
+        let Some(path) = self.path.as_ref().filter(|_| self.changed) else {
             return;
-        }
+        };
         let text = serde_json::to_vec(&self.entries).unwrap_or_default();
-        if let Err(error) = list::write(&self.path, &text) {
+        if let Err(error) = list::write(path, &text) {
             log::warn!("[Hosters] Could not save a script's storage: {error}");
         }
     }

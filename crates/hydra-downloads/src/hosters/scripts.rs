@@ -1,27 +1,33 @@
 //! The hoster scripts of hydra-hosters: JavaScript that unlocks links.
 //!
 //! No script comes with the app. [`list`] loads the signed list and the scripts
-//! it names, and keeps the last ones on disk; [`engine`] runs one script,
-//! whose requests go through [`net`].
+//! it names, and keeps the last ones on disk; [`user`] keeps the ones the user
+//! added; [`engine`] runs one script, whose requests go through [`net`].
 
 mod engine;
 mod list;
 mod net;
 #[cfg(test)]
 mod tests;
+mod user;
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use hydra_core::hosters as registry;
 use hydra_core::repacks::Downloader;
+use hydra_db::Db;
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
 use self::list::List;
+use self::user::UserScripts;
+pub use self::user::{AddError, Found, new_hosts};
 use crate::errors::{DlError, DlResult, key};
 
+const API_VERSION: u32 = 1;
 const REFRESH_INTERVAL: Duration = Duration::from_secs(4 * 60 * 60);
 const FIRST_RETRY: Duration = Duration::from_secs(60);
 const MOST_CONNECTIONS: usize = 16;
@@ -31,20 +37,90 @@ const MOST_CONNECTIONS: usize = 16;
 #[serde(rename_all = "camelCase")]
 pub struct Manifest {
     pub id: String,
+    #[serde(default)]
+    pub name: String,
     pub version: String,
     api_version: u32,
+    #[serde(default)]
+    matches: Vec<Value>,
     hosts: Vec<String>,
     #[serde(default)]
     download_hosts: Vec<String>,
     #[serde(default)]
     permissions: Vec<String>,
+    /// What the script asks the user for, by name
+    #[serde(default)]
+    pub settings: BTreeMap<String, Setting>,
     max_connections: Option<usize>,
+    icon: Option<Icon>,
+    file: String,
+    sha256: String,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct Setting {
+    /// `secret` or `text`
+    #[serde(rename = "type")]
+    kind: String,
+    pub label: String,
+}
+
+impl Setting {
+    pub fn is_secret(&self) -> bool {
+        self.kind != "text"
+    }
+}
+
+#[derive(Clone, Debug, Deserialize)]
+struct Icon {
     file: String,
     sha256: String,
 }
 
 impl Manifest {
-    fn may_use_page(&self) -> bool {
+    fn links(&self) -> Vec<regex::Regex> {
+        self.matches
+            .iter()
+            .filter_map(registry::link_pattern)
+            .collect()
+    }
+
+    /// The sites whose links it opens, without `www.`.
+    pub fn sites(&self) -> Vec<String> {
+        let mut sites: Vec<String> = Vec::new();
+        for entry in &self.matches {
+            let site = entry
+                .as_str()
+                .and_then(|link| link.split_once("://"))
+                .and_then(|(_, rest)| rest.split(['/', '?', '*']).next())
+                .map(|site| site.strip_prefix("www.").unwrap_or(site))
+                .filter(|site| !site.is_empty());
+            // A regular expression has no name to show; its hosts do.
+            let named = match site {
+                Some(site) => vec![site.to_string()],
+                None => self.hosts.clone(),
+            };
+            for site in named {
+                if !sites.contains(&site) {
+                    sites.push(site);
+                }
+            }
+        }
+        sites
+    }
+
+    /// Every host it connects to or downloads from.
+    pub fn reach(&self) -> Vec<String> {
+        let mut reach = self.hosts.clone();
+        for host in &self.download_hosts {
+            if !reach.contains(host) {
+                reach.push(host.clone());
+            }
+        }
+        reach
+    }
+
+    pub fn may_use_page(&self) -> bool {
         self.permissions.iter().any(|p| p == "page")
     }
 
@@ -106,62 +182,172 @@ impl Failure {
     }
 }
 
-/// The id of the script that unlocks `downloader`'s links.
-fn script_id(downloader: Downloader) -> Option<&'static str> {
-    Some(match downloader {
-        Downloader::ArchiveOrg => "archiveorg",
-        Downloader::FileKeeper => "filekeeper",
-        Downloader::FuckingFast => "fuckingfast",
-        Downloader::Gofile => "gofile",
-        Downloader::Mediafire => "mediafire",
-        Downloader::PixelDrain => "pixeldrain",
-        Downloader::Rootz => "rootz",
+/// The downloader that a script of Hydra's list replaces.
+fn own_downloader(id: &str) -> Option<Downloader> {
+    Some(match id {
+        "archiveorg" => Downloader::ArchiveOrg,
+        "filekeeper" => Downloader::FileKeeper,
+        "fuckingfast" => Downloader::FuckingFast,
+        "gofile" => Downloader::Gofile,
+        "mediafire" => Downloader::Mediafire,
+        "pixeldrain" => Downloader::PixelDrain,
+        "rootz" => Downloader::Rootz,
         _ => return None,
     })
 }
 
-/// What the user set for a script.
-fn settings(id: &str) -> Map<String, Value> {
-    let mut settings = Map::new();
-    if id == "gofile"
-        && let Some(token) = super::gofile::configured_token()
-    {
-        settings.insert("accountToken".into(), token.into());
-    }
-    settings
+/// A script of the app, for the Hosters settings.
+#[derive(Clone, Debug)]
+pub struct Entry {
+    /// The name of its preferences and storage
+    pub key: String,
+    pub downloader: Downloader,
+    pub manifest: Manifest,
+    pub icon: Option<PathBuf>,
+    /// Only for one the user added
+    pub user: Option<UserEntry>,
+}
+
+#[derive(Clone, Debug)]
+pub struct UserEntry {
+    pub url: String,
+    /// An update that wants to reach more hosts
+    pub update: Option<Manifest>,
+}
+
+fn user_key(id: &str) -> String {
+    format!("user/{id}")
 }
 
 pub struct Scripts {
+    db: Option<Arc<Db>>,
     list: List,
+    user: UserScripts,
     storage: PathBuf,
     /// One call per script at a time
     turns: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
+    /// One update at a time
+    updating: tokio::sync::Mutex<()>,
 }
 
 impl Scripts {
     /// Opens the scripts saved in `folder`.
-    pub fn open(folder: PathBuf) -> Scripts {
-        Scripts::with_list(folder.clone(), List::open(folder))
+    pub fn open(folder: PathBuf, db: Option<Arc<Db>>) -> Scripts {
+        let list = List::open(folder.clone());
+        Scripts::with_list(folder, db, list)
     }
 
-    fn with_list(folder: PathBuf, list: List) -> Scripts {
-        Scripts {
+    fn with_list(folder: PathBuf, db: Option<Arc<Db>>, list: List) -> Scripts {
+        let scripts = Scripts {
+            db,
             list,
+            user: UserScripts::open(&folder),
             storage: folder.join("storage"),
             turns: Mutex::default(),
+            updating: tokio::sync::Mutex::default(),
+        };
+        scripts.publish();
+        scripts.preferences_changed();
+        scripts
+    }
+
+    /// Every script, the user's first.
+    pub fn entries(&self) -> Vec<Entry> {
+        let user = self.user.all().into_iter().map(|script| {
+            let key = user_key(&script.manifest.id);
+            Entry {
+                downloader: registry::downloader(&key),
+                key,
+                manifest: script.manifest,
+                icon: None,
+                user: Some(UserEntry {
+                    url: script.url,
+                    update: script.update,
+                }),
+            }
+        });
+        let own = self.list.manifests().into_iter().map(|manifest| Entry {
+            downloader: own_downloader(&manifest.id)
+                .unwrap_or_else(|| registry::downloader(&manifest.id)),
+            key: manifest.id.clone(),
+            icon: self.list.icon(&manifest),
+            manifest,
+            user: None,
+        });
+        user.chain(own).collect()
+    }
+
+    /// Offers the scripts' links in the download options.
+    fn publish(&self) {
+        registry::publish(
+            self.entries()
+                .into_iter()
+                .filter(|entry| matches!(entry.downloader, Downloader::Script(_)))
+                .map(|entry| registry::Hoster {
+                    downloader: entry.downloader,
+                    links: entry.manifest.links(),
+                    name: entry.manifest.name,
+                })
+                .collect(),
+        );
+    }
+
+    fn preferences(&self) -> Map<String, Value> {
+        self.db
+            .as_deref()
+            .map(registry::preferences)
+            .unwrap_or_default()
+    }
+
+    /// Reads again which hosters are off.
+    pub fn preferences_changed(&self) {
+        let off = |value: &Value| value.get("enabled").and_then(Value::as_bool) == Some(false);
+        registry::set_off(
+            self.preferences()
+                .iter()
+                .filter(|(_, value)| off(value))
+                .map(|(key, _)| own_downloader(key).unwrap_or_else(|| registry::downloader(key)))
+                .collect(),
+        );
+    }
+
+    /// What the user set for a script, for the fields it asks for.
+    fn settings(&self, key: &str, manifest: &Manifest) -> Map<String, Value> {
+        let mut settings: Map<String, Value> = self
+            .preferences()
+            .get(key)
+            .and_then(|hoster| hoster.get("settings")?.as_object().cloned())
+            .unwrap_or_default();
+        settings.retain(|name, value| {
+            manifest.settings.contains_key(name)
+                && value.as_str().is_some_and(|text| !text.trim().is_empty())
+        });
+        if key == "gofile"
+            && !settings.contains_key("accountToken")
+            && let Some(token) = super::gofile::configured_token()
+        {
+            settings.insert("accountToken".into(), token.into());
         }
+        settings
+    }
+
+    fn entry(&self, downloader: Downloader) -> Option<Entry> {
+        self.entries()
+            .into_iter()
+            .find(|entry| entry.downloader == downloader)
     }
 
     /// Whether a script unlocks `downloader`'s links.
     pub fn has(&self, downloader: Downloader) -> bool {
-        script_id(downloader).is_some_and(|id| self.list.manifest(id).is_some())
+        self.entry(downloader).is_some()
     }
 
-    /// Loads the list now and every few hours, sooner after a failure.
+    /// Loads the list and the user's scripts now and every few hours, sooner
+    /// after a failure.
     pub async fn keep_updated(&self) {
         let mut retry = FIRST_RETRY;
         loop {
-            let wait = match self.list.refresh().await {
+            let wait = match self.update().await {
                 Ok(()) => {
                     retry = FIRST_RETRY;
                     REFRESH_INTERVAL
@@ -177,6 +363,50 @@ impl Scripts {
         }
     }
 
+    /// Gets the new versions of every script.
+    pub async fn update(&self) -> DlResult<()> {
+        let _updating = self.updating.lock().await;
+        let list = self.list.refresh().await;
+        let user = self.user.refresh().await;
+        self.publish();
+        list.and(user)
+    }
+
+    /// Reads the script at `url` without adding it.
+    pub async fn find(&self, url: &str) -> Result<Found, AddError> {
+        self.user.find(url).await
+    }
+
+    /// Adds what [`Scripts::find`] gave.
+    pub fn add(&self, found: &Found) -> Result<(), AddError> {
+        self.user.add(found)?;
+        self.publish();
+        Ok(())
+    }
+
+    /// Removes a script the user added, with what it stored. Its preferences
+    /// are the caller's.
+    pub fn remove(&self, key: &str) -> DlResult<()> {
+        let id = key.strip_prefix("user/").unwrap_or_default();
+        self.user.remove(id)?;
+        let _ = std::fs::remove_file(self.storage_path(key));
+        self.publish();
+        Ok(())
+    }
+
+    /// Takes the update of a script the user added, or keeps the version in
+    /// use.
+    pub fn answer_update(&self, key: &str, accept: bool) -> DlResult<()> {
+        let id = key.strip_prefix("user/").unwrap_or_default();
+        self.user.answer_update(id, accept)?;
+        self.publish();
+        Ok(())
+    }
+
+    fn storage_path(&self, key: &str) -> PathBuf {
+        self.storage.join(format!("{key}.json"))
+    }
+
     /// The direct link of `url`; `None` when no script unlocks `downloader`'s
     /// links.
     pub async fn unlock(
@@ -184,25 +414,36 @@ impl Scripts {
         downloader: Downloader,
         url: &str,
     ) -> DlResult<Option<(Unlocked, Manifest)>> {
-        let Some((manifest, source)) = script_id(downloader).and_then(|id| self.list.script(id))
+        let Some(Entry {
+            key,
+            manifest,
+            user,
+            ..
+        }) = self.entry(downloader)
         else {
             return Ok(None);
         };
-        let id = manifest.id.clone();
+        let source = match user {
+            Some(_) => self.user.source(&manifest),
+            None => self.list.source(&manifest),
+        };
+        let Some(source) = source else {
+            return Ok(None);
+        };
         let turn = self
             .turns
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .entry(id.clone())
+            .entry(key.clone())
             .or_default()
             .clone();
         let _turn = turn.lock().await;
 
-        log::info!("[Hosters] {id} {} unlocks a link", manifest.version);
+        log::info!("[Hosters] {key} {} unlocks a link", manifest.version);
         let call = engine::Call {
             network: net::Network::new(&manifest.hosts)?,
-            storage: self.storage.join(format!("{id}.json")),
-            settings: settings(&id),
+            storage: Some(self.storage_path(&key)),
+            settings: self.settings(&key, &manifest),
             manifest: manifest.clone(),
             source,
         };
@@ -210,7 +451,7 @@ impl Scripts {
             Ok(unlocked) => Ok(Some((unlocked, manifest))),
             Err(failure) => {
                 log::error!(
-                    "[Hosters] {id} failed: {} ({})",
+                    "[Hosters] {key} failed: {} ({})",
                     failure.message,
                     failure.code.as_deref().unwrap_or("no code")
                 );

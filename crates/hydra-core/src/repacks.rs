@@ -1,34 +1,39 @@
 //! Download options of a game: which downloaders a link supports, which
 //! repacks can be downloaded, hoster availability, and archive.org links.
 
+use std::borrow::Cow;
 use std::collections::HashSet;
 
 use serde_json::{Map, Value};
 
-/// A downloader. The numbers are the `downloader` field of a stored
+use crate::hosters;
+
+/// A downloader. [`Downloader::number`] is the `downloader` field of a stored
 /// download record.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Downloader {
-    RealDebrid = 0,
-    Torrent = 1,
-    Gofile = 2,
-    PixelDrain = 3,
-    Datanodes = 4,
-    Mediafire = 5,
-    TorBox = 6,
-    Hydra = 7,
-    FuckingFast = 9,
-    VikingFile = 10,
-    Rootz = 11,
-    Premiumize = 12,
-    AllDebrid = 13,
-    ArchiveOrg = 14,
-    Epic = 15,
-    FileKeeper = 16,
+    RealDebrid,
+    Torrent,
+    Gofile,
+    PixelDrain,
+    Datanodes,
+    Mediafire,
+    TorBox,
+    Hydra,
+    FuckingFast,
+    VikingFile,
+    Rootz,
+    Premiumize,
+    AllDebrid,
+    ArchiveOrg,
+    Epic,
+    FileKeeper,
+    /// A hoster that only a script knows ([`crate::hosters`]).
+    Script(u32),
 }
 
 impl Downloader {
-    /// Every downloader, in numeric order.
+    /// Every downloader but the scripts', in numeric order.
     pub const ALL: [Downloader; 16] = [
         Downloader::RealDebrid,
         Downloader::Torrent,
@@ -49,12 +54,37 @@ impl Downloader {
     ];
 
     pub fn from_i64(value: i64) -> Option<Self> {
-        Self::ALL.into_iter().find(|d| *d as i64 == value)
+        Self::ALL
+            .into_iter()
+            .find(|d| d.number() == value)
+            .or_else(|| hosters::from_number(value))
+    }
+
+    pub const fn number(self) -> i64 {
+        match self {
+            Downloader::RealDebrid => 0,
+            Downloader::Torrent => 1,
+            Downloader::Gofile => 2,
+            Downloader::PixelDrain => 3,
+            Downloader::Datanodes => 4,
+            Downloader::Mediafire => 5,
+            Downloader::TorBox => 6,
+            Downloader::Hydra => 7,
+            Downloader::FuckingFast => 9,
+            Downloader::VikingFile => 10,
+            Downloader::Rootz => 11,
+            Downloader::Premiumize => 12,
+            Downloader::AllDebrid => 13,
+            Downloader::ArchiveOrg => 14,
+            Downloader::Epic => 15,
+            Downloader::FileKeeper => 16,
+            Downloader::Script(script) => hosters::number(script),
+        }
     }
 
     /// The name shown to the user.
-    pub fn name(self) -> &'static str {
-        match self {
+    pub fn name(self) -> Cow<'static, str> {
+        Cow::Borrowed(match self {
             Downloader::RealDebrid => "Real-Debrid",
             Downloader::Torrent => "Torrent",
             Downloader::Gofile => "Gofile",
@@ -71,11 +101,14 @@ impl Downloader {
             Downloader::ArchiveOrg => "Archive.org",
             Downloader::Epic => "Epic Games",
             Downloader::FileKeeper => "FileKeeper",
-        }
+            Downloader::Script(_) => {
+                return hosters::name(self).map_or(Cow::Borrowed("File hoster"), Cow::Owned);
+            }
+        })
     }
 
     /// The `/features` flag that offers a file hoster or debrid service. The
-    /// others have none here: torrents, Epic and Nimbus.
+    /// others have none here: torrents, Epic, Nimbus and scripts.
     pub fn feature_flag(self) -> Option<&'static str> {
         Some(match self {
             Downloader::RealDebrid => "REAL_DEBRID",
@@ -91,15 +124,23 @@ impl Downloader {
             Downloader::AllDebrid => "ALLDEBRID",
             Downloader::ArchiveOrg => "ARCHIVE_ORG",
             Downloader::FileKeeper => "FILEKEEPER",
-            Downloader::Torrent | Downloader::Hydra | Downloader::Epic => return None,
+            Downloader::Torrent | Downloader::Hydra | Downloader::Epic | Downloader::Script(_) => {
+                return None;
+            }
         })
     }
 }
 
 const REAL_DEBRID_HOSTS: [&str; 2] = ["https://1fichier.com", "https://mediafire.com"];
 
-/// The downloaders that can fetch a link.
+/// The downloaders that can fetch a link, the scripts' last.
 pub fn downloaders_for_uri(uri: &str) -> Vec<Downloader> {
+    let mut downloaders = own_downloaders_for_uri(uri);
+    downloaders.extend(hosters::for_uri(uri));
+    downloaders
+}
+
+fn own_downloaders_for_uri(uri: &str) -> Vec<Downloader> {
     use Downloader::*;
     if uri.starts_with("https://gofile.io") {
         return vec![Gofile];
@@ -244,7 +285,7 @@ const MULTIPART_DOWNLOADERS: [Downloader; 8] = [
 ];
 /// A hoster downloader that can fetch every part of a URI group.
 pub fn is_multipart_downloader(downloader: Downloader) -> bool {
-    MULTIPART_DOWNLOADERS.contains(&downloader)
+    MULTIPART_DOWNLOADERS.contains(&downloader) || matches!(downloader, Downloader::Script(_))
 }
 
 const MULTIPART_FEATURE_URI_PREFIXES: [&str; 2] =
@@ -267,7 +308,7 @@ fn group_downloaders(group: &[String]) -> Vec<Downloader> {
         .map(|uri| {
             downloaders_for_uri(uri)
                 .into_iter()
-                .filter(|d| MULTIPART_DOWNLOADERS.contains(d))
+                .filter(|d| is_multipart_downloader(*d))
                 .collect()
         })
         .collect();
@@ -457,6 +498,7 @@ pub fn download_options(
     }
     let mut options: Vec<DownloadOption> = Downloader::ALL
         .into_iter()
+        .chain(hosters::downloaders())
         .filter(|d| *d != Downloader::Epic && *d != Downloader::Hydra)
         .filter(|d| enabled.contains(d))
         .filter_map(|downloader| {

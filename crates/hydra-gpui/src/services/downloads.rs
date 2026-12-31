@@ -149,7 +149,7 @@ fn dev_ps4_pkg_download(spec: &str) {
         "progress": 1,
         "bytesDownloaded": 0,
         "downloadPath": path,
-        "downloader": hydra_core::repacks::Downloader::Gofile as i64,
+        "downloader": hydra_core::repacks::Downloader::Gofile.number(),
         "uri": "",
         "folderName": folder,
         "shouldSeed": false,
@@ -219,6 +219,8 @@ pub(crate) fn downloader_code(downloader: Downloader) -> &'static str {
         Downloader::ArchiveOrg => "archive_org",
         Downloader::Epic => "epic",
         Downloader::FileKeeper => "filekeeper",
+        // Never its name: it may be the user's own
+        Downloader::Script(_) => "script",
     }
 }
 
@@ -238,7 +240,7 @@ fn track_downloader(
     stage: DownloadStage,
     error: Option<hydra_analytics::ErrorCode>,
 ) {
-    let protocol = if downloader == Some(Downloader::Torrent as i64) {
+    let protocol = if downloader == Some(Downloader::Torrent.number()) {
         Protocol::Torrent
     } else {
         Protocol::Http
@@ -258,7 +260,7 @@ fn track_start(
     downloader: Downloader,
     done: impl FnOnce(Result<(), String>, &mut App) + Send + 'static,
 ) -> impl FnOnce(Result<(), String>, &mut App) + Send + 'static {
-    let downloader = Some(downloader as i64);
+    let downloader = Some(downloader.number());
     track_downloader(downloader, DownloadStage::Started, None);
     move |result, cx| {
         if let Err(error) = &result {
@@ -584,7 +586,8 @@ pub fn turned_off(shop: &str, object_id: &str) -> Option<String> {
         .get("downloader")
         .and_then(Value::as_i64)
         .and_then(Downloader::from_i64)?;
-    (super::features::loaded() && !super::features::downloader_enabled(downloader))
+    let flag_is_off = super::features::loaded() && !super::features::downloader_offered(downloader);
+    (flag_is_off || hydra_core::hosters::is_off(downloader))
         .then(|| format!("{} downloads are turned off.", downloader.name()))
 }
 

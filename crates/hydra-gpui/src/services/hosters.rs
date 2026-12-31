@@ -1,0 +1,141 @@
+//! The hoster scripts for the settings: what the app has, the user's changes,
+//! and the calls that load scripts, on the downloads' runtime.
+
+use std::sync::Arc;
+
+use gpui::App;
+use hydra_core::hosters::PREFERENCE;
+use hydra_downloads::hosters::scripts::Scripts;
+pub use hydra_downloads::hosters::scripts::{AddError, Entry, Found, Manifest, new_hosts};
+use serde_json::{Map, Value, json};
+
+use super::{downloads, features, prefs};
+use crate::ui_thread;
+
+fn scripts() -> Option<Arc<Scripts>> {
+    downloads::manager().map(|manager| manager.hoster_scripts().clone())
+}
+
+/// The user's scripts and Hydra's, without those a feature flag turns off.
+pub fn entries() -> Vec<Entry> {
+    scripts()
+        .map(|scripts| scripts.entries())
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|entry| features::downloader_offered(entry.downloader))
+        .collect()
+}
+
+pub fn is_on(entry: &Entry) -> bool {
+    !hydra_core::hosters::is_off(entry.downloader)
+}
+
+fn stored() -> Map<String, Value> {
+    match prefs::get().remove(PREFERENCE) {
+        Some(Value::Object(hosters)) => hosters,
+        _ => Map::new(),
+    }
+}
+
+fn store(hosters: Map<String, Value>, cx: &mut App) {
+    let patch = Map::from_iter([(PREFERENCE.to_string(), Value::Object(hosters))]);
+    prefs::update(patch, cx);
+    if let Some(scripts) = scripts() {
+        scripts.preferences_changed();
+    }
+}
+
+/// The hoster's own object in `hosters`, made when it has none.
+fn hoster<'a>(hosters: &'a mut Map<String, Value>, key: &str) -> &'a mut Map<String, Value> {
+    let value = hosters.entry(key).or_insert_with(|| json!({}));
+    if !value.is_object() {
+        *value = json!({});
+    }
+    value.as_object_mut().expect("an object")
+}
+
+pub fn set_on(key: &str, on: bool, cx: &mut App) {
+    let mut hosters = stored();
+    hoster(&mut hosters, key).insert("enabled".into(), json!(on));
+    store(hosters, cx);
+}
+
+/// What the user typed for one of the script's settings.
+pub fn setting(key: &str, name: &str) -> String {
+    stored()
+        .get(key)
+        .and_then(|hoster| hoster.get("settings")?.get(name)?.as_str())
+        .unwrap_or_default()
+        .to_string()
+}
+
+/// Saves a setting; an empty one is removed.
+pub fn set_setting(key: &str, name: &str, text: &str, cx: &mut App) {
+    let mut hosters = stored();
+    let settings = hoster(hoster(&mut hosters, key), "settings");
+    match text.is_empty() {
+        true => settings.remove(name),
+        false => settings.insert(name.into(), json!(text)),
+    };
+    store(hosters, cx);
+}
+
+/// Loads the new versions of every script.
+pub fn update(done: impl FnOnce(bool, &mut App) + Send + 'static) {
+    let manager = downloads::manager();
+    ui_thread::spawn(
+        "hosters-update",
+        move || {
+            let manager = manager?;
+            let scripts = manager.hoster_scripts();
+            manager.runtime().block_on(scripts.update()).ok()
+        },
+        |updated, cx| done(updated.is_some(), cx),
+    );
+}
+
+/// Reads the script at `url` without adding it.
+pub fn find(url: String, done: impl FnOnce(Result<Found, AddError>, &mut App) + Send + 'static) {
+    let manager = downloads::manager();
+    ui_thread::spawn(
+        "hosters-find",
+        move || {
+            let manager = manager.ok_or(AddError::Unreachable)?;
+            let scripts = manager.hoster_scripts();
+            manager.runtime().block_on(scripts.find(&url))
+        },
+        done,
+    );
+}
+
+pub fn add(found: &Found) -> Result<(), AddError> {
+    scripts().ok_or(AddError::Unreachable)?.add(found)
+}
+
+/// Removes a script the user added and what the user set for it.
+pub fn remove(key: &str, cx: &mut App) -> bool {
+    let removed = scripts().is_some_and(|scripts| match scripts.remove(key) {
+        Ok(()) => true,
+        Err(error) => {
+            log::warn!("Failed to remove a hoster: {error}");
+            false
+        }
+    });
+    if removed {
+        let mut hosters = stored();
+        hosters.remove(key);
+        store(hosters, cx);
+    }
+    removed
+}
+
+/// Takes the update that wants more hosts, or keeps the version in use.
+pub fn answer_update(key: &str, accept: bool) -> bool {
+    scripts().is_some_and(|scripts| match scripts.answer_update(key, accept) {
+        Ok(()) => true,
+        Err(error) => {
+            log::warn!("Failed to update a hoster: {error}");
+            false
+        }
+    })
+}

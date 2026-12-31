@@ -175,7 +175,7 @@ pub fn delete_game_folder(db: &Db, id: &str, delete_source_archive: bool) -> Res
         return Ok(());
     };
     if download.get("downloader").and_then(Value::as_i64)
-        == Some(hydra_core::repacks::Downloader::Epic as i64)
+        == Some(hydra_core::repacks::Downloader::Epic.number())
     {
         return Err("TODO(downloads): removing Epic installations".into());
     }
