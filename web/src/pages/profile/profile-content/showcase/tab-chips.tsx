@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from "react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import cn from "classnames";
@@ -22,9 +23,29 @@ interface TabChipsProps {
 
 export function TabChips({ label, chips }: Readonly<TabChipsProps>) {
   const { formatNumber } = useFormat();
+  const stripRef = useRef<HTMLDivElement>(null);
+  const shape = chips
+    .map(({ label, count, isSelected }) => [label, count, isSelected].join())
+    .join();
+
+  useLayoutEffect(() => {
+    const strip = stripRef.current;
+    const chip = strip?.querySelector(".showcase-chips__chip--selected");
+    if (!strip || !chip) return;
+    const stripBox = strip.getBoundingClientRect();
+    const chipBox = chip.getBoundingClientRect();
+    const hiddenStart = Math.min(0, chipBox.left - stripBox.left);
+    const hiddenEnd = Math.max(0, chipBox.right - stripBox.right);
+    strip.scrollLeft += hiddenStart || hiddenEnd;
+  }, [shape]);
 
   return (
-    <div className="showcase-chips" role="group" aria-label={label}>
+    <div
+      ref={stripRef}
+      className="showcase-chips"
+      role="group"
+      aria-label={label}
+    >
       {chips.map((chip) => {
         const className = cn("showcase-chips__chip", {
           "showcase-chips__chip--counted": chip.count !== undefined,

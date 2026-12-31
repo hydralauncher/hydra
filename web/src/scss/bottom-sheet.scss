@@ -1,0 +1,47 @@
+@use "./globals.scss";
+
+$sheet-ease: cubic-bezier(0.22, 1, 0.36, 1);
+$sheet-duration: 0.28s;
+$sheet-row-height: 52px;
+
+@mixin surface {
+  box-sizing: border-box;
+  border: 0;
+  border-top: 1px solid globals.$border-color;
+  border-radius: 16px 16px 0 0;
+  background-color: globals.$background-color;
+  box-shadow: none;
+  padding-bottom: env(safe-area-inset-bottom);
+  overscroll-behavior: contain;
+}
+
+@mixin veil {
+  position: fixed;
+  inset: 0;
+  background-color: rgba(0, 0, 0, 0.55);
+}
+
+@mixin handle {
+  content: "";
+  display: block;
+  flex: none;
+  width: 36px;
+  height: 4px;
+  margin: 10px auto 4px;
+  border-radius: 2px;
+  background-color: rgba(255, 255, 255, 0.25);
+}
+
+@keyframes bottom-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@mixin enter {
+  animation: bottom-sheet-in $sheet-duration $sheet-ease;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}

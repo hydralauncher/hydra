@@ -131,17 +131,47 @@
   }
 
   @include globals.phone {
+    position: relative;
+    flex-wrap: nowrap;
+    gap: globals.$spacing-unit;
+
     &__search {
-      flex-basis: 100%;
+      flex: 1 1 0;
       max-width: none;
+      height: 44px;
+    }
+
+    .showcase-chips {
+      flex: 0 1 auto;
+      min-width: 0;
+      margin: -4px;
+    }
+
+    .showcase-chips__chip {
+      height: 44px;
     }
 
     &__actions {
-      flex: 1 1 100%;
+      flex: 1 0 auto;
+      flex-wrap: nowrap;
+      gap: globals.$spacing-unit;
+    }
+
+    &__search ~ &__actions {
+      flex-grow: 0;
     }
 
     .showcase-count {
       margin-right: auto;
+    }
+
+    &__search ~ &__actions .showcase-count,
+    .showcase-chips ~ &__actions .showcase-count {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
     }
   }
 }

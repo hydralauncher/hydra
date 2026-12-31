@@ -29,6 +29,13 @@
   @media (hover: none) {
     opacity: 1;
   }
+
+  @include globals.phone {
+    width: 44px;
+    height: 44px;
+    margin-inline: -10px;
+    border-radius: 8px;
+  }
 }
 
 .library-collection-anchor {
@@ -78,5 +85,22 @@
     color: #ff8589;
     font-size: 12px;
     line-height: 16px;
+  }
+
+  @include globals.phone {
+    &__row {
+      height: 52px;
+      padding: 0 8px;
+    }
+
+    &__input {
+      height: 44px;
+      border-radius: 8px;
+      font-size: 16px;
+    }
+
+    &__error {
+      padding: 2px 8px 6px 34px;
+    }
   }
 }
