@@ -128,6 +128,7 @@ function PageImage({
       painter = await createPagePainter({
         art: view.url(name),
         order: view.url(`o${id}`),
+        brush: view.has(`br${id}`) ? view.url(`br${id}`) : null,
         paper: inked ? paper : null,
         bare: sheet ? view.url(`u${id}`) : null,
         rise: sheet ? view.url("dis") : null,
@@ -149,7 +150,12 @@ function PageImage({
       box.append(painter.canvas);
       pen.current = painter;
       const current = painter;
-      current.canvas.oncontextlost = () => setDrawing(false);
+      current.canvas.oncontextlost = () => {
+        cancelled = true;
+        pen.current = null;
+        current.canvas.remove();
+        setDrawing(false);
+      };
       await runAnimation(alive, returning ? AGAIN_MS : FIRST_MS, (p) =>
         current.paint(returning ? 1 - (1 - p) ** 3 : p)
       );
