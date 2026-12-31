@@ -5,12 +5,16 @@ use std::sync::Arc;
 
 use gpui::App;
 use hydra_core::hosters::PREFERENCE;
+use hydra_core::repacks::{self, Downloader};
 use hydra_downloads::hosters::scripts::Scripts;
 pub use hydra_downloads::hosters::scripts::{AddError, Entry, Found, Manifest, new_hosts};
 use serde_json::{Map, Value, json};
 
 use super::{downloads, features, prefs};
 use crate::ui_thread;
+
+/// How many links of one hoster are checked for a download option.
+const MOST_CHECKED: usize = 10;
 
 fn scripts() -> Option<Arc<Scripts>> {
     downloads::manager().map(|manager| manager.hoster_scripts().clone())
@@ -24,6 +28,37 @@ pub fn entries() -> Vec<Entry> {
         .into_iter()
         .filter(|entry| features::downloader_offered(entry.downloader))
         .collect()
+}
+
+/// Asks each hoster of `downloaders` whether its links in `repack` still work.
+/// `done` runs once per hoster returned, with the links it could tell.
+pub fn check(
+    repack: &Value,
+    downloaders: impl IntoIterator<Item = Downloader>,
+    done: impl Fn(Downloader, Vec<(String, bool)>, &mut App) + Clone + Send + 'static,
+) -> Vec<Downloader> {
+    let (Some(manager), Some(repack)) = (downloads::manager(), repack.as_object()) else {
+        return Vec::new();
+    };
+    let mut checking = Vec::new();
+    for downloader in downloaders {
+        let mut urls = repacks::online_uris(repack, downloader);
+        urls.truncate(MOST_CHECKED);
+        if urls.is_empty() || !manager.hoster_scripts().has(downloader) {
+            continue;
+        }
+        checking.push(downloader);
+        let (manager, done) = (manager.clone(), done.clone());
+        ui_thread::spawn(
+            "hosters-check",
+            move || {
+                let scripts = manager.hoster_scripts();
+                manager.runtime().block_on(scripts.check(downloader, &urls))
+            },
+            move |results, cx| done(downloader, results, cx),
+        );
+    }
+    checking
 }
 
 pub fn is_on(entry: &Entry) -> bool {

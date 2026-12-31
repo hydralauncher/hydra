@@ -586,11 +586,23 @@ pub fn parse_bytes(size: &str) -> Option<u64> {
     Some((value * 1024f64.powi(index as i32)).round() as u64)
 }
 
-/// The link a downloader uses: the first URI it supports.
+/// The link a downloader uses: the first one it supports that isn't offline,
+/// else the first it supports.
 pub fn uri_for(repack: &Map<String, Value>, downloader: Downloader) -> Option<String> {
-    strings(repack.get("uris"))
-        .into_iter()
-        .find(|uri| downloaders_for_uri(uri).contains(&downloader))
+    let online = online_uris(repack, downloader).into_iter().next();
+    online.or_else(|| {
+        strings(repack.get("uris"))
+            .into_iter()
+            .find(|uri| downloaders_for_uri(uri).contains(&downloader))
+    })
+}
+
+/// The links `downloader` supports that aren't known to be offline.
+pub fn online_uris(repack: &Map<String, Value>, downloader: Downloader) -> Vec<String> {
+    let unavailable = strings(repack.get("unavailableUris"));
+    let mut uris = strings(repack.get("uris"));
+    uris.retain(|uri| !unavailable.contains(uri) && downloaders_for_uri(uri).contains(&downloader));
+    uris
 }
 
 #[cfg(test)]
@@ -633,6 +645,19 @@ mod tests {
         let off = filter_downloadable(vec![repack], true, &all_but(&[Downloader::Gofile]));
         assert_eq!(off[0]["uris"], json!([VIKING]));
         assert_eq!(off[0]["uriGroups"], json!([]));
+    }
+
+    #[test]
+    fn a_link_that_is_offline_gives_way_to_the_next() {
+        let (first, second) = ("https://gofile.io/d/a", "https://gofile.io/d/b");
+        let mut repack = json!({ "uris": [first, second] });
+        let uri = |repack: &Value| uri_for(repack.as_object().unwrap(), Downloader::Gofile);
+        assert_eq!(uri(&repack).as_deref(), Some(first));
+        let offline = |link: &str| vec![(link.to_string(), false)];
+        apply_hoster_availability(std::slice::from_mut(&mut repack), &offline(first));
+        assert_eq!(uri(&repack).as_deref(), Some(second));
+        apply_hoster_availability(std::slice::from_mut(&mut repack), &offline(second));
+        assert_eq!(uri(&repack).as_deref(), Some(first));
     }
 
     #[test]

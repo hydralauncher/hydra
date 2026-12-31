@@ -476,6 +476,7 @@
     "clear_file_selection": "Clear",
     "retry_fetch_torrent_files": "Retry",
     "downloader_online": "Online",
+    "downloader_checking": "Checking link…",
     "downloader_not_configured": "Available but not configured",
     "downloader_requires_hydra_cloud": "Requires an active Hydra Cloud subscription",
     "downloader_offline": "Link is offline",

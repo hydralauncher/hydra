@@ -70,6 +70,10 @@ pub fn init(cx: &mut App) {
         &core.native_dir,
         Box::new(|event| ui_thread::invoke(move |cx| on_event(event, cx))),
     );
+    // before the downloads start: off, they use the built-in hosters
+    manager
+        .hoster_scripts()
+        .set_enabled(super::features::hoster_scripts());
     let _ = MANAGER.set(manager.clone());
     // the global trackers list, refreshed at startup
     {

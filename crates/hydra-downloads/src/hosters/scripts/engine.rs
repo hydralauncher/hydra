@@ -27,6 +27,8 @@ const BRIDGE: &str = include_str!("bridge.js");
 /// Not a method of a script: gives its manifest. Functions drop out of the
 /// JSON, and a regular expression in `matches` is `{ regex }`.
 const READ_MANIFEST: &str = "<manifest>";
+/// A script may leave this method out.
+const CHECK: &str = "check";
 const MEMORY_LIMIT: usize = 64 * 1024 * 1024;
 const STACK_LIMIT: usize = 512 * 1024;
 /// How long the engine may compute each time it gets control.
@@ -90,6 +92,19 @@ pub async fn unlock(call: Call, url: &str) -> Result<Unlocked, Failure> {
         .await
         .map_err(|error| Failure::new(error.message()))?;
     Ok(unlocked)
+}
+
+/// What the script's `check` says about each link: `online`, `offline` or
+/// `unknown`. Nothing from a script without that method.
+pub async fn check(call: Call, urls: &[String]) -> Result<Vec<String>, Failure> {
+    let answer = run(call, CHECK, json!(urls)).await?;
+    let states: Option<Vec<String>> = serde_json::from_value(answer)
+        .map_err(|error| Failure::new(format!("Not a list of states: {error}")))?;
+    let states = states.unwrap_or_default();
+    if !states.is_empty() && states.len() != urls.len() {
+        return Err(Failure::new("Not one state for each link"));
+    }
+    Ok(states)
 }
 
 /// What a script says about itself, as JSON.
@@ -237,6 +252,11 @@ impl Engine {
                 return __hoster;
             })()"
                 .to_string(),
+            CHECK => format!(
+                "(async () => typeof __hoster.check === 'function'
+                    ? __hoster.check({argument}, __ctx)
+                    : null)()"
+            ),
             _ => format!("__hoster.{method}({argument}, __ctx)"),
         };
         let answer: Promise = ctx

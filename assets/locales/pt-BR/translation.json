@@ -405,6 +405,7 @@
     "select_all_files": "Selecionar todos",
     "retry_fetch_torrent_files": "Tentar novamente",
     "downloader_online": "Online",
+    "downloader_checking": "Verificando link…",
     "downloader_not_configured": "Disponível mas não configurado",
     "downloader_requires_hydra_cloud": "Requer uma assinatura ativa do Hydra Cloud",
     "downloader_offline": "Link está offline",

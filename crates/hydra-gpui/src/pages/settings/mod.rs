@@ -62,10 +62,12 @@ fn categories(cx: &gpui::App) -> Vec<(&'static str, SharedString, &'static str)>
         ("general", tr("settings.general"), ""),
         ("downloads", tr("settings.downloads"), ""),
         ("download_sources", tr("settings.download_sources"), ""),
-        ("hosters", tr("settings.hosters"), ""),
-        ("notifications", tr("settings.notifications"), ""),
-        ("content_gameplay", tr("settings.content_gameplay"), ""),
     ];
+    if crate::services::features::hoster_scripts() {
+        list.push(("hosters", tr("settings.hosters"), ""));
+    }
+    list.push(("notifications", tr("settings.notifications"), ""));
+    list.push(("content_gameplay", tr("settings.content_gameplay"), ""));
     if crate::services::features::enabled("SCREENSHOTS") {
         list.push(("screenshots", tr("settings.screenshots_category"), ""));
     }

@@ -30,6 +30,8 @@ use crate::errors::{DlError, DlResult, key};
 const API_VERSION: u32 = 1;
 const REFRESH_INTERVAL: Duration = Duration::from_secs(4 * 60 * 60);
 const FIRST_RETRY: Duration = Duration::from_secs(60);
+/// How long the check of a hoster's links may take.
+const CHECK_LIMIT: Duration = Duration::from_secs(20);
 const MOST_CONNECTIONS: usize = 16;
 
 /// What the list says about a script.
@@ -220,6 +222,8 @@ fn user_key(id: &str) -> String {
 }
 
 pub struct Scripts {
+    /// Whether the feature is on. While it is off there are no scripts.
+    enabled: tokio::sync::watch::Sender<bool>,
     db: Option<Arc<Db>>,
     list: List,
     user: UserScripts,
@@ -238,21 +242,33 @@ impl Scripts {
     }
 
     fn with_list(folder: PathBuf, db: Option<Arc<Db>>, list: List) -> Scripts {
-        let scripts = Scripts {
+        Scripts {
+            enabled: tokio::sync::watch::Sender::new(false),
             db,
             list,
             user: UserScripts::open(&folder),
             storage: folder.join("storage"),
             turns: Mutex::default(),
             updating: tokio::sync::Mutex::default(),
-        };
-        scripts.publish();
-        scripts.preferences_changed();
-        scripts
+        }
+    }
+
+    /// Turns the feature on or off. It starts off.
+    pub fn set_enabled(&self, enabled: bool) {
+        let changed = self
+            .enabled
+            .send_if_modified(|now| std::mem::replace(now, enabled) != enabled);
+        if changed {
+            self.publish();
+            self.preferences_changed();
+        }
     }
 
     /// Every script, the user's first.
     pub fn entries(&self) -> Vec<Entry> {
+        if !*self.enabled.borrow() {
+            return Vec::new();
+        }
         let user = self.user.all().into_iter().map(|script| {
             let key = user_key(&script.manifest.id);
             Entry {
@@ -293,6 +309,9 @@ impl Scripts {
     }
 
     fn preferences(&self) -> Map<String, Value> {
+        if !*self.enabled.borrow() {
+            return Map::new();
+        }
         self.db
             .as_deref()
             .map(registry::preferences)
@@ -346,7 +365,11 @@ impl Scripts {
     /// after a failure.
     pub async fn keep_updated(&self) {
         let mut retry = FIRST_RETRY;
+        let mut enabled = self.enabled.subscribe();
         loop {
+            if enabled.wait_for(|enabled| *enabled).await.is_err() {
+                return;
+            }
             let wait = match self.update().await {
                 Ok(()) => {
                     retry = FIRST_RETRY;
@@ -407,6 +430,66 @@ impl Scripts {
         self.storage.join(format!("{key}.json"))
     }
 
+    /// A call of the script that unlocks `downloader`'s links, with its key.
+    fn call(&self, downloader: Downloader) -> DlResult<Option<(String, engine::Call)>> {
+        let Some(entry) = self.entry(downloader) else {
+            return Ok(None);
+        };
+        let source = match entry.user {
+            Some(_) => self.user.source(&entry.manifest),
+            None => self.list.source(&entry.manifest),
+        };
+        let Some(source) = source else {
+            return Ok(None);
+        };
+        let call = engine::Call {
+            network: net::Network::new(&entry.manifest.hosts)?,
+            storage: Some(self.storage_path(&entry.key)),
+            settings: self.settings(&entry.key, &entry.manifest),
+            manifest: entry.manifest,
+            source,
+        };
+        Ok(Some((entry.key, call)))
+    }
+
+    /// The script's turn: only one call of it runs at a time.
+    fn turn(&self, key: &str) -> Arc<tokio::sync::Mutex<()>> {
+        let mut turns = self.turns.lock().unwrap_or_else(PoisonError::into_inner);
+        turns.entry(key.to_string()).or_default().clone()
+    }
+
+    /// Asks the script which of `urls` still work. Leaves out the links it
+    /// can't tell, all of them when it has no such check.
+    pub async fn check(&self, downloader: Downloader, urls: &[String]) -> Vec<(String, bool)> {
+        let Ok(Some((key, mut call))) = self.call(downloader) else {
+            return Vec::new();
+        };
+        // Opening the download options is no reason to open a browser page.
+        call.manifest.permissions.clear();
+        let turn = self.turn(&key);
+        let checked = tokio::time::timeout(CHECK_LIMIT, async {
+            let _turn = turn.lock().await;
+            engine::check(call, urls).await
+        });
+        let states = match checked.await {
+            Ok(Ok(states)) => states,
+            Ok(Err(failure)) => {
+                log::warn!("[Hosters] {key} could not check: {}", failure.message);
+                return Vec::new();
+            }
+            Err(_) => {
+                log::warn!("[Hosters] {key} took too long to check");
+                return Vec::new();
+            }
+        };
+        let known = |(url, state): (&String, String)| match state.as_str() {
+            "online" => Some((url.clone(), true)),
+            "offline" => Some((url.clone(), false)),
+            _ => None,
+        };
+        urls.iter().zip(states).filter_map(known).collect()
+    }
+
     /// The direct link of `url`; `None` when no script unlocks `downloader`'s
     /// links.
     pub async fn unlock(
@@ -414,39 +497,14 @@ impl Scripts {
         downloader: Downloader,
         url: &str,
     ) -> DlResult<Option<(Unlocked, Manifest)>> {
-        let Some(Entry {
-            key,
-            manifest,
-            user,
-            ..
-        }) = self.entry(downloader)
-        else {
+        let Some((key, call)) = self.call(downloader)? else {
             return Ok(None);
         };
-        let source = match user {
-            Some(_) => self.user.source(&manifest),
-            None => self.list.source(&manifest),
-        };
-        let Some(source) = source else {
-            return Ok(None);
-        };
-        let turn = self
-            .turns
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .entry(key.clone())
-            .or_default()
-            .clone();
+        let turn = self.turn(&key);
         let _turn = turn.lock().await;
 
+        let manifest = call.manifest.clone();
         log::info!("[Hosters] {key} {} unlocks a link", manifest.version);
-        let call = engine::Call {
-            network: net::Network::new(&manifest.hosts)?,
-            storage: Some(self.storage_path(&key)),
-            settings: self.settings(&key, &manifest),
-            manifest: manifest.clone(),
-            source,
-        };
         match engine::unlock(call, url).await {
             Ok(unlocked) => Ok(Some((unlocked, manifest))),
             Err(failure) => {

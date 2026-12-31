@@ -506,6 +506,32 @@ async fn what_is_not_a_hoster_is_refused() {
 }
 
 #[tokio::test]
+async fn a_script_checks_links() {
+    let folder = folder("check");
+    let urls = [
+        "https://a.example/1".to_string(),
+        "https://a.example/2".into(),
+    ];
+    let check = async |method: &str| {
+        let mut call = call(folder.join("test.json"), "");
+        call.source = format!("export default {{ {method} async unlock() {{}} }};");
+        engine::check(call, &urls).await
+    };
+    let answer = check(
+        "async check(urls) { return urls.map((u) => u.endsWith(1) ? 'online' : 'offline'); },",
+    );
+    assert_eq!(answer.await.unwrap(), ["online", "offline"]);
+    assert!(check("").await.unwrap().is_empty());
+    assert!(
+        check("async check() { return ['online']; },")
+            .await
+            .is_err()
+    );
+    assert!(check("async check() { return 'online'; },").await.is_err());
+    let _ = std::fs::remove_dir_all(folder);
+}
+
+#[tokio::test]
 async fn preferences_reach_a_script() {
     let (server, folder) = (Server::start(), folder("preferences"));
     let db = Arc::new(Db::open(&folder.join("db")).unwrap());
@@ -519,6 +545,8 @@ async fn preferences_reach_a_script() {
     set(serde_json::json!({ "user/off-test": { "enabled": false } }));
     let list = List::with(folder.clone(), String::new(), Vec::new());
     let scripts = Scripts::with_list(folder.clone(), Some(db.clone()), list);
+    assert!(!registry::is_off(own));
+    scripts.set_enabled(true);
     assert!(registry::is_off(own) && !registry::is_off(mine));
 
     server.put("/mine.js", "", user_script("1", r#"["mine.example"]"#));
@@ -528,6 +556,9 @@ async fn preferences_reach_a_script() {
         .unwrap();
     scripts.add(&found).unwrap();
     assert!(scripts.has(mine));
+    scripts.set_enabled(false);
+    assert!(!scripts.has(mine));
+    scripts.set_enabled(true);
     set(serde_json::json!({ "user/mine": { "settings": { "apiKey": "k", "other": "x" } } }));
     scripts.preferences_changed();
     assert!(!registry::is_off(own));
@@ -549,6 +580,7 @@ async fn unlocks_real_links() {
     let _ = rustls::crypto::ring::default_provider().install_default();
     let folder = folder("live");
     let scripts = Scripts::open(folder.clone(), None);
+    scripts.set_enabled(true);
     scripts.list.refresh().await.unwrap();
     for link in std::env::var("HYDRA_HOSTERS_LINKS")
         .unwrap()
@@ -556,6 +588,8 @@ async fn unlocks_real_links() {
     {
         let (id, url) = link.split_once('=').unwrap();
         let downloader = own_downloader(id).unwrap_or_else(|| registry::downloader(id));
+        let checked = scripts.check(downloader, &[url.to_string()]).await;
+        println!("{id} check: {checked:?}");
         let result = scripts.unlock(downloader, url).await;
         println!(
             "{id}: {:?}",

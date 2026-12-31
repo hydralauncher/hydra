@@ -10,6 +10,9 @@ use serde_json::Value;
 
 use crate::{app, ui_thread};
 
+/// The hoster scripts and their settings page.
+const HOSTER_SCRIPTS: &str = "HOSTER_SCRIPTS";
+
 thread_local! {
     static FEATURES: RefCell<Option<Vec<String>>> = const { RefCell::new(None) };
     static LOADING: Cell<bool> = const { Cell::new(false) };
@@ -42,6 +45,12 @@ pub fn enabled(name: &str) -> bool {
         let mut f = f.borrow_mut();
         f.get_or_insert_with(cached).iter().any(|n| n == name)
     })
+}
+
+pub fn hoster_scripts() -> bool {
+    // A debug build that names a list wants the scripts.
+    enabled(HOSTER_SCRIPTS)
+        || (cfg!(debug_assertions) && std::env::var_os("HYDRA_HOSTERS_URL").is_some())
 }
 
 /// Whether the flags offer a file hoster or debrid service; torrents, Epic,
@@ -103,6 +112,7 @@ pub fn load(_cx: &mut App) {
                 LOADED.with(|l| l.set(true));
                 // only what the API answered: an older cache lacks newer flags
                 if let Some(manager) = crate::services::downloads::manager() {
+                    manager.hoster_scripts().set_enabled(hoster_scripts());
                     manager.set_enabled_downloaders(
                         Downloader::ALL
                             .into_iter()
