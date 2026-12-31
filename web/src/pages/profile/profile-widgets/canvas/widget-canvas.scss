@@ -259,7 +259,7 @@ $cell-outline: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'
   display: none;
 }
 
-.pw-dots-host > :not(.widget-canvas__dots) {
+.pw-dots-host > :not(.widget-canvas__dots, .profile-page-background) {
   position: relative;
   z-index: 1;
 }
