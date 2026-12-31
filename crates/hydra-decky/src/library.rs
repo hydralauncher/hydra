@@ -4,6 +4,7 @@
 
 use std::collections::HashSet;
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 use hydra_core::library_sync::{self, MergeContext};
 use hydra_core::steam_link::SteamPaths;
@@ -81,6 +82,9 @@ pub fn view(app: &App, game: &Obj) -> Value {
 const IGDB_COVER: &str = "coverImageUrl";
 /// How many covers one run asks IGDB for: each is a request.
 const IGDB_COVERS_PER_RUN: usize = 6;
+/// No cover is asked for after a run took this long: the other commands wait
+/// for it.
+const IGDB_COVERS_TIME: Duration = Duration::from_secs(8);
 
 fn has_art(game: &Obj) -> bool {
     text(game, "coverImageUrl").is_some() || text(game, "iconUrl").is_some()
@@ -130,9 +134,8 @@ pub fn load_igdb_cover(app: &App, game: &Obj) -> CoverLoad {
     }
 }
 
-/// The covers of the custom games played last. A request that fails ends
-/// the run: the other commands wait for this one, and each request can take
-/// its whole timeout.
+/// The covers of the custom games played last, until [`IGDB_COVERS_TIME`]
+/// passed or a request failed. The next run asks for the rest.
 fn load_igdb_covers(app: &App) {
     let Ok(games) = app.db.entries::<Obj>(keys::GAMES) else {
         return;
@@ -145,9 +148,10 @@ fn load_igdb_covers(app: &App) {
     games.sort_by_key(|game| {
         std::cmp::Reverse(game.get("lastTimePlayed").and_then(library_sync::date_ms))
     });
+    let started = Instant::now();
     let mut asked = 0;
     for game in &games {
-        if asked == IGDB_COVERS_PER_RUN {
+        if asked == IGDB_COVERS_PER_RUN || started.elapsed() >= IGDB_COVERS_TIME {
             break;
         }
         match load_igdb_cover(app, game) {
