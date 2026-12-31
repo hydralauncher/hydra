@@ -112,6 +112,14 @@ impl Manager {
         self.verifications.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    /// Whoever settles a torrent, or starts to verify one, takes its turn: a
+    /// check that ends can't stop the one that follows it.
+    fn verification_turn(&self) -> std::sync::MutexGuard<'_, ()> {
+        self.verification_turn
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+    }
+
     /// The verifications that run or found damage, by download id.
     pub fn verifications(&self) -> HashMap<String, Verification> {
         self.verifications_lock().clone()
@@ -135,6 +143,7 @@ impl Manager {
         }
         let run = self.verification_runs.fetch_add(1, Ordering::Relaxed);
         {
+            let _turn = self.verification_turn();
             let mut verifications = self.verifications_lock();
             if matches!(
                 verifications.get(&id),
@@ -150,6 +159,7 @@ impl Manager {
             .torrent_call("action", payload, timeout)
             .map(|_| Verification::Checking { run, progress: 0.0 });
         let next = started.as_ref().ok().cloned();
+        let turn = self.verification_turn();
         if !self.advance(&id, run, next) {
             // Stopped meanwhile: the engine may have taken it after the stop.
             // Unless another check owns the torrent now, let go of it.
@@ -163,6 +173,7 @@ impl Manager {
             // it was seeding: it seeds again
             self.settle_verified_torrent(&id);
         }
+        drop(turn);
         started.map(|_| ())
     }
 
@@ -198,6 +209,7 @@ impl Manager {
     /// Stops a running check, or forgets the damage one found.
     pub fn stop_verifying(&self, shop: &str, object_id: &str) {
         let id = format!("{shop}:{object_id}");
+        let _turn = self.verification_turn();
         if self.verifications_lock().remove(&id).is_none() {
             return;
         }
@@ -252,33 +264,38 @@ impl Manager {
             .filter(|id| !layout::get(&self.db, id).is_some_and(|d| can_verify(&d)))
             .cloned()
             .collect();
-        if !stale.is_empty() {
-            let mut verifications = self.verifications_lock();
-            for id in &stale {
-                verifications.remove(id);
-            }
-            drop(verifications);
-            self.emit_verifications();
-        }
         for id in &stale {
-            let download = layout::get(&self.db, id);
-            // deleted: the engine lets go of it (one started again is the
-            // manager's now)
-            if download
-                .as_ref()
-                .is_none_or(|d| layout::status(d) == "removed")
-            {
-                self.cancel_torrent(id);
-            } else if download.is_some_and(|d| is_extracting(&d)) {
-                // its files are being extracted: the check ends here
-                if let Err(error) = self.pause_seeding(id) {
-                    log::error!("[DownloadManager] Failed to stop verifying {id}: {error}");
-                }
-            }
+            self.drop_stale_verification(id);
         }
         for (id, run) in checking.iter().filter(|(id, _)| !stale.contains(id)) {
             self.watch_verification(id, *run);
         }
+    }
+
+    fn drop_stale_verification(&self, id: &str) {
+        let _turn = self.verification_turn();
+        let download = layout::get(&self.db, id);
+        if download.as_ref().is_some_and(can_verify) || !self.verifications_lock().contains_key(id)
+        {
+            return;
+        }
+        // deleted: the engine lets go of it (one started again is the
+        // manager's now)
+        if download
+            .as_ref()
+            .is_none_or(|d| layout::status(d) == "removed")
+        {
+            self.cancel_torrent(id);
+        } else if download.as_ref().is_some_and(is_extracting) {
+            // its files are being extracted: the check ends here
+            if let Err(error) = self.pause_seeding(id) {
+                // it may still run: tried again at the next round
+                log::error!("[DownloadManager] Failed to stop verifying {id}: {error}");
+                return;
+            }
+        }
+        self.verifications_lock().remove(id);
+        self.emit_verifications();
     }
 
     fn watch_verification(&self, id: &str, run: u64) {
@@ -293,12 +310,13 @@ impl Manager {
                 return;
             }
         };
-        let is_current = || {
-            self.verifications_lock()
-                .get(id)
-                .is_some_and(|v| v.is_run(run))
-        };
-        if !is_current() {
+        // The run can't be stopped or replaced from here until it is settled.
+        let turn = self.verification_turn();
+        if !self
+            .verifications_lock()
+            .get(id)
+            .is_some_and(|v| v.is_run(run))
+        {
             return;
         }
         // The torrent is settled before the outcome shows: a Repair or a new
@@ -318,14 +336,9 @@ impl Manager {
             }
         };
         if !self.advance(id, run, next) {
-            // Stopped while it was paused here: back to what the stop left.
-            if matches!(result, CheckResult::Damaged { .. })
-                && !self.verifications_lock().contains_key(id)
-            {
-                self.settle_verified_torrent(id);
-            }
             return;
         }
+        drop(turn);
         self.emit_verifications();
         let damaged_bytes = match result {
             CheckResult::Running { .. } => return,
@@ -467,6 +480,8 @@ mod tests {
         actions: Mutex<Vec<String>>,
         status: Mutex<Value>,
         hook: Mutex<Option<Hook>>,
+        /// The action that fails
+        broken: Mutex<Option<&'static str>>,
     }
 
     impl TorrentBridge for FakeEngine {
@@ -482,6 +497,9 @@ mod tests {
             let hook = self.hook.lock().unwrap().clone();
             if let Some(hook) = hook {
                 hook(&action);
+            }
+            if *self.broken.lock().unwrap() == Some(action.as_str()) {
+                return Err("timeout".into());
             }
             Ok(Value::Null)
         }
@@ -533,7 +551,7 @@ mod tests {
         fn answers(&self, status: Value) {
             *self.engine.status.lock().unwrap() = status;
         }
-        fn on_action(&self, hook: impl Fn(&Manager, &str) + Send + Sync + 'static) {
+        fn on_action(&self, hook: impl Fn(&Arc<Manager>, &str) + Send + Sync + 'static) {
             let manager = Arc::downgrade(&self.manager);
             *self.engine.hook.lock().unwrap() = Some(Arc::new(move |action| {
                 if let Some(manager) = manager.upgrade() {
@@ -627,6 +645,55 @@ mod tests {
         setup.manager.watch_verifications();
         assert!(setup.manager.verifications().is_empty());
         assert_eq!(setup.actions(), ["verify", "pause_seeding"]);
+    }
+
+    #[test]
+    fn a_check_that_could_not_be_stopped_stays_tracked() {
+        let setup = Setup::new("unstoppable", "complete");
+        setup.verify();
+        let mut record = layout::get(&setup.manager.db, ID).unwrap();
+        record.insert("extracting".into(), json!(true));
+        layout::put(&setup.manager.db, &record);
+        *setup.engine.broken.lock().unwrap() = Some("pause_seeding");
+        setup.manager.watch_verifications();
+        assert!(setup.manager.verifications().contains_key(ID));
+        *setup.engine.broken.lock().unwrap() = None;
+        setup.manager.watch_verifications();
+        assert!(setup.manager.verifications().is_empty());
+        assert_eq!(
+            setup.actions(),
+            ["verify", "pause_seeding", "pause_seeding"]
+        );
+    }
+
+    #[test]
+    fn a_new_check_starts_after_the_last_one_is_settled() {
+        let setup = Setup::new("replaced", "complete");
+        setup.verify();
+        setup.answers(json!({ "status": status::FINISHED }));
+        // stopped and verified again while the first check is being settled
+        let user = Arc::new(Mutex::new(None));
+        let started = user.clone();
+        setup.on_action(move |manager, action| {
+            let mut user = started.lock().unwrap();
+            if action != "pause_seeding" || user.is_some() {
+                return;
+            }
+            let manager = manager.clone();
+            *user = Some(std::thread::spawn(move || {
+                manager.stop_verifying("custom", "verify");
+                manager.verify_files("custom", "verify").unwrap();
+            }));
+            std::thread::sleep(Duration::from_millis(100));
+        });
+        setup.manager.watch_verifications();
+        let user = user.lock().unwrap().take().unwrap();
+        user.join().unwrap();
+        assert_eq!(setup.actions(), ["verify", "pause_seeding", "verify"]);
+        assert!(matches!(
+            setup.manager.verifications().get(ID),
+            Some(Verification::Checking { run: 1, .. })
+        ));
     }
 
     #[test]

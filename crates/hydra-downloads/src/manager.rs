@@ -236,6 +236,9 @@ pub struct Manager {
     verifications: Mutex<HashMap<String, Verification>>,
     /// Tells a verification from an earlier one of the same download.
     verification_runs: AtomicU64,
+    /// Held while a verification's end settles its torrent, so that a new one
+    /// starts only after that. Taken before `verifications`.
+    verification_turn: Mutex<()>,
 }
 
 fn now_ms() -> f64 {
@@ -295,6 +298,7 @@ impl Manager {
             network: Mutex::new(network::NetworkState::default()),
             verifications: Mutex::new(HashMap::new()),
             verification_runs: AtomicU64::new(0),
+            verification_turn: Mutex::new(()),
             eta: Mutex::default(),
         })
     }
