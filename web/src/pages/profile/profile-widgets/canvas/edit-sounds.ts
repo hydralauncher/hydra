@@ -3,8 +3,10 @@ import {
   playScore,
   type Air,
   type Grain,
+  type Hit,
   type Score,
   type StopSound,
+  type Voice,
 } from "./edit-sound-player";
 
 export type LandingSound = "drop" | "deny" | "add" | "resize";
@@ -20,7 +22,14 @@ interface Spark {
   weight: number;
 }
 
-const GRAIN_SHARE = 0.4;
+const LANDING_VOICES: Record<LandingSound, Voice> = {
+  drop: "drop",
+  deny: "deny",
+  add: "add",
+  resize: "fit",
+};
+
+const GRAIN_SHARE = 0.38;
 const PAN_WIDTH = 0.55;
 const NORMAL_AREA = 560 * 352;
 const DOT_INSET = DOT_STEP / 2;
@@ -33,7 +42,6 @@ const WAVE_FRONT = DOT_STEP * 4;
 const SWELL_MS = 800;
 const SWELL_LANDS_AT = 640;
 const SETTLE_AT = 70;
-const SETTLE_STAGGER = 6;
 const BAR_LEAVES_MS = 300;
 const PICK_MS = 300;
 const SHIFT_MS = 320;
@@ -236,27 +244,21 @@ export function playEnterSound({
       })),
     ],
     hits: seen.map(({ rect, delay }) => ({
+      voice: "enter",
       at: delay + SWELL_LANDS_AT,
-      gain: 0.2 * share * Math.sqrt(sizeOf(rect)),
+      gain: 0.4 * share * Math.sqrt(sizeOf(rect)),
       pan: panAt(middleOf(rect)),
-      rate: 1.12,
-      lowpass: 700,
+      rate: 1,
     })),
   });
 }
 
 export function playExitSound(frames: DOMRect[]) {
-  const seen = frames.filter(isOnScreen);
-  const share = shareOf(seen.length);
   playScore({
     air: [{ at: 0, ms: BAR_LEAVES_MS, gain: 0.8, shape: BAR_SPEED, pan: [0] }],
-    hits: seen.map((rect, i) => ({
-      at: SETTLE_AT + i * SETTLE_STAGGER,
-      gain: 0.6 * share * Math.sqrt(sizeOf(rect)),
-      pan: panAt(middleOf(rect)),
-      rate: 0.96,
-      lowpass: 1400,
-    })),
+    hits: frames.some(isOnScreen)
+      ? [{ voice: "exit", at: SETTLE_AT, gain: 0.62, pan: 0, rate: 1 }]
+      : [],
   });
 }
 
@@ -268,11 +270,11 @@ export function playPickSound(rect: DOMRect, isResize: boolean) {
       : [{ at: 0, ms: PICK_MS, gain: 0.75, shape: SLAB_SPEED, pan: [pan] }],
     hits: [
       {
+        voice: isResize ? "step" : "pick",
         at: 0,
-        gain: isResize ? 0.16 : 0.28,
+        gain: isResize ? 0.24 : 0.4,
         pan,
-        rate: 1.35 - 0.12 * sizeOf(rect),
-        lowpass: 1100,
+        rate: 1.05 - 0.05 * sizeOf(rect),
       },
     ],
   });
@@ -364,11 +366,12 @@ export function playLandSound(
     ),
     hits: [
       {
+        voice: LANDING_VOICES[landing],
         at: delay,
-        gain: (isDenied ? 0.75 : 1) * (0.85 + 0.15 * size),
+        gain:
+          (isDenied || landing === "add" ? 0.68 : 0.85) * (0.85 + 0.15 * size),
         pan,
-        rate: (isDenied ? 0.82 : 1.08) - 0.07 * size,
-        lowpass: isDenied ? 520 : undefined,
+        rate: 1.05 - 0.05 * size,
       },
     ],
   });
@@ -456,21 +459,15 @@ export function playBreakUpSound({
     gain: 0.75 + 0.3 * Math.min(1.2, size),
     rise: isLeaving ? 0.3 : -0.3,
   });
-  const score: Score = {
-    grains,
-    air: [air],
-    hits: isLeaving
-      ? []
-      : [
-          {
-            at: delay + span * 0.93,
-            gain: 0.5,
-            pan: panAt(middleOf(rect)),
-            rate: 1.05 - 0.07 * size,
-            lowpass: 1100,
-          },
-        ],
-  };
+  const pan = panAt(middleOf(rect));
+  const hits: Hit[] = [];
+  if (!isLeaving) {
+    const at = delay + span * 0.93;
+    hits.push({ voice: "restore", at, gain: 0.55, pan, rate: 1 });
+  } else if (!joinedAt) {
+    hits.push({ voice: "remove", at: delay, gain: 0.52, pan, rate: 1 });
+  }
+  const score: Score = { grains, air: [air], hits };
   const stop = playScore(score);
   breaking.set(id, stop);
   window.setTimeout(() => {
@@ -482,6 +479,6 @@ export function playResizeSound(rect: DOMRect) {
   const pan = panAt(middleOf(rect));
   playScore({
     air: [{ at: 0, ms: RESIZE_MS, gain: 1, shape: SLAB_SPEED, pan: [pan] }],
-    hits: [{ at: 0, gain: 0.25, pan, rate: 1.25, lowpass: 1100 }],
+    hits: [{ voice: "step", at: 0, gain: 0.36, pan, rate: 1 }],
   });
 }

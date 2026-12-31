@@ -1,12 +1,17 @@
-import airUrl from "@renderer/assets/audio/widget-edit-air.wav";
-import grainOneUrl from "@renderer/assets/audio/widget-edit-grain-1.wav";
-import grainTwoUrl from "@renderer/assets/audio/widget-edit-grain-2.wav";
-import grainThreeUrl from "@renderer/assets/audio/widget-edit-grain-3.wav";
-import grainFourUrl from "@renderer/assets/audio/widget-edit-grain-4.wav";
-import hitOneUrl from "@renderer/assets/audio/widget-edit-hit-1.wav";
-import hitTwoUrl from "@renderer/assets/audio/widget-edit-hit-2.wav";
-import hitThreeUrl from "@renderer/assets/audio/widget-edit-hit-3.wav";
-import hitFourUrl from "@renderer/assets/audio/widget-edit-hit-4.wav";
+const VOICES = [
+  "enter",
+  "pick",
+  "drop",
+  "fit",
+  "deny",
+  "add",
+  "remove",
+  "restore",
+  "step",
+  "exit",
+] as const;
+
+export type Voice = (typeof VOICES)[number];
 
 export interface Grain {
   at: number;
@@ -16,7 +21,7 @@ export interface Grain {
 }
 
 export interface Hit extends Grain {
-  lowpass?: number;
+  voice: Voice;
 }
 
 export interface Air {
@@ -38,7 +43,7 @@ export type StopSound = () => void;
 interface Bank {
   air: AudioBuffer;
   grains: AudioBuffer[];
-  hits: AudioBuffer[];
+  hits: Map<Voice, AudioBuffer[]>;
 }
 
 type SinkContext = AudioContext & { setSinkId?: (id: string) => Promise<void> };
@@ -51,18 +56,25 @@ interface Output {
 }
 
 const SILENT = { sinkId: { type: "none" } } as AudioContextOptions;
-const GRAIN_URLS = [grainOneUrl, grainTwoUrl, grainThreeUrl, grainFourUrl];
-const HIT_URLS = [hitOneUrl, hitTwoUrl, hitThreeUrl, hitFourUrl];
+const SOUND_URLS = import.meta.glob<string>(
+  "@renderer/assets/audio/widget-edit/*.wav",
+  { eager: true, query: "?url&no-inline", import: "default" }
+);
 
-const AIR_GAIN = 0.14;
-const AIR_LOWPASS = 1200;
+const urlsOf = (name: string) =>
+  Object.entries(SOUND_URLS)
+    .filter(([path]) => path.includes(`/${name}-`))
+    .map(([, url]) => url);
+
+const AIR_GAIN = 0.125;
+const AIR_LOWPASS = 1000;
 const AIR_PITCH_SPREAD = 0.05;
-const GRAIN_GAIN = 0.07;
-const GRAIN_RATE = 0.9;
-const GRAIN_PITCH_SPREAD = 0.08;
-const HIT_GAIN = 0.27;
+const GRAIN_GAIN = 0.05;
+const GRAIN_PITCH_SPREAD = 0.025;
+const HIT_GAIN = 0.275;
 const HIT_GAIN_SPREAD = 0.05;
-const HIT_PITCH_SPREAD = 0.03;
+const HIT_PITCH_SPREAD = 0.025;
+const FIT_LEAD_SECONDS = 0.05;
 
 const ROOM_SECONDS = 0.22;
 const ROOM_DECAY_SECONDS = 0.045;
@@ -81,7 +93,7 @@ const TAIL_MS = 400;
 
 const files = new Map<string, Promise<ArrayBuffer>>();
 let output: Output | null = null;
-let lastHit = -1;
+const lastTakes = new Map<Voice, number>();
 
 const around = (spread: number) => 1 + (Math.random() * 2 - 1) * spread;
 
@@ -103,12 +115,15 @@ const loadFile = (url: string) => {
 const loadBank = async (audio: AudioContext): Promise<Bank> => {
   const decode = async (url: string) =>
     audio.decodeAudioData((await loadFile(url)).slice(0));
-  const [air, grains, hits] = await Promise.all([
-    decode(airUrl),
-    Promise.all(GRAIN_URLS.map(decode)),
-    Promise.all(HIT_URLS.map(decode)),
+  const decodeAll = (name: string) => Promise.all(urlsOf(name).map(decode));
+  const [[air], grains, hits] = await Promise.all([
+    decodeAll("air"),
+    decodeAll("grain"),
+    Promise.all(
+      VOICES.map(async (voice) => [voice, await decodeAll(voice)] as const)
+    ),
   ]);
-  return { air, grains, hits };
+  return { air, grains, hits: new Map(hits) };
 };
 
 function createRoom(audio: AudioContext) {
@@ -150,7 +165,7 @@ function openOutput(): Output {
 }
 
 export function preloadEditSounds() {
-  for (const url of [airUrl, ...GRAIN_URLS, ...HIT_URLS]) {
+  for (const url of Object.values(SOUND_URLS)) {
     loadFile(url).catch(() => undefined);
   }
 }
@@ -175,35 +190,26 @@ export function wakeEditSounds(): Output | null {
   }
 }
 
-const nextHit = (count: number) => {
-  let index = Math.floor(Math.random() * count);
-  if (count > 1 && index === lastHit) index = (index + 1) % count;
-  lastHit = index;
-  return index;
+const nextTake = (bank: Bank, voice: Voice) => {
+  const takes = bank.hits.get(voice) ?? [];
+  let index = Math.floor(Math.random() * takes.length);
+  if (index === lastTakes.get(voice)) index = (index + 1) % takes.length;
+  lastTakes.set(voice, index);
+  return takes[index];
 };
 
 function playVoice(
   bus: AudioNode,
   buffer: AudioBuffer,
   start: number,
-  { gain, pan, rate, lowpass }: Omit<Hit, "at">
+  { gain, pan, rate }: Omit<Grain, "at">
 ) {
   const { context } = bus;
   const source = new AudioBufferSourceNode(context, {
     buffer,
     playbackRate: rate,
   });
-  let sound: AudioNode = source;
-  if (lowpass) {
-    sound = sound.connect(
-      new BiquadFilterNode(context, {
-        type: "lowpass",
-        frequency: lowpass,
-        Q: 0.5,
-      })
-    );
-  }
-  sound
+  source
     .connect(new GainNode(context, { gain }))
     .connect(new StereoPannerNode(context, { pan }))
     .connect(bus);
@@ -287,25 +293,20 @@ export function playScore(score: Score): StopSound {
         playVoice(bus, buffer, Math.max(now, start), {
           gain: grain.gain * GRAIN_GAIN,
           pan: grain.pan,
-          rate: grain.rate * GRAIN_RATE * around(GRAIN_PITCH_SPREAD),
+          rate: grain.rate * around(GRAIN_PITCH_SPREAD),
         })
       );
     }
     for (const hit of score.hits ?? []) {
-      const start = zero + hit.at / 1000;
+      const lead = hit.voice === "fit" ? FIT_LEAD_SECONDS : 0;
+      const start = zero + hit.at / 1000 - lead;
       if (start < now - HIT_LATE_SECONDS) continue;
       ends.push(
-        playVoice(
-          bus,
-          bank.hits[nextHit(bank.hits.length)],
-          Math.max(now, start),
-          {
-            gain: hit.gain * HIT_GAIN * around(HIT_GAIN_SPREAD),
-            pan: hit.pan,
-            rate: hit.rate * around(HIT_PITCH_SPREAD),
-            lowpass: hit.lowpass,
-          }
-        )
+        playVoice(bus, nextTake(bank, hit.voice), Math.max(now, start), {
+          gain: hit.gain * HIT_GAIN * around(HIT_GAIN_SPREAD),
+          pan: hit.pan,
+          rate: hit.voice === "exit" ? 1 : hit.rate * around(HIT_PITCH_SPREAD),
+        })
       );
     }
     for (const air of score.air ?? []) {
