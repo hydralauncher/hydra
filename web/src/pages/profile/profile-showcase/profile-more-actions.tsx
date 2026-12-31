@@ -4,7 +4,6 @@ import {
   GraphIcon,
   KebabHorizontalIcon,
   PeopleIcon,
-  PersonAddIcon,
   TrophyIcon,
 } from "@primer/octicons-react";
 import { Button } from "@renderer/components";
@@ -13,15 +12,15 @@ import {
   type DropdownMenuItem,
 } from "@renderer/components/dropdown-menu/dropdown-menu";
 import { userProfileContext } from "@renderer/context";
-import { useUserDetails } from "@renderer/hooks";
+import { useFormat, useUserDetails } from "@renderer/hooks";
 import { bridge } from "@renderer/platform";
 import { AuthPage } from "@shared";
-import { AddFriendModal } from "../profile-content/add-friend-modal";
-import { AllBadgesModal } from "../profile-content/all-badges-modal";
-import { AllFriendsModal } from "../profile-content/all-friends-modal";
-import { StatsModal } from "../profile-content/showcase/stats-modal";
+import { BadgesDialog } from "../dialogs/badges-dialog";
+import { StatsDialog } from "../dialogs/stats-dialog";
+import { FriendsDialog } from "../profile-widgets/widgets/friends-dialog";
+import "./profile-menu.scss";
 
-type OpenWindow = "friends" | "add-friend" | "badges" | "stats";
+type OpenWindow = "friends" | "badges" | "stats";
 
 interface ProfileMoreActionsProps {
   isLocked: boolean;
@@ -42,9 +41,15 @@ export function ProfileMoreActions({
   const { userProfile, isMe } = useContext(userProfileContext);
   const { userDetails } = useUserDetails();
   const [openWindow, setOpenWindow] = useState<OpenWindow | null>(null);
+  const { formatNumber } = useFormat();
   const buttonRef = useRef<HTMLButtonElement>(null);
 
   if (!userProfile) return null;
+
+  const totalFriends = userProfile.totalFriends ?? null;
+
+  const openAfterMenu = (next: OpenWindow) =>
+    window.setTimeout(() => setOpenWindow(next));
 
   const closeWindow = () => {
     setOpenWindow(null);
@@ -56,44 +61,41 @@ export function ProfileMoreActions({
       void bridge.openAuthWindow(AuthPage.SignIn);
       return;
     }
-    setOpenWindow("friends");
+    openAfterMenu("friends");
   };
 
   return (
     <>
       <DropdownMenu
         align="end"
+        className="profile-menu"
         title={t("profile_more_actions")}
         focusOnClose={buttonRef}
         items={[
           ...leadingItems,
           {
             label: t("friends"),
+            detail:
+              totalFriends === null ? undefined : formatNumber(totalFriends),
             icon: <PeopleIcon />,
             show: !isLocked,
             track: "profile_friends",
             onClick: openFriends,
           },
           {
-            label: t("add_friends"),
-            icon: <PersonAddIcon />,
-            show: isMe,
-            track: "friend_add",
-            onClick: () => setOpenWindow("add-friend"),
-          },
-          {
             label: t("badges"),
+            detail: formatNumber(userProfile.badges.length),
             icon: <TrophyIcon />,
             show: !isLocked && userProfile.badges.length > 0,
             track: "profile_badges",
-            onClick: () => setOpenWindow("badges"),
+            onClick: () => openAfterMenu("badges"),
           },
           {
             label: t("stats_and_activity"),
             icon: <GraphIcon />,
             show: !isLocked,
             track: "profile_stats",
-            onClick: () => setOpenWindow("stats"),
+            onClick: () => openAfterMenu("stats"),
           },
           ...trailingItems,
         ]}
@@ -112,18 +114,17 @@ export function ProfileMoreActions({
         </Button>
       </DropdownMenu>
 
-      <AllFriendsModal
-        visible={openWindow === "friends"}
-        onClose={closeWindow}
-        userId={userProfile.id}
-        isMe={isMe}
-      />
-      <AddFriendModal
-        visible={openWindow === "add-friend"}
-        onClose={closeWindow}
-      />
-      <AllBadgesModal visible={openWindow === "badges"} onClose={closeWindow} />
-      <StatsModal visible={openWindow === "stats"} onClose={closeWindow} />
+      {openWindow === "friends" && (
+        <FriendsDialog
+          userId={userProfile.id}
+          isMe={isMe}
+          total={totalFriends}
+          online={null}
+          onClose={closeWindow}
+        />
+      )}
+      {openWindow === "badges" && <BadgesDialog onClose={closeWindow} />}
+      {openWindow === "stats" && <StatsDialog onClose={closeWindow} />}
     </>
   );
 }

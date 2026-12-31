@@ -25,7 +25,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { getCloudStatus, getGame, getShortcut } from "./backend";
-import { buttonStatus } from "./format";
+import { LOCALE, buttonStatus } from "./format";
 import { BADGES, MARK, type GlyphName } from "./glyphs";
 import { useNow } from "./hooks";
 import { loadSaves } from "./sessions";
@@ -207,7 +207,7 @@ interface Words {
 function steamPlaytime(minutes: number): string {
   if (minutes < 120) return `${minutes} minutes`;
   const hours = Math.round(minutes / 6) / 10;
-  return `${hours.toLocaleString(undefined, { maximumFractionDigits: 1 })} hours`;
+  return `${hours.toLocaleString(LOCALE, { maximumFractionDigits: 1 })} hours`;
 }
 
 /**

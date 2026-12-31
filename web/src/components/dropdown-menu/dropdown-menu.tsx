@@ -1,9 +1,11 @@
 import * as DropdownMenuPrimitive from "@radix-ui/react-dropdown-menu";
+import cn from "classnames";
 import "./dropdown-menu.scss";
 
 export interface DropdownMenuItem {
   icon?: React.ReactNode;
   label: string;
+  detail?: string;
   disabled?: boolean;
   /** Red, like the context menu's destructive items. */
   danger?: boolean;
@@ -16,6 +18,7 @@ export interface DropdownMenuItem {
 interface DropdownMenuProps {
   children: React.ReactNode;
   title?: string;
+  className?: string;
   loop?: boolean;
   items: DropdownMenuItem[];
   sideOffset?: number;
@@ -29,6 +32,7 @@ interface DropdownMenuProps {
 export function DropdownMenu({
   children,
   title,
+  className,
   items,
   sideOffset = 5,
   side = "bottom",
@@ -56,11 +60,12 @@ export function DropdownMenu({
             focusOnClose
               ? (event) => {
                   event.preventDefault();
+                  if (document.querySelector("[data-hydra-dialog]")) return;
                   focusOnClose.current?.focus({ preventScroll: true });
                 }
               : undefined
           }
-          className="dropdown-menu__content"
+          className={cn("dropdown-menu__content", className)}
         >
           {title && (
             <DropdownMenuPrimitive.Group className="dropdown-menu__group">
@@ -88,6 +93,11 @@ export function DropdownMenu({
                       </div>
                     )}
                     {item.label}
+                    {item.detail && (
+                      <span className="dropdown-menu__item-detail">
+                        {item.detail}
+                      </span>
+                    )}
                   </DropdownMenuPrimitive.Item>
                 )
             )}

@@ -5,7 +5,6 @@ use hydra_core::api::Options;
 use hydra_core::checkout::{self, CheckoutOptions};
 use hydra_core::{config, library_sync};
 use hydra_db::keys;
-use reqwest::Url;
 use serde_json::{Value, json};
 
 use crate::app::App;
@@ -14,26 +13,23 @@ use crate::{Res, fail};
 /// The backend runs one command at a time: a running game's wait meanwhile.
 const TOTALS_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(4);
 
-const DAY_MS: i64 = 24 * 60 * 60 * 1000;
-/// A subscription Hydra gave for good still has an end, decades away. An end
-/// this far off is none.
-const NO_END_MS: i64 = 10 * 365 * DAY_MS;
-
 /// The account, asked from the API; without a connection, what the launcher's
 /// data has of it.
 pub fn view(app: &App) -> Value {
     app.refresh_user();
     let user: Value = app.db.get(keys::USER).unwrap_or(Value::Null);
     let text = |name: &str| user.get(name).and_then(Value::as_str);
+    let now = chrono::Utc::now().timestamp_millis();
     json!({
         "id": text("id"),
         "displayName": text("displayName"),
         "username": text("username"),
         "profileImageUrl": text("profileImageUrl"),
+        "backgroundImageUrl": text("backgroundImageUrl"),
         "createdAt": text("createdAt"),
-        "profileUrl": text("id").and_then(|id| profile_url(&config::web_url(), id)),
         "hasCloud": app.cloud_ctx().has_active_subscription(),
-        "cloudEndsAt": cloud_end(&user, chrono::Utc::now().timestamp_millis()),
+        "cloudEndsAt": cloud_end(&user),
+        "cloudRenews": cloud_renews(&user, now),
     })
 }
 
@@ -65,27 +61,25 @@ fn profile_totals(app: &App, id: &str) -> Value {
         })
 }
 
-/// The account's page on the web app, `None` in a build without its address.
-fn profile_url(web: &str, id: &str) -> Option<String> {
-    let mut url = Url::parse(web).ok()?;
-    url.path_segments_mut()
-        .ok()?
-        .pop_if_empty()
-        .extend(["profile", id]);
-    Some(url.into())
+/// When Hydra Cloud ends, ended, or is next paid: `None` for an account that
+/// never had it.
+fn cloud_end(user: &Value) -> Option<&str> {
+    let expires = user.pointer("/subscription/expiresAt")?;
+    library_sync::date_ms(expires)?;
+    expires.as_str()
 }
 
-/// When Hydra Cloud ends, or ended: `None` for an account that never had it,
-/// or whose subscription renews by itself or has no real end.
-fn cloud_end(user: &Value, now_ms: i64) -> Option<&str> {
-    let subscription = user.get("subscription")?;
-    let expires = subscription.get("expiresAt")?;
-    let left = library_sync::date_ms(expires)? - now_ms;
-    let renews = subscription.get("status").and_then(Value::as_str) == Some("active");
-    if left > 0 && (renews || left > NO_END_MS) {
-        return None;
-    }
-    expires.as_str()
+/// Whether the subscription pays itself again at its end (the launcher's
+/// rule: still running, and its status active).
+fn cloud_renews(user: &Value, now_ms: i64) -> bool {
+    let Some(subscription) = user.get("subscription") else {
+        return false;
+    };
+    let running = subscription
+        .get("expiresAt")
+        .and_then(library_sync::date_ms)
+        .is_some_and(|end| end > now_ms);
+    running && subscription.get("status").and_then(Value::as_str) == Some("active")
 }
 
 /// The checkout page, signed in as this account (the launcher's own button).
@@ -117,29 +111,29 @@ mod tests {
 
     const NOW: i64 = 1_798_588_800_000; // 2026-12-30
 
-    fn end(status: &str, expires: &str) -> Option<String> {
-        let user = json!({ "subscription": { "status": status, "expiresAt": expires } });
-        cloud_end(&user, NOW).map(str::to_string)
+    fn user(status: &str, expires: &str) -> Value {
+        json!({ "subscription": { "status": status, "expiresAt": expires } })
     }
 
     #[test]
     fn cloud_ends() {
         let soon = "2027-01-05T00:00:00.000Z";
-        let past = "2026-11-05T00:00:00.000Z";
-        assert_eq!(end("active", soon), None);
-        assert_eq!(end("cancelled", soon).as_deref(), Some(soon));
-        assert_eq!(end("active", past).as_deref(), Some(past));
-        assert_eq!(end("cancelled", "2099-11-02T00:00:00.000Z"), None);
-        assert_eq!(cloud_end(&json!({ "subscription": null }), NOW), None);
-        assert_eq!(cloud_end(&Value::Null, NOW), None);
+        let far = "2099-11-02T00:00:00.000Z";
+        assert_eq!(cloud_end(&user("active", soon)), Some(soon));
+        assert_eq!(cloud_end(&user("cancelled", far)), Some(far));
+        assert_eq!(cloud_end(&json!({ "subscription": null })), None);
+        assert_eq!(cloud_end(&Value::Null), None);
     }
 
     #[test]
-    fn profile_urls() {
-        let url = |web| profile_url(web, "AbCd1234");
-        let expected = Some("https://app.example/profile/AbCd1234".to_string());
-        assert_eq!(url("https://app.example"), expected);
-        assert_eq!(url("https://app.example/"), expected);
-        assert_eq!(url(""), None);
+    fn cloud_renewal() {
+        let soon = "2027-01-05T00:00:00.000Z";
+        assert!(cloud_renews(&user("active", soon), NOW));
+        assert!(!cloud_renews(&user("cancelled", soon), NOW));
+        assert!(!cloud_renews(
+            &user("active", "2026-11-05T00:00:00.000Z"),
+            NOW
+        ));
+        assert!(!cloud_renews(&json!({ "subscription": null }), NOW));
     }
 }

@@ -18,9 +18,9 @@ interface EditTrayProps {
   label: string;
   variant: TrayVariant;
   box: TrayBox | null;
-  onBoxChange: (box: AreaRect) => void;
-  onFocus: (event: ReactFocusEvent<HTMLElement>) => void;
-  onBlur: (event: ReactFocusEvent<HTMLElement>) => void;
+  onBoxChange?: (box: AreaRect) => void;
+  onFocus?: (event: ReactFocusEvent<HTMLElement>) => void;
+  onBlur?: (event: ReactFocusEvent<HTMLElement>) => void;
   children: ReactNode;
 }
 
@@ -122,7 +122,7 @@ export function EditTray({
         tray.style.left = `${next.x}px`;
         tray.style.top = `${next.y}px`;
       },
-      () => onBoxChange(next)
+      () => onBoxChange?.(next)
     );
   };
 
@@ -154,7 +154,7 @@ export function EditTray({
         tray.style.width = `${next.w}px`;
         tray.style.height = `${next.h}px`;
       },
-      () => onBoxChange(next)
+      () => onBoxChange?.(next)
     );
   };
 

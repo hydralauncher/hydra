@@ -632,7 +632,7 @@ function Captures({
       {!isPhone && chips}
 
       {renderContent()}
-      <div ref={endRef} />
+      <div ref={endRef} className="captures__end" />
 
       {viewer}
       <ScreenshotLightbox collection={shots.collection} />

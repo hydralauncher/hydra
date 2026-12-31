@@ -1,3 +1,4 @@
+@use "../edit/edit-tokens";
 @use "../../../../scss/globals.scss";
 
 .friends-avatar {
@@ -36,7 +37,7 @@
     box-sizing: border-box;
     width: 10px;
     height: 10px;
-    border: 2px solid var(--friends-surface, #141414);
+    border: 2px solid var(--friends-surface, edit-tokens.$widget-bg);
     border-radius: 50%;
     background: #6b6d76;
 

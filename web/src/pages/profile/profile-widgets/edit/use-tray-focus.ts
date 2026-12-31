@@ -71,6 +71,9 @@ export function useTrayFocus(
           `[data-wid="${CSS.escape(before.widgetId)}"]`
         )
       : null;
+    const opener = document.querySelector<HTMLElement>(
+      `[data-media="${before.variant}"]`
+    );
     const isLeftOnWidget =
       !isKeyboard.current &&
       widget !== null &&
@@ -78,7 +81,8 @@ export function useTrayFocus(
 
     if (!variant) {
       isInside.current = false;
-      if (wouldLose || isLeftOnWidget) giveBack(widget ?? addRef.current);
+      if (wouldLose || isLeftOnWidget)
+        giveBack(widget ?? opener ?? addRef.current);
       return;
     }
 

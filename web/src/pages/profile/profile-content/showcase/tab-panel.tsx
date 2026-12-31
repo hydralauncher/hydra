@@ -6,6 +6,7 @@ import "./showcase.scss";
 
 const SLIDE_OFFSET_PX = 10;
 const SLIDE_SECONDS = 0.2;
+const EXIT_SECONDS = 0.12;
 
 interface TabPanelProps {
   variant?: "default" | "missions";
@@ -26,7 +27,11 @@ export function TabPanel({
       })}
       initial={isMotionReduced ? false : { opacity: 0, x: -offset }}
       animate={{ opacity: 1, x: 0 }}
-      exit={{ opacity: 0, x: offset }}
+      exit={{
+        opacity: 0,
+        x: offset,
+        transition: { duration: isMotionReduced ? 0 : EXIT_SECONDS },
+      }}
       transition={{ duration: isMotionReduced ? 0 : SLIDE_SECONDS }}
     >
       {children}

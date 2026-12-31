@@ -106,7 +106,6 @@ export const BUTTON_NAMES = [
   "profile_copy_code",
   "profile_badges",
   "profile_friends",
-  "profile_customize_widgets",
   "profile_more",
   "profile_stats",
   "profile_tab_retry",

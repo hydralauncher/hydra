@@ -68,6 +68,7 @@ pub fn view(app: &App, game: &Obj) -> Value {
         "iconUrl": field("iconUrl"),
         "libraryHeroImageUrl": field("libraryHeroImageUrl"),
         "coverImageUrl": field("coverImageUrl"),
+        "igdbId": game.get(hydra_core::igdb::FIELD).and_then(Value::as_i64),
         "executablePath": text(game, "executablePath"),
         "playTimeInMilliseconds": game.get("playTimeInMilliseconds").and_then(Value::as_f64).unwrap_or(0.0),
         "lastTimePlayed": game.get("lastTimePlayed").cloned().unwrap_or(Value::Null),

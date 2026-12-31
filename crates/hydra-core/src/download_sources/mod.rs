@@ -31,7 +31,6 @@ use crate::work_pace;
 mod catalogue;
 mod feed;
 mod fetch;
-pub mod import;
 mod index_file;
 mod known_matches;
 mod matcher;

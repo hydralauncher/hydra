@@ -21,6 +21,7 @@ export interface TrayPlace {
 
 export const TRAY_WIDTH = 356;
 const TRAY_HEIGHT = 540;
+const MEDIA_HEIGHTS = { avatar: TRAY_HEIGHT, banner: 644 };
 const TRAY_SHORT_HEIGHT = 420;
 const TRAY_MIN_HEIGHT = 280;
 const SIDE_MARGIN = 16;
@@ -122,6 +123,21 @@ export function placeTray(
   }
 
   return best ?? { x: SIDE_MARGIN, y: MIN_TOP, h: tall, side: "left" };
+}
+
+export function placeBeside(
+  area: AreaSize,
+  top: number,
+  media: keyof typeof MEDIA_HEIGHTS
+): TrayPlace {
+  const bottom = area.height - BAR_SPACE;
+  const y = Math.max(MIN_TOP, top + SIDE_MARGIN, bottom - MEDIA_HEIGHTS[media]);
+  return {
+    x: Math.round(area.width - TRAY_WIDTH - SIDE_MARGIN),
+    y: Math.round(Math.min(y, Math.max(MIN_TOP, bottom - TRAY_MIN_HEIGHT))),
+    h: Math.round(Math.max(TRAY_MIN_HEIGHT, bottom - y)),
+    side: "right",
+  };
 }
 
 export const covers = (box: AreaRect, keep: AreaRect) =>
