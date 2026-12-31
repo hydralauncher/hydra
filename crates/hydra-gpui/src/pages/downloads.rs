@@ -66,6 +66,8 @@ pub struct DownloadsPage {
     bars: HashMap<String, Tween>,
     logo_hover: Tween,
     last_packet_game: Option<String>,
+    /// The packets the speed history has seen
+    packets: u64,
     /// Whether a finished download's folder has an installer: the live answer
     /// per game id, with the folder key (folderName:extracting) it was
     /// checked for.
@@ -281,8 +283,12 @@ impl DownloadsPage {
     pub fn new(cx: &mut Context<Self>) -> Self {
         let observe = downloads::state(cx).map(|state| {
             cx.observe(&state, |page: &mut Self, state, cx| {
-                let packet = state.read(cx).last_packet.clone();
-                page.on_progress(packet.as_ref());
+                let state = state.read(cx);
+                // other changes redraw too: they are no new speed sample
+                if page.packets != state.packets {
+                    page.packets = state.packets;
+                    page.on_progress(state.last_packet.clone().as_ref());
+                }
                 cx.notify();
             })
         });
@@ -297,6 +303,7 @@ impl DownloadsPage {
             bars: HashMap::new(),
             logo_hover: Tween::new(0.0, 200.0, ease),
             last_packet_game: None,
+            packets: 0,
             installers: HashMap::new(),
             installer_request: String::new(),
             job_progress: Tween::new(0.0, 300.0, ease),
@@ -2164,7 +2171,7 @@ fn show_row_menu(
                 tr("downloads.verify_files"),
                 "shield-check",
             )),
-            None => {}
+            Some(Verification::Stopping { .. }) | None => {}
         }
         // a verification holds the torrent: seeding waits for it
         if downloader == Some(Downloader::Torrent) && verification.is_none() {
@@ -2349,6 +2356,7 @@ impl Render for DownloadsPage {
             let s = state_entity.read(cx);
             Downloads {
                 last_packet: s.last_packet.clone(),
+                packets: s.packets,
                 extraction: s.extraction.clone(),
                 revision: s.revision,
                 seeding: s.seeding.clone(),

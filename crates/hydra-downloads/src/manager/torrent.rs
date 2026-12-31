@@ -583,9 +583,11 @@ impl Manager {
         download.insert("shouldSeed".into(), json!(false));
         layout::put(&self.db, &download);
         self.emit(Event::Updated);
-        if let Err(error) = self.pause_seeding(&id) {
-            log::error!("[DownloadManager] Failed to pause seeding {id}: {error}");
-        }
+        self.instead_of_verifying(&id, || {
+            if let Err(error) = self.pause_seeding(&id) {
+                log::error!("[DownloadManager] Failed to pause seeding {id}: {error}");
+            }
+        });
     }
 
     /// The record seeds again, then the engine.
@@ -602,9 +604,11 @@ impl Manager {
         download.insert("shouldSeed".into(), json!(true));
         layout::put(&self.db, &download);
         self.emit(Event::Updated);
-        if let Err(error) = self.resume_seeding(&download) {
-            log::error!("[DownloadManager] Failed to resume seeding {id}: {error}");
-        }
+        self.instead_of_verifying(&id, || {
+            if let Err(error) = self.resume_seeding(&download) {
+                log::error!("[DownloadManager] Failed to resume seeding {id}: {error}");
+            }
+        });
     }
 
     /// Every 2 seconds: a seeding torrent whose files went missing stops

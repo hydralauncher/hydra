@@ -31,6 +31,8 @@ pub struct Downloads {
     /// The extraction in progress: (the game's visible id, progress)
     pub extraction: Option<(String, f64)>,
     pub revision: u64,
+    /// Moves with every progress packet, and only then.
+    pub packets: u64,
     /// The game ids the torrent engine seeds.
     pub seeding: Vec<String>,
     /// What each of them uploads: (bytes per second, peers).
@@ -301,6 +303,7 @@ fn on_event(event: Event, cx: &mut App) {
                     d.resuming.remove(&packet.game_id);
                 }
                 d.last_packet = packet;
+                d.packets += 1;
             })
         }
         Event::Updated => {

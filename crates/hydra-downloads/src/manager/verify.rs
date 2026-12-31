@@ -32,7 +32,18 @@ pub enum Verification {
     Checking { run: u64, progress: f64 },
     /// The check found `bytes` of `size` missing or damaged.
     Damaged { bytes: f64, size: f64 },
+    /// Stopped, but the engine is not done with it: it has not answered the
+    /// start (`starting`), or could not let go of the torrent. Nobody is
+    /// shown this one, and no other check starts meanwhile.
+    Stopping {
+        run: u64,
+        starting: bool,
+        tries: u32,
+    },
 }
+
+/// How often the engine is asked again to let go of a verified torrent.
+const MAX_RELEASE_RETRIES: u32 = 5;
 
 impl Verification {
     fn is_run(&self, wanted: u64) -> bool {
@@ -68,6 +79,14 @@ pub fn check_result(payload: &Value) -> CheckResult {
     } else {
         CheckResult::Damaged { bytes, size }
     }
+}
+
+fn shown(verifications: &HashMap<String, Verification>) -> HashMap<String, Verification> {
+    verifications
+        .iter()
+        .filter(|(_, v)| !matches!(v, Verification::Stopping { .. }))
+        .map(|(id, v)| (id.clone(), v.clone()))
+        .collect()
 }
 
 fn is_extracting(download: &Download) -> bool {
@@ -122,13 +141,13 @@ impl Manager {
 
     /// The verifications that run or found damage, by download id.
     pub fn verifications(&self) -> HashMap<String, Verification> {
-        self.verifications_lock().clone()
+        shown(&self.verifications_lock())
     }
 
     /// Sent under the lock, so the listener hears the states in their order.
     fn emit_verifications(&self) {
         let verifications = self.verifications_lock();
-        self.emit(Event::Verifications(verifications.clone()));
+        self.emit(Event::Verifications(shown(&verifications)));
     }
 
     /// Starts checking a finished torrent's files. `Err` is the engine's
@@ -147,11 +166,14 @@ impl Manager {
         {
             let _turn = self.verification_turn();
             let mut verifications = self.verifications_lock();
-            if matches!(
-                verifications.get(&id),
-                Some(Verification::Starting { .. } | Verification::Checking { .. })
-            ) {
-                return Ok(());
+            match verifications.get(&id) {
+                Some(Verification::Starting { .. } | Verification::Checking { .. }) => {
+                    return Ok(());
+                }
+                Some(Verification::Stopping { .. }) => {
+                    return Err("verification_stopping".into());
+                }
+                Some(Verification::Damaged { .. }) | None => {}
             }
             verifications.insert(id.clone(), Verification::Starting { run });
         }
@@ -160,63 +182,135 @@ impl Manager {
         let started = self
             .torrent_call("action", payload, timeout)
             .map(|_| Verification::Checking { run, progress: 0.0 });
-        let next = started.as_ref().ok().cloned();
-        let turn = self.verification_turn();
-        if !self.advance(&id, run, next) {
-            // Stopped meanwhile: the engine may have taken it after the stop.
-            // Unless another check owns the torrent now, let go of it.
-            if !self.verifications_lock().contains_key(&id) {
-                self.settle_verified_torrent(&id);
+        let _turn = self.verification_turn();
+        let current = self.verifications_lock().get(&id).cloned();
+        match current {
+            Some(Verification::Starting { run: owner }) if owner == run => {
+                match &started {
+                    Ok(checking) => {
+                        self.advance(&id, run, checking.clone());
+                    }
+                    // it was seeding: it seeds again
+                    Err(_) => self.release_verified_torrent(&id, run, 0),
+                }
+                self.emit_verifications();
+                started.map(|_| ())
             }
-            return Ok(());
+            // stopped meanwhile: the engine may have taken it after the stop
+            Some(Verification::Stopping { run: owner, .. }) if owner == run => {
+                self.release_verified_torrent(&id, run, 0);
+                Ok(())
+            }
+            _ => Ok(()),
         }
-        self.emit_verifications();
-        if started.is_err() {
-            // it was seeding: it seeds again
-            self.settle_verified_torrent(&id);
-        }
-        drop(turn);
-        started.map(|_| ())
     }
 
-    /// Moves the verification `run` of `id` on (`None`: it is over). False
-    /// when it was stopped or replaced meanwhile.
-    fn advance(&self, id: &str, run: u64, next: Option<Verification>) -> bool {
+    /// Moves the running verification `run` of `id` on. False when it was
+    /// stopped or replaced meanwhile.
+    fn advance(&self, id: &str, run: u64, next: Verification) -> bool {
         let mut verifications = self.verifications_lock();
         if !verifications.get(id).is_some_and(|v| v.is_run(run)) {
             return false;
         }
-        match next {
-            Some(next) => verifications.insert(id.to_string(), next),
-            None => verifications.remove(id),
-        };
+        verifications.insert(id.to_string(), next);
         true
     }
 
-    /// The engine keeps a seeding torrent and lets go of the others.
-    fn settle_verified_torrent(&self, id: &str) {
+    /// The engine keeps a seeding torrent and lets go of the others. One that
+    /// downloads again is not the verification's any more.
+    fn settle_verified_torrent(&self, id: &str) -> Result<(), String> {
         let download = layout::get(&self.db, id);
-        let seeding = download
-            .as_ref()
-            .is_some_and(|d| layout::status(d) == "seeding");
-        let result = match download {
-            Some(download) if seeding => self.resume_seeding(&download),
-            _ => self.pause_seeding(id),
-        };
-        if let Err(error) = result {
+        match download.as_ref().map(layout::status) {
+            Some("seeding") => self.resume_seeding(download.as_ref().expect("it has a status")),
+            None | Some("complete" | "removed") => self.pause_seeding(id),
+            Some(_) => Ok(()),
+        }
+    }
+
+    /// Ends the verification `run` once the engine is done with its torrent:
+    /// until then it stays as `Stopping` and is tried again.
+    fn release_verified_torrent(&self, id: &str, run: u64, tries: u32) {
+        let settled = self.settle_verified_torrent(id);
+        if let Err(error) = &settled {
             log::error!("[DownloadManager] Failed to settle verified torrent {id}: {error}");
         }
+        let mut verifications = self.verifications_lock();
+        if settled.is_ok() || tries >= MAX_RELEASE_RETRIES {
+            verifications.remove(id);
+        } else {
+            verifications.insert(
+                id.to_string(),
+                Verification::Stopping {
+                    run,
+                    starting: false,
+                    tries: tries + 1,
+                },
+            );
+        }
+    }
+
+    /// Takes the verification of `id` away from the user (its turn is taken).
+    /// One the engine has not answered yet stays as `Stopping`: its request
+    /// may still arrive, and must not meet a newer one.
+    fn forget_verification(&self, id: &str) {
+        let mut verifications = self.verifications_lock();
+        match verifications.get(id) {
+            None | Some(Verification::Stopping { .. }) => return,
+            Some(Verification::Starting { run }) => {
+                let run = *run;
+                verifications.insert(
+                    id.to_string(),
+                    Verification::Stopping {
+                        run,
+                        starting: true,
+                        tries: 0,
+                    },
+                );
+            }
+            Some(_) => {
+                verifications.remove(id);
+            }
+        }
+        drop(verifications);
+        self.emit_verifications();
+    }
+
+    /// Runs `action`, which takes the torrent over (to seed it or to let go
+    /// of it), after the end of its verification.
+    pub(crate) fn instead_of_verifying(&self, id: &str, action: impl FnOnce()) {
+        let _turn = self.verification_turn();
+        self.forget_verification(id);
+        action();
     }
 
     /// Stops a running check, or forgets the damage one found.
     pub fn stop_verifying(&self, shop: &str, object_id: &str) {
         let id = format!("{shop}:{object_id}");
         let _turn = self.verification_turn();
-        if self.verifications_lock().remove(&id).is_none() {
-            return;
+        let current = self.verifications_lock().get(&id).cloned();
+        match current {
+            None | Some(Verification::Stopping { .. }) => {}
+            Some(Verification::Starting { .. }) => {
+                self.forget_verification(&id);
+                // ends a start that waits for the torrent's metadata; the
+                // start itself settles the torrent
+                if let Err(error) = self.settle_verified_torrent(&id) {
+                    log::error!("[DownloadManager] Failed to stop verifying {id}: {error}");
+                }
+            }
+            Some(Verification::Checking { run, .. }) => {
+                self.forget_verification(&id);
+                self.release_verified_torrent(&id, run, 0);
+            }
+            Some(Verification::Damaged { .. }) => {
+                self.forget_verification(&id);
+                if let Err(error) = self.settle_verified_torrent(&id) {
+                    log::error!(
+                        "[DownloadManager] Failed to settle verified torrent {id}: {error}"
+                    );
+                }
+            }
         }
-        self.emit_verifications();
-        self.settle_verified_torrent(&id);
     }
 
     /// Downloads again what the check found damaged: the record turns into
@@ -262,15 +356,39 @@ impl Manager {
         // a download deleted or started again takes its damage with it
         let stale: Vec<String> = self
             .verifications_lock()
-            .keys()
-            .filter(|id| !layout::get(&self.db, id).is_some_and(|d| can_verify(&d)))
-            .cloned()
+            .iter()
+            .filter(|(id, v)| {
+                !matches!(v, Verification::Stopping { .. })
+                    && !layout::get(&self.db, id).is_some_and(|d| can_verify(&d))
+            })
+            .map(|(id, _)| id.clone())
             .collect();
+        self.retry_releases();
         for id in &stale {
             self.drop_stale_verification(id);
         }
         for (id, run) in checking.iter().filter(|(id, _)| !stale.contains(id)) {
             self.watch_verification(id, *run);
+        }
+    }
+
+    /// The stopped checks the engine could not let go of yet.
+    fn retry_releases(&self) {
+        let _turn = self.verification_turn();
+        let waiting: Vec<(String, u64, u32)> = self
+            .verifications_lock()
+            .iter()
+            .filter_map(|(id, v)| match v {
+                Verification::Stopping {
+                    run,
+                    starting: false,
+                    tries,
+                } => Some((id.clone(), *run, *tries)),
+                _ => None,
+            })
+            .collect();
+        for (id, run, tries) in waiting {
+            self.release_verified_torrent(&id, run, tries);
         }
     }
 
@@ -296,8 +414,7 @@ impl Manager {
                 return;
             }
         }
-        self.verifications_lock().remove(id);
-        self.emit_verifications();
+        self.forget_verification(id);
     }
 
     fn watch_verification(&self, id: &str, run: u64) {
@@ -324,21 +441,19 @@ impl Manager {
         // The torrent is settled before the outcome shows: a Repair or a new
         // check that starts from it must find the engine done with this one.
         let result = check_result(&response);
-        let next = match result {
-            CheckResult::Running { progress } => Some(Verification::Checking { run, progress }),
+        match result {
+            CheckResult::Running { progress } => {
+                self.advance(id, run, Verification::Checking { run, progress });
+            }
             CheckResult::Damaged { bytes, size } => {
                 // The engine keeps the checked torrent for the repair, and
                 // stops uploading files that are not whole.
                 self.pause_torrent(id);
-                Some(Verification::Damaged { bytes, size })
+                self.advance(id, run, Verification::Damaged { bytes, size });
             }
             CheckResult::Intact | CheckResult::Failed => {
-                self.settle_verified_torrent(id);
-                None
+                self.release_verified_torrent(id, run, 0);
             }
-        };
-        if !self.advance(id, run, next) {
-            return;
         }
         drop(turn);
         self.emit_verifications();
@@ -696,6 +811,68 @@ mod tests {
             setup.manager.verifications().get(ID),
             Some(Verification::Checking { run: 1, .. })
         ));
+    }
+
+    #[test]
+    fn a_stopped_start_is_over_before_the_next_check() {
+        let setup = Setup::new("late", "complete");
+        setup.on_action(|manager, action| {
+            if action == "verify" {
+                manager.stop_verifying("custom", "verify");
+                assert!(manager.verifications().is_empty());
+                // the engine has not answered the first start yet
+                assert!(manager.verify_files("custom", "verify").is_err());
+            }
+        });
+        setup.verify();
+        *setup.engine.hook.lock().unwrap() = None;
+        setup.verify();
+        assert!(setup.manager.verifications().contains_key(ID));
+        assert_eq!(
+            setup.actions(),
+            ["verify", "pause_seeding", "pause_seeding", "verify"]
+        );
+    }
+
+    #[test]
+    fn a_failed_stop_is_tried_again() {
+        let setup = Setup::new("retry", "complete");
+        setup.verify();
+        *setup.engine.broken.lock().unwrap() = Some("pause_seeding");
+        setup.manager.stop_verifying("custom", "verify");
+        assert!(setup.manager.verify_files("custom", "verify").is_err());
+        *setup.engine.broken.lock().unwrap() = None;
+        setup.manager.watch_verifications();
+        setup.verify();
+        assert_eq!(
+            setup.actions(),
+            ["verify", "pause_seeding", "pause_seeding", "verify"]
+        );
+    }
+
+    #[test]
+    fn a_stop_that_never_works_gives_up() {
+        let setup = Setup::new("gives-up", "complete");
+        setup.verify();
+        *setup.engine.broken.lock().unwrap() = Some("pause_seeding");
+        setup.manager.stop_verifying("custom", "verify");
+        for _ in 0..MAX_RELEASE_RETRIES {
+            setup.manager.watch_verifications();
+        }
+        setup.verify();
+    }
+
+    #[test]
+    fn seeding_ends_a_running_check() {
+        let setup = Setup::new("seeded", "complete");
+        setup.verify();
+        // the torrent that seeds must not count as the check's result
+        setup.answers(json!({ "status": status::SEEDING }));
+        setup.manager.resume_game_seed("custom", "verify");
+        setup.manager.watch_verifications();
+        assert!(setup.manager.verifications().is_empty());
+        assert!(!setup.heard(|e| matches!(e, Event::Verified { .. })));
+        assert_eq!(setup.actions(), ["verify", "resume_seeding"]);
     }
 
     #[test]
