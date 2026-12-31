@@ -106,6 +106,8 @@ export interface PagePainter {
   paint: (t: number) => void;
 }
 
+export const PAGE_OVERSAMPLE = 1.6;
+
 const TILE_W = 112;
 const TILE_H = 180;
 
@@ -131,7 +133,7 @@ export async function createPagePainter(
     tiles.drawImage(rise, 0, 0);
     lift = tiles.getImageData(0, 0, TILE_W * 3, TILE_H).data;
   }
-  const density = Math.max(1, window.devicePixelRatio);
+  const density = Math.max(1, window.devicePixelRatio / PAGE_OVERSAMPLE);
   const page = context(
     Math.round(sources.width * density),
     Math.round(sources.height * density)

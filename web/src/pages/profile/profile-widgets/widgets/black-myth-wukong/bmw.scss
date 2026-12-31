@@ -1,5 +1,6 @@
 $font: "Crimson Wukong", georgia, serif;
 $reveal: 0.8s steps(24, jump-none);
+$selected-name-end-padding: 20%;
 
 .bmw-wk {
   position: absolute;
@@ -857,10 +858,16 @@ $reveal: 0.8s steps(24, jump-none);
 
   &[aria-pressed="true"] {
     color: #14110e;
+    padding-right: $selected-name-end-padding;
   }
 
   &[aria-pressed="true"] > span:last-child {
     translate: -8px 0;
+    text-overflow: clip;
+
+    > span {
+      display: inline-block;
+    }
   }
 
   &.bmw-no {
