@@ -38,7 +38,7 @@
     "@tiptap/pm": "3.35.1",
     "@tiptap/react": "3.35.1",
     "@tiptap/starter-kit": "3.35.1",
-    "axios": "1.21.1",
+    "axios": "1.22.0",
     "browser-level": "3.0.0",
     "buffer": "6.0.3",
     "classnames": "2.5.1",
