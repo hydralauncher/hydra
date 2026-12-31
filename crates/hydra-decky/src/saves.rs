@@ -469,3 +469,168 @@ pub fn change(app: &App, game: &GameRef, raw_path: &str, path: &str, kind: &str)
     });
     tracked(game, SaveLocationChange::Moved, Some(kind == "file"), moved)
 }
+
+/// The entries of a folder the picker lists at first, and each time it asks for more.
+const LISTED: usize = 400;
+
+/// A place the picker offers to start from: its label, its group (`game`,
+/// `windows` for the folders of the Proton prefix, `device`) and its folder.
+fn picker_places(
+    game_root: Option<&Path>,
+    prefix: Option<&Path>,
+) -> Vec<(&'static str, &'static str, PathBuf)> {
+    let mut places = Vec::new();
+    if let Some(root) = game_root {
+        places.push(("Game folder", "game", root.to_path_buf()));
+    }
+    if let Some(prefix) = prefix {
+        let user = prefix.join("drive_c").join("users").join("steamuser");
+        for (label, relative) in [
+            ("Documents", "Documents"),
+            ("Saved Games", "Saved Games"),
+            ("AppData / Roaming", "AppData/Roaming"),
+            ("AppData / Local", "AppData/Local"),
+            ("AppData / LocalLow", "AppData/LocalLow"),
+        ] {
+            let root = relative
+                .split('/')
+                .fold(user.clone(), |p, part| p.join(part));
+            places.push((label, "windows", root));
+        }
+    }
+    let home = PathBuf::from(hydra_cloud_save::paths::home_dir());
+    // native games keep their saves here: a shortcut past the hidden names, which the list puts last
+    places.push((".local/share", "device", home.join(".local").join("share")));
+    places.push((".config", "device", home.join(".config")));
+    places.push(("Home", "device", home));
+    places.retain(|(_, _, root)| root.is_dir());
+    places
+}
+
+/// A path inside a Proton prefix as the game sees it (`C:\users\…`), else as it is.
+fn shown_path(prefix: Option<&Path>, path: &Path) -> String {
+    let inside = prefix
+        .map(|prefix| prefix.join("drive_c"))
+        .and_then(|drive| path.strip_prefix(drive).ok().map(Path::to_path_buf));
+    match inside {
+        Some(rest) => {
+            let parts: Vec<String> = rest
+                .components()
+                .map(|part| part.as_os_str().to_string_lossy().into_owned())
+                .collect();
+            format!("C:\\{}", parts.join("\\"))
+        }
+        None => path.to_string_lossy().into_owned(),
+    }
+}
+
+/// One folder for the save location picker: where the player can jump to,
+/// where the folder is, and what it holds. Files the game's last session
+/// changed come first; program files (`plain`) are no saves.
+///
+/// `{ "places": [{ "label", "group", "path" }], "path", "parent", "trail",
+/// "shown", "entries": [{ "name", "path", "kind", "sizeBytes", "modifiedAt",
+/// "changed", "plain" }], "more" }`
+pub fn browse(app: &App, game: &GameRef, path: Option<&str>, listed: Option<usize>) -> Res<Value> {
+    let listed = listed.unwrap_or(LISTED).max(LISTED);
+    let (game_root, prefix) = roots(app, game).unwrap_or((None, None));
+    let places = picker_places(game_root.as_deref(), prefix.as_deref());
+    let folder = match path {
+        Some(path) => PathBuf::from(path),
+        None => match places.first() {
+            Some((_, _, root)) => root.clone(),
+            None => return fail("not_found", "nowhere to start"),
+        },
+    };
+    let Ok(listing) = std::fs::read_dir(&folder) else {
+        return fail("unreadable", folder.to_string_lossy());
+    };
+    let session = app
+        .state
+        .borrow()
+        .last_session(&game.key())
+        .and_then(|(start, end)| Some((system_time(&start)?, system_time(&end)?)))
+        .map(|(start, end)| {
+            (
+                start.checked_sub(BEFORE_START).unwrap_or(start),
+                end + AFTER_END,
+            )
+        });
+    // (changed, hidden, is a file, name in lower case) sorts the list: hidden
+    // names come last, since a game can keep its saves in one (`~/.game`)
+    let mut entries: Vec<((bool, bool, bool, String), Value)> = Vec::new();
+    for entry in listing.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let hidden = name.starts_with('.');
+        // through links: Proton's Documents can be one
+        let Ok(metadata) = std::fs::metadata(entry.path()) else {
+            continue;
+        };
+        let is_dir = metadata.is_dir();
+        let modified = metadata.modified().ok();
+        let changed = !is_dir
+            && matches!((modified, session), (Some(at), Some((from, to))) if at >= from && at <= to);
+        entries.push((
+            (!changed, hidden, !is_dir, name.to_lowercase()),
+            json!({
+                "name": name,
+                "path": entry.path().to_string_lossy(),
+                "kind": if is_dir { "dir" } else { "file" },
+                "sizeBytes": if is_dir { Value::Null } else { json!(metadata.len()) },
+                "modifiedAt": modified.map(iso),
+                "changed": changed,
+                "plain": !is_dir && skipped_file(&name),
+            }),
+        ));
+    }
+    entries.sort_by(|a, b| a.0.cmp(&b.0));
+    let more = entries.len() > listed;
+    let place = places
+        .iter()
+        .filter(|(_, _, root)| folder.starts_with(root))
+        .max_by_key(|(_, _, root)| root.components().count());
+    let trail: Vec<String> = match place {
+        Some((label, _, root)) => std::iter::once(label.to_string())
+            .chain(
+                folder
+                    .strip_prefix(root)
+                    .into_iter()
+                    .flat_map(Path::components)
+                    .map(|part| part.as_os_str().to_string_lossy().into_owned()),
+            )
+            .collect(),
+        None => vec![folder.to_string_lossy().into_owned()],
+    };
+    Ok(json!({
+        "places": places
+            .iter()
+            .map(|(label, group, root)| json!({ "label": label, "group": group, "path": root.to_string_lossy() }))
+            .collect::<Vec<_>>(),
+        "path": folder.to_string_lossy(),
+        "parent": folder.parent().map(|parent| parent.to_string_lossy().into_owned()),
+        "trail": trail,
+        "shown": shown_path(prefix.as_deref(), &folder),
+        "entries": entries.into_iter().take(listed).map(|(_, entry)| entry).collect::<Vec<_>>(),
+        "more": more,
+    }))
+}
+
+#[cfg(test)]
+mod picker_tests {
+    use super::*;
+
+    #[test]
+    fn prefix_paths_read_as_windows_paths() {
+        let prefix = Path::new("/steam/compatdata/1/pfx");
+        let inside = prefix.join("drive_c/users/steamuser/AppData/Roaming");
+        assert_eq!(
+            shown_path(Some(prefix), &inside),
+            "C:\\users\\steamuser\\AppData\\Roaming"
+        );
+        assert_eq!(
+            shown_path(Some(prefix), Path::new("/home/deck/Games")),
+            "/home/deck/Games"
+        );
+        assert_eq!(shown_path(None, &inside), inside.to_string_lossy());
+    }
+}

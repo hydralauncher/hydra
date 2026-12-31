@@ -1,3 +1,4 @@
+@use "../edit/edit-tokens";
 @use "../../../../scss/globals.scss";
 
 @mixin ach-tier-chip {
@@ -17,7 +18,11 @@
   }
 
   &--3 {
-    background: color-mix(in srgb, var(--pw-highlight) 30%, #141414);
+    background: color-mix(
+      in srgb,
+      var(--pw-highlight) 30%,
+      edit-tokens.$widget-bg
+    );
     color: color-mix(in srgb, var(--pw-highlight) 45%, #ffffff);
   }
 

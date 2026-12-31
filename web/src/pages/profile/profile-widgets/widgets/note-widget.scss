@@ -1,3 +1,4 @@
+@use "../edit/edit-tokens";
 @use "../../../../scss/globals.scss";
 
 .note {
@@ -17,7 +18,7 @@
 
   &--paper {
     padding: 30px 28px 26px;
-    background: #141414;
+    background: edit-tokens.$widget-bg;
 
     &::before {
       content: "";

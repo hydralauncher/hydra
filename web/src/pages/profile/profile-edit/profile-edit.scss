@@ -1,0 +1,207 @@
+@use "../../../scss/globals.scss";
+@use "../profile-widgets/edit/edit-tokens" as *;
+
+$field-bg: rgba(13, 13, 13, 0.5);
+$field-pad: 8px;
+$bio-pad: 4px;
+$field-border: rgba(255, 255, 255, 0.26);
+$hover-duration: 0.2s;
+
+@mixin field {
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 0 $field-pad;
+  border: 1px solid $field-border;
+  border-radius: 8px;
+  background-color: $field-bg;
+  font-family: inherit;
+  animation: profile-field-in 0.25s ease-out;
+  transition:
+    border-color ease $hover-duration,
+    background-color ease $hover-duration;
+
+  &:hover {
+    border-color: rgba(255, 255, 255, 0.4);
+  }
+
+  &:focus {
+    border-color: rgba(240, 241, 247, 0.5);
+    outline: none;
+  }
+}
+
+@keyframes profile-field-in {
+  from {
+    border-color: transparent;
+    background-color: transparent;
+  }
+}
+
+@keyframes profile-error-in {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+}
+
+@keyframes profile-chip-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.profile-edit {
+  &__name {
+    @include field;
+    min-width: min(320px, 100%);
+    field-sizing: content;
+    margin: -1px 0 -1px (-$field-pad - 1px);
+    font-size: 32px;
+    line-height: 40px;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    color: globals.$muted-color;
+
+    &[aria-invalid="true"] {
+      border-color: $overlap-red;
+    }
+
+    @include globals.phone {
+      width: 100%;
+      margin: 0;
+      padding-block: 4px;
+      font-size: 22px;
+      line-height: 28px;
+    }
+  }
+
+  &__bio-place {
+    position: relative;
+    width: $profile-bio-width;
+    max-width: 100%;
+
+    @include globals.phone {
+      width: auto;
+      align-self: stretch;
+      margin: ($bio-pad + 1px) ($field-pad + 1px);
+    }
+
+    > p {
+      visibility: hidden;
+    }
+  }
+
+  &__bio {
+    @include field;
+    position: absolute;
+    top: -#{$bio-pad + 1px};
+    left: -#{$field-pad + 1px};
+    width: calc(100% + #{2 * ($field-pad + 1px)});
+    max-width: none;
+    padding-block: $bio-pad;
+    field-sizing: content;
+    min-height: calc(100% + #{2 * ($bio-pad + 1px)});
+    max-height: calc(100% + #{2 * ($bio-pad + 1px)});
+    overflow: hidden;
+    resize: none;
+    font-size: globals.$body-font-size;
+    line-height: 20px;
+    color: globals.$body-color;
+
+    &:focus {
+      z-index: 1;
+      max-height: 6 * 20px + 2 * ($bio-pad + 1px);
+      overflow-y: auto;
+    }
+  }
+
+  &__name-place {
+    position: relative;
+    display: flex;
+    align-self: stretch;
+  }
+
+  &__error {
+    position: absolute;
+    z-index: 2;
+    bottom: calc(100% + 8px);
+    left: -#{$field-pad + 1px};
+    width: max-content;
+    max-width: 100%;
+    box-sizing: border-box;
+    margin: 0;
+    font-size: globals.$hint-font-size;
+    line-height: 19px;
+    color: globals.$body-color;
+    @include tip-surface;
+    pointer-events: none;
+    animation: profile-error-in 0.18s ease-out;
+
+    @include globals.phone {
+      right: 0;
+      bottom: calc(100% + 6px);
+      left: auto;
+      max-width: calc(100% - 92px);
+      padding: 6px 10px;
+    }
+  }
+
+  &__banner-tools {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    z-index: 1;
+    display: flex;
+    gap: 8px;
+
+    @include globals.phone {
+      flex-direction: column-reverse;
+      align-items: flex-end;
+
+      .image-adjust__move span {
+        display: none;
+      }
+    }
+  }
+
+  &__chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 8px;
+    color: globals.$muted-color;
+    font: inherit;
+    font-size: globals.$hint-font-size;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color ease $hover-duration;
+    animation: profile-chip-in 0.25s ease-out;
+    @include glass;
+
+    &:hover,
+    &[aria-expanded="true"] {
+      background-color: $glass-hover;
+    }
+
+    &--avatar {
+      position: absolute;
+      z-index: 1;
+      right: 8px;
+      bottom: 8px;
+
+      @include globals.phone {
+        right: 4px;
+        bottom: 4px;
+        width: 32px;
+        padding: 0;
+        justify-content: center;
+
+        span {
+          display: none;
+        }
+      }
+    }
+  }
+}

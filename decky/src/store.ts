@@ -50,6 +50,8 @@ interface Store {
   shortcuts: Record<string, string | null>;
   /** Running shortcuts the player may add, by shortcut app id. */
   pending: Record<string, PendingShortcut>;
+  /** Shortcut app ids whose game is being added now. */
+  adding: Record<string, boolean>;
   /** Keys whose save is being checked with the cloud. */
   checking: Record<string, boolean>;
   /** Keys whose save is syncing now. */
@@ -73,6 +75,7 @@ interface Store {
   setPageGame: (key: string, game: Game | null) => void;
   setShortcut: (shortcutId: string, key: string | null) => void;
   setPending: (shortcutId: string, pending: PendingShortcut | null) => void;
+  setAdding: (shortcutId: string, adding: boolean) => void;
   setChecking: (key: string, checking: boolean) => void;
   setSyncing: (key: string, kind: SyncKind | null) => void;
   startSession: (key: string, session: RunningSession) => void;
@@ -123,6 +126,7 @@ const EMPTY_LIBRARY = {
   pageGames: {},
   shortcuts: {},
   pending: {},
+  adding: {},
   checking: {},
   syncing: {},
   sessions: {},
@@ -168,6 +172,10 @@ export const useStore = create<Store>((set) => ({
   setPending: (shortcutId, pending) =>
     set((state) => ({
       pending: pending ? { ...state.pending, [shortcutId]: pending } : without(state.pending, shortcutId),
+    })),
+  setAdding: (shortcutId, adding) =>
+    set((state) => ({
+      adding: adding ? { ...state.adding, [shortcutId]: true } : without(state.adding, shortcutId),
     })),
   setChecking: (key, checking) =>
     set((state) => ({

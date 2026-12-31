@@ -297,6 +297,11 @@ export function useProfileLayout(
     };
   }, [userId, owner]);
 
+  const discard = useCallback(
+    () => dispatch({ type: "reset", snapshot: savedRef.current }),
+    []
+  );
+
   const commitWidgets = useCallback(
     (widgets: readonly LayoutWidget[]) =>
       dispatch({
@@ -324,8 +329,12 @@ export function useProfileLayout(
     seedWidgets: loaded?.snapshot.widgets ?? null,
     isDefault: loaded?.overview.isDefault ?? false,
     isSaving,
+    isDirty:
+      state.widgets !== savedRef.current.widgets ||
+      state.highlightColor !== savedRef.current.highlightColor,
     retry,
     save,
+    discard,
     canUndo: state.past.length > 0,
     canRedo: state.future.length > 0,
     commitWidgets,

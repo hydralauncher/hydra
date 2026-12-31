@@ -221,6 +221,12 @@ fn main() {
         services::steam_page_helper::run_if_requested();
         services::hoster_browser::run_if_requested();
     }
+    // the installer's silent update of the Electron app: removes that app and
+    // exits, before the lock and the window
+    #[cfg(windows)]
+    if services::electron_cleanup::run_if_requested() {
+        return;
+    }
     services::mem_stats::tune_allocator();
     services::mem_stats::enable_counting();
     hydra_media::images::when_drained(services::mem_stats::settle_soon);

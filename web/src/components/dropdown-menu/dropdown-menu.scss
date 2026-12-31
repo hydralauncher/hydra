@@ -143,3 +143,10 @@
   @include menu.separator;
   width: auto;
 }
+
+.dropdown-menu__item-detail {
+  margin-left: auto;
+  padding-left: 16px;
+  color: menu.$menu-row-icon;
+  font-variant-numeric: tabular-nums;
+}

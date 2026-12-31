@@ -6,6 +6,7 @@ import {
   type WidgetSize,
 } from "./grid-model";
 import { maxRows, type LayoutRules } from "./layout-rules";
+import type { BmwWidgetType } from "../widgets/black-myth-wukong/bmw-types";
 import type { BalatroWidgetType } from "../widgets/balatro/balatro-types";
 import type { CupheadWidgetType } from "../widgets/cuphead/cuphead-types";
 import type { HollowKnightWidgetType } from "../widgets/hollow-knight/hollow-knight-types";
@@ -44,7 +45,8 @@ export type WidgetType =
   | HadesWidgetType
   | Hades2WidgetType
   | Re7WidgetType
-  | NineSolsWidgetType;
+  | NineSolsWidgetType
+  | BmwWidgetType;
 
 export type WidgetSettings = Record<string, unknown>;
 

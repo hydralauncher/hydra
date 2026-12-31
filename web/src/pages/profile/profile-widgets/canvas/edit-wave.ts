@@ -1,4 +1,5 @@
 import { prefersReducedMotion, widgetEl } from "./drop-motion";
+import { playEnterSound, playExitSound } from "./edit-sounds";
 
 /** How long the wave takes to cross the page, in seconds. */
 export const WAVE_SECONDS = 0.75;
@@ -117,6 +118,16 @@ export function playSwell(grid: HTMLElement) {
     const distance = Math.hypot(x - origin.x, y - origin.y);
     return { frame, delay: waveDelayMs(distance / reach) };
   });
+  playEnterSound({
+    origin,
+    reach,
+    area,
+    delayAt: waveDelayMs,
+    frames: plans.map(({ frame, delay }) => ({
+      rect: frame.getBoundingClientRect(),
+      delay,
+    })),
+  });
 
   for (const { frame, delay } of plans) {
     cancelSwell(frame);
@@ -155,6 +166,11 @@ export function playSwell(grid: HTMLElement) {
 /** Puts every widget back on the ground when editing ends. */
 export function playSettle(grid: HTMLElement) {
   if (prefersReducedMotion() || !grid.animate) return;
+  if (grid.isConnected) {
+    playExitSound(
+      [...framesOf(grid)].map((frame) => frame.getBoundingClientRect())
+    );
+  }
   for (const frame of framesOf(grid)) {
     const isSwelling = frame.getAnimations().some(isSwell);
     const translate = isSwelling ? getComputedStyle(frame).translate : REST;

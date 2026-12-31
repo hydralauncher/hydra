@@ -56,6 +56,8 @@ const COMMANDS: &[&str] = &[
     "add_custom",
     "add_catalogue",
     "bind",
+    "rename",
+    "browse",
     "igdb_titles",
     "catalogue_match",
     "session_files",

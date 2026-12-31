@@ -5,7 +5,7 @@ import { ChevronLeftIcon, XIcon } from "@primer/octicons-react";
 
 interface TrayPanelProps {
   title: ReactNode;
-  subtitle: string;
+  subtitle?: string;
   closeLabel?: string;
   compact?: boolean;
   onBack?: () => void;
@@ -48,7 +48,7 @@ export function TrayPanel({
           >
             {title}
           </h2>
-          <p className="tray-panel__subtitle">{subtitle}</p>
+          {subtitle && <p className="tray-panel__subtitle">{subtitle}</p>}
         </div>
         <button
           type="button"
