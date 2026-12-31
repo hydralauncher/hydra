@@ -2682,7 +2682,7 @@
     "edit_profile_mode_page": "Fundo inteiro",
     "edit_profile_darken": "Escurecer imagem",
     "edit_profile_blur": "Desfocar imagem",
-    "edit_profile_avatar_hint": "PNG, JPG ou WEBP a partir de 256 × 256 px. Assinantes do Hydra Cloud também podem usar GIF.",
+    "edit_profile_avatar_hint": "PNG, JPG ou WEBP a partir de 256 × 256 px. Assinantes também podem usar GIF.",
     "edit_profile_avatar_hint_cloud": "PNG, JPG, WEBP ou GIF a partir de 256 × 256 px.",
     "edit_profile_banner_hint": "Membros do Hydra Cloud podem definir um banner, inclusive animado. PNG, JPG, GIF ou WEBP. Escolha uma imagem de 1920 × 1080 px ou maior, para ela ficar nítida em telas grandes.",
     "edit_profile_current": "Atual",
