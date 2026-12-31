@@ -1,6 +1,8 @@
 @use "../../../../scss/globals.scss";
 @use "../edit/edit-tokens" as *;
 
+$bar-reach: 320px;
+
 .edit-layer {
   position: fixed;
   top: var(--pw-area-top, 0);
@@ -26,19 +28,18 @@
     left: 50%;
     bottom: 24px;
     transform: translateX(-50%);
-    max-width: calc(100% - 48px);
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 8px;
+    width: calc(100% - 48px);
+    max-width: globals.$profile-page-max-width - 2 * globals.$page-gutter + 2 *
+      $bar-reach;
+    pointer-events: none;
 
     &--sheet {
       left: 12px;
       right: 12px;
+      width: auto;
       bottom: 12px;
       transform: none;
       max-width: none;
-      align-items: stretch;
     }
   }
 

@@ -49,7 +49,7 @@ $float-gap: 8px;
       --tab-padding: #{$tab-padding-tight};
     }
 
-    &:has([data-step="4"]) .showcase-tabs__tab > svg {
+    &:has([data-step="3"]) .showcase-tabs__tab > svg {
       display: none;
     }
 
@@ -210,7 +210,7 @@ $float-gap: 8px;
 }
 
 // On a full-page background the bar is always glass.
-.profile-showcase-hero--full-page ~ .showcase-tabs {
+.profile-body--full-page > .showcase-tabs {
   margin-top: $float-gap;
 
   .showcase-tabs__bar {
@@ -223,12 +223,6 @@ $float-gap: 8px;
       height: $phone-tab-height;
       padding: 0 calc(globals.$spacing-unit * 1.5);
     }
-  }
-
-  &:not(.showcase-tabs--stuck) .showcase-tabs__bar::before {
-    background-color: rgba(13, 13, 13, 0.66);
-    box-shadow: none;
-    opacity: 1;
   }
 
   .showcase-tabs__tab {

@@ -9,6 +9,7 @@ import {
   Head,
   Pic,
   ScrollBox,
+  SlidingName,
   Txt,
   usePicks,
 } from "./bmw-parts";
@@ -253,7 +254,9 @@ function DiaryBody({
                         >
                           <Fit n="grdk" />
                           <Fit n="rwl" className="bmw-on" />
-                          <span>{view.T(journal.cards[id].n)}</span>
+                          <SlidingName active={id === selected}>
+                            {view.T(journal.cards[id].n)}
+                          </SlidingName>
                         </button>
                       ) : (
                         <div key={id} className="bmw-row bmw-no">

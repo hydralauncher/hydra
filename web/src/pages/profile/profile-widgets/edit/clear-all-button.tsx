@@ -7,7 +7,6 @@ import { useKeepInside } from "./use-keep-inside";
 
 interface ClearAllButtonProps {
   count: number;
-  title?: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onConfirm: () => void;
@@ -15,7 +14,6 @@ interface ClearAllButtonProps {
 
 export function ClearAllButton({
   count,
-  title,
   open,
   onOpenChange,
   onConfirm,
@@ -32,15 +30,14 @@ export function ClearAllButton({
     <div className="edit-bar__anchor" ref={ref}>
       <Button
         theme="outline"
-        className="edit-bar__ghost"
+        className="edit-bar__icon"
         aria-disabled={count === 0}
         aria-expanded={open}
         aria-label={t("widgets_clear_all")}
-        title={title}
+        title={t("widgets_clear_all")}
         onClick={() => count > 0 && onOpenChange(!open)}
       >
         <TrashIcon size={16} />
-        <span className="edit-bar__clear-text">{t("widgets_clear_all")}</span>
       </Button>
       {isConfirming && (
         <div className="clear-confirm" role="alertdialog" ref={confirmRef}>

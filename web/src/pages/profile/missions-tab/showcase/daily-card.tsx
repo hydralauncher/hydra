@@ -10,10 +10,7 @@ import {
   getMissionTitleKey,
 } from "../mission-catalog";
 import { MissionSwapButton } from "../mission-swap-button";
-import {
-  MISSIONS_TAB_PENDING_TOOLTIP_ID,
-  PendingModerationBadge,
-} from "../pending-moderation-badge";
+import { PendingModerationBadge } from "../pending-moderation-badge";
 import { useMissionActions } from "../use-mission-actions";
 import { useMissionFormat } from "../use-mission-format";
 import { MissionClaimButton } from "./mission-claim-button";
@@ -56,10 +53,7 @@ export const DailyCard = memo(function DailyCard({
         </span>
         <span className="missions-daily__progress">
           {formatProgress(mission)}
-          <PendingModerationBadge
-            count={mission.pending}
-            tooltipId={MISSIONS_TAB_PENDING_TOOLTIP_ID}
-          />
+          <PendingModerationBadge count={mission.pending} />
         </span>
         <MissionSwapButton mission={mission} rowRef={rowRef} />
       </>

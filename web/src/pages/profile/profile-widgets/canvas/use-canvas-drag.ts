@@ -10,26 +10,28 @@ import {
   offeredRows,
   type GridRect,
   type PlacedWidget,
+  type WidgetSize,
 } from "../layout/grid-model";
 import type { WidgetType } from "../layout/layout-document";
 import { maxRows } from "../layout/layout-rules";
 import { widgetSpec } from "../registry/widget-registry";
 import {
+  CELL_HOLD,
   DRAG_THRESHOLD,
   DROP_EXTENSION,
   MAX_SCROLL_ELAPSED_MS,
   MAX_SCROLL_SPEED,
-  MIN_RESIZE_HEIGHT_RATIO,
-  MIN_RESIZE_WIDTH_RATIO,
   ROW_GAP,
   ROW_HEIGHT,
   SCROLL_EDGE,
   SCROLL_FRAME_MS,
   SCROLL_SPEED_DIVISOR,
+  SIZE_HOLD,
 } from "./canvas-constants";
 import { blockTextSelection } from "./block-text-selection";
 import { prefersReducedMotion, type PendingFlip } from "./drop-motion";
-import { wakeKnock } from "./knock";
+import { playPickSound } from "./edit-sounds";
+import { wakeEditSounds } from "./edit-sound-player";
 import { createLean } from "./lean";
 import { scrollParent } from "./page-scroll";
 import { pageTop } from "./use-page-area";
@@ -58,27 +60,22 @@ interface DragState extends DragInfo {
   r0?: DOMRect;
   el?: HTMLElement;
   ghost?: GridRect;
+  wanted?: WidgetSize;
 }
 
 export interface CanvasDragOptions {
   gridRef: RefObject<HTMLDivElement | null>;
   enabled: boolean;
   placed: readonly PlacedWidget[];
+  canResize: (id: string, rect: GridRect) => boolean;
+  onSnap: (id: string) => void;
   onMove: (id: string, rect: GridRect) => void;
   onResize: (id: string, rect: GridRect) => void;
   onDrop: (type: WidgetType, rect: GridRect) => string | null;
   onDragStart: (info: DragInfo) => void;
 }
 
-const DRAG_VARS = [
-  "--dx",
-  "--dy",
-  "--rw",
-  "--rh",
-  "--tilt",
-  "--ox",
-  "--oy",
-] as const;
+const DRAG_VARS = ["--dx", "--dy", "--tilt", "--ox", "--oy"] as const;
 
 type DragVar = (typeof DRAG_VARS)[number];
 
@@ -99,6 +96,37 @@ const reachableSizes = (widget: PlacedWidget) =>
       widget.col + w - 1 <= GRID_COLUMNS && widget.row + h - 1 <= maxRows()
   );
 
+const sizedRect = (widget: GridRect, [w, h]: WidgetSize): GridRect => ({
+  col: widget.col,
+  row: widget.row,
+  w,
+  h,
+});
+
+function nearestSize(
+  sizes: readonly WidgetSize[],
+  width: number,
+  height: number,
+  held: WidgetSize | undefined
+): WidgetSize | undefined {
+  const distanceOf = ([w, h]: WidgetSize) =>
+    Math.abs(w - width) + Math.abs(h - height);
+  let nearest = sizes.find(([w, h]) => w === held?.[0] && h === held[1]);
+  let limit = nearest ? distanceOf(nearest) - SIZE_HOLD : Infinity;
+  for (const size of sizes) {
+    const distance = distanceOf(size);
+    if (distance >= limit) continue;
+    nearest = size;
+    limit = distance;
+  }
+  return nearest;
+}
+
+const nearestCell = (at: number, current: number | undefined) =>
+  current !== undefined && Math.abs(at - current) < CELL_HOLD
+    ? current
+    : Math.round(at);
+
 const sameRect = (a: GridRect | undefined | null, b: GridRect | null) =>
   Boolean(
     a && b && a.col === b.col && a.row === b.row && a.w === b.w && a.h === b.h
@@ -107,6 +135,7 @@ const sameRect = (a: GridRect | undefined | null, b: GridRect | null) =>
 export function useCanvasDrag(options: Readonly<CanvasDragOptions>) {
   const [drag, setDrag] = useState<DragInfo | null>(null);
   const [ghost, setGhost] = useState<GridRect | null>(null);
+  const [refused, setRefused] = useState<WidgetSize | null>(null);
   const chipRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<DragState | null>(null);
   const scrollerRef = useRef<HTMLElement | null>(null);
@@ -175,60 +204,56 @@ export function useCanvasDrag(options: Readonly<CanvasDragOptions>) {
       const scrolled = (scrollerRef.current?.scrollTop ?? 0) - d.scroll0;
       if (d.kind === "move") {
         setVars(d.el, { "--dx": `${px}px`, "--dy": `${py + scrolled}px` });
-        next = {
-          w: widget.w,
-          h: widget.h,
-          col: clamp(
-            Math.round((d.r0.left + px - rect.left) / (cellWidth + ROW_GAP)) +
-              1,
-            1,
-            GRID_COLUMNS - widget.w + 1
-          ),
-          row: clamp(
-            Math.round((d.r0.top + py - rect.top) / (ROW_HEIGHT + ROW_GAP)) + 1,
-            1,
-            lastRow - widget.h + 1
-          ),
-        };
+        const left = (d.r0.left + px - rect.left) / (cellWidth + ROW_GAP) + 1;
+        const top = (d.r0.top + py - rect.top) / (ROW_HEIGHT + ROW_GAP) + 1;
+        const col = clamp(
+          nearestCell(left, d.ghost?.col),
+          1,
+          GRID_COLUMNS - widget.w + 1
+        );
+        const row = clamp(
+          nearestCell(top, d.ghost?.row),
+          1,
+          lastRow - widget.h + 1
+        );
+        next = { w: widget.w, h: widget.h, col, row };
       } else {
-        const width = Math.max(
-          cellWidth * MIN_RESIZE_WIDTH_RATIO,
-          d.r0.width + px
-        );
-        const height = Math.max(
-          ROW_HEIGHT * MIN_RESIZE_HEIGHT_RATIO,
-          d.r0.height + py + scrolled
-        );
-        setVars(d.el, { "--rw": `${width}px`, "--rh": `${height}px` });
-        const fw = (width + ROW_GAP) / (cellWidth + ROW_GAP);
-        const fh = (height + ROW_GAP) / (ROW_HEIGHT + ROW_GAP);
-        let best: readonly [number, number] | null = null;
-        let bestDistance = Number.POSITIVE_INFINITY;
-        for (const size of reachableSizes(widget)) {
-          const distance = Math.abs(size[0] - fw) + Math.abs(size[1] - fh);
-          if (distance < bestDistance) {
-            bestDistance = distance;
-            best = size;
-          }
-        }
-        if (best) {
-          next = { col: widget.col, row: widget.row, w: best[0], h: best[1] };
-        }
+        const { canResize } = optionsRef.current;
+        const width = (d.r0.width + px + ROW_GAP) / (cellWidth + ROW_GAP);
+        const height =
+          (d.r0.height + py + scrolled + ROW_GAP) / (ROW_HEIGHT + ROW_GAP);
+        const sizes = reachableSizes(widget);
+        const fits = (size: WidgetSize) =>
+          canResize(widget.id, sizedRect(widget, size));
+        const held: WidgetSize = d.ghost
+          ? [d.ghost.w, d.ghost.h]
+          : [widget.w, widget.h];
+        const wanted = nearestSize(sizes, width, height, d.wanted ?? held);
+        const isRefused = wanted !== undefined && !fits(wanted);
+        const size = isRefused
+          ? nearestSize(sizes.filter(fits), width, height, held)
+          : wanted;
+        d.wanted = wanted;
+        setRefused(isRefused ? wanted : null);
+        next = sizedRect(widget, size ?? held);
       }
     }
 
     if (!sameRect(d.ghost, next)) {
+      if (d.kind === "resize" && d.id) optionsRef.current.onSnap(d.id);
       d.ghost = next ?? undefined;
       setGhost(next);
     }
   }, [setVars]);
 
   const canResizeFurther = useCallback((d: DragState, view: DOMRect) => {
-    const { gridRef, placed } = optionsRef.current;
+    const { gridRef, placed, canResize } = optionsRef.current;
     const widget = placed.find((p) => p.id === d.id);
     if (!widget || !gridRef.current) return false;
     const { top } = gridRef.current.getBoundingClientRect();
-    const heights = reachableSizes(widget).map(([, h]) => h);
+    const heights = reachableSizes(widget)
+      .filter((size) => canResize(widget.id, sizedRect(widget, size)))
+      .map(([, h]) => h);
     const bottomAt = (h: number) =>
       top + (widget.row - 1 + h) * (ROW_HEIGHT + ROW_GAP) - ROW_GAP;
     return d.speed > 0
@@ -334,6 +359,7 @@ export function useCanvasDrag(options: Readonly<CanvasDragOptions>) {
     }
     setDrag(null);
     setGhost(null);
+    setRefused(null);
   }, []);
 
   const consumeFlip = useCallback(() => {
@@ -389,14 +415,15 @@ export function useCanvasDrag(options: Readonly<CanvasDragOptions>) {
           }
           d.started = true;
           draggedRef.current = true;
-          wakeKnock();
+          wakeEditSounds();
+          if (info.kind !== "new" && d.r0) {
+            playPickSound(d.r0, info.kind === "resize");
+          }
           const widget = optionsRef.current.placed.find((p) => p.id === d.id);
           if (info.kind !== "new" && d.r0 && d.el) {
             setVars(d.el, {
               "--dx": "0px",
               "--dy": "0px",
-              "--rw": `${d.r0.width}px`,
-              "--rh": `${d.r0.height}px`,
             });
           }
           if (info.kind !== "new" && widget) {
@@ -460,5 +487,5 @@ export function useCanvasDrag(options: Readonly<CanvasDragOptions>) {
     [apply, autoScroll, finish, lean, setVars]
   );
 
-  return { drag, ghost, chipRef, draggedRef, startDrag, consumeFlip };
+  return { drag, ghost, refused, chipRef, draggedRef, startDrag, consumeFlip };
 }

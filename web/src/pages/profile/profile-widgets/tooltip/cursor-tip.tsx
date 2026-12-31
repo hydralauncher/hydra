@@ -13,6 +13,7 @@ import {
   subscribeTip,
 } from "./cursor-tip-store";
 import { TipBody } from "./tip-body";
+import { startTitleTips } from "./title-tips";
 import "./cursor-tip.scss";
 
 export function CursorTip() {
@@ -32,6 +33,7 @@ export function CursorTip() {
   }, [content]);
 
   useEffect(() => hideTip, []);
+  useEffect(startTitleTips, []);
 
   if (!content) return null;
 
