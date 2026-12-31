@@ -2,6 +2,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -19,6 +20,10 @@ import {
   isSameBackground,
   type ProfileBackgroundSettings,
 } from "../profile-background/profile-background";
+import {
+  captureMode,
+  playModeChange,
+} from "../profile-background/mode-transition";
 import {
   NAME_MAX,
   NAME_MIN,
@@ -161,10 +166,18 @@ export function ProfileDraftProvider({
 
   const nameError = getNameError(name, savedName, t);
 
-  const update = useCallback((next: ProfileDraft) => {
-    draftRef.current = next;
-    setDraft(next);
-  }, []);
+  useLayoutEffect(playModeChange, [background.mode]);
+
+  const update = useCallback(
+    (next: ProfileDraft) => {
+      const from = draftRef.current.background ?? savedBackground;
+      const to = next.background ?? savedBackground;
+      if (from.mode !== to.mode) captureMode();
+      draftRef.current = next;
+      setDraft(next);
+    },
+    [savedBackground]
+  );
   const change = useCallback(
     (patch: ProfileDraft) => update({ ...draftRef.current, ...patch }),
     [update]

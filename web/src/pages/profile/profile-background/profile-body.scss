@@ -47,6 +47,9 @@ $edge: max(
     background-color: globals.$background-color;
     opacity: 0;
     pointer-events: none;
+    transition:
+      opacity 0.3s ease,
+      background-color 0.3s ease;
 
     @include globals.phone {
       inset-inline: 0;

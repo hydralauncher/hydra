@@ -10,6 +10,8 @@ import "./profile-page-background.scss";
 
 const MAX_BLUR_PX = 28;
 
+const findHost = () => document.querySelector<HTMLElement>(".profile__wrapper");
+
 interface ProfilePageBackgroundProps {
   src: string;
   adjustable: DraftImage | null;
@@ -22,11 +24,9 @@ export function ProfilePageBackground({
   adjustable,
   settings,
 }: Readonly<ProfilePageBackgroundProps>) {
-  const [host, setHost] = useState<HTMLElement | null>(null);
+  const [host, setHost] = useState(findHost);
 
-  useLayoutEffect(() => {
-    setHost(document.querySelector<HTMLElement>(".profile__wrapper"));
-  }, []);
+  useLayoutEffect(() => setHost(findHost()), []);
 
   if (!host) return null;
 
