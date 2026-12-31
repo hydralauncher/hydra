@@ -187,7 +187,10 @@ export function useHollowKnightText(assetsBaseUrl: string): HollowKnightText {
     achievementDescription: (id) => field("achievements", id, "desc") ?? "",
     achievementUi,
     int: (value) => formatter.format(whole(value)),
-    date: (seconds) => dateFormatter.format(seconds * 1000),
+    date: (seconds) => {
+      const date = new Date(seconds * 1000);
+      return Number.isNaN(date.getTime()) ? "" : dateFormatter.format(date);
+    },
     time: (seconds) => {
       const total = whole(seconds);
       const hours = Math.floor(total / 3600);

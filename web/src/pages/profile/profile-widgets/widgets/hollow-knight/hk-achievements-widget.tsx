@@ -298,7 +298,7 @@ function AchievementGrid({ view }: Readonly<{ view: HkView }>) {
         <div className="ach-tx">
           <h3>{selected.title}</h3>
           <p>{selected.description}</p>
-          {selected.unlockedAt > 0 && (
+          {selected.unlockDate && (
             <p className="ach-at">{selected.unlockDate}</p>
           )}
         </div>
@@ -332,7 +332,7 @@ function AchievementPopup({ view }: Readonly<{ view: HkView }>) {
             <h3>{item.title}</h3>
             <p>
               {item.description}
-              {item.unlockedAt > 0 && (
+              {item.unlockDate && (
                 <span className="ach-at">{item.unlockDate}</span>
               )}
             </p>

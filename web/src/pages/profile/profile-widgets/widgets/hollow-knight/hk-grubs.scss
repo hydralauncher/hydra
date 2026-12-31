@@ -3,6 +3,11 @@ $hk-grub-happy-duration: 0.5s;
 $hk-grub-home-duration: 3.25s;
 $hk-grubfather-duration: 4.5s;
 
+$hk-grub-captive-frames: 23;
+$hk-grub-happy-frames: 5;
+$hk-grub-home-frames: 27;
+$hk-grubfather-frames: 38;
+
 .hk-fit .gb-screen {
   aspect-ratio: 276 / 168;
   content-visibility: auto;
@@ -45,7 +50,7 @@ $hk-grubfather-duration: 4.5s;
     top: calc(var(--g) * 116.1);
     width: calc(var(--g) * 95.9);
     height: calc(var(--g) * 107.4);
-    background-size: 100% 2300%;
+    background-size: 100% (100% * $hk-grub-captive-frames);
     animation: hk-grub-captive $hk-grub-captive-duration infinite;
   }
   .is-happy .gb-sprite {
@@ -53,9 +58,9 @@ $hk-grubfather-duration: 4.5s;
     top: calc(var(--g) * 86.6);
     width: calc(var(--g) * 85.3);
     height: calc(var(--g) * 137.8);
-    background-size: 100% 500%;
-    animation: hk-grub-happy $hk-grub-happy-duration steps(5, jump-none)
-      infinite;
+    background-size: 100% (100% * $hk-grub-happy-frames);
+    animation: hk-grub-happy $hk-grub-happy-duration
+      steps($hk-grub-happy-frames, jump-none) infinite;
   }
   .is-home .gb-sprite {
     left: calc(var(--g) * 70);
@@ -63,7 +68,7 @@ $hk-grubfather-duration: 4.5s;
     z-index: 2;
     width: calc(var(--g) * 104.6);
     height: calc(var(--g) * 144.6);
-    background-size: 100% 2700%;
+    background-size: 100% (100% * $hk-grub-home-frames);
     transform: scaleX(-1);
     animation: hk-grub-home $hk-grub-home-duration infinite;
   }
@@ -73,7 +78,7 @@ $hk-grubfather-duration: 4.5s;
     z-index: 2;
     width: calc(var(--g) * 130.2);
     height: calc(var(--g) * 155.6);
-    background-size: 100% 3800%;
+    background-size: 100% (100% * $hk-grubfather-frames);
     animation: hk-grubfather $hk-grubfather-duration infinite;
   }
   .gb-body {
@@ -117,11 +122,11 @@ $hk-grubfather-duration: 4.5s;
     animation-timing-function: steps(21, jump-none);
   }
   56.757% {
-    background-position-y: calc(100% * 20 / 22);
+    background-position-y: calc(100% * 20 / ($hk-grub-captive-frames - 1));
     animation-timing-function: step-end;
   }
   94.595% {
-    background-position-y: calc(100% * 21 / 22);
+    background-position-y: calc(100% * 21 / ($hk-grub-captive-frames - 1));
     animation-timing-function: step-end;
   }
   97.297%,
@@ -141,7 +146,7 @@ $hk-grubfather-duration: 4.5s;
 
 @keyframes hk-grub-home {
   0% {
-    background-position-y: calc(100% * 4 / 26);
+    background-position-y: calc(100% * 4 / ($hk-grub-home-frames - 1));
     animation-timing-function: steps(23, jump-none);
   }
   58.974% {
@@ -159,7 +164,7 @@ $hk-grubfather-duration: 4.5s;
   79.486%,
   89.743%,
   100% {
-    background-position-y: calc(100% * 3 / 26);
+    background-position-y: calc(100% * 3 / ($hk-grub-home-frames - 1));
     animation-timing-function: step-end;
   }
 }
@@ -176,7 +181,7 @@ $hk-grubfather-duration: 4.5s;
   18.518%,
   27.777%,
   37.036% {
-    background-position-y: calc(100% * 4 / 37);
+    background-position-y: calc(100% * 4 / ($hk-grubfather-frames - 1));
     animation-timing-function: step-end;
   }
   37.037% {
@@ -184,7 +189,7 @@ $hk-grubfather-duration: 4.5s;
     animation-timing-function: step-end;
   }
   38.889% {
-    background-position-y: calc(100% * 5 / 37);
+    background-position-y: calc(100% * 5 / ($hk-grubfather-frames - 1));
     animation-timing-function: steps(33, jump-none);
   }
   100% {
