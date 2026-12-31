@@ -90,7 +90,7 @@ export function levelBar(pct: number, hl: string, flat = false): BarRect[] {
   const fw = Math.round(w * pct);
   const out: BarRect[] = [{ x: 0, y: 0, w, h: 4, c: "rgba(255,255,255,.12)" }];
   const steps = 12;
-  const deep = hexMix(hl, "#1c1c1c", 0.45);
+  const deep = hexMix(hl, "#141414", 0.45);
   const pale = hexMix(hl, "#ffffff", 0.45);
   const tone = (f: number) =>
     flat
