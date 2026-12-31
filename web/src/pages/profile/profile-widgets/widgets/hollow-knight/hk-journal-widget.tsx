@@ -45,10 +45,6 @@ const journalStart = (rows: readonly HkJournalRow[], entries: Entries) => {
   return index >= 0 ? index : rows.length - 1;
 };
 
-const prefersReducedMotion = () =>
-  typeof window !== "undefined" &&
-  window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-
 function usePortrait(src: string) {
   const [shown, setShown] = useState(src);
   useEffect(() => {
@@ -209,7 +205,7 @@ function JournalFull({ view }: Readonly<{ view: HkView }>) {
     if (!list || !item) return;
     list.scrollTo({
       top: item.offsetTop - list.clientHeight / 2 + item.offsetHeight / 2,
-      behavior: smooth && !prefersReducedMotion() ? "smooth" : "auto",
+      behavior: smooth ? "smooth" : "auto",
     });
   }, []);
 

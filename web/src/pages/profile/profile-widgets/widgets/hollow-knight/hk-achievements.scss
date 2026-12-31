@@ -435,13 +435,6 @@
     animation: none;
     background-position-y: 0;
   }
-  @media (prefers-reduced-motion: reduce) {
-    .ach-fleur,
-    .ap-fleur,
-    .ap-screen > * {
-      animation: none !important;
-    }
-  }
 }
 @keyframes hk-ach-fleur {
   from {

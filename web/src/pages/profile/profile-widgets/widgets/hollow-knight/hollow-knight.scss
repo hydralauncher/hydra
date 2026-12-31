@@ -291,14 +291,6 @@ $hk-tip-max-width: 280px;
   .charm-cursor[hidden] {
     display: none;
   }
-  @media (prefers-reduced-motion: reduce) {
-    .charm[aria-pressed="true"]::before,
-    .charm:focus-visible::before,
-    .charm-cursor {
-      animation: none;
-      transition: none;
-    }
-  }
   .charm::after {
     content: "";
     position: absolute;
@@ -637,18 +629,6 @@ $hk-tip-max-width: 280px;
     .tab,
     .side-fleur {
       display: none;
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .dust {
-      display: none;
-    }
-    .detail-art.swap img {
-      animation: none;
-    }
-    .charm::before,
-    .charm::after {
-      transition: none;
     }
   }
   .ss {
@@ -1461,11 +1441,6 @@ $hk-tip-max-width: 280px;
       align-self: center;
       width: calc(var(--u) * 300);
       margin-top: calc(var(--u) * 16);
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .tile .thumb {
-      transition: none;
     }
   }
   .jn-screen.is-empty .jn-stage img.is-emblem {
@@ -2415,19 +2390,6 @@ $hk-tip-max-width: 280px;
     animation:
       hk-oc-appear 2s ease-in-out both,
       hk-oc-pulse 2s ease-in-out 2s infinite;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .ss-bracket.is-show,
-    .ss.is-short .ss-bracket.is-show::before,
-    .ss.is-short .ss-bracket.is-show::after,
-    .ss-slot.is-picked .ss-fleur {
-      animation: none;
-    }
-    .oc-band,
-    .vq-band {
-      animation: none;
-      opacity: 0.8;
-    }
   }
   .feed .snd {
     cursor: pointer;

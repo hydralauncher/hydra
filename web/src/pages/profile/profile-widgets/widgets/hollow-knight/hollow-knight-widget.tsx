@@ -151,10 +151,6 @@ export const useHkSeen = () => useContext(SeenContext);
 
 export const hkArt = (art: GameArt, id: string) => art.src(id) ?? "";
 
-const prefersReducedMotion = () =>
-  typeof window !== "undefined" &&
-  window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-
 const layoutSizeFor = (type: string, size: HkSize): HkSize => {
   const sizes = widgetSizes(type);
   if (sizes.length === 0) return size;
@@ -266,7 +262,7 @@ function HkFit({
   useEffect(() => {
     const outer = outerRef.current;
     if (!outer || seen) return;
-    if (prefersReducedMotion() || typeof IntersectionObserver === "undefined") {
+    if (typeof IntersectionObserver === "undefined") {
       setSeen(true);
       return;
     }
