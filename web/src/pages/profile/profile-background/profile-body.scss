@@ -44,7 +44,7 @@ $edge: max(
     box-sizing: border-box;
     border: 1px solid rgba(255, 255, 255, 0.1);
     border-radius: 12px;
-    background-color: #18191b;
+    background-color: #181818;
     opacity: 0;
     pointer-events: none;
     transition:
@@ -75,7 +75,7 @@ $edge: max(
   }
 
   &--full-page::before {
-    background-color: rgba(24, 25, 28, 0.66);
+    background-color: rgba(24, 24, 24, 0.66);
     backdrop-filter: blur(16px);
     opacity: 1;
   }
