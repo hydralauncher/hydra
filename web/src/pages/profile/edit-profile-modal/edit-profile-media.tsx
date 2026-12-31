@@ -155,7 +155,11 @@ export function EditProfileMedia({ kind }: Readonly<{ kind: MediaKind }>) {
                   />
                 )}
                 <p className="edit-profile-media__hint">
-                  {t(`edit_profile_${kind}_hint`)}
+                  {t(
+                    isAvatar && hasActiveSubscription
+                      ? "edit_profile_avatar_hint_cloud"
+                      : `edit_profile_${kind}_hint`
+                  )}
                 </p>
                 {isAnimatedPick && (
                   <p className="edit-profile-media__hint">
