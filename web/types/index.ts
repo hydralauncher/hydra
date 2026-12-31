@@ -22,8 +22,7 @@ export type HydraCloudFeature =
   | "achievements"
   | "backup"
   | "achievements-points"
-  | "customization"
-  | "vikingfile";
+  | "customization";
 
 export interface DiskUsage {
   free: number;

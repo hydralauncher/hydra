@@ -1,5 +1,5 @@
 //! Turn a file hoster's page link into a direct download link (GoFile,
-//! PixelDrain, Datanodes, Mediafire, FuckingFast, VikingFile, Rootz,
+//! PixelDrain, Datanodes, Mediafire, FuckingFast, Rootz,
 //! FileKeeper).
 
 pub mod datanodes;
@@ -9,7 +9,6 @@ pub mod gofile;
 pub mod mediafire;
 pub mod pixeldrain;
 pub mod rootz;
-pub mod vikingfile;
 
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
