@@ -32,11 +32,11 @@ export function EditProfileBanners({
 
   return (
     <>
-      <div className="edit-profile-media__banners">
+      <div className="edit-profile-media__cards">
         <EditProfileTile
           label={t("edit_profile_upload_banner")}
           isOn={false}
-          isWide
+          hasName
           onClick={onUpload}
         >
           <UploadIcon size={18} />
@@ -45,7 +45,7 @@ export function EditProfileBanners({
           <EditProfileTile
             label={t("edit_profile_current")}
             isOn={!isHidden && (picked === undefined || isUploadPicked)}
-            isWide
+            hasName
             onClick={() => pickBanner(upload)}
           >
             <img src={current} alt="" />
@@ -54,21 +54,21 @@ export function EditProfileBanners({
         <EditProfileTile
           label={t("edit_profile_empty")}
           isOn={isHidden}
-          isWide
+          hasName
           onClick={hideBanner}
         >
           <CircleSlashIcon size={18} />
         </EditProfileTile>
       </div>
       {games?.length !== 0 && (
-        <div className="edit-profile-media__banners">
+        <div className="edit-profile-media__cards">
           {games
             ? games.map(({ title, art }) => (
                 <EditProfileTile
                   key={art.url}
                   label={title}
                   isOn={!isHidden && picked?.artUrl === art.url}
-                  isWide
+                  hasName
                   onClick={() => {
                     if (picked?.artUrl === art.url) pickBanner(picked);
                     else onPickArt(art.url);
@@ -80,7 +80,7 @@ export function EditProfileBanners({
             : LOADING_TILES.map((at) => (
                 <span
                   key={at}
-                  className="edit-profile-media__tile-loading edit-profile-media__tile-loading--wide"
+                  className="edit-profile-media__tile-loading edit-profile-media__tile-loading--named"
                 />
               ))}
         </div>

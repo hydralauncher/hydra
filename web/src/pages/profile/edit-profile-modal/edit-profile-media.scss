@@ -33,7 +33,7 @@
     }
   }
 
-  &__banners {
+  &__cards {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 8px;
@@ -44,8 +44,9 @@
     border-radius: 8px;
     border: 1px solid globals.$border-color;
 
-    &--wide {
-      aspect-ratio: 16 / 9;
+    &--named {
+      aspect-ratio: auto;
+      height: 96px;
     }
   }
 
@@ -68,8 +69,18 @@
       border-color: globals.$muted-color;
     }
 
-    &--wide {
-      aspect-ratio: 16 / 9;
+    &--named {
+      height: 96px;
+      aspect-ratio: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding-bottom: 8px;
+
+      .edit-profile-media__thumb {
+        flex: 1;
+        min-height: 0;
+      }
     }
   }
 
@@ -90,6 +101,19 @@
       border-radius: 6px;
       object-fit: cover;
     }
+  }
+
+  &__name {
+    width: 100%;
+    padding: 0 4px;
+    overflow: hidden;
+    font-size: globals.$small-font-size;
+    font-weight: 600;
+    line-height: 16px;
+    color: globals.$muted-color;
+    text-align: left;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   &__check {

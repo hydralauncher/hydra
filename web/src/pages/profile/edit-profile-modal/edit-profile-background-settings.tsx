@@ -7,6 +7,7 @@ import {
   BACKGROUND_DIM_MAX,
   type ProfileBackgroundSettings,
 } from "../profile-background/profile-background";
+import { EditProfileTile } from "./edit-profile-tile";
 import "./edit-profile-background-settings.scss";
 
 interface BackgroundSettingsProps {
@@ -26,27 +27,21 @@ export function EditProfileLayouts({
   onChange,
 }: Readonly<BackgroundSettingsProps & { image: string | null }>) {
   const { t } = useTranslation("user_profile");
-  const name = useId();
 
   return (
     <div
-      className="edit-profile-background__modes"
-      role="radiogroup"
+      className="edit-profile-media__cards"
+      role="group"
       aria-label={t("edit_profile_layout")}
     >
       {MODES.map(({ mode, label }) => (
-        <label
+        <EditProfileTile
           key={mode}
-          className={cn("edit-profile-background__mode", {
-            "edit-profile-background__mode--on": value.mode === mode,
-          })}
+          label={t(label)}
+          isOn={value.mode === mode}
+          hasName
+          onClick={() => onChange({ ...value, mode })}
         >
-          <input
-            type="radio"
-            name={name}
-            checked={value.mode === mode}
-            onChange={() => onChange({ ...value, mode })}
-          />
           <span
             className={cn(
               "edit-profile-background__sketch",
@@ -69,8 +64,7 @@ export function EditProfileLayouts({
               <b />
             </span>
           </span>
-          <span className="edit-profile-background__name">{t(label)}</span>
-        </label>
+        </EditProfileTile>
       ))}
     </div>
   );

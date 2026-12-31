@@ -2744,7 +2744,7 @@
     "edit_profile_recent": "Recent photo",
     "edit_profile_no_photo": "No photo",
     "edit_profile_upload_avatar": "Upload photo",
-    "edit_profile_upload_banner": "Upload banner",
+    "edit_profile_upload_banner": "Upload",
     "profile_saved": "Profile saved",
     "image_too_small_avatar": "The photo must be at least {{size}} × {{size}} px.",
     "edit_profile_empty": "Empty",
