@@ -45,15 +45,13 @@ const stageOf = (rescued: number): GrubStage => {
 };
 
 function GrubsCard({ view }: Readonly<{ view: HkView }>) {
-  const { art, artBase, data, text } = view;
+  const { art, data, text } = view;
   const { rescued } = readHkGrubs(data);
   const stage = stageOf(rescued);
   const [failedStage, setFailedStage] = useState<string | null>(null);
   const onArtError = () => setFailedStage(stage.name);
-  const unlisted = (id: string) =>
-    artBase ? `${artBase}/${id}.webp` : undefined;
-  const sheet = art.src(stage.sheet) ?? unlisted(stage.sheet);
-  const vessel = art.src(stage.vessel) ?? unlisted(stage.vessel);
+  const sheet = art.src(stage.sheet);
+  const vessel = art.src(stage.vessel);
   const hasArt = Boolean(sheet && vessel) && failedStage !== stage.name;
 
   return (
