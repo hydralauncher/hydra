@@ -1,5 +1,5 @@
 //! A game's download options and starting a download: the download sources
-//! from the API (the downloadable repacks, hoster availability), the repacks
+//! from the API (the downloadable repacks), the repacks
 //! modal and the download settings modal.
 
 use std::path::{Path, PathBuf};
@@ -11,11 +11,10 @@ use gpui::{
     div, millis, prelude::*, px, svg,
 };
 use gpui_elements::editable_text::{EditableTextState, TextChanged};
-use hydra_core::api::Options;
 use hydra_core::download_sources;
 use hydra_core::repacks::{self, DownloadOption, Downloader, OptionsContext};
 use hydra_db::keys;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use super::GamePage;
 use crate::app::{self, tr, tr_with};
@@ -199,7 +198,7 @@ impl GamePage {
         let generation = r.generation;
         // a custom game is in no catalogue: its options are found by its title
         let title = (shop == "custom").then(|| self.title.to_string());
-        let (api, db) = (app::api(), app::db());
+        let db = app::db();
         let multipart = features::enabled("MULTIPART_HOSTER_DOWNLOADS");
         let enabled = features::enabled_downloaders();
         let weak = cx.entity().downgrade();
@@ -237,24 +236,7 @@ impl GamePage {
                     });
                 });
             };
-            publish(options.clone(), source_rows.clone());
-            // the hosters' availability, after the list is on screen
-            let urls = repacks::hoster_availability_uris(&options);
-            if urls.is_empty() {
-                return;
-            }
-            if let Ok(response) = api.post(
-                "/hosters/availability",
-                &json!({ "urls": urls }),
-                Options::public(),
-            ) {
-                let results = availability_results(&response);
-                if !results.is_empty() {
-                    let mut options = options;
-                    repacks::apply_hoster_availability(&mut options, &results);
-                    publish(options, source_rows);
-                }
-            }
+            publish(options, source_rows);
         });
     }
 
@@ -351,7 +333,7 @@ impl GamePage {
     }
 
     /// The repack's download methods with the tokens and feature flags of now.
-    fn settings_options(repack: &Value, cx: &gpui::App) -> Vec<DownloadOption> {
+    fn settings_options(repack: &Value) -> Vec<DownloadOption> {
         let prefs = app::preferences();
         let token = |key: &str| {
             prefs
@@ -364,7 +346,6 @@ impl GamePage {
             premiumize_token: token("premiumizeApiToken"),
             all_debrid_token: token("allDebridApiToken"),
             torbox_token: token("torBoxApiToken"),
-            subscription: app::session(cx).read(cx).has_subscription,
         };
         repack
             .as_object()
@@ -393,7 +374,7 @@ impl GamePage {
         {
             s.repack = repack.clone();
         }
-        s.options = Self::settings_options(&s.repack, cx);
+        s.options = Self::settings_options(&s.repack);
         let available: Vec<Downloader> = s
             .options
             .iter()
@@ -411,7 +392,7 @@ impl GamePage {
 
     fn open_settings(&mut self, repack: Value, cx: &mut Context<Self>) {
         let prefs = app::preferences();
-        let options = Self::settings_options(&repack, cx);
+        let options = Self::settings_options(&repack);
         let available: Vec<Downloader> = options
             .iter()
             .filter(|o| o.available)
@@ -1382,14 +1363,7 @@ impl GamePage {
             let (state, tip) = if o.available {
                 (0, "game_details.downloader_online")
             } else if o.not_configured {
-                (
-                    2,
-                    if o.downloader == Downloader::VikingFile {
-                        "game_details.downloader_requires_hydra_cloud"
-                    } else {
-                        "game_details.downloader_not_configured"
-                    },
-                )
+                (2, "game_details.downloader_not_configured")
             } else {
                 (1, "game_details.downloader_offline")
             };
@@ -1436,8 +1410,6 @@ impl GamePage {
                             Downloader::RealDebrid | Downloader::Premiumize | Downloader::AllDebrid
                         ) {
                             page.download.debrid_info = Some(ModalAnim::opening());
-                        } else if option.downloader == Downloader::VikingFile {
-                            crate::hydra_cloud::show("vikingfile");
                         }
                         cx.notify();
                         return;
@@ -1508,25 +1480,6 @@ impl GamePage {
                             .child(tr("game_details.recommended")),
                     )
                 })
-                .when(
-                    !selected && o.downloader == Downloader::VikingFile && o.not_configured,
-                    |d| {
-                        // linear-gradient(270deg, #0d8f8f 50%, #0f5ea8 100%)
-                        d.child(
-                            div()
-                                .px(px(8.))
-                                .rounded(px(4.))
-                                .bg(gpui::linear_gradient(
-                                    270.,
-                                    gpui::linear_color_stop(hex(0x0d8f8f), 0.5),
-                                    gpui::linear_color_stop(hex(0x0f5ea8), 1.0),
-                                ))
-                                .text_size(px(theme::SMALL_SIZE))
-                                .text_color(hex(0xffffff))
-                                .child("Hydra Cloud"),
-                        )
-                    },
-                )
                 .into_any_element()
         });
         let rows: Vec<AnyElement> = rows.collect();
@@ -2032,25 +1985,6 @@ pub(super) fn repack_text(el: gpui::Div, info: bool) -> gpui::Div {
             crate::custom_theme::slot::REPACK_TITLE
         },
     )
-}
-
-/// `{ results: [{ url, available }] }` (POST /hosters/availability).
-fn availability_results(response: &Value) -> Vec<(String, bool)> {
-    response
-        .get("results")
-        .and_then(Value::as_array)
-        .map(|results| {
-            results
-                .iter()
-                .filter_map(|x| {
-                    Some((
-                        x.get("url")?.as_str()?.to_string(),
-                        x.get("available")?.as_bool()?,
-                    ))
-                })
-                .collect()
-        })
-        .unwrap_or_default()
 }
 
 #[cfg(test)]

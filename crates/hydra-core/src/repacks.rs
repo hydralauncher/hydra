@@ -1,12 +1,12 @@
 //! Download options of a game: which downloaders a link supports, which
-//! repacks can be downloaded, hoster availability, and archive.org links.
+//! repacks can be downloaded, and archive.org links.
 
 use std::collections::HashSet;
 
 use serde_json::{Map, Value};
 
 /// A downloader. The numbers are the `downloader` field of a stored
-/// download record.
+/// download record. 10 was VikingFile: old records can still hold it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Downloader {
     RealDebrid = 0,
@@ -18,7 +18,6 @@ pub enum Downloader {
     TorBox = 6,
     Hydra = 7,
     FuckingFast = 9,
-    VikingFile = 10,
     Rootz = 11,
     Premiumize = 12,
     AllDebrid = 13,
@@ -29,7 +28,7 @@ pub enum Downloader {
 
 impl Downloader {
     /// Every downloader, in numeric order.
-    pub const ALL: [Downloader; 16] = [
+    pub const ALL: [Downloader; 15] = [
         Downloader::RealDebrid,
         Downloader::Torrent,
         Downloader::Gofile,
@@ -39,7 +38,6 @@ impl Downloader {
         Downloader::TorBox,
         Downloader::Hydra,
         Downloader::FuckingFast,
-        Downloader::VikingFile,
         Downloader::Rootz,
         Downloader::Premiumize,
         Downloader::AllDebrid,
@@ -64,7 +62,6 @@ impl Downloader {
             Downloader::TorBox => "TorBox",
             Downloader::Hydra => "Nimbus",
             Downloader::FuckingFast => "FuckingFast",
-            Downloader::VikingFile => "VikingFile",
             Downloader::Rootz => "Rootz",
             Downloader::Premiumize => "Premiumize",
             Downloader::AllDebrid => "AllDebrid",
@@ -85,7 +82,6 @@ impl Downloader {
             Downloader::Mediafire => "MEDIAFIRE",
             Downloader::TorBox => "TORBOX",
             Downloader::FuckingFast => "FUCKINGFAST",
-            Downloader::VikingFile => "VIKINGFILE",
             Downloader::Rootz => "ROOTZ",
             Downloader::Premiumize => "PREMIUMIZE",
             Downloader::AllDebrid => "ALLDEBRID",
@@ -115,9 +111,6 @@ pub fn downloaders_for_uri(uri: &str) -> Vec<Downloader> {
     }
     if uri.starts_with("https://fuckingfast.co") || uri.starts_with("https://fuckingfast.net") {
         return vec![FuckingFast];
-    }
-    if uri.starts_with("https://vikingfile.com") || uri.starts_with("https://vik1ngfile.site") {
-        return vec![VikingFile];
     }
     if uri.starts_with("https://www.rootz.so") {
         return vec![Rootz];
@@ -232,13 +225,12 @@ pub fn is_archive_org_file_uri(uri: &str) -> bool {
 // ---- repacks -------------------------------------------------------------
 
 /// Hoster downloaders that can fetch every part of a URI group in order.
-const MULTIPART_DOWNLOADERS: [Downloader; 8] = [
+const MULTIPART_DOWNLOADERS: [Downloader; 7] = [
     Downloader::Gofile,
     Downloader::PixelDrain,
     Downloader::Datanodes,
     Downloader::Mediafire,
     Downloader::FuckingFast,
-    Downloader::VikingFile,
     Downloader::Rootz,
     Downloader::FileKeeper,
 ];
@@ -356,49 +348,6 @@ pub fn filter_downloadable(
         .collect()
 }
 
-pub const HOSTER_AVAILABILITY_MAX_URLS: usize = 50;
-
-/// The links to check with the hosters: VikingFile links, deduplicated, at
-/// most 50.
-pub fn hoster_availability_uris(repacks: &[Value]) -> Vec<String> {
-    let mut uris: Vec<String> = Vec::new();
-    for repack in repacks {
-        for uri in strings(repack.get("uris")) {
-            if downloaders_for_uri(&uri).contains(&Downloader::VikingFile) && !uris.contains(&uri) {
-                uris.push(uri);
-            }
-        }
-    }
-    uris.truncate(HOSTER_AVAILABILITY_MAX_URLS);
-    uris
-}
-
-/// Add the links the hosters reported offline to `unavailableUris`.
-pub fn apply_hoster_availability(repacks: &mut [Value], results: &[(String, bool)]) {
-    let unavailable: HashSet<&str> = results
-        .iter()
-        .filter(|(_, ok)| !ok)
-        .map(|(u, _)| u.as_str())
-        .collect();
-    if unavailable.is_empty() {
-        return;
-    }
-    for repack in repacks.iter_mut() {
-        let Value::Object(map) = repack else { continue };
-        let known = strings(map.get("unavailableUris"));
-        let extra: Vec<String> = strings(map.get("uris"))
-            .into_iter()
-            .filter(|uri| unavailable.contains(uri.as_str()) && !known.contains(uri))
-            .collect();
-        if extra.is_empty() {
-            continue;
-        }
-        let mut all = known;
-        all.extend(extra);
-        map.insert("unavailableUris".into(), Value::from(all));
-    }
-}
-
 /// A repack's availability: "online" | "partial" | "offline"
 pub fn availability(repack: &Map<String, Value>) -> &'static str {
     let uris = strings(repack.get("uris"));
@@ -430,7 +379,6 @@ pub struct OptionsContext {
     pub premiumize_token: bool,
     pub all_debrid_token: bool,
     pub torbox_token: bool,
-    pub subscription: bool,
 }
 
 /// One row per downloader in `enabled` a link supports (Nimbus and Epic left
@@ -466,7 +414,6 @@ pub fn download_options(
                 Downloader::Premiumize => ctx.premiumize_token,
                 Downloader::AllDebrid => ctx.all_debrid_token,
                 Downloader::TorBox => ctx.torbox_token,
-                Downloader::VikingFile => ctx.subscription,
                 _ => true,
             };
             Some(DownloadOption {
@@ -558,7 +505,7 @@ mod tests {
     use super::*;
 
     const GOFILE: &str = "https://gofile.io/d/abc";
-    const VIKING: &str = "https://vikingfile.com/f/abc";
+    const PIXELDRAIN: &str = "https://pixeldrain.com/u/abc";
     const MAGNET: &str = "magnet:?xt=urn:btih:abc";
 
     fn all_but(off: &[Downloader]) -> Vec<Downloader> {
@@ -571,11 +518,11 @@ mod tests {
     #[test]
     fn links_of_a_downloader_turned_off_are_dropped() {
         let repacks = vec![
-            json!({ "id": "both", "uris": [GOFILE, VIKING] }),
+            json!({ "id": "both", "uris": [GOFILE, PIXELDRAIN] }),
             json!({ "id": "gofile", "uris": [GOFILE] }),
         ];
         let kept = filter_downloadable(repacks.clone(), false, &all_but(&[Downloader::Gofile]));
-        assert_eq!(kept, vec![json!({ "id": "both", "uris": [VIKING] })]);
+        assert_eq!(kept, vec![json!({ "id": "both", "uris": [PIXELDRAIN] })]);
         assert_eq!(
             filter_downloadable(repacks.clone(), false, &Downloader::ALL),
             repacks
@@ -585,11 +532,11 @@ mod tests {
     #[test]
     fn multipart_groups_of_a_downloader_turned_off_are_dropped() {
         let parts = ["https://gofile.io/d/1", "https://gofile.io/d/2"];
-        let repack = json!({ "uris": [VIKING], "uriGroups": [parts] });
+        let repack = json!({ "uris": [PIXELDRAIN], "uriGroups": [parts] });
         let on = filter_downloadable(vec![repack.clone()], true, &Downloader::ALL);
-        assert_eq!(on[0]["uris"], json!([VIKING, parts[0]]));
+        assert_eq!(on[0]["uris"], json!([PIXELDRAIN, parts[0]]));
         let off = filter_downloadable(vec![repack], true, &all_but(&[Downloader::Gofile]));
-        assert_eq!(off[0]["uris"], json!([VIKING]));
+        assert_eq!(off[0]["uris"], json!([PIXELDRAIN]));
         assert_eq!(off[0]["uriGroups"], json!([]));
     }
 
