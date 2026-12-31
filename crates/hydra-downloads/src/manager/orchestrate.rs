@@ -18,6 +18,18 @@ use crate::errors::{DlError, DlResult, is_debrid_pending};
 use crate::layout::{self, Download};
 
 const DEBRID_PREPARATION_WINDOW_MS: f64 = 5.0 * 60.0 * 1000.0;
+/// TorBox downloads a hoster's whole file before it serves it.
+const WEB_PREPARATION_WINDOW_MS: f64 = 3.0 * 60.0 * 60.0 * 1000.0;
+
+/// How long a download waits for its debrid service on its own.
+fn preparation_window(download: &Download) -> f64 {
+    let is_magnet = text(download, "uri").is_some_and(|uri| uri.starts_with("magnet:"));
+    if downloader_of(download) == Some(Downloader::TorBox) && !is_magnet {
+        WEB_PREPARATION_WINDOW_MS
+    } else {
+        DEBRID_PREPARATION_WINDOW_MS
+    }
+}
 const DEBRID_READINESS_POLL: Duration = Duration::from_millis(5000);
 const DEBRID_READINESS_WATCHER: Duration = Duration::from_millis(5000);
 
@@ -160,7 +172,7 @@ impl Manager {
                 .cloned()
                 .unwrap_or(Value::Null)
         } else {
-            json!(now_ms() + DEBRID_PREPARATION_WINDOW_MS)
+            json!(now_ms() + preparation_window(download))
         };
         next.insert("awaitingDebrid".into(), json!(true));
         next.insert("debridAutoResume".into(), json!(true));
@@ -637,10 +649,8 @@ impl Manager {
             Some(target) => resuming.insert("debridQueuePosition".into(), json!(target)),
             None => resuming.remove("debridQueuePosition"),
         };
-        resuming.insert(
-            "debridPreparationDeadline".into(),
-            json!(now_ms() + DEBRID_PREPARATION_WINDOW_MS),
-        );
+        let deadline = now_ms() + preparation_window(&resuming);
+        resuming.insert("debridPreparationDeadline".into(), json!(deadline));
         let is_current = || self.is_current(preparation);
         match self.is_awaiting_ready(&mut resuming, Some(&preparation.signal)) {
             Ok(true) => {}

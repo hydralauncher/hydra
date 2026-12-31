@@ -3,7 +3,7 @@
 
 use std::collections::HashSet;
 
-use hydra_core::repacks::{Downloader, downloaders_for_uri};
+use hydra_core::repacks::{Downloader, downloaders_for_uri, online_uris};
 use serde_json::Value;
 
 use crate::{Obj, field, truthy};
@@ -79,23 +79,14 @@ pub fn downloader_availability_options(
     };
     let unavailable: HashSet<&str> = strings("unavailableUris").into_iter().collect();
 
-    // (downloader, has an available link, that link) in first-seen order
-    let mut seen: Vec<(Downloader, bool, Option<String>)> = Vec::new();
+    // (downloader, has an available link) in first-seen order
+    let mut seen: Vec<(Downloader, bool)> = Vec::new();
     for uri in strings("uris") {
         let is_available = !unavailable.contains(uri);
         for downloader in downloaders_for_uri(uri) {
-            match seen.iter_mut().find(|(d, _, _)| *d == downloader) {
-                Some((_, has_available, available_uri)) => {
-                    *has_available |= is_available;
-                    if is_available && available_uri.is_none() {
-                        *available_uri = Some(uri.to_string());
-                    }
-                }
-                None => seen.push((
-                    downloader,
-                    is_available,
-                    is_available.then(|| uri.to_string()),
-                )),
+            match seen.iter_mut().find(|(d, _)| *d == downloader) {
+                Some((_, has_available)) => *has_available |= is_available,
+                None => seen.push((downloader, is_available)),
             }
         }
     }
@@ -106,9 +97,9 @@ pub fn downloader_availability_options(
         .filter(|d| *d != Downloader::Epic && *d != Downloader::Hydra)
         .filter(|d| enabled.contains(d))
         .map(|downloader| {
-            let status = seen.iter().find(|(d, _, _)| *d == downloader);
+            let status = seen.iter().find(|(d, _)| *d == downloader);
             let can_handle = status.is_some();
-            let has_available_uri = status.is_some_and(|(_, available, _)| *available);
+            let has_available_uri = status.is_some_and(|(_, available)| *available);
             let is_configured = is_configured(downloader, preferences);
             DownloaderAvailability {
                 downloader,
@@ -116,7 +107,7 @@ pub fn downloader_availability_options(
                 has_available_uri,
                 is_configured,
                 is_available: can_handle && has_available_uri && is_configured,
-                available_uri: status.and_then(|(_, _, uri)| uri.clone()),
+                available_uri: online_uris(repack, downloader).into_iter().next(),
             }
         })
         .collect();

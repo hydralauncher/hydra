@@ -383,27 +383,9 @@ impl RecompilationPage {
                 .filter(|o| o.available)
                 .map(|o| o.downloader)
                 .collect();
-        let downloader = repacks::default_downloader(&available);
-        let unavailable: Vec<String> = map
-            .get("unavailableUris")
-            .and_then(Value::as_array)
-            .map(|u| {
-                u.iter()
-                    .filter_map(|v| v.as_str().map(str::to_string))
-                    .collect()
-            })
-            .unwrap_or_default();
-        let uri = downloader.and_then(|downloader| {
-            map.get("uris")
-                .and_then(Value::as_array)?
-                .iter()
-                .filter_map(Value::as_str)
-                .find(|candidate| {
-                    !unavailable.iter().any(|u| u == candidate)
-                        && repacks::downloaders_for_uri(candidate).contains(&downloader)
-                })
-                .map(str::to_string)
-        });
+        let downloader = repacks::default_downloader(&map, &available);
+        let uri = downloader
+            .and_then(|downloader| repacks::online_uris(&map, downloader).into_iter().next());
         let (Some(downloader), Some(uri)) = (downloader, uri) else {
             toast::error(t("rom_download_unavailable"), cx);
             return;

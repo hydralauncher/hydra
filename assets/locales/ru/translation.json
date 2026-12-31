@@ -1176,6 +1176,7 @@
     "download_error_torbox_unavailable": "TorBox временно недоступен. Попробуйте позже.",
     "download_error_torbox_torrent_not_ready": "TorBox ещё готовит этот торрент. Подождите немного и попробуйте снова.",
     "download_error_torbox_link_unavailable": "TorBox не смог создать ссылку для скачивания этого торрента. Попробуйте позже.",
+    "download_error_torbox_web_download_failed": "TorBox не смог получить этот файл с файлообменника. Выберите другой вариант загрузки или попробуйте позже.",
     "download_error_network_unreachable": "Не удалось связаться с сервером загрузки. Проверьте подключение к интернету и попробуйте снова.",
     "download_error_network_certificate_rejected": "Не удалось проверить соединение с сервером загрузки. Антивирус или прокси может перехватывать HTTPS-трафик.",
     "epic_playtime_tracking_title": "Epic playtime",

@@ -33,11 +33,14 @@ pub struct Hoster {
 #[derive(Default)]
 struct Registry {
     hosters: Vec<Hoster>,
+    /// The domains TorBox downloads from, once it named them
+    torbox: Option<Vec<String>>,
     off: BTreeSet<Downloader>,
 }
 
 static REGISTRY: RwLock<Registry> = RwLock::new(Registry {
     hosters: Vec::new(),
+    torbox: None,
     off: BTreeSet::new(),
 });
 static REVISION: AtomicU64 = AtomicU64::new(0);
@@ -91,6 +94,37 @@ pub fn set_off(off: BTreeSet<Downloader>) {
         registry.off = off;
         REVISION.fetch_add(1, Ordering::Relaxed);
     }
+}
+
+/// What TorBox opens before it names its hosters.
+const TORBOX_DOMAINS: [&str; 1] = ["1fichier.com"];
+
+/// Replaces the domains of the file hosters TorBox downloads from.
+pub fn set_torbox_domains(domains: Option<Vec<String>>) {
+    let mut registry = REGISTRY.write().unwrap_or_else(PoisonError::into_inner);
+    if registry.torbox != domains {
+        registry.torbox = domains;
+        REVISION.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+/// Whether TorBox downloads the file hoster's link `uri`.
+pub fn torbox_opens(uri: &str) -> bool {
+    if !uri.starts_with("https://") && !uri.starts_with("http://") {
+        return false;
+    }
+    let Ok(url) = reqwest::Url::parse(uri) else {
+        return false;
+    };
+    let host = url.host_str().unwrap_or_default();
+    let is_at = |domain: &str| {
+        host.strip_suffix(domain)
+            .is_some_and(|rest| rest.is_empty() || rest.ends_with('.'))
+    };
+    read(|registry| match &registry.torbox {
+        Some(domains) => domains.iter().any(|domain| is_at(domain)),
+        None => TORBOX_DOMAINS.into_iter().any(is_at),
+    })
 }
 
 /// Changes with the hosters: a view that filtered by them filters again.
@@ -170,6 +204,35 @@ mod tests {
         assert!(link.is_match("http://a/12") && !link.is_match("http://a/b"));
         assert!(link_pattern(&json!({ "regex": "(" })).is_none());
         assert!(link_pattern(&json!(3)).is_none());
+    }
+
+    #[test]
+    fn torbox_opens_the_domains_it_names() {
+        // before TorBox answered; other tests rely on this one too
+        assert!(torbox_opens("https://1fichier.com/?abc"));
+        assert!(!torbox_opens("https://torbox-test.example/a"));
+
+        let domains = ["1fichier.com", "rootz.so", "torbox-test.example"].map(String::from);
+        set_torbox_domains(Some(domains.to_vec()));
+        for uri in [
+            "https://torbox-test.example/a",
+            "http://www.torbox-test.example/a",
+        ] {
+            assert_eq!(repacks::downloaders_for_uri(uri), [Downloader::TorBox]);
+        }
+        assert!(!torbox_opens("https://nottorbox-test.example/a"));
+        assert!(!torbox_opens("https://x.example/?torbox-test.example"));
+        assert!(!torbox_opens("magnet:?xt=urn:btih:abc"));
+
+        // a hoster that opens the link itself stays the default
+        use Downloader::{RealDebrid, Rootz, TorBox};
+        let repack = json!({ "uris": ["https://www.rootz.so/d/a"] });
+        let repack = repack.as_object().unwrap();
+        let picked = |available: &[Downloader]| repacks::default_downloader(repack, available);
+        assert_eq!(picked(&[TorBox, Rootz]), Some(Rootz));
+        assert_eq!(picked(&[TorBox, Rootz, RealDebrid]), Some(RealDebrid));
+        assert_eq!(picked(&[TorBox]), Some(TorBox));
+        set_torbox_domains(None);
     }
 
     #[test]

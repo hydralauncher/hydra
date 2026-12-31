@@ -144,6 +144,7 @@ Optional environment:
 | `HYDRA_CHAT_MOCK=1` | Fake conversations in the chat window (nothing is sent). |
 | `HYDRA_CLOUD_SAVE_MOCK=<state>` | Sample cloud save data, no network (see `src/cloud_save/ui.rs`). |
 | `HYDRA_DEV_*` | Screens and states opened for checks (each is read where it applies; search `crates/` for the name). |
+| `HYDRA_TORBOX_URL=<url>` | Debug builds use this TorBox API, such as a local one for tests. |
 | `HYDRA_ANALYTICS_DEBUG=1` | Prints every analytics event instead of sending it, in any build. Nothing is stored. |
 | `HYDRA_UPDATE_RELEASES_FEED` | The release feed the updater reads (default: the API's `/neo/releases`); `off` turns it off, also when set at build time, for a test build that must not update itself. With `HYDRA_UPDATE_PUBLIC_KEY` and `HYDRA_UPDATE_INSTALL_DIR` (a fixture folder) it drives the whole update against a local feed. |
 

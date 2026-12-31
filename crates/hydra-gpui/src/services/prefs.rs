@@ -149,6 +149,9 @@ fn apply(patch: Map<String, Value>, removed: &[&str], cx: &mut App) -> Map<Strin
     // the download manager's speed limit and the torrent network interface
     // (on a worker: the engine may answer slowly)
     if let Some(manager) = super::downloads::manager() {
+        if changed.contains_key("torBoxApiToken") {
+            manager.torbox_account_changed();
+        }
         let limit = changed
             .contains_key("maxDownloadSpeedBytesPerSecond")
             .then(|| speed_limit(&merged));

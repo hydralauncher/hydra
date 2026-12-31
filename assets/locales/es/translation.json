@@ -1170,6 +1170,7 @@
     "download_error_torbox_unavailable": "TorBox no está disponible temporalmente. Intentá de nuevo más tarde.",
     "download_error_torbox_torrent_not_ready": "TorBox todavía está preparando este torrent. Esperá un momento e intentá de nuevo.",
     "download_error_torbox_link_unavailable": "TorBox no pudo crear un enlace de descarga para este torrent. Intentá de nuevo más tarde.",
+    "download_error_torbox_web_download_failed": "TorBox no pudo obtener este archivo de su servidor de alojamiento. Probá otra opción de descarga o intentá de nuevo más tarde.",
     "download_error_network_unreachable": "No se pudo conectar con el servidor de descarga. Revisá tu conexión a internet e intentá de nuevo.",
     "download_error_network_certificate_rejected": "No se pudo verificar la conexión con el servidor de descarga. Puede que un antivirus o proxy esté inspeccionando el tráfico HTTPS.",
     "epic_playtime_tracking_title": "Epic playtime",

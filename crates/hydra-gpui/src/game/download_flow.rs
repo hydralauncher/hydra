@@ -186,6 +186,10 @@ impl DownloadFlow {
     }
 }
 
+fn default_downloader(repack: &Value, available: &[Downloader]) -> Option<Downloader> {
+    repacks::default_downloader(repack.as_object()?, available)
+}
+
 impl GamePage {
     fn flow(&mut self) -> &mut Repacks {
         self.download.repacks_state.as_mut().expect("repacks state")
@@ -399,7 +403,7 @@ impl GamePage {
         if !s.selected.is_some_and(keep) {
             s.picked_offline = false;
             let before = s.selected;
-            s.selected = repacks::default_downloader(&available);
+            s.selected = default_downloader(&s.repack, &available);
             if s.selected != before {
                 self.reset_torrent_step(cx);
             }
@@ -452,13 +456,14 @@ impl GamePage {
             theme::cubic_bezier(0.34, 1.56, 0.64, 1.0, t)
         });
         check_in.set(1.0, Instant::now());
+        let selected = default_downloader(&repack, &available);
         self.download.settings = Some(Settings {
             repack,
             options,
             checking: Vec::new(),
             check: Arc::default(),
             checked: Vec::new(),
-            selected: repacks::default_downloader(&available),
+            selected,
             picked_offline: false,
             check_in,
             path: String::new(),

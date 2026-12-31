@@ -39,11 +39,12 @@ pub mod key {
     pub const TORBOX_UNAVAILABLE: &str = "download_error_torbox_unavailable";
     pub const TORBOX_TORRENT_NOT_READY: &str = "download_error_torbox_torrent_not_ready";
     pub const TORBOX_LINK_UNAVAILABLE: &str = "download_error_torbox_link_unavailable";
+    pub const TORBOX_WEB_DOWNLOAD_FAILED: &str = "download_error_torbox_web_download_failed";
     pub const NETWORK_UNREACHABLE: &str = "download_error_network_unreachable";
     pub const NETWORK_CERTIFICATE_REJECTED: &str = "download_error_network_certificate_rejected";
 
     /// Every key this crate produces.
-    pub const ALL: [&str; 36] = [
+    pub const ALL: [&str; 37] = [
         NOT_CACHED_ON_REAL_DEBRID,
         REAL_DEBRID_TORRENT_NOT_READY,
         REAL_DEBRID_LINKS_NOT_READY,
@@ -78,6 +79,7 @@ pub mod key {
         TORBOX_UNAVAILABLE,
         TORBOX_TORRENT_NOT_READY,
         TORBOX_LINK_UNAVAILABLE,
+        TORBOX_WEB_DOWNLOAD_FAILED,
         NETWORK_UNREACHABLE,
         NETWORK_CERTIFICATE_REJECTED,
     ];

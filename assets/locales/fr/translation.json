@@ -946,6 +946,7 @@
     "download_error_torbox_unavailable": "TorBox est temporairement indisponible. Veuillez réessayer plus tard.",
     "download_error_torbox_torrent_not_ready": "TorBox est encore en train de préparer ce torrent. Veuillez patienter un instant puis réessayer.",
     "download_error_torbox_link_unavailable": "TorBox n'a pas pu créer de lien de téléchargement pour ce torrent. Veuillez réessayer plus tard.",
+    "download_error_torbox_web_download_failed": "TorBox n'a pas pu récupérer ce fichier auprès de son hébergeur. Essayez une autre option de téléchargement ou réessayez plus tard.",
     "download_error_network_unreachable": "Impossible de joindre le serveur de téléchargement. Vérifiez votre connexion internet et réessayez.",
     "download_error_network_certificate_rejected": "La connexion au serveur de téléchargement n'a pas pu être vérifiée. Un antivirus ou un proxy inspecte peut-être le trafic HTTPS.",
     "discs_section_title": "Disques",
