@@ -638,6 +638,14 @@ impl Manager {
             if total >= seed.file_size {
                 continue;
             }
+            let _turn = self.verification_turn();
+            if self.has_verification(&seed.game_id) {
+                // it tells what is missing, and can repair it
+                continue;
+            }
+            let Some(download) = layout::get(&self.db, &seed.game_id) else {
+                continue;
+            };
             if let Err(error) = self.pause_seeding(&seed.game_id) {
                 log::error!("[DownloadManager] Failed to pause seeding {error}");
             }

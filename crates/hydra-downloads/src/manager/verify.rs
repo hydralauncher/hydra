@@ -137,10 +137,15 @@ impl Manager {
 
     /// Whoever settles a torrent, or starts to verify one, takes its turn: a
     /// check that ends can't stop the one that follows it.
-    fn verification_turn(&self) -> std::sync::MutexGuard<'_, ()> {
+    pub(crate) fn verification_turn(&self) -> std::sync::MutexGuard<'_, ()> {
         self.verification_turn
             .lock()
             .unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// A verification has the torrent of `id`, or has only just ended.
+    pub(crate) fn has_verification(&self, id: &str) -> bool {
+        self.verifications_lock().contains_key(id)
     }
 
     /// The verifications that run or found damage, by download id.
@@ -649,6 +654,8 @@ mod tests {
     }
 
     const ID: &str = "custom:verify";
+    /// Long enough for another thread to reach the point where it waits
+    const OTHER_THREAD_RUNS: Duration = Duration::from_millis(150);
     type Hook = Arc<dyn Fn(&str) + Send + Sync>;
 
     /// An engine that answers `verify_status` with `status` and runs `hook`
@@ -666,6 +673,12 @@ mod tests {
         fn request(&self, method: &str, params: Value, _: Duration) -> Result<Value, String> {
             if method == "verify_status" {
                 return Ok(self.status.lock().unwrap().clone());
+            }
+            if method == "seed_status" {
+                return Ok(json!([{
+                    "gameId": ID, "folderName": "gone", "fileSize": 100.0,
+                    "status": status::SEEDING,
+                }]));
             }
             let action = params["action"].as_str().unwrap_or_default().to_string();
             if params.get("game_id").is_some() {
@@ -880,7 +893,7 @@ mod tests {
                 manager.stop_verifying("custom", "verify");
                 manager.verify_files("custom", "verify").unwrap();
             }));
-            std::thread::sleep(Duration::from_millis(100));
+            std::thread::sleep(OTHER_THREAD_RUNS);
         });
         setup.manager.watch_verifications();
         let user = user.lock().unwrap().take().unwrap();
@@ -986,13 +999,28 @@ mod tests {
                 layout::put(&manager.db, &record);
                 let _ = manager.start_torrent_download(&record, ID);
             }));
-            std::thread::sleep(Duration::from_millis(150));
+            std::thread::sleep(OTHER_THREAD_RUNS);
         });
         setup.verify();
         starting.lock().unwrap().take().unwrap().join().unwrap();
         assert_eq!(setup.actions(), ["verify", "pause_seeding", "start"]);
         assert!(setup.manager.verifications().is_empty());
         assert!(setup.manager.verify_files("custom", "verify").is_err());
+    }
+
+    #[test]
+    fn missing_seed_files_are_left_to_a_running_check() {
+        let setup = Setup::new("missing", "seeding");
+        let record_status = || {
+            let record = layout::get(&setup.manager.db, ID).unwrap();
+            layout::status(&record).to_string()
+        };
+        setup.verify();
+        setup.manager.watch_seeds();
+        assert_eq!(record_status(), "seeding");
+        setup.manager.stop_verifying("custom", "verify");
+        setup.manager.watch_seeds();
+        assert_eq!(record_status(), "paused");
     }
 
     #[test]
