@@ -88,8 +88,16 @@ $edge: max(
 
     .profile-content__section,
     .showcase-tab {
+      padding-bottom: calc(#{globals.$page-gutter} + #{$panel-padding});
+
       @include above-phone {
         padding-top: $panel-content-gap;
+      }
+
+      @include globals.phone {
+        padding-bottom: calc(
+          #{globals.$page-gutter} + #{globals.$spacing-unit * 2}
+        );
       }
     }
   }
@@ -131,6 +139,7 @@ $edge: max(
 
   &--panel {
     --widget-outline: rgba(255, 255, 255, 0.035);
+    --canvas-end: 0px;
 
     .profile-content__section {
       padding-inline: calc(#{globals.$page-gutter} + #{$panel-padding});
