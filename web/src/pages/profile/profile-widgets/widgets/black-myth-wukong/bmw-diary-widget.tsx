@@ -9,7 +9,7 @@ import {
   Head,
   Pic,
   ScrollBox,
-  ShrinkToFitName,
+  SlidingName,
   Txt,
   usePicks,
 } from "./bmw-parts";
@@ -28,8 +28,6 @@ import { createGameText } from "../slot-game/game-text";
 import { isRecord } from "../slot-game/slot-section";
 import { JournalPage } from "./bmw-page";
 import type { BmwJournal, JournalCard } from "./bmw-types";
-
-const ROW_PADDING = 40;
 
 interface DiaryDesign {
   x?: number;
@@ -256,9 +254,9 @@ function DiaryBody({
                         >
                           <Fit n="grdk" />
                           <Fit n="rwl" className="bmw-on" />
-                          <ShrinkToFitName w={lw - ROW_PADDING}>
+                          <SlidingName active={id === selected}>
                             {view.T(journal.cards[id].n)}
-                          </ShrinkToFitName>
+                          </SlidingName>
                         </button>
                       ) : (
                         <div key={id} className="bmw-row bmw-no">

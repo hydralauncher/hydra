@@ -839,6 +839,7 @@ $reveal: 0.8s steps(24, jump-none);
     position: relative;
     white-space: nowrap;
     overflow: hidden;
+    text-overflow: ellipsis;
     transition: translate 0.2s;
   }
 
@@ -856,10 +857,16 @@ $reveal: 0.8s steps(24, jump-none);
 
   &[aria-pressed="true"] {
     color: #14110e;
+    padding-right: 20%;
   }
 
   &[aria-pressed="true"] > span:last-child {
     translate: -8px 0;
+    text-overflow: clip;
+
+    > span {
+      display: inline-block;
+    }
   }
 
   &.bmw-no {

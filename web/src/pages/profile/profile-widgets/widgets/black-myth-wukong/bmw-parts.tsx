@@ -103,11 +103,18 @@ export function Txt({
 }
 
 const MIN_NAME_PX = 12;
+const NAME_WAIT_MS = 600;
+const NAME_PAUSE_MS = 1400;
+const NAME_EMS_PER_MS = 60 / 88 / 1000;
 const MAX_TITLE_WIDTH = 340;
 const MIN_MARK_PX = 34;
 const MIN_RANK_PX = 26;
 
-function useShrinkToFit(w: number) {
+export function ShrinkToFitLine({
+  children,
+  ...box
+}: Readonly<ComponentProps<typeof Txt>>) {
+  const { w, z } = box;
   const ref = useRef<HTMLSpanElement>(null);
   const [scale, setScale] = useState(1);
 
@@ -121,40 +128,62 @@ function useShrinkToFit(w: number) {
     return () => observer.disconnect();
   }, [w]);
 
-  return { ref, scale: String(scale) };
-}
-
-export function ShrinkToFitName({
-  children,
-  w,
-}: Readonly<{ children: ReactNode; w: number }>) {
-  const { ref, scale } = useShrinkToFit(w);
-  return (
-    <span>
-      <span ref={ref} className="bmw-one" style={{ scale }}>
-        {children}
-      </span>
-    </span>
-  );
-}
-
-export function ShrinkToFitLine({
-  children,
-  ...box
-}: Readonly<ComponentProps<typeof Txt>>) {
-  const { w, z } = box;
-  const { ref, scale } = useShrinkToFit(w);
-
   return (
     <Txt {...box}>
       <span
         ref={ref}
         className="bmw-one"
-        style={{ maxWidth: (w * z) / MIN_NAME_PX, scale }}
+        style={{ maxWidth: (w * z) / MIN_NAME_PX, scale: String(scale) }}
       >
         {children}
       </span>
     </Txt>
+  );
+}
+
+export function SlidingName({
+  active,
+  children,
+}: Readonly<{ active: boolean; children: ReactNode }>) {
+  const ref = useRef<HTMLSpanElement>(null);
+
+  useLayoutEffect(() => {
+    const name = ref.current;
+    const box = name?.parentElement;
+    if (!active || !name || !box) return;
+    let slide: Animation | undefined;
+    const observer = new ResizeObserver(() => {
+      slide?.cancel();
+      const hidden = name.offsetWidth - box.clientWidth;
+      if (hidden <= 0) return;
+      const speed =
+        NAME_EMS_PER_MS * parseFloat(getComputedStyle(name).fontSize);
+      const travel = hidden / speed;
+      const duration = 2 * (travel + NAME_PAUSE_MS);
+      const end = `${-hidden}px 0`;
+      slide = name.animate(
+        [
+          { translate: "0 0" },
+          { translate: end, offset: travel / duration },
+          { translate: end, offset: 0.5 },
+          { translate: "0 0", offset: 0.5 + travel / duration },
+          { translate: "0 0" },
+        ],
+        { delay: NAME_WAIT_MS, duration, iterations: Infinity }
+      );
+    });
+    observer.observe(name);
+    observer.observe(box);
+    return () => {
+      observer.disconnect();
+      slide?.cancel();
+    };
+  }, [active]);
+
+  return (
+    <span>
+      <span ref={ref}>{children}</span>
+    </span>
   );
 }
 
