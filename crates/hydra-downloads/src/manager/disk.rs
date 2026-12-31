@@ -10,7 +10,7 @@ use std::time::{Duration, Instant, UNIX_EPOCH};
 use hydra_core::repacks::Downloader;
 use serde_json::{Value, json};
 
-use super::{Event, Manager, downloader_of};
+use super::{Event, Manager, downloader_of, torrent};
 use crate::layout::{self, Download};
 
 pub const MINIMUM_FREE_DISK_SPACE_BYTES: u64 = 1024 * 1024 * 1024;
@@ -175,11 +175,13 @@ pub fn disk_usage(path: &Path) -> Option<DiskUsage> {
     (total > 0).then_some(DiskUsage { free, total })
 }
 
-/// [`download_disk_space`] with the free space source as a parameter.
+/// [`download_disk_space`] with the free space source as a parameter, and
+/// the paths of the files the user picked (None when they aren't known).
 pub fn download_disk_space_with(
     download: &Download,
     live: Option<Live>,
-    free: &dyn Fn(&Path) -> Option<u64>,
+    free_space: &dyn Fn(&Path) -> Option<u64>,
+    picked_files: &dyn Fn() -> Option<Vec<PathBuf>>,
 ) -> Option<DiskSpace> {
     let base = PathBuf::from(
         download
@@ -187,7 +189,7 @@ pub fn download_disk_space_with(
             .and_then(Value::as_str)
             .unwrap_or_default(),
     );
-    let free = free(&base)?;
+    let mut free = free_space(&base)?;
     let folder = download
         .get("folderName")
         .and_then(Value::as_str)
@@ -207,13 +209,18 @@ pub fn download_disk_space_with(
     let mut required = required_for(remaining);
     // The space the files already hold is not needed again. Reading it walks
     // the folder, so only a download about to be refused pays for it.
-    if free < required
-        && epic_size.is_none()
-        && let Some(folder) = folder
-    {
-        let allocated = allocated_size(&base.join(folder)) as f64;
-        let unallocated = (total_bytes(download, live) - allocated).max(0.0);
+    if free < required && epic_size.is_none() {
+        // the folder can also hold files the user did not pick
+        let files = if torrent::selected_indices(download).is_some() {
+            picked_files().unwrap_or_default()
+        } else {
+            folder.map(|folder| base.join(folder)).into_iter().collect()
+        };
+        let allocated: u64 = files.iter().map(|path| allocated_size(path)).sum();
+        let unallocated = (total_bytes(download, live) - allocated as f64).max(0.0);
         required = required_for(remaining.min(unallocated));
+        // the download may have allocated more while its files were read
+        free = free_space(&base)?;
     }
     Some(DiskSpace {
         free,
@@ -223,7 +230,7 @@ pub fn download_disk_space_with(
 }
 
 pub fn download_disk_space(download: &Download, live: Option<Live>) -> Option<DiskSpace> {
-    download_disk_space_with(download, live, &free_space)
+    download_disk_space_with(download, live, &free_space, &|| None)
 }
 
 /// What the download's files look like now.
@@ -252,9 +259,11 @@ impl Manager {
     }
 
     fn disk_space(&self, download: &Download, live: Option<Live>) -> Option<DiskSpace> {
-        match self.disk().free_source.clone() {
-            Some(source) => download_disk_space_with(download, live, &*source),
-            None => download_disk_space(download, live),
+        let picked_files = || self.picked_torrent_files(download);
+        let source = self.disk().free_source.clone();
+        match source {
+            Some(source) => download_disk_space_with(download, live, &*source, &picked_files),
+            None => download_disk_space_with(download, live, &free_space, &picked_files),
         }
     }
 
@@ -434,8 +443,16 @@ impl Manager {
 mod tests {
     use super::*;
 
-    const GB: u64 = 1024 * 1024 * 1024;
     const MB: u64 = 1024 * 1024;
+    /// Everything the download still needs is above the 1 GB floor.
+    const TOTAL: u64 = MINIMUM_FREE_DISK_SPACE_BYTES + 8 * MB;
+    const DOWNLOADED: u64 = MB;
+    const REMAINING: u64 = TOTAL - DOWNLOADED;
+    /// Enough for the rest of the download only when the space its file holds
+    /// counts.
+    const FREE: u64 = MINIMUM_FREE_DISK_SPACE_BYTES + 3 * MB;
+    const ALLOCATED: u64 = 6 * MB;
+    const SPARSE_LENGTH: u64 = 64 * MB;
 
     struct Folder(PathBuf);
 
@@ -447,17 +464,39 @@ mod tests {
             Folder(path)
         }
 
-        /// A torrent of 1 GB + 8 MB with 1 MB downloaded.
+        /// A file that holds [`ALLOCATED`] bytes, also on a compressed folder.
+        fn fill(&self, name: &str) {
+            let mut state = 1u64;
+            let bytes: Vec<u8> = std::iter::repeat_with(|| {
+                // xorshift64
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                state.to_le_bytes()
+            })
+            .take(ALLOCATED as usize / size_of::<u64>())
+            .flatten()
+            .collect();
+            std::fs::write(self.0.join(name), bytes).unwrap();
+        }
+
         fn download(&self) -> Download {
             json!({
                 "downloadPath": self.0,
                 "folderName": "Game",
-                "fileSize": GB + 8 * MB,
-                "bytesDownloaded": MB,
+                "fileSize": TOTAL,
+                "bytesDownloaded": DOWNLOADED,
             })
             .as_object()
             .unwrap()
             .clone()
+        }
+
+        fn selective_download(&self) -> Download {
+            let mut download = self.download();
+            download.insert("fileIndices".into(), json!([0]));
+            download.insert("selectedFilesSize".into(), json!(TOTAL));
+            download
         }
     }
 
@@ -467,23 +506,28 @@ mod tests {
         }
     }
 
+    fn space(download: &Download, picked: Option<Vec<PathBuf>>) -> DiskSpace {
+        download_disk_space_with(download, None, &|_| Some(FREE), &|| picked.clone()).unwrap()
+    }
+
+    fn assert_refused(space: DiskSpace) {
+        assert!(!space.enough);
+        assert_eq!(space.required, REMAINING);
+    }
+
     #[test]
     fn allocated_files_do_not_need_their_space_again() {
         let folder = Folder::new();
-        std::fs::write(folder.0.join("Game/data/a.bin"), vec![1u8; 6 * MB as usize]).unwrap();
-        let free = |_: &Path| Some(GB + 3 * MB);
-        let space = download_disk_space_with(&folder.download(), None, &free).unwrap();
+        folder.fill("Game/data/a.bin");
+        let space = space(&folder.download(), None);
         assert!(space.enough, "{space:?}");
-        assert!(space.required <= GB + 2 * MB, "{space:?}");
+        assert!(space.required <= TOTAL - ALLOCATED, "{space:?}");
     }
 
     #[test]
     fn a_download_that_does_not_fit_is_still_refused() {
         let folder = Folder::new();
-        let free = |_: &Path| Some(GB + 3 * MB);
-        let space = download_disk_space_with(&folder.download(), None, &free).unwrap();
-        assert!(!space.enough);
-        assert_eq!(space.required, GB + 7 * MB);
+        assert_refused(space(&folder.download(), None));
     }
 
     /// Other files next to the download don't count while its folder has no
@@ -491,13 +535,38 @@ mod tests {
     #[test]
     fn a_download_without_a_folder_counts_only_its_bytes() {
         let folder = Folder::new();
-        std::fs::write(folder.0.join("other.bin"), vec![1u8; 6 * MB as usize]).unwrap();
+        folder.fill("other.bin");
         let mut download = folder.download();
         download.remove("folderName");
-        let free = |_: &Path| Some(GB + 3 * MB);
-        let space = download_disk_space_with(&download, None, &free).unwrap();
+        assert_refused(space(&download, None));
+    }
+
+    /// The folder can hold files of an earlier selection.
+    #[test]
+    fn picked_files_do_not_count_the_others() {
+        let folder = Folder::new();
+        folder.fill("Game/data/other.bin");
+        let download = folder.selective_download();
+        let picked = folder.0.join("Game/data/picked.bin");
+        assert_refused(space(&download, Some(vec![picked.clone()])));
+        assert_refused(space(&download, None));
+        folder.fill("Game/data/picked.bin");
+        assert!(space(&download, Some(vec![picked])).enough);
+    }
+
+    /// The download goes on writing while its files are read.
+    #[test]
+    fn the_free_space_is_read_again_after_the_files() {
+        let folder = Folder::new();
+        folder.fill("Game/data/a.bin");
+        let reads = std::cell::Cell::new(0);
+        let free = |_: &Path| {
+            reads.set(reads.get() + 1);
+            Some(if reads.get() == 1 { FREE } else { MB })
+        };
+        let space = download_disk_space_with(&folder.download(), None, &free, &|| None).unwrap();
         assert!(!space.enough);
-        assert_eq!(space.required, GB + 7 * MB);
+        assert_eq!(space.free, MB);
     }
 
     /// The holes of a sparse file still need space.
@@ -526,7 +595,7 @@ mod tests {
             };
             assert_ne!(ok, 0);
         }
-        file.set_len(64 * MB).unwrap();
+        file.set_len(SPARSE_LENGTH).unwrap();
         assert!(allocated_size(&path) < MB);
     }
 }

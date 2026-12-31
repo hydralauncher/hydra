@@ -87,7 +87,7 @@ impl SeedStatus {
     }
 }
 
-fn selected_indices(download: &Download) -> Option<Vec<Value>> {
+pub(super) fn selected_indices(download: &Download) -> Option<Vec<Value>> {
     download
         .get("fileIndices")
         .and_then(Value::as_array)
@@ -304,6 +304,25 @@ impl Manager {
     ) -> Option<Result<Value, String>> {
         self.torrent_started()
             .then(|| self.torrent_call(method, params, DEFAULT_REQUEST_TIMEOUT))
+    }
+
+    /// The files the user picked from a torrent, while the engine has it and
+    /// knows its metadata.
+    pub(crate) fn picked_torrent_files(
+        &self,
+        download: &Download,
+    ) -> Option<Vec<std::path::PathBuf>> {
+        if downloader_of(download) != Some(Downloader::Torrent) {
+            return None;
+        }
+        let base = Path::new(download.get("downloadPath").and_then(Value::as_str)?);
+        let params = json!({
+            "game_id": layout::id(download),
+            "file_indices": selected_indices(download)?,
+        });
+        let paths = self.torrent_call_if_started("picked_files", params)?.ok()?;
+        let paths = paths.as_array()?.iter().filter_map(Value::as_str);
+        Some(paths.map(|path| base.join(path)).collect())
     }
 
     /// The torrent half of the download speed limit.

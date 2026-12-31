@@ -696,6 +696,7 @@ impl Engine {
                 .and_then(|id| self.downloads.get(id))
                 .and_then(|d| Self::status(d).ok())
                 .unwrap_or(Value::Null),
+            "picked_files" => self.picked_files(&request.params).unwrap_or(Value::Null),
             "torrent_files" => {
                 self.files(request);
                 return;
@@ -710,6 +711,29 @@ impl Engine {
             }
         };
         let _ = request.reply.send(Ok(result));
+    }
+    /// The paths of a download's files by index, inside its save path. Null
+    /// until its metadata is known.
+    fn picked_files(&self, params: &Value) -> Result<Value> {
+        let download = params["game_id"]
+            .as_str()
+            .and_then(|id| self.downloads.get(id));
+        let (Some(download), Some(indices)) =
+            (download, validation::indices(&params["file_indices"])?)
+        else {
+            return Ok(Value::Null);
+        };
+        if download.handle.status()?.metadata == 0 {
+            return Ok(Value::Null);
+        }
+        let (_, _, count) = download.handle.info()?;
+        indices
+            .into_iter()
+            .filter_map(|index| i32::try_from(index).ok())
+            .filter(|index| (0..count).contains(index))
+            .map(|index| Ok(json!(download.handle.file(index)?.0)))
+            .collect::<Result<Vec<_>>>()
+            .map(Value::Array)
     }
     fn files(&mut self, request: Request) {
         let validated = validation::magnet(&request.params["magnet"]);
