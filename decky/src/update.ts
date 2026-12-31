@@ -30,6 +30,8 @@ async function update(mayGoOn: () => Promise<boolean>): Promise<number> {
     // the download can take minutes
     if (!(await mayGoOn())) return 0;
     answer = await installUpdate();
+    // a session began before the backend got to it
+    if (answer.ok && answer.data.update === "ready") return 0;
   }
   if (!answer.ok) return RETRY_MS;
   if (answer.data.update === "installed") {

@@ -277,7 +277,7 @@ class Plugin:
 
     # ---- the plugin's own updates (crates/hydra-decky, update.rs)
 
-    async def busy(self):
+    def _in_session(self) -> bool:
         """
         A session runs, starts, ends, or waits to end: loading the plugin again
         now would lose what only this process knows of it.
@@ -285,13 +285,22 @@ class Plugin:
         locked = any(lock.locked() for lock in self.game_locks.values())
         return bool(self.sessions or self.closing or locked)
 
+    async def busy(self):
+        # A request on its way, such as the save sweep, holds the database: the
+        # plugin loaded again now would find it taken.
+        return self.lock.locked() or self._in_session()
+
     async def update_fetch(self):
         # Outside the database's lock: the network can be slow.
         return await self._execute("update-fetch")
 
     async def update_install(self):
         # Under it: no other request runs while the backend is replaced.
-        return await self._run("update-install")
+        async with self.lock:
+            # a session can have begun while this waited
+            if self._in_session():
+                return {"ok": True, "data": {"update": "ready"}}
+            return await self._execute("update-install")
 
     # ---- the account and its games
 
