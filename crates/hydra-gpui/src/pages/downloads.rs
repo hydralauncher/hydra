@@ -37,6 +37,8 @@ const CHART_BACKGROUND: [u8; 3] = [0x1a, 0x1a, 0x1a];
 const COLOR_DISTANCE_THRESHOLD: f64 = 28.0;
 /// The mark beside a row's size when a verification found damage.
 const DAMAGED_MARK: u32 = 0xff8a9e;
+/// The one line of a row that holds its size and its state
+const ROW_STATUS_HEIGHT: f32 = 18.;
 
 struct Entry {
     id: String,
@@ -119,7 +121,7 @@ fn status_line(
     detail: Option<SharedString>,
 ) -> Vec<gpui::Div> {
     let state = div()
-        .h(px(18.))
+        .h(px(ROW_STATUS_HEIGHT))
         .flex_none()
         .flex()
         .items_center()
@@ -139,7 +141,7 @@ fn status_line(
         );
     let detail = detail.map(|detail| {
         div()
-            .h(px(18.))
+            .h(px(ROW_STATUS_HEIGHT))
             .flex_none()
             .flex()
             .items_center()
@@ -1665,7 +1667,7 @@ impl DownloadsPage {
                         // one line: what doesn't fit wraps below and is cut
                         // off whole (the detail first, it comes last)
                         div()
-                            .h(px(18.))
+                            .h(px(ROW_STATUS_HEIGHT))
                             .overflow_hidden()
                             .flex()
                             .flex_wrap()
@@ -1675,7 +1677,7 @@ impl DownloadsPage {
                             .gap_y(px(8.))
                             .child(
                                 div()
-                                    .h(px(18.))
+                                    .h(px(ROW_STATUS_HEIGHT))
                                     .flex_none()
                                     .mr(px(10.))
                                     .flex()

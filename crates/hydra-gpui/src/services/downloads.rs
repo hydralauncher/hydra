@@ -812,8 +812,16 @@ pub fn resume_seed(shop: &str, object_id: &str) {
     );
 }
 
+/// The game's files are being removed: a repair would download them again.
+fn is_being_deleted(shop: &str, object_id: &str) -> bool {
+    super::deleting::is_deleting(&format!("{shop}:{object_id}"))
+}
+
 /// Checks a finished torrent's files against the torrent's hashes.
 pub fn verify_files(shop: &str, object_id: &str) {
+    if is_being_deleted(shop, object_id) {
+        return;
+    }
     let (shop, object_id) = (shop.to_string(), object_id.to_string());
     run(
         "verify-files",
@@ -829,6 +837,9 @@ pub fn verify_files(shop: &str, object_id: &str) {
 
 /// Stops a running verification.
 pub fn stop_verifying(shop: &str, object_id: &str) {
+    if is_being_deleted(shop, object_id) {
+        return;
+    }
     let (shop, object_id) = (shop.to_string(), object_id.to_string());
     run(
         "verify-stop",
@@ -839,6 +850,9 @@ pub fn stop_verifying(shop: &str, object_id: &str) {
 
 /// Downloads again what a verification found damaged.
 pub fn repair_files(shop: &str, object_id: &str) {
+    if is_being_deleted(shop, object_id) {
+        return;
+    }
     let (shop, object_id) = (shop.to_string(), object_id.to_string());
     run(
         "verify-repair",

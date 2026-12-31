@@ -125,8 +125,10 @@ impl Manager {
         self.verifications_lock().clone()
     }
 
+    /// Sent under the lock, so the listener hears the states in their order.
     fn emit_verifications(&self) {
-        self.emit(Event::Verifications(self.verifications()));
+        let verifications = self.verifications_lock();
+        self.emit(Event::Verifications(verifications.clone()));
     }
 
     /// Starts checking a finished torrent's files. `Err` is the engine's
