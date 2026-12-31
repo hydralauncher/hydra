@@ -7,7 +7,7 @@ use gpui::{
     px,
 };
 use hydra_bp_data::helpers::downloaders::downloader_availability_options;
-use hydra_core::repacks::Downloader;
+use hydra_core::repacks::{self, Downloader};
 use serde_json::Value;
 
 use super::files::FILES_ID;
@@ -48,21 +48,13 @@ impl DownloadGameModal {
         .filter(|o| o.is_available)
         .map(|o| (o.downloader, o.available_uri))
         .collect();
-        // the current pick while it is available, else the debrid services first,
-        // else the first
+        // the current pick while it is available, else the default
         let keep = self
             .downloader
             .filter(|d| available.iter().any(|(a, _)| a == d));
         self.downloader = keep.or_else(|| {
-            [
-                Downloader::RealDebrid,
-                Downloader::Premiumize,
-                Downloader::AllDebrid,
-                Downloader::TorBox,
-            ]
-            .into_iter()
-            .find(|d| available.iter().any(|(a, _)| a == d))
-            .or_else(|| available.first().map(|(d, _)| *d))
+            let available: Vec<Downloader> = available.iter().map(|(d, _)| *d).collect();
+            repacks::default_downloader(option, &available)
         });
         let source = available
             .iter()

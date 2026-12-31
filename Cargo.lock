@@ -3827,6 +3827,7 @@ dependencies = [
  "hydra-core",
  "hydra-db",
  "log",
+ "md-5",
  "regex",
  "reqwest",
  "ring",

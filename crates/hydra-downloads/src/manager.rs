@@ -239,7 +239,12 @@ pub struct Manager {
     /// Held while a verification's end settles its torrent, so that a new one
     /// starts only after that. Taken before `verifications`.
     verification_turn: Mutex<()>,
+    /// The user's TorBox token changed.
+    torbox_changed: tokio::sync::Notify,
 }
+
+const TORBOX_HOSTERS_REFRESH: Duration = Duration::from_secs(6 * 60 * 60);
+const TORBOX_HOSTERS_RETRY: Duration = Duration::from_secs(5 * 60);
 
 fn now_ms() -> f64 {
     std::time::SystemTime::now()
@@ -303,6 +308,7 @@ impl Manager {
             verifications: Mutex::new(HashMap::new()),
             verification_runs: AtomicU64::new(0),
             verification_turn: Mutex::new(()),
+            torbox_changed: tokio::sync::Notify::new(),
             eta: Mutex::default(),
         })
     }
@@ -1187,6 +1193,39 @@ impl Manager {
         layout::all(&self.db)
     }
 
+    // ---- TorBox's hosters
+
+    /// Call it after the user's TorBox token changed.
+    pub fn torbox_account_changed(&self) {
+        self.torbox_changed.notify_one();
+    }
+
+    /// Offers TorBox for the links of every hoster it supports, while the user
+    /// has an account.
+    async fn keep_torbox_hosters_updated(&self) {
+        loop {
+            let mut wait = TORBOX_HOSTERS_REFRESH;
+            if self.tokens().torbox.is_none() {
+                hydra_core::hosters::set_torbox_domains(None);
+            } else {
+                match crate::debrid::torbox::hoster_domains().await {
+                    Ok(domains) => {
+                        log::info!("[TorBox] {} hoster domains", domains.len());
+                        hydra_core::hosters::set_torbox_domains(Some(domains));
+                    }
+                    Err(error) => {
+                        log::warn!("[TorBox] Could not get the hosters: {error}");
+                        wait = TORBOX_HOSTERS_RETRY;
+                    }
+                }
+            }
+            tokio::select! {
+                () = tokio::time::sleep(wait) => {}
+                () = self.torbox_changed.notified() => {}
+            }
+        }
+    }
+
     // ---- startup
 
     /// Startup: normalizes the saved downloads and restores the interrupted
@@ -1207,6 +1246,9 @@ impl Manager {
             }
             self.runtime
                 .spawn(async move { hosters.scripts.keep_updated().await });
+            let this = self.clone();
+            self.runtime
+                .spawn(async move { this.keep_torbox_hosters_updated().await });
         }
         let downloads = layout::all(&self.db);
         let mut interrupted: Option<String> = None;

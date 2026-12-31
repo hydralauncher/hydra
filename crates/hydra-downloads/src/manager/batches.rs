@@ -13,14 +13,19 @@ use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
 use super::resolve::{
-    JsOptions, PREPARED_TTL, assert_safe_batch_path, downloader_of, file_indices, log_url,
-    parts_of, real_debrid_connections, resolve_part_filename, sanitize_relative_path, text,
+    JsOptions, PREPARED_TTL, TORBOX_MAX_PARALLEL_RANGES, assert_safe_batch_path, downloader_of,
+    file_indices, log_url, parts_of, real_debrid_connections, resolve_part_filename,
+    sanitize_relative_path, text,
 };
 use super::{Manager, Transfer};
 use crate::batch::{self, DownloadFile, INCOMPLETE_BATCH_PROGRESS_LIMIT, SpeedSample};
 use crate::connections;
 use crate::debrid::{
-    self, all_debrid::AllDebrid, real_debrid::PreparedLink, real_debrid::RealDebrid, torbox::TorBox,
+    self,
+    all_debrid::AllDebrid,
+    real_debrid::PreparedLink,
+    real_debrid::RealDebrid,
+    torbox::{self, TorBox},
 };
 use crate::errors::{DlError, DlResult, key};
 use crate::filename::{extract_download_filename, sanitize_filename};
@@ -29,7 +34,6 @@ use crate::layout::{self, Download};
 use crate::range_state::{self, IdentityState};
 use crate::torbox_batch::TorBoxBatch;
 
-const TORBOX_MAX_PARALLEL_RANGES: u64 = 256;
 /// The next part's link is resolved this long before the current part ends.
 const NEXT_LINK_AHEAD: Duration = Duration::from_secs(10);
 /// How often a transfer is checked for being that close to its end.
@@ -455,6 +459,7 @@ impl Manager {
             .or_else(|| state.entries.first().map(|e| e.filename.clone()))
             .unwrap_or_default();
         let torrent_id = state.torrent_id.unwrap_or(-1);
+        let kind = torbox::Kind::of(&state.source_uri);
         let file_ids: Vec<i64> = state
             .entries
             .iter()
@@ -470,7 +475,7 @@ impl Manager {
                 let file_id = file_ids.get(index).copied().unwrap_or(-1);
                 Box::pin(async move {
                     TorBox::new(&token)
-                        .request_link(torrent_id, file_id, Some(&signal))
+                        .request_link(kind, torrent_id, file_id, Some(&signal))
                         .await
                 })
             }),
@@ -523,6 +528,9 @@ impl Manager {
         signal: &CancellationToken,
     ) -> DlResult<BatchState> {
         crate::hosters::assert_multipart_enabled(&self.hosters).await?;
+        if prepared.is_none() {
+            debrid::guarded(Some(signal), self.torbox_parts_ready(download)).await?;
+        }
         let parts = parts_of(download).unwrap_or_default();
         let saved: std::collections::HashMap<i64, String> = batch::files_of(download)
             .into_iter()
@@ -1009,12 +1017,13 @@ impl Manager {
     }
 
     fn batch_refresh(self: &Arc<Self>, batch: &Batch, index: usize) -> Option<http::RefreshUrl> {
-        let (provider, entry, torrent_id) = {
+        let (provider, entry, torrent_id, kind) = {
             let state = lock(batch);
             (
                 state.provider,
                 state.entries[index].clone(),
                 state.torrent_id,
+                torbox::Kind::of(&state.source_uri),
             )
         };
         let runtime = tokio::runtime::Handle::current();
@@ -1037,7 +1046,7 @@ impl Manager {
                 let token = this.tokens().torbox?;
                 Some(Arc::new(move || {
                     runtime
-                        .block_on(TorBox::new(&token).request_link(torrent, file, None))
+                        .block_on(TorBox::new(&token).request_link(kind, torrent, file, None))
                         .map(http::Refreshed::from)
                         .map_err(|e| e.message())
                 }))
@@ -1068,9 +1077,14 @@ impl Manager {
         index: usize,
         reuse_prepared: bool,
     ) -> DlResult<String> {
-        let (provider, save_path, torrent_id) = {
+        let (provider, save_path, torrent_id, kind) = {
             let state = lock(batch);
-            (state.provider, state.save_path.clone(), state.torrent_id)
+            (
+                state.provider,
+                state.save_path.clone(),
+                state.torrent_id,
+                torbox::Kind::of(&state.source_uri),
+            )
         };
         if provider == Provider::Hoster {
             return self
@@ -1102,7 +1116,9 @@ impl Manager {
                     .tokens()
                     .torbox
                     .ok_or_else(|| DlError::msg(key::TORBOX_ACCOUNT_NOT_AUTHORIZED))?;
-                TorBox::new(&token).request_link(torrent, file, None).await
+                TorBox::new(&token)
+                    .request_link(kind, torrent, file, None)
+                    .await
             }
             Provider::RealDebrid if entry.is_locked && !url.is_empty() => {
                 let token = self

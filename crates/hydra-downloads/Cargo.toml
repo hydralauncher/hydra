@@ -20,6 +20,8 @@ tokio-util = "0.7"
 # Range state files are named by the sha256 of the file path, as the Electron
 # app names them, so its partial downloads carry over.
 sha2 = "0.10"
+# TorBox names a web download by the MD5 of its link.
+md5 = { package = "md-5", version = "0.10" }
 uuid = { version = "1", features = ["v4"] }
 chrono.workspace = true
 # Hosters and debrid services: form bodies, magnet hashes, page scraping.

@@ -131,6 +131,9 @@ const REAL_DEBRID_HOSTS: [&str; 2] = ["https://1fichier.com", "https://mediafire
 /// The downloaders that can fetch a link, the scripts' last.
 pub fn downloaders_for_uri(uri: &str) -> Vec<Downloader> {
     let mut downloaders = own_downloaders_for_uri(uri);
+    if hosters::torbox_opens(uri) {
+        downloaders.push(Downloader::TorBox);
+    }
     downloaders.extend(hosters::for_uri(uri));
     downloaders
 }
@@ -267,8 +270,8 @@ pub fn is_archive_org_file_uri(uri: &str) -> bool {
 /// The field of a repack with the links its hosters found offline.
 const OFFLINE_LINKS: &str = "offlineLinks";
 
-/// Hoster downloaders that can fetch every part of a URI group in order.
-const MULTIPART_DOWNLOADERS: [Downloader; 7] = [
+/// Downloaders that can fetch every part of a URI group in order.
+const MULTIPART_DOWNLOADERS: [Downloader; 8] = [
     Downloader::Gofile,
     Downloader::PixelDrain,
     Downloader::Datanodes,
@@ -276,8 +279,9 @@ const MULTIPART_DOWNLOADERS: [Downloader; 7] = [
     Downloader::FuckingFast,
     Downloader::Rootz,
     Downloader::FileKeeper,
+    Downloader::TorBox,
 ];
-/// A hoster downloader that can fetch every part of a URI group.
+/// A downloader that can fetch every part of a URI group.
 pub fn is_multipart_downloader(downloader: Downloader) -> bool {
     MULTIPART_DOWNLOADERS.contains(&downloader) || matches!(downloader, Downloader::Script(_))
 }
@@ -297,6 +301,10 @@ fn strings(value: Option<&Value>) -> Vec<String> {
 }
 
 fn group_downloaders(group: &[String]) -> Vec<Downloader> {
+    // only a hoster's file has parts
+    if group.iter().any(|uri| uri.starts_with("magnet:")) {
+        return Vec::new();
+    }
     let per_part: Vec<Vec<Downloader>> = group
         .iter()
         .map(|uri| {
@@ -314,6 +322,21 @@ fn group_downloaders(group: &[String]) -> Vec<Downloader> {
         .copied()
         .filter(|d| rest.iter().all(|r| r.contains(d)))
         .collect()
+}
+
+/// The downloaders of one of a repack's links. The first part of a group
+/// stands for the whole group.
+pub fn downloaders_for_repack_uri(repack: &Map<String, Value>, uri: &str) -> Vec<Downloader> {
+    let groups = repack.get("uriGroups").and_then(Value::as_array);
+    let group = groups
+        .into_iter()
+        .flatten()
+        .map(|group| strings(Some(group)))
+        .find(|group| group.first().is_some_and(|first| first == uri));
+    match group {
+        Some(group) => group_downloaders(&group),
+        None => downloaders_for_uri(uri),
+    }
 }
 
 /// A link that only downloaders turned off can fetch. One that no downloader
@@ -457,7 +480,7 @@ pub fn download_options(
     // (has an available link, has an unavailable link)
     let mut found: Vec<(Downloader, bool, bool)> = Vec::new();
     for uri in strings(repack.get("uris")) {
-        for downloader in downloaders_for_uri(&uri) {
+        for downloader in downloaders_for_repack_uri(repack, &uri) {
             let ok = is_online(repack, &uri, downloader);
             match found.iter_mut().find(|(d, _, _)| *d == downloader) {
                 Some(entry) => {
@@ -503,17 +526,33 @@ pub fn download_options(
     options
 }
 
-/// A debrid service when one is available, else the first.
-pub fn default_downloader(available: &[Downloader]) -> Option<Downloader> {
-    [
-        Downloader::RealDebrid,
-        Downloader::Premiumize,
-        Downloader::AllDebrid,
-        Downloader::TorBox,
-    ]
-    .into_iter()
-    .find(|d| available.contains(d))
-    .or_else(|| available.first().copied())
+const DEBRID_SERVICES: [Downloader; 4] = [
+    Downloader::RealDebrid,
+    Downloader::Premiumize,
+    Downloader::AllDebrid,
+    Downloader::TorBox,
+];
+
+/// A debrid service when one is available, else the first. TorBox gives way to
+/// a hoster that opens the same link: it has to download the file first, and
+/// limits the links a day.
+pub fn default_downloader(
+    repack: &Map<String, Value>,
+    available: &[Downloader],
+) -> Option<Downloader> {
+    let opens_directly = |d: &Downloader| {
+        available.contains(d) && !DEBRID_SERVICES.contains(d) && *d != Downloader::Torrent
+    };
+    let torbox_gives_way = uri_for(repack, Downloader::TorBox).is_some_and(|uri| {
+        downloaders_for_repack_uri(repack, &uri)
+            .iter()
+            .any(opens_directly)
+    });
+    let gives_way = |d: Downloader| d == Downloader::TorBox && torbox_gives_way;
+    DEBRID_SERVICES
+        .into_iter()
+        .find(|d| available.contains(d) && !gives_way(*d))
+        .or_else(|| available.iter().copied().find(|d| !gives_way(*d)))
 }
 
 /// The room a download leaves on its drive.
@@ -565,16 +604,21 @@ pub fn uri_for(repack: &Map<String, Value>, downloader: Downloader) -> Option<St
     online.or_else(|| {
         strings(repack.get("uris"))
             .into_iter()
-            .find(|uri| downloaders_for_uri(uri).contains(&downloader))
+            .find(|uri| downloaders_for_repack_uri(repack, uri).contains(&downloader))
     })
 }
 
-/// The links `downloader` supports that aren't known to be offline.
+/// The links `downloader` supports that aren't known to be offline. TorBox's
+/// torrents come first: it often has them already.
 pub fn online_uris(repack: &Map<String, Value>, downloader: Downloader) -> Vec<String> {
     let mut uris = strings(repack.get("uris"));
     uris.retain(|uri| {
-        downloaders_for_uri(uri).contains(&downloader) && is_online(repack, uri, downloader)
+        downloaders_for_repack_uri(repack, uri).contains(&downloader)
+            && is_online(repack, uri, downloader)
     });
+    if downloader == Downloader::TorBox {
+        uris.sort_by_key(|uri| !uri.starts_with("magnet:"));
+    }
     uris
 }
 
@@ -657,6 +701,45 @@ mod tests {
                 Downloader::AllDebrid
             ]
         );
+    }
+
+    #[test]
+    fn torbox_is_offered_for_a_hoster_link() {
+        let parts = ["https://1fichier.com/?1", "https://1fichier.com/?2"];
+        let repack = json!({ "uris": [], "uriGroups": [parts, [MAGNET, "magnet:?b"]] });
+        let kept = filter_downloadable(vec![repack], true, &Downloader::ALL);
+        assert_eq!(kept[0]["uris"], json!([parts[0]]));
+        let repack = kept[0].as_object().unwrap();
+        let ctx = OptionsContext {
+            torbox_token: true,
+            real_debrid_token: true,
+            ..Default::default()
+        };
+        let options = download_options(repack, &ctx, &Downloader::ALL);
+        // Real-Debrid opens such a link, but not a download in parts
+        let offered: Vec<_> = options
+            .iter()
+            .map(|o| (o.downloader, o.available))
+            .collect();
+        assert_eq!(offered, [(Downloader::TorBox, true)]);
+        assert!(online_uris(repack, Downloader::RealDebrid).is_empty());
+        assert_eq!(
+            uri_for(repack, Downloader::TorBox).as_deref(),
+            Some(parts[0])
+        );
+        assert_eq!(
+            default_downloader(repack, &[Downloader::TorBox]),
+            Some(Downloader::TorBox)
+        );
+    }
+
+    #[test]
+    fn torbox_prefers_its_torrents() {
+        use Downloader::{TorBox, Torrent};
+        let repack = json!({ "uris": ["https://1fichier.com/?1", MAGNET] });
+        let repack = repack.as_object().unwrap();
+        assert_eq!(uri_for(repack, TorBox).as_deref(), Some(MAGNET));
+        assert_eq!(default_downloader(repack, &[Torrent, TorBox]), Some(TorBox));
     }
 
     #[test]
