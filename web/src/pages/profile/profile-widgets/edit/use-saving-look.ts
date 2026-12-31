@@ -2,12 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 const SAVING_AFTER_MS = 400;
 
-interface BarFigures {
-  usedRows: number;
-  overlapCount: number;
-}
-
-export function useSavingLook(isSaving: boolean, now: BarFigures) {
+export function useSavingLook(isSaving: boolean, now: number) {
   const [isLong, setIsLong] = useState(false);
   const isShownSaving = isSaving && isLong;
   const before = useRef(now);
@@ -22,5 +17,5 @@ export function useSavingLook(isSaving: boolean, now: BarFigures) {
     };
   }, [isSaving]);
 
-  return { ...before.current, isShownSaving };
+  return { usedRows: before.current, isShownSaving };
 }

@@ -6,20 +6,16 @@
   position: fixed;
   left: 0;
   top: 0;
-  z-index: 1000;
+  z-index: $tip-z-index;
   display: flex;
   flex-direction: column;
   gap: 8px;
   max-width: 300px;
-  padding: 10px 12px;
-  border: 1px solid $float-border;
-  border-radius: 8px;
-  background: $float-bg;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
   color: globals.$muted-color;
   pointer-events: none;
   opacity: 0;
   transition: opacity 0.12s ease;
+  @include tip-surface;
 
   &__text {
     margin: 0;

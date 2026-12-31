@@ -1,19 +1,11 @@
-import {
-  ButtonItem,
-  DialogButton,
-  Field,
-  Focusable,
-  Navigation,
-  PanelSection,
-  PanelSectionRow,
-} from "@decky/ui";
+import { DialogButton, Focusable, Navigation, PanelSection, PanelSectionRow } from "@decky/ui";
 import { useEffect, useState } from "react";
 import { getCheckout, type Account } from "../backend";
-import { FAILURES, formatDate, formatMonth, formatTotalPlaytime } from "../format";
+import { LOCALE, failureText, formatDate, formatMonth, formatTotalPlaytime } from "../format";
 import { refreshAccount } from "../sessions";
 import { useStore } from "../store";
 import { click } from "../usage";
-import { ATTENTION } from "./rows";
+import { Card, MUTED, Note, Opt, State, Styles, Tiles } from "./ui";
 
 const nameOf = (account: Account) => account.displayName ?? account.username ?? "Account";
 
@@ -67,7 +59,7 @@ export function AccountButton() {
 /** One of the profile's totals: empty until the first answer. */
 function total(value: number | null | undefined, format: (value: number) => string): string {
   if (value === undefined) return "";
-  return value === null ? "Unavailable" : format(value);
+  return value === null ? "—" : format(value);
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -78,28 +70,35 @@ interface CloudPlan {
   label: string;
   detail: string;
   attention?: boolean;
+  /** The row with the date: what it is, the date, and a line under it. */
+  date?: [label: string, date: string, note?: string];
   /** The checkout button, when there is a reason to go there. */
   action?: string;
 }
 
-function cloudPlan({ hasCloud, cloudEndsAt }: Account): CloudPlan {
+function cloudPlan({ hasCloud, cloudEndsAt, cloudRenews }: Account): CloudPlan {
   const needs = "Cloud saves need a Hydra Cloud subscription";
   if (!hasCloud) {
     return cloudEndsAt
-      ? { label: `Ended on ${formatDate(cloudEndsAt)}`, detail: needs, action: "Renew Hydra Cloud" }
+      ? { label: "Ended", detail: needs, date: ["Ended on", formatDate(cloudEndsAt)], action: "Renew Hydra Cloud" }
       : { label: "Not subscribed", detail: needs, action: "Get Hydra Cloud" };
   }
-  if (!cloudEndsAt) return { label: "Active", detail: "Cloud saves sync on this device" };
-  const ends = `Ends on ${formatDate(cloudEndsAt)}`;
+  const syncs = "Cloud saves sync on this device";
+  if (!cloudEndsAt) return { label: "Active", detail: syncs };
+  if (cloudRenews) return { label: "Active", detail: syncs, date: ["Renews on", formatDate(cloudEndsAt)] };
+  const date: CloudPlan["date"] = ["Active until", formatDate(cloudEndsAt), "Automatic renewal is disabled"];
   if (Date.parse(cloudEndsAt) - Date.now() > RENEW_WITHIN_DAYS * DAY_MS) {
-    return { label: "Active", detail: `${ends}. Automatic renewal is disabled.` };
+    return { label: "Active", detail: syncs, date };
   }
-  return {
-    label: ends,
-    detail: "Automatic renewal is disabled",
-    attention: true,
-    action: "Renew Hydra Cloud",
-  };
+  return { label: "Ends soon", detail: syncs, attention: true, date, action: "Renew Hydra Cloud" };
+}
+
+function DateValue({ children }: { children: string }) {
+  return (
+    <span style={{ fontSize: 14, fontWeight: 600, color: "#fff", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
+      {children}
+    </span>
+  );
 }
 
 function openInBrowser(url: string) {
@@ -112,13 +111,14 @@ export function AccountPage() {
   const setRoute = useStore((state) => state.setRoute);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  // the banner that failed to load: a new one gets its own try
+  const [failedBanner, setFailedBanner] = useState<string | null>(null);
 
   // Only this page asks for the totals. The subscription is from when the plugin loaded.
   useEffect(() => void refreshAccount(), []);
 
   if (!account) return null;
   const plan = cloudPlan(account);
-  const { profileUrl } = account;
 
   const checkout = async () => {
     // it never had an end: there is nothing to renew
@@ -128,8 +128,22 @@ export function AccountPage() {
     const answer = await getCheckout();
     setBusy(false);
     if (answer.ok) openInBrowser(answer.data.url);
-    else setFailure(FAILURES[answer.error] ?? "Something went wrong.");
+    else setFailure(failureText(answer.error));
   };
+
+  const name = (
+    <div style={{ minWidth: 0 }}>
+      <div className="hydra-ell" style={{ fontSize: 18, lineHeight: "22px", fontWeight: 700, color: "#fff" }}>
+        {nameOf(account)}
+      </div>
+      {account.createdAt && (
+        <div className="hydra-ell" style={{ fontSize: 12, lineHeight: "16px", color: MUTED }}>
+          On Hydra since {formatMonth(account.createdAt)}
+        </div>
+      )}
+    </div>
+  );
+  const banner = account.backgroundImageUrl && account.backgroundImageUrl !== failedBanner ? account.backgroundImageUrl : null;
 
   return (
     // the button that opened the page is gone with its focus
@@ -140,77 +154,73 @@ export function AccountPage() {
         setRoute({ name: "home", from: "account" });
       }}
     >
+      <Styles />
       <PanelSection>
         <PanelSectionRow>
-          <div style={{ display: "flex", alignItems: "center", gap: 14, paddingBottom: 14 }}>
-            <Avatar url={account.profileImageUrl} size={64} radius={4} />
-            <div style={{ minWidth: 0 }}>
-              <div
-                style={{
-                  fontSize: 20,
-                  lineHeight: "26px",
-                  fontWeight: 700,
-                  color: "#fff",
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                {nameOf(account)}
-              </div>
-              {account.createdAt && (
-                <div style={{ marginTop: 2, fontSize: 12, lineHeight: "16px", color: "#b8bcbf" }}>
-                  On Hydra since {formatMonth(account.createdAt)}
+          <div style={{ display: "flex", flexDirection: "column", gap: 8, paddingTop: 4 }}>
+            {banner ? (
+              // the player's banner tops the card, the avatar stands on its lower edge
+              <Card>
+                <img
+                  src={banner}
+                  alt=""
+                  onError={() => setFailedBanner(banner)}
+                  style={{ display: "block", width: "100%", aspectRatio: "3 / 1", objectFit: "cover" }}
+                />
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "flex-end",
+                    gap: 12,
+                    padding: "0 12px 12px",
+                    marginTop: -22,
+                    position: "relative",
+                  }}
+                >
+                  <div style={{ display: "flex", borderRadius: 4, boxShadow: "0 0 0 3px #1b2027" }}>
+                    <Avatar url={account.profileImageUrl} size={60} radius={4} />
+                  </div>
+                  {name}
                 </div>
-              )}
-            </div>
+              </Card>
+            ) : (
+              <div style={{ display: "flex", alignItems: "center", gap: 14, padding: "4px 0" }}>
+                <Avatar url={account.profileImageUrl} size={60} radius={4} />
+                {name}
+              </div>
+            )}
+            <Tiles
+              items={[
+                ["Games", total(account.games, (games) => games.toLocaleString(LOCALE))],
+                ["Playtime", total(account.playTimeInSeconds, (seconds) => formatTotalPlaytime(seconds * 1000))],
+              ]}
+            />
           </div>
-        </PanelSectionRow>
-        <PanelSectionRow>
-          <Field label="Games" bottomSeparator="standard">
-            <span style={{ fontVariantNumeric: "tabular-nums" }}>{total(account.games, (games) => games.toLocaleString())}</span>
-          </Field>
-        </PanelSectionRow>
-        <PanelSectionRow>
-          <Field label="Playtime" bottomSeparator="none">
-            <span style={{ fontVariantNumeric: "tabular-nums" }}>
-              {total(account.playTimeInSeconds, (seconds) => formatTotalPlaytime(seconds * 1000))}
-            </span>
-          </Field>
         </PanelSectionRow>
       </PanelSection>
 
       <PanelSection title="Hydra Cloud">
         <PanelSectionRow>
-          <Field
-            label={<span style={{ color: plan.attention ? ATTENTION : undefined }}>{plan.label}</span>}
-            description={failure ?? plan.detail}
-            bottomSeparator={plan.action || profileUrl ? "standard" : "none"}
-          />
+          <Card>
+            <State
+              icon={account.hasCloud ? "check" : "off"}
+              label={plan.label}
+              detail={plan.detail}
+              attention={plan.attention}
+            />
+            {failure && <Note>{failure}</Note>}
+            {plan.date && <Opt title={plan.date[0]} sub={plan.date[2]} end={<DateValue>{plan.date[1]}</DateValue>} />}
+            {plan.action && (
+              <div style={{ padding: 12, borderTop: "1px solid rgba(255, 255, 255, 0.08)" }}>
+                <DialogButton disabled={busy} onClick={() => void checkout()}>
+                  {plan.action}
+                </DialogButton>
+              </div>
+            )}
+          </Card>
         </PanelSectionRow>
-        {plan.action && (
-          <PanelSectionRow>
-            <ButtonItem layout="below" disabled={busy} onClick={() => void checkout()}>
-              {plan.action}
-            </ButtonItem>
-          </PanelSectionRow>
-        )}
-        {profileUrl && (
-          <PanelSectionRow>
-            <ButtonItem
-              layout="below"
-              bottomSeparator="none"
-              onClick={() => {
-                click("see_profile");
-                openInBrowser(profileUrl);
-              }}
-            >
-              See profile
-            </ButtonItem>
-          </PanelSectionRow>
-        )}
         <PanelSectionRow>
-          <div style={{ fontSize: 12, lineHeight: "16px", color: "#b8bcbf" }}>
+          <div style={{ marginTop: 6, fontSize: 12, lineHeight: "16px", color: "rgba(255, 255, 255, 0.5)" }}>
             To change account, sign in to another one in Hydra, in desktop mode.
           </div>
         </PanelSectionRow>

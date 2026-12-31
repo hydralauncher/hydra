@@ -1,3 +1,4 @@
+@use "../edit/edit-tokens";
 @use "../../../../scss/globals.scss";
 @use "ach-tier" as tier;
 
@@ -144,7 +145,8 @@ $peel-glow-fade: 0.2s;
 
     &--tier-3 img,
     &--tier-3:is(img) {
-      outline: 1px solid color-mix(in srgb, var(--pw-highlight) 70%, #141414);
+      outline: 1px solid
+        color-mix(in srgb, var(--pw-highlight) 70%, edit-tokens.$widget-bg);
     }
 
     &--tier-4 img,
@@ -153,7 +155,8 @@ $peel-glow-fade: 0.2s;
     }
 
     &--tier-4 {
-      box-shadow: 0 0 18px color-mix(in srgb, var(--pw-highlight) 65%, #141414);
+      box-shadow: 0 0 18px
+        color-mix(in srgb, var(--pw-highlight) 65%, edit-tokens.$widget-bg);
       transition: box-shadow $peel-glow-fade ease;
     }
 
@@ -205,7 +208,7 @@ $peel-glow-fade: 0.2s;
       padding: 5px 9px;
       border: 1px solid rgba(255, 255, 255, 0.12);
       border-radius: 6px;
-      background: #1a1a1a;
+      background: edit-tokens.$widget-media-bg;
       box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
       font-size: 12px;
       line-height: 16px;

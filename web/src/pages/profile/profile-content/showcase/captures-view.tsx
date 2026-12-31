@@ -640,7 +640,7 @@ function Captures({
       )}
 
       {renderContent()}
-      <div ref={endRef} />
+      <div ref={endRef} className="captures__end" />
 
       {hasPhoneViewer ? (
         <>

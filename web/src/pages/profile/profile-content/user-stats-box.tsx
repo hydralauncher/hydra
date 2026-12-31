@@ -9,13 +9,7 @@ import { ClockIcon, TrophyIcon } from "@primer/octicons-react";
 import { Award } from "lucide-react";
 import "./user-stats-box.scss";
 
-interface UserStatsBoxProps {
-  hasGroupedAchievements?: boolean;
-}
-
-export function UserStatsBox({
-  hasGroupedAchievements = false,
-}: Readonly<UserStatsBoxProps>) {
+export function UserStatsBox() {
   const { showHydraCloudModal } = useSubscription();
   const { userStats, isMe, userProfile } = useContext(userProfileContext);
   const { userDetails } = useUserDetails();
@@ -55,10 +49,7 @@ export function UserStatsBox({
             {userStats.unlockedAchievementSum !== undefined ? (
               <div className="user-stats__stats-row">
                 <p className="user-stats__list-description">
-                  <TrophyIcon />{" "}
-                  {hasGroupedAchievements
-                    ? numberFormatter.format(userStats.unlockedAchievementSum)
-                    : userStats.unlockedAchievementSum}{" "}
+                  <TrophyIcon /> {userStats.unlockedAchievementSum}{" "}
                   {t("achievements")}
                 </p>
               </div>

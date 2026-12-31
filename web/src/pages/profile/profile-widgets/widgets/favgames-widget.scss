@@ -1,3 +1,4 @@
+@use "../edit/edit-tokens";
 @use "../../../../scss/globals.scss";
 
 .fav {
@@ -110,7 +111,7 @@
     min-height: 0;
     border-radius: 4px;
     overflow: hidden;
-    background: #1a1a1a;
+    background: edit-tokens.$widget-media-bg;
     isolation: isolate;
     transition:
       transform 0.25s cubic-bezier(0.33, 1, 0.68, 1),
@@ -188,4 +189,8 @@
 
 .widget-frame:has(> .fav--card) {
   background: none;
+
+  &:not(.widget-frame--editing) {
+    border-color: transparent;
+  }
 }

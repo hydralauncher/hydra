@@ -45,6 +45,18 @@ const toOptions = (items: readonly ArtworkItem[]): FavArtOption[] =>
       thumb: item.thumb || item.url,
     }));
 
+export const loadGameArtwork = async (
+  { shop, objectId }: Pick<GameRef, "shop" | "objectId">,
+  kind: FavArtKind,
+  limit: number
+) => {
+  const response = await bridge.hydraApi.get<ArtworkResponse>(
+    `/games/${shop}/${encodeURIComponent(objectId)}/artwork/${kind}`,
+    { needsAuth: true, params: { limit } }
+  );
+  return toOptions(response?.data ?? []);
+};
+
 export function useGameArtwork(
   game: GameRef | null,
   kind: FavArtKind,
@@ -63,13 +75,9 @@ export function useGameArtwork(
       return undefined;
     }
     let cancelled = false;
-    bridge.hydraApi
-      .get<ArtworkResponse>(
-        `/games/${shop}/${encodeURIComponent(objectId)}/artwork/${kind}`,
-        { needsAuth: true, params: { limit } }
-      )
-      .then((response) => {
-        if (!cancelled) setOptions(toOptions(response?.data ?? []));
+    loadGameArtwork({ shop, objectId }, kind, limit)
+      .then((found) => {
+        if (!cancelled) setOptions(found);
       })
       .catch((error) => {
         logger.error(error);

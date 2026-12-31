@@ -1,4 +1,5 @@
 @use "../../../scss/globals.scss";
+@use "../profile-widgets/edit/edit-tokens" as edit;
 
 .profile-souvenir-lightbox__overlay {
   position: fixed;
@@ -302,6 +303,7 @@
 
   &__achievement-tooltip {
     --rt-opacity: 1;
+    --rt-color-dark: rgba(13, 13, 13, 0.8);
 
     z-index: 10010 !important;
     box-sizing: border-box;
@@ -311,8 +313,7 @@
     max-height: min(320px, calc(100vh - 48px)) !important;
     padding: calc(globals.$spacing-unit * 1.5) !important;
     overflow: hidden;
-    border: solid 1px globals.$border-color;
-    background: globals.$background-color !important;
+    @include edit.glass;
 
     // react-tooltip 6 pads an inner wrapper as well (8px 16px); the padding
     // above is the tooltip's whole inset.

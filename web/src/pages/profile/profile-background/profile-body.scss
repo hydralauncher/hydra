@@ -1,0 +1,247 @@
+@use "../../../scss/globals.scss";
+
+$panel-padding: 18px;
+$panel-content-gap: 4px;
+$button-height: 40px;
+$open-bar-height: $button-height + 2 * $panel-padding;
+$stuck-bar-height: 56px;
+$stuck-inset: calc(($open-bar-height - $stuck-bar-height) / 2);
+$open-duration: 0.46s;
+$close-duration: 0.28s;
+$open-ease: cubic-bezier(0.3, 0, 0.1, 1);
+$close-ease: cubic-bezier(0.4, 0, 0.1, 1);
+$edge: max(
+  #{globals.$page-gutter},
+  calc(
+    (100% - #{globals.$profile-page-max-width}) / 2 + #{globals.$page-gutter}
+  )
+);
+
+@mixin above-phone {
+  @media (min-width: #{globals.$phone-breakpoint + 1px}) {
+    @content;
+  }
+}
+
+.profile-body {
+  --bar-height: 56px;
+  --open-bar-height: #{$open-bar-height};
+  --reach: 100vh;
+  --move-duration: #{$open-duration};
+  position: relative;
+
+  @include globals.phone {
+    --bar-height: 48px;
+    --open-bar-height: 48px;
+  }
+
+  &::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    inset-inline: $edge;
+    height: var(--bar-height);
+    box-sizing: border-box;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 12px;
+    background-color: globals.$background-color;
+    opacity: 0;
+    pointer-events: none;
+    transition:
+      opacity 0.3s ease,
+      background-color 0.3s ease;
+
+    @include globals.phone {
+      inset-inline: 0;
+      border-inline: 0;
+      border-radius: 0;
+    }
+  }
+
+  > :not(.showcase-tabs) {
+    position: relative;
+  }
+
+  .profile-content__section,
+  .showcase-tab {
+    transition: padding var(--move-duration) $open-ease;
+  }
+
+  > .showcase-tabs .showcase-tabs__bar {
+    transition:
+      height var(--move-duration) $open-ease,
+      padding var(--move-duration) $open-ease,
+      border-color ease 0.2s;
+  }
+
+  &--full-page::before {
+    background-color: rgba(13, 13, 13, 0.66);
+    backdrop-filter: blur(16px);
+    opacity: 1;
+  }
+
+  &--open {
+    &::before {
+      height: calc(100% - #{globals.$page-gutter});
+      opacity: 1;
+    }
+
+    .profile-content__section,
+    .showcase-tab {
+      padding-bottom: calc(#{globals.$page-gutter} + #{$panel-padding});
+
+      @include above-phone {
+        padding-top: $panel-content-gap;
+      }
+
+      @include globals.phone {
+        padding-bottom: calc(
+          #{globals.$page-gutter} + #{globals.$spacing-unit * 2}
+        );
+      }
+    }
+  }
+
+  &.profile-body--open > .showcase-tabs {
+    .showcase-tabs__bar {
+      border-color: transparent;
+    }
+
+    @include above-phone {
+      padding-inline: $edge;
+
+      &.showcase-tabs--sticky {
+        top: calc(
+          var(--app-header-height) + #{globals.$spacing-unit} - #{$stuck-inset}
+        );
+      }
+
+      .showcase-tabs__bar {
+        --float-overhang: 0px;
+        height: $open-bar-height;
+        padding-inline: $panel-padding;
+
+        &::before {
+          inset-block: $stuck-inset;
+        }
+      }
+    }
+  }
+
+  &--full-page .showcase-tab,
+  &--panel .showcase-tab {
+    padding-inline: calc(#{globals.$page-gutter} + #{$panel-padding});
+
+    @include globals.phone {
+      padding-inline: calc(globals.$spacing-unit * 2);
+    }
+  }
+
+  &--panel {
+    --widget-outline: rgba(255, 255, 255, 0.035);
+    --canvas-end: 0px;
+
+    .profile-content__section {
+      padding-inline: calc(#{globals.$page-gutter} + #{$panel-padding});
+
+      @include globals.phone {
+        padding-inline: calc(globals.$spacing-unit * 2);
+      }
+    }
+  }
+
+  &--opening {
+    &::before {
+      animation: profile-panel-open $open-duration $open-ease;
+    }
+
+    .showcase-tab {
+      animation: profile-tab-reveal $open-duration $open-ease;
+    }
+  }
+
+  &--closing {
+    --move-duration: #{$close-duration};
+
+    &::before {
+      animation: profile-panel-close $close-duration $close-ease;
+    }
+
+    .showcase-tab {
+      animation: profile-tab-hide $close-duration $close-ease both;
+    }
+
+    .profile-content__section {
+      animation: profile-overview-in 0.24s ease-out;
+    }
+  }
+
+  &:not(.profile-body--full-page) {
+    &.profile-body--opening::before {
+      animation-name: profile-panel-open, profile-panel-fade-in;
+    }
+
+    &.profile-body--closing::before {
+      animation-name: profile-panel-close, profile-panel-fade-out;
+    }
+  }
+}
+
+@keyframes profile-panel-open {
+  from {
+    height: var(--bar-height);
+  }
+
+  to {
+    height: min(var(--reach), calc(100% - #{globals.$page-gutter}));
+  }
+}
+
+@keyframes profile-panel-close {
+  from {
+    height: var(--reach);
+  }
+
+  to {
+    height: var(--bar-height);
+  }
+}
+
+@keyframes profile-tab-reveal {
+  from {
+    clip-path: inset(0 0 100%);
+  }
+
+  to {
+    clip-path: inset(0 0 calc(100% - var(--reach) + var(--open-bar-height)));
+  }
+}
+
+@keyframes profile-tab-hide {
+  from {
+    clip-path: inset(0 0 calc(100% - var(--reach) + var(--open-bar-height)));
+  }
+
+  to {
+    clip-path: inset(0 0 100%);
+  }
+}
+
+@keyframes profile-panel-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes profile-panel-fade-out {
+  from {
+    opacity: 1;
+  }
+}
+
+@keyframes profile-overview-in {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}

@@ -1,0 +1,20 @@
+@use "../profile-widgets/edit/edit-tokens" as *;
+
+.dropdown-menu__content.profile-menu {
+  min-width: 220px;
+  padding: 6px;
+  border-radius: 12px;
+  box-shadow: $float-shadow;
+  @include glass;
+
+  .dropdown-menu__title-bar,
+  .dropdown-menu__separator {
+    display: none;
+  }
+
+  .dropdown-menu__item {
+    min-height: 40px;
+    border-radius: 8px;
+    font-size: 14px;
+  }
+}

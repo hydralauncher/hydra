@@ -7,7 +7,7 @@ export const PASSIVES_PENDING_TOOLTIP_ID = "passives-pending-tooltip";
 export function PendingModerationBadge({
   count,
   tooltipId,
-}: Readonly<{ count: number; tooltipId: string }>) {
+}: Readonly<{ count: number; tooltipId?: string }>) {
   const { t } = useTranslation("user_profile");
 
   if (count <= 0) return null;
@@ -19,6 +19,7 @@ export function PendingModerationBadge({
       className="pending-moderation-badge"
       role="img"
       aria-label={label}
+      title={tooltipId ? undefined : label}
       data-tooltip-id={tooltipId}
       data-tooltip-place="top"
       data-tooltip-content={label}
