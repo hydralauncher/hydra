@@ -14,6 +14,7 @@ You can still help:
 
 ## Branches
 
-- `main`: the desktop app (Rust and GPUI) and the web app in `web/`.
+- `main`: the desktop app (Rust and GPUI), the web app in `web/` and the
+  plugin for Decky Loader in `decky/`.
 - `release/*`: the release branches of the old Electron app (4.4.x and
   earlier).

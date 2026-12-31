@@ -115,7 +115,7 @@ fn cloud_availability(shop: &str, object_id: &str) -> CategoryAvailability {
         show_emulation_saves: crate::emulation_saves::game_platform(shop, object_id).is_some(),
         // Epic cloud settings for the page's Epic member
         show_epic_cloud: crate::game::epic_cloud_available(),
-        show_downloads: shop != "custom",
+        show_downloads: true,
     }
 }
 
@@ -184,13 +184,11 @@ fn categories(shop: &str, object_id: &str) -> Vec<(&'static str, &'static str, S
             tr("game_details.settings_category_compatibility"),
         ));
     }
-    if shop != "custom" {
-        list.push((
-            "downloads",
-            "download",
-            tr("game_details.settings_category_downloads"),
-        ));
-    }
+    list.push((
+        "downloads",
+        "download",
+        tr("game_details.settings_category_downloads"),
+    ));
     list.push((
         "danger_zone",
         "alert",
@@ -414,6 +412,10 @@ impl GamePage {
                     });
                 }
                 self.title = title.to_string().into();
+                if k.starts_with("custom:") {
+                    // its download options are found by title
+                    self.fetch_download_options(cx);
+                }
                 shell::reload_library(cx);
             }
             Ok(None) => toast::error(tr("game_details.edit_game_modal_failed"), cx),
@@ -673,7 +675,7 @@ impl GamePage {
         let mut confirm = Confirm::new(
             tr("game_details.remove_from_library_title"),
             tr_with(
-                "game_details.remove_from_library_description",
+                crate::services::custom_games::remove_description(&o.shop, &o.object_id),
                 &[("game", o.title.as_str().into())],
             ),
             tr("game_details.remove"),

@@ -7,59 +7,60 @@ const TEXT_RETRY_DELAY_MS = 5000;
 export function createGameText<T>(
   empty: T,
   isText: (value: unknown) => value is T
-): (assetsBaseUrl: string) => T | null {
+): (assetsBaseUrl: string, file?: string) => T | null {
   const pending = new Map<string, Promise<T | null>>();
   const loaded = new Map<string, T>();
 
-  const load = (base: string): Promise<T | null> => {
-    const cached = pending.get(base);
+  const load = (url: string): Promise<T | null> => {
+    const cached = pending.get(url);
     if (cached) return cached;
-    const promise = fetch(`${base}/text.json`)
+    const promise = fetch(url)
       .then((response) => (response.ok ? response.json() : null))
       .then((json: unknown) => {
         if (!isText(json)) return null;
-        loaded.set(base, json);
+        loaded.set(url, json);
         return json;
       })
       .catch(() => null)
       .then((text) => {
-        if (!text) pending.delete(base);
+        if (!text) pending.delete(url);
         return text;
       });
-    pending.set(base, promise);
+    pending.set(url, promise);
     return promise;
   };
 
-  return function useGameText(assetsBaseUrl) {
+  return function useGameText(assetsBaseUrl, file = "text.json") {
     const base = safeAssetBase(assetsBaseUrl);
-    const [state, setState] = useState<{ base: string; text: T } | null>(() => {
-      const text = base ? loaded.get(base) : undefined;
-      return text ? { base, text } : null;
+    const url = base ? `${base}/${file}` : "";
+    const [state, setState] = useState<{ url: string; text: T } | null>(() => {
+      const text = url ? loaded.get(url) : undefined;
+      return text ? { url, text } : null;
     });
 
     useEffect(() => {
-      if (!base) return;
-      const known = loaded.get(base);
+      if (!url) return;
+      const known = loaded.get(url);
       if (known) {
         setState((current) =>
-          current?.base === base && current.text === known
+          current?.url === url && current.text === known
             ? current
-            : { base, text: known }
+            : { url, text: known }
         );
         return;
       }
       let cancelled = false;
       let timer: number | undefined;
       const attempt = (tries: number) => {
-        load(base)
+        load(url)
           .then((next) => {
             if (cancelled) return;
             if (next) {
-              setState({ base, text: next });
+              setState({ url, text: next });
               return;
             }
             setState((current) =>
-              current?.base === base ? current : { base, text: empty }
+              current?.url === url ? current : { url, text: empty }
             );
             if (tries >= TEXT_RETRIES) return;
             timer = window.setTimeout(
@@ -74,9 +75,9 @@ export function createGameText<T>(
         cancelled = true;
         window.clearTimeout(timer);
       };
-    }, [base]);
+    }, [url]);
 
-    if (!base) return empty;
-    return state?.base === base ? state.text : null;
+    if (!url) return empty;
+    return state?.url === url ? state.text : null;
   };
 }

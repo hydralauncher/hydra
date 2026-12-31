@@ -224,6 +224,7 @@ pub fn can_select_custom_file(shop: &str, platform: Option<&str>) -> bool {
 pub fn is_v2_eligible(shop: &str, platform: Option<&str>, object_id: Option<&str>) -> bool {
     shop == "steam"
         || shop == "epic"
+        || shop == "custom"
         || emulator_provider(shop, platform).is_some()
         || object_id
             .is_some_and(|id| crate::recompilation::parse_cloud_save_object_id(shop, id).is_some())

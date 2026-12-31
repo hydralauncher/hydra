@@ -10,7 +10,7 @@ pub const EXACT_SCORE: i32 = 100;
 const METADATA_STRIPPED_SCORE: i32 = 95;
 const OFFICIAL_SUFFIX_SCORE: i32 = 80;
 const SOURCE_METADATA_SCORE: i32 = 70;
-const PREFIX_OF_GAME_SCORE: i32 = 50;
+pub const PREFIX_OF_GAME_SCORE: i32 = 50;
 const MIXED_SCRIPT_ALIAS_MIN_TOKENS: usize = 3;
 /// Marks an indexed title that is compared as written, not normalized.
 pub const RAW_TITLE_PREFIX: char = '\0';

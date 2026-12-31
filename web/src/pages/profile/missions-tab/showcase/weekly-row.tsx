@@ -10,10 +10,7 @@ import {
   getMissionTitleKey,
 } from "../mission-catalog";
 import { MissionSwapButton } from "../mission-swap-button";
-import {
-  MISSIONS_TAB_PENDING_TOOLTIP_ID,
-  PendingModerationBadge,
-} from "../pending-moderation-badge";
+import { PendingModerationBadge } from "../pending-moderation-badge";
 import { useMissionActions } from "../use-mission-actions";
 import { useMissionFormat } from "../use-mission-format";
 import { MissionClaimButton } from "./mission-claim-button";
@@ -52,10 +49,7 @@ export const WeeklyRow = memo(function WeeklyRow({
         {!mission.isComplete && !mission.isClaimed && (
           <span className="missions-weekly__meta">
             {formatProgress(mission)}
-            <PendingModerationBadge
-              count={mission.pending}
-              tooltipId={MISSIONS_TAB_PENDING_TOOLTIP_ID}
-            />
+            <PendingModerationBadge count={mission.pending} />
           </span>
         )}
         <RewardChips xp={mission.xp} coins={mission.coins} showBoost={false} />

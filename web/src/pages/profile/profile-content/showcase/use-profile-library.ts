@@ -3,6 +3,7 @@ import { useAppSelector } from "@renderer/hooks";
 import {
   appendProfileLibraryFilterParams,
   getProfileLibraryFilter,
+  withCustomGames,
 } from "@renderer/helpers";
 import { logger } from "@renderer/logger";
 import { bridge } from "@renderer/platform";
@@ -104,7 +105,10 @@ const requestPage = (userId: string, sort: LibrarySort, skip: number) => {
     skip: String(skip),
     ...SERVER_SORT[sort],
   });
-  appendProfileLibraryFilterParams(params, getProfileLibraryFilter("all"));
+  appendProfileLibraryFilterParams(
+    params,
+    withCustomGames(getProfileLibraryFilter("all"))
+  );
   const url = `/users/${userId}/library?${params.toString()}`;
   const request = () =>
     bridge.hydraApi.get<LibraryPage>(url, {

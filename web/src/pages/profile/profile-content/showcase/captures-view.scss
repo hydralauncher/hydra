@@ -14,6 +14,14 @@
     }
   }
 
+  &__end {
+    margin-top: calc(globals.$spacing-unit * -2);
+
+    @include globals.phone {
+      margin-top: -12px;
+    }
+  }
+
   &__grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));

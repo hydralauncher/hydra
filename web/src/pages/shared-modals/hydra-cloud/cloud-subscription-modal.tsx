@@ -34,6 +34,7 @@ export function CloudSubscriptionModal({
   const [isAnalyticsOff, setIsAnalyticsOff] = useState(true);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const cloudIframeOrigin = cloudIframeUrl
     ? new URL(cloudIframeUrl).origin
     : "";
@@ -178,6 +179,17 @@ export function CloudSubscriptionModal({
     if (visible) syncIframeState();
   }, [visible, syncIframeState]);
 
+  useEffect(() => {
+    if (!visible) return undefined;
+    const opener = document.activeElement;
+    closeButtonRef.current?.focus({ preventScroll: true });
+    return () => {
+      if (opener instanceof HTMLElement && opener.isConnected) {
+        opener.focus({ preventScroll: true });
+      }
+    };
+  }, [visible]);
+
   // The overlay (and the iframe inside it) stays mounted for the lifetime of the
   // profile so the frame is preloaded; only its visibility is toggled. A hidden
   // iframe still loads its document, so opening is instant with no layout shift.
@@ -201,6 +213,7 @@ export function CloudSubscriptionModal({
     >
       <div ref={frameRef} className="cloud-subscription-modal__frame">
         <button
+          ref={closeButtonRef}
           type="button"
           className="cloud-subscription-modal__close"
           onClick={handleClose}

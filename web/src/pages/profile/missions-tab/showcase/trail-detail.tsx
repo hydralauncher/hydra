@@ -3,10 +3,7 @@ import { useTranslation } from "react-i18next";
 import { RewardChips } from "@renderer/components/gamification";
 import { useFormat } from "@renderer/hooks";
 import type { Trail } from "@types";
-import {
-  MISSIONS_TAB_PENDING_TOOLTIP_ID,
-  PendingModerationBadge,
-} from "../pending-moderation-badge";
+import { PendingModerationBadge } from "../pending-moderation-badge";
 import { useMissionActions } from "../use-mission-actions";
 import { useTrailAmount } from "../use-mission-format";
 import { MissionClaimButton } from "./mission-claim-button";
@@ -63,10 +60,7 @@ export function TrailDetail({
         <span>
           {getStatus()}
           {state === "current" && (
-            <PendingModerationBadge
-              count={trail.pending}
-              tooltipId={MISSIONS_TAB_PENDING_TOOLTIP_ID}
-            />
+            <PendingModerationBadge count={trail.pending} />
           )}
         </span>
       </div>

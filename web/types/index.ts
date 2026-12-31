@@ -102,6 +102,8 @@ export interface UserLibraryResponse {
   totalCount: number;
   library: UserGame[];
   pinnedGames: UserGame[];
+  /** The custom games of the library, which `libraryCount` leaves out. */
+  customGamesCount?: number;
 }
 
 export interface GameCollection {
@@ -468,6 +470,7 @@ export interface UserDetails {
   backgroundImageUrl: string | null;
   profileVisibility: ProfileVisibility;
   allowCloudGifts: boolean;
+  showAdultGames?: boolean;
   allowLeaderboardNotifications?: boolean;
   souvenirsVisibility: ProfileVisibility;
   screenshotsVisibility?: ProfileVisibility;
@@ -546,7 +549,7 @@ export interface SouvenirsResponse {
   hiddenReason: SouvenirsHiddenReason;
 }
 
-export type ProfileBackgroundMode = "BANNER" | "PAGE";
+export type ProfileBackgroundMode = "BANNER" | "FADE" | "PAGE" | "NONE";
 
 export interface UserProfile {
   id: string;
@@ -559,6 +562,7 @@ export interface UserProfile {
   backgroundDim?: number;
   /** Percent, 0 to 100. */
   backgroundBlur?: number;
+  backgroundPanel?: boolean;
   profileVisibility: ProfileVisibility;
   souvenirsVisibility: ProfileVisibility;
   screenshotsVisibility?: ProfileVisibility;
@@ -574,6 +578,7 @@ export interface UserProfile {
   hasActiveSubscription: boolean;
   canReceiveCloudGift: boolean;
   allowCloudGifts?: boolean;
+  showAdultGames?: boolean;
   karma: number;
   quirks: {
     backupsPerGameLimit: number;
@@ -700,13 +705,17 @@ export interface UpdateProfileRequest {
   screenshotsVisibility?: ProfileVisibility;
   screenshotCommentsPolicy?: ScreenshotCommentsPolicy;
   profileImageUrl?: string | null;
+  recentProfileImageUrl?: string;
+  isPixelAvatar?: boolean;
   backgroundImageUrl?: string | null;
   backgroundMode?: ProfileBackgroundMode;
   backgroundDim?: number;
   backgroundBlur?: number;
+  backgroundPanel?: boolean;
   bio?: string;
   language?: string;
   allowCloudGifts?: boolean;
+  showAdultGames?: boolean;
   allowLeaderboardNotifications?: boolean;
 }
 

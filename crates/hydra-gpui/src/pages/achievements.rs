@@ -241,6 +241,7 @@ impl AchievementsPage {
             &search,
             |page: &mut AchievementsPage, state, _: &TextChanged, cx| {
                 page.search_text = state.read(cx).as_str().to_string();
+                crate::services::analytics::searched("achievements", &page.search_text);
                 cx.notify();
             },
         );

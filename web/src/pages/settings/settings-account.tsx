@@ -2,6 +2,7 @@ import {
   Avatar,
   Button,
   CheckboxField,
+  ConfirmationModal,
   SelectField,
 } from "@renderer/components";
 import { Controller, useForm } from "react-hook-form";
@@ -18,6 +19,7 @@ import {
 import { settingsContext } from "@renderer/context";
 import { AuthPage } from "@shared";
 import "./settings-account.scss";
+import "./settings-general.scss";
 import { logger } from "@renderer/logger";
 import type {
   ProfileVisibility,
@@ -111,6 +113,68 @@ function ScreenshotPrivacySettings({
         </section>
       ) : null}
     </>
+  );
+}
+
+function AdultGamesSettings() {
+  const { t } = useTranslation("settings");
+  const { t: tScreenshots } = useTranslation("screenshots");
+  const { userDetails, patchUser } = useUserDetails();
+  const { showSuccessToast, showErrorToast } = useToast();
+  const [isSaving, setIsSaving] = useState(false);
+  const [isConfirming, setIsConfirming] = useState(false);
+  const showAdultGames = userDetails?.showAdultGames;
+
+  const saveChange = async (update: UpdateProfileRequest) => {
+    setIsSaving(true);
+    try {
+      await patchUser(update);
+      setIsConfirming(false);
+      showSuccessToast(t("changes_saved"));
+    } catch (error) {
+      logger.error("Failed to update 18+ games setting", error);
+      showErrorToast(tScreenshots("update_failed"));
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  if (showAdultGames === undefined) return null;
+
+  return (
+    <section className="settings-account__section">
+      <h3>{t("adult_games")}</h3>
+      <CheckboxField
+        checked={showAdultGames}
+        disabled={isSaving}
+        label={
+          <span className="settings-general__hinted-label">
+            {t("show_adult_games")}
+            <small>{t("show_adult_games_hint")}</small>
+          </span>
+        }
+        onChange={(event) => {
+          if (event.target.checked) {
+            setIsConfirming(true);
+          } else {
+            void saveChange({ showAdultGames: false });
+          }
+        }}
+      />
+
+      <ConfirmationModal
+        visible={isConfirming}
+        title={t("adult_games_confirm_title")}
+        descriptionText={t("adult_games_confirm_description")}
+        confirmButtonLabel={t("adult_games_confirm")}
+        cancelButtonLabel={t("cancel")}
+        buttonsIsDisabled={isSaving}
+        canClose={!isSaving}
+        trapFocus
+        onConfirm={() => void saveChange({ showAdultGames: true })}
+        onClose={() => setIsConfirming(false)}
+      />
+    </section>
   );
 }
 
@@ -411,6 +475,8 @@ export function SettingsAccount() {
           </section>
         )}
       />
+
+      <AdultGamesSettings />
 
       <section className="settings-account__section">
         <h3>{t("blocked_users")}</h3>

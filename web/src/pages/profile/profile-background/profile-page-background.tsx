@@ -1,35 +1,47 @@
-import type { CSSProperties } from "react";
+import { useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { BACKGROUND_BLUR_MAX } from "./profile-background";
+import type { DraftImage } from "../profile-edit/image-adjust";
+import type { ProfileBackgroundSettings } from "./profile-background";
+import {
+  ProfileBackgroundImage,
+  backgroundStyle,
+} from "./profile-background-image";
 import "./profile-page-background.scss";
 
-const MAX_BLUR_PX = 28;
+const findHost = () => document.querySelector<HTMLElement>(".profile__wrapper");
 
 interface ProfilePageBackgroundProps {
   src: string;
-  dim: number;
-  blur: number;
+  adjustable: DraftImage | null;
+  settings: ProfileBackgroundSettings;
 }
 
-/** The profile's image behind the whole window, header and sidebar included. */
+/** The profile's image behind the profile area, never the header or sidebar. */
 export function ProfilePageBackground({
   src,
-  dim,
-  blur,
+  adjustable,
+  settings,
 }: Readonly<ProfilePageBackgroundProps>) {
+  const [host, setHost] = useState(findHost);
+
+  useLayoutEffect(() => setHost(findHost()), []);
+
+  if (!host) return null;
+
   return createPortal(
     <div
       className="profile-page-background"
-      style={
-        {
-          "--background-dim": dim / 100,
-          "--background-blur": `${(blur / BACKGROUND_BLUR_MAX) * MAX_BLUR_PX}px`,
-        } as CSSProperties
-      }
+      style={backgroundStyle(settings)}
       aria-hidden="true"
     >
-      <img src={src} alt="" />
+      <div className="profile-page-background__view">
+        <ProfileBackgroundImage
+          src={src}
+          adjustable={adjustable}
+          variant="page"
+        />
+      </div>
     </div>,
-    document.body
+    host
   );
 }

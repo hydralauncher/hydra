@@ -65,6 +65,8 @@ The friends and chat panels fill the space between the header and the tab bar.
   `hydralauncher://two-factor` redirect; a browser tab gets no redirect, so
   there is no toast, and the panel shows the change once `/profile/me` is
   read again (the next page load).
+- Settings > Account & privacy: "18+ games" exists only on the web. It shows
+  18+ games in the Hydra mobile app and changes nothing here or on desktop.
 
 ## Analytics (`src/services/analytics`)
 

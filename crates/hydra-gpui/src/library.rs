@@ -2368,6 +2368,10 @@ impl LibraryPage {
                 title: group.game.title().to_string(),
             };
             cx.listener(move |_, ev: &gpui::ClickEvent, _, cx| {
+                crate::services::analytics::detail(
+                    "game_card",
+                    crate::analytics_names::place(index),
+                );
                 if ev.is_keyboard() {
                     cx.emit(crate::nav::NavEvent::game(route.clone()));
                 }

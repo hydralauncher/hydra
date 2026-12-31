@@ -33,7 +33,7 @@ use crate::theme::{self, hex};
 
 const SCOPE_STORAGE_KEY: &str = "leaderboard-scope";
 /// Friends first: it is the scope the page opens on.
-const SCOPES: [&str; 2] = ["friends", "global"];
+pub(crate) const SCOPES: [&str; 2] = ["friends", "global"];
 const BUNDLE_PATH: &str = "/leaderboards";
 const LEADERBOARD_REPORTS: &str = "LEADERBOARD_REPORTS";
 const REPORT_DESCRIPTION_MAX_LENGTH: usize = 255;

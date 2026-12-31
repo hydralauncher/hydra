@@ -67,12 +67,17 @@ impl GameBox {
         }
     }
 
+    /// The Settings switch, or a custom game: nobody else has that one.
+    fn hides_community(&self) -> bool {
+        self.community.0 == "custom" || super::preferences().hide_community
+    }
+
     /// Before the page builds the section: the width, the state and the
     /// title ("Community Screenshots" when it falls back to them).
     pub fn prepare(&mut self, width: f32, cx: &mut Context<Self>) -> SharedString {
         self.width = width;
         let state = self.mine.state(cx);
-        let community_hidden = super::preferences().hide_community;
+        let community_hidden = self.hides_community();
         let no_mine = state.status != Status::Loading
             && state.status != Status::Failed
             && state.status != Status::Partial
@@ -197,11 +202,19 @@ pub(super) fn partial_notice(
                 .flex_none()
                 .text_color(hex(theme::BODY)),
         )
-        .child(div().flex_1().min_w_0().child(t(if local_failed {
-            "local_screenshots_load_failed"
-        } else {
-            "published_screenshots_load_failed"
-        })))
+        // the column's stretch is what wraps the text beside the link
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .child(div().w_full().child(t(if local_failed {
+                    "local_screenshots_load_failed"
+                } else {
+                    "published_screenshots_load_failed"
+                }))),
+        )
         .child(
             div()
                 .id("mine-partial-retry")
@@ -294,7 +307,7 @@ impl Render for GameBox {
         };
         let inner = (self.width - 32.0).max(0.0);
         let show_comments = super::comments_enabled();
-        let community_hidden = super::preferences().hide_community;
+        let community_hidden = self.hides_community();
         let hub_entity = hub(cx);
         let mut children: Vec<AnyElement> = Vec::new();
         let mut animating = false;

@@ -211,6 +211,7 @@ pub fn on_edited(cx: &mut App) {
         s.active_index = -1;
         s.refresh(cx);
         let query = s.field_text(cx);
+        crate::services::analytics::searched("search", &query);
         let on_library = s.route == "library";
         let delay = if on_library { 180 } else { 250 };
         s.apply_task = Some(cx.spawn(async move |_, cx| {
@@ -429,6 +430,7 @@ impl Search {
         if let Some(field) = self.field.as_ref().and_then(|f| f.upgrade())
             && field.read(cx).as_str() != text
         {
+            crate::services::analytics::filled(text);
             field.update(cx, |t, cx| t.emplace(text, cx));
         }
     }

@@ -79,13 +79,22 @@ interface FriendsViewProps {
   pending: number;
 }
 
+interface FriendFacesProps extends FriendsViewProps {
+  userId: string;
+  isMe: boolean;
+  onOpenList: () => void;
+}
+
 function FriendFaces({
   total,
   online,
   friends,
   pending,
+  userId,
+  isMe,
   onOpenList,
-}: Readonly<FriendsViewProps & { onOpenList: () => void }>) {
+}: Readonly<FriendFacesProps>) {
+  const tip = useTip();
   const { t } = useTranslation("user_profile");
   const { formatNumber } = useFormat();
   const [facesRef, { width }] = useElementSize<HTMLDivElement>();
@@ -109,6 +118,13 @@ function FriendFaces({
             className="friends__face friends__face--more"
             onClick={onOpenList}
             aria-label={t("widget_friends_more", { count: rest })}
+            {...tip({
+              kind: "friends",
+              userId,
+              isMe,
+              count: rest,
+              shownIds: faces.map((friend) => friend.id),
+            })}
           >
             +{formatNumber(rest)}
           </button>
@@ -161,7 +177,6 @@ export function FriendsWidget({
   settings,
   size,
   savedWidth = size.w,
-  isEditing,
 }: Readonly<WidgetProps>) {
   const { t } = useTranslation("user_profile");
   const { userProfile, isMe } = useContext(userProfileContext);
@@ -185,7 +200,7 @@ export function FriendsWidget({
 
   return (
     <>
-      <div className="friends" inert={isEditing}>
+      <div className="friends">
         <div className="friends__head">
           <span className="widget-text__label">{label}</span>
           <button
@@ -203,6 +218,8 @@ export function FriendsWidget({
             online={online}
             friends={friends}
             pending={pending}
+            userId={userProfile?.id ?? ""}
+            isMe={isMe}
             onOpenList={openList}
           />
         ) : (

@@ -86,16 +86,14 @@ pub fn refresh_missions(done: impl FnOnce(bool, &mut App) + Send + 'static) {
     );
 }
 
-/// The GAMIFICATION flag is on (or the dev mock).
+/// The GAMIFICATION flag is on.
 pub fn enabled() -> bool {
-    logic::mocked() || crate::services::features::enabled(logic::FEATURE)
+    crate::services::features::enabled(logic::FEATURE)
 }
 
-/// Both flags are on (`HYDRA_GAMIFICATION_MOCK_SHOP=1` with the mock).
+/// Both flags are on.
 pub fn shop_enabled() -> bool {
-    let mock_shop = logic::mocked()
-        && std::env::var_os("HYDRA_GAMIFICATION_MOCK_SHOP").is_some_and(|v| v == "1");
-    enabled() && (mock_shop || crate::services::features::enabled(SHOP_FEATURE))
+    enabled() && crate::services::features::enabled(SHOP_FEATURE)
 }
 
 /// The signed-in user's progress, if loaded.
@@ -113,17 +111,8 @@ fn signed_in_user() -> Option<String> {
         .filter(|id| !id.is_empty())
 }
 
-/// The API's answer, or the dev mock's (never the API).
+/// The API's answer.
 pub fn call(method: &'static str, path: String) -> Result<Value, ApiError> {
-    if logic::mocked() {
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_millis() as i64);
-        return logic::mock_answer(method, &path, now).ok_or(ApiError::Status {
-            status: 404,
-            body: None,
-        });
-    }
     let api = app::api();
     match method {
         "post" => api.post(&path, &Value::Null, Options::default()),

@@ -29,7 +29,11 @@ export const getAddFriendErrorKey = (
 
 export const isUserNotFoundError = (error: unknown) => {
   const message = getErrorMessage(error);
-  return message.includes("user/not-found") || /\b404\b/.test(message);
+  return (
+    message.includes("user/not-found") ||
+    message.includes("request/invalid-id") ||
+    /\b404\b/.test(message)
+  );
 };
 
 export const normalizeFriendCode = (value: string) =>

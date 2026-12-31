@@ -1,4 +1,5 @@
 import { EyeClosedIcon, LockIcon } from "@primer/octicons-react";
+import { EyeOff, Lock } from "lucide-react";
 import { useId } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -8,7 +9,7 @@ import "./game-visibility-badge.scss";
 interface GameVisibilityBadgeProps {
   isHiddenFromOthers?: boolean;
   isConcealed?: boolean;
-  variant?: "default" | "large";
+  variant?: "default" | "large" | "plain";
 }
 
 export function GameVisibilityBadge({
@@ -23,6 +24,20 @@ export function GameVisibilityBadge({
   const description = isConcealed
     ? t("hidden_game_tooltip")
     : t("hidden_from_others_tooltip");
+
+  if (variant === "plain") {
+    const Icon = isConcealed ? Lock : EyeOff;
+    return (
+      <span
+        className="game-visibility-badge--plain"
+        title={description}
+        aria-label={description}
+        role="img"
+      >
+        <Icon size={14} />
+      </span>
+    );
+  }
 
   return (
     <>

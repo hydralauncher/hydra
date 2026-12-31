@@ -6,6 +6,7 @@ import {
   readStoredProfilePlatform,
   readStoredProfileSort,
   readStoredSouvenirSort,
+  withCustomGames,
   type ProfileLibraryFilter,
 } from "@renderer/helpers";
 import { useAppSelector, useToast } from "@renderer/hooks";
@@ -20,6 +21,7 @@ import type {
   UserProfile,
   UserStats,
   UserGame,
+  UserLibraryResponse,
 } from "@types";
 import {
   SOUVENIRS_PAGE_SIZE,
@@ -83,6 +85,7 @@ export interface UserProfileContext {
   badges: Badge[];
   libraryGames: UserGame[];
   pinnedGames: UserGame[];
+  customGamesCount: number;
   hasMoreLibraryGames: boolean;
   isLoadingLibraryGames: boolean;
   hasLoadedLibraryGames: boolean;
@@ -117,10 +120,10 @@ const SOUVENIRS_MAX_TAKE = 100;
 
 const requestLibraryPage = (url: string) =>
   sharedRequest(`library:${url}`, () =>
-    bridge.hydraApi.get<{
-      library: UserGame[];
-      pinnedGames: UserGame[];
-    }>(url, { needsAuth: false, timeout: LIBRARY_REQUEST_TIMEOUT_MS })
+    bridge.hydraApi.get<UserLibraryResponse>(url, {
+      needsAuth: false,
+      timeout: LIBRARY_REQUEST_TIMEOUT_MS,
+    })
   );
 
 const fetchLibraryPage = (url: string) =>
@@ -153,6 +156,7 @@ export const userProfileContext = createContext<UserProfileContext>({
   badges: [],
   libraryGames: [],
   pinnedGames: [],
+  customGamesCount: 0,
   hasMoreLibraryGames: false,
   isLoadingLibraryGames: false,
   hasLoadedLibraryGames: false,
@@ -196,6 +200,7 @@ export function UserProfileContextProvider({
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [libraryGames, setLibraryGames] = useState<UserGame[]>([]);
   const [pinnedGames, setPinnedGames] = useState<UserGame[]>([]);
+  const [customGamesCount, setCustomGamesCount] = useState(0);
   const [badges, setBadges] = useState<Badge[]>([]);
   const [heroBackground, setHeroBackground] = useState(
     DEFAULT_USER_PROFILE_BACKGROUND
@@ -304,7 +309,7 @@ export function UserProfileContextProvider({
         const resetParams = new URLSearchParams();
         resetParams.append("take", String(PROFILE_LIBRARY_PAGE_SIZE));
         resetParams.append("skip", "0");
-        appendProfileLibraryFilterParams(resetParams, filter);
+        appendProfileLibraryFilterParams(resetParams, withCustomGames(filter));
         if (sortBy) resetParams.append("sortBy", sortBy);
         const resetUrl = `/users/${userId}/library?${resetParams.toString()}`;
         if (onlyIfStale && requestedLibraryUrlRef.current === resetUrl) return;
@@ -327,7 +332,7 @@ export function UserProfileContextProvider({
         const params = new URLSearchParams();
         params.append("take", String(PROFILE_LIBRARY_PAGE_SIZE));
         params.append("skip", "0");
-        appendProfileLibraryFilterParams(params, filter);
+        appendProfileLibraryFilterParams(params, withCustomGames(filter));
         if (sortBy) {
           params.append("sortBy", sortBy);
         }
@@ -345,6 +350,7 @@ export function UserProfileContextProvider({
         if (response) {
           setLibraryGames(response.library);
           setPinnedGames(response.pinnedGames);
+          setCustomGamesCount(response.customGamesCount ?? 0);
           setHasMoreLibraryGames(
             response.library.length === PROFILE_LIBRARY_PAGE_SIZE
           );
@@ -388,7 +394,7 @@ export function UserProfileContextProvider({
         const params = new URLSearchParams();
         params.append("take", String(PROFILE_LIBRARY_PAGE_SIZE));
         params.append("skip", String(nextPage * PROFILE_LIBRARY_PAGE_SIZE));
-        appendProfileLibraryFilterParams(params, filter);
+        appendProfileLibraryFilterParams(params, withCustomGames(filter));
         if (sortBy) {
           params.append("sortBy", sortBy);
         }
@@ -761,6 +767,7 @@ export function UserProfileContextProvider({
         badges,
         libraryGames,
         pinnedGames,
+        customGamesCount,
         hasMoreLibraryGames,
         isLoadingLibraryGames,
         hasLoadedLibraryGames,

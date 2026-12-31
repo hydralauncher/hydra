@@ -1660,15 +1660,17 @@ fn ms_iso(ms: i64) -> String {
 
 // ---- Account change --------------------------------------------------------------
 
-/// A game without the previous account's state: no remote id, not hidden
-/// from others, and only custom games stay concealed.
+/// A game without the previous account's state: no remote id, and only
+/// custom games stay hidden from others or concealed.
 pub fn reset_account_scoped_game_state(game: &Obj) -> Obj {
     let mut game = game.clone();
     game.insert("remoteId".into(), Value::Null);
-    game.insert("isHiddenFromOthers".into(), Value::Bool(false));
+    crate::custom_games_sync::forget_account(&mut game);
     let custom = str_of(&game, "shop") == Some("custom");
-    let concealed = custom && truthy(game.get("isConcealed"));
-    game.insert("isConcealed".into(), Value::Bool(concealed));
+    for field in ["isHiddenFromOthers", "isConcealed"] {
+        let kept = custom && truthy(game.get(field));
+        game.insert(field.into(), Value::Bool(kept));
+    }
     game
 }
 
