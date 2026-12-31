@@ -15,19 +15,31 @@ pub fn process_of(instance: &str) -> Option<u32> {
     process.parse().ok()
 }
 
-/// Per-process utilisation summed for each adapter.
+/// The engine of its adapter a `GPU Engine` counter instance is about.
+pub fn engine_of(instance: &str) -> Option<u32> {
+    let (_, engine) = instance.split_once("_eng_")?;
+    engine.split('_').next()?.parse().ok()
+}
+
+/// Per-process utilisation summed for each engine of each adapter. A card's
+/// load is that of its busiest engine, as Task Manager shows it: a game may
+/// draw on an engine other than the one named 3D.
 #[derive(Default)]
-pub struct AdapterLoads(Vec<(u64, f64)>);
+pub struct AdapterLoads(Vec<(u64, u32, f64)>);
 
 impl AdapterLoads {
     pub fn clear(&mut self) {
         self.0.clear();
     }
 
-    pub fn add(&mut self, adapter: u64, load: f64) {
-        match self.0.iter_mut().find(|(known, _)| *known == adapter) {
-            Some((_, sum)) => *sum += load,
-            None => self.0.push((adapter, load)),
+    pub fn add(&mut self, adapter: u64, engine: u32, load: f64) {
+        let known = self
+            .0
+            .iter_mut()
+            .find(|(known, part, _)| *known == adapter && *part == engine);
+        match known {
+            Some((_, _, sum)) => *sum += load,
+            None => self.0.push((adapter, engine, load)),
         }
     }
 
@@ -37,21 +49,19 @@ impl AdapterLoads {
         self.0
             .iter()
             .copied()
-            .reduce(|busiest, next| if next.1 > busiest.1 { next } else { busiest })
-            .filter(|(_, sum)| *sum >= least)
-            .map(|(adapter, _)| adapter)
+            .reduce(|busiest, next| if next.2 > busiest.2 { next } else { busiest })
+            .filter(|(_, _, sum)| *sum >= least)
+            .map(|(adapter, _, _)| adapter)
     }
 
     /// The load of `adapter`, or of the busiest one.
     pub fn load(&self, adapter: Option<u64>) -> Option<f32> {
-        let sum = match adapter {
-            Some(adapter) => self
-                .0
-                .iter()
-                .find(|(known, _)| *known == adapter)
-                .map(|(_, sum)| *sum),
-            None => self.0.iter().map(|(_, sum)| *sum).reduce(f64::max),
-        };
+        let sum = self
+            .0
+            .iter()
+            .filter(|(known, _, _)| adapter.is_none_or(|adapter| *known == adapter))
+            .map(|(_, _, sum)| *sum)
+            .reduce(f64::max);
         sum.map(|sum| sum.clamp(0.0, 100.0) as f32)
     }
 }
@@ -67,6 +77,12 @@ mod tests {
         assert_eq!(adapter_of("pid_1234_phys_0"), None);
         assert_eq!(adapter_of("pid_1_luid_0x0_zz_phys_0"), None);
         assert_eq!(process_of(name), Some(1234));
+        assert_eq!(engine_of(name), Some(0));
+        assert_eq!(
+            engine_of("pid_1_luid_0x0_0x1_phys_0_eng_12_engtype_copy"),
+            Some(12)
+        );
+        assert_eq!(engine_of("pid_1_luid_0x0_0x1_phys_0"), None);
         assert_eq!(process_of("luid_0x0_0x1"), None);
     }
 
@@ -74,15 +90,16 @@ mod tests {
     fn takes_the_busiest_adapter_and_clamps_it() {
         let mut loads = AdapterLoads::default();
         assert_eq!(loads.load(None), None);
-        loads.add(1, 10.0);
-        loads.add(2, 30.0);
-        loads.add(1, 25.0);
+        loads.add(1, 0, 10.0);
+        loads.add(2, 0, 30.0);
+        loads.add(1, 0, 25.0);
+        loads.add(1, 3, 20.0);
         assert_eq!(loads.load(None), Some(35.0));
         assert_eq!(loads.load(Some(2)), Some(30.0));
         assert_eq!(loads.load(Some(3)), None);
         assert_eq!(loads.busiest_adapter(0.0), Some(1));
         assert_eq!(loads.busiest_adapter(50.0), None);
-        loads.add(2, 90.0);
+        loads.add(2, 0, 90.0);
         assert_eq!(loads.load(None), Some(100.0));
         assert_eq!(loads.busiest_adapter(0.0), Some(2));
         loads.clear();

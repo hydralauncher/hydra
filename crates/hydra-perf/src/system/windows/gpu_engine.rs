@@ -9,7 +9,7 @@ use windows_sys::Win32::System::Performance::{
 };
 use windows_sys::w;
 
-use super::super::pdh_instance::{AdapterLoads, adapter_of, process_of};
+use super::super::pdh_instance::{AdapterLoads, adapter_of, engine_of, process_of};
 
 const SUCCESS: u32 = 0;
 /// Longer than any `GPU Engine` instance name.
@@ -48,7 +48,7 @@ impl GpuEngines {
         }
         let query = Query(handle);
         let mut counter = null_mut();
-        let path = w!("\\GPU Engine(*engtype_3D)\\Utilization Percentage");
+        let path = w!("\\GPU Engine(*)\\Utilization Percentage");
         // SAFETY: the query is open and the path is a wide C string.
         if unsafe { PdhAddEnglishCounterW(query.0, path, 0, &mut counter) } != SUCCESS {
             log::warn!("no GPU Engine counter: GPU load is unavailable");
@@ -96,14 +96,14 @@ impl GpuEngines {
             let Some(name) = (unsafe { ascii(item.szName, &mut name) }) else {
                 continue;
             };
-            let Some(adapter) = adapter_of(name) else {
+            let Some((adapter, engine)) = adapter_of(name).zip(engine_of(name)) else {
                 continue;
             };
             // SAFETY: the format asked for was a double.
             let load = unsafe { item.FmtValue.Anonymous.doubleValue };
-            self.loads.add(adapter, load);
+            self.loads.add(adapter, engine, load);
             if process.is_some() && process_of(name) == process {
-                self.own.add(adapter, load);
+                self.own.add(adapter, engine, load);
             }
         }
         true
