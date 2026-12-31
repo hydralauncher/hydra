@@ -144,7 +144,7 @@ struct Seen<'a> {
 }
 
 /// The download as the game page lists it.
-fn item(download: &Download, created_at: &str) -> Value {
+pub fn item(download: &Download, created_at: &str) -> Value {
     json!({
         "title": download.title,
         "fileSize": download.file_size,

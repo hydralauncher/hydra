@@ -17,8 +17,11 @@ use gpui::{
     SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::*, px, svg,
 };
 
+use hydra_analytics::Input;
+
 use crate::assets::icon;
 use crate::components::{ButtonTheme, button};
+use crate::services::analytics;
 use crate::theme::{self, Tween, black, hex};
 
 fn scale_fade(t: f32) -> f32 {
@@ -388,8 +391,11 @@ fn modal_frame_inner(
     // transform: the card keeps its layout) with the opacity, on the same
     // eased progress.
     let scale = 0.5 + 0.5 * card_t;
+    let id = id.into();
+    let dialog = crate::analytics_names::dialog(&id);
     let close_x = on_close.clone();
     let close_backdrop = on_close.clone();
+    let closing = anim.closing;
     let custom = custom_header.is_some();
     let Extras {
         header_actions,
@@ -516,7 +522,12 @@ fn modal_frame_inner(
                         crate::custom_theme::slot::MODAL_CLOSE,
                     )
                 })
-                .on_click(move |_, window, cx| close_x(window, cx))
+                .on_click(move |_, window, cx| {
+                    if let Some(dialog) = dialog {
+                        analytics::detail("modal_close", dialog);
+                    }
+                    close_x(window, cx)
+                })
                 .child(
                     // svg.modal__close-button-icon (its own color, else the button's)
                     svg()
@@ -668,6 +679,10 @@ fn modal_frame_inner(
         .on_mouse_down(MouseButton::Left, move |_, window, cx| {
             cx.default_global::<BackdropPresses>().0 += 1;
             if outside_closes {
+                // a second press while it fades out closes nothing
+                if !closing {
+                    analytics::used_one("modal_dismiss", dialog, Input::Mouse);
+                }
                 close_backdrop(window, cx)
             }
         })

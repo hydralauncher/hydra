@@ -14,10 +14,10 @@ use crate::code::ErrorCode;
 use crate::counters::Counters;
 use crate::crash::{self, Record};
 use crate::disk::{Files, Snapshot, State};
-use crate::event::{self, Event, Input};
+use crate::event::{self, Event};
 use crate::place::{self, Frame};
 use crate::settings::{self, Gates, Settings};
-use crate::{CRASHES, DEBUG, DETAIL, ERRORS, Options, USAGE, WATCH};
+use crate::{App, CRASHES, Click, DEBUG, DETAIL, ERRORS, Options, USAGE, WATCH};
 
 /// The contract's caps, a day.
 struct Caps {
@@ -72,22 +72,28 @@ enum Phase {
 }
 
 /// An event before its identity is known.
-struct Draft {
-    name: &'static str,
-    properties: Map<String, Value>,
-    up: u64,
+pub(crate) struct Draft {
+    pub name: &'static str,
+    pub properties: Map<String, Value>,
+    pub up: u64,
     /// A single screen or click, or a logged error: it stops below the cap.
-    minor: bool,
+    pub minor: bool,
 }
 
 impl Draft {
     fn is_error(&self) -> bool {
-        self.name == EXCEPTION
+        is_error(self.name)
     }
 }
 
-const EXCEPTION: &str = "$exception";
-const SUMMARY: &str = "ui_summary";
+/// The events the error share is of, not the usage share.
+fn is_error(name: &str) -> bool {
+    matches!(name, EXCEPTION | COMMAND_FAILED)
+}
+
+pub(crate) const EXCEPTION: &str = "$exception";
+pub(crate) const COMMAND_FAILED: &str = "command_failed";
+pub(crate) const SUMMARY: &str = "ui_summary";
 
 /// What a stored line says it is.
 #[derive(Deserialize)]
@@ -109,6 +115,8 @@ struct Engine {
     /// The thread runs.
     working: bool,
     quitting: bool,
+    /// This run only hands its events out ([`take`]): no thread starts.
+    collecting: bool,
     // what the thread has to do
     wipe: bool,
     read_settings: bool,
@@ -130,6 +138,10 @@ struct Engine {
     user: Option<Option<String>>,
     locale: String,
     drafts: Vec<Draft>,
+    /// The `ui_click` of a click whose listeners still run ([`begin_click`]).
+    held: Option<Draft>,
+    /// Sent once a day ([`run`]).
+    daily: Option<Draft>,
     counters: Counters,
     counters_saved: u64,
     queue: VecDeque<Line>,
@@ -157,8 +169,7 @@ fn with<R>(f: impl FnOnce(&mut Engine) -> R) -> Option<R> {
 // ---- the app's side ------------------------------------------------------
 
 pub fn init(options: Options) {
-    let can_send = !options.token.is_empty() && !options.settings_url.is_empty();
-    if !options.debug && !can_send {
+    if !options.can_send() {
         return;
     }
     let mut engine = lock(&ENGINE);
@@ -177,36 +188,7 @@ pub fn init(options: Options) {
             options.software_rendering,
         );
     }
-    let mut new = Engine {
-        locale: event::language(&options.locale),
-        options: None,
-        phase: Phase::Idle,
-        generation: 0,
-        working: false,
-        quitting: false,
-        wipe: false,
-        read_settings: false,
-        send: false,
-        save_queue: false,
-        save_state: false,
-        save_counters: false,
-        remove_crashes: false,
-        started: false,
-        gates: Gates::default(),
-        settings: None,
-        pc: None,
-        state: None,
-        user: None,
-        drafts: Vec::new(),
-        counters: Counters::default(),
-        counters_saved: 0,
-        queue: VecDeque::new(),
-        queue_bytes: 0,
-        sequence: 0,
-        last_send: None,
-        send_failed: false,
-        places: None,
-    };
+    let mut new = Engine::new(&options.locale);
     let enabled = options.enabled;
     new.options = Some(Arc::new(options));
     if enabled {
@@ -239,6 +221,8 @@ pub fn set_enabled(enabled: bool) {
 
 pub fn set_user(id: Option<&str>) {
     with(|engine| {
+        // the user before this one clicked
+        engine.release_click();
         let user = Some(id.map(str::to_string));
         let left = matches!(&engine.user, Some(Some(_))) && engine.user != user;
         engine.user = user;
@@ -255,7 +239,10 @@ pub fn set_user(id: Option<&str>) {
 }
 
 pub fn set_locale(code: &str) {
-    with(|engine| engine.locale = event::language(code));
+    with(|engine| {
+        engine.release_click();
+        engine.locale = event::language(code);
+    });
 }
 
 pub fn screen(name: &'static str) {
@@ -290,22 +277,39 @@ pub fn no_screen() {
     });
 }
 
-pub fn click(button: &'static str, input: Input) {
+pub fn click(click: Click) {
+    with(|engine| {
+        engine.hold_click(click, crate::flags() & DETAIL != 0);
+        engine.release_click();
+        engine.wake();
+    });
+}
+
+/// [`click`], with its `ui_click` kept back until [`end_click`], or until
+/// something else is sent: [`detail`] can still add to it.
+pub fn begin_click(click: Click) {
+    with(|engine| {
+        engine.hold_click(click, crate::flags() & DETAIL != 0);
+        engine.wake();
+    });
+}
+
+pub fn end_click() {
+    with(|engine| {
+        if engine.release_click() {
+            engine.wake();
+        }
+    });
+}
+
+pub fn detail(button: &'static str, detail: &'static str) {
+    with(|engine| engine.add_detail(button, detail));
+}
+
+pub fn typed(field: &'static str) {
     with(|engine| {
         let now = engine.count();
-        engine.counters.click(button, input, now);
-        if crate::flags() & DETAIL != 0 {
-            engine.emit(Draft {
-                name: "ui_click",
-                properties: object(json!({
-                    "screen": engine.counters.current(),
-                    "button": button,
-                    "input": input.name(),
-                })),
-                up: now,
-                minor: true,
-            });
-        }
+        engine.counters.typed(field, now);
         engine.wake();
     });
 }
@@ -404,6 +408,7 @@ pub fn on_quit() {
         if engine.quitting {
             return false;
         }
+        engine.release_click();
         engine.quitting = true;
         crate::set_flags(crate::flags() & CRASHES);
         if engine.phase == Phase::On && engine.gates.usage {
@@ -420,6 +425,105 @@ pub fn on_quit() {
     }
 }
 
+// ---- a program that runs once per request (`once.rs`) ----------------------
+
+/// From now on this run's events wait for [`take`].
+pub fn collect(options: Options) {
+    init(options);
+    with(|engine| engine.collecting = true);
+}
+
+pub fn take() -> Vec<Draft> {
+    with(|engine| std::mem::take(&mut engine.drafts)).unwrap_or_default()
+}
+
+/// What [`run`] came to.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Ran {
+    /// The remote settings were read: the drafts are done with.
+    pub known: bool,
+    /// This install sends something.
+    pub sends: bool,
+    /// Something is still queued: the request failed.
+    pub left: bool,
+}
+
+/// Everything at once, on this thread: reads the settings, queues `drafts`
+/// (and `daily`, unless today's went) and sends the queue.
+///
+/// `forgotten` is asked once the settings are read, which can take long: true
+/// deletes everything and sends nothing (`None`). From then on this run holds
+/// the folder's lock, so no wipe comes before the send is over. `queued` is
+/// called when the drafts need no other copy: they are in the queue's file,
+/// before anything is sent, or that couldn't be written and they were sent.
+pub fn run(
+    options: Options,
+    user: Option<&str>,
+    drafts: Vec<Draft>,
+    daily: Draft,
+    forgotten: impl FnOnce() -> bool,
+    queued: impl FnOnce(),
+) -> Option<Ran> {
+    let files = Files::new(options.dir.clone());
+    init(options);
+    let reads = with(|engine| {
+        engine.user = Some(user.map(str::to_string));
+        engine.daily = Some(daily);
+        if engine.phase == Phase::On {
+            // debug mode: only printed
+            engine.follow_user();
+            engine.emit_drafts(drafts);
+            return false;
+        }
+        engine.drafts = drafts;
+        engine.started = true;
+        engine.working = true;
+        true
+    });
+    // nothing is stored in debug mode
+    let mut queued = (reads == Some(true)).then_some(queued);
+    let mut held = None;
+    if reads == Some(true) {
+        read_settings();
+        held = files.lock();
+        if held.is_none() {
+            return Some(Ran::default());
+        }
+        let ran = state_of_run();
+        // an install that isn't sampled has deleted its events itself
+        let unsampled = ran.known && !ran.sends;
+        if !unsampled && forgotten() {
+            files.wipe();
+            return None;
+        }
+        if save_files()
+            && ran.sends
+            && let Some(queued) = queued.take()
+        {
+            queued();
+        }
+    }
+    work();
+    let ran = state_of_run();
+    if ran.sends
+        && !ran.left
+        && let Some(queued) = queued
+    {
+        queued();
+    }
+    drop(held);
+    Some(ran)
+}
+
+fn state_of_run() -> Ran {
+    with(|engine| Ran {
+        known: engine.is_debug() || engine.settings.is_some(),
+        sends: engine.phase == Phase::On,
+        left: !engine.queue.is_empty(),
+    })
+    .unwrap_or_default()
+}
+
 // ---- the state -----------------------------------------------------------
 
 fn object(value: Value) -> Map<String, Value> {
@@ -430,6 +534,42 @@ fn object(value: Value) -> Map<String, Value> {
 }
 
 impl Engine {
+    fn new(locale: &str) -> Self {
+        Engine {
+            locale: event::language(locale),
+            options: None,
+            phase: Phase::Idle,
+            generation: 0,
+            working: false,
+            quitting: false,
+            collecting: false,
+            wipe: false,
+            read_settings: false,
+            send: false,
+            save_queue: false,
+            save_state: false,
+            save_counters: false,
+            remove_crashes: false,
+            started: false,
+            gates: Gates::default(),
+            settings: None,
+            pc: None,
+            state: None,
+            user: None,
+            drafts: Vec::new(),
+            held: None,
+            daily: None,
+            counters: Counters::default(),
+            counters_saved: 0,
+            queue: VecDeque::new(),
+            queue_bytes: 0,
+            sequence: 0,
+            last_send: None,
+            send_failed: false,
+            places: None,
+        }
+    }
+
     fn is_debug(&self) -> bool {
         self.options.as_ref().is_some_and(|o| o.debug)
     }
@@ -473,6 +613,7 @@ impl Engine {
         self.settings = None;
         self.state = None;
         self.drafts.clear();
+        self.held = None;
         self.counters.reset();
         self.queue.clear();
         self.queue_bytes = 0;
@@ -498,7 +639,7 @@ impl Engine {
 
     /// The thread isn't running, and there is something for it to do.
     fn wake(&mut self) {
-        if self.working || self.quitting || !self.has_work() {
+        if self.working || self.quitting || self.collecting || !self.has_work() {
             return;
         }
         self.working = std::thread::Builder::new()
@@ -539,6 +680,52 @@ impl Engine {
             self.save_counters = true;
         }
         now
+    }
+
+    /// Counts a click and, when single events are wanted (`detailed`), keeps
+    /// its `ui_click` until [`Self::release_click`].
+    fn hold_click(&mut self, click: Click, detailed: bool) {
+        self.release_click();
+        let now = self.count();
+        self.counters.click(click, now);
+        if !detailed {
+            return;
+        }
+        let mut properties = object(json!({
+            "screen": self.counters.current(),
+            "button": click.button,
+            "input": click.input.name(),
+        }));
+        if let Some(detail) = click.detail {
+            properties.insert("detail".into(), json!(detail));
+        }
+        if let Some(area) = click.area {
+            properties.insert("area".into(), json!(area));
+        }
+        self.held = Some(Draft {
+            name: "ui_click",
+            properties,
+            up: now,
+            minor: true,
+        });
+    }
+
+    fn add_detail(&mut self, button: &'static str, detail: &'static str) {
+        self.counters.detail(button, detail);
+        if let Some(held) = &mut self.held
+            && held.properties.get("button").and_then(Value::as_str) == Some(button)
+        {
+            held.properties.insert("detail".into(), json!(detail));
+        }
+    }
+
+    /// Emits the click kept back. True when there was one.
+    fn release_click(&mut self) -> bool {
+        let Some(held) = self.held.take() else {
+            return false;
+        };
+        self.emit(held);
+        true
     }
 
     /// The counts so far become a `ui_summary`.
@@ -666,14 +853,17 @@ impl Engine {
         let time = run.map_or_else(|| clock::wall(draft.up), |r| r.time);
         let mut properties = draft.properties.clone();
         for (name, value) in [
-            ("app", json!("neo")),
+            ("app", json!(options.app.name())),
             ("environment", json!("production")),
             ("platform", json!(std::env::consts::OS)),
             ("locale", json!(self.locale)),
             ("app_version", json!(version)),
-            ("renderer", json!(if software { "software" } else { "gpu" })),
         ] {
             properties.insert(name.into(), value);
+        }
+        if options.app == App::Neo {
+            let renderer = if software { "software" } else { "gpu" };
+            properties.insert("renderer".into(), json!(renderer));
         }
         if let Some(pc) = &self.pc {
             properties.extend(pc.clone());
@@ -698,6 +888,8 @@ impl Engine {
     /// Queues an event (or keeps it until the settings are read). False when
     /// it was dropped.
     fn emit(&mut self, draft: Draft) -> bool {
+        // what the click led to comes after it
+        self.release_click();
         match self.phase {
             Phase::Idle | Phase::Off => false,
             Phase::Pending => {
@@ -710,11 +902,30 @@ impl Engine {
                 room
             }
             Phase::On => {
+                if draft.minor && !draft.is_error() && !self.gates.detail {
+                    return false;
+                }
                 let Some(text) = self.line(&draft, None) else {
                     return false;
                 };
                 self.push(text, draft.is_error(), draft.minor)
             }
+        }
+    }
+
+    fn emit_drafts(&mut self, drafts: Vec<Draft>) {
+        // the daily one first: a backlog can use up today's cap
+        let today = clock::today();
+        if let Some(daily) = self.daily.take()
+            && self.state.as_ref().is_some_and(|s| s.active_day != today)
+            && self.emit(daily)
+            && let Some(state) = &mut self.state
+        {
+            state.active_day = today;
+            self.save_state = true;
+        }
+        for draft in drafts {
+            self.emit(draft);
         }
     }
 
@@ -818,9 +1029,8 @@ impl Engine {
         }
         self.phase = Phase::On;
         self.follow_user();
-        for draft in std::mem::take(&mut self.drafts) {
-            self.emit(draft);
-        }
+        let drafts = std::mem::take(&mut self.drafts);
+        self.emit_drafts(drafts);
         self.counters_saved = clock::up_ms();
         self.send = true;
     }
@@ -830,7 +1040,7 @@ impl Engine {
         let head = |line| serde_json::from_str::<Head>(line).ok();
         for line in queue.lines() {
             if let Some(head) = head(line) {
-                self.queue_line(line.to_string(), head.event == EXCEPTION);
+                self.queue_line(line.to_string(), is_error(head.event));
             }
         }
         let summary = counters.trim();
@@ -927,7 +1137,9 @@ fn work() {
         })
         .flatten();
         match job {
-            Some(Job::Wipe | Job::Save) => save_files(),
+            Some(Job::Wipe | Job::Save) => {
+                save_files();
+            }
             Some(Job::ReadSettings) => read_settings(),
             Some(Job::Send) => send(),
             None => break,
@@ -935,8 +1147,9 @@ fn work() {
     }
 }
 
-/// Writes what changed, or deletes everything after an opt-out.
-fn save_files() {
+/// Writes what changed, or deletes everything after an opt-out. False when the
+/// queue can't be written.
+fn save_files() -> bool {
     let _disk = lock(&DISK);
     let Some((options, wipe, snapshot)) = with(|engine| {
         let options = engine.options.clone()?;
@@ -947,15 +1160,13 @@ fn save_files() {
         Some((options, wipe, snapshot))
     })
     .flatten() else {
-        return;
+        return true;
     };
     let files = Files::new(options.dir.clone());
     if wipe {
         files.wipe();
     }
-    if let Some(snapshot) = snapshot {
-        files.save(&snapshot);
-    }
+    snapshot.is_none_or(|snapshot| files.save(&snapshot))
 }
 
 fn read_settings() {
@@ -980,7 +1191,7 @@ fn read_settings() {
     });
     let settings = state.as_ref().and_then(|_| {
         let client = (options.http_client)();
-        settings::fetch(&client, &options.settings_url)
+        settings::fetch(&client, &options.settings_url, options.app)
     });
     let gates = state
         .as_ref()
@@ -1041,7 +1252,9 @@ fn read_settings() {
     });
     match after {
         Some(After::Forget) => files.remove_events(),
-        Some(After::Save(snapshot)) => files.save(&snapshot),
+        Some(After::Save(snapshot)) => {
+            files.save(&snapshot);
+        }
         _ => {}
     }
 }
@@ -1102,4 +1315,69 @@ fn send() {
             engine.send_failed = true;
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Input;
+
+    /// Its events stay in `drafts`.
+    fn engine() -> Engine {
+        let mut engine = Engine::new("en");
+        engine.phase = Phase::Pending;
+        engine
+    }
+
+    #[test]
+    fn a_click_gets_the_detail_its_listener_adds() {
+        let mut engine = engine();
+        engine.hold_click(Click::new("modal_close", Input::Mouse), true);
+        engine.add_detail("modal_close", "whats_new");
+        // for a button that wasn't clicked
+        engine.add_detail("home_tab", "hot");
+        assert!(engine.drafts.is_empty());
+
+        assert!(engine.release_click());
+        assert!(!engine.release_click());
+        assert_eq!(engine.drafts.len(), 1);
+        assert_eq!(engine.drafts[0].name, "ui_click");
+        assert_eq!(engine.drafts[0].properties["button"], "modal_close");
+        assert_eq!(engine.drafts[0].properties["detail"], "whats_new");
+    }
+
+    #[test]
+    fn what_a_click_leads_to_comes_after_it() {
+        let mut engine = engine();
+        engine.hold_click(Click::new("game_card", Input::Mouse), true);
+        engine.emit(Draft {
+            name: "$screen",
+            properties: Map::new(),
+            up: clock::up_ms(),
+            minor: true,
+        });
+        engine.hold_click(Click::new("play", Input::Mouse), true);
+        engine.hold_click(Click::new("back", Input::Mouse), true);
+        engine.release_click();
+        let sent: Vec<_> = engine
+            .drafts
+            .iter()
+            .map(|d| {
+                d.properties
+                    .get("button")
+                    .map_or(json!(d.name), Value::clone)
+            })
+            .collect();
+        assert_eq!(sent, ["game_card", "$screen", "play", "back"]);
+    }
+
+    #[test]
+    fn without_single_events_a_click_is_only_counted() {
+        let mut engine = engine();
+        engine.hold_click(Click::new("modal_close", Input::Mouse), false);
+        engine.add_detail("modal_close", "whats_new");
+        assert!(!engine.release_click());
+        assert!(engine.drafts.is_empty());
+        assert!(!engine.counters.is_empty());
+    }
 }

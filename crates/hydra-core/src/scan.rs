@@ -1051,24 +1051,39 @@ impl std::fmt::Display for CustomGameError {
     }
 }
 
-/// Adds a custom game, without artwork. Returns (objectId, title).
+/// Adds a custom game, without artwork. The executable can come later, once
+/// the game is downloaded. Returns (objectId, title).
 pub fn add_custom_game(
     db: &Db,
     title: &str,
-    executable_path: &str,
+    executable_path: Option<&str>,
 ) -> Result<(String, String), CustomGameError> {
-    let duplicate = db
-        .entries::<Obj>(keys::GAMES)
-        .unwrap_or_default()
-        .into_iter()
-        .any(|(_, g)| {
-            g.get("executablePath").and_then(Value::as_str) == Some(executable_path)
-                && g.get("isDeleted").and_then(Value::as_bool) != Some(true)
-        });
+    let duplicate = executable_path.is_some_and(|path| {
+        db.entries::<Obj>(keys::GAMES)
+            .unwrap_or_default()
+            .into_iter()
+            .any(|(_, g)| {
+                g.get("executablePath").and_then(Value::as_str) == Some(path)
+                    && g.get("isDeleted").and_then(Value::as_bool) != Some(true)
+            })
+    });
     if duplicate {
         return Err(CustomGameError::Duplicate);
     }
     let object_id = uuid::Uuid::new_v4().to_string();
+    put_custom_game(db, &object_id, title, executable_path, None)?;
+    crate::custom_games_sync::changed("custom");
+    Ok((object_id, title.to_string()))
+}
+
+/// Writes a new custom game's record and its shop assets.
+pub(crate) fn put_custom_game(
+    db: &Db,
+    object_id: &str,
+    title: &str,
+    executable_path: Option<&str>,
+    added_at: Option<&str>,
+) -> Result<(), CustomGameError> {
     let key = format!("custom:{object_id}");
     let assets = json!({
         "updatedAt": now_ms(),
@@ -1097,16 +1112,15 @@ pub fn add_custom_game(
         "isDeleted": false,
         "playTimeInMilliseconds": 0,
         "lastTimePlayed": null,
-        "addedToLibraryAt": now,
+        "addedToLibraryAt": added_at.unwrap_or(&now),
         "executablePath": executable_path,
-        "executablePathUpdatedAt": now,
+        "executablePathUpdatedAt": executable_path.map(|_| &now),
         "launchOptions": null,
         "favorite": false,
         "hasManuallyUpdatedPlaytime": false,
     });
     db.put_in(keys::GAMES, &key, &game)
-        .map_err(|e| CustomGameError::Db(e.to_string()))?;
-    Ok((object_id, title.to_string()))
+        .map_err(|e| CustomGameError::Db(e.to_string()))
 }
 
 /// What [`update_custom_game`] writes (`custom_cover_image_url`: None keeps
@@ -1127,10 +1141,17 @@ pub struct CustomGameUpdate {
 /// The custom game's title and artwork, its shop assets, and the `local:`
 /// files it no longer uses deleted. Returns the record.
 pub fn update_custom_game(db: &Db, key: &str, update: &CustomGameUpdate) -> Result<Obj, String> {
-    library_actions::with_write_lock(|| update_custom_game_locked(db, key, update))
+    let game = library_actions::with_write_lock(|| update_custom_game_locked(db, key, update))?;
+    crate::custom_games_sync::changed("custom");
+    Ok(game)
 }
 
-fn update_custom_game_locked(db: &Db, key: &str, update: &CustomGameUpdate) -> Result<Obj, String> {
+/// [`update_custom_game`] without a sync, for a caller that holds the write lock.
+pub(crate) fn update_custom_game_locked(
+    db: &Db,
+    key: &str,
+    update: &CustomGameUpdate,
+) -> Result<Obj, String> {
     let mut game: Obj = db
         .get_in(keys::GAMES, key)
         .ok_or_else(|| "Game not found".to_string())?;

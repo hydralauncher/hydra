@@ -183,6 +183,30 @@ function SaveNotice({ gameName }: Readonly<{ gameName: string }>) {
   );
 }
 
+function WidgetPreview({
+  item,
+  userId,
+  source,
+}: Readonly<{
+  item: ShopWidgetItem;
+  userId: string;
+  source: PreviewSource;
+}>) {
+  const { t } = useTranslation("shop");
+  const { overview } = useShop();
+  if (source === "save" && overview) {
+    return (
+      <LiveWidget type={item.widget} overview={overview} ownerId={userId} />
+    );
+  }
+  return (
+    <span className="shop-item-modal__example">
+      <WidgetMini type={item.widget} />
+      <span aria-hidden="true">{t("example_mark")}</span>
+    </span>
+  );
+}
+
 function WidgetDetails({
   item,
   userId,
@@ -268,14 +292,7 @@ function WidgetDetails({
         ))}
       </div>
       <div className="shop-item-modal__preview">
-        {source === "save" && overview ? (
-          <LiveWidget type={item.widget} overview={overview} ownerId={userId} />
-        ) : (
-          <span className="shop-item-modal__example">
-            <WidgetMini type={item.widget} />
-            <span aria-hidden="true">{t("example_mark")}</span>
-          </span>
-        )}
+        <WidgetPreview item={item} userId={userId} source={source} />
         {game && (
           <span className="shop-item-modal__label">
             {t(source === "save" ? "your_save" : "preview_example")}

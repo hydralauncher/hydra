@@ -1074,6 +1074,7 @@ pub mod mock {
             discovered_variant_count: 1,
             unresolved_remote_variant_count: 0,
             unconfigured_custom_path_count: 0,
+            custom_path_count: 0,
             warnings: vec![],
         }
     }

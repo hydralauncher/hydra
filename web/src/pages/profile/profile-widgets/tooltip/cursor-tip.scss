@@ -144,6 +144,74 @@
     }
   }
 
+  &__friends {
+    --friends-avatar: 28px;
+    --friends-surface: #{$float-bg};
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+
+    li {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+      height: 34px;
+    }
+
+    div {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    b,
+    i {
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
+    b {
+      font-size: globals.$hint-font-size;
+      line-height: 18px;
+      font-weight: 600;
+      color: globals.$muted-color;
+    }
+
+    div > i {
+      font-size: globals.$small-font-size;
+      line-height: 16px;
+      font-style: normal;
+      color: globals.$subtle-color;
+    }
+  }
+
+  &__friends-waiting {
+    width: 180px;
+
+    &::before,
+    &::after {
+      content: "";
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.06);
+    }
+
+    &::before {
+      flex: none;
+      width: 28px;
+      height: 28px;
+    }
+
+    &::after {
+      flex: 1;
+      height: 12px;
+    }
+  }
+
   &__playing {
     display: flex;
     align-items: center;

@@ -28,9 +28,9 @@ locale files.
   - macOS: `brew install ffmpeg pkg-config`.
 - The API URLs and analytics settings at build time: copy [`.env.example`](../.env.example) to `.env`
   (gitignored) and fill it in, or set the variables in the environment.
-  hydra-core, hydra-gpui and hydra-update read them when they compile, so
-  rebuild them (`cargo clean -p hydra-core -p hydra-gpui -p hydra-update`)
-  after changing them.
+  hydra-core, hydra-gpui, hydra-update and hydra-decky read them when they
+  compile, so rebuild them (`cargo clean -p hydra-core -p hydra-gpui
+  -p hydra-update -p hydra-decky`) after changing them.
 
 ### Building on Linux
 
@@ -140,7 +140,6 @@ Optional environment:
 | `HYDRA_CLOUD_SAVE_DRY_RUN=1` | Every cloud save network write (v2 uploads, restores, snapshot and data deletions; emulation save uploads, restores, renames and deletions) is logged and skipped. Use it in every UI test. |
 | `HYDRA_TORRENT_DRY_RUN=1` | The torrent engine never starts: torrent requests are logged and answered like an idle engine, so nothing downloads, seeds or reaches trackers and the DHT. `HYDRA_LIBRARY_SYNC_DRY_RUN` turns it on too. |
 | `HYDRA_SOUVENIR_DRY_RUN=1` | The grouped souvenir worker's upload reservation, picture upload and achievements PUT are answered locally and logged (`achievements.txt`), and every other souvenir write (delete, visibility, like, report) is skipped. `=<error code>` (e.g. `subscription/active-subscription-required`) makes the reservation fail with that code instead. `HYDRA_LIBRARY_SYNC_DRY_RUN` and `HYDRA_DEV_SOUVENIR_SYNC_MOCK` turn it on too. |
-| `HYDRA_GAMIFICATION_MOCK=1` | The profile's Missions tab with sample progress and missions; its reads, claims and swaps are answered in memory (never the API), and the GAMIFICATION flag is on. |
 | `HYDRA_STEAM_PATH=<folder>` | Use this folder as the Steam install (a fixture copy), so tests never read or write the real one. |
 | `HYDRA_CHAT_MOCK=1` | Fake conversations in the chat window (nothing is sent). |
 | `HYDRA_CLOUD_SAVE_MOCK=<state>` | Sample cloud save data, no network (see `src/cloud_save/ui.rs`). |
@@ -174,8 +173,12 @@ unsigned file: a file that didn't change since an earlier release reuses
 its copy, and most releases sign `Hydra Neo.exe` only. The job stops before
 signing more than 20 files. The eSigner secrets (`ES_*`) live in the
 `release` environment; without them the zip ships unsigned, with a
-warning. The environment takes runs from `main` only and asks for no
-approval. Per-commit packages stay unsigned.
+warning. The environment takes runs from `main` only, and each job in it
+waits until chubbygrannychaser, zamitto, Moyasee or Hachi-R approves it: open
+the run, then **Review deployments**. One approval is enough, and they can
+approve their own runs. A stable release asks up to three times: to sign, to
+publish and to update the AUR package. Release control and Analytics control
+ask too. Per-commit packages stay unsigned.
 
 **AUR:** after a stable release, the Release workflow moves the AUR package
 `hydra-launcher-bin` to it (`.github/workflows/aur.yml`, from

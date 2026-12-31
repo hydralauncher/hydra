@@ -38,8 +38,10 @@ export const UserLibraryGameCard = memo(function UserLibraryGameCard({
   isMe,
   onContextMenu,
 }: UserLibraryGameCardProps) {
-  const { t } = useTranslation("user_profile");
+  const { t } = useTranslation(["user_profile", "screenshots"]);
   const { numberFormatter } = useFormat();
+
+  const isCustomGame = game.shop === "custom";
 
   const isCompleted = isGameCompleted(
     game.achievementCount,
@@ -133,7 +135,7 @@ export const UserLibraryGameCard = memo(function UserLibraryGameCard({
   return (
     <div className="user-library-game__wrapper">
       <VerticalCoverCard
-        to={buildUserGameDetailsPath(game)}
+        to={isMe || !isCustomGame ? buildUserGameDetailsPath(game) : undefined}
         gameTitle={game.title}
         coverImageUrls={[game.customLibraryImageUrl, game.coverImageUrl]}
         catalogueImages={game.images}
@@ -151,6 +153,11 @@ export const UserLibraryGameCard = memo(function UserLibraryGameCard({
         >
           <div className="user-library-game__top-section">
             <div className="user-library-game__top-left">
+              {isCustomGame && (
+                <span className="user-library-game__custom-tag">
+                  {t("custom_game_tag", { ns: "screenshots" })}
+                </span>
+              )}
               <GameVisibilityBadge
                 isHiddenFromOthers={game.isHiddenFromOthers}
                 isConcealed={game.isConcealed}

@@ -4,12 +4,11 @@ import { logger } from "@renderer/logger";
 import { bridge } from "@renderer/platform";
 import type { WidgetSettings } from "../layout/layout-document";
 import {
-  FRIENDS_PAGE_SIZE,
   applyPresence,
-  joinFriends,
   onlineFirst,
   readFriends,
   requestFriends,
+  requestOwnFriends,
   withRecentPresence,
   type FriendsData,
   type WidgetFriend,
@@ -17,7 +16,6 @@ import {
 import { useWidgetSeed } from "./overview-seed";
 
 const VISITOR_TAKE = 12;
-const MAX_PAGES = 5;
 const REFRESH_DELAY_MS = 2_000;
 
 type KnownFriends = Omit<FriendsData, "friends"> & {
@@ -40,35 +38,6 @@ function readSeed(
   const friends = readFriends(seed.friends, isMe);
   const data = { total: seed.total, online, friends };
   return isMe ? withRecentPresence(data) : data;
-}
-
-const countOnline = (friends: readonly WidgetFriend[]) =>
-  friends.filter((friend) => friend.isOnline).length;
-
-async function requestOwnFriends(
-  userId: string,
-  wanted: number
-): Promise<FriendsData> {
-  const page = (index: number) =>
-    requestFriends({
-      userId,
-      isMe: true,
-      take: FRIENDS_PAGE_SIZE,
-      skip: index * FRIENDS_PAGE_SIZE,
-    });
-  const data = await page(0);
-  const wantedOnline = Math.min(wanted, data.online ?? 0);
-  for (let index = 1; index < MAX_PAGES; index += 1) {
-    if (index * FRIENDS_PAGE_SIZE >= data.total) break;
-    if (countOnline(data.friends) >= wantedOnline) break;
-    try {
-      data.friends = joinFriends(data.friends, (await page(index)).friends);
-    } catch (error) {
-      logger.error("Failed to fetch more friends", error);
-      break;
-    }
-  }
-  return data;
 }
 
 export function useWidgetFriends(

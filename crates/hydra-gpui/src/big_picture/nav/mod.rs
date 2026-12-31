@@ -1153,7 +1153,7 @@ fn focused_button(nav: &NavState) -> Found {
 /// Counts a press, before what it does (which may leave the screen).
 fn count_press(button: Found, input: Input) {
     match button {
-        Found::Button(name) => analytics::used(name, input),
+        Found::Button(name, detail) => analytics::used_one(name, detail, input),
         Found::Unknown => analytics::used(analytics_names::OTHER, input),
         Found::Skip => {}
     }

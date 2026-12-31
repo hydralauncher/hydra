@@ -39,6 +39,8 @@ pub enum Msg {
     /// The classics hero's data (launchbox games).
     Classics(super::classics_data::Classics),
     Assets(steam::Assets),
+    /// The IGDB details (custom games).
+    Custom(super::custom_details::Answer),
     Stats(Stats),
     /// GET /games/:shop/:id/prices; `None` when there is nothing to show.
     Prices {
@@ -341,6 +343,38 @@ pub fn fetch_protondb(api: Arc<HydraApi>, shop: String, object_id: String, tx: T
     });
 }
 
+pub fn parse_hltb(list: &[Value], hours: &str, minutes: &str) -> Vec<Hltb> {
+    let field = |c: &Value, k: &str| {
+        c.get(k)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string()
+    };
+    list.iter()
+        .map(|c| {
+            // the duration: "27 Hours" -> "27 hours"
+            let raw = field(c, "duration");
+            let mut parts = raw.split(' ');
+            let value = parts.next().unwrap_or_default().to_string();
+            let unit = match parts.next().unwrap_or_default() {
+                "Hours" => hours,
+                "Mins" => minutes,
+                other => other,
+            };
+            let accuracy = field(c, "accuracy");
+            Hltb {
+                title: field(c, "title"),
+                duration: format!("{value} {unit}"),
+                accuracy: if accuracy == "00" {
+                    String::new()
+                } else {
+                    accuracy
+                },
+            }
+        })
+        .collect()
+}
+
 pub fn fetch_hltb(
     api: Arc<HydraApi>,
     shop: String,
@@ -359,38 +393,53 @@ pub fn fetch_hltb(
             .ok()
             .and_then(|v| v.as_array().cloned())
             .unwrap_or_default();
-        let field = |c: &Value, k: &str| {
-            c.get(k)
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_string()
-        };
-        let categories = list
-            .iter()
-            .map(|c| {
-                // the duration: "27 Hours" -> "27 hours"
-                let raw = field(c, "duration");
-                let mut parts = raw.split(' ');
-                let value = parts.next().unwrap_or_default().to_string();
-                let unit = match parts.next().unwrap_or_default() {
-                    "Hours" => hours.clone(),
-                    "Mins" => minutes.clone(),
-                    other => other.to_string(),
-                };
-                let accuracy = field(c, "accuracy");
-                Hltb {
-                    title: field(c, "title"),
-                    duration: format!("{value} {unit}"),
-                    accuracy: if accuracy == "00" {
-                        String::new()
-                    } else {
-                        accuracy
-                    },
-                }
-            })
-            .collect();
-        let _ = tx.unbounded_send(Msg::Hltb(categories));
+        let _ = tx.unbounded_send(Msg::Hltb(parse_hltb(&list, &hours, &minutes)));
     });
+}
+
+/// The games of `shop` with a title and an id, without the game itself.
+pub fn parse_similar(list: &[Value], shop: &str, object_id: &str) -> Vec<Similar> {
+    let mut seen = std::collections::HashSet::new();
+    list.iter()
+        .filter_map(|c| {
+            let id = c.get("objectId")?.as_str()?.trim().to_string();
+            let game_shop = c.get("shop")?.as_str()?.to_string();
+            let title = c.get("title")?.as_str()?.trim().to_string();
+            let url = |k: &str| {
+                c.get(k)
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string)
+            };
+            if game_shop != "steam" && game_shop != "launchbox" {
+                return None;
+            }
+            // the card's covers: cover, library, icon (deduplicated),
+            // tried in turn when one fails
+            let mut covers: Vec<String> = Vec::new();
+            for source in [url("coverImageUrl"), url("libraryImageUrl"), url("iconUrl")]
+                .into_iter()
+                .flatten()
+            {
+                if !covers.contains(&source) {
+                    covers.push(source);
+                }
+            }
+            (!id.is_empty() && !title.is_empty()).then(|| Similar {
+                download_sources: c
+                    .get("downloadSources")
+                    .and_then(Value::as_array)
+                    .map_or(0, Vec::len),
+                covers,
+                shop: game_shop,
+                object_id: id,
+                title,
+            })
+        })
+        .filter(|g| g.shop == shop && g.object_id != object_id && seen.insert(g.object_id.clone()))
+        .take(9)
+        .collect()
 }
 
 /// GET /catalogue/:shop/:objectId/similar.
@@ -406,50 +455,7 @@ pub fn fetch_similar(api: Arc<HydraApi>, db: Arc<Db>, shop: String, object_id: S
             .and_then(|v| v.as_array().cloned())
             .unwrap_or_default();
         hydra_core::download_sources::set_names(&db, &mut list);
-        let mut seen = std::collections::HashSet::new();
-        let games = list
-            .iter()
-            .filter_map(|c| {
-                let id = c.get("objectId")?.as_str()?.trim().to_string();
-                let game_shop = c.get("shop")?.as_str()?.to_string();
-                let title = c.get("title")?.as_str()?.trim().to_string();
-                let url = |k: &str| {
-                    c.get(k)
-                        .and_then(Value::as_str)
-                        .map(str::trim)
-                        .filter(|s| !s.is_empty())
-                        .map(str::to_string)
-                };
-                if game_shop != "steam" && game_shop != "launchbox" {
-                    return None;
-                }
-                // the card's covers: cover, library, icon (deduplicated),
-                // tried in turn when one fails
-                let mut covers: Vec<String> = Vec::new();
-                for source in [url("coverImageUrl"), url("libraryImageUrl"), url("iconUrl")]
-                    .into_iter()
-                    .flatten()
-                {
-                    if !covers.contains(&source) {
-                        covers.push(source);
-                    }
-                }
-                (!id.is_empty() && !title.is_empty()).then(|| Similar {
-                    download_sources: c
-                        .get("downloadSources")
-                        .and_then(Value::as_array)
-                        .map_or(0, Vec::len),
-                    covers,
-                    shop: game_shop,
-                    object_id: id,
-                    title,
-                })
-            })
-            .filter(|g| {
-                g.shop == shop && g.object_id != object_id && seen.insert(g.object_id.clone())
-            })
-            .take(9)
-            .collect();
+        let games = parse_similar(&list, &shop, &object_id);
         let _ = tx.unbounded_send(Msg::Similar(games));
     });
 }

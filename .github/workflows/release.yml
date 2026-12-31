@@ -11,6 +11,10 @@ name: Release (Hydra)
 # prerelease's; the app checks the signature with the public key it was
 # built with, then follows the rollout.
 #
+# A stable release also moves the Electron app (Hydra 4) here: it is the
+# repository's latest release, and its latest.yml (tools/release/
+# electron_update.py) has that app's updater run hydra-installer.
+#
 # Halting, resuming, rescheduling and pulling a release: release-control.yml.
 #
 # Code signing (the sign-windows job, tools/package/sign-windows.ps1): the
@@ -22,8 +26,8 @@ name: Release (Hydra)
 # PEM) and the HYDRA_UPDATE_PUBLIC_KEY variable (its public half).
 #
 # Releases ship from main only. The sign-windows and publish jobs run in the
-# "release" environment: it takes runs from main alone and asks for no
-# approval (hydra-api's neo.ts sets it), and secrets stored there reach only
+# "release" environment: it takes runs from main alone and each job
+# waits for an approval (hydra-api's neo.ts sets it), and secrets stored there reach only
 # those two jobs and aur.yml's. Each secret is set on the steps that use it, not on the
 # whole job.
 
@@ -53,6 +57,9 @@ on:
         required: false
       notes-url:
         description: "Link to the full notes (optional)"
+        required: false
+      electron-percentage:
+        description: "Share of Hydra 4 installs that move to this version, 0 to 100 (empty keeps the last stable release's, 5 at first)"
         required: false
 
 concurrency:
@@ -280,6 +287,8 @@ jobs:
       AWS_REQUEST_CHECKSUM_CALCULATION: WHEN_REQUIRED
       AWS_RESPONSE_CHECKSUM_VALIDATION: WHEN_REQUIRED
       PUBLIC_KEY: ${{ vars.HYDRA_UPDATE_PUBLIC_KEY }}
+      # the first hydra-installer that can run as the Electron app's update
+      INSTALLER_TAG: v2.0.0-beta.4
     steps:
       - name: Check out Git repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -315,6 +324,29 @@ jobs:
             fi
           done
           ls -la "$RUNNER_TEMP/packages"
+
+      # before anything is published: a failure here must not leave half a release
+      - name: Write the Electron app's update
+        if: ${{ inputs.channel == 'stable' }}
+        env:
+          PERCENTAGE: ${{ inputs.electron-percentage }}
+          FIRST_PERCENTAGE: 5
+        run: |
+          mkdir "$RUNNER_TEMP/electron" && cd "$RUNNER_TEMP/electron"
+          gh release download "$INSTALLER_TAG" -R hydralauncher/hydra-installer -p hydra-installer.exe
+          gh attestation verify hydra-installer.exe --repo hydralauncher/hydra-installer \
+            --source-ref "refs/tags/$INSTALLER_TAG"
+          if [ -z "$PERCENTAGE" ]; then
+            previous=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" \
+              --jq '.tag_name as $tag | .assets[] | select(.name == "latest.yml") | $tag')
+            if [ -n "$previous" ]; then
+              gh release download "$previous" -R "$GITHUB_REPOSITORY" -p latest.yml -D previous
+              PERCENTAGE=$(sed -n 's/^stagingPercentage: //p' previous/latest.yml)
+            fi
+          fi
+          python3 "$GITHUB_WORKSPACE/tools/release/electron_update.py" --version "$VERSION" \
+            --percentage "${PERCENTAGE:-$FIRST_PERCENTAGE}" < hydra-installer.exe > latest.yml
+          cat latest.yml
 
       - name: Write the signing key
         env:
@@ -394,12 +426,15 @@ jobs:
           if [ "$(gh release view "v$VERSION" --json isDraft --jq .isDraft 2>/dev/null)" = true ]; then
             gh release delete "v$VERSION" --yes
           fi
-          # Never "Latest": the Electron app's updater (electron-updater's
-          # GitHub provider) takes this repository's latest release and reads
-          # its latest.yml, which these releases don't have. Hydra finds its
+          # The Electron app's updater (electron-updater's GitHub provider)
+          # reads latest.yml from this repository's latest release, so that one
+          # is always a stable release with the file. Hydra finds its own
           # releases through hydra-api's GET /neo/releases instead.
-          flags=(--latest=false)
-          [ "$CHANNEL" = beta ] && flags+=(--prerelease)
+          if [ "$CHANNEL" = stable ]; then
+            flags=(--latest "$RUNNER_TEMP/electron/latest.yml" "$RUNNER_TEMP/electron/hydra-installer.exe")
+          else
+            flags=(--latest=false --prerelease)
+          fi
           # the same files as the bucket's neo/releases/<version>/ (the
           # Windows zip signed), so their sha512 matches the manifest's
           gh release create "v$VERSION" manifest.json manifest.json.sig \

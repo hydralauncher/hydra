@@ -1697,6 +1697,7 @@ impl SettingsPage {
                 MouseButton::Left,
                 cx.listener(
                     |page: &mut SettingsPage, ev: &gpui::MouseDownEvent, _, cx| {
+                        crate::services::analytics::pressed_on("volume-slider");
                         page.volume_drag = page.volume_bounds.get();
                         page.set_volume_from(f32::from(ev.position.x), cx);
                     },

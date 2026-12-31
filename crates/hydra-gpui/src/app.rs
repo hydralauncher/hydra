@@ -499,6 +499,10 @@ fn apply_user(user: &Value, cx: &mut App) {
         hydra_analytics::set_user(Some(&id));
     }
     let entity = session(cx);
+    let cloud_started = {
+        let session = entity.read(cx);
+        subscription_active && session.loaded && !session.has_subscription
+    };
     entity.update(cx, |s, cx| {
         s.loaded = true;
         s.signed_in = !name.is_empty();
@@ -514,6 +518,9 @@ fn apply_user(user: &Value, cx: &mut App) {
         }
         cx.notify();
     });
+    if cloud_started {
+        crate::services::custom_games::sync(cx);
+    }
     if !avatar_url.is_empty() {
         let weak = entity.downgrade();
         let url = avatar_url.clone();

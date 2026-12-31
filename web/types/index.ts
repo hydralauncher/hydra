@@ -103,6 +103,8 @@ export interface UserLibraryResponse {
   totalCount: number;
   library: UserGame[];
   pinnedGames: UserGame[];
+  /** The custom games of the library, which `libraryCount` leaves out. */
+  customGamesCount?: number;
 }
 
 export interface GameCollection {
@@ -469,6 +471,7 @@ export interface UserDetails {
   backgroundImageUrl: string | null;
   profileVisibility: ProfileVisibility;
   allowCloudGifts: boolean;
+  showAdultGames?: boolean;
   allowLeaderboardNotifications?: boolean;
   souvenirsVisibility: ProfileVisibility;
   screenshotsVisibility?: ProfileVisibility;
@@ -576,6 +579,7 @@ export interface UserProfile {
   hasActiveSubscription: boolean;
   canReceiveCloudGift: boolean;
   allowCloudGifts?: boolean;
+  showAdultGames?: boolean;
   karma: number;
   quirks: {
     backupsPerGameLimit: number;
@@ -709,6 +713,7 @@ export interface UpdateProfileRequest {
   bio?: string;
   language?: string;
   allowCloudGifts?: boolean;
+  showAdultGames?: boolean;
   allowLeaderboardNotifications?: boolean;
 }
 

@@ -25,10 +25,11 @@ pub fn paint(
     // span.react-loading-skeleton: the theme's base color and corners; its
     // `::after` (the sweeping band) hidden or `animation: none` stops it
     let base = apply::background_color(slot::SKELETON).unwrap_or(hex(0x1c1c1c));
+    let corners = apply::radii(slot::SKELETON, radius);
     window.paint_quad(
         PaintQuad::new(bounds)
             .background(base)
-            .corner_radii(apply::radii(slot::SKELETON, radius)),
+            .corner_radii(corners),
     );
     if apply::pseudo_hidden(slot::SKELETON, hydra_theme::PseudoElement::After)
         || apply::animation_off(slot::SKELETON)
@@ -48,43 +49,66 @@ pub fn paint(
     let offset = -2.0 * w + 4.0 * w * t;
     for k in -2..=2 {
         let center = offset + w + k as f32 * 2.0 * w;
-        let (left, right) = (center - 0.5 * w, center + 0.5 * w);
-        if right < 0.0 || left > w {
+        paint_band(
+            window,
+            bounds,
+            corners,
+            (center - 0.5 * w, center, center + 0.5 * w),
+            light,
+        );
+    }
+}
+
+/// A shimmer band over a box: `light` fades in from nothing at `left` to
+/// full at `center`, then out again by `right` (x from the box's left edge).
+/// Nothing is painted outside the band, so a translucent box keeps its own
+/// color there.
+///
+/// Each half of the band is a quad the size of the whole box with the box's
+/// own corners, clipped to its half's strip, so the rounded corners clip the
+/// band at every position (a canvas or a div's overflow only clips square,
+/// and a quad cut to the band's own width would draw square edges over a
+/// round box). The strips share the band's center, where both halves are at
+/// full `light`, and a gradient holds its end colors past its stops. Each
+/// quad keeps one color with only its alpha moving, so the result is the
+/// same in any color space.
+pub fn paint_band(
+    window: &mut gpui::Window,
+    bounds: Bounds<Pixels>,
+    corners: gpui::Corners<Pixels>,
+    (left, center, right): (f32, f32, f32),
+    light: Rgba,
+) {
+    let w = f32::from(bounds.size.width);
+    if w <= 0.0 || center <= left || right <= center {
+        return;
+    }
+    let clear = theme::with_alpha(light, 0.0);
+    for (from, to, c0, c1) in [(left, center, clear, light), (center, right, light, clear)] {
+        let (x0, x1) = (from.max(0.0), to.min(w));
+        if x1 <= x0 {
             continue;
         }
-        for (a, b, c0, c1) in [(left, center, base, light), (center, right, light, base)] {
-            let (x0, x1) = (a.max(0.0), b.min(w));
-            if x1 <= x0 {
-                continue;
-            }
-            // The visible part of the half band, colors at its clipped ends.
-            let lerp = |x: f32| (x - a) / (b - a);
-            let band = Bounds {
-                origin: point(bounds.origin.x + px(x0), bounds.origin.y),
-                size: size(px(x1 - x0), bounds.size.height),
-            };
-            // the band is clipped by the rounded box: a band that reaches
-            // the box's side takes that side's corners (a div's overflow
-            // clips square)
-            let corner = px(radius);
-            let (at_left, at_right) = (x0 <= 0.0, x1 >= w);
-            let radii = gpui::Corners {
-                top_left: if at_left { corner } else { px(0.) },
-                bottom_left: if at_left { corner } else { px(0.) },
-                top_right: if at_right { corner } else { px(0.) },
-                bottom_right: if at_right { corner } else { px(0.) },
-            };
+        let strip = Bounds {
+            origin: point(bounds.origin.x + px(x0), bounds.origin.y),
+            size: size(px(x1 - x0), bounds.size.height),
+        };
+        let mask = gpui::ContentMask {
+            bounds: strip,
+            ..Default::default()
+        };
+        window.with_content_mask(Some(mask), |window| {
             window.paint_quad(
-                PaintQuad::new(band).corner_radii(radii).background(
+                PaintQuad::new(bounds).corner_radii(corners).background(
                     gpui::linear_gradient(
                         90.0,
-                        gpui::linear_color_stop(theme::mix(c0, c1, lerp(x0)), 0.0),
-                        gpui::linear_color_stop(theme::mix(c0, c1, lerp(x1)), 1.0),
+                        gpui::linear_color_stop(c0, from / w),
+                        gpui::linear_color_stop(c1, to / w),
                     )
                     .color_space(gpui::ColorSpace::Srgb),
                 ),
             );
-        }
+        });
     }
 }
 

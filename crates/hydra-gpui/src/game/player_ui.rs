@@ -1102,6 +1102,7 @@ pub fn render_parts<H: Host>(
                 cx.listener(|host: &mut H, ev: &MouseDownEvent, _, cx| {
                     let mut page = host.parts();
                     cx.stop_propagation();
+                    crate::services::analytics::pressed_on("video-progress");
                     page.chrome.scrubbing = true;
                     page.chrome.scrub_ratio = ratio_at(page.chrome.progress.get(), ev.position.x);
                     cx.notify();
@@ -1225,6 +1226,7 @@ pub fn render_parts<H: Host>(
                                 cx.listener(|host: &mut H, ev: &MouseDownEvent, _, cx| {
                                     let mut page = host.parts();
                                     cx.stop_propagation();
+                                    crate::services::analytics::pressed_on("video-volume-slider");
                                     page.chrome.adjusting_volume = true;
                                     let v = ratio_at(page.chrome.slider.get(), ev.position.x);
                                     if let Some(p) = page.player.as_mut() {

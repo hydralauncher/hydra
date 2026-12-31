@@ -3,6 +3,7 @@ import type { WidgetType } from "../layout/layout-document";
 import type { StatsGame } from "./widget-registry";
 
 const GAME_FOLDERS: Readonly<Record<string, string>> = {
+  "black-myth-wukong": "black-myth-wukong/v1",
   "dave-the-diver": "dave-the-diver/v1",
   hades2: "hades-2",
   "nine-sols": "nine-sols/v1",

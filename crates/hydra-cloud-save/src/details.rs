@@ -104,6 +104,7 @@ pub fn overview(ctx: &Ctx, game: &GameId) -> Result<Overview> {
         discovered_variant_count: analysis.local.variants.len() as u64,
         unresolved_remote_variant_count: unresolved_variants.len() as u64,
         unconfigured_custom_path_count: unconfigured,
+        custom_path_count: bound.len() as u64,
         warnings: analysis
             .local
             .coverage

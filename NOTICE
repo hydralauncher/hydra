@@ -42,6 +42,11 @@ Hydra executable.
   (licenses/<port>-copyright.txt). Linux: FFmpeg 8.0.1 under
   LGPL-2.1-or-later, built by tools/package/build-ffmpeg-linux.sh
   (licenses/FFmpeg-NOTICE.txt and FFmpeg-LGPL-2.1.txt).
+- libjpeg-turbo 3.2.2 (Linux AppImage: usr/lib/libjpeg.so.8), built by
+  tools/package/build-libjpeg-linux.sh: the IJG and BSD-3-Clause licenses.
+  This software is based in part on the work of the Independent JPEG Group.
+  Text (AppImage): licenses/libjpeg-turbo-LICENSE.md and
+  libjpeg-turbo-README.ijg.
 - The torrent bridge's libraries (crates/hydra-torrent/bridge/prebuilt/):
   libtorrent (BSD-3-Clause, with some files under the other terms listed
   there), usrsctp (BSD-3-Clause), Boost (BSL-1.0), OpenSSL (Apache-2.0),

@@ -2,6 +2,7 @@ import type { StatsGame } from "@renderer/pages/profile/profile-widgets/registry
 
 const STEAM_IDS: Readonly<Record<string, string>> = {
   balatro: "2379780",
+  "black-myth-wukong": "2358720",
   cuphead: "268910",
   "dave-the-diver": "1868140",
   fnaf: "319510",

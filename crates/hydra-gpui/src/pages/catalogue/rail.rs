@@ -1185,6 +1185,7 @@ fn release_year(page: &CataloguePage, now: Instant, cx: &mut Context<CataloguePa
                     let Some(bounds) = page.track.get() else {
                         return;
                     };
+                    crate::services::analytics::pressed_on("release-year-slider");
                     let x =
                         f32::from(ev.position.x - bounds.origin.x) / f32::from(bounds.size.width);
                     // the nearer thumb; at the top end the gte thumb is on top

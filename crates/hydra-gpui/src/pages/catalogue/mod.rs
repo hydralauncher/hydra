@@ -41,6 +41,15 @@ pub enum Mode {
     Classics,
 }
 
+/// Where a visit was left: the last search asked for, the one whose results
+/// were on screen (an older one while a search runs) and the offset in them.
+#[derive(Clone, Copy)]
+pub struct Place {
+    request: u64,
+    results_request: u64,
+    offset: f32,
+}
+
 /// One search result, ready to draw.
 pub struct Item {
     pub shop: String,
@@ -87,6 +96,8 @@ pub struct CataloguePage {
     request: u64,
     search_task: Option<Task<()>>,
     results: Vec<Item>,
+    /// the search `results` came from
+    results_request: u64,
     results_page: usize,
     results_title: String,
     results_mode: Mode,
@@ -181,6 +192,10 @@ impl CataloguePage {
                 &search,
                 move |page: &mut Self, state, _: &TextChanged, cx| {
                     let text = state.read(cx).as_str().to_string();
+                    crate::services::analytics::searched(
+                        crate::analytics_names::catalogue_field(k),
+                        &text,
+                    );
                     if let Some(s) = page.sections.get_mut(k) {
                         s.search_text = text;
                         s.list_scroll.set(0.0);
@@ -203,6 +218,7 @@ impl CataloguePage {
             request: 0,
             search_task: None,
             results: Vec::new(),
+            results_request: 0,
             results_page: 1,
             results_title: String::new(),
             results_mode: Mode::Modern,
@@ -268,7 +284,31 @@ impl CataloguePage {
         }
     }
 
-    /// The page is shown again (the shell keeps it): a new visit starts at the top.
+    /// The place to come back to with Back or Forward.
+    pub fn place(&self) -> Place {
+        Place {
+            request: self.request,
+            results_request: self.results_request,
+            offset: self.scroll.offset(Instant::now()),
+        }
+    }
+
+    /// No search was asked for since `place`.
+    pub fn is_current(&self, place: Place) -> bool {
+        self.request == place.request
+    }
+
+    /// Back on a history entry: the offset it was left at, unless other
+    /// results are on screen or on their way.
+    pub fn restore(&mut self, place: Place, cx: &mut Context<Self>) {
+        if self.is_current(place) && self.results_request == place.results_request {
+            self.scroll.scroll_to(place.offset);
+            cx.notify();
+        }
+    }
+
+    /// The page is shown again (the shell keeps it): a new visit starts at
+    /// the top, and `restore` follows for Back and Forward.
     pub fn on_enter(&mut self, cx: &mut Context<Self>) {
         self.scroll.reset();
         // the catalogue mounted: the closed refs start over, and the due
@@ -573,6 +613,7 @@ impl CataloguePage {
             .collect();
         self.result_rows = Default::default();
         self.count = count;
+        self.results_request = self.request;
         self.results_page = requested_page;
         self.results_title = requested_title;
         self.results_mode = mode;

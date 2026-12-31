@@ -715,6 +715,12 @@ impl Render for TitleBar {
             .child(
                 text_input("title-bar-search")
                     .state(search.downgrade())
+                    // the text takes the press: the field's own click never comes
+                    .capture_any_mouse_down(move |ev, _, _| {
+                        if !focused && ev.button == gpui::MouseButton::Left {
+                            crate::services::analytics::pressed("search_open");
+                        }
+                    })
                     .placeholder(if self.on_library {
                         self.shared.tr("header.search_library")
                     } else {
