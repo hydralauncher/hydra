@@ -11,6 +11,13 @@ import "./profile-body.scss";
 
 const REACH_MARGIN_PX = 32;
 
+const findAnimation = (element: Element, name: string) =>
+  element
+    .getAnimations({ subtree: true })
+    .find(
+      (item) => item instanceof CSSAnimation && item.animationName === name
+    );
+
 interface ProfileBodyProps {
   isOverview: boolean;
   children: ReactNode;
@@ -39,6 +46,14 @@ export function ProfileBody({
     body.style.setProperty("--reach", `${reach + REACH_MARGIN_PX}px`);
   }, [isMoving, isOpen]);
 
+  const handleAnimationStart = (event: AnimationEvent<HTMLDivElement>) => {
+    const body = ref.current;
+    if (!body || event.animationName !== "profile-tab-reveal") return;
+    const panel = findAnimation(body, "profile-panel-open");
+    const tab = findAnimation(body, "profile-tab-reveal");
+    if (panel && tab) tab.startTime = panel.startTime;
+  };
+
   const handleAnimationEnd = (event: AnimationEvent<HTMLDivElement>) => {
     if (event.target === ref.current) setIsMoving(false);
   };
@@ -53,6 +68,7 @@ export function ProfileBody({
         "profile-body--opening": isMoving && isOpen,
         "profile-body--closing": isMoving && !isOpen,
       })}
+      onAnimationStart={handleAnimationStart}
       onAnimationEnd={handleAnimationEnd}
     >
       {children}

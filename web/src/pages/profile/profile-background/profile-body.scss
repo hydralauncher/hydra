@@ -8,7 +8,6 @@ $stuck-bar-height: 56px;
 $stuck-inset: calc(($open-bar-height - $stuck-bar-height) / 2);
 $open-duration: 0.46s;
 $close-duration: 0.28s;
-$reveal-lead: 0.13s;
 $open-ease: cubic-bezier(0.3, 0, 0.1, 1);
 $close-ease: cubic-bezier(0.4, 0, 0.1, 1);
 $edge: max(
@@ -143,7 +142,7 @@ $edge: max(
     }
 
     .showcase-tab {
-      animation: profile-tab-reveal $open-duration $open-ease (-$reveal-lead);
+      animation: profile-tab-reveal $open-duration $open-ease;
     }
   }
 
