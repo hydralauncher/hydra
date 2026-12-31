@@ -14,6 +14,7 @@ import { CaptureGameIcon } from "../profile-content/showcase/capture-game-icon";
 import { gameIcon, gameKey } from "../profile-widgets/widgets/game-art";
 import { ProfileDialog } from "./profile-dialog";
 import { ProfileDialogScroll } from "./profile-dialog-scroll";
+import type { HydraCloudFeature } from "@types";
 import "./stats-dialog.scss";
 
 interface StatProps {
@@ -86,6 +87,11 @@ export function StatsDialog({ onClose }: Readonly<{ onClose: () => void }>) {
     void getUserStats(undefined, true);
   }, [getUserStats]);
 
+  const openCloud = (feature: HydraCloudFeature) => {
+    onClose();
+    showHydraCloudModal(feature);
+  };
+
   const formatPlayTime = (seconds: number) => {
     const minutes = seconds / 60;
     return minutes < MAX_MINUTES_TO_SHOW_IN_PLAYTIME
@@ -134,7 +140,7 @@ export function StatsDialog({ onClose }: Readonly<{ onClose: () => void }>) {
               icon={<HydraIcon width={16} height={16} />}
               label={t("earned_points")}
               offer={t("show_points_on_profile")}
-              onOpen={() => showHydraCloudModal("achievements-points")}
+              onOpen={() => openCloud("achievements-points")}
             />
           )}
           {achievements !== undefined && (
@@ -149,7 +155,7 @@ export function StatsDialog({ onClose }: Readonly<{ onClose: () => void }>) {
               icon={<TrophyIcon size={14} />}
               label={t("achievements_unlocked")}
               offer={t("show_achievements_on_profile")}
-              onOpen={() => showHydraCloudModal("achievements")}
+              onOpen={() => openCloud("achievements")}
             />
           )}
           {userStats && karma !== undefined && karma !== null && (
