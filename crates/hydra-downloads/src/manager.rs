@@ -854,7 +854,7 @@ impl Manager {
         }
         if torrent {
             // libtorrent keeps the pieces; the record keeps the progress.
-            self.pause_torrent(id);
+            let _ = self.pause_torrent(id);
         }
         if let Some(http) = http {
             http.pause();
@@ -1587,8 +1587,16 @@ impl Manager {
         let pause_seeding = downloader_of(&original) == Some(Downloader::Torrent)
             && original.get("shouldSeed").and_then(Value::as_bool) == Some(true)
             && layout::status(&original) == "seeding";
-        if pause_seeding && let Err(error) = self.pause_seeding(id) {
-            log::error!("[extractGameDownload] Failed to pause seeding before extraction {error}");
+        if pause_seeding {
+            // a check that runs ends too: it must not take the torrent that
+            // seeds again after the extraction for its result
+            self.instead_of_verifying(id, || {
+                self.pause_seeding(id).inspect_err(|error| {
+                    log::error!(
+                        "[extractGameDownload] Failed to pause seeding before extraction {error}"
+                    );
+                })
+            });
         }
         let (this, db, id) = (self.clone(), self.db.clone(), id.to_string());
         std::thread::Builder::new()

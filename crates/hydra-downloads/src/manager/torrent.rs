@@ -548,8 +548,10 @@ impl Manager {
     }
 
     /// `action: pause` for the active torrent.
-    pub(crate) fn pause_torrent(&self, id: &str) {
-        let _ = self.torrent_call_if_started("action", json!({ "action": "pause", "game_id": id }));
+    pub(crate) fn pause_torrent(&self, id: &str) -> Result<(), String> {
+        self.torrent_call_if_started("action", json!({ "action": "pause", "game_id": id }))
+            .unwrap_or(Ok(Value::Null))
+            .map(|_| ())
     }
 
     pub fn resume_seeding(&self, download: &Download) -> Result<(), String> {

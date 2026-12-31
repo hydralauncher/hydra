@@ -231,6 +231,8 @@ impl Manager {
     fn settle_verified_torrent(&self, id: &str) -> Result<(), String> {
         let download = layout::get(&self.db, id);
         match download.as_ref().map(layout::status) {
+            // it seeds again after the extraction
+            Some(_) if download.as_ref().is_some_and(is_extracting) => self.pause_seeding(id),
             Some("seeding") => self.resume_seeding(download.as_ref().expect("it has a status")),
             None | Some("complete" | "removed") => self.pause_seeding(id),
             Some(_) => Ok(()),
@@ -523,7 +525,11 @@ impl Manager {
             CheckResult::Damaged { bytes, size } => {
                 // The engine keeps the checked torrent for the repair, and
                 // stops uploading files that are not whole.
-                self.pause_torrent(id);
+                if let Err(error) = self.pause_torrent(id) {
+                    // still checking for the user: tried again at the next round
+                    log::error!("[DownloadManager] Failed to pause damaged torrent {id}: {error}");
+                    return;
+                }
                 self.stop_seeding_record(id);
                 self.advance(id, run, Verification::Damaged { bytes, size });
             }
@@ -1021,6 +1027,47 @@ mod tests {
         setup.manager.stop_verifying("custom", "verify");
         setup.manager.watch_seeds();
         assert_eq!(record_status(), "paused");
+    }
+
+    #[test]
+    fn damage_waits_for_a_successful_pause() {
+        let setup = Setup::new("no-pause", "seeding");
+        setup.verify();
+        setup.answers(damaged_status());
+        *setup.engine.broken.lock().unwrap() = Some("pause");
+        setup.manager.watch_verifications();
+        assert!(matches!(
+            setup.manager.verifications().get(ID),
+            Some(Verification::Checking { .. })
+        ));
+        *setup.engine.broken.lock().unwrap() = None;
+        setup.manager.watch_verifications();
+        assert!(matches!(
+            setup.manager.verifications().get(ID),
+            Some(Verification::Damaged { .. })
+        ));
+    }
+
+    #[test]
+    fn a_failed_extraction_leaves_no_result_behind() {
+        let setup = Setup::new("extract-fails", "seeding");
+        let mut record = layout::get(&setup.manager.db, ID).unwrap();
+        record.insert("folderName".into(), json!("gone"));
+        layout::put(&setup.manager.db, &record);
+        setup
+            .manager
+            .db
+            .put_in(keys::GAMES, ID, &json!({ "title": "Verify" }))
+            .unwrap();
+        setup.verify();
+        // what it reports once it seeds again
+        setup.answers(json!({ "status": status::SEEDING }));
+        assert!(setup.manager.extract_game_download(ID));
+        assert!(setup.manager.verifications().is_empty());
+        std::thread::sleep(OTHER_THREAD_RUNS);
+        setup.manager.watch_verifications();
+        assert!(!setup.heard(|e| matches!(e, Event::Verified { .. })));
+        assert_eq!(setup.actions()[..2], ["verify", "pause_seeding"]);
     }
 
     #[test]
