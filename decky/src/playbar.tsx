@@ -343,8 +343,27 @@ interface Fiber {
   return: Fiber | null;
 }
 
-/** The play bar component with its original render, once patched. */
-let patched: { type: ForwardRef; render: Render } | null = null;
+/** The play bar component with its patch and the render under it, once patched. */
+let patched: { type: ForwardRef; render: Render; patch: Render } | null = null;
+
+/** On a patched render: the render under it. Another copy of the plugin reads it. */
+const UNDER = "__hydraRenderUnder";
+/** The keys of what the patch adds to the button group. */
+const BUTTON_KEY = "hydra";
+const PLAYTIME_KEY = "hydra-playtime";
+
+/** Steam's own render, under the patches that copies of the plugin left. */
+function steamRender(render: Render): Render {
+  const underOf = (patch: Render): Render | undefined => (patch as unknown as Record<string, Render>)[UNDER];
+  let under = render;
+  for (let next = underOf(under); next; next = underOf(under)) under = next;
+  return under;
+}
+
+/** A copy from before 1.1.1 can't be taken off: what it added goes. */
+function isOurs(node: ReactNode): boolean {
+  return isValidElement(node) && (node.key === BUTTON_KEY || node.key === PLAYTIME_KEY);
+}
 
 function fiberOf(node: Element): Fiber | null {
   const key = Object.keys(node).find((k) => k.startsWith("__reactFiber"));
@@ -405,14 +424,14 @@ function withButton(tree: ReactNode, props: PlayBarProps): ReactNode {
   next[index] = cloneElement(
     group,
     undefined,
-    shortcut ? <HydraPlaytime key="hydra-playtime" appId={String(appId)} /> : null,
+    shortcut ? <HydraPlaytime key={PLAYTIME_KEY} appId={String(appId)} /> : null,
     <HydraButton
-      key="hydra"
+      key={BUTTON_KEY}
       appId={String(appId)}
       shortcut={shortcut}
       name={props.overview?.display_name ?? ""}
     />,
-    ...elementChildren(group)
+    ...elementChildren(group).filter((child) => !isOurs(child))
   );
   return cloneElement(tree, undefined, ...next);
 }
@@ -422,10 +441,10 @@ function patchPlayBar(): boolean {
   const fiber = playBarFiber();
   if (!fiber) return false;
   const type = fiber.type as ForwardRef;
-  const render = type.render;
+  const render = steamRender(type.render);
   // React reads `render` on every render, so the component keeps its identity
   // and nothing on the page remounts.
-  type.render = function (this: unknown, props, ref) {
+  const patch: Render = function (this: unknown, props, ref) {
     const tree = render.call(this, props, ref);
     try {
       return withButton(tree, props);
@@ -434,7 +453,9 @@ function patchPlayBar(): boolean {
       return tree;
     }
   };
-  patched = { type, render };
+  (patch as unknown as Record<string, Render>)[UNDER] = render;
+  type.render = patch;
+  patched = { type, render, patch };
   rerender(fiber);
   return true;
 }
@@ -480,7 +501,8 @@ export function installPlayBarButton(): () => void {
     window.clearTimeout(retry);
     routerHook.removePatch(APP_ROUTE, routePatch);
     if (patched) {
-      patched.type.render = patched.render;
+      // a newer copy's patch is on Steam's render already
+      if (patched.type.render === patched.patch) patched.type.render = patched.render;
       patched = null;
       rerender(playBarFiber());
     }

@@ -7,7 +7,7 @@ use std::path::Path;
 
 use hydra_core::library_sync::{self, MergeContext};
 use hydra_core::steam_link::SteamPaths;
-use hydra_core::{executables, steam_apps};
+use hydra_core::{executables, igdb, steam_apps};
 use hydra_db::keys;
 use serde_json::{Map, Value, json};
 
@@ -67,14 +67,78 @@ pub fn view(app: &App, game: &Obj) -> Value {
         "title": field("title"),
         "iconUrl": field("iconUrl"),
         "libraryHeroImageUrl": field("libraryHeroImageUrl"),
-        "coverImageUrl": field("coverImageUrl"),
-        "igdbId": game.get(hydra_core::igdb::FIELD).and_then(Value::as_i64),
+        "coverImageUrl": field("coverImageUrl").or_else(|| igdb_cover(app, game)),
+        "igdbId": game.get(igdb::FIELD).and_then(Value::as_i64),
         "executablePath": text(game, "executablePath"),
         "playTimeInMilliseconds": game.get("playTimeInMilliseconds").and_then(Value::as_f64).unwrap_or(0.0),
         "lastTimePlayed": game.get("lastTimePlayed").cloned().unwrap_or(Value::Null),
         "running": state.session(&key).is_some(),
         "cloud": state.cloud(&key).cloned().unwrap_or(Value::Null),
     })
+}
+
+/// The field of IGDB's answer with the game's cover.
+const IGDB_COVER: &str = "coverImageUrl";
+/// How many covers one run asks IGDB for: each is a request.
+const IGDB_COVERS_PER_RUN: usize = 6;
+
+fn has_art(game: &Obj) -> bool {
+    text(game, "coverImageUrl").is_some() || text(game, "iconUrl").is_some()
+}
+
+/// The IGDB game of a custom game that has no art of its own.
+fn igdb_game_without_art(game: &Obj) -> Option<i64> {
+    if text(game, "shop") != Some("custom") || has_art(game) {
+        return None;
+    }
+    match igdb::link(game) {
+        igdb::Link::Game(id) => Some(id),
+        _ => None,
+    }
+}
+
+/// The cover of a custom game's IGDB game, from the answer kept last.
+fn igdb_cover(app: &App, game: &Obj) -> Option<String> {
+    let kept = igdb::kept_game(&app.db, igdb_game_without_art(game)?)?;
+    kept.get(IGDB_COVER)
+        .and_then(Value::as_str)
+        .filter(|url| !url.is_empty())
+        .map(str::to_string)
+}
+
+/// Asks IGDB for the cover of a custom game that has no art, unless the
+/// answer kept already says whether there is one.
+pub fn load_igdb_cover(app: &App, game: &Obj) -> bool {
+    let Some(id) = igdb_game_without_art(game) else {
+        return false;
+    };
+    if igdb::kept_game(&app.db, id).is_some_and(|kept| kept.get(IGDB_COVER).is_some()) {
+        return false;
+    }
+    igdb::fetch_game(&app.db, &app.api, id);
+    true
+}
+
+/// The covers of the custom games played last.
+fn load_igdb_covers(app: &App) {
+    let Ok(games) = app.db.entries::<Obj>(keys::GAMES) else {
+        return;
+    };
+    let mut games: Vec<Obj> = games
+        .into_iter()
+        .map(|(_, game)| game)
+        .filter(|game| !is_deleted(game) && igdb_game_without_art(game).is_some())
+        .collect();
+    games.sort_by_key(|game| {
+        std::cmp::Reverse(game.get("lastTimePlayed").and_then(library_sync::date_ms))
+    });
+    let mut asked = 0;
+    for game in &games {
+        if asked == IGDB_COVERS_PER_RUN {
+            break;
+        }
+        asked += usize::from(load_igdb_cover(app, game));
+    }
 }
 
 /// The remote library into the local one (the launcher's own merge), so
@@ -93,6 +157,7 @@ pub fn sync(app: &App) -> Res<Value> {
         return fail("library_sync_failed", format!("{stop:?}"));
     }
     sync_custom_games(app);
+    load_igdb_covers(app);
     Ok(json!({}))
 }
 
