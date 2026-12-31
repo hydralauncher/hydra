@@ -4,11 +4,20 @@
 use std::fmt;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct EpicError(pub String);
+pub struct EpicError(pub String, Option<String>);
 
 impl EpicError {
     pub fn new(code: &str) -> Self {
-        EpicError(code.to_string())
+        EpicError(code.to_string(), None)
+    }
+
+    pub fn with_detail(code: &str, detail: String) -> Self {
+        EpicError(code.to_string(), Some(detail))
+    }
+
+    /// Legendary's own words for the log; never shown in the UI.
+    pub fn detail(&self) -> Option<&str> {
+        self.1.as_deref()
     }
 
     pub fn code(&self) -> &str {

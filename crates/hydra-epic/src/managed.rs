@@ -239,6 +239,34 @@ pub fn classify_failure(stderr: &str) -> &'static str {
     }
 }
 
+const FAILURE_DETAIL_LINES: usize = 5;
+const FAILURE_DETAIL_CHARS: usize = 500;
+
+/// The lines Legendary logged as errors.
+pub fn error_lines(text: &str) -> impl Iterator<Item = &str> {
+    text.lines().filter(|line| {
+        let upper = line.to_ascii_uppercase();
+        ["ERROR:", "FATAL:", "CRITICAL:"].iter().any(|needle| {
+            upper.match_indices(needle).any(|(index, _)| {
+                !upper[..index].ends_with(|c: char| c.is_alphanumeric() || c == '_')
+            })
+        })
+    })
+}
+
+/// The first error lines, else the last line (a traceback's exception).
+pub fn failure_detail(text: &str) -> String {
+    let mut lines: Vec<&str> = error_lines(text).take(FAILURE_DETAIL_LINES).collect();
+    if lines.is_empty() {
+        lines.extend(text.lines().rfind(|line| !line.trim().is_empty()));
+    }
+    lines
+        .join(" | ")
+        .chars()
+        .take(FAILURE_DETAIL_CHARS)
+        .collect()
+}
+
 /// `LEGENDARY_CONFIG_PATH`: the folder's `\\?\` form on Windows.
 fn config_path(directory: &Path) -> OsString {
     if cfg!(windows) {
@@ -304,7 +332,10 @@ pub fn execute(
             stdout: finished.stdout,
             stderr: finished.stderr,
         }),
-        _ => err(classify_failure(&finished.stderr)),
+        _ => Err(EpicError::with_detail(
+            classify_failure(&finished.stderr),
+            failure_detail(&finished.stderr),
+        )),
     }
 }
 

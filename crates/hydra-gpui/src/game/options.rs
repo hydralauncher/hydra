@@ -45,7 +45,6 @@ pub struct OptionsModal {
     pub(super) category: &'static str,
     pub(super) shop: String,
     pub(super) object_id: String,
-    pub(super) record_identity: (String, String),
     /// the game's title when the modal opened (the blur compares against it)
     title: String,
     title_field: Entity<EditableTextState>,
@@ -218,9 +217,9 @@ impl GamePage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let (shop, object_id) = (self.route.shop.clone(), self.route.object_id.clone());
+        let (shop, object_id) =
+            self.record_identity(&record(&key(&self.route.shop, &self.route.object_id)));
         let game = record(&key(&shop, &object_id));
-        let record_identity = self.record_identity(&game);
         // the Epic cloud section's game: the group's Epic import
         super::epic_cloud::set_member(
             self.entry
@@ -298,7 +297,7 @@ impl GamePage {
             "general"
         };
         super::option_actions::opened(&shop, &object_id);
-        super::assets::decode_prefetched(&shop, &object_id);
+        super::assets::decode_prefetched(&self.route.shop, &self.route.object_id);
         // the emulation saves, on their category
         crate::emulation_saves::category_shown(&shop, &object_id, category);
         if category == "general" {
@@ -312,7 +311,6 @@ impl GamePage {
             category,
             shop,
             object_id,
-            record_identity,
             title,
             title_field,
             title_busy: false,
@@ -1353,8 +1351,8 @@ impl GamePage {
             "assets" => {
                 let page = cx.entity().downgrade();
                 super::assets::panel(
-                    &o.record_identity.0,
-                    &o.record_identity.1,
+                    &o.shop,
+                    &o.object_id,
                     move |_, cx| {
                         let _ = page.update(cx, |page, cx| page.close_options(cx));
                         crate::shell::navigate("/settings?tab=content_gameplay", cx);
@@ -1571,8 +1569,8 @@ impl GamePage {
                     // my screenshots (the SCREENSHOTS flag)
                     .when(my_screenshots, |d| {
                         d.child(super::my_screenshots::section(
-                            &o.shop,
-                            &o.object_id,
+                            &self.route.shop,
+                            &self.route.object_id,
                             cx.entity().downgrade(),
                         ))
                     })

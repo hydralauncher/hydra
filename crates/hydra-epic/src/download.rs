@@ -10,7 +10,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
 
 use serde_json::{Map, Value, json};
 
@@ -122,6 +122,42 @@ fn now_ms() -> f64 {
     crate::time::now_ms() as f64
 }
 
+/// The games whose DLCs are still being imported.
+#[derive(Default)]
+struct DlcImports {
+    running: Mutex<HashMap<String, Cancel>>,
+    ended: Condvar,
+}
+
+struct DlcImportGuard<'a> {
+    imports: &'a DlcImports,
+    id: String,
+}
+
+impl Drop for DlcImportGuard<'_> {
+    fn drop(&mut self) {
+        self.imports
+            .running
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&self.id);
+        self.imports.ended.notify_all();
+    }
+}
+
+impl DlcImports {
+    fn begin(&self, id: &str, cancel: &Cancel) -> DlcImportGuard<'_> {
+        self.running
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(id.to_string(), cancel.clone());
+        DlcImportGuard {
+            imports: self,
+            id: id.to_string(),
+        }
+    }
+}
+
 pub struct DownloadService {
     installation: Arc<InstallationService>,
     host: Arc<dyn DownloadHost>,
@@ -130,6 +166,7 @@ pub struct DownloadService {
     preparing: Mutex<Option<(String, Cancel)>>,
     enqueues: Mutex<HashMap<String, Cancel>>,
     removals: Mutex<HashSet<String>>,
+    dlc_imports: DlcImports,
     generations: AtomicU64,
 }
 
@@ -143,6 +180,7 @@ impl DownloadService {
             preparing: Mutex::new(None),
             enqueues: Mutex::new(HashMap::new()),
             removals: Mutex::new(HashSet::new()),
+            dlc_imports: DlcImports::default(),
             generations: AtomicU64::new(0),
         })
     }
@@ -221,10 +259,39 @@ impl DownloadService {
                 "phase": "finalizing",
             },
         });
+        // before the record: from then on the game can be removed
+        let dlc_cancel = cancel.child();
+        let _dlc_import = self.dlc_imports.begin(&id, &dlc_cancel);
         self.host
             .put_download(&id, record.as_object().expect("download record"));
         self.host.after_game_updated();
+        self.installation.import_dlcs(
+            &owned,
+            &target,
+            &installed.install_path,
+            crate::service::OPTIONS_TIMEOUT,
+            &dlc_cancel,
+        );
         Ok(())
+    }
+
+    /// Cancels the game's DLC import and waits for it to end. A removal calls
+    /// it first: both rewrite installed.json, and Legendary reads the files.
+    pub fn stop_dlc_import(&self, object_id: &str) {
+        let id = Self::id(object_id);
+        let mut running = self
+            .dlc_imports
+            .running
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        while let Some(cancel) = running.get(&id) {
+            cancel.cancel();
+            running = self
+                .dlc_imports
+                .ended
+                .wait(running)
+                .unwrap_or_else(PoisonError::into_inner);
+        }
     }
 
     /// start: the modal's Download / Add to queue. Returns the error code on failure.
