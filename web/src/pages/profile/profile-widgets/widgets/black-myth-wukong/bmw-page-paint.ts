@@ -262,14 +262,18 @@ export const runAnimation = (
   ms: number,
   frame: (t: number) => void
 ) =>
-  new Promise<void>((end) => {
+  new Promise<void>((end, fail) => {
     let t = 0;
     let last = performance.now();
     const step = (now: number) => {
       if (!alive()) return end();
       t = Math.min(1, t + Math.min(MAX_FRAME_MS, Math.max(0, now - last)) / ms);
       last = now;
-      frame(t);
+      try {
+        frame(t);
+      } catch (error) {
+        return fail(error);
+      }
       if (t < 1) requestAnimationFrame(step);
       else end();
     };

@@ -123,6 +123,13 @@ function PageImage({
     const returning = seen.has(id);
     setDrawing(true);
     const alive = () => !cancelled && node.isConnected;
+    const showPicture = () => {
+      if (cancelled) return;
+      cancelled = true;
+      pen.current = null;
+      painter?.canvas.remove();
+      setDrawing(false);
+    };
     const ringImage = box.querySelector<HTMLImageElement>(".bmw-dyr");
     const draw = async () => {
       painter = await createPagePainter({
@@ -142,20 +149,15 @@ function PageImage({
             ]
           : [0, 0, 0, 0],
         sheet,
-        width: box.offsetWidth,
-        height: box.offsetHeight,
+        width: w,
+        height: t,
       });
       if (!alive()) return;
       painter.paint(0);
       box.append(painter.canvas);
       pen.current = painter;
       const current = painter;
-      current.canvas.oncontextlost = () => {
-        cancelled = true;
-        pen.current = null;
-        current.canvas.remove();
-        setDrawing(false);
-      };
+      current.canvas.oncontextlost = showPicture;
       await runAnimation(alive, returning ? AGAIN_MS : FIRST_MS, (p) =>
         current.paint(returning ? 1 - (1 - p) ** 3 : p)
       );
@@ -165,9 +167,7 @@ function PageImage({
       (entries) => {
         if (!entries.some((entry) => entry.isIntersecting)) return;
         observer.disconnect();
-        draw().catch(() => {
-          if (!cancelled) setDrawing(false);
-        });
+        draw().catch(showPicture);
       },
       { threshold: DRAW_VISIBILITY_THRESHOLD }
     );
@@ -190,6 +190,8 @@ function PageImage({
     sheet,
     seen,
     view,
+    w,
+    t,
   ]);
 
   return (
