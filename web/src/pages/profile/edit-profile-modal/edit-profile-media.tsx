@@ -1,5 +1,4 @@
 import { useTranslation } from "react-i18next";
-import { PlusIcon } from "@primer/octicons-react";
 import { useToast, useUserDetails } from "@renderer/hooks";
 import { logger } from "@renderer/logger";
 import { bridge } from "@renderer/platform";
@@ -15,11 +14,9 @@ import {
   EditProfileLayouts,
 } from "./edit-profile-background-settings";
 import { EditProfileBannerLock } from "./edit-profile-banner-lock";
-import { EditProfileGameTile } from "./edit-profile-game-tile";
+import { EditProfileBanners } from "./edit-profile-banners";
 import { PHOTO_MIN_SIDE, PIXEL_AVATAR_SIZE } from "./edit-profile-model";
 import { EditProfilePhotos } from "./edit-profile-photos";
-import { EditProfileTile } from "./edit-profile-tile";
-import { useRandomArtGames } from "./use-random-art-games";
 import "./edit-profile-media.scss";
 
 const IMAGE_FILTERS = [
@@ -40,33 +37,38 @@ export function EditProfileMedia({ kind }: Readonly<{ kind: MediaKind }>) {
     isSaving,
     change,
     pickAvatar,
+    pickBanner,
     prepare,
     setOpenMedia,
   } = useProfileDraft();
   const isAvatar = kind === "avatar";
-  const artGames = useRandomArtGames(!isAvatar);
   const hasImages = isAvatar || background.mode !== "NONE";
   const isLocked = !isAvatar && !hasActiveSubscription;
   const picked = draft[kind];
   const isAnimatedPick = picked && "isAnimated" in picked && picked.isAnimated;
   const shown = images[kind];
 
-  const place = async (path: string, isAnimated: boolean, origin?: "pixel") => {
+  const place = async (
+    path: string,
+    isAnimated: boolean,
+    { origin, artUrl }: { origin?: "pixel"; artUrl?: string } = {}
+  ) => {
     const size = await getProfileImageSize(path);
     if (!size) {
       showErrorToast(t("image_unsupported"));
       return;
     }
     const image = { path, ...size, isAnimated, adjust: centered() };
-    if (!isAvatar) change({ banner: image });
+    if (artUrl) pickBanner({ ...image, artUrl });
+    else if (!isAvatar) change({ banner: image, uploadedBanner: undefined });
     else if (origin) pickAvatar({ ...image, origin });
     else change({ avatar: image, uploadedAvatar: undefined });
   };
 
-  const placeAllowed = async (path: string) => {
+  const placeAllowed = async (path: string, artUrl?: string) => {
     const metadata = await getProfileImageMetadata(path);
     if (!metadata.isAnimated || !isAvatar || hasActiveSubscription) {
-      await place(path, metadata.isAnimated);
+      await place(path, metadata.isAnimated, { artUrl });
       return;
     }
     const { imagePath } = await bridge.processProfileImage(path);
@@ -99,7 +101,7 @@ export function EditProfileMedia({ kind }: Readonly<{ kind: MediaKind }>) {
       await prepare(
         bridge
           .pickRasterizedImage(pixelUrl, PIXEL_AVATAR_SIZE)
-          .then((path) => place(path, false, "pixel"))
+          .then((path) => place(path, false, { origin: "pixel" }))
       );
     } catch (error) {
       logger.error("Failed to load pixel avatar", error);
@@ -109,7 +111,9 @@ export function EditProfileMedia({ kind }: Readonly<{ kind: MediaKind }>) {
 
   const pickGameArt = async (url: string) => {
     try {
-      await prepare(bridge.pickImageFromUrl(url).then(placeAllowed));
+      await prepare(
+        bridge.pickImageFromUrl(url).then((path) => placeAllowed(path, url))
+      );
     } catch (error) {
       logger.error("Failed to load game artwork", error);
       showErrorToast(t("image_process_failure"));
@@ -136,9 +140,6 @@ export function EditProfileMedia({ kind }: Readonly<{ kind: MediaKind }>) {
                   image={shown}
                   onChange={(next) => change({ background: next })}
                 />
-                <p className="edit-profile-media__hint">
-                  {t("edit_profile_layout_hint")}
-                </p>
               </>
             )}
             {hasImages && (
@@ -148,10 +149,15 @@ export function EditProfileMedia({ kind }: Readonly<{ kind: MediaKind }>) {
                     isAvatar ? "edit_profile_tab_avatar" : "edit_profile_image"
                   )}
                 </b>
-                {isAvatar && (
+                {isAvatar ? (
                   <EditProfilePhotos
                     onUpload={() => void upload()}
                     onPickPixel={(url) => void pickPixel(url)}
+                  />
+                ) : (
+                  <EditProfileBanners
+                    onUpload={() => void upload()}
+                    onPickArt={(url) => void pickGameArt(url)}
                   />
                 )}
                 <p className="edit-profile-media__hint">
@@ -165,45 +171,6 @@ export function EditProfileMedia({ kind }: Readonly<{ kind: MediaKind }>) {
                   <p className="edit-profile-media__hint">
                     {t("edit_profile_animated_hint")}
                   </p>
-                )}
-                {!isAvatar && (
-                  <div className="edit-profile-media__grid">
-                    <EditProfileTile
-                      label={t("edit_profile_upload_banner")}
-                      sub={t("edit_profile_upload_banner_sub")}
-                      isOn={false}
-                      isWide
-                      onClick={() => void upload()}
-                    >
-                      <PlusIcon size={20} />
-                    </EditProfileTile>
-                    {shown && (
-                      <EditProfileTile
-                        label={t(
-                          picked ? "edit_profile_new" : "edit_profile_current"
-                        )}
-                        sub={t("edit_profile_tab_banner")}
-                        isOn
-                        isWide
-                      >
-                        <img src={shown} alt="" />
-                      </EditProfileTile>
-                    )}
-                    <EditProfileTile
-                      label={t("edit_profile_default")}
-                      sub={t("edit_profile_default_banner")}
-                      isOn={!shown}
-                      isWide
-                      onClick={() => change({ banner: null })}
-                    />
-                    {artGames.map((game) => (
-                      <EditProfileGameTile
-                        key={`${game.shop}-${game.objectId}`}
-                        game={game}
-                        onPick={(url) => void pickGameArt(url)}
-                      />
-                    ))}
-                  </div>
                 )}
               </>
             )}

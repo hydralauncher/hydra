@@ -40,12 +40,15 @@ export type MediaKind = "avatar" | "banner";
 export type AvatarPick =
   (DraftImage & { origin?: "pixel" }) | { origin: "recent"; path: string };
 
+export type BannerPick = DraftImage & { artUrl?: string };
+
 interface ProfileDraft {
   name?: string;
   bio?: string;
   avatar?: AvatarPick | null;
   uploadedAvatar?: DraftImage;
-  banner?: DraftImage | null;
+  banner?: BannerPick | null;
+  uploadedBanner?: DraftImage;
   background?: ProfileBackgroundSettings;
 }
 
@@ -64,6 +67,7 @@ interface ProfileDraftContextValue {
   adjust: (kind: MediaKind, adjust: ShotCrop) => void;
   change: (patch: ProfileDraft) => void;
   pickAvatar: (next: AvatarPick | null | undefined) => void;
+  pickBanner: (next: BannerPick | null | undefined) => void;
   discard: () => void;
   prepare: (task: Promise<void>) => Promise<void>;
   save: (saveWidgets: () => Promise<boolean>) => Promise<boolean>;
@@ -167,6 +171,16 @@ export function ProfileDraftProvider({
       change({
         avatar: next,
         uploadedAvatar: avatar && !avatar.origin ? avatar : uploadedAvatar,
+      });
+    },
+    [change]
+  );
+  const pickBanner = useCallback(
+    (next: BannerPick | null | undefined) => {
+      const { banner, uploadedBanner } = draftRef.current;
+      change({
+        banner: next,
+        uploadedBanner: banner && !banner.artUrl ? banner : uploadedBanner,
       });
     },
     [change]
@@ -275,6 +289,7 @@ export function ProfileDraftProvider({
       adjust,
       change,
       pickAvatar,
+      pickBanner,
       discard,
       prepare,
       save,
@@ -291,6 +306,7 @@ export function ProfileDraftProvider({
       nameError,
       openMedia,
       pickAvatar,
+      pickBanner,
       prepare,
       save,
       savedAvatarUrl,
