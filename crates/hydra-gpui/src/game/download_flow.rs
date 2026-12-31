@@ -92,6 +92,11 @@ impl Repacks {
     }
 }
 
+const HOSTER_DOT_SIZE: f32 = 8.;
+/// How much opacity the online dot and its glow lose at the pulse's peak.
+const HOSTER_DOT_FADE: f32 = 0.3;
+const HOSTER_GLOW_FADE: f32 = 0.5;
+
 /// The download settings modal's state.
 pub struct Settings {
     pub repack: Value,
@@ -1395,7 +1400,9 @@ impl GamePage {
             let disabled = state == 1 && !o.offline;
             let dimmed = state == 1 && !selected;
             let option = *o;
-            // the online dot pulses (2s cosine): scale 1.1 and .7 opacity at its peak
+            // the online dot pulses (2s cosine), .7 opacity and a softer glow at
+            // its peak. Only colours change: sizes round to whole pixels, so an
+            // 8px dot can't grow smoothly.
             let phase = if state == 0 {
                 let ms = (app::now_ms() % 2000) as f32;
                 (1.0 - (ms / 2000.0 * std::f32::consts::TAU).cos()) / 2.0
@@ -1456,12 +1463,12 @@ impl GamePage {
                         .when(dimmed, |d| d.opacity(0.5))
                         .child(o.downloader.name()),
                 )
-                // the dot (scaled around its 8px box), or a spinner while the
-                // hoster checks its links; named in a tooltip
+                // the dot, or a spinner while the hoster checks its links;
+                // named in a tooltip
                 .child(crate::components::tooltip::attach(
                     div()
                         .id(("downloader-dot", i))
-                        .size(px(8.))
+                        .size(px(HOSTER_DOT_SIZE))
                         .flex_none()
                         .child(if state == 3 {
                             // centred on the dot's box, so nothing moves
@@ -1471,13 +1478,16 @@ impl GamePage {
                         } else {
                             div()
                                 .absolute()
-                                .left(px(-0.4 * phase))
-                                .top(px(-0.4 * phase))
-                                .size(px(8. * (1.0 + 0.1 * phase)))
+                                .size(px(HOSTER_DOT_SIZE))
                                 .rounded_full()
-                                .bg(theme::with_alpha(dot, 1.0 - 0.3 * phase))
+                                .bg(theme::with_alpha(dot, 1.0 - HOSTER_DOT_FADE * phase))
                                 .shadow(vec![
-                                    BoxShadow::new(px(0.), px(0.), glow).blur_radius(px(6.)),
+                                    BoxShadow::new(
+                                        px(0.),
+                                        px(0.),
+                                        theme::with_alpha(glow, 1.0 - HOSTER_GLOW_FADE * phase),
+                                    )
+                                    .blur_radius(px(6.)),
                                 ])
                                 .when(dimmed, |d| d.opacity(0.5))
                         }),
