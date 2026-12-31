@@ -420,7 +420,7 @@ impl Manager {
                 bytes_downloaded: current.get("bytesDownloaded").and_then(Value::as_f64),
                 file_size: current.get("fileSize").and_then(Value::as_f64),
             };
-            if self.halt_if_storage_full(&download, game.as_ref(), id, Some(live)) {
+            if self.halt_if_storage_full(&current, game.as_ref(), id, Some(live)) {
                 return;
             }
         }

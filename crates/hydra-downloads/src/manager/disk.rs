@@ -51,12 +51,17 @@ fn number(download: &Download, key: &str) -> Option<f64> {
     download.get(key).and_then(Value::as_f64)
 }
 
-fn remaining_bytes(download: &Download, live: Option<Live>) -> f64 {
+/// The size of the download's files once complete, 0 when not known.
+fn total_bytes(download: &Download, live: Option<Live>) -> f64 {
     let live_size = live.and_then(|l| l.file_size).filter(|s| *s > 0.0);
-    let file_size = number(download, "selectedFilesSize")
+    number(download, "selectedFilesSize")
         .or(live_size)
         .or_else(|| number(download, "fileSize"))
-        .unwrap_or(0.0);
+        .unwrap_or(0.0)
+}
+
+fn remaining_bytes(download: &Download, live: Option<Live>) -> f64 {
+    let file_size = total_bytes(download, live);
     if file_size <= 0.0 {
         return 0.0;
     }
@@ -65,6 +70,56 @@ fn remaining_bytes(download: &Download, live: Option<Live>) -> f64 {
         .or_else(|| number(download, "bytesDownloaded"))
         .unwrap_or(0.0);
     (file_size - bytes).max(0.0)
+}
+
+/// The bytes of the drive a file holds. A file system without sparse files
+/// (NTFS on Linux) allocates everything up to the last byte written, which
+/// can be far more than what was downloaded.
+#[cfg(unix)]
+fn allocated_file_size(_: &Path, meta: &std::fs::Metadata) -> u64 {
+    use std::os::unix::fs::MetadataExt;
+    // st_blocks counts 512-byte units on every file system
+    meta.blocks().saturating_mul(512)
+}
+
+/// The bytes of the drive a file holds, without the holes of a sparse file.
+#[cfg(windows)]
+fn allocated_file_size(path: &Path, _: &std::fs::Metadata) -> u64 {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Foundation::{GetLastError, NO_ERROR, SetLastError};
+    use windows_sys::Win32::Storage::FileSystem::{GetCompressedFileSizeW, INVALID_FILE_SIZE};
+    // The absolute form std uses for long paths is needed here too.
+    let path = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+    let mut high = 0u32;
+    let low = unsafe {
+        SetLastError(NO_ERROR);
+        GetCompressedFileSizeW(wide.as_ptr(), &mut high)
+    };
+    // the low half of a valid size can equal INVALID_FILE_SIZE
+    if low == INVALID_FILE_SIZE && unsafe { GetLastError() } != NO_ERROR {
+        return 0;
+    }
+    (u64::from(high) << 32) | u64::from(low)
+}
+
+/// The bytes of the drive a file or the files of a folder hold.
+fn allocated_size(path: &Path) -> u64 {
+    let Ok(meta) = std::fs::symlink_metadata(path) else {
+        return 0;
+    };
+    if meta.is_file() {
+        return allocated_file_size(path, &meta);
+    }
+    if !meta.is_dir() {
+        return 0;
+    }
+    std::fs::read_dir(path).map_or(0, |entries| {
+        entries
+            .filter_map(Result::ok)
+            .map(|entry| allocated_size(&entry.path()))
+            .sum()
+    })
 }
 
 /// The free space of the nearest existing folder's drive.
@@ -148,7 +203,18 @@ pub fn download_disk_space_with(
         }
         _ => remaining_bytes(download, live),
     };
-    let required = (remaining.ceil() as u64).max(MINIMUM_FREE_DISK_SPACE_BYTES);
+    let required_for = |bytes: f64| (bytes.ceil() as u64).max(MINIMUM_FREE_DISK_SPACE_BYTES);
+    let mut required = required_for(remaining);
+    // The space the files already hold is not needed again. Reading it walks
+    // the folder, so only a download about to be refused pays for it.
+    if free < required
+        && epic_size.is_none()
+        && let Some(folder) = folder
+    {
+        let allocated = allocated_size(&base.join(folder)) as f64;
+        let unallocated = (total_bytes(download, live) - allocated).max(0.0);
+        required = required_for(remaining.min(unallocated));
+    }
     Some(DiskSpace {
         free,
         required,
@@ -361,5 +427,106 @@ impl Manager {
         }
         let _activation = self.activation.lock().unwrap_or_else(|e| e.into_inner());
         self.activate_next_queued();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const GB: u64 = 1024 * 1024 * 1024;
+    const MB: u64 = 1024 * 1024;
+
+    struct Folder(PathBuf);
+
+    impl Folder {
+        fn new() -> Self {
+            let path =
+                std::env::temp_dir().join(format!("hydra-disk-space-{}", uuid::Uuid::new_v4()));
+            std::fs::create_dir_all(path.join("Game/data")).unwrap();
+            Folder(path)
+        }
+
+        /// A torrent of 1 GB + 8 MB with 1 MB downloaded.
+        fn download(&self) -> Download {
+            json!({
+                "downloadPath": self.0,
+                "folderName": "Game",
+                "fileSize": GB + 8 * MB,
+                "bytesDownloaded": MB,
+            })
+            .as_object()
+            .unwrap()
+            .clone()
+        }
+    }
+
+    impl Drop for Folder {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn allocated_files_do_not_need_their_space_again() {
+        let folder = Folder::new();
+        std::fs::write(folder.0.join("Game/data/a.bin"), vec![1u8; 6 * MB as usize]).unwrap();
+        let free = |_: &Path| Some(GB + 3 * MB);
+        let space = download_disk_space_with(&folder.download(), None, &free).unwrap();
+        assert!(space.enough, "{space:?}");
+        assert!(space.required <= GB + 2 * MB, "{space:?}");
+    }
+
+    #[test]
+    fn a_download_that_does_not_fit_is_still_refused() {
+        let folder = Folder::new();
+        let free = |_: &Path| Some(GB + 3 * MB);
+        let space = download_disk_space_with(&folder.download(), None, &free).unwrap();
+        assert!(!space.enough);
+        assert_eq!(space.required, GB + 7 * MB);
+    }
+
+    /// Other files next to the download don't count while its folder has no
+    /// name yet.
+    #[test]
+    fn a_download_without_a_folder_counts_only_its_bytes() {
+        let folder = Folder::new();
+        std::fs::write(folder.0.join("other.bin"), vec![1u8; 6 * MB as usize]).unwrap();
+        let mut download = folder.download();
+        download.remove("folderName");
+        let free = |_: &Path| Some(GB + 3 * MB);
+        let space = download_disk_space_with(&download, None, &free).unwrap();
+        assert!(!space.enough);
+        assert_eq!(space.required, GB + 7 * MB);
+    }
+
+    /// The holes of a sparse file still need space.
+    #[test]
+    fn a_sparse_file_counts_only_what_it_holds() {
+        let folder = Folder::new();
+        let path = folder.0.join("Game/data/a.bin");
+        let file = std::fs::File::create(&path).unwrap();
+        #[cfg(windows)]
+        {
+            use std::os::windows::io::AsRawHandle;
+            use windows_sys::Win32::System::IO::DeviceIoControl;
+            use windows_sys::Win32::System::Ioctl::FSCTL_SET_SPARSE;
+            let mut returned = 0;
+            let ok = unsafe {
+                DeviceIoControl(
+                    file.as_raw_handle() as _,
+                    FSCTL_SET_SPARSE,
+                    std::ptr::null(),
+                    0,
+                    std::ptr::null_mut(),
+                    0,
+                    &mut returned,
+                    std::ptr::null_mut(),
+                )
+            };
+            assert_ne!(ok, 0);
+        }
+        file.set_len(64 * MB).unwrap();
+        assert!(allocated_size(&path) < MB);
     }
 }
