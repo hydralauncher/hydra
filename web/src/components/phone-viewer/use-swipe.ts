@@ -160,6 +160,7 @@ export function useSwipe(
     let isPinching = false;
     let lastTap: Sample | null = null;
     let tapTimeout: ReturnType<typeof setTimeout> | undefined;
+    let hasLastTapRun = false;
 
     const settle = () => {
       gestureRef.current = null;
@@ -294,11 +295,16 @@ export function useSwipe(
         getDistance(sample, lastTap) < DOUBLE_TAP_PX;
       if (isDoubleTap && zoom.start()) {
         lastTap = null;
+        if (hasLastTapRun) latestRef.current.onTap();
         zoom.toggle(sample, !latestRef.current.isReducedMotion);
         return;
       }
       lastTap = sample;
-      tapTimeout = setTimeout(() => latestRef.current.onTap(), DOUBLE_TAP_MS);
+      hasLastTapRun = false;
+      tapTimeout = setTimeout(() => {
+        hasLastTapRun = true;
+        latestRef.current.onTap();
+      }, DOUBLE_TAP_MS);
     };
 
     const onClick = (event: MouseEvent) => {
