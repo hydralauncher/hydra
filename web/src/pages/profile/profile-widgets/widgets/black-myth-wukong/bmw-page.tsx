@@ -155,6 +155,7 @@ function PageImage({
         width: w,
         height: t,
       });
+      if (!alive()) return;
       if (NO_PERSPECTIVE) {
         painter = tiltedPainter(
           painter,
@@ -164,7 +165,6 @@ function PageImage({
           h
         );
       }
-      if (!alive()) return;
       painter.paint(0);
       (NO_PERSPECTIVE ? node : box).append(painter.canvas);
       pen.current = painter;
