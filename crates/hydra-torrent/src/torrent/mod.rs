@@ -696,7 +696,7 @@ impl Engine {
                 .and_then(|id| self.downloads.get(id))
                 .and_then(|d| Self::status(d).ok())
                 .unwrap_or(Value::Null),
-            "picked_files" => self.picked_files(&request.params).unwrap_or(Value::Null),
+            "download_files" => self.download_files(&request.params).unwrap_or(Value::Null),
             "torrent_files" => {
                 self.files(request);
                 return;
@@ -712,14 +712,14 @@ impl Engine {
         };
         let _ = request.reply.send(Ok(result));
     }
-    /// The paths (inside the save path) and sizes of a download's files. Null
-    /// until its metadata is known.
-    fn picked_files(&self, params: &Value) -> Result<Value> {
-        let download = params["game_id"]
+    /// The paths (inside the save path) and sizes of the files at
+    /// `file_indices` of a download, or of all its files. Null until its
+    /// metadata is known.
+    fn download_files(&self, params: &Value) -> Result<Value> {
+        let indices = validation::indices(&params["file_indices"])?;
+        let Some(download) = params["game_id"]
             .as_str()
-            .and_then(|id| self.downloads.get(id));
-        let (Some(download), Some(indices)) =
-            (download, validation::indices(&params["file_indices"])?)
+            .and_then(|id| self.downloads.get(id))
         else {
             return Ok(Value::Null);
         };
@@ -727,10 +727,12 @@ impl Engine {
             return Ok(Value::Null);
         }
         let (_, _, count) = download.handle.info()?;
-        indices
-            .into_iter()
-            .filter_map(|index| i32::try_from(index).ok())
-            .filter(|index| (0..count).contains(index))
+        (0..count)
+            .filter(|index| {
+                indices
+                    .as_ref()
+                    .is_none_or(|picked| picked.binary_search(&i64::from(*index)).is_ok())
+            })
             .map(|index| {
                 let (path, length) = download.handle.file(index)?;
                 Ok(json!({"path": path, "length": length}))

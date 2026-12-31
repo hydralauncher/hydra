@@ -25,9 +25,9 @@ pub struct DiskSpace {
     pub enough: bool,
 }
 
-/// A file the user picked from a torrent, and its size once complete.
+/// A file a torrent download fills, and its size once complete.
 #[derive(Clone, Debug, PartialEq)]
-pub struct PickedFile {
+pub struct TorrentFile {
     pub path: PathBuf,
     pub size: u64,
 }
@@ -183,12 +183,12 @@ pub fn disk_usage(path: &Path) -> Option<DiskUsage> {
 }
 
 /// [`download_disk_space`] with the free space source as a parameter, and
-/// the files the user picked (None when they aren't known).
+/// the files the torrent fills (None when they aren't known).
 pub fn download_disk_space_with(
     download: &Download,
     live: Option<Live>,
     free_space: &dyn Fn(&Path) -> Option<u64>,
-    picked_files: &dyn Fn() -> Option<Vec<PickedFile>>,
+    torrent_files: &dyn Fn() -> Option<Vec<TorrentFile>>,
 ) -> Option<DiskSpace> {
     let base = PathBuf::from(
         download
@@ -217,14 +217,15 @@ pub fn download_disk_space_with(
     // The space the files already hold is not needed again. Reading it walks
     // the folder, so only a download about to be refused pays for it.
     if free < required && epic_size.is_none() {
-        // the folder can also hold files the user did not pick
-        let allocated: u64 = if torrent::selected_indices(download).is_some() {
-            picked_files()
-                .unwrap_or_default()
+        // the folder can also hold files that are not part of the download
+        let allocated: u64 = if let Some(files) = torrent_files() {
+            files
                 .iter()
                 // the engine keeps the extra bytes of a file that was longer
                 .map(|file| allocated_size(&file.path).min(file.size))
                 .sum()
+        } else if torrent::selected_indices(download).is_some() {
+            0
         } else {
             folder.map_or(0, |folder| allocated_size(&base.join(folder)))
         };
@@ -273,11 +274,11 @@ impl Manager {
     }
 
     fn disk_space(&self, download: &Download, live: Option<Live>) -> Option<DiskSpace> {
-        let picked_files = || self.picked_torrent_files(download);
+        let torrent_files = || self.torrent_download_files(download);
         let source = self.disk().free_source.clone();
         match source {
-            Some(source) => download_disk_space_with(download, live, &*source, &picked_files),
-            None => download_disk_space_with(download, live, &free_space, &picked_files),
+            Some(source) => download_disk_space_with(download, live, &*source, &torrent_files),
+            None => download_disk_space_with(download, live, &free_space, &torrent_files),
         }
     }
 
@@ -520,8 +521,8 @@ mod tests {
         }
     }
 
-    fn space(download: &Download, picked: Option<Vec<PickedFile>>) -> DiskSpace {
-        download_disk_space_with(download, None, &|_| Some(FREE), &|| picked.clone()).unwrap()
+    fn space(download: &Download, files: Option<Vec<TorrentFile>>) -> DiskSpace {
+        download_disk_space_with(download, None, &|_| Some(FREE), &|| files.clone()).unwrap()
     }
 
     fn assert_refused(space: DiskSpace) {
@@ -563,7 +564,7 @@ mod tests {
         let download = folder.selective_download();
         let picked = |size| {
             let path = folder.0.join("Game/data/picked.bin");
-            Some(vec![PickedFile { path, size }])
+            Some(vec![TorrentFile { path, size }])
         };
         assert_refused(space(&download, picked(TOTAL)));
         assert_refused(space(&download, None));
@@ -571,6 +572,20 @@ mod tests {
         assert!(space(&download, picked(TOTAL)).enough);
         // a longer file from before holds bytes the torrent never fills
         assert_refused(space(&download, picked(DOWNLOADED)));
+    }
+
+    /// A whole torrent's folder can hold other files too, such as mods.
+    #[test]
+    fn a_whole_torrent_does_not_count_other_files() {
+        let folder = Folder::new();
+        folder.fill("Game/data/other.bin");
+        let files = vec![TorrentFile {
+            path: folder.0.join("Game/data/a.bin"),
+            size: TOTAL,
+        }];
+        assert_refused(space(&folder.download(), Some(files.clone())));
+        folder.fill("Game/data/a.bin");
+        assert!(space(&folder.download(), Some(files)).enough);
     }
 
     /// The download goes on writing while its files are read.
