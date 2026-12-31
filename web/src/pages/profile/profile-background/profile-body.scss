@@ -130,6 +130,8 @@ $edge: max(
   }
 
   &--panel {
+    --widget-outline: rgba(255, 255, 255, 0.035);
+
     .profile-content__section {
       padding-inline: calc(#{globals.$page-gutter} + #{$panel-padding});
 
