@@ -174,6 +174,9 @@ struct Source<'a> {
     seed: bool,
     /// Only upload until its files are checked, however long that takes
     verify: bool,
+    /// Never take over the torrent a metadata lookup holds: it would not
+    /// check the files, or only go on with a check that was stopped
+    fresh: bool,
     selective: bool,
     trackers: &'a [String],
 }
@@ -572,9 +575,9 @@ impl Engine {
         Ok(handle)
     }
     /// A game download whose torrent a metadata lookup still holds in
-    /// another folder (the temp folder): remove that torrent and add it
-    /// again, so the download is saved where the user asked. It starts with
-    /// the metadata and peers the lookup found.
+    /// another folder (the temp folder), or whose files must be checked:
+    /// remove that torrent and add it again, so the download is saved where
+    /// the user asked. It starts with the metadata and peers the lookup found.
     fn replace_unowned_handle(
         &mut self,
         handle: Handle,
@@ -586,7 +589,7 @@ impl Engine {
         if game.is_none() {
             return Ok((handle, None));
         }
-        let Some(index) = self.unowned_entry_elsewhere(&handle, source.path)? else {
+        let Some(index) = self.unowned_entry_to_replace(&handle, source)? else {
             return Ok((handle, None));
         };
         if resume.is_none() {
@@ -615,14 +618,16 @@ impl Engine {
             }
         }
     }
-    fn unowned_entry_elsewhere(&self, handle: &Handle, path: &str) -> Result<Option<usize>> {
+    fn unowned_entry_to_replace(&self, handle: &Handle, source: &Source) -> Result<Option<usize>> {
         for (index, entry) in self.pool.iter().enumerate() {
             if handle.same(&entry.handle)? {
                 let owned = self
                     .downloads
                     .values()
                     .any(|d| Rc::ptr_eq(&d.handle, &entry.handle));
-                return Ok((!owned && entry.save_path != path).then_some(index));
+                return Ok(
+                    (!owned && (source.fresh || entry.save_path != source.path)).then_some(index)
+                );
             }
         }
         Ok(None)
@@ -749,6 +754,7 @@ impl Engine {
             path: &temp,
             seed: true,
             verify: false,
+            fresh: false,
             selective: false,
             trackers: &trackers,
         };
@@ -951,6 +957,7 @@ impl Engine {
                 path,
                 seed,
                 verify,
+                fresh: verify || stopped_check,
                 selective: indices.is_some(),
                 trackers: &trackers,
             };
@@ -1134,5 +1141,35 @@ mod tests {
         assert_eq!(progress(CHECKING_FILES_STATE, 0.75, 10, 100), 0.75);
         assert_eq!(progress(DOWNLOADING_STATE, 0.75, 10, 100), 0.1);
         assert_eq!(progress(DOWNLOADING_STATE, 0.75, 0, 0), 0.75);
+    }
+
+    #[test]
+    fn a_verification_does_not_take_over_a_metadata_lookup() {
+        let settings = "enable_dht=0\nenable_lsd=0\nenable_upnp=0\nenable_natpmp=0\n\
+            listen_interfaces=127.0.0.1:0\n";
+        let mut engine = Engine::new(Options {
+            settings: settings.into(),
+            ..Options::default()
+        })
+        .unwrap();
+        let request = |method: &str, params: Value| Request {
+            method: method.into(),
+            params,
+            reply: oneshot::channel().0,
+        };
+        let magnet = "magnet:?xt=urn:btih:00000000000000000000000000000000000000a1";
+        let temp = std::env::temp_dir().to_string_lossy().into_owned();
+        engine.files(request("files", json!({ "magnet": magnet, "url": magnet })));
+        assert_eq!(engine.jobs.len(), 1);
+        let looked_up = engine.jobs[0].handle.clone();
+
+        // in the lookup's own folder: the torrent would be reused as it is
+        let params = json!({ "url": magnet, "save_path": temp });
+        engine.start(request("action", params), "custom:1".into(), Start::Verify);
+        let checked = &engine.downloads["custom:1"];
+        assert!(checked.verifying);
+        assert!(!Rc::ptr_eq(&checked.handle, &looked_up));
+        assert!(Rc::ptr_eq(&checked.handle, &engine.jobs[0].handle));
+        assert_eq!(engine.pool.len(), 1);
     }
 }
