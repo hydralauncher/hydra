@@ -70,8 +70,9 @@ type View =
   | {
       kind: "folder";
       path: string | null;
-      /** The folder the player comes from: its row takes the focus, else the first one does. */
+      /** What takes the focus: the row of the folder the player comes from, else the first one from `after` on. */
       from?: string;
+      after?: number;
       /** The focus stays where it is. */
       still?: boolean;
     }
@@ -80,9 +81,13 @@ type View =
 /** Steam's handle on a part of the dialog, to move the focus there. */
 type Nav = { TakeFocus(): boolean };
 
-/** The first folder, and the last ones: a deep folder's whole trail doesn't fit. */
+/** The folders of a trail that fit, and how many of its last ones stay when it is cut. */
+const TRAIL_FITS = 4;
+const TRAIL_END = 2;
+
+/** The first folder and the last ones, when the whole trail doesn't fit. */
 function shortTrail(trail: string[]): string[] {
-  return trail.length > 4 ? [trail[0], "…", ...trail.slice(-2)] : trail;
+  return trail.length > TRAIL_FITS ? [trail[0], "…", ...trail.slice(-TRAIL_END)] : trail;
 }
 
 function Picker({
@@ -106,6 +111,8 @@ function Picker({
   const asked = useRef(0);
   // how many entries to ask for: more than the backend's first page once the player asks
   const [listed, setListed] = useState<number | null>(null);
+  // the same of each folder, so the way back finds the row it left
+  const listedOf = useRef(new Map<string, number>());
   const confirmed = useDialogUsage("save_picker");
   const placesNav = useRef<Nav | null>(null);
   const listNav = useRef<Nav | null>(null);
@@ -159,8 +166,12 @@ function Picker({
     closeModal?.();
   };
   const showMore = () => {
+    if (!here) return;
     click("picker_show_more");
-    setListed((data?.entries.length ?? 0) + MORE);
+    const shown = here.entries.length;
+    listedOf.current.set(here.path, shown + MORE);
+    setListed(shown + MORE);
+    setView({ kind: "folder", path: here.path, after: shown });
   };
   const showChanged = () => {
     click("picker_place");
@@ -168,7 +179,7 @@ function Picker({
     else setView({ kind: "changed" });
   };
   const show = (path: string, focus?: { from?: string; still?: boolean }) => {
-    setListed(null);
+    setListed(listedOf.current.get(path) ?? null);
     setView({ kind: "folder", path, ...focus });
   };
   const open = (path: string, button: "picker_place" | "picker_open_folder") => {
@@ -187,6 +198,10 @@ function Picker({
   const here = view.kind === "folder" ? data : null;
   // `data` is still the folder before the one that didn't open
   const failed = !!failure && view.kind === "folder" && !!here && view.path !== here.path ? view.path : null;
+  // the folder inside this one that still loads
+  const opening =
+    loading && view.kind === "folder" && here && view.path?.startsWith(`${here.path}/`) ? view.path : null;
+  const inside = failed ?? opening;
   const above = here && here.trail.length > 1 ? here.parent : null;
   const inPlace = (place: BrowsePlace) =>
     !!here && (here.path === place.path || here.path.startsWith(`${place.path}/`));
@@ -201,8 +216,8 @@ function Picker({
   };
   // B leaves one folder at a time, then the list, and only then the dialog
   const back = () => {
-    if (here && failed) {
-      show(here.path, { from: failed });
+    if (here && inside) {
+      show(here.path, { from: inside });
     } else if (here && above) {
       click("picker_up");
       show(above, { from: here.path });
@@ -216,8 +231,7 @@ function Picker({
   // puts the focus on whatever has the number of the row that went away.
   const landing = (() => {
     if (!here || view.kind !== "folder" || view.still) return undefined;
-    if (listed !== null) return here.entries.slice(listed - MORE).find(usable);
-    return here.entries.find((item) => item.path === view.from) ?? here.entries.find(usable);
+    return here.entries.find((item) => item.path === view.from) ?? here.entries.slice(view.after).find(usable);
   })();
 
   const meta = (size: number | null, at: string | null) =>
@@ -273,7 +287,7 @@ function Picker({
         className="hydra-picker"
         style={{ display: "flex", flexDirection: "column" }}
         onCancelButton={back}
-        onCancelActionDescription={above && !failed ? "Up one folder" : undefined}
+        onCancelActionDescription={above && !inside ? "Up one folder" : undefined}
       >
         <div style={{ fontSize: 22, lineHeight: "28px", fontWeight: 700, color: "#fff" }}>Save location</div>
         <div style={{ marginTop: 6, fontSize: 14, lineHeight: "20px", color: MUTED }}>
