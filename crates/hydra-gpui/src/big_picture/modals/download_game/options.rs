@@ -38,7 +38,6 @@ fn downloader_name(downloader: Downloader) -> &'static str {
         Downloader::Torrent => "Torrent",
         Downloader::Gofile => "Gofile",
         Downloader::PixelDrain => "PixelDrain",
-        Downloader::Datanodes => "Datanodes",
         Downloader::Mediafire => "Mediafire",
         Downloader::TorBox => "TorBox",
         Downloader::Hydra => "Nimbus",

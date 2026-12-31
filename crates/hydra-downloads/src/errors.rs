@@ -95,7 +95,7 @@ pub enum DlError {
     Message(String),
     /// A provider answered with an error status.
     Http { status: u16, body: Option<Value> },
-    /// A Hydra API call failed (the Datanodes / VikingFile unlocks).
+    /// A Hydra API call failed (the VikingFile unlock).
     Api(ApiError),
     /// A Hydra API call needs an active subscription the user doesn't have.
     SubscriptionRequired,
@@ -213,10 +213,10 @@ pub fn is_debrid_pending(error: &DlError, downloader: Downloader) -> bool {
 }
 
 fn hydra_unlock(downloader: Downloader) -> bool {
-    matches!(downloader, Downloader::Datanodes | Downloader::VikingFile)
+    matches!(downloader, Downloader::VikingFile)
 }
 
-/// The key for a failed Hydra API unlock (Datanodes, VikingFile).
+/// The key for a failed Hydra API unlock (VikingFile).
 fn hydra_unlock_error(status: u16, body: Option<&Value>, downloader: Downloader) -> Option<String> {
     if !hydra_unlock(downloader) {
         return None;
