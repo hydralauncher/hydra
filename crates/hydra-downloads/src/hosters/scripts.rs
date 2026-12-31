@@ -59,6 +59,9 @@ pub struct Manifest {
     icon: Option<Icon>,
     file: String,
     sha256: String,
+    /// Set for a script the user added
+    #[serde(skip)]
+    from_user: bool,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -89,20 +92,21 @@ impl Manifest {
             .collect()
     }
 
-    /// The sites whose links it opens, without `www.`.
+    /// The sites whose links it opens, without `www.`; `*` for any. A pattern
+    /// without a site is shown as it is, except that the regular expressions of
+    /// Hydra's own scripts only open links of their hosts.
     pub fn sites(&self) -> Vec<String> {
         let mut sites: Vec<String> = Vec::new();
         for entry in &self.matches {
-            let site = entry
-                .as_str()
-                .and_then(|link| link.split_once("://"))
-                .and_then(|(_, rest)| rest.split(['/', '?', '*']).next())
-                .map(|site| site.strip_prefix("www.").unwrap_or(site))
-                .filter(|site| !site.is_empty());
-            // A regular expression has no name to show; its hosts do.
-            let named = match site {
-                Some(site) => vec![site.to_string()],
-                None => self.hosts.clone(),
+            let named = match (entry.as_str(), entry.get("regex").and_then(Value::as_str)) {
+                (Some(link), _) => {
+                    let site = link.split_once("://").map_or(link, |(_, rest)| {
+                        rest.split(['/', '?']).next().unwrap_or_default()
+                    });
+                    vec![site.strip_prefix("www.").unwrap_or(site).to_string()]
+                }
+                (None, Some(regex)) if self.from_user => vec![regex.to_string()],
+                _ => self.hosts.clone(),
             };
             for site in named {
                 if !sites.contains(&site) {
@@ -242,6 +246,8 @@ pub struct Scripts {
     storage: PathBuf,
     /// By key. Locked while a script is looked up for a call or removed.
     turns: Mutex<HashMap<String, Turn>>,
+    /// Held from reading the scripts to publishing them
+    publishing: Mutex<()>,
     /// One update at a time
     updating: tokio::sync::Mutex<()>,
 }
@@ -261,6 +267,7 @@ impl Scripts {
             user: UserScripts::open(&folder),
             storage: folder.join("storage"),
             turns: Mutex::default(),
+            publishing: Mutex::default(),
             updating: tokio::sync::Mutex::default(),
         }
     }
@@ -311,6 +318,10 @@ impl Scripts {
 
     /// Offers the scripts' links in the download options.
     fn publish(&self) {
+        let _publishing = self
+            .publishing
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         registry::publish(
             self.entries()
                 .into_iter()

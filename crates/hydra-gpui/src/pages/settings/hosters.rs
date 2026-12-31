@@ -61,6 +61,8 @@ struct Review {
 #[derive(Default)]
 pub struct State {
     entries: Vec<Entry>,
+    /// The registry's revision that `entries` were read at
+    revision: u64,
     /// By the hoster's key and the setting's name
     fields: HashMap<(String, String), Field>,
     /// How much of a hoster's settings shows
@@ -267,13 +269,19 @@ fn modal_buttons() -> gpui::Div {
 }
 
 impl SettingsPage {
-    pub(super) fn refresh_hosters(&mut self, cx: &mut Context<Self>) {
+    /// What the app has now. Fields the user is typing in stay.
+    fn read_hosters(&mut self, cx: &mut Context<Self>) {
+        self.hosters.revision = hydra_core::hosters::revision();
         self.hosters.entries = hosters::entries();
         for entry in self.hosters.entries.clone() {
             for name in entry.manifest.settings.keys() {
                 self.hoster_field(&entry.key, name, cx);
             }
         }
+    }
+
+    pub(super) fn refresh_hosters(&mut self, cx: &mut Context<Self>) {
+        self.read_hosters(cx);
         // The first list hasn't arrived, for example because Hydra started
         // offline.
         if !self.hosters.entries.iter().any(|e| e.user.is_none()) {
@@ -326,12 +334,7 @@ impl SettingsPage {
             }
             let _ = weak.update(cx, |page, cx| {
                 page.hosters.updating = false;
-                page.hosters.entries = hosters::entries();
-                for entry in page.hosters.entries.clone() {
-                    for name in entry.manifest.settings.keys() {
-                        page.hoster_field(&entry.key, name, cx);
-                    }
-                }
+                page.read_hosters(cx);
                 let waiting = page
                     .hosters
                     .entries
@@ -363,10 +366,13 @@ impl SettingsPage {
         let Some(field) = self.hosters.fields.get_mut(id) else {
             return;
         };
-        field.saved = field.text.trim().to_string();
-        let text = field.saved.clone();
-        hosters::set_setting(&id.0, &id.1, &text, cx);
-        toast::success(tr("settings.changes_saved"), cx);
+        let text = field.text.trim().to_string();
+        if hosters::set_setting(&id.0, &id.1, &text, cx) {
+            field.saved = text;
+            toast::success(tr("settings.changes_saved"), cx);
+        } else {
+            toast::error(tr("settings.changes_save_failed"), cx);
+        }
         cx.notify();
     }
 
@@ -924,6 +930,10 @@ impl SettingsPage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        // The app also updates the scripts by itself.
+        if self.hosters.revision != hydra_core::hosters::revision() {
+            self.read_hosters(cx);
+        }
         let updating = self.hosters.updating;
         let (user, own): (Vec<Entry>, Vec<Entry>) = self
             .hosters

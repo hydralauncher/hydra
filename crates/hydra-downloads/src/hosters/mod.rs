@@ -26,6 +26,8 @@ use crate::errors::{DlError, DlResult};
 /// The /features flag that turns on multi-part hoster downloads.
 pub const MULTIPART_HOSTER_DOWNLOADS_FEATURE: &str = "MULTIPART_HOSTER_DOWNLOADS";
 
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
+
 /// What the hosters need from the app.
 #[derive(Clone)]
 pub struct Context {
@@ -44,7 +46,7 @@ pub(crate) fn client() -> &'static reqwest::Client {
 fn client_builder() -> reqwest::ClientBuilder {
     reqwest::Client::builder()
         .user_agent(crate::user_agent::browser())
-        .connect_timeout(Duration::from_secs(20))
+        .connect_timeout(CONNECT_TIMEOUT)
 }
 
 /// A blocking Hydra API call off the async runtime.

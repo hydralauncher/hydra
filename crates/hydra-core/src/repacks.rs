@@ -4,7 +4,7 @@
 use std::borrow::Cow;
 use std::collections::HashSet;
 
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
 use crate::hosters;
 
@@ -264,6 +264,9 @@ pub fn is_archive_org_file_uri(uri: &str) -> bool {
 
 // ---- repacks -------------------------------------------------------------
 
+/// The field of a repack with the links its hosters found offline.
+const OFFLINE_LINKS: &str = "offlineLinks";
+
 /// Hoster downloaders that can fetch every part of a URI group in order.
 const MULTIPART_DOWNLOADERS: [Downloader; 7] = [
     Downloader::Gofile,
@@ -388,30 +391,25 @@ pub fn filter_downloadable(
         .collect()
 }
 
-/// Add the links the hosters reported offline to `unavailableUris`.
-pub fn apply_hoster_availability(repacks: &mut [Value], results: &[(String, bool)]) {
-    let unavailable: HashSet<&str> = results
-        .iter()
-        .filter(|(_, ok)| !ok)
-        .map(|(u, _)| u.as_str())
+/// Keeps what the hosters said about a repack's links: the ones each of them
+/// found offline. Another hoster may still open the same link.
+pub fn apply_hoster_availability(repack: &mut Value, results: &[(Downloader, String, bool)]) {
+    let offline = results.iter().filter(|(_, _, online)| !online);
+    let offline: Vec<Value> = offline
+        .map(|(downloader, uri, _)| json!([downloader.number(), uri]))
         .collect();
-    if unavailable.is_empty() {
-        return;
+    if let Value::Object(repack) = repack {
+        repack.insert(OFFLINE_LINKS.into(), Value::Array(offline));
     }
-    for repack in repacks.iter_mut() {
-        let Value::Object(map) = repack else { continue };
-        let known = strings(map.get("unavailableUris"));
-        let extra: Vec<String> = strings(map.get("uris"))
-            .into_iter()
-            .filter(|uri| unavailable.contains(uri.as_str()) && !known.contains(uri))
-            .collect();
-        if extra.is_empty() {
-            continue;
-        }
-        let mut all = known;
-        all.extend(extra);
-        map.insert("unavailableUris".into(), Value::from(all));
-    }
+}
+
+/// Whether a link isn't known to be offline for `downloader`.
+fn is_online(repack: &Map<String, Value>, uri: &str, downloader: Downloader) -> bool {
+    let has = |key: &str, link: Value| {
+        let links = repack.get(key).and_then(Value::as_array);
+        links.is_some_and(|links| links.contains(&link))
+    };
+    !has("unavailableUris", json!(uri)) && !has(OFFLINE_LINKS, json!([downloader.number(), uri]))
 }
 
 /// A repack's availability: "online" | "partial" | "offline"
@@ -456,12 +454,11 @@ pub fn download_options(
     ctx: &OptionsContext,
     enabled: &[Downloader],
 ) -> Vec<DownloadOption> {
-    let unavailable: HashSet<String> = strings(repack.get("unavailableUris")).into_iter().collect();
     // (has an available link, has an unavailable link)
     let mut found: Vec<(Downloader, bool, bool)> = Vec::new();
     for uri in strings(repack.get("uris")) {
-        let ok = !unavailable.contains(&uri);
         for downloader in downloaders_for_uri(&uri) {
+            let ok = is_online(repack, &uri, downloader);
             match found.iter_mut().find(|(d, _, _)| *d == downloader) {
                 Some(entry) => {
                     entry.1 |= ok;
@@ -574,16 +571,15 @@ pub fn uri_for(repack: &Map<String, Value>, downloader: Downloader) -> Option<St
 
 /// The links `downloader` supports that aren't known to be offline.
 pub fn online_uris(repack: &Map<String, Value>, downloader: Downloader) -> Vec<String> {
-    let unavailable = strings(repack.get("unavailableUris"));
     let mut uris = strings(repack.get("uris"));
-    uris.retain(|uri| !unavailable.contains(uri) && downloaders_for_uri(uri).contains(&downloader));
+    uris.retain(|uri| {
+        downloaders_for_uri(uri).contains(&downloader) && is_online(repack, uri, downloader)
+    });
     uris
 }
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
-
     use super::*;
 
     const GOFILE: &str = "https://gofile.io/d/abc";
@@ -628,10 +624,14 @@ mod tests {
         let mut repack = json!({ "uris": [first, second] });
         let uri = |repack: &Value| uri_for(repack.as_object().unwrap(), Downloader::Gofile);
         assert_eq!(uri(&repack).as_deref(), Some(first));
-        let offline = |link: &str| vec![(link.to_string(), false)];
-        apply_hoster_availability(std::slice::from_mut(&mut repack), &offline(first));
+        let offline = |link: &str| (Downloader::Gofile, link.to_string(), false);
+        // what another hoster can't open says nothing about this one
+        let other = (Downloader::PixelDrain, first.to_string(), false);
+        apply_hoster_availability(&mut repack, &[other]);
+        assert_eq!(uri(&repack).as_deref(), Some(first));
+        apply_hoster_availability(&mut repack, &[offline(first)]);
         assert_eq!(uri(&repack).as_deref(), Some(second));
-        apply_hoster_availability(std::slice::from_mut(&mut repack), &offline(second));
+        apply_hoster_availability(&mut repack, &[offline(first), offline(second)]);
         assert_eq!(uri(&repack).as_deref(), Some(first));
         let ctx = OptionsContext::default();
         let options = download_options(repack.as_object().unwrap(), &ctx, &[Downloader::Gofile]);

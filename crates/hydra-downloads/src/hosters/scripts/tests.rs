@@ -596,6 +596,22 @@ async fn a_script_checks_links() {
     let _ = std::fs::remove_dir_all(folder);
 }
 
+#[test]
+fn the_sites_are_the_links_a_script_opens() {
+    let sites = |matches: Value, from_user: bool| {
+        let mut manifest = call(PathBuf::new(), "").manifest;
+        manifest.hosts = vec!["api.example".into()];
+        manifest.matches = matches.as_array().unwrap().clone();
+        manifest.from_user = from_user;
+        manifest.sites()
+    };
+    let links = serde_json::json!(["https://www.a.example/*", "https://*.b.example/x", "*"]);
+    assert_eq!(sites(links, true), ["a.example", "*.b.example", "*"]);
+    let regex = serde_json::json!([{ "regex": "^https://.*" }]);
+    assert_eq!(sites(regex.clone(), true), ["^https://.*"]);
+    assert_eq!(sites(regex, false), ["api.example"]);
+}
+
 #[tokio::test]
 async fn two_scripts_never_share_a_number() {
     let (server, folder) = (Server::start(), folder("numbers"));
@@ -620,10 +636,12 @@ async fn two_scripts_never_share_a_number() {
 /// ends before the next call begins.
 #[tokio::test]
 async fn a_running_call_keeps_its_turn_and_no_removed_storage() {
+    const CALL_MS: u64 = 300;
+    const DURING_CALL: Duration = Duration::from_millis(CALL_MS / 2);
     let (server, folder) = (Server::start(), folder("turns"));
     let script = user_script("1", r#"["mine.example"]"#).replace(
         "async unlock(url, ctx) {",
-        "async unlock(url, ctx) { ctx.storage.set('a', 1); await ctx.sleep(300);",
+        &format!("async unlock(url, ctx) {{ ctx.storage.set('a', 1); await ctx.sleep({CALL_MS});"),
     );
     server.put("/mine.js", "", script);
     let list = List::with(folder.clone(), String::new(), Vec::new());
@@ -636,14 +654,14 @@ async fn a_running_call_keeps_its_turn_and_no_removed_storage() {
 
     // given up: its worker still has the turn until it saved
     let given_up = scripts.unlock(mine, "https://mine.example/1");
-    let _ = tokio::time::timeout(Duration::from_millis(150), given_up).await;
+    let _ = tokio::time::timeout(DURING_CALL, given_up).await;
     let running = scripts.call(mine).unwrap().unwrap().1;
     let _turn = running.lock_owned().await;
     assert!(file.exists());
     drop(_turn);
 
     let remove = async {
-        tokio::time::sleep(Duration::from_millis(150)).await;
+        tokio::time::sleep(DURING_CALL).await;
         scripts.remove("user/mine").unwrap();
         assert!(!file.exists());
     };
@@ -718,14 +736,17 @@ async fn unlocks_real_links() {
 
         // the same script, added by its URL
         let script = format!("https://hosters.hydra-images.net/hosters/{id}.js");
-        let Ok(found) = scripts.find(&script).await else {
-            continue;
+        let found = match scripts.find(&script).await {
+            Ok(found) => found,
+            // It uses the hidden page, which only Hydra's own can.
+            Err(AddError::NotSupported) => continue,
+            Err(error) => panic!("user/{id}: {error:?}"),
         };
         scripts.add(&found).unwrap();
         let mine = registry::downloader(&user_key(id));
         assert!(hydra_core::repacks::downloaders_for_uri(url).contains(&mine));
         let result = scripts.unlock(mine, url).await;
-        println!("user/{id}: {}", result.is_ok_and(|found| found.is_some()));
+        assert!(matches!(result, Ok(Some(_))), "user/{id}: {result:?}");
     }
     let _ = std::fs::remove_dir_all(folder);
 }

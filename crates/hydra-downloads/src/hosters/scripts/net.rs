@@ -17,6 +17,7 @@ use crate::errors::{DlError, DlResult};
 use crate::public_hosts::{self, has_local_address, is_public};
 use crate::user_agent;
 
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
 const DEFAULT_TIMEOUT_MS: u64 = 15_000;
 const LONGEST_TIMEOUT_MS: u64 = 60_000;
 const MOST_REDIRECTS: usize = 10;
@@ -111,7 +112,7 @@ impl Network {
     fn build(hosts: &[String], local: bool) -> DlResult<Network> {
         let client = reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
-            .connect_timeout(Duration::from_secs(20))
+            .connect_timeout(CONNECT_TIMEOUT)
             .dns_resolver(Arc::new(PublicOnly {
                 hosts: hosts.to_vec(),
             }))

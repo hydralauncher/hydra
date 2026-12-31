@@ -1596,6 +1596,7 @@
     "hosters_loading": "Carregando os hosters do Hydra…",
     "hosters_missing": "Não foi possível carregar os hosters do Hydra. Verifique sua conexão e tente novamente.",
     "add_hoster": "Adicionar hoster",
+    "changes_save_failed": "Não foi possível salvar suas alterações",
     "hoster_url": "URL do hoster",
     "hoster_check": "Verificar",
     "hoster_checking": "Verificando…",

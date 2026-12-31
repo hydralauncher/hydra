@@ -72,12 +72,14 @@ fn stored() -> Map<String, Value> {
     }
 }
 
-fn store(hosters: Map<String, Value>, cx: &mut App) {
-    let patch = Map::from_iter([(PREFERENCE.to_string(), Value::Object(hosters))]);
+/// Whether the change is in the database.
+fn store(hosters: Map<String, Value>, cx: &mut App) -> bool {
+    let patch = Map::from_iter([(PREFERENCE.to_string(), json!(hosters))]);
     prefs::update(patch, cx);
     if let Some(scripts) = scripts() {
         scripts.preferences_changed();
     }
+    stored() == hosters
 }
 
 /// The hoster's own object in `hosters`, made when it has none.
@@ -104,15 +106,15 @@ pub fn setting(key: &str, name: &str) -> String {
         .to_string()
 }
 
-/// Saves a setting; an empty one is removed.
-pub fn set_setting(key: &str, name: &str, text: &str, cx: &mut App) {
+/// Saves a setting; an empty one is removed. Whether it worked.
+pub fn set_setting(key: &str, name: &str, text: &str, cx: &mut App) -> bool {
     let mut hosters = stored();
     let settings = hoster(hoster(&mut hosters, key), "settings");
     match text.is_empty() {
         true => settings.remove(name),
         false => settings.insert(name.into(), json!(text)),
     };
-    store(hosters, cx);
+    store(hosters, cx)
 }
 
 /// Loads the new versions of every script.

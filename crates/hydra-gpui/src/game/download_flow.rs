@@ -101,7 +101,7 @@ pub struct Settings {
     /// The check whose answers count; a modal opened later has its own.
     check: Arc<()>,
     /// The links the hosters could tell, and whether they work.
-    pub checked: Vec<(String, bool)>,
+    pub checked: Vec<(Downloader, String, bool)>,
     pub selected: Option<Downloader>,
     /// The user picked a hoster whose links seem to be offline.
     pub picked_offline: bool,
@@ -383,7 +383,7 @@ impl GamePage {
         {
             s.repack = repack.clone();
         }
-        repacks::apply_hoster_availability(std::slice::from_mut(&mut s.repack), &s.checked);
+        repacks::apply_hoster_availability(&mut s.repack, &s.checked);
         s.options = Self::settings_options(&s.repack);
         let available: Vec<Downloader> = s
             .options
@@ -425,7 +425,9 @@ impl GamePage {
                         return;
                     };
                     s.checking.retain(|d| *d != downloader);
-                    s.checked.extend(results);
+                    let results = results.into_iter();
+                    s.checked
+                        .extend(results.map(|(link, online)| (downloader, link, online)));
                     page.refresh_settings_options(cx);
                     cx.notify();
                 });
@@ -622,6 +624,8 @@ impl GamePage {
                         page.close_repacks(cx);
                     }
                     Err(error) => {
+                        // what the hosters answered in the meantime
+                        page.refresh_settings_options(cx);
                         crate::services::download_indicator::cancel(cx);
                         // the error toast: the download error over the reason
                         let message: SharedString = if error.starts_with("download_error_") {

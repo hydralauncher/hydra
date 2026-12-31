@@ -385,24 +385,28 @@ fn read_manifest(mut raw: Value, sha256: &str) -> Result<Manifest, AddError> {
     if manifest.api_version != API_VERSION || !manifest.permissions.is_empty() {
         return Err(AddError::NotSupported);
     }
-    manifest.name = clean(&manifest.name, LONGEST_NAME);
-    manifest.version = clean(&manifest.version, LONGEST_VERSION);
-    for setting in manifest.settings.values_mut() {
-        setting.label = clean(&setting.label, LONGEST_LABEL);
-    }
+    // First, as the rest works through every entry.
     let sizes = [
         manifest.matches.len(),
         manifest.hosts.len(),
         manifest.download_hosts.len(),
         manifest.settings.len(),
     ];
+    if sizes.iter().any(|size| *size > MOST_ENTRIES) {
+        return Err(AddError::NotAHoster);
+    }
+    manifest.from_user = true;
+    manifest.name = clean(&manifest.name, LONGEST_NAME);
+    manifest.version = clean(&manifest.version, LONGEST_VERSION);
+    for setting in manifest.settings.values_mut() {
+        setting.label = clean(&setting.label, LONGEST_LABEL);
+    }
     let valid = list::is_id(&manifest.id)
         && !manifest.name.is_empty()
         && !manifest.matches.is_empty()
         && manifest.links().len() == manifest.matches.len()
         && !manifest.hosts.is_empty()
-        && manifest.reach().iter().all(|host| is_host(host))
-        && sizes.iter().all(|size| *size <= MOST_ENTRIES);
+        && manifest.reach().iter().all(|host| is_host(host));
     valid.then_some(manifest).ok_or(AddError::NotAHoster)
 }
 

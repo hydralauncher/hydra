@@ -611,7 +611,11 @@ impl StorageFile {
     }
 
     fn read(&self) -> Option<Vec<u8>> {
-        std::fs::read(&self.path).ok()
+        let removed = self.removed.lock().unwrap_or_else(PoisonError::into_inner);
+        match *removed {
+            true => None,
+            false => std::fs::read(&self.path).ok(),
+        }
     }
 
     fn write(&self, content: &[u8]) -> DlResult<()> {
