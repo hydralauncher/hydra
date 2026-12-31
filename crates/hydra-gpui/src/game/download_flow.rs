@@ -92,6 +92,11 @@ impl Repacks {
     }
 }
 
+const HOSTER_DOT_SIZE: f32 = 8.;
+/// How much opacity the online dot and its glow lose at the pulse's peak.
+const HOSTER_DOT_FADE: f32 = 0.3;
+const HOSTER_GLOW_FADE: f32 = 0.5;
+
 /// The download settings modal's state.
 pub struct Settings {
     pub repack: Value,
@@ -1463,7 +1468,7 @@ impl GamePage {
                 .child(crate::components::tooltip::attach(
                     div()
                         .id(("downloader-dot", i))
-                        .size(px(8.))
+                        .size(px(HOSTER_DOT_SIZE))
                         .flex_none()
                         .child(if state == 3 {
                             // centred on the dot's box, so nothing moves
@@ -1473,14 +1478,14 @@ impl GamePage {
                         } else {
                             div()
                                 .absolute()
-                                .size(px(8.))
+                                .size(px(HOSTER_DOT_SIZE))
                                 .rounded_full()
-                                .bg(theme::with_alpha(dot, 1.0 - 0.3 * phase))
+                                .bg(theme::with_alpha(dot, 1.0 - HOSTER_DOT_FADE * phase))
                                 .shadow(vec![
                                     BoxShadow::new(
                                         px(0.),
                                         px(0.),
-                                        theme::with_alpha(glow, 1.0 - 0.5 * phase),
+                                        theme::with_alpha(glow, 1.0 - HOSTER_GLOW_FADE * phase),
                                     )
                                     .blur_radius(px(6.)),
                                 ])

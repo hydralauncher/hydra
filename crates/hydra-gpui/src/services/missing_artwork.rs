@@ -1,4 +1,4 @@
-//! After the library loads, its games with no stored shop assets get them
+//! After the library loads, its games with no icon get their shop assets
 //! from the API: a game added from its page or by a download has none, and
 //! only a sync with the account would bring them, so signed out its icon
 //! never came. When some were found, the library reloads. Epic games have
@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 
 use hydra_core::library::{LibraryGame, Presentation};
 use hydra_db::keys;
+use serde_json::Value;
 
 use crate::{app, shell, ui_thread};
 
@@ -81,26 +82,30 @@ fn drain() {
             break;
         };
         found |= fetch(&shop, &object_id);
+        // the wait counts from the answer, not from the queueing
+        with(|q| q.attempted_at.insert((shop, object_id), Instant::now()));
     }
     if found {
         ui_thread::invoke(shell::reload_library);
     }
 }
 
-/// Whether the game had no stored assets and has them now.
+/// Stores the game's artwork; whether it has an icon now. The stored assets
+/// answer while they are fresh, so ones without an icon are asked for again
+/// once they expire.
 fn fetch(shop: &str, object_id: &str) -> bool {
     let db = app::db();
-    let key = keys::game(shop, object_id);
-    if db.get_raw_in(keys::GAME_SHOP_ASSETS, &key).is_some() {
-        return false;
-    }
     let Some(assets) =
         super::game_assets::get_game_assets(&db, &app::api(), shop, object_id, false)
     else {
         return false;
     };
+    let key = keys::game(shop, object_id);
     if let Err(error) = hydra_core::library_actions::fill_artwork(&db, &key, &assets) {
         log::warn!("[MissingArtwork] {key}: {error}");
     }
-    true
+    assets
+        .get("iconUrl")
+        .and_then(Value::as_str)
+        .is_some_and(|url| !url.is_empty())
 }
