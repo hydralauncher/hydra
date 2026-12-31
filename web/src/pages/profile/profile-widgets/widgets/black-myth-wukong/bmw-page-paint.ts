@@ -259,6 +259,81 @@ export async function createPagePainter(
   return painter;
 }
 
+const FLAT_SAMPLES = 4;
+
+export function tiltedPainter(
+  painter: PagePainter,
+  [a, b, c, d, e, f, g, i]: number[],
+  scale: number,
+  width: number,
+  height: number
+): PagePainter {
+  const density = Math.max(1, window.devicePixelRatio);
+  const target = context(
+    Math.round(width * density),
+    Math.round(height * density)
+  );
+  const { width: W, height: H } = target.canvas;
+  const { width: X, height: Y } = painter.canvas;
+  const source = painter.canvas.getContext("2d")!;
+  const tilted = target.createImageData(W, H);
+  const places = new Int32Array(W * H);
+  const samples = new Int32Array(W * H * FLAT_SAMPLES);
+  const outside = X * Y * 4;
+  let count = 0;
+  for (let n = 0; n < W * H; n++) {
+    let hits = 0;
+    for (let s = 0; s < FLAT_SAMPLES; s++) {
+      const px = ((n % W) + 0.25 + (s % 2) / 2) / density / scale;
+      const py =
+        (Math.floor(n / W) + 0.25 + Math.floor(s / 2) / 2) / density / scale;
+      const ux = a - g * px;
+      const uy = d - g * py;
+      const vx = b - i * px;
+      const vy = e - i * py;
+      const area = ux * vy - vx * uy;
+      const u = Math.floor((X * ((px - c) * vy - vx * (py - f))) / area);
+      const v = Math.floor((Y * (ux * (py - f) - (px - c) * uy)) / area);
+      const hit = u >= 0 && u < X && v >= 0 && v < Y;
+      samples[count * FLAT_SAMPLES + s] = hit ? (v * X + u) * 4 : outside;
+      if (hit) hits++;
+    }
+    if (hits) places[count++] = n;
+  }
+  const from = new Uint8Array(outside + 4);
+  const output = tilted.data;
+  return {
+    canvas: target.canvas,
+    progress: painter.progress,
+    paint(t) {
+      this.progress = t;
+      painter.paint(t);
+      from.set(source.getImageData(0, 0, X, Y).data);
+      for (let n = 0, s = 0; n < count; n++) {
+        const to = places[n] * 4;
+        let red = 0;
+        let green = 0;
+        let blue = 0;
+        let alpha = 0;
+        for (const end = s + FLAT_SAMPLES; s < end; s++) {
+          const spot = samples[s];
+          const weight = from[spot + 3];
+          red += from[spot] * weight;
+          green += from[spot + 1] * weight;
+          blue += from[spot + 2] * weight;
+          alpha += weight;
+        }
+        const part = alpha || 1;
+        output[to] = red / part;
+        output[to + 1] = green / part;
+        output[to + 2] = blue / part;
+        output[to + 3] = alpha / FLAT_SAMPLES;
+      }
+      target.putImageData(tilted, 0, 0);
+    },
+  };
+}
+
 const MAX_FRAME_MS = 50;
 
 export const runAnimation = (
