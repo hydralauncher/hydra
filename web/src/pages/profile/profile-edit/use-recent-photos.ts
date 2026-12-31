@@ -43,13 +43,14 @@ export function useRecentPhotos(enabled: boolean): RecentPhoto[] | null {
   useEffect(() => {
     if (!userId || !enabled) return undefined;
     let cancelled = false;
+    const show = (photos: RecentPhoto[]) => {
+      if (!cancelled) setLoaded({ key, photos });
+    };
     loadRecentPhotos(key)
+      .then(show)
       .catch((error) => {
         logger.error("Failed to load recent photos", error);
-        return savedUrl ? [{ url: savedUrl, isCurrent: true }] : [];
-      })
-      .then((photos) => {
-        if (!cancelled) setLoaded({ key, photos });
+        show(savedUrl ? [{ url: savedUrl, isCurrent: true }] : []);
       });
     return () => {
       cancelled = true;

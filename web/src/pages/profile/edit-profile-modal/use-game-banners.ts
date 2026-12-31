@@ -71,11 +71,16 @@ export function useGameBanners(): GameBanner[] | null {
       return undefined;
     }
     let cancelled = false;
-    loadBanners(library).then((found) => {
-      if (cancelled) return;
-      if (found.length > 0) cached = { userId, banners: found };
-      setBanners(found);
-    });
+    loadBanners(library)
+      .then((found) => {
+        if (cancelled) return;
+        if (found.length > 0) cached = { userId, banners: found };
+        setBanners(found);
+      })
+      .catch((error) => {
+        logger.error("Failed to load game banners", error);
+        if (!cancelled) setBanners([]);
+      });
     return () => {
       cancelled = true;
     };
