@@ -109,11 +109,6 @@ $hk-grubfather-frames: 38;
     left: calc(var(--u) * 6);
     text-align: center;
   }
-  @media (prefers-reduced-motion: reduce) {
-    .gb-sprite {
-      animation: none;
-    }
-  }
 }
 
 @keyframes hk-grub-captive {
