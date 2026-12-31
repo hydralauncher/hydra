@@ -1,6 +1,6 @@
 import cn from "classnames";
 import { createBmwWidget, Pane, type CardProps } from "./bmw-widget";
-import { Line, Pic, Txt, bg } from "./bmw-parts";
+import { ShrinkToFitLine, Pic, Txt, bg } from "./bmw-parts";
 import {
   chapterId,
   list,
@@ -81,9 +81,9 @@ function JourneyCard({ data, v }: Readonly<CardProps<JourneyDesign>>) {
           <Txt x={24} y={y} w={330} z={16} className="bmw-gold">
             {part(current)}
           </Txt>
-          <Line x={24} y={y + 20} w={v.w - 150} z={z}>
+          <ShrinkToFitLine x={24} y={y + 20} w={v.w - 150} z={z}>
             {T(tables.chap[current].n)}
-          </Line>
+          </ShrinkToFitLine>
           <dl
             className="bmw-st3"
             style={{

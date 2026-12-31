@@ -74,6 +74,20 @@ function loadFont(
     });
 }
 
+function loadFontOnFirstUse(
+  key: string,
+  family: string,
+  source: string,
+  weight: string | undefined
+) {
+  const face = new FontFace(family, source, { display: "block" });
+  document.fonts.add(face);
+  face.loaded.catch(() => {
+    document.fonts.delete(face);
+    loadFont(key, family, source, weight, 1);
+  });
+}
+
 function loadFonts(base: string, index: AssetIndex) {
   if (typeof FontFace === "undefined") return;
   for (const [name, font] of Object.entries(index.fonts ?? {})) {
@@ -84,17 +98,8 @@ function loadFonts(base: string, index: AssetIndex) {
     const key = `${family}|${font.weight ?? ""}|${source}`;
     if (fonts.has(key)) continue;
     fonts.add(key);
-    if (font.lazy) {
-      /* Too big for everyone: the browser fetches it once a card's text uses it. */
-      const face = new FontFace(family, source, { display: "block" });
-      document.fonts.add(face);
-      face.loaded.catch(() => {
-        document.fonts.delete(face);
-        loadFont(key, family, source, font.weight, 1);
-      });
-      continue;
-    }
-    loadFont(key, family, source, font.weight, 0);
+    if (font.lazy) loadFontOnFirstUse(key, family, source, font.weight);
+    else loadFont(key, family, source, font.weight, 0);
   }
 }
 

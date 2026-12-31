@@ -107,8 +107,7 @@ const MAX_TITLE_WIDTH = 340;
 const MIN_MARK_PX = 34;
 const MIN_RANK_PX = 26;
 
-/* One line of text, set smaller when it is too long for its width. */
-export function Line({
+export function ShrinkToFitLine({
   children,
   ...box
 }: Readonly<ComponentProps<typeof Txt>>) {

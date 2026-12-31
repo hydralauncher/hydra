@@ -1,11 +1,10 @@
 import { createBmwWidget, Pane, type CardProps } from "./bmw-widget";
-import { Fit, Line, Pic, Txt, bg } from "./bmw-parts";
+import { Fit, ShrinkToFitLine, Pic, Txt, bg } from "./bmw-parts";
 import { clockLabel, num, useBmw } from "./bmw-view";
 import { isCompleted, placeOf } from "./bmw-places";
 
 const COMPACT_VALUE_X = 54;
-/* The Russian label is longer and pushes the value to the right. */
-const LONG_LABEL_SHIFT = 14;
+const RUSSIAN_LABEL_SHIFT = 14;
 
 interface SaveDesign {
   r: [number, number, number, number];
@@ -40,7 +39,7 @@ function SaveCard({ data, v }: Readonly<CardProps<SaveDesign>>) {
     : "";
   const { r, x, y, z, nz, pr, cx = 0 } = v;
   const longLabel = view.language.startsWith("ru") && v.vx === COMPACT_VALUE_X;
-  const vx = (v.vx ?? 0) + (longLabel ? LONG_LABEL_SHIFT : 0);
+  const vx = (v.vx ?? 0) + (longLabel ? RUSSIAN_LABEL_SHIFT : 0);
   const width = v.w - x - pr;
   const gold = [
     done && view.t("widget_bmw_completed"),
@@ -122,9 +121,9 @@ function SaveCard({ data, v }: Readonly<CardProps<SaveDesign>>) {
           </>
         ) : (
           <>
-            <Line x={x} y={y[0]} w={width} z={nz}>
+            <ShrinkToFitLine x={x} y={y[0]} w={width} z={nz}>
               {place.name}
-            </Line>
+            </ShrinkToFitLine>
             <Pic
               n="line"
               x={x}
@@ -134,7 +133,7 @@ function SaveCard({ data, v }: Readonly<CardProps<SaveDesign>>) {
               className="bmw-soft"
             />
             {gold && (
-              <Line
+              <ShrinkToFitLine
                 x={x}
                 y={y[0] + nz * 1.32 + 7}
                 w={width}
@@ -142,7 +141,7 @@ function SaveCard({ data, v }: Readonly<CardProps<SaveDesign>>) {
                 className="bmw-gold"
               >
                 {gold}
-              </Line>
+              </ShrinkToFitLine>
             )}
             {row(1, view.w("level"), view.nf(data.level))}
             {row(

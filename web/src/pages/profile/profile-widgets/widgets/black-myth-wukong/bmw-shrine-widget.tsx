@@ -1,5 +1,5 @@
 import { createBmwWidget, Pane, type CardProps } from "./bmw-widget";
-import { Line, Txt, bg } from "./bmw-parts";
+import { ShrinkToFitLine, Txt, bg } from "./bmw-parts";
 import { useBmw } from "./bmw-view";
 import { placeOf } from "./bmw-places";
 
@@ -26,10 +26,10 @@ function ShrineCard({ data, v }: Readonly<CardProps<ShrineDesign>>) {
         <Txt x={22} y={top} w={v.w - 44} z={14.5} className="bmw-dimt">
           {title}
         </Txt>
-        <Line x={22} y={top + 19} w={v.w - 44} z={v.z}>
+        <ShrinkToFitLine x={22} y={top + 19} w={v.w - 44} z={v.z}>
           {place.name}
-        </Line>
-        <Line
+        </ShrinkToFitLine>
+        <ShrinkToFitLine
           x={22}
           y={top + 24 + v.z * 1.25}
           w={v.w - 44}
@@ -38,7 +38,7 @@ function ShrineCard({ data, v }: Readonly<CardProps<ShrineDesign>>) {
         >
           {view.T(chapter?.p)}
           {v.w < CHAPTER_NAME_MIN_WIDTH ? "" : ` · ${view.T(chapter?.n)}`}
-        </Line>
+        </ShrinkToFitLine>
       </Pane>
     </>
   );

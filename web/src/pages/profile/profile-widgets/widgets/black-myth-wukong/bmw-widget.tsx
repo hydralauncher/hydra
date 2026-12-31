@@ -19,7 +19,7 @@ import { pickSizeKey } from "../slot-game/size-key";
 import { WidgetEmpty } from "../widget-empty";
 import type { WidgetProps } from "../widget-props";
 import { EmptyCard } from "./bmw-parts";
-import { BmwContext, languageFile, useBmw, type BmwView } from "./bmw-view";
+import { BmwContext, languagePairFile, useBmw, type BmwView } from "./bmw-view";
 import { hasTables, useBmwSection, useBmwTables } from "./use-bmw";
 import type { BmwTables, BmwWidgetType } from "./bmw-types";
 import "../widget-text.scss";
@@ -260,7 +260,7 @@ function BmwCard<V>({
   const art = useGameArt(assetsBaseUrl);
   const tables = useBmwTables(
     assetsBaseUrl,
-    languageFile("text", i18n.language)
+    languagePairFile("text", i18n.language)
   );
   const [outer, setOuter] = useState<HTMLDivElement | null>(null);
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);

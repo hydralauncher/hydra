@@ -16,7 +16,7 @@ import {
   chapterId,
   FIRST_CHAPTER,
   LAST_CHAPTER,
-  languageFile,
+  languagePairFile,
   list,
   num,
   paragraphsOf,
@@ -306,7 +306,10 @@ const useJournal = createGameText(
 
 function DiaryCard(props: Readonly<CardProps<DiaryDesign>>) {
   const view = useBmw();
-  const journal = useJournal(view.base, languageFile("journal", view.language));
+  const journal = useJournal(
+    view.base,
+    languagePairFile("journal", view.language)
+  );
   if (!journal) return <Background n="bg_notes" />;
   if (!Object.keys(journal.cards).length) {
     return (

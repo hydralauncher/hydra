@@ -15,8 +15,9 @@ const SCROLL_WIDTH = 501.5;
 const SCROLL_HEIGHT = 540;
 const SHEET_WIDTH = 290;
 const SHEET_HEIGHT = 466;
-/* The seal's box is in pixels of a 1024 px picture; this makes it a percentage. */
-const SEAL_UNIT = 10.24;
+const SEAL_PICTURE_PX = 1024;
+
+const sealPercent = (px: number) => `${(px / SEAL_PICTURE_PX) * 100}%`;
 
 interface PageProps {
   id: number | null;
@@ -224,10 +225,10 @@ function PageImage({
             src={view.url(ringName)}
             alt=""
             style={{
-              left: `${ring[0] / SEAL_UNIT}%`,
-              top: `${ring[1] / SEAL_UNIT}%`,
-              width: `${(ring[2] - ring[0]) / SEAL_UNIT}%`,
-              height: `${(ring[3] - ring[1]) / SEAL_UNIT}%`,
+              left: sealPercent(ring[0]),
+              top: sealPercent(ring[1]),
+              width: sealPercent(ring[2] - ring[0]),
+              height: sealPercent(ring[3] - ring[1]),
             }}
           />
         )}

@@ -136,7 +136,6 @@ $reveal: 0.8s steps(24, jump-none);
   }
 }
 
-/* The game sets each language in its own typeface; for Chinese, the closest open one. */
 .bmw-wk:lang(ru) {
   font-family: "PT Wukong", $font;
 }

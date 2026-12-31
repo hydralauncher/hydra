@@ -72,8 +72,7 @@ export const chapterId = (chapter: unknown) => {
 export const paragraphsOf = (texts: string[]) =>
   texts.join("\n").replaceAll(/\n+/g, "\n");
 
-/* The plain file holds English and Portuguese, the others English and their own language. */
-export const languageFile = (name: string, language: string) => {
-  const own = /^(ru|es|zh)/.exec(language);
-  return own ? `${name}-${own[0]}.json` : `${name}.json`;
+export const languagePairFile = (name: string, language: string) => {
+  const ownPairFile = /^(ru|es|zh)/.exec(language);
+  return ownPairFile ? `${name}-${ownPairFile[0]}.json` : `${name}.json`;
 };
