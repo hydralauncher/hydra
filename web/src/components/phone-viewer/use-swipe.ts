@@ -16,6 +16,9 @@ const MIN_BACKDROP_OPACITY = 0.3;
 const PAGE_ZOOMED_SCALE = 1.01;
 const DOUBLE_TAP_MS = 280;
 const DOUBLE_TAP_PX = 40;
+const PAN_SLOP_PX = 10;
+const TRACK_REST_PX = 1;
+const MIN_PINCH_PX = 1;
 const SNAP = "280ms cubic-bezier(0.22, 1, 0.36, 1)";
 
 type Axis = "x" | "y";
@@ -98,6 +101,7 @@ export function useSwipe(
   const shownKeyRef = useRef(activeKey);
   const gestureRef = useRef<Gesture | null>(null);
   const zoomRef = useRef<PictureZoom | null>(null);
+  const cancelTouchesRef = useRef(() => {});
 
   const placeRef = useRef((x: number, y: number, isAnimated: boolean) => {
     const track = trackRef.current;
@@ -121,6 +125,7 @@ export function useSwipe(
     if (isSame || !track) return;
 
     gestureRef.current = null;
+    cancelTouchesRef.current();
     zoomRef.current?.reset(false);
     const place = placeRef.current;
     if (!wasListed || Math.abs(step) !== 1) {
@@ -137,6 +142,7 @@ export function useSwipe(
 
   useEffect(() => {
     if (!isLocked) return;
+    cancelTouchesRef.current();
     zoomRef.current?.reset(true);
     if (!gestureRef.current) return;
     gestureRef.current = null;
@@ -156,11 +162,19 @@ export function useSwipe(
     );
     zoomRef.current = zoom;
     const pointers = new Map<number, Sample>();
+    let pressed: Sample | null = null;
     let hasMoved = false;
     let isPinching = false;
     let lastTap: Sample | null = null;
     let tapTimeout: ReturnType<typeof setTimeout> | undefined;
     let hasLastTapRun = false;
+
+    cancelTouchesRef.current = () => {
+      pointers.clear();
+      isPinching = false;
+      lastTap = null;
+      clearTimeout(tapTimeout);
+    };
 
     const settle = () => {
       gestureRef.current = null;
@@ -170,6 +184,7 @@ export function useSwipe(
     const onPointerDown = (event: PointerEvent) => {
       const start = toSample(event);
       pointers.set(event.pointerId, start);
+      pressed = start;
       hasMoved = pointers.size > 1;
       const isBlocked = latestRef.current.isLocked || isPageZoomed();
       if (hasMoved) {
@@ -180,7 +195,7 @@ export function useSwipe(
       if (event.button !== 0 || isBlocked || zoom.isZoomed) return;
 
       const origin = readTrackOffset(track);
-      hasMoved = Math.abs(origin) > 1;
+      hasMoved = Math.abs(origin) > TRACK_REST_PX;
       if (hasMoved) place(origin, 0, false);
       gestureRef.current = {
         pointerId: event.pointerId,
@@ -224,11 +239,14 @@ export function useSwipe(
         zoom.move(
           getMiddle(previous, other),
           getMiddle(sample, other),
-          getDistance(sample, other) / Math.max(1, getDistance(previous, other))
+          getDistance(sample, other) /
+            Math.max(MIN_PINCH_PX, getDistance(previous, other))
         );
         return;
       }
-      if (getDistance(previous, sample) > 1) hasMoved = true;
+      if (pressed && getDistance(pressed, sample) > PAN_SLOP_PX) {
+        hasMoved = true;
+      }
       zoom.move(previous, sample, 1);
     };
 
@@ -262,7 +280,6 @@ export function useSwipe(
     };
 
     const onPointerUp = (event: PointerEvent) => {
-      release(event);
       const gesture = gestureRef.current;
       if (gesture?.pointerId !== event.pointerId) return;
       gesture.samples.push(toSample(event));
@@ -282,7 +299,6 @@ export function useSwipe(
     };
 
     const onPointerCancel = (event: PointerEvent) => {
-      release(event);
       hasMoved = true;
       if (gestureRef.current?.pointerId === event.pointerId) settle();
     };
@@ -332,6 +348,8 @@ export function useSwipe(
     surface.addEventListener("pointerup", onPointerUp);
     surface.addEventListener("pointercancel", onPointerCancel);
     surface.addEventListener("click", onClick, true);
+    window.addEventListener("pointerup", release, true);
+    window.addEventListener("pointercancel", release, true);
     window.addEventListener("resize", onResize);
     window.visualViewport?.addEventListener("resize", onPageZoom);
     return () => {
@@ -341,6 +359,8 @@ export function useSwipe(
       surface.removeEventListener("pointerup", onPointerUp);
       surface.removeEventListener("pointercancel", onPointerCancel);
       surface.removeEventListener("click", onClick, true);
+      window.removeEventListener("pointerup", release, true);
+      window.removeEventListener("pointercancel", release, true);
       window.removeEventListener("resize", onResize);
       window.visualViewport?.removeEventListener("resize", onPageZoom);
     };
