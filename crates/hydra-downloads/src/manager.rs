@@ -1606,9 +1606,11 @@ impl Manager {
                 loop {
                     std::thread::sleep(Duration::from_millis(2000));
                     this.watch();
+                    // first, so a check that ended is settled before the
+                    // seed status is read (its torrent would count as seeding)
+                    this.watch_verifications();
                     // the seed status
                     this.watch_seeds();
-                    this.watch_verifications();
                 }
             })
             .expect("download watcher");
