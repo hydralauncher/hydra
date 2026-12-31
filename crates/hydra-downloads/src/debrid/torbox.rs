@@ -420,12 +420,6 @@ impl TorBox {
         f(accounts().entry(self.token.clone()).or_default())
     }
 
-    /// Keeps the checks that follow from using up the links of the hour.
-    fn pause_adding(&self) {
-        let until = Instant::now() + NO_SLOT_WAIT;
-        self.account(|account| account.full_until = Some(until));
-    }
-
     /// createwebdownload. `false` when the account has no room for it now.
     async fn add_link(&self, link: &str) -> DlResult<bool> {
         let full = self.account(|account| account.full_until);
@@ -438,20 +432,16 @@ impl TorBox {
             .timeout(ADD_LINK_TIMEOUT)
             .header("Content-Type", "application/x-www-form-urlencoded")
             .body(super::form(&[("link", link)]));
-        let sent = async { read(request.send().await?).await };
-        let (status, body) = match sent.await {
-            Ok(answer) => answer,
-            Err(error) => {
-                self.pause_adding();
-                return Err(error);
-            }
-        };
+        // stays when no answer comes, also because the check was cancelled
+        self.account(|account| account.full_until = Some(Instant::now() + NO_SLOT_WAIT));
+        let (status, body) = read(request.send().await?).await?;
         let text = |key: &str| body.get(key).and_then(Value::as_str).unwrap_or_default();
         if status < 400 && body.get("success").and_then(Value::as_bool) == Some(true) {
             let id = body.pointer("/data/webdownload_id");
             let id = super::as_i64(id).unwrap_or(-1);
             log::info!("[TorBox] Added web download {id}");
             self.account(|account| {
+                account.full_until = None;
                 account.added.insert(link.to_string(), (id, Instant::now()));
             });
             return Ok(true);
@@ -459,11 +449,10 @@ impl TorBox {
         let (error, detail) = (text("error"), text("detail"));
         log::warn!("[TorBox] Could not add a web download (HTTP {status}): {error} {detail}");
         if ["ACTIVE_LIMIT", "RATE_LIMIT_EXCEEDED"].contains(&error) {
-            self.pause_adding();
             return Ok(false);
         }
-        if status >= 500 {
-            self.pause_adding();
+        if status < 500 {
+            self.account(|account| account.full_until = None);
         }
         // TorBox writes these for the user: a plan without the feature, a
         // daily limit, a file that is gone.

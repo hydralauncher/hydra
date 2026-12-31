@@ -14,6 +14,7 @@ use crate::manager::{Event, Manager, StartPayload};
 const LINK: &str = "https://1fichier.com/?game";
 /// A magnet waits for 5 minutes.
 const LONGER_THAN_A_MAGNET_WAITS_MS: f64 = 60.0 * 60.0 * 1000.0;
+const GIVES_UP_AFTER: Duration = Duration::from_millis(500);
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(45);
 
 #[derive(Default)]
@@ -27,6 +28,8 @@ struct State {
     down: bool,
     /// It does so this many times
     hiccups: usize,
+    /// A new link is answered late
+    slow: bool,
 }
 
 struct Server {
@@ -92,6 +95,9 @@ fn serve(stream: TcpStream, url: &str, state: &Mutex<State>) -> std::io::Result<
             let form = form_urlencoded::parse(&body).into_owned();
             let link = form.collect::<HashMap<_, _>>()["link"].clone();
             state.added.push(link.clone());
+            if state.slow {
+                std::thread::sleep(2 * GIVES_UP_AFTER);
+            }
             match state.refuse {
                 Some((status, error)) => (
                     status,
@@ -242,6 +248,17 @@ async fn a_link_torbox_did_not_answer_for_is_not_sent_again_at_once() {
 }
 
 #[tokio::test]
+async fn a_cancelled_link_is_not_sent_again_at_once() {
+    let server = Server::start();
+    let client = server.client();
+    server.state().slow = true;
+    let cancelled = tokio::time::timeout(GIVES_UP_AFTER, client.add_link(LINK)).await;
+    assert!(cancelled.is_err());
+    assert!(!client.add_link(LINK).await.unwrap());
+    assert_eq!(server.state().added.len(), 1);
+}
+
+#[tokio::test]
 async fn a_refused_link_tells_why() {
     let server = Server::start();
     let client = server.client();
@@ -284,6 +301,21 @@ fn a_part_survives_an_outage(server: &Server, manager: &Manager) {
         .block_on(manager.torbox_part_options(LINK, ""));
     assert_eq!(options.unwrap().url, format!("{}/file/0", server.url));
     assert_eq!(server.state().hiccups, 0);
+}
+
+/// TorBox forgot the first part, which is on the disk.
+fn a_finished_part_is_not_added_again(server: &Server, manager: &Manager, record: Value) {
+    let mut record = record.as_object().unwrap().clone();
+    assert!(record["folderName"].is_string());
+    record.insert("awaitingDebrid".into(), json!(true));
+    let count = {
+        let mut state = server.state();
+        state.items.remove(0);
+        state.added.len()
+    };
+    accounts().remove(&server.url);
+    assert!(manager.is_awaiting_ready(&mut record, None).unwrap());
+    assert_eq!(server.state().added.len(), count);
 }
 
 /// The whole way: the start, the wait for TorBox, and the files on the disk.
@@ -360,6 +392,9 @@ fn download(parts: Option<Vec<String>>) {
     }
     assert_eq!(server.state().added.len(), count);
     assert_eq!(record()["progress"], json!(1.0));
+    if count > 1 {
+        a_finished_part_is_not_added_again(&server, &manager, record());
+    }
     let _ = std::fs::remove_dir_all(folder);
 }
 

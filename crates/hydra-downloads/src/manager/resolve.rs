@@ -608,6 +608,15 @@ impl Manager {
         let id = crate::layout::id(download);
         self.prepared_js().remove(&id);
         debrid::guarded(signal, self.torbox_parts_ready(download)).await?;
+        let mut files = batch::files_of(download).into_iter();
+        if downloader == Downloader::TorBox
+            && parts_of(download).is_some()
+            && files.any(|file| file.index == 0 && file.completed)
+        {
+            // the rest get their links in turn; TorBox may not have this one
+            // any more, and would download it again
+            return Ok(());
+        }
         let options = debrid::guarded(signal, self.js_options(download, signal))
             .await?
             .ok_or_else(|| DlError::msg("Failed to validate download URL"))?;
