@@ -1,5 +1,6 @@
 @use "../../../scss/globals.scss";
 
+$transition-duration: 0.2s;
 $dots: radial-gradient(
     circle,
     rgba(255, 255, 255, 0.06) 0.7px,
@@ -42,9 +43,9 @@ $dots: radial-gradient(
     overflow: hidden;
     background: $dots, #141414;
     transition:
-      border-color ease 0.2s,
-      transform ease 0.2s,
-      box-shadow ease 0.2s;
+      border-color ease $transition-duration,
+      transform ease $transition-duration,
+      box-shadow ease $transition-duration;
 
     > .mini {
       width: min(100%, 208px);

@@ -52,11 +52,12 @@ export function Shelf({
   useLayoutEffect(() => {
     const rail = railRef.current;
     if (!rail) return undefined;
-    markEdges();
     const observer = new ResizeObserver(markEdges);
     observer.observe(rail);
     return () => observer.disconnect();
-  }, [items.length, markEdges]);
+  }, [markEdges]);
+
+  useLayoutEffect(markEdges, [items, markEdges]);
 
   const scroll = (direction: 1 | -1) => {
     const rail = railRef.current;

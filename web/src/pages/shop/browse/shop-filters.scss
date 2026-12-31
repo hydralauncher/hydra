@@ -1,5 +1,8 @@
 @use "../../../scss/globals.scss";
 
+$control-height: 40px;
+$game-name-max-width: 180px;
+
 .shop-filters {
   display: flex;
   flex-wrap: wrap;
@@ -46,13 +49,13 @@
 
   .checkbox-field {
     align-items: center;
-    min-height: 40px;
+    min-height: $control-height;
     padding-inline: 4px;
     white-space: nowrap;
   }
 
   &__game {
-    max-width: 180px;
+    max-width: $game-name-max-width;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

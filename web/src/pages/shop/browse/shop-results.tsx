@@ -13,6 +13,7 @@ import {
 import { ShopCard } from "../item/shop-card";
 import { GameIcon } from "../item/game-icon";
 import { useShop } from "../shop-context";
+import { AllOwned } from "./all-owned";
 import { GameNotice, GameSummary } from "./game-summary";
 import "./shop-results.scss";
 
@@ -56,11 +57,7 @@ export function ShopResults({
   let empty: ReactNode = null;
   if (items.length === 0) {
     empty = isEverythingOwned ? (
-      <TabEmpty icon={SearchIcon} title={t("all_owned")}>
-        <Button theme="outline" onClick={onShowOwned}>
-          {t("show_owned")}
-        </Button>
-      </TabEmpty>
+      <AllOwned onShowOwned={onShowOwned} />
     ) : (
       <TabEmpty icon={SearchIcon} title={t("nothing_matches")}>
         <Button theme="outline" onClick={onClear}>

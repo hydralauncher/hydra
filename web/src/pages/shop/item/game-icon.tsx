@@ -4,6 +4,8 @@ import { useGameIconUrl } from "@renderer/pages/profile/profile-widgets/registry
 import type { ShopGame } from "../catalogue/shop-games";
 import "./game-icon.scss";
 
+const MAX_FALLBACK_ICON_PX = 16;
+
 interface GameIconProps {
   game: ShopGame;
   size: number;
@@ -12,7 +14,7 @@ interface GameIconProps {
 export function GameIcon({ game, size }: Readonly<GameIconProps>) {
   const widgetIcon = useGameIconUrl(game.statsGame);
   const src = widgetIcon ?? game.iconUrl;
-  const fallback = <AppsIcon size={Math.min(16, size)} />;
+  const fallback = <AppsIcon size={Math.min(MAX_FALLBACK_ICON_PX, size)} />;
 
   return (
     <span className="shop-game-icon" style={{ width: size, height: size }}>

@@ -5,7 +5,7 @@ import {
 } from "@renderer/features";
 import { logger } from "@renderer/logger";
 import type { GamificationProgress } from "@types";
-import { useAppDispatch, useAppSelector } from "./redux";
+import { useAppDispatch, useAppSelector, useAppStore } from "./redux";
 import {
   Feature,
   loadFeatures,
@@ -22,18 +22,26 @@ export function useGamificationProgress() {
   const progress = useAppSelector((state) => state.gamification.progress);
   const isEnabled = useAppSelector((state) => state.gamification.isEnabled);
 
+  const store = useAppStore();
+
   const refreshProgress = useCallback(async () => {
     if (!isEnabled) return null;
     try {
-      const response =
-        await bridge.hydraApi.get<GamificationProgress>("/profile/progress");
+      const readRevision = () => store.getState().gamification.coinsRevision;
+      let revision: number;
+      let response: GamificationProgress;
+      do {
+        revision = readRevision();
+        response =
+          await bridge.hydraApi.get<GamificationProgress>("/profile/progress");
+      } while (revision !== readRevision());
       dispatch(setGamificationProgress(response));
       return response;
     } catch (error) {
       logger.error("Failed to load gamification progress", error);
       return null;
     }
-  }, [dispatch, isEnabled]);
+  }, [dispatch, isEnabled, store]);
 
   return { progress, refreshProgress };
 }

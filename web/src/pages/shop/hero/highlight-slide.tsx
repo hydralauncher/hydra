@@ -12,6 +12,10 @@ import {
   CoinIcon,
   FrameMotionContext,
 } from "@renderer/components/gamification";
+import {
+  PHONE_LAYOUT_QUERY,
+  useMediaQuery,
+} from "@renderer/components/sidebar/sidebar-state";
 import { useFormat } from "@renderer/hooks";
 import type { ShopHighlight, ShopHighlightStyle } from "@types";
 import {
@@ -73,26 +77,29 @@ function HighlightActions({
     const wanted = items.filter(isForSale);
     const missing = wanted.filter(({ id }) => !inCart.has(id));
     const game = singleGame(items);
+    const label = wanted.length > 0 ? buttonLabel : t("own_all");
 
     return (
       <>
-        <Button
-          data-track="shop_hero"
-          disabled={isBusy || wanted.length === 0}
-          onClick={(event) => {
-            if (missing.length === 0) {
-              openCart();
-              return;
-            }
-            const box = event.currentTarget.getBoundingClientRect();
-            addToCart(missing, {
-              x: event.clientX || box.left + box.width / 2,
-              y: event.clientY || box.top + box.height / 2,
-            });
-          }}
-        >
-          {wanted.length > 0 ? buttonLabel : t("own_all")}
-        </Button>
+        {label && (
+          <Button
+            data-track="shop_hero"
+            disabled={isBusy || wanted.length === 0}
+            onClick={(event) => {
+              if (missing.length === 0) {
+                openCart();
+                return;
+              }
+              const box = event.currentTarget.getBoundingClientRect();
+              addToCart(missing, {
+                x: event.clientX || box.left + box.width / 2,
+                y: event.clientY || box.top + box.height / 2,
+              });
+            }}
+          >
+            {label}
+          </Button>
+        )}
         <Button
           theme="outline"
           data-track="shop_hero"
@@ -198,6 +205,7 @@ export function HighlightSlide({
 }: Readonly<HighlightSlideProps>) {
   const { formatNumber } = useFormat();
   const { style, title, iconUrl, background, action, showPrice } = highlight;
+  const isPhone = useMediaQuery(PHONE_LAYOUT_QUERY);
   const Scene = SCENES[style];
   const isPlaying = isActive && isMoving;
   const total = useMemo(() => totalPrice(items.filter(isForSale)), [items]);
@@ -222,7 +230,7 @@ export function HighlightSlide({
       <div className="shop-hero__pattern" aria-hidden="true" />
       <div className="shop-hero__glow" aria-hidden="true" />
       <div className="shop-hero__art" aria-hidden="true">
-        {isMounted && width >= MIN_ART_WIDTH && Scene && (
+        {isMounted && !isPhone && width >= MIN_ART_WIDTH && Scene && (
           <FrameMotionContext.Provider value={isPlaying}>
             <Scene isActive={isPlaying} width={width} items={sceneItems} />
           </FrameMotionContext.Provider>

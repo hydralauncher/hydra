@@ -48,6 +48,7 @@ export function CheckoutModal({
       title={t("checkout_title")}
       description={t("checkout_text")}
       className="shop-checkout"
+      trapFocus
       onClose={onClose}
     >
       <div className="shop-checkout__content">
@@ -102,7 +103,9 @@ export function CheckoutModal({
             </div>
           </dl>
         )}
-        {isShort && <p className="shop-checkout__hint">{t("short_hint")}</p>}
+        {isShort && (
+          <p className="shop-checkout__hint">{t("cart_short_hint")}</p>
+        )}
         <div className="shop-checkout__actions">
           <Button theme="outline" disabled={isBusy} onClick={onClose}>
             {t("keep_browsing")}

@@ -7,6 +7,11 @@ const EDGE_LAYERS = 11;
 const EDGE_DEPTH_PX = 4.4;
 const EASING = "cubic-bezier(0.5, 0, 0.15, 1)";
 const GLINT_EASING = "cubic-bezier(0.4, 0, 0.3, 1)";
+const TILT_DEG = 8;
+const START_TURN_DEG = -26;
+const FULL_TURN_DEG = 360;
+const GLINT_START = "130% 0";
+const GLINT_END = "-30% 0";
 const SPIN_MS = 1200;
 const GLINTS = {
   back: { delay: 280, duration: 420 },
@@ -16,6 +21,9 @@ const GLINTS = {
 const layerDepth = (index: number) =>
   (index / (EDGE_LAYERS - 1) - 0.5) * EDGE_DEPTH_PX;
 
+const coinTransform = (turn: number) =>
+  `rotateX(${TILT_DEG}deg) rotateY(${turn}deg)`;
+
 export function useCoinSpin() {
   const coinRef = useRef<HTMLSpanElement>(null);
 
@@ -24,8 +32,8 @@ export function useCoinSpin() {
     if (!coin || coin.getAnimations().length > 0) return;
     coin.animate(
       [
-        { transform: "rotateX(8deg) rotateY(-26deg)" },
-        { transform: "rotateX(8deg) rotateY(334deg)" },
+        { transform: coinTransform(START_TURN_DEG) },
+        { transform: coinTransform(START_TURN_DEG + FULL_TURN_DEG) },
       ],
       { duration: SPIN_MS, easing: EASING }
     );
@@ -33,7 +41,10 @@ export function useCoinSpin() {
       coin
         .querySelector(`.shop-coin__face--${side} i`)
         ?.animate(
-          [{ backgroundPosition: "130% 0" }, { backgroundPosition: "-30% 0" }],
+          [
+            { backgroundPosition: GLINT_START },
+            { backgroundPosition: GLINT_END },
+          ],
           { ...timing, easing: GLINT_EASING }
         );
     }

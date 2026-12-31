@@ -17,6 +17,8 @@ const BACKGROUND = { middle: "#2b2c31", edge: "#17171a", reach: 0.6 };
 const PLACEHOLDER = { background: "#1f1f1f", person: "#8e919b" };
 const PATTERN = { color: "rgba(255, 255, 255, 0.06)", gap: 8, radius: 0.8 };
 
+const ASSET_TIMEOUT_MS = 10_000;
+
 type Paint = (context: CanvasRenderingContext2D) => void;
 
 export interface DotsCard {
@@ -26,21 +28,36 @@ export interface DotsCard {
   readBrightness: () => void;
 }
 
+const withDeadline = <T>(task: Promise<T>, release: () => void) =>
+  new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      release();
+      reject(new Error("The asset took too long to load"));
+    }, ASSET_TIMEOUT_MS);
+    task.then(resolve, reject).finally(() => clearTimeout(timer));
+  });
+
+const releaseVideo = (video: HTMLVideoElement) => {
+  video.pause();
+  video.removeAttribute("src");
+  video.load();
+};
+
 const loadImage = async (url: string) => {
   const image = new Image();
   image.crossOrigin = "anonymous";
   image.src = url;
-  await image.decode();
+  await withDeadline(image.decode(), () => image.removeAttribute("src"));
   return image;
 };
 
-const loadVideo = (url: string) =>
-  new Promise<HTMLVideoElement>((resolve, reject) => {
-    const video = document.createElement("video");
-    video.crossOrigin = "anonymous";
-    video.muted = true;
-    video.loop = true;
-    video.playsInline = true;
+const loadVideo = (url: string) => {
+  const video = document.createElement("video");
+  video.crossOrigin = "anonymous";
+  video.muted = true;
+  video.loop = true;
+  video.playsInline = true;
+  const task = new Promise<HTMLVideoElement>((resolve, reject) => {
     video.addEventListener("loadeddata", () => resolve(video), { once: true });
     video.addEventListener("error", () => reject(new Error(url)), {
       once: true,
@@ -48,6 +65,8 @@ const loadVideo = (url: string) =>
     video.src = url;
     video.load();
   });
+  return withDeadline(task, () => releaseVideo(video));
+};
 
 const paintPlaceholder = (
   context: CanvasRenderingContext2D,
@@ -212,9 +231,6 @@ export async function loadDotsCards(
 
 export const releaseDotsCards = (cards: readonly DotsCard[]) => {
   for (const { video } of cards) {
-    if (!video) continue;
-    video.pause();
-    video.removeAttribute("src");
-    video.load();
+    if (video) releaseVideo(video);
   }
 };

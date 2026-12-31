@@ -27,7 +27,7 @@ import type { UserDetails } from "@types";
 import { ShopFilters, type GameOption } from "./browse/shop-filters";
 import { ShopHome } from "./browse/shop-home";
 import { ShopResults } from "./browse/shop-results";
-import { ShopTabs } from "./browse/shop-tabs";
+import { ShopTabs, tabId } from "./browse/shop-tabs";
 import { CartButton } from "./cart/cart-button";
 import { flyToCart, type Point } from "./cart/cart-flight";
 import { CheckoutModal } from "./cart/checkout-modal";
@@ -51,6 +51,7 @@ import { ShopContext, type ShopContextValue } from "./shop-context";
 import "./shop.scss";
 
 const SKELETON_CARDS = 8;
+const PANEL_ID = "shop-panel";
 const CART_BUMP_CLASS = "shop-cart-button--bump";
 
 const DEFAULT_FILTERS: Filters = {
@@ -157,6 +158,7 @@ function ShopContent({ userDetails }: Readonly<{ userDetails: UserDetails }>) {
   const openTab = useCallback(
     (tab: ShopTab) => {
       changeTab(tab);
+      setFilters(({ showOwned }) => ({ ...DEFAULT_FILTERS, showOwned, tab }));
       scrollToContent(true);
     },
     [changeTab, scrollToContent]
@@ -346,6 +348,8 @@ function ShopContent({ userDetails }: Readonly<{ userDetails: UserDetails }>) {
   const clearFilters = () =>
     setFilters((current) => ({ ...DEFAULT_FILTERS, tab: current.tab }));
 
+  const showOwnedItems = () => updateFilters({ showOwned: true });
+
   const isCartEmpty = lines.length === 0;
   const backToShop = () => {
     setSlideFrom(null);
@@ -413,7 +417,12 @@ function ShopContent({ userDetails }: Readonly<{ userDetails: UserDetails }>) {
     );
   } else if (!isLoading) {
     content = isHome ? (
-      <ShopHome items={shown} onTabChange={openTab} />
+      <ShopHome
+        items={shown}
+        isEverythingOwned={isEverythingOwned}
+        onShowOwned={showOwnedItems}
+        onTabChange={openTab}
+      />
     ) : (
       <ShopResults
         items={shown}
@@ -421,7 +430,7 @@ function ShopContent({ userDetails }: Readonly<{ userDetails: UserDetails }>) {
         isEverythingOwned={isEverythingOwned}
         onBack={backToShop}
         onClear={clearFilters}
-        onShowOwned={() => updateFilters({ showOwned: true })}
+        onShowOwned={showOwnedItems}
       />
     );
   }
@@ -440,6 +449,7 @@ function ShopContent({ userDetails }: Readonly<{ userDetails: UserDetails }>) {
         )}
         <div className="shop__bar">
           <ShopTabs
+            panelId={PANEL_ID}
             activeTab={tab}
             counts={counts}
             actions={
@@ -470,7 +480,13 @@ function ShopContent({ userDetails }: Readonly<{ userDetails: UserDetails }>) {
             />
           )}
         </div>
-        <div ref={contentRef} className="showcase-tab shop__body">
+        <div
+          ref={contentRef}
+          id={PANEL_ID}
+          role="tabpanel"
+          aria-labelledby={tabId(tab)}
+          className="showcase-tab shop__body"
+        >
           {!isLoading && !hasFailed && (
             <>
               {frames.status === "failed" && (

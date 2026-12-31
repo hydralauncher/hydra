@@ -156,22 +156,18 @@ export function DotsScene({ isActive, width, items }: Readonly<SceneProps>) {
 
   useEffect(() => {
     let isCancelled = false;
-    let loaded: readonly DotsCard[] = [];
     loadDotsCards(items.slice(0, MAX_ITEMS), avatarUrl)
       .then((next) => {
-        if (isCancelled) {
-          releaseDotsCards(next);
-          return;
-        }
-        loaded = next;
-        setCards(next);
+        if (isCancelled) releaseDotsCards(next);
+        else setCards(next);
       })
       .catch(() => undefined);
     return () => {
       isCancelled = true;
-      releaseDotsCards(loaded);
     };
   }, [avatarUrl, items]);
+
+  useEffect(() => () => releaseDotsCards(cards), [cards]);
 
   useEffect(() => {
     for (const { video } of cards) {

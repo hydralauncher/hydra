@@ -30,7 +30,16 @@ import "./shop-filters.scss";
 const ALL_GAMES = "all";
 const MENU_WIDTH = 320;
 const MENU_MAX_HEIGHT = "min(420px, 60vh)";
-const MENU_KEYS = new Set(["ArrowDown", "ArrowUp", "Escape", "Tab"]);
+const OPTION_SELECTOR = "[role=menuitemradio]:not([data-disabled])";
+const MENU_KEYS = new Set(["Escape", "Tab"]);
+
+const focusOption = (input: HTMLElement, key: string) => {
+  const options = input
+    .closest("[role=menu]")
+    ?.querySelectorAll<HTMLElement>(OPTION_SELECTOR);
+  const index = key === "ArrowDown" ? 0 : (options?.length ?? 0) - 1;
+  options?.[index]?.focus();
+};
 
 export interface GameOption {
   game: ShopGame;
@@ -93,7 +102,7 @@ export function ShopFilters({
               <small>{t("filter_game")}</small>
               {selected && <GameIcon game={selected.game} size={18} />}
               <span className="shop-filters__game">
-                {selected?.game.name ?? t("tab_all")}
+                {selected?.game.name ?? t("tab_everything")}
               </span>
               <ChevronDownIcon size={16} />
             </>
@@ -110,7 +119,12 @@ export function ShopFilters({
               aria-label={t("find_game")}
               onChange={(event) => setGameSearch(event.target.value)}
               onKeyDown={(event) => {
-                if (!MENU_KEYS.has(event.key)) event.stopPropagation();
+                if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                  event.preventDefault();
+                  focusOption(event.currentTarget, event.key);
+                } else if (!MENU_KEYS.has(event.key)) {
+                  event.stopPropagation();
+                }
               }}
             />
           </label>

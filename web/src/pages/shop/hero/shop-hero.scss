@@ -2,6 +2,9 @@
 
 $hero-height: 452px;
 $phone-hero-height: 360px;
+$fade-duration: 0.45s;
+$dot-hover-duration: 0.15s;
+$slide-duration: 8s;
 
 @keyframes shop-hero-fill {
   from {
@@ -31,8 +34,8 @@ $phone-hero-height: 360px;
     opacity: 0;
     visibility: hidden;
     transition:
-      opacity 0.45s ease,
-      visibility 0s linear 0.45s;
+      opacity $fade-duration ease,
+      visibility 0s linear $fade-duration;
 
     @include globals.phone {
       position: relative;
@@ -45,7 +48,7 @@ $phone-hero-height: 360px;
     &--active {
       opacity: 1;
       visibility: visible;
-      transition: opacity 0.45s ease;
+      transition: opacity $fade-duration ease;
     }
 
     &--columns,
@@ -310,8 +313,8 @@ $phone-hero-height: 360px;
       overflow: hidden;
       background-color: rgba(255, 255, 255, 0.16);
       transition:
-        background-color 0.15s ease,
-        transform 0.15s ease;
+        background-color $dot-hover-duration ease,
+        transform $dot-hover-duration ease;
     }
 
     i {
@@ -319,7 +322,7 @@ $phone-hero-height: 360px;
       height: 100%;
       background-color: globals.$muted-color;
       transform-origin: left;
-      animation: shop-hero-fill 8s linear;
+      animation: shop-hero-fill $slide-duration linear;
     }
   }
 }

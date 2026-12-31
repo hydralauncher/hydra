@@ -2,8 +2,10 @@ import { useCallback, useLayoutEffect, useRef } from "react";
 
 const ACTIVE_TAB_MARGIN_PX = 24;
 
-export function useTabStrip(content: string) {
-  const navRef = useRef<HTMLElement>(null);
+export function useTabStrip<T extends HTMLElement = HTMLElement>(
+  content: string
+) {
+  const navRef = useRef<T>(null);
 
   const markCutEdges = useCallback(() => {
     const nav = navRef.current;

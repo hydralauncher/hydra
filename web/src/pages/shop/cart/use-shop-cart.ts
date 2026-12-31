@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isForSale, type ShopItem } from "../catalogue/shop-model";
 
 const storageKey = (userId: string) => `shop-cart:${userId}`;
 
-const readCart = (userId: string): string[] => {
+const readCart = (userId: string): string[] | null => {
   try {
     const saved: unknown = JSON.parse(
       localStorage.getItem(storageKey(userId)) ?? "[]"
@@ -12,7 +12,7 @@ const readCart = (userId: string): string[] => {
       ? saved.filter((id): id is string => typeof id === "string")
       : [];
   } catch {
-    return [];
+    return null;
   }
 };
 
@@ -25,9 +25,34 @@ const writeCart = (userId: string, ids: readonly string[]) => {
 };
 
 export function useShopCart(userId: string, items: readonly ShopItem[]) {
-  const [ids, setIds] = useState<readonly string[]>(() => readCart(userId));
+  const [ids, setIds] = useState<readonly string[]>(
+    () => readCart(userId) ?? []
+  );
+  const idsRef = useRef(ids);
 
-  useEffect(() => writeCart(userId, ids), [userId, ids]);
+  const show = useCallback((next: readonly string[]) => {
+    idsRef.current = next;
+    setIds(next);
+  }, []);
+
+  const update = useCallback(
+    (change: (current: readonly string[]) => readonly string[]) => {
+      const next = change(readCart(userId) ?? idsRef.current);
+      writeCart(userId, next);
+      show(next);
+    },
+    [show, userId]
+  );
+
+  useEffect(() => {
+    const sync = ({ key }: StorageEvent) => {
+      if (key === null || key === storageKey(userId)) {
+        show(readCart(userId) ?? idsRef.current);
+      }
+    };
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, [show, userId]);
 
   const lines = useMemo(() => {
     const byId = new Map(items.map((item) => [item.id, item]));
@@ -41,13 +66,13 @@ export function useShopCart(userId: string, items: readonly ShopItem[]) {
 
   const add = useCallback(
     (id: string) =>
-      setIds((current) => (current.includes(id) ? current : [...current, id])),
-    []
+      update((current) => (current.includes(id) ? current : [...current, id])),
+    [update]
   );
 
   const remove = useCallback(
-    (id: string) => setIds((current) => current.filter((item) => item !== id)),
-    []
+    (id: string) => update((current) => current.filter((item) => item !== id)),
+    [update]
   );
 
   return { lines, inCart, add, remove };

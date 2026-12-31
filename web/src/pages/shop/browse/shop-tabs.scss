@@ -1,6 +1,10 @@
 @use "../../../scss/globals.scss";
 @use "../../profile/profile-content/showcase/showcase-theme" as theme;
 
+$search-width: 280px;
+$compact-search-width: 220px;
+$compact-breakpoint: 900px;
+
 .shop-tabs {
   border-bottom: 1px solid globals.$border-color;
 
@@ -44,11 +48,11 @@
 
     .showcase-toolbar__search {
       flex: none;
-      width: 280px;
+      width: $search-width;
       max-width: none;
 
-      @include globals.page-max-width(900px) {
-        width: 220px;
+      @include globals.page-max-width($compact-breakpoint) {
+        width: $compact-search-width;
       }
 
       @include globals.phone {

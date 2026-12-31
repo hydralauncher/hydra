@@ -14,6 +14,7 @@ export interface GamificationState {
   /** True once /features has answered, so a missing flag means off rather than not loaded yet. */
   areFeaturesLoaded: boolean;
   progress: GamificationProgress | null;
+  coinsRevision: number;
   missions: MissionsResponse | null;
   trails: Trail[] | null;
   /** Level shown by the level-up overlay, or null when it is closed. */
@@ -27,6 +28,7 @@ const initialState: GamificationState = {
   isShopEnabled: false,
   areFeaturesLoaded: false,
   progress: null,
+  coinsRevision: 0,
   missions: null,
   trails: null,
   levelUpTo: null,
@@ -66,6 +68,7 @@ export const gamificationSlice = createSlice({
       }
     },
     setGamificationCoins: (state, action: PayloadAction<number>) => {
+      state.coinsRevision += 1;
       if (state.progress) state.progress.coins = action.payload;
     },
     setGamificationMissions: (

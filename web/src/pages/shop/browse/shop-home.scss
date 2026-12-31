@@ -1,5 +1,7 @@
 @use "../../../scss/globals.scss";
 
+$tile-transition-duration: 0.2s;
+
 .shop-home {
   display: flex;
   flex-direction: column;
@@ -49,8 +51,8 @@
     text-align: left;
     cursor: pointer;
     transition:
-      border-color ease 0.2s,
-      background-color ease 0.2s;
+      border-color ease $tile-transition-duration,
+      background-color ease $tile-transition-duration;
 
     &:hover {
       border-color: rgba(255, 255, 255, 0.32);

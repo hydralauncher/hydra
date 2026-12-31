@@ -275,15 +275,14 @@ function WidgetDetails({
     <>
       <div
         className="shop-item-modal__sources"
-        role="radiogroup"
+        role="group"
         aria-label={t("preview")}
       >
         {sources.map(([value, label]) => (
           <button
             key={value}
             type="button"
-            role="radio"
-            aria-checked={source === value}
+            aria-pressed={source === value}
             disabled={value === "save" && !canShowLive}
             onClick={() => setPicked(value)}
           >
@@ -339,6 +338,7 @@ export function ItemModal({ item, userId, onClose }: Readonly<ItemModalProps>) {
         </span>
       }
       className="shop-item-modal"
+      trapFocus
       onClose={onClose}
     >
       <div className="shop-item-modal__content">

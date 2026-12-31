@@ -22,15 +22,18 @@ export function useShopWidgets(userId: string, isEnabled: boolean) {
   const load = useCallback(async () => {
     const request = ++requestRef.current;
     try {
-      const [loaded, { widgets }] = await Promise.all([
+      const [overviewResult, catalogueResult] = await Promise.allSettled([
         loadOverview(userId),
         bridge.hydraApi.get<ShopWidgetsResponse>("/shop/widgets"),
       ]);
       if (request !== requestRef.current) return;
+      if (overviewResult.status === "rejected") throw overviewResult.reason;
+      const loaded = overviewResult.value;
       setLayoutRules(loaded.rules);
       rememberGameStats(userId, loaded);
       setOverview(loaded);
-      setWidgetTypes(widgets.map(({ type }) => type));
+      if (catalogueResult.status === "rejected") throw catalogueResult.reason;
+      setWidgetTypes(catalogueResult.value.widgets.map(({ type }) => type));
       setStatus("ready");
     } catch (error) {
       if (request !== requestRef.current) return;

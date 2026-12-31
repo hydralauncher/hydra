@@ -1,8 +1,11 @@
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import { SearchIcon } from "@primer/octicons-react";
+import { TabEmpty } from "@renderer/pages/profile/profile-content/showcase/tab-empty";
 import type { ShopItem, ShopTab } from "../catalogue/shop-model";
 import { GameIcon } from "../item/game-icon";
 import { useShop } from "../shop-context";
+import { AllOwned } from "./all-owned";
 import { GameNotice, GameSummary, useGameContents } from "./game-summary";
 import { Shelf } from "./shelf";
 import "./shop-home.scss";
@@ -12,6 +15,8 @@ const PICKS_PER_GAME = 2;
 
 interface ShopHomeProps {
   items: readonly ShopItem[];
+  isEverythingOwned: boolean;
+  onShowOwned: () => void;
   onTabChange: (tab: ShopTab) => void;
 }
 
@@ -22,7 +27,12 @@ const pickForYou = (groups: readonly (readonly ShopItem[])[]) =>
     .flat()
     .slice(0, SHELF_LIMIT);
 
-export function ShopHome({ items, onTabChange }: Readonly<ShopHomeProps>) {
+export function ShopHome({
+  items,
+  isEverythingOwned,
+  onShowOwned,
+  onTabChange,
+}: Readonly<ShopHomeProps>) {
   const { t } = useTranslation("shop");
   const { games, showGame } = useShop();
   const contentsOf = useGameContents();
@@ -50,15 +60,28 @@ export function ShopHome({ items, onTabChange }: Readonly<ShopHomeProps>) {
     ({ isMine, slug }) => isMine && byGame.has(slug)
   );
 
+  if (items.length === 0 && allGames.length === 0) {
+    return isEverythingOwned ? (
+      <AllOwned onShowOwned={onShowOwned} />
+    ) : (
+      <TabEmpty icon={SearchIcon} title={t("nothing_matches")} />
+    );
+  }
+
+  const picks = pickForYou(myGames.map(({ slug }) => byGame.get(slug) ?? []));
+  const picksTab = picks.every(({ kind }) => kind === "frame")
+    ? "frame"
+    : "game-widget";
+
   return (
     <div className="shop-home">
       {myGames.length > 0 && (
         <Shelf
           title={t("your_games_title")}
           subtitle={t("your_games_text")}
-          items={pickForYou(myGames.map(({ slug }) => byGame.get(slug) ?? []))}
+          items={picks}
           seeAllLabel={t("see_everything")}
-          onSeeAll={() => onTabChange("game-widget")}
+          onSeeAll={() => onTabChange(picksTab)}
         />
       )}
       {myGames.map((game) => {

@@ -1,5 +1,7 @@
 @use "../../../scss/globals.scss";
 
+$bump-duration: 0.45s;
+
 @keyframes shop-cart-bump {
   40% {
     transform: scale(1.06);
@@ -41,6 +43,6 @@
   }
 
   &--bump {
-    animation: shop-cart-bump 0.45s cubic-bezier(0.33, 0, 0.3, 1);
+    animation: shop-cart-bump $bump-duration cubic-bezier(0.33, 0, 0.3, 1);
   }
 }

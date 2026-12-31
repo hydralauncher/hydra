@@ -3,6 +3,7 @@
 $fade: 96px;
 $phone-fade: 24px;
 $art-center: 82px;
+$arrow-transition-duration: 0.2s;
 
 .shop-shelf {
   display: flex;
@@ -129,8 +130,8 @@ $art-center: 82px;
     transform: translateY(-50%);
     cursor: pointer;
     transition:
-      border-color ease 0.2s,
-      background-color ease 0.2s;
+      border-color ease $arrow-transition-duration,
+      background-color ease $arrow-transition-duration;
 
     &:hover {
       border-color: rgba(255, 255, 255, 0.5);

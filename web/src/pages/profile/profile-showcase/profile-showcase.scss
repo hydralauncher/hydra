@@ -15,6 +15,9 @@ $profile-showcase-inline-padding: max(
 $banner-fade-start-alpha: 0.1;
 $fade-steps: 24;
 // How far below the banner the editor's dots take to reach full strength.
+$framed-avatar-margin: 8px;
+$framed-avatar-radius: 4px;
+$frame-scale: 139%;
 $dots-fade-height: 180px;
 
 @function fade-stops($from, $to) {
@@ -155,12 +158,12 @@ $dots-fade-height: 180px;
 
     &--framed {
       position: relative;
-      margin: 8px;
+      margin: $framed-avatar-margin;
       border-color: transparent;
       overflow: visible;
 
       .profile-avatar {
-        border-radius: 4px;
+        border-radius: $framed-avatar-radius;
       }
     }
   }
@@ -169,8 +172,8 @@ $dots-fade-height: 180px;
     position: absolute;
     top: 50%;
     left: 50%;
-    width: 139%;
-    height: 139%;
+    width: $frame-scale;
+    height: $frame-scale;
     transform: translate(-50%, -50%);
     pointer-events: none;
   }

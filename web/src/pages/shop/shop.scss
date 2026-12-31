@@ -2,6 +2,7 @@
 
 $gutter: 32px;
 $phone-gutter: 16px;
+$content-slide-duration: 0.34s;
 
 @keyframes shop-slide-right {
   from {
@@ -74,11 +75,13 @@ $phone-gutter: 16px;
     min-width: 0;
 
     &--from-right {
-      animation: shop-slide-right 0.34s cubic-bezier(0.2, 0.8, 0.2, 1);
+      animation: shop-slide-right $content-slide-duration
+        cubic-bezier(0.2, 0.8, 0.2, 1);
     }
 
     &--from-left {
-      animation: shop-slide-left 0.34s cubic-bezier(0.2, 0.8, 0.2, 1);
+      animation: shop-slide-left $content-slide-duration
+        cubic-bezier(0.2, 0.8, 0.2, 1);
     }
   }
 
