@@ -90,6 +90,7 @@ const context = (width: number, height: number) => {
 export interface PageSources {
   art: string;
   order: string;
+  brush: string | null;
   paper: string | null;
   bare: string | null;
   rise: string | null;
@@ -110,14 +111,23 @@ export const PAGE_OVERSAMPLE = 1.6;
 
 const TILE_W = 112;
 const TILE_H = 180;
+const BRUSH_SCALE = 2;
+const EVEN_BRUSH = 0.5;
+
+const brushed = (ink: number, bristle: number) => {
+  const mixed =
+    ink < 0.5 ? 2 * ink * bristle : 1 - 2 * (1 - ink) * (1 - bristle);
+  return 255 * Math.min(1, (3 * mixed) ** 2);
+};
 
 export async function createPagePainter(
   sources: PageSources
 ): Promise<PagePainter> {
-  const [art, order, bare, rise, ring, paper] = await Promise.all(
+  const [art, order, brush, bare, rise, ring, paper] = await Promise.all(
     [
       sources.art,
       sources.order,
+      sources.brush,
       sources.bare,
       sources.rise,
       sources.ring,
@@ -139,10 +149,18 @@ export async function createPagePainter(
     Math.round(sources.height * density)
   );
   const ringLayer = context(page.canvas.width, page.canvas.height);
-  const inkLayer = context(TILE_W, TILE_H);
+  const scale = brush ? BRUSH_SCALE : 1;
+  const inkW = TILE_W * scale;
+  const inkH = TILE_H * scale;
+  const inkLayer = context(inkW, inkH);
+  let bristles: Uint8ClampedArray | null = null;
+  if (brush) {
+    inkLayer.drawImage(brush, 0, 0, inkW, inkH);
+    bristles = inkLayer.getImageData(0, 0, inkW, inkH).data;
+  }
   const ringMask = context(TILE_W, TILE_H);
   const liftLayer = context(TILE_W, TILE_H);
-  const ink = inkLayer.createImageData(TILE_W, TILE_H);
+  const ink = inkLayer.createImageData(inkW, inkH);
   const circle = ringMask.createImageData(TILE_W, TILE_H);
   const lifted = liftLayer.createImageData(TILE_W, TILE_H);
   const { width: X, height: Y } = page.canvas;
@@ -173,6 +191,21 @@ export async function createPagePainter(
     target.drawImage(source, x, y, w, h);
   };
 
+  const fillInk = (forArt: number[], forPoem: number[], draft: number) => {
+    for (let y = 0, i = 3; y < inkH; y++) {
+      const row = Math.floor(y / scale) * TILE_W * 3;
+      for (let x = 0; x < inkW; x++, i += 4) {
+        const j = (row + Math.floor(x / scale)) * 4;
+        const poem = masks[j + TILE_W * 4] / 255;
+        const value = masks[j];
+        const bristle = bristles ? (bristles[i - 3] / 255) ** 2 : EVEN_BRUSH;
+        const drawn = brushed(forArt[value] / 255, bristle);
+        ink.data[i] =
+          Math.max(drawn, draft) * (1 - poem) + forPoem[value] * poem;
+      }
+    }
+  };
+
   const painter: PagePainter = {
     canvas: page.canvas,
     progress: 1,
@@ -180,7 +213,7 @@ export async function createPagePainter(
       this.progress = t;
       const artAt = cubic(curves.art, t);
       const draft = curves.draft ? cubic(curves.draft, t) * 61 : 0;
-      const forArt = lookup(artAt, 0.08, (s) => (3 * s * s) ** 2);
+      const forArt = lookup(artAt, 0.08, (s) => s * s);
       const forPoem = lookup(
         cubic(curves.poem, t),
         sources.sheet ? 0.01 : 0.02,
@@ -189,15 +222,10 @@ export async function createPagePainter(
       const forRing = curves.ring
         ? lookup(cubic(curves.ring, t), 0.08, (s) => 5 * s ** 3)
         : forPoem;
-      for (let y = 0, i = 3; y < TILE_H; y++) {
-        for (let x = 0; x < TILE_W; x++, i += 4) {
-          const j = (y * TILE_W * 3 + x) * 4;
-          const poem = masks[j + TILE_W * 4] / 255;
-          const value = masks[j];
-          ink.data[i] =
-            Math.max(forArt[value], draft) * (1 - poem) + forPoem[value] * poem;
-          circle.data[i] = forRing[masks[j + TILE_W * 8]];
-        }
+      fillInk(forArt, forPoem, draft);
+      for (let i = 0; i < TILE_W * TILE_H; i++) {
+        const j = Math.floor(i / TILE_W) * TILE_W * 3 + (i % TILE_W);
+        circle.data[i * 4 + 3] = forRing[masks[(j + TILE_W * 2) * 4]];
       }
       inkLayer.putImageData(ink, 0, 0);
       ringMask.putImageData(circle, 0, 0);
@@ -238,14 +266,18 @@ export const runAnimation = (
   ms: number,
   frame: (t: number) => void
 ) =>
-  new Promise<void>((end) => {
+  new Promise<void>((end, fail) => {
     let t = 0;
     let last = performance.now();
     const step = (now: number) => {
       if (!alive()) return end();
       t = Math.min(1, t + Math.min(MAX_FRAME_MS, Math.max(0, now - last)) / ms);
       last = now;
-      frame(t);
+      try {
+        frame(t);
+      } catch (error) {
+        return fail(error);
+      }
       if (t < 1) requestAnimationFrame(step);
       else end();
     };

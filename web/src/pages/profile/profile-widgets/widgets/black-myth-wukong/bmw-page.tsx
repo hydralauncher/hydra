@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { flushSync } from "react-dom";
 import cn from "classnames";
 import { useBmw } from "./bmw-view";
 import type { BmwJournal } from "./bmw-types";
@@ -124,11 +123,19 @@ function PageImage({
     const returning = seen.has(id);
     setDrawing(true);
     const alive = () => !cancelled && node.isConnected;
+    const showPicture = () => {
+      if (cancelled) return;
+      cancelled = true;
+      pen.current = null;
+      painter?.canvas.remove();
+      setDrawing(false);
+    };
     const ringImage = box.querySelector<HTMLImageElement>(".bmw-dyr");
     const draw = async () => {
       painter = await createPagePainter({
         art: view.url(name),
         order: view.url(`o${id}`),
+        brush: view.has(`br${id}`) ? view.url(`br${id}`) : null,
         paper: inked ? paper : null,
         bare: sheet ? view.url(`u${id}`) : null,
         rise: sheet ? view.url("dis") : null,
@@ -142,33 +149,25 @@ function PageImage({
             ]
           : [0, 0, 0, 0],
         sheet,
-        width: box.offsetWidth,
-        height: box.offsetHeight,
+        width: w,
+        height: t,
       });
       if (!alive()) return;
       painter.paint(0);
       box.append(painter.canvas);
       pen.current = painter;
       const current = painter;
+      current.canvas.oncontextlost = showPicture;
       await runAnimation(alive, returning ? AGAIN_MS : FIRST_MS, (p) =>
         current.paint(returning ? 1 - (1 - p) ** 3 : p)
       );
       seen.add(id);
-      await Promise.allSettled(
-        [...box.querySelectorAll("img")].map((image) => image.decode())
-      );
     };
     const observer = new IntersectionObserver(
       (entries) => {
         if (!entries.some((entry) => entry.isIntersecting)) return;
         observer.disconnect();
-        draw()
-          .catch(() => undefined)
-          .finally(() => {
-            if (cancelled) return;
-            flushSync(() => setDrawing(false));
-            painter?.canvas.remove();
-          });
+        draw().catch(showPicture);
       },
       { threshold: DRAW_VISIBILITY_THRESHOLD }
     );
@@ -191,6 +190,8 @@ function PageImage({
     sheet,
     seen,
     view,
+    w,
+    t,
   ]);
 
   return (
@@ -221,7 +222,6 @@ function PageImage({
             className={cn("bmw-dyi", { "bmw-ink": inked })}
             src={view.url(name)}
             alt=""
-            decoding="sync"
             draggable={false}
           />
         )}
@@ -230,7 +230,6 @@ function PageImage({
             className="bmw-dyr"
             src={view.url(ringName)}
             alt=""
-            decoding="sync"
             style={{
               left: sealPercent(ring[0]),
               top: sealPercent(ring[1]),
