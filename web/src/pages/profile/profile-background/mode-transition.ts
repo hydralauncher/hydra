@@ -20,7 +20,7 @@ const HERO = ".profile-showcase-hero";
 const BANNER = ".profile-showcase-hero__banner";
 const PAGE = ".profile-page-background";
 const PAGE_VIEW = ".profile-page-background__view";
-const PAGE_IMAGE = ".profile-page-background__image";
+const IMAGE = ".profile-background-image";
 const HEAD = ".profile-showcase-hero__head";
 const PHOTO = ".profile-showcase-hero__photo";
 const TOOLS = ".profile-edit__banner-tools";
@@ -177,8 +177,7 @@ const clipTo = (box: DOMRect, region: DOMRect, radius: string) =>
   }px ${region.left - box.left}px round ${radius})`;
 
 const showWholePicture = (element: HTMLElement, own: ImagePlacement) => {
-  const holder = find(PAGE_IMAGE, element) ?? element;
-  const picture = find(":scope > img, :scope > .adjusted-image", holder);
+  const picture = find(`${IMAGE} > img, ${IMAGE} > .adjusted-image`, element);
   if (!picture) return null;
 
   const stage = document.createElement("div");

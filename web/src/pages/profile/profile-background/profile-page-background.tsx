@@ -1,14 +1,12 @@
-import { useLayoutEffect, useState, type CSSProperties } from "react";
+import { useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { AdjustedImage } from "../profile-edit/adjusted-image";
 import type { DraftImage } from "../profile-edit/image-adjust";
+import type { ProfileBackgroundSettings } from "./profile-background";
 import {
-  BACKGROUND_BLUR_MAX,
-  type ProfileBackgroundSettings,
-} from "./profile-background";
+  ProfileBackgroundImage,
+  backgroundStyle,
+} from "./profile-background-image";
 import "./profile-page-background.scss";
-
-const MAX_BLUR_PX = 28;
 
 const findHost = () => document.querySelector<HTMLElement>(".profile__wrapper");
 
@@ -33,22 +31,15 @@ export function ProfilePageBackground({
   return createPortal(
     <div
       className="profile-page-background"
-      style={
-        {
-          "--background-dim": settings.dim / 100,
-          "--background-blur": `${(settings.blur / BACKGROUND_BLUR_MAX) * MAX_BLUR_PX}px`,
-        } as CSSProperties
-      }
+      style={backgroundStyle(settings)}
       aria-hidden="true"
     >
       <div className="profile-page-background__view">
-        <div className="profile-page-background__image">
-          {adjustable ? (
-            <AdjustedImage image={adjustable} variant="page" />
-          ) : (
-            <img src={src} alt="" />
-          )}
-        </div>
+        <ProfileBackgroundImage
+          src={src}
+          adjustable={adjustable}
+          variant="page"
+        />
       </div>
     </div>,
     host

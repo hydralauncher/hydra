@@ -93,8 +93,12 @@ $switch-transition-duration: 0.2s;
 
   &__options {
     display: flex;
+    flex: 1;
     flex-direction: column;
-    border-top: 1px solid globals.$border-color;
+    min-width: 0;
+    margin: -8px 0;
+    padding: 0;
+    border: 0;
   }
 
   &__row {

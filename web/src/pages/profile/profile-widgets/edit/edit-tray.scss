@@ -127,9 +127,12 @@ $glass-ease: cubic-bezier(0.45, 0, 0.25, 1);
     animation-name: edit-pop-in;
   }
 
-  &--sheet#{&}--avatar,
-  &--sheet#{&}--banner {
+  &--sheet#{&}--avatar {
     height: min(420px, 44vh);
+  }
+
+  &--sheet#{&}--banner {
+    height: min(520px, 56vh);
   }
 
   &--sheet &__grip {

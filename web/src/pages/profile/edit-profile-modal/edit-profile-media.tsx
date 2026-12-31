@@ -120,6 +120,16 @@ export function EditProfileMedia({ kind }: Readonly<{ kind: MediaKind }>) {
     <TrayPanel
       title={t(`edit_profile_tab_${kind}`)}
       onClose={() => setOpenMedia(null)}
+      footer={
+        !isAvatar && (
+          <EditProfileBackgroundOptions
+            hasImage={Boolean(shown)}
+            isDisabled={isSaving}
+            value={background}
+            onChange={(next) => change({ background: next })}
+          />
+        )
+      }
     >
       <fieldset className="edit-profile-media" disabled={isSaving}>
         {!isAvatar && (
@@ -162,14 +172,6 @@ export function EditProfileMedia({ kind }: Readonly<{ kind: MediaKind }>) {
           <p className="edit-profile-media__hint">
             {t("edit_profile_animated_hint")}
           </p>
-        )}
-
-        {!isAvatar && (
-          <EditProfileBackgroundOptions
-            hasImage={Boolean(shown)}
-            value={background}
-            onChange={(next) => change({ background: next })}
-          />
         )}
       </fieldset>
     </TrayPanel>

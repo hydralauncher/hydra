@@ -36,7 +36,7 @@ interface TrayPlacementOptions {
   placed: readonly PlacedWidget[];
   content: string | null;
   keep: GridRect | null;
-  isMedia: boolean;
+  media: "avatar" | "banner" | null;
   isDragging: boolean;
 }
 
@@ -46,7 +46,8 @@ const sizeOf = (layer: HTMLElement): AreaSize => ({
 });
 
 export function useTrayPlacement(options: Readonly<TrayPlacementOptions>) {
-  const { layerRef, content, keep, isMedia, isDragging } = options;
+  const { layerRef, content, keep, media, isDragging } = options;
+  const isMedia = media !== null;
   const [box, setBox] = useState<TrayBox | null>(null);
   const latest = useRef({ ...options, box });
   latest.current = { ...options, box };
@@ -72,14 +73,15 @@ export function useTrayPlacement(options: Readonly<TrayPlacementOptions>) {
     (rect: GridRect | null, glide: boolean, scrollBy = 0) => {
       const layer = latest.current.layerRef.current;
       if (!layer) return;
-      if (latest.current.isMedia) {
+      const { media } = latest.current;
+      if (media) {
         const tools = document
           .querySelector('[data-media="banner"]')
           ?.getBoundingClientRect();
         const below = tools
           ? tools.bottom - layer.getBoundingClientRect().top
           : 0;
-        const spot = placeBeside(sizeOf(layer), below);
+        const spot = placeBeside(sizeOf(layer), below, media);
         setBox({ ...spot, w: TRAY_WIDTH, by: "auto", glide });
         return;
       }

@@ -24,6 +24,10 @@ import { useRecentPhotos } from "../profile-edit/use-recent-photos";
 import { ProfileHeroFields } from "../profile-edit/profile-hero-fields";
 import { ProfileMediaButton } from "../profile-edit/profile-media-button";
 import { ProfilePageBackground } from "../profile-background/profile-page-background";
+import {
+  ProfileBackgroundImage,
+  backgroundStyle,
+} from "../profile-background/profile-background-image";
 import { ProfileGamificationPills } from "../profile-hero/profile-gamification-pills";
 import { CursorTip } from "../profile-widgets/tooltip/cursor-tip";
 import { TipEnabledContext } from "../profile-widgets/tooltip/use-tip";
@@ -146,15 +150,19 @@ function ProfileShowcaseHeroContent({
       {(mode === "BANNER" || mode === "FADE") && (
         <div
           className="profile-showcase-hero__banner"
-          style={{ background: image ? undefined : heroBackground }}
+          style={{
+            ...backgroundStyle(settings),
+            background: image ? undefined : heroBackground,
+          }}
         >
-          {adjustableBanner ? (
-            <AdjustedImage
-              image={adjustableBanner}
-              variant={bannerVariant(mode)}
-            />
-          ) : (
-            image && <img src={image} alt="" />
+          {image && (
+            <div className="profile-showcase-hero__art">
+              <ProfileBackgroundImage
+                src={image}
+                adjustable={adjustableBanner}
+                variant={bannerVariant(mode)}
+              />
+            </div>
           )}
           <div className="profile-showcase-hero__fade" />
         </div>

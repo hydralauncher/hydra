@@ -379,7 +379,7 @@ export function WidgetCanvas({
     scrollAhead,
     placed,
     isDragging: Boolean(drag),
-    isMedia: openMedia !== null,
+    media: openMedia,
     ...trayTarget(canArrange ? content : null, target),
   });
 

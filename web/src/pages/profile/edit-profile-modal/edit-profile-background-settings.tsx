@@ -71,13 +71,19 @@ export function EditProfileLayouts({
 export function EditProfileBackgroundOptions({
   value,
   hasImage,
+  isDisabled,
   onChange,
-}: Readonly<BackgroundSettingsProps & { hasImage: boolean }>) {
+}: Readonly<
+  BackgroundSettingsProps & { hasImage: boolean; isDisabled: boolean }
+>) {
   const { t } = useTranslation("user_profile");
   const panelLabelId = useId();
 
   return (
-    <div className="edit-profile-background__options">
+    <fieldset
+      className="edit-profile-background__options"
+      disabled={isDisabled}
+    >
       <div className="edit-profile-background__row">
         <span id={panelLabelId}>{t("edit_profile_panel")}</span>
         <button
@@ -89,7 +95,7 @@ export function EditProfileBackgroundOptions({
           onClick={() => onChange({ ...value, hasPanel: !value.hasPanel })}
         />
       </div>
-      {value.mode === "PAGE" && hasImage && (
+      {value.mode !== "NONE" && hasImage && (
         <>
           <PercentSlider
             label={t("edit_profile_darken")}
@@ -105,7 +111,7 @@ export function EditProfileBackgroundOptions({
           />
         </>
       )}
-    </div>
+    </fieldset>
   );
 }
 
