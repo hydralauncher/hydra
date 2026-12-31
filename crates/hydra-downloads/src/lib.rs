@@ -24,6 +24,7 @@ pub mod installer;
 pub mod layout;
 pub mod manager;
 pub mod ps4_pkg;
+mod public_hosts;
 pub mod range_state;
 pub mod removal;
 pub mod segments;

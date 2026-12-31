@@ -1,7 +1,7 @@
 //! The requests of a hoster script: HTTPS to its own hosts, never to this
 //! computer or its network.
 
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -14,6 +14,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::errors::{DlError, DlResult};
+use crate::public_hosts::{self, has_local_address, is_public};
 use crate::user_agent;
 
 const DEFAULT_TIMEOUT_MS: u64 = 15_000;
@@ -49,43 +50,6 @@ fn matches(hosts: &[String], name: &str) -> bool {
                 .strip_prefix('*')
                 .is_some_and(|end| end.starts_with('.') && name.ends_with(end))
     })
-}
-
-/// Whether an address is on the internet. 198.18.0.0/15 counts: some VPN apps
-/// answer every DNS query with an address from it.
-fn is_public(address: IpAddr) -> bool {
-    match address {
-        IpAddr::V4(v4) => {
-            let [a, b, ..] = v4.octets();
-            !(a == 0
-                || (a == 100 && (64..128).contains(&b))
-                || v4.is_private()
-                || v4.is_loopback()
-                || v4.is_link_local()
-                || v4.is_multicast()
-                || v4.is_broadcast())
-        }
-        IpAddr::V6(v6) => {
-            if let Some(v4) = embedded_v4(v6) {
-                return is_public(v4.into());
-            }
-            !(v6.is_unspecified()
-                || v6.is_loopback()
-                || v6.is_unique_local()
-                || v6.is_unicast_link_local()
-                || v6.is_multicast())
-        }
-    }
-}
-
-/// The IPv4 address in a mapped (::ffff:0:0/96) or NAT64 (64:ff9b::/96) one.
-fn embedded_v4(v6: Ipv6Addr) -> Option<Ipv4Addr> {
-    let s = v6.segments();
-    let nat64 = s[..6] == [0x64, 0xff9b, 0, 0, 0, 0];
-    let [a, b] = s[6].to_be_bytes();
-    let [c, d] = s[7].to_be_bytes();
-    v6.to_ipv4_mapped()
-        .or_else(|| nat64.then(|| Ipv4Addr::new(a, b, c, d)))
 }
 
 fn refused(what: &str) -> DlError {
@@ -178,6 +142,8 @@ impl Network {
         {
             return Err(refused(link));
         }
+        // The download connects later, and more than once.
+        public_hosts::guard(name);
         Ok(())
     }
 
@@ -274,13 +240,6 @@ impl Network {
         }
         Err(DlError::msg("Too many redirects"))
     }
-}
-
-/// An IP address in the URL never reaches the resolver.
-fn has_local_address(url: &Url) -> bool {
-    url.host_str()
-        .and_then(|host| host.trim_matches(['[', ']']).parse::<IpAddr>().ok())
-        .is_some_and(|address| !is_public(address))
 }
 
 /// The body, or an error once it is longer than `most`.

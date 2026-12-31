@@ -649,7 +649,7 @@ pub(crate) fn encode_component(s: &str) -> String {
 fn preflight_client() -> &'static reqwest::Client {
     static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
     CLIENT.get_or_init(|| {
-        reqwest::Client::builder()
+        crate::public_hosts::client_builder()
             .timeout(PREFLIGHT_TIMEOUT)
             .build()
             .expect("preflight client")
