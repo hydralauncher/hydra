@@ -107,11 +107,7 @@ const MAX_TITLE_WIDTH = 340;
 const MIN_MARK_PX = 34;
 const MIN_RANK_PX = 26;
 
-export function ShrinkToFitLine({
-  children,
-  ...box
-}: Readonly<ComponentProps<typeof Txt>>) {
-  const { w, z } = box;
+function useShrinkToFit(w: number) {
   const ref = useRef<HTMLSpanElement>(null);
   const [scale, setScale] = useState(1);
 
@@ -125,12 +121,36 @@ export function ShrinkToFitLine({
     return () => observer.disconnect();
   }, [w]);
 
+  return { ref, scale: String(scale) };
+}
+
+export function ShrinkToFitName({
+  children,
+  w,
+}: Readonly<{ children: ReactNode; w: number }>) {
+  const { ref, scale } = useShrinkToFit(w);
+  return (
+    <span>
+      <span ref={ref} className="bmw-one" style={{ scale }}>
+        {children}
+      </span>
+    </span>
+  );
+}
+
+export function ShrinkToFitLine({
+  children,
+  ...box
+}: Readonly<ComponentProps<typeof Txt>>) {
+  const { w, z } = box;
+  const { ref, scale } = useShrinkToFit(w);
+
   return (
     <Txt {...box}>
       <span
         ref={ref}
         className="bmw-one"
-        style={{ maxWidth: (w * z) / MIN_NAME_PX, scale: String(scale) }}
+        style={{ maxWidth: (w * z) / MIN_NAME_PX, scale }}
       >
         {children}
       </span>
