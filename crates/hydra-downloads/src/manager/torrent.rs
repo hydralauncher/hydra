@@ -311,7 +311,7 @@ impl Manager {
     pub(crate) fn picked_torrent_files(
         &self,
         download: &Download,
-    ) -> Option<Vec<std::path::PathBuf>> {
+    ) -> Option<Vec<super::disk::PickedFile>> {
         if downloader_of(download) != Some(Downloader::Torrent) {
             return None;
         }
@@ -320,9 +320,17 @@ impl Manager {
             "game_id": layout::id(download),
             "file_indices": selected_indices(download)?,
         });
-        let paths = self.torrent_call_if_started("picked_files", params)?.ok()?;
-        let paths = paths.as_array()?.iter().filter_map(Value::as_str);
-        Some(paths.map(|path| base.join(path)).collect())
+        let files = self.torrent_call_if_started("picked_files", params)?.ok()?;
+        files
+            .as_array()?
+            .iter()
+            .map(|file| {
+                Some(super::disk::PickedFile {
+                    path: base.join(file.get("path")?.as_str()?),
+                    size: file.get("length")?.as_u64()?,
+                })
+            })
+            .collect()
     }
 
     /// The torrent half of the download speed limit.

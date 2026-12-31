@@ -25,6 +25,13 @@ pub struct DiskSpace {
     pub enough: bool,
 }
 
+/// A file the user picked from a torrent, and its size once complete.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PickedFile {
+    pub path: PathBuf,
+    pub size: u64,
+}
+
 /// The live counters the watch loop has for the active download.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Live {
@@ -176,12 +183,12 @@ pub fn disk_usage(path: &Path) -> Option<DiskUsage> {
 }
 
 /// [`download_disk_space`] with the free space source as a parameter, and
-/// the paths of the files the user picked (None when they aren't known).
+/// the files the user picked (None when they aren't known).
 pub fn download_disk_space_with(
     download: &Download,
     live: Option<Live>,
     free_space: &dyn Fn(&Path) -> Option<u64>,
-    picked_files: &dyn Fn() -> Option<Vec<PathBuf>>,
+    picked_files: &dyn Fn() -> Option<Vec<PickedFile>>,
 ) -> Option<DiskSpace> {
     let base = PathBuf::from(
         download
@@ -211,16 +218,23 @@ pub fn download_disk_space_with(
     // the folder, so only a download about to be refused pays for it.
     if free < required && epic_size.is_none() {
         // the folder can also hold files the user did not pick
-        let files = if torrent::selected_indices(download).is_some() {
-            picked_files().unwrap_or_default()
+        let allocated: u64 = if torrent::selected_indices(download).is_some() {
+            picked_files()
+                .unwrap_or_default()
+                .iter()
+                // the engine keeps the extra bytes of a file that was longer
+                .map(|file| allocated_size(&file.path).min(file.size))
+                .sum()
         } else {
-            folder.map(|folder| base.join(folder)).into_iter().collect()
+            folder.map_or(0, |folder| allocated_size(&base.join(folder)))
         };
-        let allocated: u64 = files.iter().map(|path| allocated_size(path)).sum();
         let unallocated = (total_bytes(download, live) - allocated as f64).max(0.0);
-        required = required_for(remaining.min(unallocated));
-        // the download may have allocated more while its files were read
-        free = free_space(&base)?;
+        // The download may have allocated more while its files were read.
+        // Without a new reading it stays refused.
+        if let Some(now) = free_space(&base) {
+            free = now;
+            required = required_for(remaining.min(unallocated));
+        }
     }
     Some(DiskSpace {
         free,
@@ -506,7 +520,7 @@ mod tests {
         }
     }
 
-    fn space(download: &Download, picked: Option<Vec<PathBuf>>) -> DiskSpace {
+    fn space(download: &Download, picked: Option<Vec<PickedFile>>) -> DiskSpace {
         download_disk_space_with(download, None, &|_| Some(FREE), &|| picked.clone()).unwrap()
     }
 
@@ -547,11 +561,16 @@ mod tests {
         let folder = Folder::new();
         folder.fill("Game/data/other.bin");
         let download = folder.selective_download();
-        let picked = folder.0.join("Game/data/picked.bin");
-        assert_refused(space(&download, Some(vec![picked.clone()])));
+        let picked = |size| {
+            let path = folder.0.join("Game/data/picked.bin");
+            Some(vec![PickedFile { path, size }])
+        };
+        assert_refused(space(&download, picked(TOTAL)));
         assert_refused(space(&download, None));
         folder.fill("Game/data/picked.bin");
-        assert!(space(&download, Some(vec![picked])).enough);
+        assert!(space(&download, picked(TOTAL)).enough);
+        // a longer file from before holds bytes the torrent never fills
+        assert_refused(space(&download, picked(DOWNLOADED)));
     }
 
     /// The download goes on writing while its files are read.
@@ -567,6 +586,15 @@ mod tests {
         let space = download_disk_space_with(&folder.download(), None, &free, &|| None).unwrap();
         assert!(!space.enough);
         assert_eq!(space.free, MB);
+
+        reads.set(0);
+        let free = |_: &Path| {
+            reads.set(reads.get() + 1);
+            (reads.get() == 1).then_some(FREE)
+        };
+        assert_refused(
+            download_disk_space_with(&folder.download(), None, &free, &|| None).unwrap(),
+        );
     }
 
     /// The holes of a sparse file still need space.

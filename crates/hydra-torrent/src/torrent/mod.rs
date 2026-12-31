@@ -712,7 +712,7 @@ impl Engine {
         };
         let _ = request.reply.send(Ok(result));
     }
-    /// The paths of a download's files by index, inside its save path. Null
+    /// The paths (inside the save path) and sizes of a download's files. Null
     /// until its metadata is known.
     fn picked_files(&self, params: &Value) -> Result<Value> {
         let download = params["game_id"]
@@ -731,7 +731,10 @@ impl Engine {
             .into_iter()
             .filter_map(|index| i32::try_from(index).ok())
             .filter(|index| (0..count).contains(index))
-            .map(|index| Ok(json!(download.handle.file(index)?.0)))
+            .map(|index| {
+                let (path, length) = download.handle.file(index)?;
+                Ok(json!({"path": path, "length": length}))
+            })
             .collect::<Result<Vec<_>>>()
             .map(Value::Array)
     }
