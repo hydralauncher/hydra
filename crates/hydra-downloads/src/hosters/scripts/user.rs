@@ -243,8 +243,9 @@ impl UserScripts {
     async fn update(&self, script: &UserScript) -> Result<(), AddError> {
         let found = load(&script.url).await?;
         let sha256 = &found.manifest.sha256;
-        if *sha256 == script.manifest.sha256 {
-            // The author took an update back.
+        let refused = |s: &Saved| s.url == script.url && s.refused.as_ref() == Some(sha256);
+        if *sha256 == script.manifest.sha256 || self.saved().iter().any(refused) {
+            // The author took the waiting update back.
             if script.update.is_some() {
                 return self.change(None, |saved| {
                     for saved in saved.iter_mut().filter(|s| s.url == script.url) {
@@ -259,12 +260,7 @@ impl UserScripts {
         if found.manifest.id != script.manifest.id {
             return Err(AddError::NotAHoster);
         }
-        let known = |s: &&Saved| {
-            s.url == script.url
-                && (s.refused.as_ref() == Some(sha256)
-                    || s.update.as_ref().is_some_and(|u| u.sha256 == *sha256))
-        };
-        if self.saved().iter().find(known).is_some() {
+        if script.update.as_ref().is_some_and(|u| u.sha256 == *sha256) {
             return Ok(());
         }
         self.change(Some(&found), |saved| {

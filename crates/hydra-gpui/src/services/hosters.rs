@@ -151,19 +151,18 @@ pub fn add(found: &Found) -> Result<(), AddError> {
 
 /// Removes a script the user added and what the user set for it.
 pub fn remove(key: &str, cx: &mut App) -> bool {
-    let removed = scripts().is_some_and(|scripts| match scripts.remove(key) {
+    // The preferences first: a token must not outlive its hoster unseen.
+    let mut hosters = stored();
+    if hosters.remove(key).is_some() && !store(hosters, cx) {
+        return false;
+    }
+    scripts().is_some_and(|scripts| match scripts.remove(key) {
         Ok(()) => true,
         Err(error) => {
             log::warn!("Failed to remove a hoster: {error}");
             false
         }
-    });
-    if removed {
-        let mut hosters = stored();
-        hosters.remove(key);
-        store(hosters, cx);
-    }
-    removed
+    })
 }
 
 /// Takes the `reviewed` update that wants more hosts, or keeps the version in

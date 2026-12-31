@@ -478,8 +478,8 @@ async fn a_user_script_is_added_updated_and_removed() {
     assert_eq!(version(&scripts), "2");
 
     // another host: a question, asked once
-    let more = user_script("3", r#"["mine.example", "other.example"]"#);
-    server.put("/mine.js", "", more);
+    let refused = user_script("3", r#"["mine.example", "other.example"]"#);
+    server.put("/mine.js", "", refused.clone());
     scripts.refresh().await.unwrap();
     let script = scripts.all().remove(0);
     assert_eq!(script.manifest.version, "2");
@@ -490,6 +490,12 @@ async fn a_user_script_is_added_updated_and_removed() {
     assert!(scripts.all()[0].update.is_none());
 
     let more = user_script("4", r#"["mine.example", "other.example"]"#);
+    server.put("/mine.js", "", more.clone());
+    scripts.refresh().await.unwrap();
+    // the author goes back to the refused version, then forward again
+    server.put("/mine.js", "", refused);
+    scripts.refresh().await.unwrap();
+    assert!(scripts.all()[0].update.is_none());
     server.put("/mine.js", "", more);
     scripts.refresh().await.unwrap();
     // an answer to an earlier version doesn't count
