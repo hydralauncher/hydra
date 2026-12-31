@@ -29,6 +29,8 @@ use crate::errors::{DlError, DlResult, key};
 
 const API_VERSION: u32 = 1;
 const REFRESH_INTERVAL: Duration = Duration::from_secs(4 * 60 * 60);
+/// How much longer each retry waits than the one before.
+const RETRY_GROWTH: u32 = 2;
 const FIRST_RETRY: Duration = Duration::from_secs(60);
 /// How long the check of a hoster's links may take.
 const CHECK_LIMIT: Duration = Duration::from_secs(20);
@@ -392,7 +394,7 @@ impl Scripts {
                 Err(error) => {
                     log::warn!("[Hosters] Could not update the scripts: {error}");
                     let wait = retry;
-                    retry = (retry * 2).min(REFRESH_INTERVAL);
+                    retry = (retry * RETRY_GROWTH).min(REFRESH_INTERVAL);
                     wait
                 }
             };
@@ -416,6 +418,11 @@ impl Scripts {
 
     /// Adds what [`Scripts::find`] gave.
     pub fn add(&self, found: &Found) -> Result<(), AddError> {
+        let mine = registry::downloader(&user_key(&found.manifest.id));
+        let taken = |entry: &Entry| entry.user.is_none() && entry.downloader == mine;
+        if self.entries().iter().any(taken) {
+            return Err(AddError::AlreadyAdded);
+        }
         self.user.add(found)?;
         self.publish();
         Ok(())

@@ -224,7 +224,9 @@ impl Network {
                     headers.remove(AUTHORIZATION);
                     headers.remove(COOKIE);
                 }
-                if status == 303 || (method == Method::POST && status < 303) {
+                if (status == 303 && method != Method::HEAD)
+                    || (method == Method::POST && status < 303)
+                {
                     method = Method::GET;
                     body = None;
                 }

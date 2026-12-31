@@ -39,12 +39,10 @@ impl DownloadGameModal {
             return Vec::new();
         };
         let preferences = crate::app::preferences();
-        let subscribed = crate::services::library_sync::has_active_subscription();
         let available: Vec<(Downloader, Option<String>)> = downloader_availability_options(
             option,
             preferences.as_object(),
             &crate::services::features::enabled_downloaders(),
-            subscribed,
         )
         .into_iter()
         .filter(|o| o.is_available)

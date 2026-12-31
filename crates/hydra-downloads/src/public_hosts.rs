@@ -33,10 +33,12 @@ pub fn client_builder() -> ClientBuilder {
                 return attempt.error("Too many redirects");
             }
             // A link that starts on the user's network may stay there.
-            if attempt.previous().last().is_some_and(has_local_address) {
+            if attempt.previous().last().is_some_and(is_local) {
                 return attempt.follow();
             }
-            if has_local_address(attempt.url()) {
+            // Names such as `localhost` are refused, not guarded: the user's
+            // proxy can have one.
+            if is_local(attempt.url()) {
                 return attempt.error("The link redirects to a local address");
             }
             if let Some(name) = attempt.url().host_str() {
@@ -105,6 +107,15 @@ pub fn has_local_address(url: &Url) -> bool {
         .is_some_and(|address| !is_public(address))
 }
 
+/// A local address, or a name without a dot, which only local names are.
+fn is_local(url: &Url) -> bool {
+    let host = url.host_str().unwrap_or_default();
+    match host.trim_matches(['[', ']']).parse::<IpAddr>() {
+        Ok(address) => !is_public(address),
+        Err(_) => !host.trim_end_matches('.').contains('.'),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::io::{Read, Write};
@@ -133,14 +144,29 @@ mod tests {
     #[tokio::test]
     async fn a_redirect_cannot_reach_this_computer() {
         let _ = rustls::crypto::ring::default_provider().install_default();
-        let client = client_builder().no_proxy().build().unwrap();
+        let start = SocketAddr::from(([127, 0, 0, 1], 0));
+        let client = client_builder()
+            .no_proxy()
+            .resolve("internet.example", start)
+            .build()
+            .unwrap();
         let file = redirects_to("");
-        // `localhost` stands for a name on the internet: only addresses are local.
         for target in ["127.0.0.1", "[::1]", "localhost"] {
             let port = redirects_to(&format!("http://{target}:{file}/"));
-            let sent = client.get(format!("http://localhost:{port}/")).send().await;
+            let sent = client
+                .get(format!("http://internet.example:{port}/"))
+                .send()
+                .await;
             assert!(sent.is_err(), "{target}");
         }
+        // a refused name still works for the user's proxy
+        assert!(!is_guarded("localhost"));
+        let local = format!("http://localhost:{file}/");
+        assert!(client.get(&local).send().await.is_ok());
+        // a name that leads here
+        guard("localhost");
+        let client = client_builder().no_proxy().build().unwrap();
+        assert!(client.get(&local).send().await.is_err());
     }
 
     #[tokio::test]
