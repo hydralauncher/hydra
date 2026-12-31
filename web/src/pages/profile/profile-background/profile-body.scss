@@ -1,0 +1,60 @@
+@use "../../../scss/globals.scss";
+
+$panel-padding: 18px;
+$panel-tabs-gap: 8px;
+
+.profile-body--panel {
+  position: relative;
+  box-sizing: border-box;
+  width: calc(100% - 2 * globals.$page-gutter);
+  max-width: calc(globals.$profile-page-max-width - 2 * globals.$page-gutter);
+  margin-inline: auto;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 globals.$page-gutter;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 12px;
+    background-color: globals.$background-color;
+    pointer-events: none;
+  }
+
+  > .showcase-tabs {
+    padding-inline: $panel-padding;
+  }
+
+  > :not(.showcase-tabs) {
+    position: relative;
+  }
+
+  .showcase-tabs__bar {
+    margin-top: $panel-tabs-gap;
+  }
+
+  .profile-content__section,
+  .showcase-tab {
+    max-width: none;
+    padding-inline: $panel-padding;
+  }
+
+  &.profile-body--full-page::before {
+    background-color: rgba(13, 13, 13, 0.66);
+    backdrop-filter: blur(16px);
+  }
+
+  @include globals.phone {
+    width: 100%;
+
+    &::before {
+      border-inline: 0;
+      border-radius: 0;
+    }
+
+    > .showcase-tabs,
+    .profile-content__section,
+    .showcase-tab {
+      padding-inline: calc(globals.$spacing-unit * 2);
+    }
+  }
+}

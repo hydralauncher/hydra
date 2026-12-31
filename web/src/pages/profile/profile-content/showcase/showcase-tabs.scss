@@ -210,7 +210,7 @@ $float-gap: 8px;
 }
 
 // On a full-page background the bar is always glass.
-.profile-body--full-page > .showcase-tabs {
+.profile-body--full-page:not(.profile-body--panel) > .showcase-tabs {
   margin-top: $float-gap;
 
   .showcase-tabs__bar {
