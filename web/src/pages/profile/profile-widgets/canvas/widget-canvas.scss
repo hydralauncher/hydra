@@ -24,7 +24,7 @@ $cell-outline: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'
     position: relative;
     display: grid;
     width: 100%;
-    padding-bottom: 8px;
+    padding-bottom: var(--canvas-end, 8px);
     isolation: isolate;
   }
 
@@ -221,7 +221,7 @@ $cell-outline: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'
     flex: none;
     border-radius: 4px;
     overflow: hidden;
-    background: #141414;
+    background: $widget-bg;
   }
 
   &--dragging,
@@ -234,6 +234,16 @@ $cell-outline: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'
   &--resizing * {
     cursor: nwse-resize !important;
     user-select: none !important;
+  }
+
+  &--resizing &__cell,
+  &--resizing .widget-frame__hold,
+  &--resizing .widget-frame:not(.widget-frame--sizing) {
+    pointer-events: none;
+  }
+
+  &--resizing .widget-frame:not(.widget-frame--sizing) {
+    opacity: 0.4;
   }
 }
 
@@ -249,13 +259,13 @@ $cell-outline: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'
   display: none;
 }
 
-.pw-dots-host > :not(.widget-canvas__dots) {
+.pw-dots-host > :not(.widget-canvas__dots, .profile-page-background) {
   position: relative;
   z-index: 1;
 }
 
 .widget-canvas--narrow:not(.widget-canvas--editing) .widget-canvas__grid {
-  padding-bottom: 104px;
+  padding-bottom: var(--canvas-end, 104px);
 }
 
 .widget-canvas--narrow .widget-frame__grip,

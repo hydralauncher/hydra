@@ -3,20 +3,16 @@ import { CheckIcon } from "@primer/octicons-react";
 
 interface EditProfileTileProps {
   label: string;
-  sub: string;
   isOn: boolean;
-  isWide: boolean;
-  disabled?: boolean;
+  hasName?: boolean;
   onClick: () => void;
-  children?: React.ReactNode;
+  children: React.ReactNode;
 }
 
 export function EditProfileTile({
   label,
-  sub,
   isOn,
-  isWide,
-  disabled = false,
+  hasName = false,
   onClick,
   children,
 }: Readonly<EditProfileTileProps>) {
@@ -25,20 +21,15 @@ export function EditProfileTile({
       type="button"
       className={cn("edit-profile-media__tile", {
         "edit-profile-media__tile--on": isOn,
+        "edit-profile-media__tile--named": hasName,
       })}
+      aria-label={label}
+      title={label}
       aria-pressed={isOn}
-      disabled={disabled}
       onClick={onClick}
     >
-      <span
-        className={cn("edit-profile-media__thumb", {
-          "edit-profile-media__thumb--wide": isWide,
-        })}
-      >
-        {children}
-      </span>
-      <b>{label}</b>
-      <span>{sub}</span>
+      <span className="edit-profile-media__thumb">{children}</span>
+      {hasName && <span className="edit-profile-media__name">{label}</span>}
       {isOn && (
         <em className="edit-profile-media__check">
           <CheckIcon size={12} />

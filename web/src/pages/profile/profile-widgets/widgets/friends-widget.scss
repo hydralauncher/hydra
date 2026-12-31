@@ -63,7 +63,7 @@ $face-border: 2px;
     height: 36px;
     margin-left: -8px;
     padding: 0;
-    border: $face-border solid #141414;
+    border: $face-border solid $widget-bg;
     border-radius: 8px;
     background: #242427;
     color: inherit;

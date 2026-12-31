@@ -1,18 +1,30 @@
 @use "sass:list";
 @use "sass:math";
 @use "../../../scss/globals.scss";
+@use "../profile-widgets/edit/edit-tokens" as edit;
 
 // The banner runs on behind the tab row below the hero, and a little past it.
 $tab-row-height: 52px;
 $banner-overhang: 16px;
-$profile-showcase-bio-max-width: 560px;
 $profile-overview-min-height: 480px;
 $profile-showcase-inline-padding: max(
   globals.$page-gutter,
   calc((100% - globals.$profile-page-max-width) / 2 + globals.$page-gutter)
 );
 
-$banner-fade-start-alpha: 0.1;
+$banner-fade-start-alpha: 0;
+$banner-height: 360px;
+$banner-height-short: 260px;
+$side-fade: 8%;
+$head-gap: 24px;
+$text-shade: linear-gradient(
+  90deg,
+  rgba(globals.$dark-background-color, 0.8),
+  rgba(globals.$dark-background-color, 0.45) 45%,
+  rgba(globals.$dark-background-color, 0.1) 80%
+);
+$fade-shade-strength: 0.6;
+$glass-color: rgba(13, 13, 13, 0.76);
 $fade-steps: 24;
 // How far below the banner the editor's dots take to reach full strength.
 $dots-fade-height: 180px;
@@ -46,75 +58,253 @@ $dots-fade-height: 180px;
 
   &__banner {
     position: absolute;
-    inset: 0 0 auto;
-    height: calc(100% + $tab-row-height + $banner-overhang);
+    inset: 0;
     overflow: hidden;
     z-index: -1;
+  }
 
-    img {
-      display: block;
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      object-position: 50% 22%;
-      opacity: 0.7;
-    }
+  &__art {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
   }
 
   &__fade {
     position: absolute;
-    inset: 0 0 -1px;
-    background: linear-gradient(
-      180deg,
-      fade-stops($banner-fade-start-alpha, 1)
-    );
-  }
+    inset: 0;
 
-  // The banner ends in the page's colour and hides the editor's dots behind it.
-  // This carries on from there, so they fade in instead of starting at a line.
-  .pw-dots-host &:not(&--full-page)::after {
-    content: "";
-    position: absolute;
-    inset: calc(100% + $tab-row-height + $banner-overhang - 1px) 0 auto;
-    height: $dots-fade-height;
-    background: linear-gradient(180deg, fade-stops(1, 0));
-    pointer-events: none;
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: $text-shade;
+      opacity: var(--background-dim);
+    }
   }
 
   &__head {
+    position: relative;
     display: flex;
     align-items: center;
     box-sizing: border-box;
-    gap: 20px;
-    padding: 56px $profile-showcase-inline-padding 36px;
+    gap: $head-gap;
+    padding: 36px $profile-showcase-inline-padding;
+
+    &::before {
+      content: "";
+      position: absolute;
+      z-index: -1;
+      inset-block: 0;
+      left: calc(#{$profile-showcase-inline-padding} - 80px);
+      width: min(860px, 100%);
+      background: radial-gradient(
+        closest-side,
+        rgba(globals.$dark-background-color, 0.62) 35%,
+        transparent
+      );
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.4s ease;
+    }
 
     @include short-window {
-      padding-block: 36px 24px;
+      padding-block: 24px;
     }
 
     @include globals.phone {
       flex-wrap: wrap;
       gap: 12px;
-      padding: 32px calc(globals.$spacing-unit * 2) 12px;
+      padding: calc(globals.$spacing-unit * 2);
     }
   }
 
-  &--full-page &__head {
-    padding-block: 32px 8px;
+  &--banner {
+    width: calc(100% - 2 * globals.$page-gutter);
+    max-width: calc(globals.$profile-page-max-width - 2 * globals.$page-gutter);
+    margin: globals.$page-gutter auto;
+
+    @include globals.phone {
+      width: calc(100% - #{globals.$spacing-unit * 4});
+      margin-block: calc(globals.$spacing-unit * 2) globals.$spacing-unit;
+    }
+
+    .profile-showcase-hero__banner {
+      border-radius: 12px;
+
+      &::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: inherit;
+      }
+    }
+
+    .profile-showcase-hero__head {
+      min-height: $banner-height;
+      padding: globals.$page-gutter;
+
+      @include short-window {
+        min-height: $banner-height-short;
+      }
+
+      @include globals.phone {
+        min-height: 0;
+        padding: calc(globals.$spacing-unit * 2);
+      }
+    }
+  }
+
+  &--fade {
+    .profile-showcase-hero__banner {
+      bottom: calc(($tab-row-height + $banner-overhang) * -1);
+
+      .profile-showcase-hero__art {
+        mask-image: linear-gradient(
+          90deg,
+          transparent,
+          #000 $side-fade,
+          #000 calc(100% - $side-fade),
+          transparent
+        );
+      }
+    }
+
+    .profile-showcase-hero__fade {
+      bottom: -1px;
+      background: linear-gradient(
+        180deg,
+        fade-stops($banner-fade-start-alpha, 1)
+      );
+
+      &::before {
+        opacity: calc(var(--background-dim) * #{$fade-shade-strength});
+      }
+    }
+
+    .profile-showcase-hero__head {
+      min-height: $banner-height;
+
+      @include short-window {
+        min-height: $banner-height-short;
+      }
+
+      @include globals.phone {
+        min-height: 0;
+      }
+    }
+
+    // The banner ends in the page's colour and hides the editor's dots behind
+    // it. This carries on from there, so they fade in instead of starting at a
+    // line.
+    .pw-dots-host &::after {
+      content: "";
+      position: absolute;
+      inset: calc(100% + $tab-row-height + $banner-overhang - 1px) 0 auto;
+      height: $dots-fade-height;
+      background: linear-gradient(180deg, fade-stops(1, 0));
+      pointer-events: none;
+    }
+  }
+
+  &--page,
+  &--fade {
+    .profile-edit__banner-tools {
+      right: $profile-showcase-inline-padding;
+
+      @include globals.phone {
+        right: calc(globals.$spacing-unit * 2);
+      }
+    }
+  }
+
+  &--page &__head {
+    padding-block: 56px;
+
+    &::before {
+      opacity: 1;
+    }
 
     @include short-window {
-      padding-block: 20px 8px;
+      padding-block: 28px;
     }
 
     @include globals.phone {
-      padding-block: 16px 6px;
+      padding-block: calc(globals.$spacing-unit * 2);
+    }
+  }
+
+  &--grab {
+    cursor: grab;
+    touch-action: none;
+
+    &:active {
+      cursor: grabbing;
+
+      .image-adjust:not(:hover) {
+        opacity: 0;
+      }
+    }
+  }
+
+  &--editing {
+    .profile-showcase-hero__avatar {
+      pointer-events: none;
+    }
+
+    @include globals.phone {
+      scroll-margin-top: calc(
+        var(--pw-area-top, 0px) + globals.$spacing-unit * 2
+      );
+
+      .profile-showcase-hero__text {
+        flex-basis: 100%;
+        gap: globals.$spacing-unit;
+      }
+    }
+
+    .profile-showcase-hero__playing,
+    .profile-gamification-pills {
+      opacity: 0.5;
+      pointer-events: none;
+    }
+
+    .profile-gamification-pills {
+      translate: -9px 0;
+
+      @include globals.phone {
+        translate: none;
+      }
+    }
+  }
+
+  &__photo {
+    position: relative;
+    flex: none;
+
+    &--grab {
+      cursor: grab;
+      touch-action: none;
+
+      .profile-edit__chip--avatar {
+        visibility: hidden;
+      }
+
+      &:active {
+        cursor: grabbing;
+
+        .image-adjust__move,
+        .image-adjust__zoom:not(:hover) {
+          opacity: 0;
+        }
+      }
     }
   }
 
   &__avatar {
-    flex: none;
-    width: 104px;
-    height: 104px;
+    display: block;
+    width: 160px;
+    height: 160px;
     padding: 0;
     border-radius: 8px;
     border: 1px solid rgba(255, 255, 255, 0.14);
@@ -139,8 +329,8 @@ $dots-fade-height: 180px;
     }
 
     @include short-window {
-      width: 88px;
-      height: 88px;
+      width: 120px;
+      height: 120px;
     }
 
     @include globals.phone {
@@ -159,8 +349,12 @@ $dots-fade-height: 180px;
     flex: 1 1 0;
     flex-direction: column;
     align-items: flex-start;
-    gap: 4px;
+    gap: 12px;
     min-width: 0;
+
+    @include globals.phone {
+      gap: 4px;
+    }
   }
 
   &__name-row {
@@ -172,8 +366,8 @@ $dots-fade-height: 180px;
 
   &__name {
     margin: 0;
-    font-size: 28px;
-    line-height: 34px;
+    font-size: 32px;
+    line-height: 40px;
     font-weight: 800;
     letter-spacing: -0.01em;
     color: globals.$muted-color;
@@ -212,7 +406,7 @@ $dots-fade-height: 180px;
 
   &__bio {
     display: -webkit-box;
-    max-width: $profile-showcase-bio-max-width;
+    max-width: edit.$profile-bio-width;
     margin: 0;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
@@ -221,7 +415,6 @@ $dots-fade-height: 180px;
     line-height: 20px;
     color: globals.$body-color;
     white-space: pre-line;
-    text-wrap: pretty;
   }
 
   &__playing {
@@ -248,16 +441,24 @@ $dots-fade-height: 180px;
   }
 
   .profile-gamification-pills {
-    gap: 4px calc(globals.$spacing-unit * 1.5);
+    gap: globals.$spacing-unit;
     max-width: 100%;
     margin-top: 0;
+    transition:
+      translate 0.3s edit.$slab-ease,
+      opacity 0.2s ease;
+
+    @include globals.phone {
+      margin-top: globals.$spacing-unit;
+    }
 
     &__pill {
       gap: calc(globals.$spacing-unit * 1.25);
-      height: 28px;
-      padding: 0 10px;
+      height: 40px;
+      padding: 0 14px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
       border-radius: 8px;
-      background-color: rgba(13, 13, 13, 0.4);
+      background-color: $glass-color;
       backdrop-filter: blur(18px);
       color: globals.$body-color;
       font-size: globals.$hint-font-size;
@@ -269,10 +470,6 @@ $dots-fade-height: 180px;
 
       &--level {
         z-index: 1;
-        height: 24px;
-        padding: 0;
-        background-color: transparent;
-        backdrop-filter: none;
 
         > strong::after {
           content: "";
@@ -311,10 +508,9 @@ $dots-fade-height: 180px;
       }
 
       &--lit {
-        background-color: transparent;
         background-image: linear-gradient(
           to top,
-          rgba(13, 13, 13, 0.4),
+          transparent,
           var(--streak-fire-background)
         );
       }
@@ -340,6 +536,10 @@ $dots-fade-height: 180px;
   flex: none;
   align-items: center;
   gap: globals.$spacing-unit;
+
+  &[inert] {
+    opacity: globals.$disabled-opacity;
+  }
 
   .button {
     height: 40px;
@@ -389,32 +589,30 @@ $dots-fade-height: 180px;
     font-variant-numeric: tabular-nums;
   }
 
-  &__short-label {
-    display: none;
+  &[data-step="2"],
+  &[data-step="3"] {
+    .profile-showcase-actions__label--until-2 {
+      display: none;
+    }
+
+    .button:has(.profile-showcase-actions__label--until-2) {
+      width: 40px;
+      padding: 0;
+    }
   }
 
-  @for $step from 1 through 4 {
-    &[data-step="#{$step}"] {
-      .profile-showcase-actions__long-label {
-        display: none;
-      }
+  &[data-step="1"],
+  &[data-step="2"],
+  &[data-step="3"] {
+    .profile-showcase-actions__label--until-1 {
+      display: none;
+    }
 
-      .profile-showcase-actions__short-label {
-        display: inline;
-      }
-
-      @for $hidden-from from 1 through $step {
-        .profile-showcase-actions__label--until-#{$hidden-from} {
-          display: none;
-        }
-
-        .button:has(
-            .profile-showcase-actions__label--until-#{$hidden-from}
-          ):not(:has(.profile-showcase-actions__coins)) {
-          width: 40px;
-          padding: 0;
-        }
-      }
+    .button:has(.profile-showcase-actions__label--until-1):not(
+        :has(.profile-showcase-actions__coins)
+      ) {
+      width: 40px;
+      padding: 0;
     }
   }
 
@@ -422,7 +620,7 @@ $dots-fade-height: 180px;
     margin-left: auto;
 
     .profile-showcase-actions__button.button {
-      background-color: rgba(13, 13, 13, 0.4);
+      background-color: $glass-color;
       border-color: rgba(255, 255, 255, 0.12);
 
       &:hover:not(:disabled) {

@@ -7,7 +7,9 @@ import "./profile-showcase.scss";
 export interface ProfileOverviewProps {
   isEditing: boolean;
   onEditingChange: (isEditing: boolean) => void;
-  onSavingChange: (isSaving: boolean) => void;
+  isSavingProfile: boolean;
+  onSave: () => void;
+  onCancel: () => void;
   onForbidden: () => void;
   onHighlightChange: (highlightColor: string) => void;
   finishRef: MutableRefObject<(() => Promise<boolean>) | null>;
@@ -16,7 +18,9 @@ export interface ProfileOverviewProps {
 export function ProfileOverview({
   isEditing,
   onEditingChange,
-  onSavingChange,
+  isSavingProfile,
+  onSave,
+  onCancel,
   onForbidden,
   onHighlightChange,
   finishRef,
@@ -36,7 +40,9 @@ export function ProfileOverview({
           owner={isMe}
           editing={isEditing}
           onEditingChange={onEditingChange}
-          onSavingChange={onSavingChange}
+          isSavingProfile={isSavingProfile}
+          onSave={onSave}
+          onCancel={onCancel}
           onForbidden={onForbidden}
           onHighlightChange={onHighlightChange}
           finishRef={finishRef}

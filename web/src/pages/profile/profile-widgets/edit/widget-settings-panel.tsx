@@ -16,28 +16,24 @@ interface WidgetOrder {
 
 interface WidgetSettingsPanelProps {
   widget: LayoutWidget;
-  overlapsWith: readonly string[];
   onBack: () => void;
   onDone: () => void;
   onClose: () => void;
   onChange: (patch: WidgetSettings) => void;
   onSay: (text: string) => void;
   onResize: (size: WidgetSize) => void;
-  onMoveToFree: () => void;
   order: WidgetOrder | null;
   onRemove: () => void;
 }
 
 export function WidgetSettingsPanel({
   widget,
-  overlapsWith,
   onBack,
   onDone,
   onClose,
   onChange,
   onSay,
   onResize,
-  onMoveToFree,
   order,
   onRemove,
 }: Readonly<WidgetSettingsPanelProps>) {
@@ -75,22 +71,6 @@ export function WidgetSettingsPanel({
           "widget-settings--inner-scroll": spec.settingsScroll === "inner",
         })}
       >
-        {overlapsWith.length > 0 && (
-          <div className="widget-settings__warn" role="alert">
-            <span>
-              <b>
-                {t("widgets_overlaps_with", {
-                  names: overlapsWith.join(", "),
-                })}
-              </b>{" "}
-              {t("widgets_overlaps_hint")}
-            </span>
-            <Button theme="outline" size="small" onClick={onMoveToFree}>
-              {t("widgets_move_free")}
-            </Button>
-          </div>
-        )}
-
         {spec.infoKey && (
           <p className="widget-settings__hint">
             {t(spec.infoKey, {

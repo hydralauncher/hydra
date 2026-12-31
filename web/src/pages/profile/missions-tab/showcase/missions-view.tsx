@@ -1,15 +1,9 @@
 import { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { Tooltip } from "react-tooltip";
 import { useGamificationProgress } from "@renderer/hooks";
 import type { MissionPeriod } from "@types";
 import { TabFailure } from "../../profile-content/showcase/tab-failure";
 import { TabSkeleton } from "../../profile-content/showcase/tab-skeleton";
-import {
-  MISSIONS_TAB_PENDING_TOOLTIP_ID,
-  PASSIVES_PENDING_TOOLTIP_ID,
-} from "../pending-moderation-badge";
 import { useMissionsRefresh } from "../use-missions-refresh";
 import { EarnCard, StreakCard } from "./aside-cards";
 import { DailyCard } from "./daily-card";
@@ -171,13 +165,6 @@ export function MissionsView() {
           {!progress && renderProgressShape("missions-view__xp-shape")}
         </EarnCard>
       </aside>
-      {createPortal(
-        <>
-          <Tooltip id={MISSIONS_TAB_PENDING_TOOLTIP_ID} />
-          <Tooltip id={PASSIVES_PENDING_TOOLTIP_ID} />
-        </>,
-        document.body
-      )}
     </div>
   );
 }
