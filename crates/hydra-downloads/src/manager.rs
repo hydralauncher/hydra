@@ -254,6 +254,9 @@ impl Manager {
         let hosters = crate::hosters::Context {
             api: api.clone(),
             user_data: user_data.to_path_buf(),
+            scripts: Arc::new(crate::hosters::scripts::Scripts::open(
+                user_data.join("Hosters"),
+            )),
         };
         Arc::new(Manager {
             db,
@@ -1149,14 +1152,21 @@ impl Manager {
     /// Startup: normalizes the saved downloads and restores the interrupted
     /// one.
     pub fn bootstrap(self: &Arc<Self>) {
-        // A GoFile guest token ready before the first GoFile link.
-        // (a Big Picture test run starts no transfer: no GoFile guest
-        // account, no seeding, no resumed download)
-        let test_run = hydra_core::test_mode::skip("download resume, seeding, GoFile guest token");
-        let hosters = self.hosters.clone();
+        // (a Big Picture test run starts no transfer: no hoster scripts, no
+        // GoFile guest account, no seeding, no resumed download)
+        let test_run = hydra_core::test_mode::skip(
+            "download resume, seeding, hoster scripts, GoFile guest token",
+        );
         if !test_run {
+            let hosters = self.hosters.clone();
+            // The script gets its own guest token with the first GoFile link.
+            if !hosters.scripts.has(Downloader::Gofile) {
+                let hosters = hosters.clone();
+                self.runtime
+                    .spawn(async move { crate::hosters::gofile::initialize(&hosters).await });
+            }
             self.runtime
-                .spawn(async move { crate::hosters::gofile::initialize(&hosters).await });
+                .spawn(async move { hosters.scripts.keep_updated().await });
         }
         let downloads = layout::all(&self.db);
         let mut interrupted: Option<String> = None;

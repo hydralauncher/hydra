@@ -70,6 +70,18 @@ pub(crate) struct Entry {
     pub source_path: Option<String>,
     pub chunks: Option<u32>,
     pub headers: Vec<(String, String)>,
+    /// What the hoster allows for this part
+    pub connections: Option<usize>,
+    pub range_size: Option<u64>,
+}
+
+impl Entry {
+    /// What a hoster part's transfer needs besides its link.
+    fn take_hoster_options(&mut self, options: &JsOptions) {
+        self.headers = options.headers.clone();
+        self.connections = options.parallel_range_connections;
+        self.range_size = options.parallel_range_size;
+    }
 }
 
 /// A multi-file download in progress.
@@ -246,12 +258,14 @@ fn entry_options(state: &BatchState, entry: &Entry, url: &str) -> http::Options 
         Provider::RealDebrid => Some(real_debrid_connections(entry.chunks)),
         Provider::AllDebrid => Some(connections::most_for(Downloader::AllDebrid)),
         Provider::TorBox => Some(connections::most_for(Downloader::TorBox)),
-        Provider::Hoster => state
-            .hoster_download
-            .as_ref()
-            .and_then(downloader_of)
-            .map(connections::most_for),
+        Provider::Hoster => entry.connections.or_else(|| {
+            let downloader = state.hoster_download.as_ref().and_then(downloader_of);
+            downloader.map(connections::most_for)
+        }),
     };
+    if provider == Provider::Hoster {
+        options.parallel_range_size = entry.range_size;
+    }
     options.preserve_filename = true;
     // New hoster parts record their source before writing; legacy partials
     // stay unidentified.
@@ -567,7 +581,7 @@ impl Manager {
                 url: options.url.clone(),
                 resolved_at: Instant::now(),
             });
-            first.headers = options.headers.clone();
+            first.take_hoster_options(options);
             if first.filename.is_empty() {
                 if first_filename.is_none() {
                     first_filename = resolve_part_filename(options).await;
@@ -1151,7 +1165,7 @@ impl Manager {
             .js_options(&mut part, None)
             .await?
             .ok_or_else(|| DlError::msg("The download link is unavailable."))?;
-        lock(batch).entries[index].headers = options.headers.clone();
+        lock(batch).entries[index].take_hoster_options(&options);
         let resolved = if has_name {
             None
         } else {
@@ -1571,5 +1585,21 @@ mod tests {
         assert_eq!(resumed_progress(&known, Some(100.0)), 0.25);
         let empty = status(0, 0, Phase::Complete, 1.0);
         assert_eq!(resumed_progress(&empty, Some(100.0)), 1.0);
+    }
+
+    #[test]
+    fn a_hoster_part_keeps_its_limits() {
+        let mut entry = Entry {
+            filename: "a/b.zip".into(),
+            ..Entry::default()
+        };
+        let mut options = JsOptions::new("https://a.example/b".into(), "", None);
+        options.parallel_range_connections = Some(1);
+        options.parallel_range_size = Some(5);
+        entry.take_hoster_options(&options);
+        let state = BatchState::new(Provider::Hoster, &Download::default(), "id", vec![]);
+        let options = entry_options(&state, &entry, "https://a.example/b");
+        assert_eq!(options.parallel_range_connections, Some(1));
+        assert_eq!(options.parallel_range_size, Some(5));
     }
 }

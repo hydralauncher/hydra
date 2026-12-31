@@ -62,7 +62,7 @@ fn user_agent() -> String {
         .unwrap_or_else(|_| crate::user_agent::browser().to_string())
 }
 
-fn configured_token() -> Option<String> {
+pub(super) fn configured_token() -> Option<String> {
     std::env::var("GOFILE_TOKEN")
         .ok()
         .map(|t| t.trim().to_string())
