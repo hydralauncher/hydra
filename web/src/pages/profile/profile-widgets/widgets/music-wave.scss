@@ -1,7 +1,8 @@
+@use "../edit/edit-tokens";
 @use "../../../../scss/globals.scss";
 
 .music--wave {
-  background: color-mix(in srgb, var(--music-tone) 34%, #141414);
+  background: color-mix(in srgb, var(--music-tone) 34%, edit-tokens.$widget-bg);
 
   .music__body {
     --music-sleeve: 142px;
