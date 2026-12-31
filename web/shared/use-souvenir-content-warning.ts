@@ -44,14 +44,18 @@ export function useSouvenirContentWarning({
     [pendingSouvenirKey, souvenirs]
   );
 
+  const needsContentWarning = useCallback(
+    (souvenir: ProfileSouvenir) =>
+      !revealedSouvenirKeys.has(getSouvenirKey(souvenir.id)) &&
+      shouldShowSouvenirContentWarning(souvenir, disableNsfwAlert),
+    [disableNsfwAlert, revealedSouvenirKeys]
+  );
+
   const requestOpenSouvenir = useCallback(
     (souvenir: ProfileSouvenir) => {
       const key = getSouvenirKey(souvenir.id);
 
-      if (
-        !revealedSouvenirKeys.has(key) &&
-        shouldShowSouvenirContentWarning(souvenir, disableNsfwAlert)
-      ) {
+      if (needsContentWarning(souvenir)) {
         setPendingSouvenirKey(key);
         return false;
       }
@@ -59,7 +63,7 @@ export function useSouvenirContentWarning({
       setOpenSouvenirKey(key);
       return true;
     },
-    [disableNsfwAlert, revealedSouvenirKeys]
+    [needsContentWarning]
   );
 
   const confirmContentWarning = useCallback(() => {
@@ -76,6 +80,10 @@ export function useSouvenirContentWarning({
     setPendingSouvenirKey(null);
   }, []);
 
+  const leaveSouvenir = useCallback(() => {
+    setOpenSouvenirKey(null);
+  }, []);
+
   const closeSouvenir = useCallback(() => {
     setOpenSouvenirKey(null);
     setPendingSouvenirKey(null);
@@ -87,9 +95,11 @@ export function useSouvenirContentWarning({
     openSouvenirIndex,
     openSouvenir,
     pendingSouvenir,
+    needsContentWarning,
     requestOpenSouvenir,
     confirmContentWarning,
     dismissContentWarning,
+    leaveSouvenir,
     closeSouvenir,
   };
 }

@@ -5243,6 +5243,8 @@
     "hide_spoilers": "Ocultar spoilers",
     "image_copied": "Imagem copiada para a área de transferência",
     "image_unavailable": "Imagem indisponível",
+    "viewer_position": "{{position}} de {{total}}",
+    "viewer_zoom_reset": "Toque duas vezes para redefinir",
     "like": "Curtir",
     "like_failed": "Não foi possível atualizar sua curtida",
     "load_more_comments": "Carregar mais comentários",

@@ -1,4 +1,11 @@
-import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { userProfileContext } from "@renderer/context";
 import { SOUVENIRS_PAGE_SIZE } from "@shared";
 import type { SouvenirSort } from "@types";
@@ -90,9 +97,14 @@ export function useCaptureSouvenirs(
 
   const hasMore = isReady && hasMoreSouvenirs && exhaustedCount !== count;
 
-  const loadMore = useCallback(
+  const isRequestedRef = useRef(false);
+  useLayoutEffect(() => {
+    if (!isLoadingSouvenirs) isRequestedRef.current = false;
+  });
+
+  const requestMore = useCallback(
     (take = SOUVENIRS_PAGE_SIZE) => {
-      if (!hasMore || isLoadingSouvenirs) return;
+      if (isLoadingSouvenirs || isRequestedRef.current) return;
       const stalled = stalledRef.current;
       stalled.pages = stalled.count === count ? stalled.pages + 1 : 0;
       stalled.count = count;
@@ -100,12 +112,20 @@ export function useCaptureSouvenirs(
         setExhaustedCount(count);
         return;
       }
+      isRequestedRef.current = true;
       void loadMoreSouvenirs(
         sortBy,
         stalled.pages > 0 ? LARGE_PAGE_SIZE : take
       );
     },
-    [count, hasMore, isLoadingSouvenirs, loadMoreSouvenirs, sortBy]
+    [count, isLoadingSouvenirs, loadMoreSouvenirs, sortBy]
+  );
+
+  const loadMore = useCallback(
+    (take?: number) => {
+      if (hasMore) requestMore(take);
+    },
+    [hasMore, requestMore]
   );
 
   const loadLargePage = useCallback(
@@ -120,9 +140,11 @@ export function useCaptureSouvenirs(
   }, [hasMore, hasMoreFailed, loadLargePage, shouldLoadAll]);
 
   const retryMore = useCallback(() => {
+    if (!isReady || !hasMoreSouvenirs) return;
     stalledRef.current = { count: -1, pages: 0 };
-    loadMore();
-  }, [loadMore]);
+    setExhaustedCount(null);
+    requestMore();
+  }, [hasMoreSouvenirs, isReady, requestMore]);
 
   let rawStatus: CaptureStatus = "loading";
   if (isReady) rawStatus = "ready";

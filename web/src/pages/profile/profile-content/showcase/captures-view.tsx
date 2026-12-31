@@ -9,6 +9,12 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronDownIcon, LockIcon, TrophyIcon } from "@primer/octicons-react";
+import { PhoneViewer } from "@renderer/components/phone-viewer/phone-viewer";
+import { usePhoneLayout } from "@renderer/components/phone-viewer/use-phone-layout";
+import {
+  needsMoreCaptures,
+  toSouvenirCapture,
+} from "@renderer/components/phone-viewer/viewer-captures";
 import { ScreenshotLightbox } from "@renderer/components/screenshots";
 import {
   PHONE_LAYOUT_QUERY,
@@ -161,6 +167,7 @@ function Captures({
   const isPhone = useMediaQuery(PHONE_LAYOUT_QUERY);
   const userId = userProfile.id;
   const hasCloud = Boolean(userProfile.hasActiveSubscription);
+  const hasPhoneViewer = usePhoneLayout() !== null;
   const topRef = useRef<HTMLDivElement>(null);
   const [sort, setSort] = useState(readCaptureSort);
   const [souvenirSort, setSouvenirSort] = useState(readCaptureSouvenirSort);
@@ -227,6 +234,8 @@ function Captures({
   );
   const {
     viewer,
+    controls: souvenirControls,
+    contentWarning,
     openSouvenirKey,
     openSouvenirIndex,
     closeSouvenir,
@@ -379,12 +388,15 @@ function Captures({
     else loadMoreSouvenirs();
   }, [loadMoreShots, loadMoreSouvenirs, next]);
   const isNextLoading = next === "shots" ? feed.isLoading : souvenirs.isLoading;
-  const endRef = useLoadAhead(
+  const canLoadNext =
     next !== null &&
-      !statuses.includes("loading") &&
-      !hasMoreFailed &&
-      !isNextLoading,
-    isViewedCardComing,
+    !statuses.includes("loading") &&
+    !hasMoreFailed &&
+    !isNextLoading;
+  const endRef = useLoadAhead(
+    canLoadNext,
+    isViewedCardComing ||
+      (hasPhoneViewer && needsMoreCaptures(viewedKey, items, loadedItems)),
     loadNext
   );
 
@@ -466,6 +478,13 @@ function Captures({
     (isFiltered && !areGamesComplete) ||
     (showsChips &&
       (shots.status === "loading" || shots.gamesStatus === "loading"));
+
+  const viewerItems = useMemo(
+    () => (isGroupedView ? groups.flat().map(toSouvenirCapture) : items),
+    [groups, isGroupedView, items]
+  );
+  const knownTotal = isCountLoading ? null : shownTotal;
+  const viewerTotal = next === null ? viewerItems.length : knownTotal;
 
   const renderContent = () => {
     if (isLoading) {
@@ -634,8 +653,23 @@ function Captures({
       {renderContent()}
       <div ref={endRef} className="captures__end" />
 
-      {viewer}
-      <ScreenshotLightbox collection={shots.collection} />
+      {hasPhoneViewer ? (
+        <>
+          <PhoneViewer
+            items={viewerItems}
+            total={viewerTotal}
+            shots={shots.collection}
+            souvenirs={souvenirControls}
+            onLoadMore={canLoadNext ? loadNext : undefined}
+          />
+          {contentWarning}
+        </>
+      ) : (
+        <>
+          {viewer}
+          <ScreenshotLightbox collection={shots.collection} />
+        </>
+      )}
     </div>
   );
 }

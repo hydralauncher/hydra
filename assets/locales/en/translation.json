@@ -5282,6 +5282,8 @@
     "hide_spoilers": "Hide spoilers",
     "image_copied": "Image copied to clipboard",
     "image_unavailable": "Image unavailable",
+    "viewer_position": "{{position}} of {{total}}",
+    "viewer_zoom_reset": "Double-tap to reset",
     "like": "Like",
     "like_failed": "Could not update your like",
     "load_more_comments": "Load more comments",
