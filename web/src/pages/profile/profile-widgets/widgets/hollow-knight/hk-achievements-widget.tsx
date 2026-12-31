@@ -81,13 +81,10 @@ const Icon = ({ item }: Readonly<{ item: Achievement }>) => (
   />
 );
 
-const Tip = ({
-  item,
-  brief,
-}: Readonly<{ item: Achievement; brief?: boolean }>) => (
+const Tip = ({ item }: Readonly<{ item: Achievement }>) => (
   <span className="hk-tp" aria-hidden="true">
     <b>{item.title}</b>
-    {!brief && <small>{item.description}</small>}
+    <small>{item.description}</small>
     {item.unlockDate && <small>{item.unlockDate}</small>}
   </span>
 );
@@ -205,17 +202,16 @@ function AchievementList({ view }: Readonly<{ view: HkView }>) {
           {data.list.map((item) => (
             <li
               key={item.id}
-              className={cn("ach-row", {
-                "is-off": !item.earned,
-                "hk-tw": item.unlockedAt,
-              })}
+              className={cn("ach-row", { "is-off": !item.earned })}
             >
               <Icon item={item} />
               <div className="ach-tx">
                 <h3>{item.title}</h3>
                 <p>{item.description}</p>
               </div>
-              {item.unlockedAt > 0 && <Tip item={item} brief />}
+              {item.unlockDate && (
+                <span className="ach-when">{item.unlockDate}</span>
+              )}
             </li>
           ))}
         </ul>
@@ -272,7 +268,7 @@ function AchievementGrid({ view }: Readonly<{ view: HkView }>) {
           <button
             key={item.id}
             type="button"
-            className="ag-cell hk-tw"
+            className="ag-cell"
             data-pick={item.id}
             aria-pressed={item.id === selected.id}
             aria-label={
@@ -284,7 +280,6 @@ function AchievementGrid({ view }: Readonly<{ view: HkView }>) {
             onFocus={() => onPick(item.id)}
           >
             <Icon item={item} />
-            <Tip item={item} />
           </button>
         ))}
       </div>

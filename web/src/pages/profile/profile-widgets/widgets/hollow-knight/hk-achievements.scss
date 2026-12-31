@@ -104,7 +104,15 @@
     flex: none;
   }
   .ach-row .ach-tx {
+    flex: 1;
     min-width: 0;
+  }
+  .ach-when {
+    flex: none;
+    margin-right: calc(var(--u) * 16);
+    font-family: "HK Trajan", serif;
+    font-size: calc(var(--u) * 13);
+    color: var(--ink-dim);
   }
   .ach-row .ach-tx p {
     white-space: nowrap;
