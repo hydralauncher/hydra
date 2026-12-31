@@ -318,7 +318,9 @@ function AchievementPopup({ view }: Readonly<{ view: HkView }>) {
     <Screen
       variant="popup"
       className="ap-screen"
-      label={labelOf(view, data) + (item ? `, ${item.title}` : "")}
+      label={[labelOf(view, data), item?.title, item?.unlockDate]
+        .filter(Boolean)
+        .join(", ")}
       role="img"
     >
       <i className="ap-fleur" aria-hidden="true" />
