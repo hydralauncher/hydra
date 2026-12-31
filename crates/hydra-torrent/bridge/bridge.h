@@ -21,6 +21,8 @@ typedef struct ht_status {
   int32_t download_rate, upload_rate, peers, seeds, state, metadata;
   // known addresses it can still try to connect to
   int32_t candidates;
+  // 1 when an error (the disk, mostly) stopped it: its state stays as it was
+  int32_t error;
 } ht_status;
 // All calls run on the owning Rust control thread. Text outputs are owned by
 // the bridge and must be freed with ht_string_free, including error messages.
@@ -49,6 +51,9 @@ HT_API int ht_equal(ht_handle*, ht_handle*, int32_t*);
 HT_API int ht_remove(ht_session*, ht_handle*, int delete_partfile);
 HT_API int ht_pause(ht_handle*);
 HT_API int ht_resume(ht_handle*);
+// Runs it outside libtorrent's automatic management, which would take a
+// torrent out of upload mode after optimistic_disk_retry (10 minutes).
+HT_API int ht_check(ht_handle*);
 HT_API int ht_download_mode(ht_handle*, int selective);
 HT_API int ht_add_tracker(ht_handle*, const char*);
 HT_API int ht_dht_announce(ht_handle*);

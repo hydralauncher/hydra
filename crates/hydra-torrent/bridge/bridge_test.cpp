@@ -37,7 +37,8 @@ int main() {
     ht_handle* handle = nullptr;
     require(ht_add(session, params, &handle) == 0);
     ht_params_free(params);
-    ht_status status{}; require(ht_get_status(handle, &status) == 0); require(status.metadata == 0);
+    ht_status status{}; require(ht_get_status(handle, &status) == 0); require(status.metadata == 0); require(status.error == 0);
+    require(ht_check(handle) == 0);
     char* resume = nullptr; int64_t resume_size = 0;
     require(ht_resume_data(handle, &resume, &resume_size) == 0); require(resume_size > 0);
     for (auto magnet : {"magnet:?xt=urn:btih:0000000000000000000000000000000000000001", "magnet:?xt=urn:btih:0000000000000000000000000000000000000002"}) {

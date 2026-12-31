@@ -171,6 +171,9 @@ int ht_pause(ht_handle* h) { return protect([&] {
 int ht_resume(ht_handle* h) { return protect([&] {
   h->value.set_flags(lt::torrent_flags::auto_managed); h->value.resume();
 }); }
+int ht_check(ht_handle* h) { return protect([&] {
+  h->value.unset_flags(lt::torrent_flags::auto_managed); h->value.resume();
+}); }
 int ht_download_mode(ht_handle* h, int selective) { return protect([&] {
   h->value.unset_flags(lt::torrent_flags::upload_mode);
   if (selective) h->value.set_flags(lt::torrent_flags::default_dont_download);
@@ -186,7 +189,7 @@ int ht_get_status(ht_handle* h, ht_status* out) { return protect([&] {
   // the payload's rates: peers always trade a few protocol bytes
   *out = {s.total_wanted, s.total_wanted_done, s.all_time_download, s.progress,
     s.download_payload_rate, s.upload_payload_rate, s.num_peers, s.num_seeds, int32_t(s.state), int32_t(s.has_metadata),
-    s.connect_candidates};
+    s.connect_candidates, int32_t(bool(s.errc))};
 }); }
 int ht_resume_data(ht_handle* h, char** data, int64_t* size) { return protect([&] {
   copy_bytes(lt::write_resume_data_buf(h->value.get_resume_data(lt::torrent_handle::save_info_dict)), data, size);

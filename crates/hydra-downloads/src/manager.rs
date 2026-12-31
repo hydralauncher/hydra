@@ -15,6 +15,7 @@ mod network;
 mod orchestrate;
 mod resolve;
 mod torrent;
+mod verify;
 
 pub use disk::{
     DiskSpace, DiskUsage, MINIMUM_FREE_DISK_SPACE_BYTES, disk_usage, download_disk_space,
@@ -24,9 +25,10 @@ pub use orchestrate::PlacementTarget;
 pub use resolve::TorrentFiles;
 pub use torrent::status::SEEDING as TORRENT_SEEDING;
 pub use torrent::{SeedStatus, TorrentBridge};
+pub use verify::{Verification, can_verify};
 
 use std::collections::HashMap;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -147,6 +149,18 @@ pub enum Event {
     },
     /// The torrents the engine seeds.
     SeedingStatus(Vec<SeedStatus>),
+    /// The file verifications that run or found damage, by download id.
+    Verifications(HashMap<String, Verification>),
+    /// A verification finished: `damaged_bytes` is what it found missing or
+    /// damaged (`None`: every file is intact).
+    Verified {
+        title: String,
+        game_id: String,
+        damaged_bytes: Option<f64>,
+    },
+    /// A verification stopped before it could tell (the disk could not be
+    /// read, or the engine lost the torrent).
+    VerifyFailed { game_id: String },
     /// A download stopped with an error nobody waited for (a start that fails
     /// answers its caller instead).
     Failed { game_id: String, error: String },
@@ -218,6 +232,13 @@ pub struct Manager {
     network: Mutex<network::NetworkState>,
     /// The active download's recent progress.
     eta: Mutex<crate::eta::Meter>,
+    /// The file verifications that run or found damage, by download id.
+    verifications: Mutex<HashMap<String, Verification>>,
+    /// Tells a verification from an earlier one of the same download.
+    verification_runs: AtomicU64,
+    /// Held while a verification's end settles its torrent, so that a new one
+    /// starts only after that. Taken before `verifications`.
+    verification_turn: Mutex<()>,
 }
 
 fn now_ms() -> f64 {
@@ -279,6 +300,9 @@ impl Manager {
             disk: Mutex::new(disk::DiskState::default()),
             network_binding: Mutex::new(String::new()),
             network: Mutex::new(network::NetworkState::default()),
+            verifications: Mutex::new(HashMap::new()),
+            verification_runs: AtomicU64::new(0),
+            verification_turn: Mutex::new(()),
             eta: Mutex::default(),
         })
     }
@@ -830,7 +854,7 @@ impl Manager {
         }
         if torrent {
             // libtorrent keeps the pieces; the record keeps the progress.
-            self.pause_torrent(id);
+            let _ = self.pause_torrent(id);
         }
         if let Some(http) = http {
             http.pause();
@@ -1563,8 +1587,16 @@ impl Manager {
         let pause_seeding = downloader_of(&original) == Some(Downloader::Torrent)
             && original.get("shouldSeed").and_then(Value::as_bool) == Some(true)
             && layout::status(&original) == "seeding";
-        if pause_seeding && let Err(error) = self.pause_seeding(id) {
-            log::error!("[extractGameDownload] Failed to pause seeding before extraction {error}");
+        if pause_seeding {
+            // a check that runs ends too: it must not take the torrent that
+            // seeds again after the extraction for its result
+            self.instead_of_verifying(id, || {
+                self.pause_seeding(id).inspect_err(|error| {
+                    log::error!(
+                        "[extractGameDownload] Failed to pause seeding before extraction {error}"
+                    );
+                })
+            });
         }
         let (this, db, id) = (self.clone(), self.db.clone(), id.to_string());
         std::thread::Builder::new()
@@ -1618,6 +1650,9 @@ impl Manager {
                 loop {
                     std::thread::sleep(Duration::from_millis(2000));
                     this.watch();
+                    // first, so a check that ended is settled before the
+                    // seed status is read (its torrent would count as seeding)
+                    this.watch_verifications();
                     // the seed status
                     this.watch_seeds();
                 }

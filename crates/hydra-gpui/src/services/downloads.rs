@@ -12,7 +12,7 @@ use hydra_analytics::{DownloadStage, Protocol};
 use hydra_bp_data::toast::ToastType;
 use hydra_core::repacks::Downloader;
 use hydra_downloads::layout;
-use hydra_downloads::manager::{Event, Manager, Progress, StartPayload};
+use hydra_downloads::manager::{Event, Manager, Progress, StartPayload, Verification};
 use serde_json::Value;
 
 use crate::app::{self, tr, tr_with};
@@ -31,8 +31,12 @@ pub struct Downloads {
     /// The extraction in progress: (the game's visible id, progress)
     pub extraction: Option<(String, f64)>,
     pub revision: u64,
+    /// Moves with every progress packet, and only then.
+    pub packets: u64,
     /// The game ids the torrent engine seeds.
     pub seeding: Vec<String>,
+    /// What each of them uploads: (bytes per second, peers).
+    pub seed_rates: HashMap<String, (f64, u64)>,
     /// The PS4 PKG job running now (extracting a game or applying an
     /// update), shown like a download extracting.
     pub ps4_pkg_job: Option<hydra_emulators::ps4_pkg::job::JobEvent>,
@@ -41,6 +45,8 @@ pub struct Downloads {
     /// first progress, seconds later (a torrent's metadata: up to a minute).
     /// The value: the manager answered.
     pub resuming: HashMap<String, bool>,
+    /// The file verifications that run or found damage, by download id.
+    pub verifications: HashMap<String, Verification>,
 }
 
 struct DownloadsGlobal(Entity<Downloads>);
@@ -303,6 +309,7 @@ fn on_event(event: Event, cx: &mut App) {
                     d.resuming.remove(&packet.game_id);
                 }
                 d.last_packet = packet;
+                d.packets += 1;
             })
         }
         Event::Updated => {
@@ -366,15 +373,46 @@ fn on_event(event: Event, cx: &mut App) {
             );
         }
         Event::SeedingStatus(seeds) => {
-            let seeding: Vec<String> = seeds
+            let seeds: Vec<_> = seeds
                 .into_iter()
                 .filter(|s| s.status == hydra_downloads::manager::TORRENT_SEEDING)
-                .map(|s| s.game_id)
                 .collect();
+            let seed_rates: HashMap<String, (f64, u64)> = seeds
+                .iter()
+                .map(|s| (s.game_id.clone(), (s.upload_speed, s.num_peers)))
+                .collect();
+            let seeding: Vec<String> = seeds.into_iter().map(|s| s.game_id).collect();
             // every 2 seconds: only a change redraws the views
-            if state(cx).is_some_and(|s| s.read(cx).seeding != seeding) {
-                update(cx, |d, _| d.seeding = seeding);
+            if state(cx).is_some_and(|s| {
+                let s = s.read(cx);
+                s.seeding != seeding || s.seed_rates != seed_rates
+            }) {
+                update(cx, |d, _| {
+                    d.seeding = seeding;
+                    d.seed_rates = seed_rates;
+                });
             }
+        }
+        Event::Verifications(verifications) => {
+            if state(cx).is_some_and(|s| s.read(cx).verifications != verifications) {
+                update(cx, |d, _| d.verifications = verifications);
+            }
+        }
+        Event::Verified {
+            title,
+            game_id,
+            damaged_bytes,
+        } => {
+            log::info!("[Downloads] {game_id} verified: damaged bytes {damaged_bytes:?}");
+            let title = [("title", title.into())];
+            match damaged_bytes {
+                Some(_) => toast::warning(tr_with("downloads.verify_damaged_toast", &title), cx),
+                None => toast::success(tr_with("downloads.verify_intact_toast", &title), cx),
+            }
+        }
+        Event::VerifyFailed { game_id } => {
+            log::error!("[Downloads] {game_id}: the verification stopped with an error");
+            toast::error(tr("downloads.verify_failed"), cx);
         }
         Event::Halted { title, game_id } => {
             track(
@@ -780,6 +818,60 @@ pub fn resume_seed(shop: &str, object_id: &str) {
         "seed-resume",
         move |m| m.resume_game_seed(&shop, &object_id),
         |_, _| {},
+    );
+}
+
+/// The game's files are being removed: a repair would download them again.
+fn is_being_deleted(shop: &str, object_id: &str) -> bool {
+    super::deleting::is_deleting(&format!("{shop}:{object_id}"))
+}
+
+/// Checks a finished torrent's files against the torrent's hashes.
+pub fn verify_files(shop: &str, object_id: &str) {
+    if is_being_deleted(shop, object_id) {
+        return;
+    }
+    let (shop, object_id) = (shop.to_string(), object_id.to_string());
+    run(
+        "verify-files",
+        move |m| m.verify_files(&shop, &object_id),
+        |result, cx| {
+            if let Err(error) = result {
+                log::error!("[Downloads] Could not verify files: {error}");
+                toast::error(tr("downloads.verify_failed"), cx);
+            }
+        },
+    );
+}
+
+/// Stops a running verification.
+pub fn stop_verifying(shop: &str, object_id: &str) {
+    if is_being_deleted(shop, object_id) {
+        return;
+    }
+    let (shop, object_id) = (shop.to_string(), object_id.to_string());
+    run(
+        "verify-stop",
+        move |m| m.stop_verifying(&shop, &object_id),
+        |_, _| {},
+    );
+}
+
+/// Downloads again what a verification found damaged.
+pub fn repair_files(shop: &str, object_id: &str) {
+    if is_being_deleted(shop, object_id) {
+        return;
+    }
+    let (shop, object_id) = (shop.to_string(), object_id.to_string());
+    run(
+        "verify-repair",
+        move |m| m.repair_files(&shop, &object_id),
+        |result, cx| {
+            if let Err(error) = result {
+                log::error!("[Downloads] Could not repair files: {error}");
+                toast::error(tr("downloads.verify_failed"), cx);
+            }
+        },
     );
 }
 
