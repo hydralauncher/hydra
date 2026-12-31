@@ -1,35 +1,17 @@
-//! The in-window leaderboard notifications: while the main window is
-//! focused, `services::leaderboard_notifications` hands a leaderboard
-//! notification to the window instead of the OS. A rank change with a
-//! moment (leader, top 3, top 100) slams in over the window (`slam.rs`) when
-//! the `leaderboardSlamEnabled` preference is on (the default), one at a
-//! time; the others are toasts bottom right (at most 3, 5s each, the newest
-//! at the bottom) that slide up into place (0.5s, cubic-bezier(0.2, 1, 0.3,
-//! 1)). A toast's click or the slam's View leaderboard opens the
-//! notification's target.
-
 pub mod icon;
 pub mod slam;
 
-use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::rc::Rc;
+use std::time::Duration;
 
-use gpui::{
-    App, AppContext, BoxShadow, Context, ElementTransform, Entity, FontWeight, Global,
-    InteractiveElement, IntoElement, ParentElement, Render, RenderImage,
-    StatefulInteractiveElement, Styled, Window, div, point, prelude::*, px,
-};
+use gpui::{App, AppContext, Entity, Global};
 use serde_json::{Map, Value};
 
 use crate::app;
-use crate::theme::{self, black, hex, white};
+use crate::notices::{Kind, Notice};
+use crate::pages::notifications_data::leaderboard_text;
 
-const MAX_TOASTS: usize = 3;
-const TOAST_DURATION: Duration = Duration::from_millis(5_000);
-const TOAST_IN_SECONDS: f32 = 0.5;
-const TOAST_WIDTH: f32 = 340.0;
-/// The tile's logo (37px, object-fit: contain).
-const TILE_LOGO: f32 = 37.0;
+const ROLL_STEPS: i64 = 3;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Game {
@@ -180,32 +162,6 @@ pub fn board_label(info: &Info) -> String {
     }
 }
 
-/// The toast title's translation key.
-fn toast_title_key(info: &Info) -> &'static str {
-    if info.missing_photo {
-        "notifications_page.leaderboard_toast_missing_photo"
-    } else if info.down {
-        "notifications_page.leaderboard_toast_down"
-    } else {
-        "notifications_page.leaderboard_toast_up"
-    }
-}
-
-fn toast_title(info: &Info) -> String {
-    app::i18n().t_with(toast_title_key(info), &[("rank", info.rank.into())])
-}
-
-/// The toast's subtitle: the board, then "this week" or, for a drop,
-/// "there's still time until Sunday".
-fn toast_subtitle(info: &Info) -> String {
-    let when = app::i18n().t(if info.down {
-        "notifications_page.leaderboard_time_left"
-    } else {
-        "notifications_page.leaderboard_this_week"
-    });
-    format!("{} · {when}", board_label(info))
-}
-
 /// One notification handed to the layer.
 #[derive(Clone, Debug)]
 pub struct Item {
@@ -224,16 +180,17 @@ impl Item {
     }
 }
 
-/// Opens the notification's target: the profile editor for a missing photo,
-/// else its URL.
-fn open(item: &Item, cx: &mut App) {
+fn target(item: &Item, cx: &App) -> Option<String> {
     let user_id = app::session(cx).read(cx).user_id.to_string();
-    let target = if item.info.missing_photo && !user_id.is_empty() {
+    if item.info.missing_photo && !user_id.is_empty() {
         Some(format!("/profile/{user_id}?edit=profile"))
     } else {
         item.url.clone()
-    };
-    if let Some(path) = target {
+    }
+}
+
+fn open(item: &Item, cx: &mut App) {
+    if let Some(path) = target(item, cx) {
         crate::shell::navigate(path, cx);
     }
 }
@@ -262,46 +219,15 @@ pub(crate) fn load_assets(
     });
 }
 
-struct Toast {
-    item: Item,
-    started: Instant,
-    /// the game tile's background (`libraryHeroImageUrl`, else
-    /// `coverImageUrl`)
-    hero: Option<Arc<RenderImage>>,
-    /// the game tile's logo (`logoImageUrl`, else `iconUrl`)
-    logo: Option<Arc<RenderImage>>,
-}
-
-pub struct Toasts {
-    list: Vec<Toast>,
-    /// textures to drop with the next frame (dismissed toasts')
-    stale: Vec<Arc<RenderImage>>,
-}
-
 struct LayerGlobal {
-    toasts: Entity<Toasts>,
     slam: Entity<slam::SlamLayer>,
 }
 
 impl Global for LayerGlobal {}
 
 pub fn install(cx: &mut App) {
-    let toasts = cx.new(|_| Toasts {
-        list: Vec::new(),
-        stale: Vec::new(),
-    });
     let slam = cx.new(|_| slam::SlamLayer::default());
-    cx.set_global(LayerGlobal { toasts, slam });
-}
-
-/// The toast stack while it has toasts (the shell's window layer).
-pub fn toasts_entity(cx: &App) -> Option<Entity<Toasts>> {
-    cx.try_global::<LayerGlobal>()
-        .map(|g| g.toasts.clone())
-        .filter(|e| {
-            let e = e.read(cx);
-            !e.list.is_empty() || !e.stale.is_empty()
-        })
+    cx.set_global(LayerGlobal { slam });
 }
 
 /// The slam while one shows (the shell's window layer).
@@ -318,16 +244,20 @@ fn slam_enabled() -> bool {
         != Some(false)
 }
 
-/// A notification from the publisher.
-pub fn push(notification: &Value, cx: &mut App) {
+pub fn push(notification: &Value, focused: bool, cx: &mut App) {
     let Some(item) = Item::from_value(notification) else {
         return;
     };
-    let Some(global) = cx.try_global::<LayerGlobal>() else {
+    if item.info.down {
         return;
-    };
-    let (toasts, slam) = (global.toasts.clone(), global.slam.clone());
-    if !item.info.missing_photo && item.info.moment.is_some() && slam_enabled() {
+    }
+    if focused
+        && !item.info.missing_photo
+        && item.info.moment.is_some()
+        && slam_enabled()
+        && let Some(global) = cx.try_global::<LayerGlobal>()
+    {
+        let slam = global.slam.clone();
         // the game's logo first, then the slam
         match item.info.game.clone() {
             Some(game) => load_assets(&game, move |assets, cx| {
@@ -338,220 +268,51 @@ pub fn push(notification: &Value, cx: &mut App) {
         }
         return;
     }
-    toasts.update(cx, |t, cx| t.push(item, cx));
-    cx.refresh_windows();
+    if let Some(notice) = notice(notification, item, cx) {
+        crate::notices::push(notice, cx);
+    }
 }
 
-impl Toasts {
-    fn push(&mut self, item: Item, cx: &mut Context<Self>) {
-        let id = item.id.clone();
-        if let Some(game) = item.info.game.clone() {
-            let weak = cx.weak_entity();
-            let id = id.clone();
-            load_assets(&game, move |assets, cx| {
-                let Some(assets) = assets else {
-                    return;
-                };
-                let hero = nullish(&assets, &["libraryHeroImageUrl", "coverImageUrl"]);
-                let logo = nullish(&assets, &["logoImageUrl", "iconUrl"]);
-                if let Some(url) = hero {
-                    let (weak, id) = (weak.clone(), id.clone());
-                    crate::images::load_square(url, 44, cx, move |image, cx| {
-                        let _ = weak.update(cx, |t, cx| t.set_image(&id, image, true, cx));
-                    });
-                }
-                if let Some(url) = logo {
-                    let device = (TILE_LOGO * app::scale()).ceil() as u32;
-                    let (weak, id) = (weak.clone(), id.clone());
-                    crate::images::load_processed(
-                        url,
-                        move |img| {
-                            let d = device.max(1);
-                            if img.width() > d || img.height() > d {
-                                hydra_anim::resize::resize(
-                                    &img,
-                                    d,
-                                    d,
-                                    image::imageops::FilterType::CatmullRom,
-                                )
-                                .into_rgba8()
-                            } else {
-                                img.to_rgba8()
-                            }
-                        },
-                        move |image, cx| {
-                            let _ = weak.update(cx, |t, cx| t.set_image(&id, image, false, cx));
-                        },
-                    );
-                }
-            });
-        }
-        self.list.push(Toast {
-            item,
-            started: Instant::now(),
-            hero: None,
-            logo: None,
-        });
-        // the newest MAX_TOASTS stay
-        while self.list.len() > MAX_TOASTS {
-            let old = self.list.remove(0);
-            self.stale.extend(old.hero.into_iter().chain(old.logo));
-        }
-        // each toast's own 5s timer
-        cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(TOAST_DURATION).await;
-            let _ = this.update(cx, |t, cx| t.dismiss(&id, cx));
-        })
-        .detach();
-        cx.notify();
+fn kind(info: &Info) -> Kind {
+    if info.missing_photo {
+        return Kind::MissingPhoto;
     }
-
-    fn set_image(&mut self, id: &str, image: Arc<RenderImage>, hero: bool, cx: &mut Context<Self>) {
-        let Some(toast) = self.list.iter_mut().find(|t| t.item.id == id) else {
-            return;
-        };
-        let slot = if hero {
-            &mut toast.hero
-        } else {
-            &mut toast.logo
-        };
-        if let Some(old) = slot.replace(image) {
-            self.stale.push(old);
-        }
-        cx.notify();
+    match info.moment {
+        Some("leader") if info.friends => Kind::LeadFriends,
+        Some("leader") => Kind::Lead,
+        Some("top3") => Kind::Top3,
+        Some("top100") => Kind::Top100,
+        _ => Kind::Climb,
     }
+}
 
-    fn dismiss(&mut self, id: &str, cx: &mut Context<Self>) {
-        let before = self.list.len();
-        let mut kept = Vec::with_capacity(before);
-        for toast in self.list.drain(..) {
-            if toast.item.id == id {
-                self.stale.extend(toast.hero.into_iter().chain(toast.logo));
-            } else {
-                kept.push(toast);
+fn roll(rank: i64, previous: Option<i64>) -> Vec<i64> {
+    match previous.filter(|previous| *previous > rank) {
+        Some(previous) => {
+            let steps = (previous - rank).min(ROLL_STEPS);
+            (0..=steps)
+                .map(|step| previous - (previous - rank) * step / steps)
+                .collect()
+        }
+        None => vec![rank],
+    }
+}
+
+fn notice(notification: &Value, item: Item, cx: &App) -> Option<Notice> {
+    let (title, body, _) = leaderboard_text(notification)?;
+    let mut notice = Notice::new(kind(&item.info), title, body);
+    notice.roll = roll(item.info.rank, item.info.previous_rank);
+    notice.game = item.info.game.as_ref().map(|g| g.title.clone().into());
+    notice.picture = crate::services::announce::picture(&app::session(cx).read(cx).avatar_url);
+    notice.on_click = Some(crate::services::announce::for_this_account(
+        Rc::new(move |cx: &mut App| {
+            if let Some(path) = target(&item, cx) {
+                crate::shell::focus_main_and_navigate(path, cx);
             }
-        }
-        self.list = kept;
-        if self.list.len() != before {
-            cx.notify();
-            cx.refresh_windows();
-        }
-    }
-}
-
-impl Render for Toasts {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        for image in self.stale.drain(..) {
-            let _ = window.drop_image(image);
-        }
-        if self.list.is_empty() {
-            return div().into_any_element();
-        }
-        let now = Instant::now();
-        let reduced = crate::components::gamification::reduced_motion();
-        let mut animating = false;
-        let avatar = app::session(cx).read(cx).avatar.clone();
-        let toasts = self
-            .list
-            .iter()
-            .enumerate()
-            .map(|(index, toast)| {
-                // sliding in: from opacity 0 and 16px down
-                let t =
-                    (now.duration_since(toast.started).as_secs_f32() / TOAST_IN_SECONDS).min(1.0);
-                let k = if reduced {
-                    1.0
-                } else {
-                    theme::cubic_bezier(0.2, 1.0, 0.3, 1.0, t)
-                };
-                animating |= t < 1.0 && !reduced;
-                let item = toast.item.clone();
-                let info = &toast.item.info;
-                let id = item.id.clone();
-                div()
-                    .id(("leaderboard-toast", index))
-                    .w(px(TOAST_WIDTH))
-                    .p(px(12.))
-                    .flex()
-                    .items_center()
-                    .gap(px(12.))
-                    .rounded(px(8.))
-                    .border_1()
-                    .border_color(white(0.1))
-                    .bg(hex(0x1c1c1c))
-                    .shadow(vec![BoxShadow {
-                        color: black(0.5).into(),
-                        offset: point(px(0.), px(12.)),
-                        blur_radius: px(32.),
-                        spread_radius: px(0.),
-                        inset: false,
-                    }])
-                    .cursor_pointer()
-                    .map(crate::overlay::block_presses)
-                    .when(k < 1.0, |d| {
-                        // faded as one picture: the shadow stays under the body
-                        d.opacity(k)
-                            .opacity_group()
-                            .transform(ElementTransform::translate(px(0.), px(16.0 * (1.0 - k))))
-                    })
-                    .on_click(cx.listener(move |t, _, _, cx| {
-                        t.dismiss(&id, cx);
-                        let item = item.clone();
-                        cx.defer(move |cx| open(&item, cx));
-                    }))
-                    .child(icon::notification_icon(
-                        info,
-                        toast.hero.clone(),
-                        toast.logo.clone(),
-                        avatar.clone(),
-                    ))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .flex()
-                            .flex_col()
-                            .gap(px(2.))
-                            .child(
-                                div()
-                                    .text_size(px(theme::BODY_SIZE))
-                                    .font_weight(FontWeight::BOLD)
-                                    .text_color(hex(theme::MUTED))
-                                    .child(toast_title(info)),
-                            )
-                            .child(
-                                div()
-                                    .min_w_0()
-                                    .overflow_hidden()
-                                    .whitespace_nowrap()
-                                    .text_ellipsis()
-                                    .text_size(px(theme::SMALL_SIZE))
-                                    .text_color(hex(theme::SUBTLE))
-                                    .child(toast_subtitle(info)),
-                            ),
-                    )
-                    .children(icon::rank_chip(info))
-            })
-            .collect::<Vec<_>>();
-        if animating {
-            window.request_animation_frame();
-            crate::shell::animating();
-        }
-        div()
-            .absolute()
-            .inset_0()
-            .child(
-                div()
-                    .absolute()
-                    .right(px(16.))
-                    .bottom(px(16.))
-                    .flex()
-                    .flex_col()
-                    .gap(px(8.))
-                    .children(toasts),
-            )
-            .into_any_element()
-    }
+        }),
+        cx,
+    ));
+    Some(notice)
 }
 
 /// A mock notification for the dev hook.
@@ -570,11 +331,6 @@ pub(crate) fn mock(id: usize, kind: &str) -> Value {
     };
     let mut kind_name = "LEADERBOARD_RANK_CHANGED";
     match kind {
-        "down" => {
-            set(&mut vars, "direction", "down".into());
-            set(&mut vars, "newRank", 9.into());
-            set(&mut vars, "previousRank", 4.into());
-        }
         "photo" => {
             kind_name = "LEADERBOARD_MISSING_PHOTO";
             set(&mut vars, "missingPhotoRank", 7.into());
@@ -627,16 +383,12 @@ fn chrono_now() -> String {
     chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
 }
 
-/// HYDRA_DEV_LEADERBOARD_LAYER=<kinds>: hands made-up notifications to the
-/// layer 2s after start, 0.4s apart, as if the window were focused (dev; no
-/// API call but the game assets). Kinds: up, down, photo, friends, game
-/// (toasts), leader, slam-game, top100 (slams); `1` is up,down,game.
 pub fn dev_hook(cx: &mut App) {
     let Ok(spec) = std::env::var("HYDRA_DEV_LEADERBOARD_LAYER") else {
         return;
     };
     let spec = if spec == "1" {
-        "up,down,game".to_string()
+        "up,photo,game".to_string()
     } else {
         spec
     };
@@ -645,7 +397,7 @@ pub fn dev_hook(cx: &mut App) {
         cx.background_executor().timer(Duration::from_secs(2)).await;
         for (i, kind) in kinds.iter().enumerate() {
             let n = mock(i, kind);
-            let _ = cx.update(|cx| push(&n, cx));
+            cx.update(|cx| push(&n, true, cx));
             cx.background_executor()
                 .timer(Duration::from_millis(400))
                 .await;

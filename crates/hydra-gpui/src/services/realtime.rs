@@ -130,11 +130,14 @@ fn handle(envelope: Envelope, cx: &mut App) {
             {
                 return;
             }
-            super::notify::friend_started_playing(
-                &display_name,
-                text(&payload, "profileImageUrl"),
-                text(&payload, "gameTitle"),
-            );
+            super::announce::friend_started_playing(super::announce::Playing {
+                friend_id: text(&payload, "friendId"),
+                display_name,
+                profile_picture: text(&payload, "profileImageUrl"),
+                shop: text(&payload, "shop"),
+                object_id: text(&payload, "objectId"),
+                game_title: text(&payload, "gameTitle"),
+            });
         }
         // the online count and the friends window refetch, throttled: a
         // friend coming online or going offline is one event per friend
@@ -170,6 +173,7 @@ fn handle(envelope: Envelope, cx: &mut App) {
 fn friend_request(payload: &Value) {
     let api = app::api();
     let sender = text(payload, "senderId");
+    let session = crate::notices::account_session();
     ui_thread::spawn(
         "friend-request-event",
         move || {
@@ -179,7 +183,10 @@ fn friend_request(payload: &Value) {
             api.get(&format!("/users/{sender}"), &[], Options::default())
                 .ok()
         },
-        |user, cx| {
+        move |user, cx| {
+            if crate::notices::account_session() != session {
+                return;
+            }
             crate::friends_window::on_friends_changed(cx);
             // the request may have made a friend (one request: these are rare)
             refresh_friends_online(cx);
@@ -188,7 +195,7 @@ fn friend_request(payload: &Value) {
                 return;
             }
             let name = text(&user, "displayName").unwrap_or_default();
-            super::notify::new_friend_request(&name, text(&user, "profileImageUrl"));
+            super::announce::friend_request(&name, text(&user, "profileImageUrl"), cx);
         },
     );
 }

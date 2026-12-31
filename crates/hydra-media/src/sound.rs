@@ -3,7 +3,7 @@
 //! rate as interleaved f32, played through cpal. `volume` is linear.
 
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
@@ -125,18 +125,35 @@ pub fn load(path: &Path) -> Result<Sound, String> {
     })
 }
 
+pub fn load_bytes(bytes: &[u8], gain: f32) -> Result<Sound, String> {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let path = std::env::temp_dir().join(format!(
+        "hydra-sound-{}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
+    std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
+    let loaded = load(&path);
+    let _ = std::fs::remove_file(&path);
+    let mut sound = loaded?;
+    for sample in Arc::make_mut(&mut sound.samples) {
+        *sample = (*sample * gain).clamp(-1.0, 1.0);
+    }
+    Ok(sound)
+}
+
 /// Plays `sound` once at `volume` (0..1) on a short-lived thread; returns
 /// at once. Errors are logged (no output device, device busy).
 pub fn play(sound: &Sound, volume: f32) {
     let (hold, held) = mpsc::channel();
-    start(sound, volume, held, Some(hold));
+    start(sound, volume, held, Some(hold), FADE_OUT);
 }
 
 /// [`play`] that can be cut short: the sound fades out when the returned
 /// handle is dropped.
-pub fn play_held(sound: &Sound, volume: f32) -> Held {
+pub fn play_held(sound: &Sound, volume: f32, fade: Duration) -> Held {
     let (hold, held) = mpsc::channel();
-    start(sound, volume, held, None);
+    start(sound, volume, held, None, fade);
     Held { _hold: hold }
 }
 
@@ -150,20 +167,31 @@ const FADE_OUT: Duration = Duration::from_millis(400);
 
 /// The sound is cut short once the other end of `held` is gone; `hold` is
 /// that end when nothing outside keeps it.
-fn start(sound: &Sound, volume: f32, held: mpsc::Receiver<()>, hold: Option<mpsc::Sender<()>>) {
+fn start(
+    sound: &Sound,
+    volume: f32,
+    held: mpsc::Receiver<()>,
+    hold: Option<mpsc::Sender<()>>,
+    fade: Duration,
+) {
     let sound = sound.clone();
     let volume = volume.clamp(0.0, 1.0);
     let _ = std::thread::Builder::new()
         .name("ui-sound".into())
         .spawn(move || {
-            if let Err(error) = play_blocking(&sound, volume, &held) {
+            if let Err(error) = play_blocking(&sound, volume, &held, fade) {
                 log::error!("sound: {error}");
             }
             drop(hold);
         });
 }
 
-fn play_blocking(sound: &Sound, volume: f32, held: &mpsc::Receiver<()>) -> Result<(), String> {
+fn play_blocking(
+    sound: &Sound,
+    volume: f32,
+    held: &mpsc::Receiver<()>,
+    fade_out: Duration,
+) -> Result<(), String> {
     let device = cpal::default_host()
         .default_output_device()
         .ok_or("no audio output device")?;
@@ -174,7 +202,7 @@ fn play_blocking(sound: &Sound, volume: f32, held: &mpsc::Receiver<()>) -> Resul
     };
     let samples = sound.samples.clone();
     let channels = usize::from(sound.channels.max(1));
-    let fade_step = 1.0 / (FADE_OUT.as_secs_f32() * sound.rate.max(1) as f32);
+    let fade_step = 1.0 / (fade_out.as_secs_f32() * sound.rate.max(1) as f32);
     let mut position = 0usize;
     let mut fade = 1.0f32;
     let cut = Arc::<AtomicBool>::default();
@@ -203,7 +231,7 @@ fn play_blocking(sound: &Sound, volume: f32, held: &mpsc::Receiver<()>) -> Resul
     let drain = Duration::from_millis(250);
     if held.recv_timeout(sound.duration() + drain) == Err(mpsc::RecvTimeoutError::Disconnected) {
         cut.store(true, Ordering::Relaxed);
-        std::thread::sleep(FADE_OUT + drain);
+        std::thread::sleep(fade_out + drain);
     }
     Ok(())
 }

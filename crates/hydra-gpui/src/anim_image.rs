@@ -425,7 +425,7 @@ impl AnimatedImage {
 
 pub(crate) fn paused(window: &Window, cx: &App) -> bool {
     !window.is_window_active()
-        && crate::achievement_notification::host_window(cx) != Some(window.window_handle())
+        && crate::notices::host::window_handle(cx) != Some(window.window_handle())
 }
 
 /// The animation's next frame is due where `shower` shows it: written over

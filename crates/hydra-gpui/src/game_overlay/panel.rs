@@ -179,8 +179,7 @@ impl Info {
                 dot = 0x7ac943;
             }
         }
-        let (notification, pending) =
-            crate::achievement_notification::in_game_notification_status(cx);
+        let (notification, pending) = crate::notices::host::in_game_status(cx);
         let notification = match notification {
             Some((title, true)) => format!("{} · {title}", tr("overlay_panel.preview")).into(),
             Some((title, false)) => title,

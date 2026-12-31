@@ -165,7 +165,6 @@ fn report_unresolved(
 
 fn show_failure(kind: &'static str, game_title: Option<String>) {
     feedback::show_failure_toast(kind, game_title);
-    feedback::play_failure_sound();
 }
 
 /// Everything up to the encoded JPEG; the returned job saves it.
@@ -370,7 +369,7 @@ fn grab_resolved(
                     service.record("capture", "ignored", Some(&detail));
                     match blocker {
                         super::wayland::Blocker::Pending => {
-                            feedback::show_toast("share_pending", &game_title)
+                            feedback::show_toast("share_pending", &game_title, None)
                         }
                         super::wayland::Blocker::Failed(kind) => {
                             show_failure(kind, Some(game_title.clone()))
@@ -628,6 +627,7 @@ fn save(service: &Service, request: SaveRequest, mut timer: Timer) {
         preview_path: preview_path.clone(),
         ..Default::default()
     };
+    let saved = screenshot.clone();
     if let Err(error) = service.store.put(screenshot) {
         fail("store", error, "save_failed");
         // the capture wasn't recorded: discard it
@@ -644,6 +644,7 @@ fn save(service: &Service, request: SaveRequest, mut timer: Timer) {
             "saved_locally"
         },
         &game_title,
+        Some(saved),
     );
     timer.mark("saved");
     timer.flush(&target.game_key, source);

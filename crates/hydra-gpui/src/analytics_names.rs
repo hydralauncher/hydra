@@ -601,9 +601,13 @@ fn exact_detail(id: &str) -> Option<&'static str> {
         // image crop
         "crop-zoom-in" | "crop-zoom-out" | "crop-slider" => "zoom",
         // settings that share a name
-        "settings-position" | "notifications-achievements-position-select" => "position",
-        "settings-test-notification" | "notifications-achievements-test-button" => "test",
-        "volume-slider" => "volume",
+        "settings-position" | "notifications-appearance-position-select" => "position",
+        "settings-notification-sound" | "notifications-appearance-sound-select" => "sound",
+        "settings-notification-sound-preview" | "notifications-appearance-sound-preview" => {
+            "sound_preview"
+        }
+        "settings-test-notification" | "notifications-appearance-test-button" => "test",
+        "volume-slider" | "notifications-appearance-volume" => "volume",
         "screenshots-hide-community" => "hide_community",
         "settings-profile-visibility" => "profile",
         "settings-souvenirs-visibility" => "souvenirs",
@@ -625,10 +629,8 @@ fn exact_detail(id: &str) -> Option<&'static str> {
         "check-achievementNotificationsEnabled" | "achievement-notifications-enabled" => {
             "achievements"
         }
-        "check-achievementCustomNotificationsEnabled"
-        | "achievement-custom-notifications-enabled" => "achievements_custom",
+        "hinted-platinumAnimationEnabled" | "platinum-animation-enabled" => "platinum_animation",
         "hinted-allowLeaderboardNotifications" => "leaderboards",
-        "hinted-leaderboardDropNotificationsEnabled" => "leaderboards_drop",
         "hinted-leaderboardSlamEnabled" => "leaderboards_slam",
         "big-picture-guide-button" => "guide_button",
         "big-picture-on-controller-connect-select" => "controller_connect",
@@ -1224,10 +1226,15 @@ fn exact(id: &str) -> Option<&'static str> {
         "settings-network" => "settings_network",
         "settings-rendering" => "settings_rendering",
         "settings-position"
+        | "settings-notification-sound"
+        | "settings-notification-sound-preview"
         | "settings-test-notification"
         | "volume-slider"
-        | "notifications-achievements-position-select"
-        | "notifications-achievements-test-button" => "settings_achievement_notification",
+        | "notifications-appearance-position-select"
+        | "notifications-appearance-sound-select"
+        | "notifications-appearance-sound-preview"
+        | "notifications-appearance-volume"
+        | "notifications-appearance-test-button" => "settings_achievement_notification",
         "settings-change-screenshots"
         | "settings-reset-screenshots"
         | "settings-open-screenshots"
@@ -1288,15 +1295,14 @@ fn exact(id: &str) -> Option<&'static str> {
         | "check-friendStartGameNotificationsEnabled"
         | "check-chatMessageNotificationsEnabled"
         | "check-achievementNotificationsEnabled"
-        | "check-achievementCustomNotificationsEnabled"
         | "hinted-allowLeaderboardNotifications"
-        | "hinted-leaderboardDropNotificationsEnabled"
         | "hinted-leaderboardSlamEnabled"
+        | "hinted-platinumAnimationEnabled"
+        | "platinum-animation-enabled"
         | "download-notifications-enabled"
         | "friend-request-notifications-enabled"
         | "friend-start-game-notifications-enabled"
-        | "achievement-notifications-enabled"
-        | "achievement-custom-notifications-enabled" => "settings_notifications",
+        | "achievement-notifications-enabled" => "settings_notifications",
         "source-remove" => "source_remove",
         "hosters-update" => "hosters_update",
         "hosters-add" => "hoster_add",

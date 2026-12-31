@@ -13,7 +13,7 @@
 # cargo-about, which CI must have.
 # Left out on purpose: hydra-epic-process.exe/.json (Hydra stops Legendary's
 # process trees with a Job Object), windows.vbs (shortcuts go through
-# WScript.Shell directly), achievement.wav and the chat sound (inside the
+# WScript.Shell directly) and the chat sound (inside the
 # executable). Hydra checks managed.py and the zipapp's hashes itself before it
 # runs them.
 #

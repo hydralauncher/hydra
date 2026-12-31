@@ -19,6 +19,7 @@
 //! n seconds, after n seconds in the tray.
 
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -28,6 +29,7 @@ use hydra_update::stage::Staged;
 use hydra_update::{Config, Target};
 
 use crate::app;
+use crate::notices::{Kind, Notice};
 use crate::ui_thread;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -603,15 +605,14 @@ fn ready(version: String, cx: &mut App) {
     if NOTIFIED.swap(true, Ordering::SeqCst) {
         return;
     }
-    // the "update ready" OS and local notifications
     let title = app::tr_with_string(
         "notifications.new_update_available",
         &[("version", version.into())],
     );
     let body = app::tr_string("notifications.restart_to_install_update");
-    super::notify::show_clickable_async(title.clone(), body.clone(), None, || {
-        ui_thread::invoke(restart)
-    });
+    let mut notice = Notice::new(Kind::Update, title.clone(), body.clone());
+    notice.on_click = Some(Rc::new(restart));
+    crate::notices::push(notice, cx);
     drop_notices();
     super::notify::create_local(NOTICE, &title, &body, None, None);
 }

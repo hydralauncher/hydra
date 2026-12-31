@@ -9,7 +9,6 @@
 
 #![cfg_attr(not(feature = "console"), windows_subsystem = "windows")]
 
-mod achievement_notification;
 mod analytics_names;
 mod anim_image;
 mod app;
@@ -49,6 +48,7 @@ mod images;
 mod library;
 mod library_modals;
 mod nav;
+mod notices;
 mod overlay;
 mod pace;
 mod pages;
@@ -395,7 +395,7 @@ fn main() {
             recap_takeover::install(cx);
             components::feedback_modal::install(cx);
             pages::settings::integrations::install(cx);
-            achievement_notification::install(cx);
+            notices::install(cx);
             pages::settings::replacement::install(cx);
             souvenir_sync::install(cx);
             components::tooltip::install(cx);
@@ -447,6 +447,7 @@ fn main() {
             if let Err(e) = cx.text_system().add_fonts(fonts) {
                 log::error!("fonts: {e}");
             }
+            notices::card::dev::start(cx);
             // the active custom theme
             custom_theme::init(cx);
             cx.set_smooth_wheel_scrolling(true);
