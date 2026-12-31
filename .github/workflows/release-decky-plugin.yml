@@ -422,7 +422,7 @@ jobs:
             echo "::error::the signing key doesn't match HYDRA_UPDATE_PUBLIC_KEY: the plugins couldn't verify this release"
             exit 1
           fi
-          python3 tools/release/decky_manifest.py --version "$VERSION" --zip Hydra.zip --key "$key" --out update.json
+          python3 tools/release/decky_manifest.py --version "$VERSION" --key "$key" < Hydra.zip > update.json
 
       # decky/releases/<version>/ and decky/latest/, then Discord
       - name: Upload to R2 and post to Discord
