@@ -1483,7 +1483,8 @@ impl DownloadsPage {
         // its files are verified, or a verification found damage
         let verification = state.verifications.get(&entry.id);
         let checking = match verification {
-            Some(Verification::Checking { progress }) => Some(*progress),
+            Some(Verification::Starting { .. }) => Some(0.0),
+            Some(Verification::Checking { progress, .. }) => Some(*progress),
             _ => None,
         };
         let damaged = match verification {
@@ -2148,11 +2149,9 @@ fn show_row_menu(
         let verification =
             downloads::state(cx).and_then(|s| s.read(cx).verifications.get(id).cloned());
         match verification {
-            Some(Verification::Checking { .. }) => items.push(Item::new(
-                "stop-verifying",
-                tr("downloads.verify_stop"),
-                "x-circle",
-            )),
+            Some(Verification::Starting { .. } | Verification::Checking { .. }) => items.push(
+                Item::new("stop-verifying", tr("downloads.verify_stop"), "x-circle"),
+            ),
             Some(Verification::Damaged { .. }) => items.push(Item::new(
                 "repair-files",
                 tr("downloads.verify_repair"),

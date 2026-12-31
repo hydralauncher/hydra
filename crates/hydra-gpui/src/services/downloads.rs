@@ -402,6 +402,10 @@ fn on_event(event: Event, cx: &mut App) {
                 None => toast::success(tr_with("downloads.verify_intact_toast", &title), cx),
             }
         }
+        Event::VerifyFailed { game_id } => {
+            log::error!("[Downloads] {game_id}: the verification stopped with an error");
+            toast::error(tr("downloads.verify_failed"), cx);
+        }
         Event::Halted { title, game_id } => {
             track(
                 &game_id,

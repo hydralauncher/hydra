@@ -28,7 +28,7 @@ pub use torrent::{SeedStatus, TorrentBridge};
 pub use verify::{Verification, can_verify};
 
 use std::collections::HashMap;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -158,6 +158,9 @@ pub enum Event {
         game_id: String,
         damaged_bytes: Option<f64>,
     },
+    /// A verification stopped before it could tell (the disk could not be
+    /// read, or the engine lost the torrent).
+    VerifyFailed { game_id: String },
     /// A download stopped with an error nobody waited for (a start that fails
     /// answers its caller instead).
     Failed { game_id: String, error: String },
@@ -231,6 +234,8 @@ pub struct Manager {
     eta: Mutex<crate::eta::Meter>,
     /// The file verifications that run or found damage, by download id.
     verifications: Mutex<HashMap<String, Verification>>,
+    /// Tells a verification from an earlier one of the same download.
+    verification_runs: AtomicU64,
 }
 
 fn now_ms() -> f64 {
@@ -289,6 +294,7 @@ impl Manager {
             network_binding: Mutex::new(String::new()),
             network: Mutex::new(network::NetworkState::default()),
             verifications: Mutex::new(HashMap::new()),
+            verification_runs: AtomicU64::new(0),
             eta: Mutex::default(),
         })
     }

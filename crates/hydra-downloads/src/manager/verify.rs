@@ -9,6 +9,7 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 use hydra_core::repacks::Downloader;
 use hydra_db::keys;
@@ -21,29 +22,56 @@ use super::torrent::{
 use super::{Event, Manager, downloader_of};
 use crate::layout::{self, Download};
 
-/// Where a download's verification is.
+/// Where a download's verification is. `run` tells it from an earlier
+/// verification of the same download, whose late answers don't count.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Verification {
+    /// The engine has not taken it yet: its status is not this check's.
+    Starting { run: u64 },
     /// The files are being read (0..1)
-    Checking { progress: f64 },
+    Checking { run: u64, progress: f64 },
     /// The check found `bytes` of `size` missing or damaged.
     Damaged { bytes: f64, size: f64 },
 }
 
-/// The outcome of a check, from the engine's status: `None` while it runs.
-pub fn check_result(payload: &Value) -> Option<Option<Verification>> {
-    let state = payload.get("status").and_then(Value::as_i64).unwrap_or(0);
-    if status::is_verifying(state) || state == status::DOWNLOADING_METADATA {
-        return None;
+impl Verification {
+    fn is_run(&self, wanted: u64) -> bool {
+        matches!(self, Self::Starting { run } | Self::Checking { run, .. } if *run == wanted)
     }
+}
+
+/// What the engine's status says about a check.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum CheckResult {
+    Running { progress: f64 },
+    Intact,
+    Damaged { bytes: f64, size: f64 },
+    Failed,
+}
+
+pub fn check_result(payload: &Value) -> CheckResult {
+    // the engine lost it, or an error stopped it (its state stays "checking")
+    if payload.is_null() || payload.get("error").and_then(Value::as_bool) == Some(true) {
+        return CheckResult::Failed;
+    }
+    let state = payload.get("status").and_then(Value::as_i64).unwrap_or(0);
     let number = |key: &str| payload.get(key).and_then(Value::as_f64).unwrap_or(0.0);
+    if status::is_verifying(state) || state == status::DOWNLOADING_METADATA {
+        return CheckResult::Running {
+            progress: number("progress").clamp(0.0, 1.0),
+        };
+    }
     let size = number("fileSize");
-    let missing = size - number("bytesDownloaded");
-    let intact = state == status::FINISHED || state == status::SEEDING || missing <= 0.0;
-    Some((!intact).then_some(Verification::Damaged {
-        bytes: missing,
-        size,
-    }))
+    let bytes = size - number("bytesDownloaded");
+    if state == status::FINISHED || state == status::SEEDING || bytes <= 0.0 {
+        CheckResult::Intact
+    } else {
+        CheckResult::Damaged { bytes, size }
+    }
+}
+
+fn is_extracting(download: &Download) -> bool {
+    download.get("extracting").and_then(Value::as_bool) == Some(true)
 }
 
 /// Whether the files of `download` can be verified: a finished torrent
@@ -52,7 +80,7 @@ pub fn can_verify(download: &Download) -> bool {
     downloader_of(download) == Some(Downloader::Torrent)
         && matches!(layout::status(download), "complete" | "seeding")
         && download.get("progress").and_then(Value::as_f64) == Some(1.0)
-        && download.get("extracting").and_then(Value::as_bool) != Some(true)
+        && !is_extracting(download)
         && download
             .get("uri")
             .and_then(Value::as_str)
@@ -105,23 +133,51 @@ impl Manager {
         if !can_verify(&download) || self.active_download_id().as_deref() == Some(id.as_str()) {
             return Err("download_not_verifiable".into());
         }
+        let run = self.verification_runs.fetch_add(1, Ordering::Relaxed);
         {
             let mut verifications = self.verifications_lock();
-            if matches!(verifications.get(&id), Some(Verification::Checking { .. })) {
+            if matches!(
+                verifications.get(&id),
+                Some(Verification::Starting { .. } | Verification::Checking { .. })
+            ) {
                 return Ok(());
             }
-            verifications.insert(id.clone(), Verification::Checking { progress: 0.0 });
+            verifications.insert(id.clone(), Verification::Starting { run });
         }
         self.emit_verifications();
         let (payload, timeout) = verify_payload(&download, &id);
-        if let Err(error) = self.torrent_call("action", payload, timeout) {
-            self.verifications_lock().remove(&id);
-            self.emit_verifications();
+        let started = self
+            .torrent_call("action", payload, timeout)
+            .map(|_| Verification::Checking { run, progress: 0.0 });
+        let next = started.as_ref().ok().cloned();
+        if !self.advance(&id, run, next) {
+            // Stopped meanwhile: the engine may have taken it after the stop.
+            // Unless another check owns the torrent now, let go of it.
+            if !self.verifications_lock().contains_key(&id) {
+                self.settle_verified_torrent(&id);
+            }
+            return Ok(());
+        }
+        self.emit_verifications();
+        if started.is_err() {
             // it was seeding: it seeds again
             self.settle_verified_torrent(&id);
-            return Err(error);
         }
-        Ok(())
+        started.map(|_| ())
+    }
+
+    /// Moves the verification `run` of `id` on (`None`: it is over). False
+    /// when it was stopped or replaced meanwhile.
+    fn advance(&self, id: &str, run: u64, next: Option<Verification>) -> bool {
+        let mut verifications = self.verifications_lock();
+        if !verifications.get(id).is_some_and(|v| v.is_run(run)) {
+            return false;
+        }
+        match next {
+            Some(next) => verifications.insert(id.to_string(), next),
+            None => verifications.remove(id),
+        };
+        true
     }
 
     /// The engine keeps a seeding torrent and lets go of the others.
@@ -181,11 +237,13 @@ impl Manager {
     /// Every 2 seconds: the progress of the running checks, and what a
     /// finished one found.
     pub fn watch_verifications(&self) {
-        let checking: Vec<String> = self
+        let checking: Vec<(String, u64)> = self
             .verifications_lock()
             .iter()
-            .filter(|(_, v)| matches!(v, Verification::Checking { .. }))
-            .map(|(id, _)| id.clone())
+            .filter_map(|(id, v)| match v {
+                Verification::Checking { run, .. } => Some((id.clone(), *run)),
+                _ => None,
+            })
             .collect();
         // a download deleted or started again takes its damage with it
         let stale: Vec<String> = self
@@ -203,18 +261,27 @@ impl Manager {
             self.emit_verifications();
         }
         for id in &stale {
+            let download = layout::get(&self.db, id);
             // deleted: the engine lets go of it (one started again is the
             // manager's now)
-            if layout::get(&self.db, id).is_none_or(|d| layout::status(&d) == "removed") {
+            if download
+                .as_ref()
+                .is_none_or(|d| layout::status(d) == "removed")
+            {
                 self.cancel_torrent(id);
+            } else if download.is_some_and(|d| is_extracting(&d)) {
+                // its files are being extracted: the check ends here
+                if let Err(error) = self.pause_seeding(id) {
+                    log::error!("[DownloadManager] Failed to stop verifying {id}: {error}");
+                }
             }
         }
-        for id in checking.iter().filter(|id| !stale.contains(id)) {
-            self.watch_verification(id);
+        for (id, run) in checking.iter().filter(|(id, _)| !stale.contains(id)) {
+            self.watch_verification(id, *run);
         }
     }
 
-    fn watch_verification(&self, id: &str) {
+    fn watch_verification(&self, id: &str, run: u64) {
         let response = match self.torrent_call(
             "verify_status",
             json!({ "game_id": id }),
@@ -226,63 +293,60 @@ impl Manager {
                 return;
             }
         };
-        let finished = if response.is_null() {
-            // the engine lost it
-            Some(None)
-        } else {
-            check_result(&response)
+        let is_current = || {
+            self.verifications_lock()
+                .get(id)
+                .is_some_and(|v| v.is_run(run))
         };
-        {
-            let mut verifications = self.verifications_lock();
-            // stopped meanwhile
-            if !matches!(verifications.get(id), Some(Verification::Checking { .. })) {
-                return;
-            }
-            match &finished {
-                None => {
-                    let progress = response.get("progress").and_then(Value::as_f64);
-                    verifications.insert(
-                        id.to_string(),
-                        Verification::Checking {
-                            progress: progress.unwrap_or(0.0).clamp(0.0, 1.0),
-                        },
-                    );
-                }
-                Some(None) => {
-                    verifications.remove(id);
-                }
-                Some(Some(damaged)) => {
-                    verifications.insert(id.to_string(), damaged.clone());
-                }
-            }
-        }
-        self.emit_verifications();
-        let Some(found) = finished else {
-            return;
-        };
-        if response.is_null() {
+        if !is_current() {
             return;
         }
-        let damaged_bytes = match found {
-            Some(Verification::Damaged { bytes, .. }) => {
+        // The torrent is settled before the outcome shows: a Repair or a new
+        // check that starts from it must find the engine done with this one.
+        let result = check_result(&response);
+        let next = match result {
+            CheckResult::Running { progress } => Some(Verification::Checking { run, progress }),
+            CheckResult::Damaged { bytes, size } => {
                 // The engine keeps the checked torrent for the repair, and
                 // stops uploading files that are not whole.
                 self.pause_torrent(id);
-                if let Some(mut download) = layout::get(&self.db, id)
-                    && layout::status(&download) == "seeding"
-                {
-                    download.insert("status".into(), json!("complete"));
-                    download.insert("shouldSeed".into(), json!(false));
-                    layout::put(&self.db, &download);
-                    self.emit(Event::Updated);
-                }
-                Some(bytes)
+                Some(Verification::Damaged { bytes, size })
             }
-            _ => {
+            CheckResult::Intact | CheckResult::Failed => {
                 self.settle_verified_torrent(id);
                 None
             }
         };
+        if !self.advance(id, run, next) {
+            // Stopped while it was paused here: back to what the stop left.
+            if matches!(result, CheckResult::Damaged { .. })
+                && !self.verifications_lock().contains_key(id)
+            {
+                self.settle_verified_torrent(id);
+            }
+            return;
+        }
+        self.emit_verifications();
+        let damaged_bytes = match result {
+            CheckResult::Running { .. } => return,
+            CheckResult::Failed => {
+                self.emit(Event::VerifyFailed {
+                    game_id: id.to_string(),
+                });
+                return;
+            }
+            CheckResult::Intact => None,
+            CheckResult::Damaged { bytes, .. } => Some(bytes),
+        };
+        if damaged_bytes.is_some()
+            && let Some(mut download) = layout::get(&self.db, id)
+            && layout::status(&download) == "seeding"
+        {
+            download.insert("status".into(), json!("complete"));
+            download.insert("shouldSeed".into(), json!(false));
+            layout::put(&self.db, &download);
+            self.emit(Event::Updated);
+        }
         let title = self
             .db
             .get_in::<Value>(keys::GAMES, id)
@@ -302,6 +366,10 @@ impl Manager {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Mutex;
+    use std::time::Duration;
+
+    use super::super::torrent::TorrentBridge;
     use super::*;
 
     fn download(value: Value) -> Download {
@@ -316,18 +384,29 @@ mod tests {
             status::DOWNLOADING_METADATA,
         ] {
             let payload = json!({ "status": state, "fileSize": 100.0, "bytesDownloaded": 10.0 });
-            assert_eq!(check_result(&payload), None);
+            assert_eq!(
+                check_result(&payload),
+                CheckResult::Running { progress: 0.0 }
+            );
         }
+    }
+
+    #[test]
+    fn a_check_an_error_stopped_has_failed() {
+        // libtorrent leaves the state as it was
+        let payload = json!({ "status": status::CHECKING_FILES, "error": true });
+        assert_eq!(check_result(&payload), CheckResult::Failed);
+        assert_eq!(check_result(&Value::Null), CheckResult::Failed);
     }
 
     #[test]
     fn whole_files_are_intact() {
         let seeding =
             json!({ "status": status::SEEDING, "fileSize": 100.0, "bytesDownloaded": 100.0 });
-        assert_eq!(check_result(&seeding), Some(None));
+        assert_eq!(check_result(&seeding), CheckResult::Intact);
         let finished =
             json!({ "status": status::FINISHED, "fileSize": 100.0, "bytesDownloaded": 100.0 });
-        assert_eq!(check_result(&finished), Some(None));
+        assert_eq!(check_result(&finished), CheckResult::Intact);
     }
 
     #[test]
@@ -336,10 +415,10 @@ mod tests {
             json!({ "status": status::DOWNLOADING, "fileSize": 100.0, "bytesDownloaded": 60.0 });
         assert_eq!(
             check_result(&payload),
-            Some(Some(Verification::Damaged {
+            CheckResult::Damaged {
                 bytes: 40.0,
                 size: 100.0
-            }))
+            }
         );
     }
 
@@ -376,5 +455,188 @@ mod tests {
         let (payload, timeout) = verify_payload(&whole, "steam:1");
         assert!(payload.get("file_indices").is_none());
         assert_eq!(timeout, TORRENT_START_TIMEOUT);
+    }
+
+    const ID: &str = "custom:verify";
+    type Hook = Arc<dyn Fn(&str) + Send + Sync>;
+
+    /// An engine that answers `verify_status` with `status` and runs `hook`
+    /// at every action.
+    #[derive(Default)]
+    struct FakeEngine {
+        actions: Mutex<Vec<String>>,
+        status: Mutex<Value>,
+        hook: Mutex<Option<Hook>>,
+    }
+
+    impl TorrentBridge for FakeEngine {
+        fn request(&self, method: &str, params: Value, _: Duration) -> Result<Value, String> {
+            if method == "verify_status" {
+                return Ok(self.status.lock().unwrap().clone());
+            }
+            let action = params["action"].as_str().unwrap_or_default().to_string();
+            if params.get("game_id").is_some() {
+                self.actions.lock().unwrap().push(action.clone());
+            }
+            // not under the lock: the hook may ask the engine again
+            let hook = self.hook.lock().unwrap().clone();
+            if let Some(hook) = hook {
+                hook(&action);
+            }
+            Ok(Value::Null)
+        }
+        fn shutdown(&self) {}
+    }
+
+    struct Setup {
+        manager: Arc<Manager>,
+        engine: Arc<FakeEngine>,
+        events: Arc<Mutex<Vec<Event>>>,
+        folder: std::path::PathBuf,
+    }
+
+    impl Setup {
+        fn new(name: &str, record_status: &str) -> Self {
+            let folder =
+                std::env::temp_dir().join(format!("hydra-verify-{name}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&folder);
+            let db = Arc::new(hydra_db::Db::open(folder.join("db")).unwrap());
+            let events = Arc::new(Mutex::new(Vec::new()));
+            let heard = events.clone();
+            let manager = Manager::new(
+                db.clone(),
+                None,
+                &folder,
+                Box::new(move |event| heard.lock().unwrap().push(event)),
+            );
+            let engine = Arc::new(FakeEngine::default());
+            manager.set_torrent_bridge(engine.clone());
+            layout::put(
+                &db,
+                &download(json!({
+                    "shop": "custom", "objectId": "verify", "status": record_status,
+                    "shouldSeed": record_status == "seeding", "progress": 1.0,
+                    "downloader": Downloader::Torrent as i64, "downloadPath": "C:/games",
+                    "uri": "magnet:?xt=urn:btih:0000000000000000000000000000000000000000",
+                })),
+            );
+            Setup {
+                manager,
+                engine,
+                events,
+                folder,
+            }
+        }
+        fn verify(&self) {
+            self.manager.verify_files("custom", "verify").unwrap();
+        }
+        fn answers(&self, status: Value) {
+            *self.engine.status.lock().unwrap() = status;
+        }
+        fn on_action(&self, hook: impl Fn(&Manager, &str) + Send + Sync + 'static) {
+            let manager = Arc::downgrade(&self.manager);
+            *self.engine.hook.lock().unwrap() = Some(Arc::new(move |action| {
+                if let Some(manager) = manager.upgrade() {
+                    hook(&manager, action);
+                }
+            }));
+        }
+        fn actions(&self) -> Vec<String> {
+            self.engine.actions.lock().unwrap().clone()
+        }
+        fn heard(&self, wanted: fn(&Event) -> bool) -> bool {
+            self.events.lock().unwrap().iter().any(wanted)
+        }
+    }
+
+    impl Drop for Setup {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.folder);
+        }
+    }
+
+    fn damaged_status() -> Value {
+        json!({ "status": status::DOWNLOADING, "fileSize": 100.0, "bytesDownloaded": 60.0 })
+    }
+
+    #[test]
+    fn the_status_from_before_a_check_is_not_its_result() {
+        let setup = Setup::new("starting", "seeding");
+        // the torrent as it seeded, polled while the check starts
+        setup.answers(json!({ "status": status::SEEDING }));
+        setup.on_action(|manager, action| {
+            if action == "verify" {
+                manager.watch_verifications();
+            }
+        });
+        setup.verify();
+        assert!(matches!(
+            setup.manager.verifications().get(ID),
+            Some(Verification::Checking { .. })
+        ));
+        assert!(!setup.heard(|e| matches!(e, Event::Verified { .. })));
+    }
+
+    #[test]
+    fn a_check_stopped_while_it_starts_lets_go_of_the_torrent() {
+        let setup = Setup::new("stopped", "complete");
+        setup.on_action(|manager, action| {
+            if action == "verify" {
+                manager.stop_verifying("custom", "verify");
+            }
+        });
+        setup.verify();
+        assert!(setup.manager.verifications().is_empty());
+        assert_eq!(
+            setup.actions(),
+            ["verify", "pause_seeding", "pause_seeding"]
+        );
+    }
+
+    #[test]
+    fn damage_shows_once_the_torrent_is_paused() {
+        let setup = Setup::new("damaged", "complete");
+        setup.verify();
+        setup.answers(damaged_status());
+        setup.on_action(|manager, action| {
+            if action == "pause" {
+                assert!(matches!(
+                    manager.verifications().get(ID),
+                    Some(Verification::Checking { .. })
+                ));
+            }
+        });
+        setup.manager.watch_verifications();
+        assert_eq!(setup.actions(), ["verify", "pause"]);
+        assert_eq!(
+            setup.manager.verifications().get(ID),
+            Some(&Verification::Damaged {
+                bytes: 40.0,
+                size: 100.0
+            })
+        );
+    }
+
+    #[test]
+    fn an_extraction_ends_the_check() {
+        let setup = Setup::new("extracting", "complete");
+        setup.verify();
+        let mut record = layout::get(&setup.manager.db, ID).unwrap();
+        record.insert("extracting".into(), json!(true));
+        layout::put(&setup.manager.db, &record);
+        setup.manager.watch_verifications();
+        assert!(setup.manager.verifications().is_empty());
+        assert_eq!(setup.actions(), ["verify", "pause_seeding"]);
+    }
+
+    #[test]
+    fn a_disk_error_is_reported() {
+        let setup = Setup::new("failed", "seeding");
+        setup.verify();
+        setup.answers(json!({ "status": status::CHECKING_FILES, "error": true }));
+        setup.manager.watch_verifications();
+        assert!(setup.manager.verifications().is_empty());
+        assert!(setup.heard(|e| matches!(e, Event::VerifyFailed { .. })));
+        assert_eq!(setup.actions(), ["verify", "resume_seeding"]);
     }
 }

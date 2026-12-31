@@ -19,6 +19,8 @@ pub struct Status {
     pub metadata: i32,
     /// Known addresses it can still try to connect to
     pub candidates: i32,
+    /// Not 0 when an error stopped it (its state stays as it was)
+    pub error: i32,
 }
 #[link(name = "hydra_torrent_bridge")]
 extern "C" {
@@ -55,6 +57,7 @@ extern "C" {
     fn ht_remove(s: Raw, h: Raw, part: i32) -> i32;
     fn ht_pause(h: Raw) -> i32;
     fn ht_resume(h: Raw) -> i32;
+    fn ht_check(h: Raw) -> i32;
     fn ht_download_mode(h: Raw, selective: i32) -> i32;
     fn ht_add_tracker(h: Raw, url: *const c_char) -> i32;
     fn ht_dht_announce(h: Raw) -> i32;
@@ -225,6 +228,11 @@ impl Handle {
     }
     pub fn resume(&self) -> Result<()> {
         unsafe { check(ht_resume(self.0)) }
+    }
+    /// Resumes a torrent that must stay in upload mode, however long its
+    /// check takes.
+    pub fn check(&self) -> Result<()> {
+        unsafe { check(ht_check(self.0)) }
     }
     pub fn add_tracker(&self, url: &str) -> Result<()> {
         let u = text(url)?;

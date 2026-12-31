@@ -85,6 +85,18 @@ struct Download {
     /// Names its resume data (None for a magnet without a v1 hash)
     hash: Option<String>,
     saved: Saved,
+    /// Added again to check its files: it only uploads, and what the store
+    /// knows about it stays until the check ends
+    verifying: bool,
+}
+impl Download {
+    fn is_mid_verification(&self) -> bool {
+        self.verifying
+            && self
+                .handle
+                .status()
+                .is_ok_and(|s| s.metadata == 0 || is_checking(s.state))
+    }
 }
 /// The resume data last written for a download.
 struct Saved {
@@ -160,6 +172,8 @@ struct Source<'a> {
     path: &'a str,
     /// Only upload, or only look the metadata up
     seed: bool,
+    /// Only upload until its files are checked, however long that takes
+    verify: bool,
     selective: bool,
     trackers: &'a [String],
 }
@@ -495,6 +509,7 @@ impl Engine {
         let Source {
             path,
             seed,
+            verify,
             selective,
             trackers,
             ..
@@ -549,7 +564,11 @@ impl Engine {
             next_swarm_check: Some(Instant::now() + SWARM_CHECK_INTERVAL),
         });
         self.move_jobs(replaced, &handle);
-        handle.resume()?;
+        if verify {
+            handle.check()?;
+        } else {
+            handle.resume()?;
+        }
         Ok(handle)
     }
     /// A game download whose torrent a metadata lookup still holds in
@@ -643,7 +662,8 @@ impl Engine {
         Ok(
             json!({"folderName": name, "fileSize": size, "progress": progress,
             "downloadSpeed": s.download_rate, "uploadSpeed": s.upload_rate,
-            "numPeers": s.peers, "numSeeds": s.seeds, "status": s.state, "bytesDownloaded": done}),
+            "numPeers": s.peers, "numSeeds": s.seeds, "status": s.state, "bytesDownloaded": done,
+            "error": s.error != 0}),
         )
     }
     fn dispatch(&mut self, request: Request) {
@@ -728,6 +748,7 @@ impl Engine {
             magnet: &magnet,
             path: &temp,
             seed: true,
+            verify: false,
             selective: false,
             trackers: &trackers,
         };
@@ -753,6 +774,10 @@ impl Engine {
         let Some(store) = &self.store else {
             return;
         };
+        if download.is_mid_verification() {
+            // stopped half way: it found out nothing
+            return;
+        }
         if is_complete(&download.handle) {
             if let Some(record) = Self::resume_to_save(store, &mut download) {
                 store.save_resume(record);
@@ -861,7 +886,14 @@ impl Engine {
             // Resume in place (keeping peers and state) unless the folder or
             // the file selection changed; then add the torrent again. A
             // verification always adds it again: that is what checks the files.
-            if let Some(existing) = self.downloads.get(&game).filter(|_| !verify) {
+            // So does seeding one whose verification was stopped half way.
+            let stopped_check = start == Start::Seed
+                && self
+                    .downloads
+                    .get(&game)
+                    .is_some_and(Download::is_mid_verification);
+            let in_place = !verify && !stopped_check;
+            if let Some(existing) = self.downloads.get_mut(&game).filter(|_| in_place) {
                 if existing.save_path == path
                     && selection_is_applied(&existing.handle, indices.as_deref())?
                 {
@@ -869,6 +901,7 @@ impl Engine {
                         // a verified torrent only uploaded until now
                         existing.handle.download_mode(indices.is_some())?;
                     }
+                    existing.verifying = false;
                     existing.handle.resume()?;
                     for tracker in &trackers {
                         if let Err(e) = existing.handle.add_tracker(tracker) {
@@ -880,6 +913,10 @@ impl Engine {
                     }
                     return Ok(None);
                 }
+            }
+            if verify {
+                // what a stopped check goes back to
+                self.save(&game);
             }
             let mut resume = self.resume_for(hash.as_deref(), path, seed);
             if verify {
@@ -894,7 +931,7 @@ impl Engine {
                 old.handle.pause()?;
                 // Its last writes may still be on their way to the disk: keep
                 // what it knew but check the files.
-                if old.hash == hash {
+                if old.hash == hash && !(stopped_check && resume.is_some()) {
                     resume = old.handle.resume_data().ok().map(|data| Resume {
                         data,
                         pieces: false,
@@ -913,6 +950,7 @@ impl Engine {
                 magnet,
                 path,
                 seed,
+                verify,
                 selective: indices.is_some(),
                 trackers: &trackers,
             };
@@ -925,6 +963,7 @@ impl Engine {
                     save_path: path.to_string(),
                     hash,
                     saved: Saved::never(),
+                    verifying: verify,
                 },
             );
             if let Some(indices) = indices {
@@ -1031,9 +1070,11 @@ impl Engine {
                 {
                     return Ok(None);
                 }
-                job.handle.resume()?;
                 if *activate {
+                    job.handle.resume()?;
                     self.active = Some(game.clone());
+                } else {
+                    job.handle.check()?;
                 }
                 Ok(Some(Value::Null))
             }
