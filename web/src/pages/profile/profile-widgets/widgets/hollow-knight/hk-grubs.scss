@@ -1,3 +1,8 @@
+$hk-grub-captive-duration: 3.0833s;
+$hk-grub-happy-duration: 0.5s;
+$hk-grub-home-duration: 3.25s;
+$hk-grubfather-duration: 4.5s;
+
 .hk-fit .gb-screen {
   aspect-ratio: 276 / 168;
   content-visibility: auto;
@@ -41,7 +46,7 @@
     width: calc(var(--g) * 95.9);
     height: calc(var(--g) * 107.4);
     background-size: 100% 2300%;
-    animation: hk-grub-captive 3.0833s infinite;
+    animation: hk-grub-captive $hk-grub-captive-duration infinite;
   }
   .is-happy .gb-sprite {
     left: calc(var(--g) * 69.7);
@@ -49,7 +54,8 @@
     width: calc(var(--g) * 85.3);
     height: calc(var(--g) * 137.8);
     background-size: 100% 500%;
-    animation: hk-grub-happy 0.5s steps(5, jump-none) infinite;
+    animation: hk-grub-happy $hk-grub-happy-duration steps(5, jump-none)
+      infinite;
   }
   .is-home .gb-sprite {
     left: calc(var(--g) * 70);
@@ -59,7 +65,7 @@
     height: calc(var(--g) * 144.6);
     background-size: 100% 2700%;
     transform: scaleX(-1);
-    animation: hk-grub-home 3.25s infinite;
+    animation: hk-grub-home $hk-grub-home-duration infinite;
   }
   .is-father .gb-sprite {
     left: calc(var(--g) * 92.8);
@@ -68,7 +74,7 @@
     width: calc(var(--g) * 130.2);
     height: calc(var(--g) * 155.6);
     background-size: 100% 3800%;
-    animation: hk-grubfather 4.5s infinite;
+    animation: hk-grubfather $hk-grubfather-duration infinite;
   }
   .gb-body {
     position: absolute;

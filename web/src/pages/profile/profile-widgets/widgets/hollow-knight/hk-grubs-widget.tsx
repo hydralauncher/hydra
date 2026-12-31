@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
 import cn from "classnames";
 import type { WidgetProps } from "../widget-props";
 import { HollowKnightWidget, type HkView } from "./hollow-knight-widget";
@@ -48,11 +48,13 @@ function GrubsCard({ view }: Readonly<{ view: HkView }>) {
   const { art, artBase, data, text } = view;
   const { rescued } = readHkGrubs(data);
   const stage = stageOf(rescued);
+  const [failedStage, setFailedStage] = useState<string | null>(null);
+  const onArtError = () => setFailedStage(stage.name);
   const unlisted = (id: string) =>
     artBase ? `${artBase}/${id}.webp` : undefined;
   const sheet = art.src(stage.sheet) ?? unlisted(stage.sheet);
   const vessel = art.src(stage.vessel) ?? unlisted(stage.vessel);
-  const hasArt = Boolean(sheet && vessel);
+  const hasArt = Boolean(sheet && vessel) && failedStage !== stage.name;
 
   return (
     <section
@@ -76,7 +78,8 @@ function GrubsCard({ view }: Readonly<{ view: HkView }>) {
         </div>
         {hasArt && (
           <div className={`gb-art is-${stage.name}`} aria-hidden="true">
-            <img src={vessel} alt="" draggable={false} />
+            <img src={vessel} alt="" draggable={false} onError={onArtError} />
+            <img src={sheet} alt="" hidden onError={onArtError} />
             <i
               key={stage.name}
               className="gb-sprite"
