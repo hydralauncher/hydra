@@ -212,7 +212,6 @@ pub(crate) fn downloader_code(downloader: Downloader) -> &'static str {
         Downloader::TorBox => "torbox",
         Downloader::Hydra => "nimbus",
         Downloader::FuckingFast => "fuckingfast",
-        Downloader::VikingFile => "vikingfile",
         Downloader::Rootz => "rootz",
         Downloader::Premiumize => "premiumize",
         Downloader::AllDebrid => "alldebrid",

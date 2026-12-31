@@ -241,10 +241,6 @@ impl Manager {
                 simple(hosters::fuckingfast::direct_link(ctx, &uri).await?)
             }
             Downloader::Mediafire => simple(hosters::mediafire::download_url(&uri).await?),
-            Downloader::VikingFile => {
-                log::info!("[DownloadManager] Processing VikingFile download for URI: {uri}");
-                simple(hosters::vikingfile::download_url(ctx, &uri).await?)
-            }
             Downloader::Rootz => simple(hosters::rootz::download_url(&uri).await?),
             Downloader::FileKeeper => {
                 hosters::assert_multipart_enabled(ctx).await?;

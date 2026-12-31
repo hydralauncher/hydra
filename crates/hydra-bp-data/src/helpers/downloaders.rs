@@ -27,11 +27,6 @@ pub fn is_configured(downloader: Downloader, preferences: Option<&Obj>) -> bool 
     }
 }
 
-/// VikingFile needs a subscription.
-fn subscription_satisfied(downloader: Downloader, has_active_subscription: bool) -> bool {
-    downloader != Downloader::VikingFile || has_active_subscription
-}
-
 /// Configured first, then unconfigured, torrent last.
 fn sort_rank(downloader: Downloader, preferences: Option<&Obj>) -> u8 {
     if downloader == Downloader::Torrent {
@@ -61,7 +56,7 @@ pub struct DownloaderAvailability {
     pub can_handle: bool,
     /// One of those links is not among the unavailable ones.
     pub has_available_uri: bool,
-    /// Its token is set (and VikingFile has a subscription).
+    /// No token needed, or the token is set.
     pub is_configured: bool,
     pub is_available: bool,
     /// The first available link for it.
@@ -74,7 +69,6 @@ pub fn downloader_availability_options(
     repack: &Obj,
     preferences: Option<&Obj>,
     enabled: &[Downloader],
-    has_active_subscription: bool,
 ) -> Vec<DownloaderAvailability> {
     let strings = |key: &str| -> Vec<&str> {
         repack
@@ -114,8 +108,7 @@ pub fn downloader_availability_options(
             let status = seen.iter().find(|(d, _, _)| *d == downloader);
             let can_handle = status.is_some();
             let has_available_uri = status.is_some_and(|(_, available, _)| *available);
-            let is_configured = is_configured(downloader, preferences)
-                && subscription_satisfied(downloader, has_active_subscription);
+            let is_configured = is_configured(downloader, preferences);
             DownloaderAvailability {
                 downloader,
                 can_handle,
