@@ -344,7 +344,7 @@ interface Fiber {
 }
 
 /** The play bar component with its patch and the render under it, once patched. */
-let patched: { type: ForwardRef; render: Render; patch: Render } | null = null;
+let patched: { type: ForwardRef; render: Render; patch: Render; retire: () => void } | null = null;
 
 /** On a patched render: the render under it. Another copy of the plugin reads it. */
 const UNDER = "__hydraRenderUnder";
@@ -444,8 +444,10 @@ function patchPlayBar(): boolean {
   const render = steamRender(type.render);
   // React reads `render` on every render, so the component keeps its identity
   // and nothing on the page remounts.
+  let retired = false;
   const patch: Render = function (this: unknown, props, ref) {
     const tree = render.call(this, props, ref);
+    if (retired) return tree;
     try {
       return withButton(tree, props);
     } catch (error) {
@@ -453,9 +455,10 @@ function patchPlayBar(): boolean {
       return tree;
     }
   };
-  (patch as unknown as Record<string, Render>)[UNDER] = render;
+  // not enumerable: another plugin's patch copies a render's own properties
+  Object.defineProperty(patch, UNDER, { value: render });
   type.render = patch;
-  patched = { type, render, patch };
+  patched = { type, render, patch, retire: () => void (retired = true) };
   rerender(fiber);
   return true;
 }
@@ -501,7 +504,8 @@ export function installPlayBarButton(): () => void {
     window.clearTimeout(retry);
     routerHook.removePatch(APP_ROUTE, routePatch);
     if (patched) {
-      // a newer copy's patch is on Steam's render already
+      // Another patch on top (a newer copy's, another plugin's) stays: under it, this one adds nothing more.
+      patched.retire();
       if (patched.type.render === patched.patch) patched.type.render = patched.render;
       patched = null;
       rerender(playBarFiber());

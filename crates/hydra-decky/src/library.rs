@@ -106,20 +106,33 @@ fn igdb_cover(app: &App, game: &Obj) -> Option<String> {
         .map(str::to_string)
 }
 
-/// Asks IGDB for the cover of a custom game that has no art, unless the
-/// answer kept already says whether there is one.
-pub fn load_igdb_cover(app: &App, game: &Obj) -> bool {
-    let Some(id) = igdb_game_without_art(game) else {
-        return false;
-    };
-    if igdb::kept_game(&app.db, id).is_some_and(|kept| kept.get(IGDB_COVER).is_some()) {
-        return false;
-    }
-    igdb::fetch_game(&app.db, &app.api, id);
-    true
+/// What [`load_igdb_cover`] did.
+#[derive(PartialEq, Eq)]
+pub enum CoverLoad {
+    /// The game needs no cover, or the answer kept says whether it has one.
+    NotNeeded,
+    Asked,
+    Failed,
 }
 
-/// The covers of the custom games played last.
+/// Asks IGDB for the cover of a custom game that has no art, unless the
+/// answer kept already says whether there is one.
+pub fn load_igdb_cover(app: &App, game: &Obj) -> CoverLoad {
+    let Some(id) = igdb_game_without_art(game) else {
+        return CoverLoad::NotNeeded;
+    };
+    if igdb::kept_game(&app.db, id).is_some_and(|kept| kept.get(IGDB_COVER).is_some()) {
+        return CoverLoad::NotNeeded;
+    }
+    match igdb::fetch_game(&app.db, &app.api, id) {
+        Some(_) => CoverLoad::Asked,
+        None => CoverLoad::Failed,
+    }
+}
+
+/// The covers of the custom games played last. A request that fails ends
+/// the run: the other commands wait for this one, and each request can take
+/// its whole timeout.
 fn load_igdb_covers(app: &App) {
     let Ok(games) = app.db.entries::<Obj>(keys::GAMES) else {
         return;
@@ -137,7 +150,11 @@ fn load_igdb_covers(app: &App) {
         if asked == IGDB_COVERS_PER_RUN {
             break;
         }
-        asked += usize::from(load_igdb_cover(app, game));
+        match load_igdb_cover(app, game) {
+            CoverLoad::NotNeeded => {}
+            CoverLoad::Asked => asked += 1,
+            CoverLoad::Failed => break,
+        }
     }
 }
 
