@@ -120,6 +120,64 @@ const brushed = (ink: number, bristle: number) => {
   return 255 * Math.min(1, (3 * mixed) ** 2);
 };
 
+const LAST_ORDER = 254;
+const INK_TO_PAPER = 0.85;
+const INK_GAP = 2;
+const REACH_FOR_WHOLE_RUN = 120;
+const MAX_TAIL = 0.3;
+
+const orderLastStrokes = (masks: Uint8ClampedArray, art: HTMLImageElement) => {
+  const small = context(TILE_W, TILE_H);
+  small.imageSmoothingQuality = "high";
+  small.drawImage(art, 0, 0, TILE_W, TILE_H);
+  const picture = small.getImageData(0, 0, TILE_W, TILE_H).data;
+  const at = (n: number) =>
+    (Math.floor(n / TILE_W) * TILE_W * 3 + (n % TILE_W)) * 4;
+  const blank: number[] = [];
+  for (let n = 0; n < TILE_W * TILE_H; n++) {
+    if (masks[at(n)] >= LAST_ORDER) blank.push(picture[n * 4 + 1]);
+  }
+  if (!blank.length) return;
+  const paper = blank.sort((a, b) => a - b)[blank.length >> 1];
+  const inked = (n: number) => picture[n * 4 + 1] < paper * INK_TO_PAPER;
+  const steps = new Int16Array(TILE_W * TILE_H).fill(-1);
+  const gaps = new Uint8Array(TILE_W * TILE_H);
+  const queue: number[] = [];
+  for (let n = 0; n < steps.length; n++) {
+    if (masks[at(n)] >= LAST_ORDER || !inked(n)) continue;
+    steps[n] = 0;
+    queue.push(n);
+  }
+  let reach = 0;
+  for (const n of queue) {
+    const x = n % TILE_W;
+    for (let dy = -TILE_W; dy <= TILE_W; dy += TILE_W) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const next = n + dy + dx;
+        if (x + dx < 0 || x + dx >= TILE_W) continue;
+        if (next < 0 || next >= steps.length || steps[next] >= 0) continue;
+        if (masks[at(next)] < LAST_ORDER) continue;
+        const gap = inked(next) ? 0 : gaps[n] + 1;
+        if (gap > INK_GAP) continue;
+        gaps[next] = gap;
+        steps[next] = steps[n] + 1;
+        if (!gap) reach = Math.max(reach, steps[next]);
+        queue.push(next);
+      }
+    }
+  }
+  if (!reach) return;
+  const tail = Math.min(MAX_TAIL, reach / REACH_FOR_WHOLE_RUN);
+  for (let n = 0; n < steps.length; n++) {
+    const value = masks[at(n)];
+    if (value < LAST_ORDER) masks[at(n)] = value * (1 - tail);
+    else if (steps[n] >= 0) {
+      const along = Math.min(1, steps[n] / reach);
+      masks[at(n)] = 255 * (1 - tail + tail * along);
+    }
+  }
+};
+
 export async function createPagePainter(
   sources: PageSources
 ): Promise<PagePainter> {
@@ -138,6 +196,7 @@ export async function createPagePainter(
   const tiles = context(TILE_W * 3, TILE_H);
   tiles.drawImage(order!, 0, 0);
   const masks = tiles.getImageData(0, 0, TILE_W * 3, TILE_H).data;
+  if (!sources.sheet) orderLastStrokes(masks, art!);
   let lift: Uint8ClampedArray | null = null;
   if (rise) {
     tiles.drawImage(rise, 0, 0);
