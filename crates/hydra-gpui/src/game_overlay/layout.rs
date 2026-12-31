@@ -78,7 +78,9 @@ impl Layout {
         let card = card.map(|(position, _, reach)| {
             card_box = host::box_origin(position, (width as f32 / scale, height as f32 / scale));
             if !position.starts_with("bottom") {
-                card_box.1 += hud.map_or(0.0, |level| below_metrics(level, card_box.0));
+                card_box.1 += hud.map_or(0.0, |level| {
+                    below_metrics(level, card_box.0, width as f32 / scale)
+                });
             }
             let bounds = host::card_bounds(position, card_box, reach);
             let left = (bounds.x * scale).floor();
@@ -108,15 +110,13 @@ impl Layout {
             }
         });
         let hud = hud.map(|level| {
-            let (w, h) = hud::extent(level);
+            let (w, h) = hud::extent(level, width as f32 / scale);
             let (w, h) = size(w, h);
-            let (margin, _) = size(hud::MARGIN, 0.0);
-            let (x, y) = (margin.min(width - 1), margin.min(height - 1));
             Rect {
-                x,
-                y,
-                width: w.min(width - x),
-                height: h.min(height - y),
+                x: 0,
+                y: 0,
+                width: w.min(width),
+                height: h.min(height),
             }
         });
         let full = stage.then_some(Rect {
@@ -149,13 +149,9 @@ impl Layout {
 
 /// How far a card at the top of the screen, its box at `x`, moves down to
 /// stay clear of the metrics.
-fn below_metrics(level: u8, x: f32) -> f32 {
-    let (width, height) = hud::extent(level);
-    if x + CARD_INSET < hud::MARGIN + width {
-        height
-    } else {
-        0.0
-    }
+fn below_metrics(level: u8, x: f32, canvas: f32) -> f32 {
+    let (width, height) = hud::extent(level, canvas);
+    if x + CARD_INSET < width { height } else { 0.0 }
 }
 
 #[cfg(windows)]

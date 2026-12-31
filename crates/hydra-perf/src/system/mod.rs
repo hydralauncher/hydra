@@ -49,12 +49,20 @@ pub struct Reading {
     pub cpu_temperature: Option<f32>,
     /// Watts.
     pub cpu_power: Option<f32>,
+    /// The fastest core's clock, in megahertz.
+    pub cpu_clock: Option<u32>,
+    /// Each core's clock in megahertz, alongside `cores`.
+    pub core_clocks: Vec<u32>,
     /// Load of the busiest GPU, 0 to 100.
     pub gpu_load: Option<f32>,
     /// Degrees Celsius.
     pub gpu_temperature: Option<f32>,
     /// Watts.
     pub gpu_power: Option<f32>,
+    /// Bytes of that GPU's own memory in use.
+    pub gpu_memory_used: Option<u64>,
+    /// Bytes.
+    pub gpu_memory_total: Option<u64>,
     /// Bytes.
     pub memory_used: Option<u64>,
     /// Bytes.
@@ -83,6 +91,7 @@ pub struct Wanted {
     pub cores: bool,
     pub power: bool,
     pub fan: bool,
+    pub clocks: bool,
 }
 
 /// Samples the machine once a second on its own thread until dropped.

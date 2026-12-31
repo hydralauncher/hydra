@@ -64,6 +64,8 @@ impl Sysfs {
         reading.gpu_load = gpu.load;
         reading.gpu_temperature = gpu.temperature;
         reading.gpu_power = gpu.power;
+        reading.gpu_memory_used = gpu.memory.map(|(used, _)| used);
+        reading.gpu_memory_total = gpu.memory.map(|(_, total)| total);
         reading.battery = self
             .batteries
             .iter()
@@ -86,6 +88,7 @@ mod tests {
             cores: true,
             power: true,
             fan: true,
+            clocks: true,
         };
         let mut sysfs = Sysfs::discover(tree.root());
         sysfs.read(wanted, iter::empty(), &mut reading);

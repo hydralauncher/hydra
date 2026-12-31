@@ -4,8 +4,9 @@ use windows::Win32::Graphics::Dxgi::{
     CreateDXGIFactory1, DXGI_ADAPTER_FLAG_SOFTWARE, IDXGIFactory1,
 };
 
-/// Each hardware adapter's LUID, as `GPU Engine` counters spell it, and its name.
-pub struct Adapters(Vec<(u64, String)>);
+/// Each hardware adapter's LUID, as `GPU Engine` counters spell it, its name
+/// and the bytes of memory it has to itself.
+pub struct Adapters(Vec<(u64, String, u64)>);
 
 impl Adapters {
     pub fn list() -> Self {
@@ -34,6 +35,7 @@ impl Adapters {
                     found.push((
                         u64::from(luid.HighPart as u32) << 32 | u64::from(luid.LowPart),
                         name.to_string(),
+                        description.DedicatedVideoMemory as u64,
                     ));
                 }
             }
@@ -43,10 +45,18 @@ impl Adapters {
 
     /// The name of `adapter`; a machine's only card needs no match.
     pub fn name(&self, adapter: Option<u64>) -> Option<String> {
-        let found = match self.0.as_slice() {
+        self.find(adapter).map(|(_, name, _)| name.clone())
+    }
+
+    /// The LUID of `adapter`, or of the only card, and its memory.
+    pub fn memory(&self, adapter: Option<u64>) -> Option<(u64, u64)> {
+        self.find(adapter).map(|(luid, _, memory)| (*luid, *memory))
+    }
+
+    fn find(&self, adapter: Option<u64>) -> Option<&(u64, String, u64)> {
+        match self.0.as_slice() {
             [only] => Some(only),
-            cards => cards.iter().find(|(luid, _)| Some(*luid) == adapter),
-        };
-        found.map(|(_, name)| name.clone())
+            cards => cards.iter().find(|(luid, _, _)| Some(*luid) == adapter),
+        }
     }
 }

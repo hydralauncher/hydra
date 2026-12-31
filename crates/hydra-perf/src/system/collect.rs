@@ -3,6 +3,9 @@ use sysinfo::System;
 use super::cores::leading_performance_cores;
 use super::{Reading, Wanted, names, platform};
 
+/// Less video memory than this is an integrated card's fixed share.
+const MIN_VIDEO_MEMORY: u64 = 3 << 29;
+
 pub struct Collector {
     /// `None` where `sysinfo` cannot run at all.
     system: Option<System>,
@@ -32,6 +35,9 @@ impl Collector {
             if std::mem::replace(&mut self.primed, true) {
                 read_cpu(system, flags, wanted, &mut reading);
             }
+            if wanted.clocks {
+                read_clocks(system, wanted, &mut reading);
+            }
             read_memory(system, &mut reading);
             if self.cpu_name.is_none() {
                 self.cpu_name = system
@@ -42,6 +48,15 @@ impl Collector {
         }
         reading.cpu_name.clone_from(&self.cpu_name);
         self.probe.read(wanted, &mut reading);
+        // A card that borrows the system's memory fills its own small share
+        // at once, which says nothing.
+        if reading
+            .gpu_memory_total
+            .is_none_or(|total| total < MIN_VIDEO_MEMORY)
+        {
+            reading.gpu_memory_used = None;
+            reading.gpu_memory_total = None;
+        }
         reading
     }
 }
@@ -62,6 +77,15 @@ fn read_cpu(system: &System, flags: &[bool], wanted: Wanted, reading: &mut Readi
         .collect::<Option<Vec<_>>>()
         .unwrap_or_default();
     reading.performance_cores = leading_performance_cores(flags, reading.cores.len());
+}
+
+fn read_clocks(system: &mut System, wanted: Wanted, reading: &mut Reading) {
+    system.refresh_cpu_frequency();
+    let clocks = system.cpus().iter().map(|cpu| cpu.frequency() as u32);
+    reading.cpu_clock = clocks.clone().max().filter(|clock| *clock > 0);
+    if wanted.cores && reading.cpu_clock.is_some() {
+        reading.core_clocks = clocks.collect();
+    }
 }
 
 fn read_memory(system: &mut System, reading: &mut Reading) {

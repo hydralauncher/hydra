@@ -15,6 +15,7 @@ type HandleByIndex = unsafe extern "C" fn(c_uint, *mut Device) -> c_int;
 type UtilizationRates = unsafe extern "C" fn(Device, *mut Utilization) -> c_int;
 type Temperature = unsafe extern "C" fn(Device, c_int, *mut c_uint) -> c_int;
 type PowerUsage = unsafe extern "C" fn(Device, *mut c_uint) -> c_int;
+type MemoryInfo = unsafe extern "C" fn(Device, *mut Memory) -> c_int;
 type Name = unsafe extern "C" fn(Device, *mut c_char, c_uint) -> c_int;
 
 /// NVML's own bound for a device name.
@@ -25,6 +26,14 @@ const NAME_BYTES: usize = 96;
 struct Utilization {
     gpu: c_uint,
     memory: c_uint,
+}
+
+#[repr(C)]
+#[derive(Default)]
+struct Memory {
+    total: u64,
+    free: u64,
+    used: u64,
 }
 
 struct Library(*mut c_void);
@@ -60,6 +69,7 @@ pub struct Nvml {
     utilization: UtilizationRates,
     temperature: Temperature,
     power: PowerUsage,
+    memory: Option<MemoryInfo>,
     shutdown: Init,
     // Last: the functions above point into it.
     _library: Library,
@@ -81,6 +91,8 @@ impl Nvml {
         };
         // SAFETY: as above.
         let name = unsafe { library.function::<Name>(c"nvmlDeviceGetName") };
+        // SAFETY: as above.
+        let memory = unsafe { library.function::<MemoryInfo>(c"nvmlDeviceGetMemoryInfo") };
         // SAFETY: NVML's first call takes nothing.
         if unsafe { init() } != SUCCESS {
             log::warn!("NVML is present but did not initialise");
@@ -99,6 +111,7 @@ impl Nvml {
             utilization,
             temperature,
             power,
+            memory,
             shutdown,
             _library: library,
         })
@@ -114,6 +127,7 @@ impl Nvml {
         let mut rates = Utilization::default();
         let mut degrees = 0;
         let mut milliwatts = 0;
+        let mut memory = Memory::default();
         // SAFETY: the handle came from this NVML, and each call writes only
         // the value it is given.
         unsafe {
@@ -125,6 +139,10 @@ impl Nvml {
                     .then_some(degrees as f32),
                 power: (power && (self.power)(device, &mut milliwatts) == SUCCESS)
                     .then(|| milliwatts as f32 / 1000.0),
+                memory: self
+                    .memory
+                    .filter(|read| read(device, &mut memory) == SUCCESS)
+                    .map(|_| (memory.used, memory.total)),
             }
         }
     }

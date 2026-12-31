@@ -1,6 +1,6 @@
 //! The in-game performance metrics: how fast the game draws and how hard the
 //! machine works, in four levels of detail. A figure this machine cannot
-//! give is left out.
+//! give is left out, and one that needs attention is marked.
 
 use std::sync::Arc;
 
@@ -14,14 +14,12 @@ use hydra_perf::{
     system::{Reading, Sampler, Wanted},
 };
 
-use crate::app::{tr, tr_count, tr_with};
+use crate::app::{tr, tr_with};
 use crate::theme;
 
 use super::route::leading;
 
 pub const LEVELS: u8 = 4;
-/// The gap between the metrics and the corner of the game they sit in.
-pub const MARGIN: f32 = 12.0;
 
 static HEAD: &[u8] = include_bytes!("../../../../assets/overlay/rascal-head.png");
 const HEAD_ASPECT: f32 = 160.0 / 125.0;
@@ -32,10 +30,18 @@ const UNIT_LIFT: f32 = 0.16;
 
 const YELLOW: u32 = 0xf3bc14;
 const WHITE: u32 = 0xffffff;
+const BLACK: u32 = 0x111111;
 const LABEL: u32 = 0xd4d4d4;
-const PANEL: u32 = 0x111111db;
+/// The colour of each part's name, the same on every level.
+const GPU: u32 = 0x74c8f7;
+const CPU: u32 = 0x8fdd7e;
+const MEMORY: u32 = 0xffa552;
+const GAME: u32 = 0xcdb0ff;
+/// Behind a figure that needs attention.
+const ALARM: u32 = 0xff6a5e;
+const PANEL: u32 = 0x111111c7;
 const RULE: u32 = 0xffffff2e;
-const DIVIDER: u32 = 0xffffff47;
+const TRACK: u32 = 0xffffff33;
 const GUIDE: u32 = 0xffffff6b;
 const RADIUS: f32 = 6.0;
 const TEXT: f32 = 13.0;
@@ -49,39 +55,55 @@ const GRAPH_MIN_TOP_MS: f32 = 36.0;
 const GRAPH_MAX_TOP_MS: f32 = 100.0;
 const GRAPH_HEADROOM: f32 = 1.1;
 const GRAPH_INSET: f32 = 2.0;
-const GRAPH_LABELS: f32 = 32.0;
 const DASH: f32 = 3.0;
 const SPIKE_MARK: f32 = 5.0;
 
-const STRIP_GRAPH: (f32, f32) = (120.0, 22.0);
-const PANEL_WIDTH: f32 = 260.0;
-const PANEL_GRAPH: (f32, f32) = (206.0, 40.0);
-const FULL_WIDTH: f32 = 522.0;
-const FULL_GRAPH: (f32, f32) = (468.0, 52.0);
-const COLUMN_WIDTH: f32 = 240.0;
+const BADGE: (f32, f32) = (120.0, 32.0);
+const STRIP_HEIGHT: f32 = 28.0;
+const STRIP_GRAPH: (f32, f32) = (160.0, 20.0);
+/// The strip drops figures when it is narrower than these.
+const STRIP_ROOMY: f32 = 1240.0;
+const STRIP_TIGHT: f32 = 960.0;
+const PANEL_SIZE: (f32, f32) = (272.0, 292.0);
+const PANEL_GRAPH: (f32, f32) = (248.0, 36.0);
+const FULL_SIZE: (f32, f32) = (568.0, 278.0);
+const FULL_GRAPH: (f32, f32) = (544.0, 50.0);
+const COLUMN_WIDTH: f32 = 258.0;
 /// One point of the graph per this many pixels.
 const STRIP_STEP: f32 = 2.0;
 const FULL_STEP: f32 = 3.0;
 
-const CELLS: [f32; 4] = [58.0, 62.0, 56.0, 40.0];
-const CELL_GAP: f32 = 8.0;
-const CORE_BAR: f32 = 18.0;
-const CORE_BAR_HEIGHT: f32 = 22.0;
+/// The columns a part's load, power, temperature and clock share.
+const CELLS: [f32; 4] = [40.0, 56.0, 48.0, 74.0];
+const CORE_BAR: f32 = 26.0;
+const CORE_BAR_HEIGHT: f32 = 20.0;
 const CORE_GAP: f32 = 4.0;
 const CORE_GAP_DENSE: f32 = 2.0;
 const CORE_GROUP_GAP: f32 = 8.0;
 
 const BYTES_PER_GB: f64 = 1024.0 * 1024.0 * 1024.0;
 const MINUTES_PER_HOUR: u32 = 60;
+const MHZ_PER_GHZ: f32 = 1000.0;
 
-/// The most room a level takes, in the overlay's own pixels: the metrics
-/// size themselves inside it.
-pub fn extent(level: u8) -> (f32, f32) {
+/// A frame this many times the spike limit is a hitch worth an alarm.
+const HITCH_RATIO: f32 = 2.0;
+/// How many of the latest frames a hitch stays marked for.
+const HITCH_FRAMES: usize = 45;
+/// The slowest 1% this far below the frame rate means stutter.
+const LOW_SHARE: f32 = 0.5;
+const GPU_HOT: f32 = 90.0;
+const CPU_HOT: f32 = 95.0;
+const MEMORY_FULL: f64 = 0.95;
+const BATTERY_LOW: f32 = 15.0;
+
+/// The room a level takes at the game's top left corner, in the overlay's
+/// own pixels. The one-line strip spans the `width` of the game.
+pub fn extent(level: u8, width: f32) -> (f32, f32) {
     match level {
-        1 => (160.0, 36.0),
-        2 => (900.0, 30.0),
-        3 => (PANEL_WIDTH, 276.0),
-        _ => (FULL_WIDTH, 308.0),
+        1 => BADGE,
+        2 => (width, STRIP_HEIGHT),
+        3 => PANEL_SIZE,
+        _ => FULL_SIZE,
     }
 }
 
@@ -173,8 +195,9 @@ impl Meter {
         let reading = if level >= 2 {
             let wanted = Wanted {
                 cores: level >= 4,
-                power: level >= 3,
-                fan: level >= 3,
+                power: true,
+                fan: level >= 4,
+                clocks: level >= 3,
             };
             let (held, sampler) = self
                 .sampler
@@ -240,6 +263,17 @@ pub struct Info {
     head: Option<Arc<RenderImage>>,
 }
 
+/// Which figures need attention.
+#[derive(Clone, Copy, Default)]
+struct Alarms {
+    frame: bool,
+    low: bool,
+    gpu: bool,
+    cpu: bool,
+    video_memory: bool,
+    battery: bool,
+}
+
 fn percent(value: f32) -> String {
     format!("{value:.0}%")
 }
@@ -256,8 +290,22 @@ fn milliseconds(value: f32) -> String {
     format!("{value:.1} ms")
 }
 
+fn gigahertz(megahertz: u32) -> String {
+    format!("{:.1} GHz", megahertz as f32 / MHZ_PER_GHZ)
+}
+
 fn gigabytes(bytes: u64) -> String {
     format!("{:.1} GB", bytes as f64 / BYTES_PER_GB)
+}
+
+fn of_gigabytes(bytes: u64) -> SharedString {
+    tr_with(
+        "overlay_metrics.of",
+        &[(
+            "value",
+            format!("{:.0} GB", bytes as f64 / BYTES_PER_GB).into(),
+        )],
+    )
 }
 
 fn time_left(minutes: u32) -> SharedString {
@@ -280,7 +328,6 @@ fn shell() -> Div {
     div()
         .flex_none()
         .bg(rgba(PANEL))
-        .rounded(px(RADIUS))
         .font_family(theme::FONT)
         .text_size(px(TEXT))
         .line_height(px(LINE))
@@ -288,79 +335,68 @@ fn shell() -> Div {
         .whitespace_nowrap()
 }
 
-fn label(text: impl Into<SharedString>) -> Div {
-    div()
-        .flex_none()
-        .text_color(rgb(LABEL))
-        .font_weight(FontWeight::SEMIBOLD)
-        .child(text.into())
-}
-
-fn figure(text: impl Into<SharedString>, color: u32) -> Div {
+fn label(text: impl Into<SharedString>, color: u32) -> Div {
     div()
         .flex_none()
         .text_color(rgb(color))
-        .font_weight(FontWeight::BOLD)
+        .font_weight(FontWeight::SEMIBOLD)
         .child(text.into())
 }
 
-fn rule() -> Div {
-    div().h(px(1.0)).my(px(6.0)).bg(rgba(RULE))
+/// A figure, on the alarm colour when it needs attention.
+fn figure(text: impl Into<SharedString>, weight: FontWeight, alarm: bool) -> Div {
+    let figure = div().flex_none().font_weight(weight).child(text.into());
+    if alarm {
+        figure
+            .px(px(4.0))
+            .rounded(px(2.0))
+            .bg(rgb(ALARM))
+            .text_color(rgb(BLACK))
+    } else {
+        figure
+    }
 }
 
-/// A name and up to three figures, in the columns every row shares.
-fn row(name: SharedString, figures: [Option<String>; 3]) -> Div {
-    let [first, second, third] = figures;
-    let cell = |text: Option<String>, width: f32, color: u32, weight: FontWeight| {
-        div()
-            .flex_none()
-            .w(px(width))
-            .text_right()
-            .text_color(rgb(color))
-            .font_weight(weight)
-            .child(text.unwrap_or_default())
-    };
+fn bold(text: impl Into<SharedString>) -> Div {
+    figure(text, FontWeight::BOLD, false)
+}
+
+fn plain(text: impl Into<SharedString>) -> Div {
+    figure(text, FontWeight::SEMIBOLD, false)
+}
+
+/// A column `width` wide with its figure at the right.
+fn cell(width: f32, figure: Option<Div>) -> Div {
     div()
         .flex()
-        .gap(px(CELL_GAP))
-        .h(px(LINE))
-        .child(label(name).w(px(CELLS[0])))
-        .child(cell(first, CELLS[1], YELLOW, FontWeight::BOLD))
-        .child(cell(second, CELLS[2], WHITE, FontWeight::SEMIBOLD))
-        .child(cell(third, CELLS[3], WHITE, FontWeight::SEMIBOLD))
+        .flex_none()
+        .justify_end()
+        .w(px(width))
+        .children(figure)
 }
 
-/// The name of the part a row is about, cut short where it does not fit.
-fn part(name: &str) -> Div {
-    div()
-        .h(px(LINE))
-        .text_color(rgb(LABEL))
-        .font_weight(FontWeight::SEMIBOLD)
-        .truncate()
-        .child(name.to_string())
+fn rule() -> Div {
+    div().flex_none().h(px(1.0)).bg(rgba(RULE))
 }
 
-fn bar(share: f32) -> Div {
-    div()
-        .h(px(4.0))
-        .mt(px(2.0))
-        .mb(px(4.0))
-        .bg(rgba(RULE))
-        .child(
-            div()
-                .h_full()
-                .w(relative(share.clamp(0.0, 1.0)))
-                .bg(rgb(YELLOW)),
-        )
+fn bar(share: f32, color: u32) -> Div {
+    div().h(px(3.0)).bg(rgba(TRACK)).child(
+        div()
+            .h_full()
+            .w(relative(share.clamp(0.0, 1.0)))
+            .bg(rgb(color)),
+    )
 }
 
-fn pair(name: SharedString, value: String) -> Div {
+/// A name at the left and what belongs to it at the right.
+fn pair(name: SharedString, color: u32, values: Vec<Div>) -> Div {
     div()
         .flex()
         .justify_between()
+        .gap(px(8.0))
         .h(px(LINE))
-        .child(label(name))
-        .child(figure(value, WHITE))
+        .child(label(name, color))
+        .child(div().flex().flex_none().gap(px(8.0)).children(values))
 }
 
 fn graph_top(columns: &[Option<f32>]) -> f32 {
@@ -500,13 +536,17 @@ impl Info {
                 cpu_name: Some("AMD Ryzen 7 7800X3D".into()),
                 gpu_name: Some("NVIDIA GeForce RTX 4070 SUPER".into()),
                 cpu_load: Some(47.0),
-                cores: vec![72.0, 66.0, 78.0, 55.0, 70.0, 49.0, 31.0, 22.0, 16.0, 11.0],
-                performance_cores: Some(6),
+                cores: vec![72.0, 66.0, 78.0, 55.0, 70.0, 49.0, 31.0, 22.0],
+                core_clocks: vec![4400, 4300, 4400, 4100, 4300, 4000, 3200, 2900],
+                performance_cores: None,
                 cpu_temperature: Some(61.0),
                 cpu_power: Some(9.8),
+                cpu_clock: Some(4400),
                 gpu_load: Some(91.0),
                 gpu_temperature: Some(68.0),
                 gpu_power: Some(14.2),
+                gpu_memory_used: Some(GB * 117 / 10),
+                gpu_memory_total: Some(GB * 12),
                 memory_used: Some(GB * 112 / 10),
                 memory_total: Some(GB * 16),
                 swap_used: Some(GB * 4 / 10),
@@ -524,14 +564,44 @@ impl Info {
         }
     }
 
-    pub fn render(&self) -> Div {
+    /// The metrics for a game `width` wide, in the overlay's own pixels.
+    pub fn render(&self, width: f32) -> Div {
+        let alarms = self.alarms();
         let body = match self.level {
             1 => self.badge(),
-            2 => self.strip(),
-            3 => self.panel(),
-            _ => self.full(),
+            2 => self.strip(width, alarms),
+            3 => self.panel(alarms),
+            _ => self.full(alarms),
         };
         div().flex().items_start().size_full().child(body)
+    }
+
+    fn alarms(&self) -> Alarms {
+        let reading = &self.reading;
+        let hitch = self.summary.is_some_and(|summary| {
+            let limit = summary.spike_ms * HITCH_RATIO;
+            let latest = self.columns.iter().rev().take(HITCH_FRAMES).flatten();
+            latest.into_iter().any(|ms| *ms > limit)
+        });
+        let low = self.summary.is_some_and(|summary| {
+            summary
+                .low_1
+                .is_some_and(|low| low < summary.fps * LOW_SHARE)
+        });
+        let full = reading
+            .gpu_memory_used
+            .zip(reading.gpu_memory_total)
+            .is_some_and(|(used, total)| used as f64 >= total as f64 * MEMORY_FULL);
+        Alarms {
+            frame: hitch,
+            low,
+            gpu: reading.gpu_temperature.is_some_and(|hot| hot >= GPU_HOT),
+            cpu: reading.cpu_temperature.is_some_and(|hot| hot >= CPU_HOT),
+            video_memory: full,
+            battery: reading
+                .battery
+                .is_some_and(|battery| !battery.charging && battery.percent <= BATTERY_LOW),
+        }
     }
 
     /// The rascal and the frame rate.
@@ -562,22 +632,25 @@ impl Info {
                         .text_color(rgb(YELLOW))
                         .child(number),
                 )
-                .child(figure(tr("overlay_metrics.fps"), WHITE).mb(px(text * UNIT_LIFT))),
+                .child(bold(tr("overlay_metrics.fps")).mb(px(text * UNIT_LIFT))),
         )
     }
 
-    fn frame_time(&self) -> String {
-        self.summary.map_or_else(
+    fn frame_time(&self, alarm: bool) -> Div {
+        let text = self.summary.map_or_else(
             || EMPTY.to_string(),
             |summary| milliseconds(summary.frame_ms),
-        )
+        );
+        figure(text, FontWeight::BOLD, alarm)
     }
 
-    fn low(&self, value: impl Fn(&Summary) -> Option<f32>) -> String {
-        self.summary.as_ref().and_then(value).map_or_else(
-            || EMPTY.to_string(),
-            |fps| format!("{fps:.0} {}", tr("overlay_metrics.fps")),
-        )
+    fn low(&self, value: impl Fn(&Summary) -> Option<f32>, alarm: bool) -> Div {
+        let text = self
+            .summary
+            .as_ref()
+            .and_then(value)
+            .map_or_else(|| EMPTY.to_string(), |fps| format!("{fps:.0}"));
+        figure(text, FontWeight::BOLD, alarm)
     }
 
     fn graph(&self, (width, height): (f32, f32), guides: &'static [f32]) -> Div {
@@ -592,248 +665,336 @@ impl Info {
         )
         .w(px(width))
         .h(px(height));
-        let mut graph = div().relative().flex_none().h(px(height)).child(plot);
-        if guides.len() > 1 {
-            graph = graph.w(px(width + GRAPH_LABELS));
-            for guide in guides {
-                graph = graph.child(
-                    label(format!("{guide:.1}"))
-                        .absolute()
-                        .left(px(width + 6.0))
-                        .top(px(graph_y(*guide, top, height) - LINE / 2.0)),
-                );
-            }
-        } else {
-            graph = graph.w(px(width));
-        }
-        graph
+        div().flex_none().w(px(width)).h(px(height)).child(plot)
     }
 
-    fn gpu(&self) -> Option<[Option<String>; 3]> {
+    fn has_gpu(&self) -> bool {
         let reading = &self.reading;
-        (reading.gpu_load.is_some()
+        reading.gpu_load.is_some()
             || reading.gpu_power.is_some()
-            || reading.gpu_temperature.is_some())
-        .then(|| {
-            [
-                reading.gpu_load.map(percent),
-                reading.gpu_power.map(watts),
-                reading.gpu_temperature.map(degrees),
-            ]
-        })
+            || reading.gpu_temperature.is_some()
     }
 
-    fn cpu(&self) -> Option<[Option<String>; 3]> {
+    /// A part's name, then its load, power, temperature and clock in the
+    /// columns both parts share.
+    fn part(
+        title: SharedString,
+        color: u32,
+        name: Option<&String>,
+        figures: [Option<Div>; 4],
+    ) -> Div {
+        let mut heading = div()
+            .flex()
+            .gap(px(7.0))
+            .h(px(LINE))
+            .child(label(title, color));
+        if let Some(name) = name {
+            heading = heading.child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .text_color(rgb(LABEL))
+                    .truncate()
+                    .child(name.clone()),
+            );
+        }
+        let mut row = div().flex().justify_between().h(px(LINE));
+        for (figure, width) in figures.into_iter().zip(CELLS) {
+            row = row.child(cell(width, figure));
+        }
+        div().child(heading).child(row)
+    }
+
+    fn gpu(&self, alarms: Alarms) -> Option<Div> {
         let reading = &self.reading;
-        reading.cpu_load.map(|load| {
-            [
-                Some(percent(load)),
-                reading.cpu_power.map(watts),
-                reading.cpu_temperature.map(degrees),
-            ]
-        })
-    }
-
-    fn memory(&self) -> Option<[Option<String>; 3]> {
-        let used = self.reading.memory_used?;
-        Some([
-            Some(gigabytes(used)),
-            self.reading
-                .memory_total
-                .map(|total| format!("/ {:.0} GB", total as f64 / BYTES_PER_GB)),
-            None,
-        ])
-    }
-
-    /// The battery, the time it has left and the fan.
-    fn power_rows(&self) -> Vec<Div> {
-        let mut rows = Vec::new();
-        if let Some(battery) = self.reading.battery {
-            rows.push(row(
-                tr("overlay_metrics.battery"),
+        self.has_gpu().then(|| {
+            Self::part(
+                tr("overlay_metrics.gpu"),
+                GPU,
+                reading.gpu_name.as_ref(),
                 [
-                    Some(percent(battery.percent)),
-                    battery.watts.map(watts),
+                    reading.gpu_load.map(|load| bold(percent(load))),
+                    reading.gpu_power.map(|power| plain(watts(power))),
+                    reading
+                        .gpu_temperature
+                        .map(|hot| figure(degrees(hot), FontWeight::SEMIBOLD, alarms.gpu)),
                     None,
                 ],
-            ));
-            if let Some(minutes) = battery.minutes_left {
-                rows.push(row(
-                    tr("overlay_metrics.time_left"),
-                    [Some(time_left(minutes).to_string()), None, None],
-                ));
-            }
+            )
+        })
+    }
+
+    fn cpu(&self, alarms: Alarms) -> Option<Div> {
+        let reading = &self.reading;
+        reading.cpu_load.map(|load| {
+            Self::part(
+                tr("overlay_metrics.cpu"),
+                CPU,
+                reading.cpu_name.as_ref(),
+                [
+                    Some(bold(percent(load))),
+                    reading.cpu_power.map(|power| plain(watts(power))),
+                    reading
+                        .cpu_temperature
+                        .map(|hot| figure(degrees(hot), FontWeight::SEMIBOLD, alarms.cpu)),
+                    reading.cpu_clock.map(|clock| plain(gigahertz(clock))),
+                ],
+            )
+        })
+    }
+
+    /// How much of a memory is used, of how much.
+    fn memory(
+        name: SharedString,
+        used: Option<u64>,
+        total: Option<u64>,
+        alarm: bool,
+    ) -> Option<Div> {
+        let used = used?;
+        let mut values = vec![figure(gigabytes(used), FontWeight::BOLD, alarm)];
+        if let Some(total) = total {
+            values.push(cell(64.0, Some(plain(of_gigabytes(total)))));
         }
-        if let Some(rpm) = self.reading.fan_rpm {
-            rows.push(row(
-                tr("overlay_metrics.fan"),
-                [Some(format!("{rpm} rpm")), None, None],
-            ));
+        Some(pair(name, MEMORY, values))
+    }
+
+    fn video_memory(&self, alarms: Alarms) -> Option<Div> {
+        Self::memory(
+            tr("overlay_metrics.vram"),
+            self.reading.gpu_memory_used,
+            self.reading.gpu_memory_total,
+            alarms.video_memory,
+        )
+    }
+
+    fn system_memory(&self) -> Option<Div> {
+        Self::memory(
+            tr("overlay_metrics.ram"),
+            self.reading.memory_used,
+            self.reading.memory_total,
+            false,
+        )
+    }
+
+    fn share(used: Option<u64>, total: Option<u64>) -> Option<f32> {
+        let (used, total) = used.zip(total)?;
+        (total > 0).then(|| used as f32 / total as f32)
+    }
+
+    /// The battery's charge and, with `detail`, how long it lasts.
+    fn battery(&self, alarms: Alarms, detail: bool) -> Option<Vec<Div>> {
+        let battery = self.reading.battery?;
+        let mut values = vec![figure(
+            percent(battery.percent),
+            FontWeight::BOLD,
+            alarms.battery,
+        )];
+        if detail {
+            values.extend(
+                battery
+                    .minutes_left
+                    .map(|minutes| plain(time_left(minutes))),
+            );
         }
-        rows
+        Some(values)
     }
 
     fn badge(&self) -> Div {
         shell()
             .flex()
             .items_center()
-            .h(px(36.0))
-            .pl(px(7.0))
-            .pr(px(10.0))
-            .child(self.rate(30.0, 26.0, 8.0))
+            .h(px(BADGE.1))
+            .pl(px(8.0))
+            .pr(px(12.0))
+            .rounded_br(px(RADIUS))
+            .child(self.rate(26.0, 23.0, 7.0))
     }
 
-    fn strip(&self) -> Div {
-        let divider = || div().flex_none().w(px(1.0)).h(px(14.0)).bg(rgba(DIVIDER));
-        let group = |name: SharedString, figures: Vec<(Option<String>, f32)>| {
-            let mut group = div().flex().flex_none().gap(px(6.0)).child(label(name));
-            let mut first = true;
-            for (text, width) in figures {
-                let Some(text) = text else { continue };
-                let color = if std::mem::take(&mut first) {
-                    YELLOW
-                } else {
-                    WHITE
-                };
-                group = group.child(figure(text, color).min_w(px(width)).text_right());
-            }
-            group
+    fn strip(&self, width: f32, alarms: Alarms) -> Div {
+        let roomy = width >= STRIP_ROOMY;
+        let tight = width < STRIP_TIGHT;
+        let group = |name: SharedString, color: u32, figures: Vec<Option<Div>>| {
+            div()
+                .flex()
+                .flex_none()
+                .gap(px(7.0))
+                .child(label(name, color))
+                .children(figures.into_iter().flatten())
         };
         let reading = &self.reading;
         let mut strip = shell()
             .flex()
             .items_center()
-            .gap(px(9.0))
-            .h(px(30.0))
-            .pl(px(7.0))
-            .pr(px(10.0))
-            .child(self.rate(23.0, 19.0, 7.0))
-            .child(divider())
-            .child(
-                div()
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .gap(px(7.0))
-                    .child(self.graph(STRIP_GRAPH, &[FRAME_60_MS]))
-                    .child(
-                        figure(self.frame_time(), YELLOW)
-                            .min_w(px(48.0))
-                            .text_right(),
-                    ),
-            );
-        if reading.gpu_load.is_some() || reading.gpu_temperature.is_some() {
-            strip = strip.child(divider()).child(group(
+            .gap(px(if tight { 14.0 } else { 20.0 }))
+            .w_full()
+            .h(px(STRIP_HEIGHT))
+            .pl(px(8.0))
+            .pr(px(12.0))
+            .overflow_hidden()
+            .child(self.rate(23.0, 19.0, 6.0));
+        if !tight {
+            strip = strip.child(group(
+                tr("overlay_metrics.low_1"),
+                LABEL,
+                vec![Some(self.low(|summary| summary.low_1, alarms.low))],
+            ));
+        }
+        strip = strip.child(
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(px(8.0))
+                .child(self.graph(STRIP_GRAPH, &[FRAME_60_MS]))
+                .child(cell(56.0, Some(self.frame_time(alarms.frame)))),
+        );
+        if self.has_gpu() {
+            strip = strip.child(group(
                 tr("overlay_metrics.gpu"),
+                GPU,
                 vec![
-                    (reading.gpu_load.map(percent), 30.0),
-                    (reading.gpu_temperature.map(degrees), 32.0),
+                    reading.gpu_load.map(|load| bold(percent(load))),
+                    reading
+                        .gpu_power
+                        .filter(|_| roomy)
+                        .map(|power| plain(watts(power))),
+                    reading
+                        .gpu_temperature
+                        .map(|hot| figure(degrees(hot), FontWeight::SEMIBOLD, alarms.gpu)),
                 ],
             ));
         }
         if let Some(load) = reading.cpu_load {
-            strip = strip.child(divider()).child(group(
+            strip = strip.child(group(
                 tr("overlay_metrics.cpu"),
+                CPU,
                 vec![
-                    (Some(percent(load)), 30.0),
-                    (reading.cpu_temperature.map(degrees), 32.0),
+                    Some(bold(percent(load))),
+                    reading
+                        .cpu_power
+                        .filter(|_| roomy)
+                        .map(|power| plain(watts(power))),
+                    reading
+                        .cpu_temperature
+                        .map(|hot| figure(degrees(hot), FontWeight::SEMIBOLD, alarms.cpu)),
                 ],
             ));
         }
-        if let Some(used) = reading.memory_used {
-            strip = strip.child(divider()).child(group(
+        if let Some(used) = reading.gpu_memory_used {
+            strip = strip.child(group(
+                tr("overlay_metrics.vram"),
+                MEMORY,
+                vec![Some(figure(
+                    gigabytes(used),
+                    FontWeight::BOLD,
+                    alarms.video_memory,
+                ))],
+            ));
+        }
+        if let Some(used) = reading.memory_used.filter(|_| !tight) {
+            strip = strip.child(group(
                 tr("overlay_metrics.ram"),
-                vec![(Some(gigabytes(used)), 50.0)],
+                MEMORY,
+                vec![Some(bold(gigabytes(used)))],
             ));
         }
-        if let Some(battery) = reading.battery {
-            strip = strip.child(divider()).child(group(
+        if let Some(values) = self.battery(alarms, roomy) {
+            strip = strip.child(div().flex_1()).child(group(
                 tr("overlay_metrics.battery"),
-                vec![
-                    (Some(percent(battery.percent)), 30.0),
-                    (battery.watts.map(watts), 42.0),
-                    (
-                        battery
-                            .minutes_left
-                            .map(|minutes| time_left(minutes).to_string()),
-                        66.0,
-                    ),
-                ],
+                LABEL,
+                values.into_iter().map(Some).collect(),
             ));
         }
         strip
     }
 
-    fn panel(&self) -> Div {
-        let stat = |name: SharedString, value: String, color: u32| {
+    fn panel(&self, alarms: Alarms) -> Div {
+        let stat = |name: SharedString, value: Div| {
             div()
                 .flex()
-                .gap(px(CELL_GAP))
-                .child(label(name))
-                .child(figure(value, color).w(px(50.0)).text_right())
+                .justify_between()
+                .gap(px(9.0))
+                .child(label(name, LABEL))
+                .child(value)
         };
         let mut panel = shell()
-            .w(px(PANEL_WIDTH))
-            .pt(px(6.0))
-            .px(px(10.0))
-            .pb(px(8.0))
+            .flex()
+            .flex_col()
+            .gap(px(6.0))
+            .w(px(PANEL_SIZE.0))
+            .pt(px(8.0))
+            .px(px(12.0))
+            .pb(px(10.0))
+            .rounded_br(px(RADIUS))
             .child(
                 div()
                     .flex()
                     .items_center()
                     .justify_between()
                     .h(px(34.0))
-                    .child(self.rate(30.0, 30.0, 8.0))
+                    .child(self.rate(34.0, 32.0, 8.0))
                     .child(
                         div()
-                            .flex()
-                            .flex_col()
-                            .items_end()
-                            .child(stat(
-                                tr("overlay_metrics.frame_time"),
-                                self.frame_time(),
-                                YELLOW,
-                            ))
+                            .flex_none()
                             .child(stat(
                                 tr("overlay_metrics.low_1"),
-                                self.low(|summary| summary.low_1),
-                                WHITE,
+                                self.low(|summary| summary.low_1, alarms.low),
+                            ))
+                            .child(stat(
+                                tr("overlay_metrics.now"),
+                                self.frame_time(alarms.frame),
                             )),
                     ),
             )
-            .child(
-                div()
-                    .mt(px(8.0))
-                    .child(self.graph(PANEL_GRAPH, &[FRAME_30_MS, FRAME_60_MS])),
-            )
-            .child(rule());
-        if let Some(figures) = self.gpu() {
-            panel = panel.child(row(tr("overlay_metrics.gpu"), figures));
-            if let Some(name) = &self.reading.gpu_name {
-                panel = panel.child(part(name));
-            }
+            .child(self.graph(PANEL_GRAPH, &[FRAME_60_MS]));
+        if let Some(summary) = self.summary {
+            panel = panel.child(pair(
+                tr("overlay_metrics.frame_time"),
+                LABEL,
+                vec![plain(tr_with(
+                    "overlay_metrics.range",
+                    &[
+                        ("min", format!("{:.1}", summary.min_ms).into()),
+                        ("max", format!("{:.1}", summary.max_ms).into()),
+                    ],
+                ))],
+            ));
         }
-        if let Some(figures) = self.cpu() {
-            panel = panel.child(row(tr("overlay_metrics.cpu"), figures));
-            if let Some(name) = &self.reading.cpu_name {
-                panel = panel.child(part(name));
-            }
+        panel = panel
+            .child(rule())
+            .children(self.gpu(alarms))
+            .children(self.cpu(alarms));
+        let memory: Vec<Div> = [self.video_memory(alarms), self.system_memory()]
+            .into_iter()
+            .flatten()
+            .collect();
+        if !memory.is_empty() {
+            panel = panel.child(div().children(memory));
         }
-        if let Some(figures) = self.memory() {
-            panel = panel.child(row(tr("overlay_metrics.ram"), figures));
+        let mut last = Vec::new();
+        if let Some(api) = &self.api {
+            last.push(pair(
+                tr("overlay_metrics.api"),
+                GAME,
+                vec![plain(api.clone())],
+            ));
         }
-        let power = self.power_rows();
-        if !power.is_empty() {
-            panel = panel.child(rule()).children(power);
+        if let Some(values) = self.battery(alarms, true) {
+            last.push(pair(tr("overlay_metrics.battery"), LABEL, values));
+        }
+        if !last.is_empty() {
+            panel = panel.child(rule()).child(div().children(last));
         }
         panel
     }
 
+    /// Every core's load and, where it fits, its clock.
     fn cores(&self) -> Option<Div> {
         let cores = &self.reading.cores;
         if cores.is_empty() {
             return None;
         }
+        let clocks = &self.reading.core_clocks;
         let split = self
             .reading
             .performance_cores
@@ -844,13 +1005,15 @@ impl Info {
         };
         let roomy = fit(CORE_GAP) >= CORE_BAR;
         let (width, gap) = if roomy {
-            (CORE_BAR, CORE_GAP)
+            (fit(CORE_GAP), CORE_GAP)
         } else {
             (fit(CORE_GAP_DENSE).max(1.0), CORE_GAP_DENSE)
         };
-        let group = |loads: &[f32], name: SharedString| {
-            let mut bars = div().flex().gap(px(gap));
-            for load in loads {
+        let clocked = roomy && clocks.len() == cores.len();
+        let group = |from: usize, to: usize| {
+            let mut bars = div().flex().flex_none().gap(px(gap));
+            for index in from..to {
+                let load = cores[index];
                 let mut core = div().flex_none().w(px(width));
                 if roomy {
                     core = core.child(
@@ -860,136 +1023,158 @@ impl Info {
                             .child(format!("{load:.0}")),
                     );
                 }
-                bars = bars.child(
-                    core.child(
-                        div()
-                            .flex()
-                            .items_end()
-                            .h(px(CORE_BAR_HEIGHT))
-                            .mt(px(2.0))
-                            .bg(rgba(RULE))
-                            .child(
-                                div()
-                                    .w_full()
-                                    .h(relative((load / 100.0).clamp(0.0, 1.0)))
-                                    .bg(rgb(YELLOW)),
-                            ),
-                    ),
+                core = core.child(
+                    div()
+                        .flex()
+                        .items_end()
+                        .h(px(CORE_BAR_HEIGHT))
+                        .bg(rgba(TRACK))
+                        .child(
+                            div()
+                                .w_full()
+                                .h(relative((load / 100.0).clamp(0.0, 1.0)))
+                                .bg(rgb(CPU)),
+                        ),
                 );
+                if clocked {
+                    core = core.child(
+                        div()
+                            .text_center()
+                            .text_color(rgb(LABEL))
+                            .child(format!("{:.1}", clocks[index] as f32 / MHZ_PER_GHZ)),
+                    );
+                }
+                bars = bars.child(core);
             }
-            div().flex_none().child(bars).child(
-                label(name)
-                    .mt(px(3.0))
-                    .pt(px(1.0))
-                    .border_t_1()
-                    .border_color(rgba(GUIDE)),
-            )
+            bars
         };
-        let mut all = div().flex().gap(px(group_gap)).mt(px(4.0));
+        let mut all = div().flex().gap(px(group_gap));
         all = match split {
-            Some(performance) if roomy => all
-                .child(group(
-                    &cores[..performance],
-                    tr("overlay_metrics.performance_cores"),
-                ))
-                .child(group(
-                    &cores[performance..],
-                    tr("overlay_metrics.efficiency_cores"),
-                )),
-            _ => all.child(group(cores, tr("overlay_metrics.cores"))),
+            Some(performance) => all
+                .child(group(0, performance))
+                .child(group(performance, cores.len())),
+            None => all.child(group(0, cores.len())),
         };
-        Some(all)
+        let caption = if clocked {
+            "overlay_metrics.cores_clocks"
+        } else {
+            "overlay_metrics.cores"
+        };
+        Some(
+            div()
+                .child(all)
+                .child(label(tr(caption), LABEL).mt(px(2.0))),
+        )
     }
 
-    fn full(&self) -> Div {
-        let stat = |name: SharedString, value: String, color: u32| {
+    fn full(&self, alarms: Alarms) -> Div {
+        let stat = |name: SharedString, value: Div| {
             div()
                 .flex()
                 .flex_col()
                 .items_end()
                 .flex_none()
-                .w(px(76.0))
-                .child(label(name))
-                .child(
-                    figure(value, color)
-                        .text_size(px(17.0))
-                        .line_height(px(20.0)),
-                )
+                .child(label(name, LABEL))
+                .child(value.text_size(px(16.0)).line_height(px(19.0)))
         };
-        let mut caption = div()
+        let mut stats = div()
             .flex()
-            .justify_between()
-            .mt(px(3.0))
-            .w(px(FULL_GRAPH.0))
-            .child(label(tr("overlay_metrics.window")));
+            .flex_none()
+            .gap(px(20.0))
+            .child(stat(
+                tr("overlay_metrics.now"),
+                self.frame_time(alarms.frame),
+            ))
+            .child(stat(
+                tr("overlay_metrics.low_1"),
+                self.low(|summary| summary.low_1, alarms.low),
+            ))
+            .child(stat(
+                tr("overlay_metrics.low_01"),
+                self.low(|summary| summary.low_01, false),
+            ));
         if let Some(summary) = self.summary {
-            let note = |text: SharedString| div().font_weight(FontWeight::SEMIBOLD).child(text);
-            caption = caption
-                .child(note(tr_with(
-                    "overlay_metrics.min",
-                    &[("value", format!("{:.1}", summary.min_ms).into())],
-                )))
-                .child(note(tr_with(
-                    "overlay_metrics.max",
-                    &[("value", format!("{:.1}", summary.max_ms).into())],
-                )))
-                .child(note(tr_count(
-                    "overlay_metrics.spikes",
-                    summary.spikes as f64,
-                    &[("value", format!("{:.0}", summary.spike_ms).into())],
-                )));
+            stats = stats
+                .child(stat(
+                    tr("overlay_metrics.min"),
+                    bold(milliseconds(summary.min_ms)),
+                ))
+                .child(stat(
+                    tr("overlay_metrics.max"),
+                    bold(milliseconds(summary.max_ms)),
+                ));
         }
-        let mut left = div().flex_none().w(px(COLUMN_WIDTH));
-        if let Some(figures) = self.gpu() {
-            left = left.child(row(tr("overlay_metrics.gpu"), figures));
-            if let Some(name) = &self.reading.gpu_name {
-                left = left.child(part(name));
-            }
-            if let Some(load) = self.reading.gpu_load {
-                left = left.child(bar(load / 100.0));
+        let reading = &self.reading;
+        let mut left = div().flex().flex_col().gap(px(5.0)).w(px(COLUMN_WIDTH));
+        if let Some(gpu) = self.gpu(alarms) {
+            left = left.child(gpu);
+            if let Some(load) = reading.gpu_load {
+                left = left.child(bar(load / 100.0, GPU));
             }
         }
-        if let Some(figures) = self.memory() {
-            left = left.child(row(tr("overlay_metrics.ram"), figures));
-            if let (Some(used), Some(total)) = (self.reading.memory_used, self.reading.memory_total)
-                && total > 0
-            {
-                left = left.child(bar(used as f32 / total as f32));
-            }
+        if let Some(memory) = self.video_memory(alarms) {
+            left = left.child(memory).children(
+                Self::share(reading.gpu_memory_used, reading.gpu_memory_total)
+                    .map(|share| bar(share, MEMORY)),
+            );
         }
-        if let Some(swap) = self.reading.swap_used {
-            left = left.child(row(
-                tr("overlay_metrics.swap"),
-                [Some(gigabytes(swap)), None, None],
+        if let Some(memory) = self.system_memory() {
+            left = left.child(memory).children(
+                Self::share(reading.memory_used, reading.memory_total)
+                    .map(|share| bar(share, MEMORY)),
+            );
+        }
+        let right = div()
+            .flex()
+            .flex_col()
+            .gap(px(5.0))
+            .w(px(COLUMN_WIDTH))
+            .children(self.cpu(alarms))
+            .children(self.cores());
+        let group = |name: SharedString, color: u32, values: Vec<Div>| {
+            div()
+                .flex()
+                .flex_none()
+                .gap(px(7.0))
+                .child(label(name, color))
+                .children(values)
+        };
+        let mut last = Vec::new();
+        if let Some(api) = &self.api {
+            last.push(group(
+                tr("overlay_metrics.api"),
+                GAME,
+                vec![plain(api.clone())],
             ));
         }
-        let power = self.power_rows();
-        if !power.is_empty() {
-            left = left.child(rule()).children(power);
-        }
-        let mut right = div().flex_none().w(px(COLUMN_WIDTH));
-        if let Some(figures) = self.cpu() {
-            right = right.child(row(tr("overlay_metrics.cpu"), figures));
-            if let Some(name) = &self.reading.cpu_name {
-                right = right.child(part(name));
-            }
-        }
-        if let Some(cores) = self.cores() {
-            right = right.child(cores);
-        }
-        if self.api.is_some() || self.resolution.is_some() {
-            right = right.child(rule());
-        }
-        if let Some(api) = &self.api {
-            right = right.child(pair(tr("overlay_metrics.api"), api.clone()));
-        }
         if let Some(resolution) = &self.resolution {
-            right = right.child(pair(tr("overlay_metrics.resolution"), resolution.clone()));
+            last.push(plain(resolution.clone()));
         }
-        shell()
-            .w(px(FULL_WIDTH))
-            .px(px(10.0))
-            .py(px(8.0))
+        if let Some(rpm) = reading.fan_rpm {
+            last.push(group(
+                tr("overlay_metrics.fan"),
+                LABEL,
+                vec![plain(format!("{rpm} rpm"))],
+            ));
+        }
+        if let Some(mut values) = self.battery(alarms, false) {
+            values.extend(
+                reading
+                    .battery
+                    .and_then(|battery| battery.watts)
+                    .map(|power| plain(watts(power))),
+            );
+            last.push(group(tr("overlay_metrics.battery"), LABEL, values));
+        }
+        let mut full = shell()
+            .flex()
+            .flex_col()
+            .gap(px(7.0))
+            .w(px(FULL_SIZE.0))
+            .pt(px(9.0))
+            .px(px(12.0))
+            .pb(px(10.0))
+            .rounded_br(px(RADIUS))
             .child(
                 div()
                     .flex()
@@ -997,41 +1182,16 @@ impl Info {
                     .justify_between()
                     .h(px(38.0))
                     .child(self.rate(38.0, 36.0, 10.0))
-                    .child(
-                        div()
-                            .flex()
-                            .gap(px(CELL_GAP))
-                            .child(stat(
-                                tr("overlay_metrics.frame_time"),
-                                self.frame_time(),
-                                YELLOW,
-                            ))
-                            .child(stat(
-                                tr("overlay_metrics.low_1"),
-                                self.low(|summary| summary.low_1),
-                                WHITE,
-                            ))
-                            .child(stat(
-                                tr("overlay_metrics.low_01"),
-                                self.low(|summary| summary.low_01),
-                                WHITE,
-                            )),
-                    ),
+                    .child(stats),
             )
-            .child(
-                div()
-                    .mt(px(8.0))
-                    .child(self.graph(FULL_GRAPH, &[FRAME_30_MS, FRAME_60_MS])),
-            )
-            .child(caption)
-            .child(div().h(px(1.0)).my(px(7.0)).bg(rgba(RULE)))
-            .child(
-                div()
-                    .flex()
-                    .justify_between()
-                    .child(left)
-                    .child(div().flex_none().w(px(1.0)).bg(rgba(RULE)))
-                    .child(right),
-            )
+            .child(self.graph(FULL_GRAPH, &[FRAME_30_MS, FRAME_60_MS]))
+            .child(rule())
+            .child(div().flex().justify_between().child(left).child(right));
+        if !last.is_empty() {
+            full = full
+                .child(rule())
+                .child(div().flex().justify_between().children(last));
+        }
+        full
     }
 }

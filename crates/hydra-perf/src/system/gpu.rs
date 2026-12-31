@@ -4,6 +4,8 @@ pub struct GpuSample<'a> {
     pub load: Option<f32>,
     pub temperature: Option<f32>,
     pub power: Option<f32>,
+    /// Bytes of its own memory used, and how many it has.
+    pub memory: Option<(u64, u64)>,
 }
 
 /// Keeps the busier of two GPUs: a known load beats an unknown one, and
@@ -29,6 +31,7 @@ mod tests {
             load,
             temperature: Some(temperature),
             power: None,
+            memory: None,
         }
     }
 

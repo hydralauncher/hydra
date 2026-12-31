@@ -27,6 +27,8 @@ impl Drop for Query {
 pub struct GpuEngines {
     query: Query,
     counter: PDH_HCOUNTER,
+    /// `None` on a Windows without the counter.
+    memory: Option<PDH_HCOUNTER>,
     /// u64 for the items' alignment; grows with the number of processes.
     buffer: Vec<u64>,
     loads: AdapterLoads,
@@ -48,12 +50,18 @@ impl GpuEngines {
             log::warn!("no GPU Engine counter: GPU load is unavailable");
             return None;
         }
+        let mut memory = null_mut();
+        let path = w!("\\GPU Adapter Memory(*)\\Dedicated Usage");
+        // SAFETY: as above.
+        let memory = (unsafe { PdhAddEnglishCounterW(query.0, path, 0, &mut memory) } == SUCCESS)
+            .then_some(memory);
         // The first of the two samples a rate needs.
         // SAFETY: the query is open.
         unsafe { PdhCollectQueryData(query.0) };
         Some(Self {
             query,
             counter,
+            memory,
             buffer: Vec::new(),
             loads: AdapterLoads::default(),
         })
@@ -64,7 +72,7 @@ impl GpuEngines {
         if unsafe { PdhCollectQueryData(self.query.0) } != SUCCESS {
             return None;
         }
-        let count = self.fetch()?;
+        let count = self.fetch(self.counter)?;
         self.loads.clear();
         let items = self.buffer.as_ptr().cast::<PDH_FMT_COUNTERVALUE_ITEM_W>();
         for index in 0..count {
@@ -91,14 +99,34 @@ impl GpuEngines {
         self.loads.busiest_adapter()
     }
 
-    /// Fills the buffer and returns how many items it holds.
-    fn fetch(&mut self) -> Option<usize> {
+    /// Bytes of `adapter`'s own memory in use, as of the last `load`.
+    pub fn memory_used(&mut self, adapter: u64) -> Option<u64> {
+        let count = self.fetch(self.memory?)?;
+        let items = self.buffer.as_ptr().cast::<PDH_FMT_COUNTERVALUE_ITEM_W>();
+        (0..count).find_map(|index| {
+            // SAFETY: PDH wrote `count` items at the start of the buffer.
+            let item = unsafe { &*items.add(index) };
+            let status = item.FmtValue.CStatus;
+            if status != PDH_CSTATUS_VALID_DATA && status != PDH_CSTATUS_NEW_DATA {
+                return None;
+            }
+            let mut name = [0; NAME_BYTES];
+            // SAFETY: the name is a wide C string inside the buffer.
+            let found = unsafe { ascii(item.szName, &mut name) }.and_then(adapter_of);
+            // SAFETY: the format asked for was a double.
+            (found == Some(adapter))
+                .then_some(unsafe { item.FmtValue.Anonymous.doubleValue } as u64)
+        })
+    }
+
+    /// Fills the buffer with `counter`'s items and returns how many it holds.
+    fn fetch(&mut self, counter: PDH_HCOUNTER) -> Option<usize> {
         let mut bytes = 0;
         let mut count = 0;
         // SAFETY: a zero size asks only for the size needed.
         let sized = unsafe {
             PdhGetFormattedCounterArrayW(
-                self.counter,
+                counter,
                 PDH_FMT_DOUBLE,
                 &mut bytes,
                 &mut count,
@@ -115,7 +143,7 @@ impl GpuEngines {
         // SAFETY: the buffer holds at least `bytes` bytes.
         let filled = unsafe {
             PdhGetFormattedCounterArrayW(
-                self.counter,
+                counter,
                 PDH_FMT_DOUBLE,
                 &mut bytes,
                 &mut count,

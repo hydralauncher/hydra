@@ -6,6 +6,7 @@ use super::{attr, hwmon};
 
 pub struct Gpu {
     busy: Option<PathBuf>,
+    memory: Option<(PathBuf, PathBuf)>,
     chip: Option<hwmon::Chip>,
     name: Option<String>,
 }
@@ -31,6 +32,10 @@ impl Gpu {
                 .map(|busy| f32::from(busy.min(100))),
             temperature: chip.and_then(hwmon::Chip::temperature),
             power: chip.filter(|_| power).and_then(hwmon::Chip::power),
+            memory: self
+                .memory
+                .as_ref()
+                .and_then(|(used, total)| Some((attr::number(used)?, attr::number(total)?))),
         }
     }
 }
@@ -46,8 +51,11 @@ pub fn discover(root: &Path) -> Vec<Gpu> {
         .map(|card| {
             let device = card.join("device");
             let busy = device.join("gpu_busy_percent");
+            let used = device.join("mem_info_vram_used");
+            let total = device.join("mem_info_vram_total");
             Gpu {
                 busy: busy.exists().then_some(busy),
+                memory: (used.exists() && total.exists()).then_some((used, total)),
                 chip: hwmon::discover(&device.join("hwmon")).into_iter().next(),
                 name: hex(&device.join("vendor"))
                     .zip(hex(&device.join("device")))
@@ -66,6 +74,8 @@ mod tests {
     fn reads_a_card_and_its_own_sensors() {
         let tree = Tree::new();
         tree.write("card1/device/gpu_busy_percent", "64\n");
+        tree.write("card1/device/mem_info_vram_used", "3221225472\n");
+        tree.write("card1/device/mem_info_vram_total", "8589934592\n");
         tree.write("card1/device/hwmon/hwmon3/name", "amdgpu\n");
         tree.write("card1/device/hwmon/hwmon3/temp1_label", "edge\n");
         tree.write("card1/device/hwmon/hwmon3/temp1_input", "61000\n");
@@ -78,6 +88,7 @@ mod tests {
             load: Some(64.0),
             temperature: Some(61.0),
             power: Some(15.5),
+            memory: Some((3 << 30, 8 << 30)),
         };
         assert_eq!(gpus[0].sample(true), expected);
         assert_eq!(gpus[0].sample(false).power, None);

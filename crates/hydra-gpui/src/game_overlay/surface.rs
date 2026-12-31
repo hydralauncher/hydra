@@ -53,7 +53,7 @@ impl Render for Canvas {
         if let Some(rect) = layout.hud
             && let Some(info) = content.hud.as_ref()
         {
-            root = root.child(wrap(rect).child(info.render()));
+            root = root.child(wrap(rect).child(info.render(rect.width as f32 / layout.scale)));
         }
         let geometry = host::Geometry {
             area: (
