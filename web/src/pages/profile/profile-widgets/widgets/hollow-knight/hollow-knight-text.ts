@@ -128,7 +128,7 @@ export function useHollowKnightText(assetsBaseUrl: string): HollowKnightText {
     HK_PANTHEONS.findIndex((pantheon) => pantheon === id) + 1;
   const locale = pt ? "pt-BR" : "en-US";
   const formatter = new Intl.NumberFormat(locale);
-  const dateFormatter = new Intl.DateTimeFormat(locale, {
+  const dateFormatter = new Intl.DateTimeFormat(i18n.language, {
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
