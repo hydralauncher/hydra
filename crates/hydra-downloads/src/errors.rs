@@ -212,7 +212,7 @@ fn hydra_unlock(downloader: Downloader) -> bool {
 }
 
 /// The key for a failed Hydra API unlock (Datanodes).
-fn hydra_unlock_error(status: u16, body: Option<&Value>, downloader: Downloader) -> Option<String> {
+fn hydra_unlock_error(status: u16, downloader: Downloader) -> Option<String> {
     if !hydra_unlock(downloader) {
         return None;
     }
@@ -244,7 +244,7 @@ fn http_error(status: u16, body: Option<&Value>, downloader: Downloader) -> Opti
     if let Some(fixed) = fixed {
         return Some(fixed.into());
     }
-    if let Some(unlock) = hydra_unlock_error(status, body, downloader) {
+    if let Some(unlock) = hydra_unlock_error(status, downloader) {
         return Some(unlock);
     }
     if downloader == D::TorBox {
@@ -310,8 +310,8 @@ pub fn describe(error: &DlError, downloader: Downloader) -> String {
                 return mapped;
             }
         }
-        DlError::Api(ApiError::Status { status, body }) => {
-            if let Some(mapped) = hydra_unlock_error(*status, body.as_ref(), downloader) {
+        DlError::Api(ApiError::Status { status, .. }) => {
+            if let Some(mapped) = hydra_unlock_error(*status, downloader) {
                 return mapped;
             }
         }
