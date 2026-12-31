@@ -57,7 +57,6 @@ function GrubsCard({ view }: Readonly<{ view: HkView }>) {
   return (
     <section
       className="hk v-card v-grubs"
-      role="img"
       aria-label={text.ui(
         "Hollow Knight grubs: {0} of {1} rescued",
         rescued,
