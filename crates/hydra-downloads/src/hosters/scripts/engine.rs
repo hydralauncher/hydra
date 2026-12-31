@@ -577,6 +577,13 @@ struct Stored {
     expires: Option<i64>,
 }
 
+impl Stored {
+    fn is_current(&self) -> bool {
+        self.expires
+            .is_none_or(|at| at > Utc::now().timestamp_millis())
+    }
+}
+
 /// What a script keeps between runs.
 struct Storage {
     path: Option<PathBuf>,
@@ -590,8 +597,7 @@ impl Storage {
             .and_then(|path| std::fs::read(path).ok())
             .and_then(|text| serde_json::from_slice(&text).ok())
             .unwrap_or_default();
-        let now = Utc::now().timestamp_millis();
-        entries.retain(|_, stored| stored.expires.is_none_or(|at| at > now));
+        entries.retain(|_, stored| stored.is_current());
         Storage {
             path: path.map(Path::to_path_buf),
             entries,
@@ -600,7 +606,8 @@ impl Storage {
     }
 
     fn get(&self, key: &str) -> Option<String> {
-        self.entries.get(key).map(|stored| stored.value.clone())
+        let stored = self.entries.get(key).filter(|stored| stored.is_current());
+        stored.map(|stored| stored.value.clone())
     }
 
     /// `None` when there is no room for it.

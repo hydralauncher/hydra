@@ -656,7 +656,7 @@ impl HttpDownloader {
 
     /// The HTTP client of one or more downloaders.
     pub fn client() -> Client {
-        Client::builder()
+        crate::public_hosts::client_builder()
             .http1_only()
             .connect_timeout(Duration::from_secs(30))
             .build()

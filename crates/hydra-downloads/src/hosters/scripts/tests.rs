@@ -242,6 +242,16 @@ async fn a_stuck_script_stops() {
 }
 
 #[tokio::test]
+async fn a_stored_value_expires_during_a_call() {
+    let script = r#"
+        ctx.storage.set("a", 1, { ttlSeconds: 0.01 });
+        await ctx.sleep(50);
+        return ctx.storage.get("a") ?? null;
+    "#;
+    assert_eq!(run(script, "").await.unwrap(), Value::Null);
+}
+
+#[tokio::test]
 async fn storage_lasts_until_it_expires() {
     let folder = folder("storage");
     let file = folder.join("test.json");

@@ -5,6 +5,8 @@
   const host = globalThis.__host;
   delete globalThis.__host;
 
+  const ISOLATED_TIMEOUT_MS = 1000;
+
   const parse = (text) => (text == null ? undefined : JSON.parse(text));
   const encode = (text) =>
     encodeURIComponent(text)
@@ -119,7 +121,7 @@
     sha256: (text) => host.sha256(String(text)),
     base64Decode: (text) => host.base64Decode(String(text)),
     sleep: async (ms) => void (await host.sleep(ms)),
-    runIsolated: (code, { timeoutMs = 1000 } = {}) =>
+    runIsolated: (code, { timeoutMs = ISOLATED_TIMEOUT_MS } = {}) =>
       parse(host.runIsolated(code, timeoutMs)),
     error: (code, message = code) => Object.assign(new Error(message), { code }),
     log: {
