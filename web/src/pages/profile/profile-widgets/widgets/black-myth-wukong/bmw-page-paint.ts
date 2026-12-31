@@ -191,6 +191,21 @@ export async function createPagePainter(
     target.drawImage(source, x, y, w, h);
   };
 
+  const fillInk = (forArt: number[], forPoem: number[], draft: number) => {
+    for (let y = 0, i = 3; y < inkH; y++) {
+      const row = Math.floor(y / scale) * TILE_W * 3;
+      for (let x = 0; x < inkW; x++, i += 4) {
+        const j = (row + Math.floor(x / scale)) * 4;
+        const poem = masks[j + TILE_W * 4] / 255;
+        const value = masks[j];
+        const bristle = bristles ? (bristles[i - 3] / 255) ** 2 : EVEN_BRUSH;
+        const drawn = brushed(forArt[value] / 255, bristle);
+        ink.data[i] =
+          Math.max(drawn, draft) * (1 - poem) + forPoem[value] * poem;
+      }
+    }
+  };
+
   const painter: PagePainter = {
     canvas: page.canvas,
     progress: 1,
@@ -207,18 +222,7 @@ export async function createPagePainter(
       const forRing = curves.ring
         ? lookup(cubic(curves.ring, t), 0.08, (s) => 5 * s ** 3)
         : forPoem;
-      for (let y = 0, i = 3; y < inkH; y++) {
-        const row = Math.floor(y / scale) * TILE_W * 3;
-        for (let x = 0; x < inkW; x++, i += 4) {
-          const j = (row + Math.floor(x / scale)) * 4;
-          const poem = masks[j + TILE_W * 4] / 255;
-          const value = masks[j];
-          const bristle = bristles ? (bristles[i - 3] / 255) ** 2 : EVEN_BRUSH;
-          const drawn = brushed(forArt[value] / 255, bristle);
-          ink.data[i] =
-            Math.max(drawn, draft) * (1 - poem) + forPoem[value] * poem;
-        }
-      }
+      fillInk(forArt, forPoem, draft);
       for (let i = 0; i < TILE_W * TILE_H; i++) {
         const j = Math.floor(i / TILE_W) * TILE_W * 3 + (i % TILE_W);
         circle.data[i * 4 + 3] = forRing[masks[(j + TILE_W * 2) * 4]];
