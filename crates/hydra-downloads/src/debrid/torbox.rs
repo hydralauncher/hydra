@@ -140,7 +140,7 @@ fn is_lost(item: &TorBoxTorrent) -> bool {
 fn is_of_link(item: &TorBoxTorrent, link: &str) -> bool {
     item.original_url.as_deref() == Some(link)
         || item.hash.as_deref().is_some_and(|hash| {
-            let md5 = data_encoding::HEXLOWER.encode(&Md5::digest(link));
+            let md5 = data_encoding::HEXLOWER.encode(&Md5::digest(link)); // NOSONAR
             hash.eq_ignore_ascii_case(&md5)
         })
 }
@@ -464,6 +464,23 @@ impl TorBox {
         Err(DlError::msg(key::TORBOX_WEB_DOWNLOAD_FAILED))
     }
 
+    /// The ID that `link` got when it was added. One that TorBox doesn't list
+    /// is forgotten after a while.
+    fn known_id(&self, link: &str, list: &[TorBoxTorrent]) -> Option<i64> {
+        self.account(|account| {
+            let (id, at) = *account.added.get(link)?;
+            let listed = || {
+                list.iter()
+                    .any(|item| item.id.map(|i| i as i64) == Some(id))
+            };
+            if at.elapsed() > UNLISTED_LINK_LASTS && !listed() {
+                account.added.remove(link);
+                return None;
+            }
+            Some(id)
+        })
+    }
+
     /// The web downloads of `links` in their order, once TorBox has the files
     /// of all. Links the account doesn't have are added.
     pub async fn web_downloads(&self, links: &[String]) -> DlResult<Vec<TorBoxTorrent>> {
@@ -485,18 +502,7 @@ impl TorBox {
             };
             let mut ready = Vec::with_capacity(links.len());
             for link in links {
-                let known = self.account(|account| {
-                    let (id, at) = *account.added.get(link)?;
-                    let listed = || {
-                        list.iter()
-                            .any(|item| item.id.map(|i| i as i64) == Some(id))
-                    };
-                    if at.elapsed() > UNLISTED_LINK_LASTS && !listed() {
-                        account.added.remove(link);
-                        return None;
-                    }
-                    Some(id)
-                });
+                let known = self.known_id(link, &list);
                 let is_known =
                     |item: &TorBoxTorrent| known.is_some() && item.id.map(|id| id as i64) == known;
                 let of_link: Vec<&TorBoxTorrent> = list
