@@ -15,6 +15,7 @@ import { userProfileContext } from "@renderer/context";
 import { widgetSizes } from "../../layout/layout-rules";
 import { WidgetEmpty } from "../widget-empty";
 import type { WidgetProps } from "../widget-props";
+import { safeAssetBase } from "../slot-game/asset-base";
 import { useGameArt, type GameArt } from "../slot-game/game-art";
 import { useGameTip } from "../slot-game/game-tip-layer";
 import {
@@ -142,6 +143,7 @@ export interface HkView {
   isEditing: boolean;
   data: Record<string, unknown>;
   art: GameArt;
+  artBase: string;
   text: HollowKnightText;
 }
 
@@ -385,6 +387,7 @@ export function HollowKnightWidget({
         slot: section.slot ?? 1,
         isEditing,
         art,
+        artBase: safeAssetBase(section.assetsBaseUrl ?? ""),
         text,
         size: layoutSize,
         variant: variant.name,
