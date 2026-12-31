@@ -248,8 +248,7 @@ pub fn add_custom(
     bind_install(app, &game, shortcut_id, &executable)?;
     if let Some(id) = igdb_id.filter(|id| *id > 0) {
         let _ = library_actions::update_game_record(&app.db, &game.db_key(), |record| {
-            // the launcher's field for the custom game's IGDB game
-            record.insert("igdbId".into(), json!(id));
+            record.insert(hydra_core::igdb::FIELD.into(), json!(id));
         });
     }
     track_added(&game, "custom", igdb_id.is_some());
@@ -346,12 +345,16 @@ pub fn rename(app: &App, game: &GameRef, title: &str, igdb_id: Option<i64>) -> R
         }
     }
     library::sync_custom_games(app);
+    if let Some(record) = library::record(app, game) {
+        library::load_igdb_cover(app, &record);
+    }
     library::game(app, game)
 }
 
 /// The session's answer, with the game as it is now.
 fn with_game(app: &App, game: &GameRef, mut started: Value) -> Value {
     if let Some(record) = library::record(app, game) {
+        library::load_igdb_cover(app, &record);
         started["game"] = library::view(app, &record);
     }
     started
