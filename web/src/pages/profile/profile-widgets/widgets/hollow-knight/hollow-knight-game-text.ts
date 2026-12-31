@@ -284,6 +284,8 @@ export const HK_UI_KEYS = {
   "Hallownest is still uncharted.": "widget_hk_ui_uncharted",
   "Buy an area's map to see it here.": "widget_hk_ui_buy_a_map",
   "Hollow Knight map: {0} of {1} area maps owned": "widget_hk_ui_map_label",
+  Grubs: "widget_hk_ui_grubs",
+  "Hollow Knight grubs: {0} of {1} rescued": "widget_hk_ui_grubs_label",
   Completed: "widget_hk_ui_completed",
   Unlocked: "widget_hk_ui_unlocked",
   Sealed: "widget_hk_ui_sealed",

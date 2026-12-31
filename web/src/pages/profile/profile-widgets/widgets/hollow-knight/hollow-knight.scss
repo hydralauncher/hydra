@@ -1079,8 +1079,12 @@ $hk-tip-max-width: 280px;
     color: #f0d6a6;
   }
   .pt-binds {
+    --bind-gap: 4;
     display: flex;
-    gap: calc(var(--u) * 4);
+    margin: 0 calc(var(--u) * var(--bind-gap) / -2);
+    > .hk-tw {
+      padding: 0 calc(var(--u) * var(--bind-gap) / 2);
+    }
   }
   .pt-binds img {
     width: calc(var(--u) * 26);
@@ -2377,7 +2381,7 @@ $hk-tip-max-width: 280px;
     max-height: calc(var(--u) * 118);
   }
   .pm-door .pt-binds {
-    gap: calc(var(--u) * 6);
+    --bind-gap: 6;
   }
   .pm-door .pt-binds img {
     width: calc(var(--u) * 24);

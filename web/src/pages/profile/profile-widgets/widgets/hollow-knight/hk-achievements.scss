@@ -207,6 +207,13 @@
   .ag-detail .ach-tx p {
     font-size: calc(var(--u) * 17);
   }
+  .ag-detail .ach-tx .ach-at,
+  .ap-screen .ach-tx .ach-at {
+    display: block;
+    margin-top: calc(var(--u) * 4);
+    font-size: calc(var(--u) * 14);
+    color: var(--ink-dim);
+  }
   .ag-n {
     position: absolute;
     right: 0;
@@ -329,6 +336,7 @@
     gap: calc(var(--u) * 4);
   }
   .aw-wall .ach-ic {
+    display: block;
     width: calc(var(--u) * 48);
     height: calc(var(--u) * 48);
   }

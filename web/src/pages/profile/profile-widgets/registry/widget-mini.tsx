@@ -283,6 +283,11 @@ const MINI: Partial<Record<WidgetType, readonly Block[]>> = {
     ["b", 14, 58, 26, 20],
     ["l", 34, 86, 32, 4],
   ],
+  g_hk_grubs: [
+    ["c", 8, 14, 42, 72],
+    ["l", 58, 38, 22, 6],
+    ["a", 58, 50, 32, 14],
+  ],
   g_hk_pantheons: [
     ["a", 30, 8, 40, 8],
     ...repeat(5, (index) => [

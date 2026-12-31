@@ -130,6 +130,9 @@ const VARIANTS: Record<HollowKnightWidgetType, Record<string, HkVariant>> = {
     "2x2": { name: "small", width: 568 },
     "1x1": { name: "count", width: 276 },
   },
+  g_hk_grubs: {
+    "1x1": { name: "count", width: 276 },
+  },
 };
 
 export interface HkView {

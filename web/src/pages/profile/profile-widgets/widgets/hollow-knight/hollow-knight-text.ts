@@ -65,6 +65,7 @@ export interface HollowKnightText {
   achievementDescription: (id: string) => string;
   achievementUi: (key: "title" | "secretTitle" | "secretDesc") => string;
   int: (value: number) => string;
+  date: (seconds: number) => string;
   time: (seconds: number) => string;
   clock: (seconds: number) => string;
 }
@@ -125,7 +126,13 @@ export function useHollowKnightText(assetsBaseUrl: string): HollowKnightText {
     extraFallback(key);
   const pantheonIndex = (id: string) =>
     HK_PANTHEONS.findIndex((pantheon) => pantheon === id) + 1;
-  const formatter = new Intl.NumberFormat(pt ? "pt-BR" : "en-US");
+  const locale = pt ? "pt-BR" : "en-US";
+  const formatter = new Intl.NumberFormat(locale);
+  const dateFormatter = new Intl.DateTimeFormat(locale, {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
   const game = (key: string, en: string) =>
     textOf(local("ui"), key) ?? textOf(english("ui"), key) ?? en;
 
@@ -180,6 +187,7 @@ export function useHollowKnightText(assetsBaseUrl: string): HollowKnightText {
     achievementDescription: (id) => field("achievements", id, "desc") ?? "",
     achievementUi,
     int: (value) => formatter.format(whole(value)),
+    date: (seconds) => dateFormatter.format(seconds * 1000),
     time: (seconds) => {
       const total = whole(seconds);
       const hours = Math.floor(total / 3600);
