@@ -43,7 +43,7 @@ pub(crate) struct JsOptions {
 }
 
 impl JsOptions {
-    fn new(url: String, save_path: &str, filename: Option<String>) -> JsOptions {
+    pub(super) fn new(url: String, save_path: &str, filename: Option<String>) -> JsOptions {
         JsOptions {
             url,
             save_path: save_path.to_string(),
@@ -225,7 +225,11 @@ impl Manager {
         let Some(downloader) = downloader_of(download) else {
             return Ok(None);
         };
+        let scripted = self
+            .script_options(downloader, &uri, &path, resuming)
+            .await?;
         let mut options = match downloader {
+            _ if scripted.is_some() => scripted,
             Downloader::Gofile => {
                 let (url, headers) = hosters::gofile::resolve(ctx, &uri).await?;
                 let filename = resolve_filename(resuming, &uri, &url);
@@ -300,6 +304,7 @@ impl Manager {
                 Some(JsOptions::new(url, &path, filename))
             }
             Downloader::TorBox => Some(self.torbox_options(download).await?),
+            Downloader::Script(_) => return Err(DlError::msg(key::HOSTER_UNLOCK_UNAVAILABLE)),
             Downloader::Hydra => return Err(DlError::msg(key::NOT_CACHED_ON_HYDRA)),
             Downloader::Torrent | Downloader::Epic => None,
         };
@@ -309,6 +314,38 @@ impl Manager {
                 .get_or_insert_with(|| connections::most_for(downloader));
         }
         Ok(options)
+    }
+
+    /// The link from `downloader`'s script, when the app has it.
+    async fn script_options(
+        &self,
+        downloader: Downloader,
+        uri: &str,
+        path: &str,
+        resuming: Option<&str>,
+    ) -> DlResult<Option<JsOptions>> {
+        let ctx = &self.hosters;
+        if !ctx.scripts.has(downloader) {
+            return Ok(None);
+        }
+        match downloader {
+            Downloader::FileKeeper => hosters::assert_multipart_enabled(ctx).await?,
+            // Without the flag, the old way to read the link is used.
+            Downloader::FuckingFast if !hosters::multipart_enabled(ctx).await => return Ok(None),
+            _ => {}
+        }
+        let Some((link, manifest)) = ctx.scripts.unlock(downloader, uri).await? else {
+            return Ok(None);
+        };
+        let filename = match (resuming, &link.filename) {
+            (None, Some(name)) => Some(sanitize_filename(name)),
+            _ => resolve_filename(resuming, uri, &link.url),
+        };
+        let mut options = JsOptions::new(link.url, path, filename);
+        options.headers = link.headers.into_iter().collect();
+        options.parallel_range_size = link.range_size;
+        options.parallel_range_connections = manifest.max_connections();
+        Ok(Some(options))
     }
 
     /// The first file's link.
@@ -609,7 +646,7 @@ pub(crate) fn encode_component(s: &str) -> String {
 fn preflight_client() -> &'static reqwest::Client {
     static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
     CLIENT.get_or_init(|| {
-        reqwest::Client::builder()
+        crate::public_hosts::client_builder()
             .timeout(PREFLIGHT_TIMEOUT)
             .build()
             .expect("preflight client")

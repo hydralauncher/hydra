@@ -102,6 +102,7 @@ pub fn downloader_availability_options(
 
     let mut options: Vec<DownloaderAvailability> = Downloader::ALL
         .into_iter()
+        .chain(hydra_core::hosters::downloaders())
         .filter(|d| *d != Downloader::Epic && *d != Downloader::Hydra)
         .filter(|d| enabled.contains(d))
         .map(|downloader| {

@@ -562,7 +562,7 @@ mod tests {
     #[test]
     fn only_finished_torrents_can_be_verified() {
         let finished = json!({
-            "downloader": Downloader::Torrent as i64, "status": "complete", "progress": 1.0,
+            "downloader": Downloader::Torrent.number(), "status": "complete", "progress": 1.0,
             "uri": "magnet:?xt=urn:btih:0000000000000000000000000000000000000000",
         });
         assert!(can_verify(&download(finished.clone())));
@@ -576,7 +576,7 @@ mod tests {
         extracting["extracting"] = json!(true);
         assert!(!can_verify(&download(extracting)));
         let mut direct = finished;
-        direct["downloader"] = json!(Downloader::Gofile as i64);
+        direct["downloader"] = json!(Downloader::Gofile.number());
         assert!(!can_verify(&download(direct)));
     }
 
@@ -658,7 +658,7 @@ mod tests {
                 &download(json!({
                     "shop": "custom", "objectId": "verify", "status": record_status,
                     "shouldSeed": record_status == "seeding", "progress": 1.0,
-                    "downloader": Downloader::Torrent as i64, "downloadPath": "C:/games",
+                    "downloader": Downloader::Torrent.number(), "downloadPath": "C:/games",
                     "uri": "magnet:?xt=urn:btih:0000000000000000000000000000000000000000",
                 })),
             );

@@ -1,6 +1,9 @@
 //! Turn a file hoster's page link into a direct download link (GoFile,
 //! PixelDrain, Datanodes, Mediafire, FuckingFast, Rootz,
 //! FileKeeper).
+//!
+//! [`scripts`] replaces most of these modules: one of them is only used until
+//! the app has the script for its links.
 
 pub mod datanodes;
 pub mod filekeeper;
@@ -9,6 +12,7 @@ pub mod gofile;
 pub mod mediafire;
 pub mod pixeldrain;
 pub mod rootz;
+pub mod scripts;
 
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
@@ -22,24 +26,27 @@ use crate::errors::{DlError, DlResult};
 /// The /features flag that turns on multi-part hoster downloads.
 pub const MULTIPART_HOSTER_DOWNLOADS_FEATURE: &str = "MULTIPART_HOSTER_DOWNLOADS";
 
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
+
 /// What the hosters need from the app.
 #[derive(Clone)]
 pub struct Context {
     pub api: Option<Arc<HydraApi>>,
     /// The app's data folder (gofile-guest-token.json lives there).
     pub user_data: PathBuf,
+    pub scripts: Arc<scripts::Scripts>,
 }
 
 /// An async client that follows redirects, for the hosters' pages and APIs.
 pub(crate) fn client() -> &'static reqwest::Client {
     static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
-    CLIENT.get_or_init(|| {
-        reqwest::Client::builder()
-            .user_agent(crate::user_agent::browser())
-            .connect_timeout(Duration::from_secs(20))
-            .build()
-            .expect("hoster HTTP client")
-    })
+    CLIENT.get_or_init(|| client_builder().build().expect("hoster HTTP client"))
+}
+
+fn client_builder() -> reqwest::ClientBuilder {
+    reqwest::Client::builder()
+        .user_agent(crate::user_agent::browser())
+        .connect_timeout(CONNECT_TIMEOUT)
 }
 
 /// A blocking Hydra API call off the async runtime.

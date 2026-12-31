@@ -222,7 +222,7 @@ fn folder_key(download: &Download) -> String {
 fn completed_step(entry: &Entry, running: bool, has_installer: Option<bool>) -> &'static str {
     let download = &entry.download;
     let game = &entry.game;
-    if download.get("downloader").and_then(Value::as_i64) == Some(Downloader::Epic as i64) {
+    if download.get("downloader").and_then(Value::as_i64) == Some(Downloader::Epic.number()) {
         return "open-folder";
     }
     if download.get("extracting").and_then(Value::as_bool) == Some(true) {
@@ -868,7 +868,7 @@ impl DownloadsPage {
         } else {
             let p = live.expect("downloading");
             let torrent = download.get("downloader").and_then(Value::as_i64)
-                == Some(Downloader::Torrent as i64);
+                == Some(Downloader::Torrent.number());
             match Eta::from_ms(p.time_remaining) {
                 Eta::In(ms) => {
                     let now_ms = app::now_ms();

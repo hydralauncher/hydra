@@ -42,7 +42,7 @@ pub fn can_choose(downloader: Downloader, uri: &str, preferences: &Value) -> boo
 
 /// Names the list of `magnet` through `downloader`.
 pub fn key(downloader: Downloader, magnet: &str) -> String {
-    format!("{}:{magnet}", downloader as i64)
+    format!("{}:{magnet}", downloader.number())
 }
 
 /// Reads the files of `magnet`. `Err` is an error key.

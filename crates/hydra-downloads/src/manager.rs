@@ -275,6 +275,10 @@ impl Manager {
         let hosters = crate::hosters::Context {
             api: api.clone(),
             user_data: user_data.to_path_buf(),
+            scripts: Arc::new(crate::hosters::scripts::Scripts::open(
+                user_data.join("Hosters"),
+                Some(db.clone()),
+            )),
         };
         Arc::new(Manager {
             db,
@@ -348,19 +352,34 @@ impl Manager {
             .unwrap_or_else(PoisonError::into_inner) = Some(enabled);
     }
 
-    /// An error for a downloader that is turned off.
+    /// The hoster scripts.
+    pub fn hoster_scripts(&self) -> &Arc<crate::hosters::scripts::Scripts> {
+        &self.hosters.scripts
+    }
+
+    /// The downloads' runtime.
+    pub fn runtime(&self) -> &tokio::runtime::Handle {
+        self.runtime.handle()
+    }
+
+    /// An error for a downloader that is turned off, by a feature flag or in
+    /// the Hosters settings.
     pub(crate) fn assert_downloader_enabled(&self, downloader: Downloader) -> Result<(), DlError> {
         let enabled = self
             .enabled_downloaders
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        match enabled.as_ref() {
-            Some(enabled) if !enabled.contains(&downloader) => Err(DlError::msg(format!(
+        let flag_is_off = downloader.feature_flag().is_some()
+            && enabled
+                .as_ref()
+                .is_some_and(|enabled| !enabled.contains(&downloader));
+        if flag_is_off || hydra_core::hosters::is_off(downloader) {
+            return Err(DlError::msg(format!(
                 "{} downloads are turned off.",
                 downloader.name()
-            ))),
-            _ => Ok(()),
+            )));
         }
+        Ok(())
     }
 
     // ---- starting a download
@@ -374,7 +393,7 @@ impl Manager {
         let game_key = format!("{}:{}", payload.shop, payload.object_id);
         log::info!(
             "[Downloads] Start requested for {game_key} (downloader={})",
-            payload.downloader as i64
+            payload.downloader.number()
         );
         let mut download = self.new_download_record(&payload);
 
@@ -470,7 +489,7 @@ impl Manager {
             "progress": 0,
             "bytesDownloaded": 0,
             "downloadPath": payload.download_path,
-            "downloader": payload.downloader as i64,
+            "downloader": payload.downloader.number(),
             "uri": payload.uri,
             "folderName": null,
             "shouldSeed": false,
@@ -1173,14 +1192,21 @@ impl Manager {
     /// Startup: normalizes the saved downloads and restores the interrupted
     /// one.
     pub fn bootstrap(self: &Arc<Self>) {
-        // A GoFile guest token ready before the first GoFile link.
-        // (a Big Picture test run starts no transfer: no GoFile guest
-        // account, no seeding, no resumed download)
-        let test_run = hydra_core::test_mode::skip("download resume, seeding, GoFile guest token");
-        let hosters = self.hosters.clone();
+        // (a Big Picture test run starts no transfer: no hoster scripts, no
+        // GoFile guest account, no seeding, no resumed download)
+        let test_run = hydra_core::test_mode::skip(
+            "download resume, seeding, hoster scripts, GoFile guest token",
+        );
         if !test_run {
+            let hosters = self.hosters.clone();
+            // The script gets its own guest token with the first GoFile link.
+            if !hosters.scripts.has(Downloader::Gofile) {
+                let hosters = hosters.clone();
+                self.runtime
+                    .spawn(async move { crate::hosters::gofile::initialize(&hosters).await });
+            }
             self.runtime
-                .spawn(async move { crate::hosters::gofile::initialize(&hosters).await });
+                .spawn(async move { hosters.scripts.keep_updated().await });
         }
         let downloads = layout::all(&self.db);
         let mut interrupted: Option<String> = None;

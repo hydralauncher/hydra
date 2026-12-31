@@ -119,7 +119,7 @@ impl DownloadsPage {
         let downloader = download
             .and_then(|d| d.get("downloader"))
             .and_then(|v| v.as_i64());
-        let is_epic = downloader == Some(hydra_core::repacks::Downloader::Epic as i64);
+        let is_epic = downloader == Some(hydra_core::repacks::Downloader::Epic.number());
         match menu.section {
             Variant2::Queued => vec![
                 ContextMenuItem::new("move-to-paused", "Pause")
