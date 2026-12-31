@@ -972,7 +972,7 @@ impl Engine {
                     save_path: path.to_string(),
                     hash,
                     saved: Saved::never(),
-                    verifying: verify,
+                    verifying: verify || stopped_check,
                 },
             );
             if let Some(indices) = indices {

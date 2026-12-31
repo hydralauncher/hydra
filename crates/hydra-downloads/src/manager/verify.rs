@@ -10,6 +10,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant};
 
 use hydra_core::repacks::Downloader;
 use hydra_db::keys;
@@ -44,6 +45,9 @@ pub enum Verification {
 
 /// How often the engine is asked again to let go of a verified torrent.
 const MAX_RELEASE_RETRIES: u32 = 5;
+/// How often a download that starts looks whether the engine answered the
+/// verification before it.
+const START_ANSWER_POLL_INTERVAL: Duration = Duration::from_millis(50);
 
 impl Verification {
     fn is_run(&self, wanted: u64) -> bool {
@@ -106,7 +110,7 @@ pub fn can_verify(download: &Download) -> bool {
             .is_some_and(|uri| uri.starts_with("magnet"))
 }
 
-fn verify_payload(download: &Download, id: &str) -> (Value, std::time::Duration) {
+fn verify_payload(download: &Download, id: &str) -> (Value, Duration) {
     let mut payload = json!({
         "action": "verify",
         "game_id": id,
@@ -158,13 +162,13 @@ impl Manager {
             return Ok(());
         }
         let id = format!("{shop}:{object_id}");
-        let download = layout::get(&self.db, &id).ok_or("download_not_found")?;
-        if !can_verify(&download) || self.active_download_id().as_deref() == Some(id.as_str()) {
-            return Err("download_not_verifiable".into());
-        }
         let run = self.verification_runs.fetch_add(1, Ordering::Relaxed);
-        {
+        let download = {
             let _turn = self.verification_turn();
+            let download = layout::get(&self.db, &id).ok_or("download_not_found")?;
+            if !can_verify(&download) || self.active_download_id().as_deref() == Some(id.as_str()) {
+                return Err("download_not_verifiable".into());
+            }
             let mut verifications = self.verifications_lock();
             match verifications.get(&id) {
                 Some(Verification::Starting { .. } | Verification::Checking { .. }) => {
@@ -176,7 +180,8 @@ impl Manager {
                 Some(Verification::Damaged { .. }) | None => {}
             }
             verifications.insert(id.clone(), Verification::Starting { run });
-        }
+            download
+        };
         self.emit_verifications();
         let (payload, timeout) = verify_payload(&download, &id);
         let started = self
@@ -252,10 +257,15 @@ impl Manager {
     /// Takes the verification of `id` away from the user (its turn is taken).
     /// One the engine has not answered yet stays as `Stopping`: its request
     /// may still arrive, and must not meet a newer one.
-    fn forget_verification(&self, id: &str) {
+    /// Returns the run of a check the engine is still busy with.
+    fn forget_verification(&self, id: &str) -> Option<u64> {
         let mut verifications = self.verifications_lock();
+        let checking = match verifications.get(id) {
+            None | Some(Verification::Stopping { .. }) => return None,
+            Some(Verification::Checking { run, .. }) => Some(*run),
+            Some(Verification::Starting { .. } | Verification::Damaged { .. }) => None,
+        };
         match verifications.get(id) {
-            None | Some(Verification::Stopping { .. }) => return,
             Some(Verification::Starting { run }) => {
                 let run = *run;
                 verifications.insert(
@@ -267,20 +277,65 @@ impl Manager {
                     },
                 );
             }
-            Some(_) => {
+            _ => {
                 verifications.remove(id);
             }
         }
         drop(verifications);
         self.emit_verifications();
+        checking
     }
 
     /// Runs `action`, which takes the torrent over (to seed it or to let go
-    /// of it), after the end of its verification.
-    pub(crate) fn instead_of_verifying(&self, id: &str, action: impl FnOnce()) {
+    /// of it), after the end of its verification. When it fails, the check it
+    /// should have ended is settled later.
+    pub(crate) fn instead_of_verifying(
+        &self,
+        id: &str,
+        action: impl FnOnce() -> Result<(), String>,
+    ) {
         let _turn = self.verification_turn();
-        self.forget_verification(id);
-        action();
+        let checking = self.forget_verification(id);
+        if action().is_err()
+            && let Some(run) = checking
+        {
+            self.verifications_lock().insert(
+                id.to_string(),
+                Verification::Stopping {
+                    run,
+                    starting: false,
+                    tries: 0,
+                },
+            );
+        }
+    }
+
+    /// Before a download of `id` starts in the engine: its verification is
+    /// over, and one whose start is on its way there has arrived. Later it
+    /// would replace the download. The download is the active one by now, so
+    /// no new verification starts.
+    pub(crate) fn end_verification_for_download(&self, id: &str) {
+        let is_starting = || {
+            matches!(
+                self.verifications_lock().get(id),
+                Some(Verification::Stopping { starting: true, .. })
+            )
+        };
+        {
+            let _turn = self.verification_turn();
+            self.forget_verification(id);
+            if !is_starting() {
+                return;
+            }
+            // ends a start that waits for the torrent's metadata
+            if let Err(error) = self.pause_seeding(id) {
+                log::error!("[DownloadManager] Failed to stop verifying {id}: {error}");
+            }
+        }
+        let deadline = Instant::now() + SELECTIVE_TORRENT_START_TIMEOUT;
+        while is_starting() && Instant::now() < deadline {
+            std::thread::sleep(START_ANSWER_POLL_INTERVAL);
+        }
     }
 
     /// Stops a running check, or forgets the damage one found.
@@ -504,7 +559,6 @@ impl Manager {
 #[cfg(test)]
 mod tests {
     use std::sync::Mutex;
-    use std::time::Duration;
 
     use super::super::torrent::TorrentBridge;
     use super::*;
@@ -898,6 +952,47 @@ mod tests {
         assert!(setup.manager.verifications().is_empty());
         assert!(!setup.heard(|e| matches!(e, Event::Verified { .. })));
         assert_eq!(setup.actions(), ["verify", "resume_seeding"]);
+    }
+
+    #[test]
+    fn a_failed_seeding_leaves_the_check_to_be_settled() {
+        let setup = Setup::new("seed-fails", "complete");
+        setup.verify();
+        *setup.engine.broken.lock().unwrap() = Some("resume_seeding");
+        setup.manager.resume_game_seed("custom", "verify");
+        assert!(setup.manager.verify_files("custom", "verify").is_err());
+        *setup.engine.broken.lock().unwrap() = None;
+        setup.manager.watch_verifications();
+        assert_eq!(
+            setup.actions(),
+            ["verify", "resume_seeding", "resume_seeding"]
+        );
+    }
+
+    #[test]
+    fn a_download_starts_after_the_verification_before_it() {
+        let setup = Setup::new("download", "complete");
+        let starting = Arc::new(Mutex::new(None));
+        let started = starting.clone();
+        setup.on_action(move |manager, action| {
+            if action != "verify" {
+                return;
+            }
+            // downloaded again while the engine takes the verification
+            let manager = manager.clone();
+            *started.lock().unwrap() = Some(std::thread::spawn(move || {
+                let mut record = layout::get(&manager.db, ID).unwrap();
+                record.insert("status".into(), json!("active"));
+                layout::put(&manager.db, &record);
+                let _ = manager.start_torrent_download(&record, ID);
+            }));
+            std::thread::sleep(Duration::from_millis(150));
+        });
+        setup.verify();
+        starting.lock().unwrap().take().unwrap().join().unwrap();
+        assert_eq!(setup.actions(), ["verify", "pause_seeding", "start"]);
+        assert!(setup.manager.verifications().is_empty());
+        assert!(setup.manager.verify_files("custom", "verify").is_err());
     }
 
     #[test]

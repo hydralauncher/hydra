@@ -353,6 +353,7 @@ impl Manager {
             core.epic = false;
             (core.generation, previous)
         };
+        self.end_verification_for_download(id);
         let result = self.torrent_call("action", payload, timeout);
         let mut core = self.core();
         let current = core.generation == generation && core.downloading_id.as_deref() == Some(id);
@@ -576,17 +577,17 @@ impl Manager {
     /// The record stops seeding, then the engine.
     pub fn pause_game_seed(&self, shop: &str, object_id: &str) {
         let id = format!("{shop}:{object_id}");
-        let Some(mut download) = layout::get(&self.db, &id) else {
-            return;
-        };
-        download.insert("status".into(), json!("complete"));
-        download.insert("shouldSeed".into(), json!(false));
-        layout::put(&self.db, &download);
-        self.emit(Event::Updated);
         self.instead_of_verifying(&id, || {
-            if let Err(error) = self.pause_seeding(&id) {
+            let Some(mut download) = layout::get(&self.db, &id) else {
+                return Ok(());
+            };
+            download.insert("status".into(), json!("complete"));
+            download.insert("shouldSeed".into(), json!(false));
+            layout::put(&self.db, &download);
+            self.emit(Event::Updated);
+            self.pause_seeding(&id).inspect_err(|error| {
                 log::error!("[DownloadManager] Failed to pause seeding {id}: {error}");
-            }
+            })
         });
     }
 
@@ -597,17 +598,17 @@ impl Manager {
             return;
         }
         let id = format!("{shop}:{object_id}");
-        let Some(mut download) = layout::get(&self.db, &id) else {
-            return;
-        };
-        download.insert("status".into(), json!("seeding"));
-        download.insert("shouldSeed".into(), json!(true));
-        layout::put(&self.db, &download);
-        self.emit(Event::Updated);
         self.instead_of_verifying(&id, || {
-            if let Err(error) = self.resume_seeding(&download) {
+            let Some(mut download) = layout::get(&self.db, &id) else {
+                return Ok(());
+            };
+            download.insert("status".into(), json!("seeding"));
+            download.insert("shouldSeed".into(), json!(true));
+            layout::put(&self.db, &download);
+            self.emit(Event::Updated);
+            self.resume_seeding(&download).inspect_err(|error| {
                 log::error!("[DownloadManager] Failed to resume seeding {id}: {error}");
-            }
+            })
         });
     }
 
