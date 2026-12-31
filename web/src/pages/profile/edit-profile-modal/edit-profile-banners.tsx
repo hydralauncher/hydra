@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { CircleSlashIcon, UploadIcon } from "@primer/octicons-react";
 import { userProfileContext } from "@renderer/context";
 import { useProfileDraft } from "../profile-edit/profile-draft";
+import { ArtMedia } from "../profile-widgets/widgets/art-media";
 import { EditProfileTile } from "./edit-profile-tile";
 import { GAME_BANNERS, useGameBanners } from "./use-game-banners";
 
@@ -19,10 +20,11 @@ export function EditProfileBanners({
 }: Readonly<EditProfileBannersProps>) {
   const { t } = useTranslation("user_profile");
   const { userProfile } = useContext(userProfileContext);
-  const { draft, images, pickBanner } = useProfileDraft();
+  const { draft, background, pickBanner, hideBanner } = useProfileDraft();
   const games = useGameBanners();
 
   const picked = draft.banner;
+  const isHidden = background.mode === "NONE";
   const isUploadPicked = Boolean(picked && !picked.artUrl);
   const upload = isUploadPicked ? picked : draft.uploadedBanner;
   const saved = userProfile?.backgroundImageUrl ?? null;
@@ -42,18 +44,18 @@ export function EditProfileBanners({
         {current && (
           <EditProfileTile
             label={t("edit_profile_current")}
-            isOn={picked === undefined || isUploadPicked}
+            isOn={!isHidden && (picked === undefined || isUploadPicked)}
             isWide
-            onClick={() => pickBanner(upload ?? undefined)}
+            onClick={() => pickBanner(upload)}
           >
             <img src={current} alt="" />
           </EditProfileTile>
         )}
         <EditProfileTile
           label={t("edit_profile_empty")}
-          isOn={!images.banner}
+          isOn={isHidden}
           isWide
-          onClick={() => pickBanner(saved ? null : undefined)}
+          onClick={hideBanner}
         >
           <CircleSlashIcon size={18} />
         </EditProfileTile>
@@ -65,13 +67,14 @@ export function EditProfileBanners({
                 <EditProfileTile
                   key={art.url}
                   label={title}
-                  isOn={picked?.artUrl === art.url}
+                  isOn={!isHidden && picked?.artUrl === art.url}
                   isWide
                   onClick={() => {
-                    if (picked?.artUrl !== art.url) onPickArt(art.url);
+                    if (picked?.artUrl === art.url) pickBanner(picked);
+                    else onPickArt(art.url);
                   }}
                 >
-                  <img src={art.thumb} alt="" />
+                  <ArtMedia src={art.thumb} />
                 </EditProfileTile>
               ))
             : LOADING_TILES.map((at) => (

@@ -18,7 +18,6 @@ const MODES: { mode: ProfileBackgroundMode; label: string }[] = [
   { mode: "BANNER", label: "edit_profile_mode_banner" },
   { mode: "FADE", label: "edit_profile_mode_fade" },
   { mode: "PAGE", label: "edit_profile_mode_page" },
-  { mode: "NONE", label: "edit_profile_mode_none" },
 ];
 
 export function EditProfileLayouts({
@@ -58,11 +57,9 @@ export function EditProfileLayouts({
             )}
             aria-hidden="true"
           >
-            {mode !== "NONE" && (
-              <span className="edit-profile-background__sketch-image">
-                {image && <img src={image} alt="" />}
-              </span>
-            )}
+            <span className="edit-profile-background__sketch-image">
+              {image && <img src={image} alt="" />}
+            </span>
             <span className="edit-profile-background__sketch-body">
               <i />
               <i />

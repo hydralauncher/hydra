@@ -6,8 +6,8 @@ $switch-transition-duration: 0.2s;
 .edit-profile-background {
   &__modes {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
   }
 
   &__mode {
@@ -41,7 +41,7 @@ $switch-transition-duration: 0.2s;
   }
 
   &__name {
-    font-size: globals.$body-font-size;
+    font-size: globals.$hint-font-size;
     font-weight: 700;
     color: globals.$muted-color;
   }

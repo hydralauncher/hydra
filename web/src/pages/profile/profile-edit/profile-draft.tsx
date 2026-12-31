@@ -12,7 +12,7 @@ import type { TFunction } from "i18next";
 import { userProfileContext } from "@renderer/context";
 import { useToast, useUserDetails } from "@renderer/hooks";
 import { logger } from "@renderer/logger";
-import type { UpdateProfileRequest } from "@types";
+import type { ProfileBackgroundMode, UpdateProfileRequest } from "@types";
 import {
   getBackgroundSettings,
   getShownMode,
@@ -47,9 +47,10 @@ interface ProfileDraft {
   bio?: string;
   avatar?: AvatarPick | null;
   uploadedAvatar?: DraftImage;
-  banner?: BannerPick | null;
+  banner?: BannerPick;
   uploadedBanner?: DraftImage;
   background?: ProfileBackgroundSettings;
+  hiddenMode?: ProfileBackgroundMode;
 }
 
 interface ProfileDraftContextValue {
@@ -67,7 +68,8 @@ interface ProfileDraftContextValue {
   adjust: (kind: MediaKind, adjust: ShotCrop) => void;
   change: (patch: ProfileDraft) => void;
   pickAvatar: (next: AvatarPick | null | undefined) => void;
-  pickBanner: (next: BannerPick | null | undefined) => void;
+  pickBanner: (next: BannerPick | undefined) => void;
+  hideBanner: () => void;
   discard: () => void;
   prepare: (task: Promise<void>) => Promise<void>;
   save: (saveWidgets: () => Promise<boolean>) => Promise<boolean>;
@@ -123,8 +125,10 @@ const buildProfilePatch = async (
   }
   if (banner !== undefined) {
     const { mode } = background ?? saved.background;
-    patch.backgroundImageUrl =
-      banner && (await renderDraftImage(banner, bannerVariant(mode)));
+    patch.backgroundImageUrl = await renderDraftImage(
+      banner,
+      bannerVariant(mode)
+    );
   }
   return patch;
 };
@@ -176,15 +180,29 @@ export function ProfileDraftProvider({
     [change]
   );
   const pickBanner = useCallback(
-    (next: BannerPick | null | undefined) => {
-      const { banner, uploadedBanner } = draftRef.current;
+    (next: BannerPick | undefined) => {
+      const { banner, uploadedBanner, hiddenMode } = draftRef.current;
+      const settings = draftRef.current.background ?? savedBackground;
+      const upload = [next, banner].find((image) => image && !image.artUrl);
       change({
         banner: next,
-        uploadedBanner: banner && !banner.artUrl ? banner : uploadedBanner,
+        uploadedBanner: upload ?? uploadedBanner,
+        background:
+          settings.mode === "NONE"
+            ? { ...settings, mode: hiddenMode ?? "BANNER" }
+            : settings,
       });
     },
-    [change]
+    [change, savedBackground]
   );
+  const hideBanner = useCallback(() => {
+    const settings = draftRef.current.background ?? savedBackground;
+    if (settings.mode === "NONE") return;
+    change({
+      background: { ...settings, mode: "NONE" },
+      hiddenMode: settings.mode,
+    });
+  }, [change, savedBackground]);
   const adjust = useCallback(
     (kind: MediaKind, next: ShotCrop) => {
       const image = draftRef.current[kind];
@@ -290,6 +308,7 @@ export function ProfileDraftProvider({
       change,
       pickAvatar,
       pickBanner,
+      hideBanner,
       discard,
       prepare,
       save,
@@ -301,6 +320,7 @@ export function ProfileDraftProvider({
       change,
       discard,
       draft,
+      hideBanner,
       isSaving,
       name,
       nameError,
@@ -331,8 +351,7 @@ export function useProfileDraft() {
 export function useProfileBackground() {
   const { draft, background, adjustable } = useProfileDraft();
   const { backgroundImage } = useContext(userProfileContext);
-  const image =
-    (draft.banner === undefined ? backgroundImage : draft.banner?.path) || null;
+  const image = (draft.banner?.path ?? backgroundImage) || null;
 
   return {
     settings: background,

@@ -13,7 +13,6 @@ import {
   EditProfileBackgroundOptions,
   EditProfileLayouts,
 } from "./edit-profile-background-settings";
-import { EditProfileBannerLock } from "./edit-profile-banner-lock";
 import { EditProfileBanners } from "./edit-profile-banners";
 import { PHOTO_MIN_SIDE, PIXEL_AVATAR_SIZE } from "./edit-profile-model";
 import { EditProfilePhotos } from "./edit-profile-photos";
@@ -42,8 +41,6 @@ export function EditProfileMedia({ kind }: Readonly<{ kind: MediaKind }>) {
     setOpenMedia,
   } = useProfileDraft();
   const isAvatar = kind === "avatar";
-  const hasImages = isAvatar || background.mode !== "NONE";
-  const isLocked = !isAvatar && !hasActiveSubscription;
   const picked = draft[kind];
   const isAnimatedPick = picked && "isAnimated" in picked && picked.isAnimated;
   const shown = images[kind];
@@ -59,8 +56,7 @@ export function EditProfileMedia({ kind }: Readonly<{ kind: MediaKind }>) {
       return;
     }
     const image = { path, ...size, isAnimated, adjust: centered() };
-    if (artUrl) pickBanner({ ...image, artUrl });
-    else if (!isAvatar) change({ banner: image, uploadedBanner: undefined });
+    if (!isAvatar) pickBanner({ ...image, artUrl });
     else if (origin) pickAvatar({ ...image, origin });
     else change({ avatar: image, uploadedAvatar: undefined });
   };
@@ -126,62 +122,54 @@ export function EditProfileMedia({ kind }: Readonly<{ kind: MediaKind }>) {
       onClose={() => setOpenMedia(null)}
     >
       <fieldset className="edit-profile-media" disabled={isSaving}>
-        {isLocked ? (
-          <EditProfileBannerLock />
-        ) : (
+        {!isAvatar && (
           <>
-            {!isAvatar && (
-              <>
-                <b className="edit-profile-media__heading">
-                  {t("edit_profile_layout")}
-                </b>
-                <EditProfileLayouts
-                  value={background}
-                  image={shown}
-                  onChange={(next) => change({ background: next })}
-                />
-              </>
-            )}
-            {hasImages && (
-              <>
-                <b className="edit-profile-media__heading">
-                  {t(
-                    isAvatar ? "edit_profile_tab_avatar" : "edit_profile_image"
-                  )}
-                </b>
-                {isAvatar ? (
-                  <EditProfilePhotos
-                    onUpload={() => void upload()}
-                    onPickPixel={(url) => void pickPixel(url)}
-                  />
-                ) : (
-                  <EditProfileBanners
-                    onUpload={() => void upload()}
-                    onPickArt={(url) => void pickGameArt(url)}
-                  />
-                )}
-                <p className="edit-profile-media__hint">
-                  {t(
-                    isAvatar && hasActiveSubscription
-                      ? "edit_profile_avatar_hint_cloud"
-                      : `edit_profile_${kind}_hint`
-                  )}
-                </p>
-                {isAnimatedPick && (
-                  <p className="edit-profile-media__hint">
-                    {t("edit_profile_animated_hint")}
-                  </p>
-                )}
-              </>
-            )}
-            {!isAvatar && (
-              <EditProfileBackgroundOptions
-                value={background}
-                hasImage={Boolean(shown)}
-                onChange={(next) => change({ background: next })}
-              />
-            )}
+            <b className="edit-profile-media__heading">
+              {t("edit_profile_layout")}
+            </b>
+            <EditProfileLayouts
+              value={background}
+              image={shown}
+              onChange={(next) => change({ background: next })}
+            />
           </>
+        )}
+
+        <b className="edit-profile-media__heading">
+          {t(isAvatar ? "edit_profile_tab_avatar" : "edit_profile_image")}
+        </b>
+        {isAvatar ? (
+          <EditProfilePhotos
+            onUpload={() => void upload()}
+            onPickPixel={(url) => void pickPixel(url)}
+          />
+        ) : (
+          <EditProfileBanners
+            onUpload={() => void upload()}
+            onPickArt={(url) => void pickGameArt(url)}
+          />
+        )}
+        {isAvatar && (
+          <p className="edit-profile-media__hint">
+            {t(
+              hasActiveSubscription
+                ? "edit_profile_avatar_hint_cloud"
+                : "edit_profile_avatar_hint"
+            )}
+          </p>
+        )}
+        {isAnimatedPick && (
+          <p className="edit-profile-media__hint">
+            {t("edit_profile_animated_hint")}
+          </p>
+        )}
+
+        {!isAvatar && (
+          <EditProfileBackgroundOptions
+            value={background}
+            hasImage={Boolean(shown)}
+            onChange={(next) => change({ background: next })}
+          />
         )}
       </fieldset>
     </TrayPanel>
