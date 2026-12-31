@@ -6,6 +6,7 @@ import {
   createPagePainter,
   PAGE_OVERSAMPLE,
   runAnimation,
+  tiltedPainter,
   type PagePainter,
 } from "./bmw-page-paint";
 
@@ -17,6 +18,7 @@ const SCROLL_HEIGHT = 540;
 const SHEET_WIDTH = 290;
 const SHEET_HEIGHT = 466;
 const SEAL_PICTURE_PX = 1024;
+const NO_PERSPECTIVE = window.matchMedia("(-webkit-transform-3d: 0)").matches;
 
 const sealPercent = (px: number) => `${(px / SEAL_PICTURE_PX) * 100}%`;
 
@@ -82,12 +84,13 @@ function PageImage({
     1,
   ].map((value) => Number(value.toFixed(7)));
 
-  const animated = animate && id !== null && view.has(`o${id}`);
+  const animated =
+    (animate || NO_PERSPECTIVE) && id !== null && view.has(`o${id}`);
   const [drawing, setDrawing] = useState(animated);
 
   useEffect(() => {
     if (!leaving) return;
-    const box = frame.current;
+    const box = NO_PERSPECTIVE ? root.current : frame.current;
     const painter = pen.current;
     if (!box || !painter) {
       onGone();
@@ -120,7 +123,7 @@ function PageImage({
     if (!node || !box || !animated || id === null) return;
     let cancelled = false;
     let painter: PagePainter | null = null;
-    const returning = seen.has(id);
+    const quick = !animate || seen.has(id);
     setDrawing(true);
     const alive = () => !cancelled && node.isConnected;
     const showPicture = () => {
@@ -152,14 +155,23 @@ function PageImage({
         width: w,
         height: t,
       });
+      if (NO_PERSPECTIVE) {
+        painter = tiltedPainter(
+          painter,
+          journal.q[sheet ? 1 : 0],
+          k,
+          SCROLL_WIDTH * k,
+          h
+        );
+      }
       if (!alive()) return;
       painter.paint(0);
-      box.append(painter.canvas);
+      (NO_PERSPECTIVE ? node : box).append(painter.canvas);
       pen.current = painter;
       const current = painter;
       current.canvas.oncontextlost = showPicture;
-      await runAnimation(alive, returning ? AGAIN_MS : FIRST_MS, (p) =>
-        current.paint(returning ? 1 - (1 - p) ** 3 : p)
+      await runAnimation(alive, quick ? AGAIN_MS : FIRST_MS, (p) =>
+        current.paint(quick ? 1 - (1 - p) ** 3 : p)
       );
       seen.add(id);
     };
@@ -179,6 +191,7 @@ function PageImage({
       setDrawing(false);
     };
   }, [
+    animate,
     animated,
     id,
     leaving,
@@ -190,6 +203,9 @@ function PageImage({
     sheet,
     seen,
     view,
+    journal.q,
+    k,
+    h,
     w,
     t,
   ]);

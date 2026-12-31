@@ -106,7 +106,7 @@ function loadFonts(base: string, index: AssetIndex) {
 function loadIndex(base: string): Promise<AssetIndex | null> {
   const cached = indexes.get(base);
   if (cached) return cached;
-  const promise = fetch(`${base}/index.json`)
+  const promise = fetch(`${base}/index.json`, { cache: "no-cache" })
     .then((response) => (response.ok ? response.json() : null))
     .then((json: unknown) => {
       if (!isAssetIndex(json)) return null;
