@@ -38,7 +38,10 @@ The launcher still installs the plugin and updates it when it starts.
 
 Decky gives `Hydra/` and `plugin.json` to root, so the plugin can't replace
 everything. A release that changes `main.py` or `plugin.json`, or adds a file or
-folder next to them, reaches people through the launcher only.
+folder next to them, reaches people through the launcher only. The zip's
+`package.json` has only what Decky and the launcher read, filled up with spaces
+to 512 bytes: it is written over in place, and one disk sector is never written
+by halves.
 
 ## Usage data
 

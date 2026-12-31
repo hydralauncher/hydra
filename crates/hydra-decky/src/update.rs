@@ -32,6 +32,11 @@ const ZIP_FOLDER: &str = "Hydra";
 /// The plugin's folders whose files it may replace.
 const FOLDERS: &[&str] = &["bin", "dist", "py_modules"];
 const PACKAGE: &str = "package.json";
+/// The length of every release's `package.json`, spaces included (the release
+/// workflow writes it): one disk sector. Decky doesn't load a plugin whose
+/// `package.json` is cut short, and this one is written in place. Neither its
+/// size nor a second sector can be lost on the way then.
+const PACKAGE_BYTES: usize = 512;
 /// Says nothing the plugin runs on.
 const LICENSE: &str = "LICENSE";
 const NEW_SUFFIX: &str = ".new";
@@ -55,6 +60,22 @@ fn plugin_dir() -> Result<PathBuf, String> {
         .filter(|dir| !dir.is_empty())
         .map(PathBuf::from)
         .ok_or_else(|| "DECKY_PLUGIN_DIR isn't set".to_string())
+}
+
+/// The version Decky loaded, or nothing when it didn't say.
+fn loaded_version() -> String {
+    std::env::var("HYDRA_DECKY_VERSION").unwrap_or_default()
+}
+
+/// The version to update from: the one on the disk. The one Decky loaded
+/// stands in for it when it can't be read, so that the update repairs it.
+fn current_version(plugin: &Path) -> Result<String, String> {
+    installed_version(plugin).or_else(|error| {
+        log::warn!("{error}");
+        Some(loaded_version())
+            .filter(|loaded| !loaded.is_empty())
+            .ok_or(error)
+    })
 }
 
 /// The version of the files on the disk. The one Decky loaded can be older.
@@ -126,8 +147,8 @@ pub fn fetch(state_dir: &Path) -> Res<Value> {
 }
 
 fn try_fetch(state_dir: &Path) -> Result<&'static str, String> {
-    let installed = installed_version(&plugin_dir()?)?;
-    let loaded = std::env::var("HYDRA_DECKY_VERSION").unwrap_or_default();
+    let installed = current_version(&plugin_dir()?)?;
+    let loaded = loaded_version();
     if !loaded.is_empty() && loaded != installed {
         return Ok("installed");
     }
@@ -169,7 +190,7 @@ fn try_install(state_dir: &Path) -> Result<(), String> {
         .ok_or_else(|| "this build has no update key".to_string())?;
     let release = open(&update, &key)?;
     let plugin = plugin_dir()?;
-    let installed = installed_version(&plugin)?;
+    let installed = current_version(&plugin)?;
     if manifest::is_newer(release.version(), &installed) {
         let zip = zip_of(&release, &folder)?;
         let unpacked = folder.join("unpacked");
@@ -247,6 +268,12 @@ fn replace(release: &Path, plugin: &Path) -> Result<(), String> {
         }
     }
     let package = std::fs::read(release.join(PACKAGE)).map_err(error_at(release))?;
+    let old = std::fs::metadata(plugin.join(PACKAGE)).map_err(error_at(plugin))?;
+    if package.len() != PACKAGE_BYTES || old.len() != PACKAGE_BYTES as u64 {
+        return Err(format!(
+            "{PACKAGE} isn't {PACKAGE_BYTES} bytes: the launcher installs this release"
+        ));
+    }
 
     let written = files
         .iter()
@@ -261,23 +288,33 @@ fn replace(release: &Path, plugin: &Path) -> Result<(), String> {
         let target = plugin.join(file);
         std::fs::rename(beside(&target), &target).map_err(error_at(&target))?;
     }
-    overwrite(&plugin.join(PACKAGE), package)
+    // the new version must not reach the disk before its files
+    for folder in files.iter().filter_map(|file| file.parent()) {
+        sync_folder(&plugin.join(folder))?;
+    }
+    overwrite(&plugin.join(PACKAGE), &package)
 }
 
-/// Writes over a file whose folder is root's, so nothing can be renamed to it.
-/// One write, padded to the old length: cut short, no half of the old JSON
-/// stays behind the new.
-fn overwrite(path: &Path, mut text: Vec<u8>) -> Result<(), String> {
-    let old = std::fs::metadata(path).map_err(error_at(path))?.len();
-    let old = usize::try_from(old).unwrap_or_default();
-    if text.len() < old {
-        text.resize(old, b'\n');
-    }
+#[cfg(unix)]
+fn sync_folder(folder: &Path) -> Result<(), String> {
+    std::fs::File::open(folder)
+        .and_then(|folder| folder.sync_all())
+        .map_err(error_at(folder))
+}
+
+#[cfg(not(unix))]
+fn sync_folder(_: &Path) -> Result<(), String> {
+    Ok(())
+}
+
+/// Writes over a file whose folder is root's, so nothing can be renamed to it
+/// ([`PACKAGE_BYTES`]).
+fn overwrite(path: &Path, text: &[u8]) -> Result<(), String> {
     std::fs::OpenOptions::new()
         .write(true)
         .open(path)
         .and_then(|mut file| {
-            file.write_all(&text)?;
+            file.write_all(text)?;
             file.sync_all()
         })
         .map_err(error_at(path))
@@ -290,6 +327,11 @@ mod tests {
     /// `tools/release/decky_manifest.py`, with a key made for this test.
     const UPDATE: &str = r#"{"manifest": "{\"product\": \"decky-plugin\", \"version\": \"1.2.3\", \"size\": 9, \"sha512\": \"oLXgh7WtWAzq1W4ucbo9e9jeycBfNe/xZEfi/U2lppVb0sFISNWEjP4Bjb2LLUQKb10/IlEXhWLPPbhesvcA9A==\"}", "signature": "FiUfWZi8xDfamFaces5twiMIJa4Fde3F7AmvJOHc1SkAospoOwbeQv1QGjTEIva9j6CldTz2SK2saLOcR1SkBA=="}"#;
     const KEY: &str = "1klq6l3umtD9vBbxEjyJJcevnaw2spwfTbKSfih6S9A=";
+
+    fn package(version: &str) -> String {
+        let text = format!("{{\"version\":\"{version}\"}}");
+        format!("{text:<width$}\n", width = PACKAGE_BYTES - 1)
+    }
 
     struct Folders {
         root: PathBuf,
@@ -309,12 +351,8 @@ mod tests {
                 folders.write(folder, "dist/index.js", version);
                 folders.write(folder, "py_modules/hydra_plugin.py", version);
             }
-            folders.write(
-                "old",
-                PACKAGE,
-                "{ \"version\": \"1.2.0\", \"scripts\": {} }",
-            );
-            folders.write("new", PACKAGE, "{ \"version\": \"1.10.0\" }");
+            folders.write("old", PACKAGE, &package("1.2.0"));
+            folders.write("new", PACKAGE, &package("1.10.0"));
             folders
         }
 
@@ -389,6 +427,27 @@ mod tests {
             assert_eq!(folders.old(file), "1.2.0", "{file}");
         }
         assert!(folders.old(PACKAGE).contains("1.2.0"));
+    }
+
+    #[test]
+    fn a_package_json_of_another_length_is_refused_whole() {
+        for folder in ["old", "new"] {
+            let folders = Folders::new("length");
+            folders.write(folder, PACKAGE, "{\"version\":\"1.2.0\"}");
+            assert!(folders.update().is_err(), "{folder}");
+            assert_eq!(folders.old("dist/index.js"), "1.2.0", "{folder}");
+            assert!(folders.old(PACKAGE).contains("1.2.0") && !folders.leftovers());
+        }
+    }
+
+    #[test]
+    fn an_update_repairs_a_broken_package_json() {
+        let folders = Folders::new("repairs");
+        folders.write("old", PACKAGE, &" ".repeat(PACKAGE_BYTES));
+        assert!(installed_version(&folders.root.join("old")).is_err());
+        folders.update().unwrap();
+        let installed = installed_version(&folders.root.join("old"));
+        assert_eq!(installed.as_deref(), Ok("1.10.0"));
     }
 
     #[test]

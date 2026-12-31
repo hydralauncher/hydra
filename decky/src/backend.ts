@@ -95,6 +95,8 @@ export interface Update {
   update: "none" | "ready" | "installed";
 }
 
+/** The backend still has a session to end or to count. */
+export const isBusy = callable<[], boolean>("busy");
 export const fetchUpdate = callable<[], Answer<Update>>("update_fetch");
 export const installUpdate = callable<[], Answer<Update>>("update_install");
 

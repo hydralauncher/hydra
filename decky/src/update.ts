@@ -1,7 +1,7 @@
 // The plugin's own updates (crates/hydra-decky, update.rs): downloaded while
 // Steam runs, installed while the player does nothing with the plugin.
 
-import { fetchUpdate, installUpdate, logProblem } from "./backend";
+import { fetchUpdate, installUpdate, isBusy, logProblem } from "./backend";
 import { nothingRuns } from "./sessions";
 import { nothingShown } from "./usage";
 
@@ -17,19 +17,23 @@ interface DeckyBackend {
   call(route: string, ...args: unknown[]): Promise<unknown>;
 }
 
-const isIdle = () => nothingRuns() && nothingShown();
+// The panel is asked again after the backend: it can open while that answers.
+const isIdle = async () => nothingRuns() && !(await isBusy()) && nothingRuns() && nothingShown();
 
-/** Returns how long until the next look. 0: as soon as the player is idle again. */
-async function update(): Promise<number> {
+/**
+ * Returns how long until the next look. 0: as soon as the player is idle again.
+ * `mayGoOn` is asked after each wait: this copy can be retired meanwhile.
+ */
+async function update(mayGoOn: () => Promise<boolean>): Promise<number> {
   let answer = await fetchUpdate();
   if (answer.ok && answer.data.update === "ready") {
     // the download can take minutes
-    if (!isIdle()) return 0;
+    if (!(await mayGoOn())) return 0;
     answer = await installUpdate();
   }
   if (!answer.ok) return RETRY_MS;
   if (answer.data.update === "installed") {
-    if (!isIdle()) return 0;
+    if (!(await mayGoOn())) return 0;
     // What Decky's own "Reload" does. This copy goes, the new one takes over.
     const { DeckyBackend } = window as unknown as { DeckyBackend?: DeckyBackend };
     await DeckyBackend?.call("loader/reload_plugin", "Hydra");
@@ -41,12 +45,14 @@ async function update(): Promise<number> {
 export function keepUpdated(): () => void {
   let next = 0;
   let looking = false;
+  let stopped = false;
+  const mayGoOn = async () => !stopped && (await isIdle()) && !stopped;
   const look = async () => {
-    if (looking || Date.now() < next || !isIdle()) return;
+    if (looking || Date.now() < next) return;
     looking = true;
     let wait = RETRY_MS;
     try {
-      wait = await update();
+      wait = (await mayGoOn()) ? await update(mayGoOn) : 0;
     } catch (error) {
       void logProblem(`update: ${String(error)}`).catch(() => undefined);
     } finally {
@@ -57,6 +63,7 @@ export function keepUpdated(): () => void {
   const first = window.setTimeout(() => void look(), FIRST_LOOK_MS);
   const ticks = window.setInterval(() => void look(), TICK_MS);
   return () => {
+    stopped = true;
     window.clearTimeout(first);
     window.clearInterval(ticks);
   };

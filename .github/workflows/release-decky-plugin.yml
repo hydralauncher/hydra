@@ -302,7 +302,15 @@ jobs:
           plugin="$RUNNER_TEMP/package/Hydra"
           mkdir -p "$plugin/bin" "$plugin/dist" "$plugin/py_modules"
           cp "$RUNNER_TEMP/frontend/index.js" "$plugin/dist/"
-          cp decky/main.py decky/plugin.json decky/package.json LICENSE "$plugin/"
+          cp decky/main.py decky/plugin.json LICENSE "$plugin/"
+          # what Decky and the launcher read, always 512 bytes: a plugin that
+          # updates itself writes over it in place (hydra-decky's update.rs)
+          package=$(jq -c '{name, version, type}' decky/package.json)
+          printf '%-511s\n' "$package" > "$plugin/package.json"
+          if [ "$(stat -c %s "$plugin/package.json")" != 512 ]; then
+            echo "::error::package.json isn't 512 bytes"
+            exit 1
+          fi
           cp decky/py_modules/*.py "$plugin/py_modules/"
           cp "$RUNNER_TEMP/backend/hydra-decky" "$plugin/bin/"
           # artifacts lose the executable bit; the zip keeps it

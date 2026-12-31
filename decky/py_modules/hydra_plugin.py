@@ -277,6 +277,14 @@ class Plugin:
 
     # ---- the plugin's own updates (crates/hydra-decky, update.rs)
 
+    async def busy(self):
+        """
+        A session runs, starts, ends, or waits to end: loading the plugin again
+        now would lose what only this process knows of it.
+        """
+        locked = any(lock.locked() for lock in self.game_locks.values())
+        return bool(self.sessions or self.closing or locked)
+
     async def update_fetch(self):
         # Outside the database's lock: the network can be slow.
         return await self._execute("update-fetch")
