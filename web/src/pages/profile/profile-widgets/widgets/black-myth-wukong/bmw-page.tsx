@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import cn from "classnames";
 import { useBmw } from "./bmw-view";
 import type { BmwJournal } from "./bmw-types";
@@ -153,6 +154,9 @@ function PageImage({
         current.paint(returning ? 1 - (1 - p) ** 3 : p)
       );
       seen.add(id);
+      await Promise.allSettled(
+        [...box.querySelectorAll("img")].map((image) => image.decode())
+      );
     };
     const observer = new IntersectionObserver(
       (entries) => {
@@ -162,8 +166,8 @@ function PageImage({
           .catch(() => undefined)
           .finally(() => {
             if (cancelled) return;
+            flushSync(() => setDrawing(false));
             painter?.canvas.remove();
-            setDrawing(false);
           });
       },
       { threshold: DRAW_VISIBILITY_THRESHOLD }
@@ -217,6 +221,7 @@ function PageImage({
             className={cn("bmw-dyi", { "bmw-ink": inked })}
             src={view.url(name)}
             alt=""
+            decoding="sync"
             draggable={false}
           />
         )}
@@ -225,6 +230,7 @@ function PageImage({
             className="bmw-dyr"
             src={view.url(ringName)}
             alt=""
+            decoding="sync"
             style={{
               left: sealPercent(ring[0]),
               top: sealPercent(ring[1]),

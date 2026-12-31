@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import cn from "classnames";
 import { createBmwWidget, Pane, type CardProps } from "./bmw-widget";
 import {
@@ -33,6 +34,39 @@ const visited = (data: Record<string, unknown>, tables: BmwTables) => {
   );
   return tables.medo.filter((id) => got.has(id));
 };
+
+function Picture({
+  selected,
+  box: [left, top, width, height],
+}: Readonly<{ selected: number; box: NonNullable<MedDesign["d"]> }>) {
+  const { tables, T, url } = useBmw();
+  const [shown, setShown] = useState(selected);
+  const next = url(`mb${selected}`);
+  useEffect(() => {
+    let cancelled = false;
+    const image = new Image();
+    image.src = next;
+    const show = () => {
+      if (!cancelled) setShown(selected);
+    };
+    image.decode().then(show, show);
+    return () => {
+      cancelled = true;
+    };
+  }, [next, selected]);
+  const spot = tables.med[shown];
+  return (
+    <div
+      className="bmw-mb"
+      style={{ left, top, width, height, ...bg(url(`mb${shown}`)) }}
+    >
+      <div>
+        <b>{T(spot.n)}</b>
+        <span>{T(tables.chap[spot.c]?.p)}</span>
+      </div>
+    </div>
+  );
+}
 
 function MedCard({ data, v }: Readonly<CardProps<MedDesign>>) {
   const view = useBmw();
@@ -114,21 +148,7 @@ function MedCard({ data, v }: Readonly<CardProps<MedDesign>>) {
           )}
         </ArrowKeys>
         {v.d ? (
-          <div
-            className="bmw-mb"
-            style={{
-              left: v.d[0],
-              top: v.d[1],
-              width: v.d[2],
-              height: v.d[3],
-              ...bg(view.url(`mb${selected}`)),
-            }}
-          >
-            <div>
-              <b>{T(spot.n)}</b>
-              <span>{T(tables.chap[spot.c]?.p)}</span>
-            </div>
-          </div>
+          <Picture selected={selected} box={v.d} />
         ) : (
           <div
             className="bmw-cap"

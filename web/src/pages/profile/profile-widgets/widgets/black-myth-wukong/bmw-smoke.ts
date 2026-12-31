@@ -9,6 +9,7 @@ const VERTEX =
   "#version 300 es\nout vec4 v5;void main(){vec2 p=vec2(gl_VertexID&1,gl_VertexID>>1)*2.;v5=vec4(p.x,p.y*10.44,1.,1.);gl_Position=vec4(p*2.-1.,0.,1.);}";
 
 const MAX_PIXEL_RATIO = 2;
+const RELEASE_DELAY_MS = 200;
 
 export const isSmokeSource = (value: unknown): value is SmokeSource =>
   isRecord(value) &&
@@ -110,7 +111,7 @@ export function startSmoke(canvas: HTMLCanvasElement, source: SmokeSource) {
     stopped = true;
     observer.disconnect();
     if (frame) cancelAnimationFrame(frame);
-    release();
+    window.setTimeout(release, RELEASE_DELAY_MS);
   }
   return stop;
 }
