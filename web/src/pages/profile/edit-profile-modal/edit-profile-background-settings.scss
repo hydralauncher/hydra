@@ -1,7 +1,6 @@
 @use "../../../scss/globals.scss";
 
 $sketch-tile: rgba(208, 209, 215, 0.2);
-$switch-transition-duration: 0.2s;
 
 .edit-profile-background {
   &__sketch {
@@ -81,18 +80,6 @@ $switch-transition-duration: 0.2s;
     &--page &-body b {
       background: rgba(38, 38, 38, 0.92);
     }
-
-    &--none &-body {
-      top: 18px;
-    }
-
-    &--panel &-body {
-      padding: 5px 5px 0;
-      border: 1px solid rgba(255, 255, 255, 0.35);
-      border-bottom: 0;
-      border-radius: 4px 4px 0 0;
-      background: rgba(20, 20, 20, 0.8);
-    }
   }
 
   &__options {
@@ -127,55 +114,12 @@ $switch-transition-duration: 0.2s;
     }
 
     input {
-      width: 220px;
+      width: 170px;
       min-width: 0;
       height: 20px;
       margin: 0;
       accent-color: globals.$muted-color;
       cursor: pointer;
-
-      @include globals.phone {
-        width: 130px;
-      }
-    }
-  }
-
-  &__switch {
-    position: relative;
-    flex: none;
-    width: 36px;
-    height: 20px;
-    padding: 0;
-    border: 0;
-    border-radius: 10px;
-    background: rgba(255, 255, 255, 0.2);
-    cursor: pointer;
-    transition: background-color ease $switch-transition-duration;
-
-    &::after {
-      content: "";
-      position: absolute;
-      top: 2px;
-      left: 2px;
-      width: 16px;
-      height: 16px;
-      border-radius: 50%;
-      background: globals.$muted-color;
-      transition: transform ease $switch-transition-duration;
-    }
-
-    &[aria-checked="true"] {
-      background: globals.$muted-color;
-
-      &::after {
-        transform: translateX(16px);
-        background: globals.$dark-background-color;
-      }
-    }
-
-    &:focus-visible {
-      outline: 2px solid globals.$focus-color;
-      outline-offset: 2px;
     }
   }
 }

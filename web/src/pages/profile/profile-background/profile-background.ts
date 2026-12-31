@@ -8,7 +8,6 @@ export interface ProfileBackgroundSettings {
   mode: ProfileBackgroundMode;
   dim: number;
   blur: number;
-  hasPanel: boolean;
 }
 
 /** An API without these fields leaves every profile on the banner. */
@@ -18,7 +17,6 @@ export const getBackgroundSettings = (
   mode: profile?.backgroundMode ?? "BANNER",
   dim: profile?.backgroundDim ?? BACKGROUND_DIM_DEFAULT,
   blur: profile?.backgroundBlur ?? 0,
-  hasPanel: profile?.backgroundPanel ?? false,
 });
 
 export const isSameBackground = (

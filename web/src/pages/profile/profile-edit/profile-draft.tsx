@@ -114,7 +114,6 @@ const buildProfilePatch = async (
     patch.backgroundMode = background.mode;
     patch.backgroundDim = background.dim;
     patch.backgroundBlur = background.blur;
-    patch.backgroundPanel = background.hasPanel;
   }
   if (avatar?.origin === "recent") {
     patch.recentProfileImageUrl = avatar.path;

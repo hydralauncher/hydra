@@ -1,4 +1,3 @@
-import { useId } from "react";
 import { useTranslation } from "react-i18next";
 import cn from "classnames";
 import type { ProfileBackgroundMode } from "@types";
@@ -45,10 +44,7 @@ export function EditProfileLayouts({
           <span
             className={cn(
               "edit-profile-background__sketch",
-              `edit-profile-background__sketch--${mode.toLowerCase()}`,
-              {
-                "edit-profile-background__sketch--panel": value.hasPanel,
-              }
+              `edit-profile-background__sketch--${mode.toLowerCase()}`
             )}
             aria-hidden="true"
           >
@@ -70,43 +66,26 @@ export function EditProfileLayouts({
   );
 }
 
-export function EditProfileBackgroundOptions({
+export function EditProfileBackgroundSliders({
   value,
-  hasImage,
   onChange,
-}: Readonly<BackgroundSettingsProps & { hasImage: boolean }>) {
+}: Readonly<BackgroundSettingsProps>) {
   const { t } = useTranslation("user_profile");
-  const panelLabelId = useId();
 
   return (
     <div className="edit-profile-background__options">
-      <div className="edit-profile-background__row">
-        <span id={panelLabelId}>{t("edit_profile_panel")}</span>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={value.hasPanel}
-          aria-labelledby={panelLabelId}
-          className="edit-profile-background__switch"
-          onClick={() => onChange({ ...value, hasPanel: !value.hasPanel })}
-        />
-      </div>
-      {value.mode === "PAGE" && hasImage && (
-        <>
-          <PercentSlider
-            label={t("edit_profile_darken")}
-            value={value.dim}
-            max={BACKGROUND_DIM_MAX}
-            onChange={(dim) => onChange({ ...value, dim })}
-          />
-          <PercentSlider
-            label={t("edit_profile_blur")}
-            value={value.blur}
-            max={BACKGROUND_BLUR_MAX}
-            onChange={(blur) => onChange({ ...value, blur })}
-          />
-        </>
-      )}
+      <PercentSlider
+        label={t("edit_profile_darken")}
+        value={value.dim}
+        max={BACKGROUND_DIM_MAX}
+        onChange={(dim) => onChange({ ...value, dim })}
+      />
+      <PercentSlider
+        label={t("edit_profile_blur")}
+        value={value.blur}
+        max={BACKGROUND_BLUR_MAX}
+        onChange={(blur) => onChange({ ...value, blur })}
+      />
     </div>
   );
 }

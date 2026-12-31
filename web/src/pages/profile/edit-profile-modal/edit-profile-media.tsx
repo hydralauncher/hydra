@@ -10,7 +10,7 @@ import { centered } from "../profile-edit/image-adjust";
 import { useProfileDraft, type MediaKind } from "../profile-edit/profile-draft";
 import { TrayPanel } from "../profile-widgets/edit/tray-panel";
 import {
-  EditProfileBackgroundOptions,
+  EditProfileBackgroundSliders,
   EditProfileLayouts,
 } from "./edit-profile-background-settings";
 import { EditProfileBanners } from "./edit-profile-banners";
@@ -164,10 +164,9 @@ export function EditProfileMedia({ kind }: Readonly<{ kind: MediaKind }>) {
           </p>
         )}
 
-        {!isAvatar && (
-          <EditProfileBackgroundOptions
+        {!isAvatar && background.mode === "PAGE" && shown && (
+          <EditProfileBackgroundSliders
             value={background}
-            hasImage={Boolean(shown)}
             onChange={(next) => change({ background: next })}
           />
         )}
