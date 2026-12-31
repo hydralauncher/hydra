@@ -106,7 +106,7 @@ export interface PagePainter {
   paint: (t: number) => void;
 }
 
-export const PAGE_OVERSAMPLE = 2;
+export const PAGE_OVERSAMPLE = 1.6;
 
 const TILE_W = 112;
 const TILE_H = 180;

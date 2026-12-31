@@ -52,8 +52,8 @@ function PageImage({
   const pen = useRef<PagePainter | null>(null);
 
   const k = h / SCROLL_HEIGHT;
-  const w = Math.round(SHEET_WIDTH * k) * PAGE_OVERSAMPLE;
-  const t = Math.round(SHEET_HEIGHT * k) * PAGE_OVERSAMPLE;
+  const w = Math.round(SHEET_WIDTH * k * PAGE_OVERSAMPLE);
+  const t = Math.round(SHEET_HEIGHT * k * PAGE_OVERSAMPLE);
   const name = id === null ? "" : `j${id}`;
   const ring = id === null ? undefined : journal.ring[id];
   const sheet = id !== null && journal.pc.includes(id);
