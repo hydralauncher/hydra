@@ -33,6 +33,8 @@ pub struct Downloads {
     pub revision: u64,
     /// The game ids the torrent engine seeds.
     pub seeding: Vec<String>,
+    /// What each of them uploads: (bytes per second, peers).
+    pub seed_rates: HashMap<String, (f64, u64)>,
     /// The PS4 PKG job running now (extracting a game or applying an
     /// update), shown like a download extracting.
     pub ps4_pkg_job: Option<hydra_emulators::ps4_pkg::job::JobEvent>,
@@ -363,14 +365,24 @@ fn on_event(event: Event, cx: &mut App) {
             );
         }
         Event::SeedingStatus(seeds) => {
-            let seeding: Vec<String> = seeds
+            let seeds: Vec<_> = seeds
                 .into_iter()
                 .filter(|s| s.status == hydra_downloads::manager::TORRENT_SEEDING)
-                .map(|s| s.game_id)
                 .collect();
+            let seed_rates: HashMap<String, (f64, u64)> = seeds
+                .iter()
+                .map(|s| (s.game_id.clone(), (s.upload_speed, s.num_peers)))
+                .collect();
+            let seeding: Vec<String> = seeds.into_iter().map(|s| s.game_id).collect();
             // every 2 seconds: only a change redraws the views
-            if state(cx).is_some_and(|s| s.read(cx).seeding != seeding) {
-                update(cx, |d, _| d.seeding = seeding);
+            if state(cx).is_some_and(|s| {
+                let s = s.read(cx);
+                s.seeding != seeding || s.seed_rates != seed_rates
+            }) {
+                update(cx, |d, _| {
+                    d.seeding = seeding;
+                    d.seed_rates = seed_rates;
+                });
             }
         }
         Event::Verifications(verifications) => {

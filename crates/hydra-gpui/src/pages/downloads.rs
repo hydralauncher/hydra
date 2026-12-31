@@ -35,8 +35,8 @@ use crate::{shell, ui_thread};
 const MAX_SPEED_HISTORY: usize = 300;
 const CHART_BACKGROUND: [u8; 3] = [0x1a, 0x1a, 0x1a];
 const COLOR_DISTANCE_THRESHOLD: f64 = 28.0;
-/// The line under a title that says a verification found damage.
-const DAMAGED_TEXT: u32 = 0xff8a9e;
+/// The mark beside a row's size when a verification found damage.
+const DAMAGED_MARK: u32 = 0xff8a9e;
 
 struct Entry {
     id: String,
@@ -108,6 +108,46 @@ pub fn format_progress(progress: f64, digits: usize) -> String {
         return format!("{}%", percentage.floor() as i64);
     }
     format!("{fixed}%")
+}
+
+/// A row's state beside its size: a mark and the state, then `detail` in
+/// grey as a piece of its own (the line drops it when it doesn't fit).
+fn status_line(
+    mark: &str,
+    mark_color: u32,
+    label: SharedString,
+    detail: Option<SharedString>,
+) -> Vec<gpui::Div> {
+    let state = div()
+        .h(px(18.))
+        .flex_none()
+        .flex()
+        .items_center()
+        .gap(px(6.))
+        .child(
+            svg()
+                .path(icon(mark))
+                .size(px(14.))
+                .text_color(hex(mark_color)),
+        )
+        .child(
+            div()
+                .text_size(px(13.))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(hex(theme::MUTED))
+                .child(label),
+        );
+    let detail = detail.map(|detail| {
+        div()
+            .h(px(18.))
+            .flex_none()
+            .flex()
+            .items_center()
+            .text_size(px(13.))
+            .text_color(theme::hsla(white(0.62)))
+            .child(detail)
+    });
+    std::iter::once(state).chain(detail).collect()
 }
 
 /// Bytes per second as Mbps (one decimal, truncated), or as a byte size per
@@ -1540,6 +1580,34 @@ impl DownloadsPage {
                         s.bg(theme::rgba8(0x12, 0x12, 0x12, 0.1))
                     }),
             );
+        // beside the size: a mark and the state, then a detail in grey
+        let row_status: Vec<gpui::Div> = if let Some(bytes) = damaged {
+            status_line(
+                "alert-14",
+                DAMAGED_MARK,
+                tr_with(
+                    "downloads.verify_damaged",
+                    &[("size", crate::data::format_bytes(bytes).into())],
+                ),
+                Some(tr("downloads.verify_damaged_hint")),
+            )
+        } else if seeding {
+            let rate = state
+                .seed_rates
+                .get(&entry.id)
+                .filter(|(speed, peers)| *speed > 0.0 && *peers > 0)
+                .map(|(speed, peers)| {
+                    let megabytes = app::preference("showDownloadSpeedInMegabytes");
+                    app::tr_count(
+                        "downloads.seeding_rate",
+                        *peers as f64,
+                        &[("speed", format_speed(*speed, megabytes).into())],
+                    )
+                });
+            status_line("upload", theme::MUTED, tr("downloads.seeding"), rate)
+        } else {
+            Vec::new()
+        };
         let info = div()
             .flex_1()
             .min_w_0()
@@ -1593,13 +1661,22 @@ impl DownloadsPage {
                             .child(crate::components::badge::badge(d.name()))
                     }))
                     .child(
+                        // one line: what doesn't fit wraps below and is cut
+                        // off whole (the detail first, it comes last)
                         div()
                             .h(px(18.))
+                            .overflow_hidden()
                             .flex()
+                            .flex_wrap()
+                            .content_start()
                             .items_center()
-                            .gap(px(16.))
+                            .gap_x(px(6.))
+                            .gap_y(px(8.))
                             .child(
                                 div()
+                                    .h(px(18.))
+                                    .flex_none()
+                                    .mr(px(10.))
                                     .flex()
                                     .items_center()
                                     .gap(px(4.))
@@ -1619,40 +1696,7 @@ impl DownloadsPage {
                                             .child(size),
                                     ),
                             )
-                            .when(seeding, |d| {
-                                d.child(
-                                    div()
-                                        .text_size(px(theme::TINY_SIZE))
-                                        .font_weight(FontWeight::BOLD)
-                                        .text_color(hex(theme::SUCCESS))
-                                        .child(tr("downloads.seeding")),
-                                )
-                            })
-                            .children(damaged.map(|bytes| {
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap(px(4.))
-                                    .child(
-                                        svg()
-                                            .path(icon("alert-14"))
-                                            .size(px(14.))
-                                            .text_color(hex(DAMAGED_TEXT)),
-                                    )
-                                    .child(
-                                        div()
-                                            .text_size(px(theme::SMALL_SIZE))
-                                            .font_weight(FontWeight::BOLD)
-                                            .text_color(hex(DAMAGED_TEXT))
-                                            .child(tr_with(
-                                                "downloads.verify_damaged",
-                                                &[(
-                                                    "size",
-                                                    crate::data::format_bytes(bytes).into(),
-                                                )],
-                                            )),
-                                    )
-                            })),
+                            .children(row_status),
                     ),
             );
         let progress_col = (queued_group || checking.is_some()).then(|| {
@@ -2307,6 +2351,7 @@ impl Render for DownloadsPage {
                 extraction: s.extraction.clone(),
                 revision: s.revision,
                 seeding: s.seeding.clone(),
+                seed_rates: s.seed_rates.clone(),
                 ps4_pkg_job: s.ps4_pkg_job.clone(),
                 resuming: s.resuming.clone(),
                 verifications: s.verifications.clone(),
