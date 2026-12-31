@@ -19,10 +19,7 @@ import type { RecompilationSummary } from "./recompilation.types";
 export type FriendRequestAction = "ACCEPTED" | "REFUSED" | "CANCEL";
 
 export type HydraCloudFeature =
-  | "achievements"
-  | "backup"
-  | "achievements-points"
-  | "customization";
+  "achievements" | "backup" | "achievements-points" | "customization";
 
 export interface DiskUsage {
   free: number;
