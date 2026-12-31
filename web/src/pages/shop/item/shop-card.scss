@@ -1,0 +1,187 @@
+@use "../../../scss/globals.scss";
+
+$transition-duration: 0.2s;
+$dots: radial-gradient(
+    circle,
+    rgba(255, 255, 255, 0.06) 0.7px,
+    transparent 1.1px
+  )
+  0 0/8px 8px;
+
+.shop-card {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  gap: 10px;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: none;
+
+    .shop-card__art {
+      outline: 2px solid globals.$focus-color;
+      outline-offset: 2px;
+    }
+  }
+
+  &__art {
+    position: relative;
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    height: 156px;
+    padding: 12px;
+    border: 1px solid globals.$border-color;
+    border-radius: 4px;
+    overflow: hidden;
+    background: $dots, #141414;
+    transition:
+      border-color ease $transition-duration,
+      transform ease $transition-duration,
+      box-shadow ease $transition-duration;
+
+    > .mini {
+      width: min(100%, 208px);
+    }
+  }
+
+  &:hover &__art {
+    border-color: rgba(255, 255, 255, 0.32);
+    transform: translateY(-2px);
+    box-shadow: 0 12px 24px -12px #000;
+  }
+
+  &--in-cart &__art {
+    border-color: globals.$muted-color;
+  }
+
+  &--cloud &__art {
+    border-color: rgba(globals.$cloud-from, 0.35);
+    background:
+      radial-gradient(
+        120% 90% at 50% 0,
+        rgba(globals.$cloud-from, 0.14),
+        transparent 60%
+      ),
+      $dots, #121414;
+  }
+
+  &--cloud:hover &__art {
+    border-color: globals.$cloud-from;
+    box-shadow: 0 12px 28px -12px rgba(globals.$cloud-to, 0.5);
+  }
+
+  &__tag,
+  &__detail {
+    position: absolute;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    box-sizing: border-box;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: 4px;
+    background-color: rgba(13, 13, 13, 0.85);
+    color: globals.$muted-color;
+    font-size: globals.$tiny-font-size;
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+  }
+
+  &__tag {
+    top: 8px;
+    left: 8px;
+
+    &--cart {
+      background-color: globals.$muted-color;
+      color: globals.$dark-background-color;
+    }
+
+    &--example {
+      border: 1px dashed rgba(255, 255, 255, 0.3);
+      color: globals.$body-color;
+    }
+
+    &--cloud {
+      border: 1px solid globals.$cloud-border;
+      background: linear-gradient(
+        133deg,
+        globals.$cloud-from 0%,
+        globals.$cloud-to 100%
+      );
+      box-shadow: inset 0 0 10px globals.$cloud-glow;
+      font-size: globals.$small-font-size;
+      color: #fff;
+    }
+  }
+
+  &__detail {
+    right: 8px;
+    bottom: 8px;
+    color: globals.$body-color;
+    font-weight: 400;
+  }
+
+  &__text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    padding: 0 2px;
+
+    b {
+      overflow: hidden;
+      color: globals.$muted-color;
+      font-size: globals.$body-font-size;
+      font-weight: 500;
+      line-height: 20px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+
+  &__kicker {
+    overflow: hidden;
+    color: globals.$subtle-color;
+    font-size: globals.$small-font-size;
+    line-height: 16px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__price {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 4px;
+    color: globals.$subtle-color;
+    font-size: globals.$hint-font-size;
+    font-weight: 500;
+    line-height: 16px;
+    font-variant-numeric: tabular-nums;
+
+    &--coins {
+      color: globals.$muted-color;
+    }
+
+    &--cloud {
+      align-self: flex-start;
+      background: linear-gradient(
+        90deg,
+        globals.$cloud-from,
+        globals.$cloud-to
+      );
+      background-clip: text;
+      color: transparent;
+      font-weight: 700;
+    }
+  }
+}

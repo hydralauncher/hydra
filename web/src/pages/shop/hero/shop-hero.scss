@@ -1,0 +1,328 @@
+@use "../../../scss/globals.scss";
+
+$hero-height: 452px;
+$phone-hero-height: 360px;
+$fade-duration: 0.45s;
+$dot-hover-duration: 0.15s;
+$slide-duration: 8s;
+
+@keyframes shop-hero-fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+.shop-hero {
+  position: relative;
+  flex: none;
+  height: $hero-height;
+  overflow: hidden;
+  isolation: isolate;
+  background-color: #0d0d0e;
+  container: shop-hero / inline-size;
+
+  @include globals.phone {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+    min-height: $phone-hero-height;
+  }
+
+  &__slide {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity $fade-duration ease,
+      visibility 0s linear $fade-duration;
+
+    @include globals.phone {
+      position: relative;
+      inset: auto;
+      display: grid;
+      grid-area: 1 / 1;
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    &--active {
+      opacity: 1;
+      visibility: visible;
+      transition: opacity $fade-duration ease;
+    }
+
+    &--columns,
+    &--showcase {
+      background: linear-gradient(180deg, #1a1a1a 0, #151515 55%, #0d0d0d 100%);
+
+      .shop-hero__pattern {
+        opacity: 1;
+      }
+
+      .shop-hero__glow {
+        background: radial-gradient(
+          50% 80% at 78% 40%,
+          rgba(240, 241, 247, 0.06),
+          transparent 70%
+        );
+      }
+
+      .shop-hero__text {
+        @container shop-hero (min-width: 1100px) {
+          max-width: 480px;
+        }
+      }
+    }
+
+    &--arc .shop-hero__glow {
+      background: radial-gradient(
+        620px 420px at 74% 50%,
+        rgba(226, 229, 240, 0.15),
+        rgba(226, 229, 240, 0.04) 60%,
+        transparent
+      );
+    }
+
+    &--media .shop-hero__pattern {
+      opacity: 0.3;
+    }
+  }
+
+  &__background,
+  &__pattern,
+  &__glow,
+  &__art {
+    position: absolute;
+    inset: 0;
+    user-select: none;
+    pointer-events: none;
+  }
+
+  &__background::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background:
+      linear-gradient(
+        90deg,
+        rgba(13, 13, 13, 0.94) 0,
+        rgba(13, 13, 13, 0.72) 40%,
+        rgba(13, 13, 13, 0.2) 100%
+      ),
+      linear-gradient(180deg, transparent 55%, #0d0d0d 100%);
+  }
+
+  &__media {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: 0.55;
+    transform: scale(1.04);
+  }
+
+  &__pattern {
+    background: radial-gradient(
+        circle,
+        rgba(255, 255, 255, 0.09) 1px,
+        transparent 1.4px
+      )
+      0 0/16px 16px;
+    mask-image: linear-gradient(
+      180deg,
+      #000 0,
+      rgba(0, 0, 0, 0.6) 55%,
+      transparent 100%
+    );
+    opacity: 0;
+  }
+
+  &__content,
+  &__dots {
+    box-sizing: border-box;
+    max-width: globals.$profile-page-max-width;
+    margin-inline: auto;
+    padding-inline: 32px;
+
+    @include globals.phone {
+      padding-inline: 16px;
+    }
+  }
+
+  &__content {
+    position: relative;
+    height: 100%;
+    padding-top: 72px;
+    pointer-events: none;
+
+    @include globals.phone {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 16px;
+      width: 100%;
+      height: auto;
+      padding-block: 24px 52px;
+    }
+  }
+
+  &__text {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    max-width: 370px;
+    pointer-events: auto;
+
+    h2,
+    p {
+      display: -webkit-box;
+      margin: 0;
+      overflow: hidden;
+      overflow-wrap: anywhere;
+      -webkit-box-orient: vertical;
+    }
+
+    h2 {
+      color: globals.$muted-color;
+      font-size: 36px;
+      line-height: 44px;
+      text-wrap: balance;
+      -webkit-line-clamp: 2;
+    }
+
+    p {
+      color: #a6a8b2;
+      font-size: 15px;
+      line-height: 22px;
+      -webkit-line-clamp: 3;
+    }
+
+    @container shop-hero (max-width: 639px) {
+      max-width: none;
+    }
+
+    @include globals.phone {
+      h2 {
+        font-size: 30px;
+        line-height: 38px;
+      }
+    }
+  }
+
+  &__kicker {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    color: #d0d1d7;
+    font-size: 15px;
+    font-weight: 500;
+    line-height: 20px;
+
+    img {
+      flex: none;
+      width: 20px;
+      height: 20px;
+      border-radius: 4px;
+      object-fit: cover;
+    }
+
+    span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+
+  &__price {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 2px;
+    color: globals.$muted-color;
+    font-size: 24px;
+    font-weight: 800;
+    line-height: 30px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__actions {
+    position: absolute;
+    bottom: 76px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    max-width: calc(100% - 64px);
+    pointer-events: auto;
+
+    .button {
+      min-width: 0;
+      max-width: 100%;
+      overflow-wrap: anywhere;
+    }
+
+    @include globals.phone {
+      position: static;
+      max-width: none;
+
+      .button {
+        padding-inline: 12px;
+      }
+    }
+  }
+
+  &__dots {
+    position: absolute;
+    right: 0;
+    bottom: 30px;
+    left: 0;
+    display: flex;
+    pointer-events: none;
+
+    @include globals.phone {
+      bottom: 20px;
+    }
+
+    button {
+      display: grid;
+      place-items: center;
+      width: 36px;
+      height: 24px;
+      padding: 0 4px;
+      border: none;
+      background: none;
+      pointer-events: auto;
+      cursor: pointer;
+
+      &:first-child {
+        margin-left: -4px;
+      }
+
+      &:hover span {
+        background-color: rgba(255, 255, 255, 0.4);
+        transform: scaleY(1.5);
+      }
+    }
+
+    span {
+      display: block;
+      width: 100%;
+      height: 4px;
+      border-radius: 4px;
+      overflow: hidden;
+      background-color: rgba(255, 255, 255, 0.16);
+      transition:
+        background-color $dot-hover-duration ease,
+        transform $dot-hover-duration ease;
+    }
+
+    i {
+      display: block;
+      height: 100%;
+      background-color: globals.$muted-color;
+      transform-origin: left;
+      animation: shop-hero-fill $slide-duration linear;
+    }
+  }
+}

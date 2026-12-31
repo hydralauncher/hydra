@@ -4,6 +4,11 @@
   flex: none;
   line-height: 0;
 
+  .profile-avatar {
+    border-radius: 4px;
+    overflow: hidden;
+  }
+
   &__frame {
     position: absolute;
     top: 50%;
@@ -12,13 +17,10 @@
     pointer-events: none;
   }
 
-  // Shop cards show only the frame; the photo is already in the item preview.
-  &--frame-only {
-    border-radius: 4px;
-    background-color: rgba(255, 255, 255, 0.035);
-
-    .profile-avatar {
-      opacity: 0;
-    }
+  &__art {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
   }
 }

@@ -27,6 +27,11 @@ $fade-shade-strength: 0.6;
 $glass-color: rgba(13, 13, 13, 0.76);
 $fade-steps: 24;
 // How far below the banner the editor's dots take to reach full strength.
+$framed-avatar-margin: 16px;
+$framed-avatar-margin-short: 12px;
+$framed-avatar-margin-phone: 8px;
+$framed-avatar-radius: 4px;
+$frame-scale: 139%;
 $dots-fade-height: 180px;
 
 @function fade-stops($from, $to) {
@@ -282,6 +287,18 @@ $dots-fade-height: 180px;
     position: relative;
     flex: none;
 
+    &--framed {
+      margin: $framed-avatar-margin;
+
+      @include short-window {
+        margin: $framed-avatar-margin-short;
+      }
+
+      @include globals.phone {
+        margin: $framed-avatar-margin-phone;
+      }
+    }
+
     &--grab {
       cursor: grab;
       touch-action: none;
@@ -342,6 +359,27 @@ $dots-fade-height: 180px;
         height: 70%;
       }
     }
+
+    &--framed {
+      position: relative;
+      border-color: transparent;
+      overflow: visible;
+
+      .profile-avatar,
+      .adjusted-image {
+        border-radius: $framed-avatar-radius;
+      }
+    }
+  }
+
+  &__frame {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: $frame-scale;
+    height: $frame-scale;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
   }
 
   &__text {

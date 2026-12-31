@@ -1,0 +1,88 @@
+@use "../../../scss/globals.scss";
+
+$tile-transition-duration: 0.2s;
+
+.shop-home {
+  display: flex;
+  flex-direction: column;
+  gap: 36px;
+  min-width: 0;
+
+  &__games {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  &__header {
+    h2 {
+      margin: 0;
+      color: globals.$muted-color;
+      font-size: 18px;
+      line-height: 24px;
+    }
+
+    p {
+      margin: 0;
+      color: #a6a8b2;
+      font-size: globals.$hint-font-size;
+      line-height: 20px;
+    }
+  }
+
+  &__tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 12px;
+  }
+
+  &__tile {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    padding: 12px;
+    border: 1px solid globals.$border-color;
+    border-radius: 8px;
+    background-color: #141414;
+    color: globals.$subtle-color;
+    font-family: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition:
+      border-color ease $tile-transition-duration,
+      background-color ease $tile-transition-duration;
+
+    &:hover {
+      border-color: rgba(255, 255, 255, 0.32);
+      background-color: #181818;
+    }
+
+    > span:nth-child(2) {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    b,
+    small {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    b {
+      color: globals.$muted-color;
+      font-size: globals.$body-font-size;
+      font-weight: 700;
+      line-height: 20px;
+    }
+
+    small {
+      font-size: globals.$small-font-size;
+      line-height: 16px;
+    }
+  }
+}

@@ -1,0 +1,90 @@
+$shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath d='M6 0h4v1h-4zM4 1h8v1h-8zM3 2h10v1h-10zM2 3h12v1h-12zM1 4h14v1h-14zM1 5h14v1h-14zM0 6h16v1h-16zM0 7h16v1h-16zM0 8h16v1h-16zM0 9h16v1h-16zM1 10h14v1h-14zM1 11h14v1h-14zM2 12h12v1h-12zM3 13h10v1h-10zM4 14h8v1h-8zM6 15h4v1h-4z'/%3E%3C/svg%3E");
+$edge: #174f96;
+$edge-light: #2473cc;
+
+.shop-coin {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  margin: -2px 0;
+  perspective: 160px;
+
+  &__body {
+    position: relative;
+    display: block;
+    width: 100%;
+    height: 100%;
+    transform: rotateX(8deg) rotateY(-26deg);
+    transform-style: preserve-3d;
+  }
+
+  &__edge,
+  &__face {
+    position: absolute;
+    inset: 0;
+  }
+
+  &__edge {
+    background-color: $edge;
+    mask: $shape center/100% 100% no-repeat;
+
+    &:nth-child(3n + 2) {
+      background-color: $edge-light;
+    }
+  }
+
+  &__spine {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: calc(50% - 2.2px);
+    width: 4.4px;
+    background: linear-gradient(
+      90deg,
+      $edge 0 20%,
+      $edge-light 20% 40%,
+      $edge 40% 60%,
+      $edge-light 60% 80%,
+      $edge 80%
+    );
+    transform: rotateY(90deg);
+  }
+
+  &__face {
+    backface-visibility: hidden;
+    transform: translateZ(2.3px);
+
+    &--back {
+      transform: rotateY(180deg) translateZ(2.3px);
+    }
+
+    &::after,
+    i {
+      content: "";
+      position: absolute;
+      inset: 0;
+      mask: $shape center/100% 100% no-repeat;
+    }
+
+    &::after {
+      background: linear-gradient(
+        125deg,
+        rgba(255, 255, 255, 0.42) 8%,
+        rgba(255, 255, 255, 0) 46%,
+        rgba(3, 20, 60, 0.3) 96%
+      );
+    }
+
+    i {
+      z-index: 1;
+      background: linear-gradient(
+          115deg,
+          rgba(255, 255, 255, 0) 43%,
+          rgba(255, 255, 255, 0.8) 49%,
+          rgba(255, 255, 255, 0.8) 51%,
+          rgba(255, 255, 255, 0) 57%
+        )
+        130% 0/300% 100% no-repeat;
+    }
+  }
+}

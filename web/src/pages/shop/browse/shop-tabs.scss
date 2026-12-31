@@ -1,0 +1,64 @@
+@use "../../../scss/globals.scss";
+@use "../../profile/profile-content/showcase/showcase-theme" as theme;
+
+$search-width: 280px;
+$compact-search-width: 220px;
+$compact-breakpoint: 900px;
+
+.shop-tabs {
+  border-bottom: 1px solid globals.$border-color;
+
+  .showcase-tabs__bar {
+    border-bottom: none;
+
+    @include globals.phone {
+      flex-wrap: wrap;
+      height: auto;
+    }
+  }
+
+  .showcase-tabs__nav {
+    @include globals.phone {
+      flex: 1 1 100%;
+    }
+  }
+
+  &__tab {
+    border: none;
+    background: none;
+    font-family: inherit;
+  }
+
+  &__count {
+    @include theme.count-badge;
+  }
+
+  &__actions {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 16px;
+
+    @include globals.phone {
+      flex: 1 1 100%;
+      gap: 8px;
+      min-width: 0;
+      padding-block: 8px;
+    }
+
+    .showcase-toolbar__search {
+      flex: none;
+      width: $search-width;
+      max-width: none;
+
+      @include globals.page-max-width($compact-breakpoint) {
+        width: $compact-search-width;
+      }
+
+      @include globals.phone {
+        flex: 1 1 0;
+        width: auto;
+      }
+    }
+  }
+}

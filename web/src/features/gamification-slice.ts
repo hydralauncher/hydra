@@ -9,11 +9,12 @@ import type {
 export interface GamificationState {
   /** The GAMIFICATION feature flag for this user. Off hides every gamification surface. */
   isEnabled: boolean;
-  /** The GAMIFICATION_SHOP feature flag. The shop is mock-only until it is on. */
+  /** The GAMIFICATION_SHOP feature flag. */
   isShopEnabled: boolean;
   /** True once /features has answered, so a missing flag means off rather than not loaded yet. */
   areFeaturesLoaded: boolean;
   progress: GamificationProgress | null;
+  coinsRevision: number;
   missions: MissionsResponse | null;
   trails: Trail[] | null;
   /** Level shown by the level-up overlay, or null when it is closed. */
@@ -27,6 +28,7 @@ const initialState: GamificationState = {
   isShopEnabled: false,
   areFeaturesLoaded: false,
   progress: null,
+  coinsRevision: 0,
   missions: null,
   trails: null,
   levelUpTo: null,
@@ -65,6 +67,10 @@ export const gamificationSlice = createSlice({
         state.progress = { ...state.progress, ...action.payload };
       }
     },
+    setGamificationCoins: (state, action: PayloadAction<number>) => {
+      state.coinsRevision += 1;
+      if (state.progress) state.progress.coins = action.payload;
+    },
     setGamificationMissions: (
       state,
       action: PayloadAction<MissionsResponse | null>
@@ -93,6 +99,7 @@ export const {
   setGamificationFeatures,
   setGamificationProgress,
   applyRewardProgress,
+  setGamificationCoins,
   setGamificationMissions,
   setGamificationTrails,
   showLevelUp,

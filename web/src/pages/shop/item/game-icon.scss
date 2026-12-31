@@ -1,0 +1,24 @@
+@use "../../../scss/globals.scss";
+
+.shop-game-icon {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  border-radius: 20%;
+  overflow: hidden;
+  background-color: rgba(255, 255, 255, 0.06);
+  color: globals.$subtle-color;
+
+  &__image {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+
+    &[data-loaded="false"] {
+      opacity: 0;
+    }
+  }
+}

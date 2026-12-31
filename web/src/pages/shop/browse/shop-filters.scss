@@ -1,0 +1,125 @@
+@use "../../../scss/globals.scss";
+
+$control-height: 40px;
+$game-name-max-width: 180px;
+
+.shop-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: globals.$profile-page-max-width;
+  margin-inline: auto;
+  padding: 24px globals.$page-gutter 12px;
+
+  @include globals.phone {
+    flex-wrap: nowrap;
+    padding: 8px globals.$spacing-unit * 2;
+    overflow-x: auto;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+
+    > * {
+      flex: none;
+    }
+  }
+
+  .showcase-menu__trigger {
+    padding-inline: 12px;
+    background-color: globals.$background-color;
+
+    &:hover {
+      border-color: rgba(255, 255, 255, 0.5);
+    }
+
+    &[data-state="open"] {
+      border-color: #dadbe1;
+    }
+
+    small {
+      color: globals.$subtle-color;
+      font-size: globals.$body-font-size;
+    }
+  }
+
+  .checkbox-field {
+    align-items: center;
+    min-height: $control-height;
+    padding-inline: 4px;
+    white-space: nowrap;
+  }
+
+  &__game {
+    max-width: $game-name-max-width;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__clear {
+    border-color: transparent;
+    color: #d0d1d7;
+  }
+
+  &__count {
+    margin-left: auto;
+    padding-inline: 8px;
+    color: globals.$subtle-color;
+    font-size: globals.$hint-font-size;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__find {
+    position: sticky;
+    top: -6px;
+    z-index: 1;
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    box-sizing: border-box;
+    height: 36px;
+    margin-bottom: 6px;
+    padding: 0 12px;
+    border: 1px solid globals.$border-color;
+    border-radius: 8px;
+    background-color: globals.$dark-background-color;
+    color: globals.$subtle-color;
+
+    &:focus-within {
+      border-color: #dadbe1;
+    }
+
+    input {
+      flex: 1;
+      min-width: 0;
+      padding: 0;
+      border: none;
+      outline: none;
+      background: none;
+      color: globals.$muted-color;
+      font-family: inherit;
+      font-size: globals.$body-font-size;
+    }
+  }
+
+  &__mine {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background-color: globals.$success-color;
+  }
+
+  &__none {
+    margin: 0;
+    padding: 12px;
+    color: globals.$subtle-color;
+    font-size: globals.$hint-font-size;
+  }
+}

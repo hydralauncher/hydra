@@ -10,6 +10,7 @@ import cn from "classnames";
 import { useTranslation } from "react-i18next";
 import { userProfileContext } from "@renderer/context";
 import { Avatar, FullscreenMediaModal, Link } from "@renderer/components";
+import { FrameArt } from "@renderer/components/gamification";
 import { GameVisibilityBadge } from "@renderer/components/game-visibility-badge/game-visibility-badge";
 import { buildGameDetailsPath } from "@renderer/helpers";
 import { useAppSelector, useGamificationProgress } from "@renderer/hooks";
@@ -69,6 +70,7 @@ function ProfileShowcaseHeroContent({
 }: Readonly<ProfileShowcaseHeroProps>) {
   const [showFullscreenAvatar, setShowFullscreenAvatar] = useState(false);
   const { isMe, userProfile, heroBackground } = useContext(userProfileContext);
+  const equippedFrame = userProfile?.equippedFrame ?? null;
   const { gameRunning } = useAppSelector((state) => state.gameRunning);
   const { refreshProgress } = useGamificationProgress();
   const { t } = useTranslation("user_profile");
@@ -171,13 +173,16 @@ function ProfileShowcaseHeroContent({
       <div className="profile-showcase-hero__head">
         <div
           className={cn("profile-showcase-hero__photo", {
+            "profile-showcase-hero__photo--framed": equippedFrame,
             "profile-showcase-hero__photo--grab": canDragPhoto,
           })}
           onPointerDown={handlePhotoDrag}
         >
           <button
             type="button"
-            className="profile-showcase-hero__avatar"
+            className={cn("profile-showcase-hero__avatar", {
+              "profile-showcase-hero__avatar--framed": equippedFrame,
+            })}
             onClick={() => setShowFullscreenAvatar(true)}
             disabled={isEditing || !images.avatar}
           >
@@ -189,6 +194,11 @@ function ProfileShowcaseHeroContent({
                 alt={userProfile?.displayName}
                 src={images.avatar}
               />
+            )}
+            {equippedFrame && (
+              <span className="profile-showcase-hero__frame">
+                <FrameArt key={equippedFrame.key} frame={equippedFrame} />
+              </span>
             )}
           </button>
           {canDragPhoto && <ImageAdjustControl kind="avatar" />}

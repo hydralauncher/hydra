@@ -1,3 +1,4 @@
+import type { AvatarFrame } from "./shop.types";
 import type { ScreenshotCommentsPolicy } from "./screenshot.types";
 import type { SteamAppDetails } from "./steam.types";
 import type {
@@ -551,6 +552,7 @@ export interface UserProfile {
   id: string;
   displayName: string;
   profileImageUrl: string | null;
+  equippedFrame?: AvatarFrame | null;
   email: string | null;
   backgroundImageUrl: string | null;
   backgroundMode?: ProfileBackgroundMode;
@@ -1095,4 +1097,5 @@ export * from "./cloud-save.types";
 export * from "./souvenir.types";
 export * from "./screenshot.types";
 export * from "./recompilation.types";
+export * from "./shop.types";
 export type { SystemPowerAction } from "./system-power";

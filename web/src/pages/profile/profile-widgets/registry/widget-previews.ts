@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import type { WidgetType } from "../layout/layout-document";
 import type { StatsGame } from "./widget-registry";
 
@@ -55,17 +55,40 @@ export const widgetArtUrl = (path: string) =>
 const gameFolderUrl = (base: string, game: StatsGame) =>
   `${base}/${GAME_FOLDERS[game] ?? game}`;
 
+const widgetPreviewUrl = (
+  base: string,
+  type: WidgetType,
+  game: StatsGame | undefined
+) => {
+  const folder = game ? gameFolderUrl(base, game) : `${base}/${PROFILE_FOLDER}`;
+  return `${folder}/${type}.webp`;
+};
+
+export const getWidgetPreviewUrl = (type: WidgetType, game: string | null) =>
+  baseUrl ? widgetPreviewUrl(baseUrl, type, game as StatsGame) : null;
+
 export function useWidgetPreviewUrl(
   type: WidgetType,
   game: StatsGame | undefined
 ): string | null {
   const base = useBaseUrl();
-  if (!base) return null;
-  const folder = game ? gameFolderUrl(base, game) : `${base}/${PROFILE_FOLDER}`;
-  return `${folder}/${type}.webp`;
+  return base ? widgetPreviewUrl(base, type, game) : null;
 }
 
-export function useGameIconUrl(game: StatsGame): string | null {
+export function useWidgetPreviewUrls(
+  widgets: readonly { type: WidgetType; game: StatsGame | undefined }[]
+): readonly string[] {
   const base = useBaseUrl();
-  return base ? `${gameFolderUrl(base, game)}/icon.webp` : null;
+  return useMemo(
+    () =>
+      base
+        ? widgets.map(({ type, game }) => widgetPreviewUrl(base, type, game))
+        : [],
+    [base, widgets]
+  );
+}
+
+export function useGameIconUrl(game: StatsGame | null): string | null {
+  const base = useBaseUrl();
+  return base && game ? `${gameFolderUrl(base, game)}/icon.webp` : null;
 }

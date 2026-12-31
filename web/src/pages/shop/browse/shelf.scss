@@ -1,0 +1,153 @@
+@use "../../../scss/globals.scss";
+
+$fade: 96px;
+$phone-fade: 24px;
+$art-center: 82px;
+$arrow-transition-duration: 0.2s;
+
+.shop-shelf {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+
+  &__header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  &__heading {
+    flex: 1;
+    min-width: 0;
+
+    h2 {
+      margin: 0;
+      overflow: hidden;
+      color: globals.$muted-color;
+      font-size: 18px;
+      line-height: 24px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+
+      @include globals.phone {
+        white-space: normal;
+      }
+    }
+
+    p {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin: 0;
+      color: #a6a8b2;
+      font-size: globals.$hint-font-size;
+      line-height: 20px;
+    }
+  }
+
+  &__all {
+    flex: none;
+    min-height: 32px;
+    padding: 0 12px;
+    font-size: globals.$hint-font-size;
+  }
+
+  &__frame {
+    --fade-start: #{$fade};
+    --fade-end: #{$fade};
+    position: relative;
+
+    &[data-start="true"] {
+      --fade-start: 0px;
+    }
+
+    &[data-end="true"] {
+      --fade-end: 0px;
+    }
+
+    @include globals.phone {
+      &[data-start="false"] {
+        --fade-start: #{$phone-fade};
+      }
+
+      &[data-end="false"] {
+        --fade-end: #{$phone-fade};
+      }
+    }
+  }
+
+  &__rail {
+    display: flex;
+    gap: 16px;
+    margin: -4px;
+    padding: 4px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    mask-image: linear-gradient(
+      to right,
+      transparent calc(var(--fade-start) * 0.15),
+      #000 var(--fade-start),
+      #000 calc(100% - var(--fade-end)),
+      transparent calc(100% - var(--fade-end) * 0.15)
+    );
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+
+    .shop-card {
+      width: 236px;
+
+      @include globals.phone {
+        width: 200px;
+      }
+
+      &--wide {
+        width: 300px;
+
+        @include globals.phone {
+          width: 240px;
+        }
+      }
+    }
+  }
+
+  &__arrow {
+    position: absolute;
+    top: $art-center;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 50%;
+    background-color: rgba(26, 26, 26, 0.92);
+    box-shadow: 0 8px 20px -6px #000;
+    color: globals.$muted-color;
+    transform: translateY(-50%);
+    cursor: pointer;
+    transition:
+      border-color ease $arrow-transition-duration,
+      background-color ease $arrow-transition-duration;
+
+    &:hover {
+      border-color: rgba(255, 255, 255, 0.5);
+      background-color: #242424;
+    }
+
+    &--start {
+      left: 8px;
+    }
+
+    &--end {
+      right: 8px;
+    }
+
+    @media (hover: none) {
+      display: none;
+    }
+  }
+}

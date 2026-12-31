@@ -157,6 +157,13 @@ export const BUTTON_NAMES = [
   "shop_tab",
   "shop_item",
   "shop_buy",
+  "shop_cart",
+  "shop_cart_add",
+  "shop_checkout",
+  "shop_equip",
+  "shop_game",
+  "shop_hero",
+  "shop_widget_add",
 
   // Settings
   "settings_category",

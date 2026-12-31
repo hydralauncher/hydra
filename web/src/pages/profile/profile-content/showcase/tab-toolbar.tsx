@@ -18,7 +18,7 @@ interface TabToolbarProps {
   children: ReactNode;
 }
 
-function ToolbarSearch({
+export function ToolbarSearch({
   value,
   placeholder,
   isDisabled = false,

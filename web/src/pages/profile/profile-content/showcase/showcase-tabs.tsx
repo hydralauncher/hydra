@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useState } from "react";
 import type { ComponentType, ReactNode } from "react";
 import { motion } from "framer-motion";
 import { useTranslation } from "react-i18next";
@@ -21,10 +21,10 @@ import { isPlainLeftClick } from "../../is-plain-left-click";
 import type { ProfileTabType } from "../profile-tabs";
 import { MissionsIcon } from "./missions-icon";
 import { useRewardDot } from "./use-reward-dot";
+import { useTabStrip } from "./use-tab-strip";
 import "./showcase-tabs.scss";
 
-const ACTIVE_TAB_MARGIN_PX = 24;
-const INDICATOR_SPRING = {
+export const INDICATOR_SPRING = {
   type: "spring",
   stiffness: 300,
   damping: 30,
@@ -61,7 +61,6 @@ export function ShowcaseTabs({
   const { t, i18n } = useTranslation(["user_profile", "screenshots"]);
   const isMotionReduced = useReducedMotion();
   const hasReward = useRewardDot(showMissions, activeTab !== "missions");
-  const navRef = useRef<HTMLElement>(null);
   const [barElement, setBarElement] = useState<HTMLDivElement | null>(null);
   const isStuck = useStuck(isSticky ? barElement : null) && isSticky;
   const capturesTab = showScreenshots ? "screenshots" : "souvenirs";
@@ -107,48 +106,9 @@ export function ShowcaseTabs({
     });
   }
 
-  const markCutEdges = useCallback(() => {
-    const nav = navRef.current;
-    if (!nav) return;
-    const end = nav.scrollWidth - nav.clientWidth;
-    nav.toggleAttribute("data-cut-start", nav.scrollLeft > 1);
-    nav.toggleAttribute("data-cut-end", nav.scrollLeft < end - 1);
-  }, []);
-
-  const revealActiveTab = useCallback(() => {
-    const nav = navRef.current;
-    const tab = nav?.querySelector<HTMLElement>("[aria-current]");
-    if (!nav || !tab) return;
-    const navBox = nav.getBoundingClientRect();
-    const tabBox = tab.getBoundingClientRect();
-    const before = tabBox.left - navBox.left - ACTIVE_TAB_MARGIN_PX;
-    const after = tabBox.right - navBox.right + ACTIVE_TAB_MARGIN_PX;
-    if (before < 0) nav.scrollLeft += before;
-    else if (after > 0) nav.scrollLeft += after;
-  }, []);
-
-  useLayoutEffect(() => {
-    const nav = navRef.current;
-    if (!nav) return undefined;
-    const observer = new ResizeObserver(() => {
-      revealActiveTab();
-      markCutEdges();
-    });
-    observer.observe(nav);
-    return () => observer.disconnect();
-  }, [markCutEdges, revealActiveTab]);
-
-  useLayoutEffect(() => {
-    revealActiveTab();
-    markCutEdges();
-  }, [
-    activeTab,
-    hasReward,
-    i18n.language,
-    markCutEdges,
-    revealActiveTab,
-    showMissions,
-  ]);
+  const { navRef, markCutEdges } = useTabStrip(
+    `${activeTab}:${hasReward}:${i18n.language}:${showMissions}`
+  );
 
   // Picking a tab from the stuck bar starts that tab at its top. The content
   // under the bar tells where the bar sits when it isn't stuck.
