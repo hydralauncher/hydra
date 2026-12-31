@@ -317,6 +317,7 @@ impl Manager {
     /// an unfinished download and resumes as one.
     pub fn repair_files(self: &Arc<Self>, shop: &str, object_id: &str) -> Result<bool, String> {
         let id = format!("{shop}:{object_id}");
+        let turn = self.verification_turn();
         let Some(Verification::Damaged { bytes, size }) =
             self.verifications_lock().get(&id).cloned()
         else {
@@ -336,6 +337,7 @@ impl Manager {
         download.insert("queued".into(), json!(false));
         layout::put(&self.db, &download);
         self.verifications_lock().remove(&id);
+        drop(turn);
         self.emit_verifications();
         self.emit(Event::Updated);
         self.resume_checked(shop, object_id, "queueIfActive", None)
@@ -417,6 +419,19 @@ impl Manager {
         self.forget_verification(id);
     }
 
+    /// Damaged files are not seeded: the record says so too. Written before
+    /// the damage shows, so it can't undo what a Repair writes.
+    fn stop_seeding_record(&self, id: &str) {
+        if let Some(mut download) = layout::get(&self.db, id)
+            && layout::status(&download) == "seeding"
+        {
+            download.insert("status".into(), json!("complete"));
+            download.insert("shouldSeed".into(), json!(false));
+            layout::put(&self.db, &download);
+            self.emit(Event::Updated);
+        }
+    }
+
     fn watch_verification(&self, id: &str, run: u64) {
         let response = match self.torrent_call(
             "verify_status",
@@ -449,6 +464,7 @@ impl Manager {
                 // The engine keeps the checked torrent for the repair, and
                 // stops uploading files that are not whole.
                 self.pause_torrent(id);
+                self.stop_seeding_record(id);
                 self.advance(id, run, Verification::Damaged { bytes, size });
             }
             CheckResult::Intact | CheckResult::Failed => {
@@ -468,15 +484,6 @@ impl Manager {
             CheckResult::Intact => None,
             CheckResult::Damaged { bytes, .. } => Some(bytes),
         };
-        if damaged_bytes.is_some()
-            && let Some(mut download) = layout::get(&self.db, id)
-            && layout::status(&download) == "seeding"
-        {
-            download.insert("status".into(), json!("complete"));
-            download.insert("shouldSeed".into(), json!(false));
-            layout::put(&self.db, &download);
-            self.emit(Event::Updated);
-        }
         let title = self
             .db
             .get_in::<Value>(keys::GAMES, id)
@@ -750,6 +757,24 @@ mod tests {
                 size: 100.0
             })
         );
+    }
+
+    #[test]
+    fn damage_shows_once_the_record_stopped_seeding() {
+        let setup = Setup::new("record", "seeding");
+        setup.verify();
+        setup.answers(damaged_status());
+        setup.manager.watch_verifications();
+        let events = setup.events.lock().unwrap();
+        let position = |wanted: fn(&Event) -> bool| events.iter().position(wanted).unwrap();
+        let record = position(|e| matches!(e, Event::Updated));
+        let damage = position(|e| {
+            matches!(e, Event::Verifications(all)
+                if matches!(all.get(ID), Some(Verification::Damaged { .. })))
+        });
+        assert!(record < damage);
+        let download = layout::get(&setup.manager.db, ID).unwrap();
+        assert_eq!(layout::status(&download), "complete");
     }
 
     #[test]

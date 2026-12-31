@@ -172,11 +172,10 @@ struct Source<'a> {
     path: &'a str,
     /// Only upload, or only look the metadata up
     seed: bool,
-    /// Only upload until its files are checked, however long that takes
-    verify: bool,
-    /// Never take over the torrent a metadata lookup holds: it would not
-    /// check the files, or only go on with a check that was stopped
-    fresh: bool,
+    /// Read its files again, and only upload however long that takes. It
+    /// never takes over the torrent a metadata lookup holds, which would not
+    /// check the files or only go on with a check that was stopped.
+    recheck: bool,
     selective: bool,
     trackers: &'a [String],
 }
@@ -512,7 +511,7 @@ impl Engine {
         let Source {
             path,
             seed,
-            verify,
+            recheck,
             selective,
             trackers,
             ..
@@ -567,7 +566,7 @@ impl Engine {
             next_swarm_check: Some(Instant::now() + SWARM_CHECK_INTERVAL),
         });
         self.move_jobs(replaced, &handle);
-        if verify {
+        if recheck {
             handle.check()?;
         } else {
             handle.resume()?;
@@ -626,7 +625,7 @@ impl Engine {
                     .values()
                     .any(|d| Rc::ptr_eq(&d.handle, &entry.handle));
                 return Ok(
-                    (!owned && (source.fresh || entry.save_path != source.path)).then_some(index)
+                    (!owned && (source.recheck || entry.save_path != source.path)).then_some(index),
                 );
             }
         }
@@ -753,8 +752,7 @@ impl Engine {
             magnet: &magnet,
             path: &temp,
             seed: true,
-            verify: false,
-            fresh: false,
+            recheck: false,
             selective: false,
             trackers: &trackers,
         };
@@ -908,7 +906,12 @@ impl Engine {
                         existing.handle.download_mode(indices.is_some())?;
                     }
                     existing.verifying = false;
-                    existing.handle.resume()?;
+                    if seed && !is_complete(&existing.handle) {
+                        // what it lacks is downloaded by a repair only
+                        existing.handle.check()?;
+                    } else {
+                        existing.handle.resume()?;
+                    }
                     for tracker in &trackers {
                         if let Err(e) = existing.handle.add_tracker(tracker) {
                             log::warn!("Tracker: {e}");
@@ -956,8 +959,7 @@ impl Engine {
                 magnet,
                 path,
                 seed,
-                verify,
-                fresh: verify || stopped_check,
+                recheck: verify || stopped_check,
                 selective: indices.is_some(),
                 trackers: &trackers,
             };
