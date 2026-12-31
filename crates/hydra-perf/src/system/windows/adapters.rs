@@ -53,6 +53,15 @@ impl Adapters {
         self.find(adapter).map(|(luid, _, memory)| (*luid, *memory))
     }
 
+    /// The LUID of the card with the most memory to itself: the one a game
+    /// is given when nothing tells which it uses.
+    pub fn largest(&self) -> Option<u64> {
+        self.0
+            .iter()
+            .max_by_key(|(_, _, memory)| *memory)
+            .map(|(luid, _, _)| *luid)
+    }
+
     fn find(&self, adapter: Option<u64>) -> Option<&(u64, String, u64)> {
         match self.0.as_slice() {
             [only] => Some(only),

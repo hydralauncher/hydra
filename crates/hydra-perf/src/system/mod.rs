@@ -92,6 +92,8 @@ pub struct Wanted {
     pub power: bool,
     pub fan: bool,
     pub clocks: bool,
+    /// The game's process, to read the graphics card it draws with.
+    pub process: Option<u32>,
 }
 
 /// Samples the machine once a second on its own thread until dropped.

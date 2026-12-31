@@ -9,6 +9,12 @@ pub fn adapter_of(instance: &str) -> Option<u64> {
     Some(u64::from(high) << 32 | u64::from(low))
 }
 
+/// The process a `GPU Engine` counter instance belongs to.
+pub fn process_of(instance: &str) -> Option<u32> {
+    let (process, _) = instance.strip_prefix("pid_")?.split_once('_')?;
+    process.parse().ok()
+}
+
 /// Per-process utilisation summed for each adapter.
 #[derive(Default)]
 pub struct AdapterLoads(Vec<(u64, f64)>);
@@ -25,20 +31,28 @@ impl AdapterLoads {
         }
     }
 
-    pub fn busiest_adapter(&self) -> Option<u64> {
+    /// The adapter with the most load, unless none has `least`: an idle
+    /// machine's busiest card is whichever one happens to draw the desktop.
+    pub fn busiest_adapter(&self, least: f64) -> Option<u64> {
         self.0
             .iter()
             .copied()
             .reduce(|busiest, next| if next.1 > busiest.1 { next } else { busiest })
+            .filter(|(_, sum)| *sum >= least)
             .map(|(adapter, _)| adapter)
     }
 
-    pub fn busiest(&self) -> Option<f32> {
-        self.0
-            .iter()
-            .map(|(_, sum)| *sum)
-            .reduce(f64::max)
-            .map(|sum| sum.clamp(0.0, 100.0) as f32)
+    /// The load of `adapter`, or of the busiest one.
+    pub fn load(&self, adapter: Option<u64>) -> Option<f32> {
+        let sum = match adapter {
+            Some(adapter) => self
+                .0
+                .iter()
+                .find(|(known, _)| *known == adapter)
+                .map(|(_, sum)| *sum),
+            None => self.0.iter().map(|(_, sum)| *sum).reduce(f64::max),
+        };
+        sum.map(|sum| sum.clamp(0.0, 100.0) as f32)
     }
 }
 
@@ -52,21 +66,27 @@ mod tests {
         assert_eq!(adapter_of(name), Some(0x0000_0001_0000_D1F2));
         assert_eq!(adapter_of("pid_1234_phys_0"), None);
         assert_eq!(adapter_of("pid_1_luid_0x0_zz_phys_0"), None);
+        assert_eq!(process_of(name), Some(1234));
+        assert_eq!(process_of("luid_0x0_0x1"), None);
     }
 
     #[test]
     fn takes_the_busiest_adapter_and_clamps_it() {
         let mut loads = AdapterLoads::default();
-        assert_eq!(loads.busiest(), None);
+        assert_eq!(loads.load(None), None);
         loads.add(1, 10.0);
         loads.add(2, 30.0);
         loads.add(1, 25.0);
-        assert_eq!(loads.busiest(), Some(35.0));
-        assert_eq!(loads.busiest_adapter(), Some(1));
+        assert_eq!(loads.load(None), Some(35.0));
+        assert_eq!(loads.load(Some(2)), Some(30.0));
+        assert_eq!(loads.load(Some(3)), None);
+        assert_eq!(loads.busiest_adapter(0.0), Some(1));
+        assert_eq!(loads.busiest_adapter(50.0), None);
         loads.add(2, 90.0);
-        assert_eq!(loads.busiest(), Some(100.0));
-        assert_eq!(loads.busiest_adapter(), Some(2));
+        assert_eq!(loads.load(None), Some(100.0));
+        assert_eq!(loads.busiest_adapter(0.0), Some(2));
         loads.clear();
-        assert_eq!(loads.busiest(), None);
+        assert_eq!(loads.load(None), None);
+        assert_eq!(loads.busiest_adapter(0.0), None);
     }
 }

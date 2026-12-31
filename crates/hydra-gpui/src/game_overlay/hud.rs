@@ -198,6 +198,7 @@ impl Meter {
                 power: true,
                 fan: level >= 4,
                 clocks: level >= 3,
+                process: slot.map(|slot| slot.pid),
             };
             let (held, sampler) = self
                 .sampler

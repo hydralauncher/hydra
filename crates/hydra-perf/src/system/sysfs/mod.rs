@@ -89,6 +89,7 @@ mod tests {
             power: true,
             fan: true,
             clocks: true,
+            process: None,
         };
         let mut sysfs = Sysfs::discover(tree.root());
         sysfs.read(wanted, iter::empty(), &mut reading);

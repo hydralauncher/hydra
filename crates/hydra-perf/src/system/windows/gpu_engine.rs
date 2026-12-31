@@ -9,11 +9,13 @@ use windows_sys::Win32::System::Performance::{
 };
 use windows_sys::w;
 
-use super::super::pdh_instance::{AdapterLoads, adapter_of};
+use super::super::pdh_instance::{AdapterLoads, adapter_of, process_of};
 
 const SUCCESS: u32 = 0;
 /// Longer than any `GPU Engine` instance name.
 const NAME_BYTES: usize = 128;
+/// Less load than this, in percent, does not tell which card is in use.
+const IDLE: f64 = 1.0;
 
 struct Query(PDH_HQUERY);
 
@@ -32,6 +34,8 @@ pub struct GpuEngines {
     /// u64 for the items' alignment; grows with the number of processes.
     buffer: Vec<u64>,
     loads: AdapterLoads,
+    /// The loads of the game's process alone.
+    own: AdapterLoads,
 }
 
 impl GpuEngines {
@@ -64,16 +68,21 @@ impl GpuEngines {
             memory,
             buffer: Vec::new(),
             loads: AdapterLoads::default(),
+            own: AdapterLoads::default(),
         })
     }
 
-    pub fn load(&mut self) -> Option<f32> {
+    /// Takes a sample; `false` when there is none. `process` is the game's.
+    pub fn sample(&mut self, process: Option<u32>) -> bool {
+        self.loads.clear();
+        self.own.clear();
         // SAFETY: the query is open.
         if unsafe { PdhCollectQueryData(self.query.0) } != SUCCESS {
-            return None;
+            return false;
         }
-        let count = self.fetch(self.counter)?;
-        self.loads.clear();
+        let Some(count) = self.fetch(self.counter) else {
+            return false;
+        };
         let items = self.buffer.as_ptr().cast::<PDH_FMT_COUNTERVALUE_ITEM_W>();
         for index in 0..count {
             // SAFETY: PDH wrote `count` items at the start of the buffer.
@@ -84,19 +93,32 @@ impl GpuEngines {
             }
             let mut name = [0; NAME_BYTES];
             // SAFETY: the name is a wide C string inside the buffer.
-            let adapter = unsafe { ascii(item.szName, &mut name) }.and_then(adapter_of);
-            if let Some(adapter) = adapter {
-                // SAFETY: the format asked for was a double.
-                self.loads
-                    .add(adapter, unsafe { item.FmtValue.Anonymous.doubleValue });
+            let Some(name) = (unsafe { ascii(item.szName, &mut name) }) else {
+                continue;
+            };
+            let Some(adapter) = adapter_of(name) else {
+                continue;
+            };
+            // SAFETY: the format asked for was a double.
+            let load = unsafe { item.FmtValue.Anonymous.doubleValue };
+            self.loads.add(adapter, load);
+            if process.is_some() && process_of(name) == process {
+                self.own.add(adapter, load);
             }
         }
-        self.loads.busiest()
+        true
     }
 
-    /// The adapter the last load was of.
-    pub fn busiest(&self) -> Option<u64> {
-        self.loads.busiest_adapter()
+    /// The adapter the game draws with, or else the one with real load.
+    pub fn adapter(&self) -> Option<u64> {
+        self.own
+            .busiest_adapter(IDLE)
+            .or_else(|| self.loads.busiest_adapter(IDLE))
+    }
+
+    /// The load of `adapter` in the last sample, or of the busiest one.
+    pub fn load(&self, adapter: Option<u64>) -> Option<f32> {
+        self.loads.load(adapter)
     }
 
     /// Bytes of `adapter`'s own memory in use, as of the last `load`.
