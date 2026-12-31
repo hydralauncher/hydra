@@ -23,7 +23,9 @@
 
   class URLSearchParams {
     #pairs;
-    constructor(init = "") {
+    #changed;
+    constructor(init = "", changed = () => {}) {
+      this.#changed = changed;
       this.#pairs =
         typeof init === "string"
           ? init
@@ -47,6 +49,7 @@
     set(name, value) {
       this.#pairs = this.#pairs.filter(([key]) => key !== name);
       this.#pairs.push([name, String(value)]);
+      this.#changed();
     }
     toString() {
       return this.#pairs.map((pair) => pair.map(encode).join("=")).join("&");
@@ -58,7 +61,10 @@
       const parts = parse(host.parseUrl(String(url), base == null ? "" : String(base)));
       if (!parts) throw new TypeError(`Invalid URL: ${url}`);
       Object.assign(this, parts);
-      this.searchParams = new URLSearchParams(parts.search);
+      this.searchParams = new URLSearchParams(parts.search, () => {
+        this.search = `?${this.searchParams}`;
+        this.href = this.href.split(/[?#]/)[0] + this.search + this.hash;
+      });
     }
     toString() {
       return this.href;

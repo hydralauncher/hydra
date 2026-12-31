@@ -23,6 +23,8 @@ use self::list::List;
 use crate::errors::{DlError, DlResult, key};
 
 const REFRESH_INTERVAL: Duration = Duration::from_secs(4 * 60 * 60);
+/// How much longer each retry waits than the one before.
+const RETRY_GROWTH: u32 = 2;
 const FIRST_RETRY: Duration = Duration::from_secs(60);
 const MOST_CONNECTIONS: usize = 16;
 
@@ -169,7 +171,7 @@ impl Scripts {
                 Err(error) => {
                     log::warn!("[Hosters] Could not update the scripts: {error}");
                     let wait = retry;
-                    retry = (retry * 2).min(REFRESH_INTERVAL);
+                    retry = (retry * RETRY_GROWTH).min(REFRESH_INTERVAL);
                     wait
                 }
             };

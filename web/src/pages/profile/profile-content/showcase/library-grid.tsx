@@ -13,7 +13,7 @@ const ROW_GAP = 24;
 const PHONE_ROW_GAP = 18;
 const COVER_RATIO = 3 / 2;
 const TEXT_HEIGHT = 46;
-const ROW_OVERSCAN = 2;
+const ROW_OVERSCAN = 4;
 
 interface GridLayout {
   columns: number;

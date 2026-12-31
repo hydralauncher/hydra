@@ -33,6 +33,7 @@ const LONGEST_ISOLATED_MS: f64 = 5_000.0;
 const CALL_LIMIT: Duration = Duration::from_secs(180);
 const MOST_AT_ONCE: usize = 32;
 const MOST_STORED_BYTES: usize = 1024 * 1024;
+const LARGEST_RANGE: u64 = 1024 * 1024 * 1024;
 const LONGEST_LOG: usize = 1000;
 
 /// What a call of a script needs.
@@ -81,6 +82,12 @@ pub async fn unlock(call: Call, url: &str) -> Result<Unlocked, Failure> {
 
     let unlocked: Unlocked = serde_json::from_value(result?)
         .map_err(|error| Failure::new(format!("Not an unlocked link: {error}")))?;
+    if unlocked
+        .range_size
+        .is_some_and(|size| !(1..=LARGEST_RANGE).contains(&size))
+    {
+        return Err(Failure::new("rangeSize is out of range"));
+    }
     network
         .check_link(&unlocked.url, &more)
         .await
@@ -376,6 +383,8 @@ impl Engine {
                     let (work, ended, stop) = (work.clone(), ended.clone(), stop.clone());
                     tokio.spawn(async move {
                         tokio::select! {
+                            // A call that ended must not touch the shared page.
+                            biased;
                             _ = stop.cancelled() => {}
                             result = work.run(&name, argument) => {
                                 let _ = ended.send((id, result));
@@ -565,6 +574,7 @@ impl Storage {
 
     /// `None` when there is no room for it.
     fn set(&mut self, key: String, value: String, ttl_seconds: f64) -> Option<()> {
+        self.entries.retain(|_, stored| stored.is_current());
         let others: usize = self
             .entries
             .iter()

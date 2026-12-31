@@ -6,18 +6,15 @@
 //!    "no-game-sources".
 //! 3. Those that can be downloaded with the `enabled` downloaders (multi-part hoster links only with the
 //!    `MULTIPART_HOSTER_DOWNLOADS` feature). None: "no-download-options".
-//! 4. `POST /hosters/availability` for the VikingFile links; the offline
-//!    ones join `unavailableUris`.
 //!
 //! [`fetch_download_options`] runs the steps on a worker and reports each
 //! state as it changes; the caller drops the reports of a request it no
 //! longer wants (`signal.cancelled`).
 
-use hydra_core::api::{HydraApi, Options};
 use hydra_core::download_sources;
 use hydra_core::repacks::{self, Downloader};
 use hydra_db::Db;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EmptyStateReason {
@@ -64,7 +61,6 @@ impl DownloadOptionsState {
 /// worker.
 pub fn fetch_download_options(
     db: &Db,
-    api: &HydraApi,
     shop: &str,
     object_id: &str,
     multipart_hoster_downloads: bool,
@@ -101,40 +97,6 @@ pub fn fetch_download_options(
     state.download_options = options;
     state.is_checking_sources = false;
     state.is_loading = false;
-    report(&state);
-    if state.download_options.is_empty() {
-        return state;
-    }
-
-    // the hosters' availability (its errors are an empty answer)
-    let urls = repacks::hoster_availability_uris(&state.download_options);
-    if urls.is_empty() {
-        return state;
-    }
-    let results: Vec<(String, bool)> = api
-        .post(
-            "/hosters/availability",
-            &json!({ "urls": urls }),
-            Options::public(),
-        )
-        .ok()
-        .and_then(|response| response.get("results").and_then(Value::as_array).cloned())
-        .map(|results| {
-            results
-                .iter()
-                .filter_map(|r| {
-                    Some((
-                        r.get("url")?.as_str()?.to_string(),
-                        r.get("available")?.as_bool()?,
-                    ))
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    if results.is_empty() {
-        return state;
-    }
-    repacks::apply_hoster_availability(&mut state.download_options, &results);
     report(&state);
     state
 }

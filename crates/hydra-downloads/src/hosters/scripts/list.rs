@@ -6,7 +6,7 @@
 //! it only with all its scripts, and only when it is as new.
 
 use std::path::{Path, PathBuf};
-use std::sync::{PoisonError, RwLock};
+use std::sync::{OnceLock, PoisonError, RwLock};
 use std::time::Duration;
 
 use data_encoding::{BASE64, HEXLOWER};
@@ -231,9 +231,21 @@ pub(super) fn hash(bytes: &[u8]) -> String {
     HEXLOWER.encode(&Sha256::digest(bytes))
 }
 
+/// Its redirects can't lead to this computer or its network.
+fn client() -> &'static reqwest::Client {
+    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+    CLIENT.get_or_init(|| {
+        crate::public_hosts::client_builder()
+            .user_agent(crate::user_agent::browser())
+            .connect_timeout(TIMEOUT)
+            .build()
+            .expect("hoster list HTTP client")
+    })
+}
+
 /// The signature header and the body.
 async fn get(url: &str) -> DlResult<(Option<String>, Vec<u8>)> {
-    let response = crate::hosters::client()
+    let response = client()
         .get(url)
         .timeout(TIMEOUT)
         .send()

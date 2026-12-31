@@ -117,6 +117,7 @@ async fn a_script_uses_the_whole_context() {
           sha: ctx.sha256("abc").slice(0, 8), decoded: ctx.base64Decode("aGk="),
           parts: [parsed.origin, parsed.host, parsed.port, parsed.pathname, parsed.search, parsed.hash],
           isolated: ctx.runIsolated("x = 20; ({ sum: x + 1, ctx: typeof __ctx, host: typeof __host })"),
+          changed: (parsed.searchParams.set("x", "a b"), String(parsed)),
           hidden: [typeof __host, typeof __bridge, typeof process],
         };
         "#,
@@ -145,6 +146,10 @@ async fn a_script_uses_the_whole_context() {
             "?x=1",
             "#h"
         ])
+    );
+    assert_eq!(
+        answer["changed"],
+        "https://user@example.com:8443/p/q?x=a+b#h"
     );
     assert_eq!(
         answer["isolated"],
@@ -249,6 +254,42 @@ async fn a_stored_value_expires_during_a_call() {
         return ctx.storage.get("a") ?? null;
     "#;
     assert_eq!(run(script, "").await.unwrap(), Value::Null);
+}
+
+#[tokio::test]
+async fn an_expired_value_leaves_room() {
+    let script = r#"
+        ctx.storage.set("a", "x".repeat(1024 * 1024 - 10), { ttlSeconds: 0.01 });
+        await ctx.sleep(50);
+        ctx.storage.set("b", "x".repeat(100));
+        return ctx.storage.get("b").length;
+    "#;
+    assert_eq!(run(script, "").await.unwrap(), 100);
+}
+
+#[tokio::test]
+async fn a_range_size_must_make_sense() {
+    let folder = folder("range");
+    for (size, valid) in [("0", false), ("1e12", false), ("1048576", true)] {
+        let script = format!("return {{ url: 'https://1.1.1.1/a', rangeSize: {size} }};");
+        let mut call = call(folder.join("test.json"), &script);
+        call.manifest.download_hosts = vec!["1.1.1.1".into()];
+        let result = engine::unlock(call, "").await;
+        assert_eq!(result.is_ok(), valid, "{size}: {result:?}");
+    }
+    let _ = std::fs::remove_dir_all(folder);
+}
+
+#[tokio::test]
+async fn a_head_request_stays_one() {
+    let server = Server::start();
+    server.put("/moved", "location: /echo\r\n", "");
+    let script = r#"
+        const res = await ctx.http.head(url);
+        return res.url.endsWith("/echo") && res.text() === "";
+    "#;
+    let url = format!("{}/moved", server.url);
+    assert_eq!(run(script, &url).await.unwrap(), true);
 }
 
 #[tokio::test]
@@ -412,10 +453,7 @@ async fn unlocks_real_links() {
         .find(|d| script_id(*d) == Some(id))
         .unwrap();
         let result = scripts.unlock(downloader, url).await;
-        println!(
-            "{id}: {:?}",
-            result.map(|found| found.map(|(link, _)| link))
-        );
+        assert!(matches!(result, Ok(Some(_))), "{id}: {result:?}");
     }
     let _ = std::fs::remove_dir_all(folder);
 }
