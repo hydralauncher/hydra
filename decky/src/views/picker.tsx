@@ -2,8 +2,15 @@
 // a raw path, the files the last session changed first, and one dialog for a
 // file or a whole folder.
 
-import { DialogButton, Focusable, ModalRoot, showModal, Spinner } from "@decky/ui";
-import { useEffect, useRef, useState } from "react";
+import {
+  DialogButton,
+  Focusable,
+  ModalRoot,
+  showModal,
+  Spinner,
+  type NavEntryPositionPreferences,
+} from "@decky/ui";
+import { Fragment, useEffect, useRef, useState } from "react";
 import {
   browse,
   getSessionFiles,
@@ -16,7 +23,7 @@ import {
 import { failureText, formatSize, formatWhen, titleOf } from "../format";
 import { useStore } from "../store";
 import { click, useDialogUsage } from "../usage";
-import { Icon, MUTED, type IconName } from "./ui";
+import { Icon, MUTED, Styles, type IconName } from "./ui";
 
 export type Kind = "dir" | "file";
 
@@ -39,6 +46,11 @@ const CSS = `
 .hydra-picker-place.hydra-on { background: rgba(255, 255, 255, 0.15); color: #fff; }
 .hydra-picker-place.hydra-focus { background: #fff; color: #23262e; }
 .hydra-picker-label { margin: 16px 0 4px; font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: 0.6px; text-transform: uppercase; color: rgba(255, 255, 255, 0.6); }
+.hydra-picker-trail { display: flex; min-width: 0; white-space: pre; }
+.hydra-picker-trail > .hydra-ell { max-width: 150px; }
+.hydra-picker-trail > .hydra-ell:last-child { max-width: none; flex-shrink: 100; color: #fff; font-weight: 600; }
+/* gives way to the trail, and keeps its end when it is cut */
+.hydra-picker-path { flex: 0 10000 auto; margin-left: auto; padding-left: 12px; font-size: 12px; color: rgba(255, 255, 255, 0.45); direction: rtl; }
 `;
 
 const GROUPS: [BrowsePlace["group"], string, IconName][] = [
@@ -47,11 +59,36 @@ const GROUPS: [BrowsePlace["group"], string, IconName][] = [
   ["device", "This device", "home"],
 ];
 
+/** The focus enters at the child with `preferredFocus`. The number, since an older Decky Loader doesn't have the enum. */
+const PREFERRED_CHILD: NavEntryPositionPreferences.PREFERRED_CHILD = 4;
+
 /** The entries one "Show more" adds. */
 const MORE = 400;
 
 /** The list on the right is a folder, or the files the last session changed. */
-type View = { kind: "folder"; path: string | null } | { kind: "changed" };
+type View =
+  | {
+      kind: "folder";
+      path: string | null;
+      /** What takes the focus: the row of the folder the player comes from, else the first one from `after` on. */
+      from?: string;
+      after?: number;
+      /** The focus stays where it is. */
+      still?: boolean;
+    }
+  | { kind: "changed" };
+
+/** Steam's handle on a part of the dialog, to move the focus there. */
+type Nav = { TakeFocus(): boolean };
+
+/** The folders of a trail that fit, and how many of its last ones stay when it is cut. */
+const TRAIL_FITS = 4;
+const TRAIL_END = 2;
+
+/** The first folder and the last ones, when the whole trail doesn't fit. */
+function shortTrail(trail: string[]): string[] {
+  return trail.length > TRAIL_FITS ? [trail[0], "…", ...trail.slice(-TRAIL_END)] : trail;
+}
 
 function Picker({
   game,
@@ -74,7 +111,11 @@ function Picker({
   const asked = useRef(0);
   // how many entries to ask for: more than the backend's first page once the player asks
   const [listed, setListed] = useState<number | null>(null);
+  // the same of each folder, so the way back finds the row it left
+  const listedOf = useRef(new Map<string, number>());
   const confirmed = useDialogUsage("save_picker");
+  const placesNav = useRef<Nav | null>(null);
+  const listNav = useRef<Nav | null>(null);
 
   const folder = view.kind === "folder" ? view.path : undefined;
   useEffect(() => {
@@ -125,17 +166,28 @@ function Picker({
     closeModal?.();
   };
   const showMore = () => {
+    // the row is of the folder before, until the one asked for answers
+    if (!here || loading) return;
     click("picker_show_more");
-    setListed((data?.entries.length ?? 0) + MORE);
+    const shown = here.entries.length;
+    listedOf.current.set(here.path, shown + MORE);
+    setListed(shown + MORE);
+    setView({ kind: "folder", path: here.path, after: shown });
   };
   const showChanged = () => {
     click("picker_place");
-    setView({ kind: "changed" });
+    if (view.kind === "changed") listNav.current?.TakeFocus();
+    else setView({ kind: "changed" });
   };
-  const open = (path: string, button: "picker_place" | "picker_open_folder" | "picker_up") => {
+  const show = (path: string, focus?: { from?: string; still?: boolean }) => {
+    setListed(listedOf.current.get(path) ?? null);
+    setView({ kind: "folder", path, ...focus });
+  };
+  const open = (path: string, button: "picker_place" | "picker_open_folder") => {
     click(button);
-    setListed(null);
-    setView({ kind: "folder", path });
+    // the place whose folder is already on the right
+    if (here?.path === path && !loading && !failure) listNav.current?.TakeFocus();
+    else show(path);
   };
 
   // only what the wanted kind can be
@@ -145,17 +197,49 @@ function Picker({
     only === "file" ? { path: file.path, kind: "file" } : { path: file.pick.path, kind: file.pick.kind };
   const places = data?.places ?? [];
   const here = view.kind === "folder" ? data : null;
+  // `data` is still the folder before the one that didn't open
+  const failed = !!failure && view.kind === "folder" && !!here && view.path !== here.path ? view.path : null;
+  // the folder inside this one that still loads
+  const opening =
+    loading && view.kind === "folder" && here && view.path?.startsWith(`${here.path}/`) ? view.path : null;
+  const inside = failed ?? opening;
+  const above = here && here.trail.length > 1 ? here.parent : null;
   const inPlace = (place: BrowsePlace) =>
     !!here && (here.path === place.path || here.path.startsWith(`${place.path}/`));
   // the most precise place the folder is in
   const current = places.filter(inPlace).sort((a, b) => b.path.length - a.path.length)[0];
+
+  // the arrow keeps the focus, so it can be pressed again
+  const goUp = () => {
+    if (!here?.parent) return;
+    click("picker_up");
+    show(here.parent, { still: true });
+  };
+  // B leaves one folder at a time, then the list, and only then the dialog
+  const back = () => {
+    if (here && inside) {
+      show(here.path, { from: inside });
+    } else if (here && above) {
+      click("picker_up");
+      show(above, { from: here.path });
+    } else if (!placesNav.current?.TakeFocus()) {
+      cancel();
+    }
+  };
+
+  const usable = (item: BrowseEntry) => item.kind === "dir" || only !== "dir";
+  // The row that takes the focus when its list appears. Without one, Steam
+  // puts the focus on whatever has the number of the row that went away.
+  const landing = (() => {
+    if (!here || view.kind !== "folder" || view.still) return undefined;
+    return here.entries.find((item) => item.path === view.from) ?? here.entries.slice(view.after).find(usable);
+  })();
 
   const meta = (size: number | null, at: string | null) =>
     [size === null ? null : formatSize(size), formatWhen(at)].filter(Boolean).join(" · ");
 
   const entry = (item: BrowseEntry) => {
     const isFolder = item.kind === "dir";
-    const usable = isFolder || only !== "dir";
     const press = isFolder
       ? () => open(item.path, "picker_open_folder")
       : () => choose({ path: item.path, kind: "file" }, "picker_use_file");
@@ -172,8 +256,8 @@ function Picker({
         <span className="hydra-meta">{meta(item.sizeBytes, item.modifiedAt)}</span>
       </>
     );
-    const className = `hydra-picker-item${item.plain || !usable ? " hydra-plain" : ""}`;
-    if (!usable) {
+    const className = `hydra-picker-item${item.plain || !usable(item) ? " hydra-plain" : ""}`;
+    if (!usable(item)) {
       return (
         <div key={item.path} className={className}>
           {body}
@@ -186,6 +270,7 @@ function Picker({
         className={className}
         focusClassName="hydra-focus"
         noFocusRing
+        autoFocus={item === landing}
         onActivate={press}
         onClick={press}
         onOKActionDescription={isFolder ? "Open" : "Back up this file"}
@@ -197,8 +282,14 @@ function Picker({
 
   return (
     <ModalRoot closeModal={cancel} onCancel={cancel} bAllowFullSize>
+      <Styles />
       <style>{CSS}</style>
-      <div className="hydra-picker">
+      <Focusable
+        className="hydra-picker"
+        style={{ display: "flex", flexDirection: "column" }}
+        onCancelButton={back}
+        onCancelActionDescription={above && !inside ? "Up one folder" : undefined}
+      >
         <div style={{ fontSize: 22, lineHeight: "28px", fontWeight: 700, color: "#fff" }}>Save location</div>
         <div style={{ marginTop: 6, fontSize: 14, lineHeight: "20px", color: MUTED }}>
           {titleOf(game)} ·{" "}
@@ -212,7 +303,14 @@ function Picker({
           flow-children="row"
           style={{ display: "grid", gridTemplateColumns: "232px minmax(0, 1fr)", gap: 24, marginTop: 20 }}
         >
-          <Focusable className="hydra-picker-places" style={{ display: "flex", flexDirection: "column" }}>
+          <Focusable
+            className="hydra-picker-places"
+            style={{ display: "flex", flexDirection: "column" }}
+            navEntryPreferPosition={PREFERRED_CHILD}
+            onCancelButton={cancel}
+            onCancelActionDescription="Close"
+            {...{ navRef: placesNav }}
+          >
             {offered.length > 0 && (
               <>
                 <div className="hydra-picker-label">Suggested</div>
@@ -220,6 +318,7 @@ function Picker({
                   className={`hydra-picker-place${view.kind === "changed" ? " hydra-on" : ""}`}
                   focusClassName="hydra-focus"
                   noFocusRing
+                  preferredFocus={view.kind === "changed"}
                   onActivate={showChanged}
                   onClick={showChanged}
                 >
@@ -243,6 +342,7 @@ function Picker({
                       className={`hydra-picker-place${current === place ? " hydra-on" : ""}`}
                       focusClassName="hydra-focus"
                       noFocusRing
+                      preferredFocus={current === place}
                       onActivate={() => open(place.path, "picker_place")}
                       onClick={() => open(place.path, "picker_place")}
                     >
@@ -274,8 +374,8 @@ function Picker({
                   focusClassName="hydra-focus"
                   noFocusRing
                   style={{ width: 40, height: 40, padding: 0, justifyContent: "center", background: "rgba(255, 255, 255, 0.1)" }}
-                  onActivate={() => open(here.parent!, "picker_up")}
-                  onClick={() => open(here.parent!, "picker_up")}
+                  onActivate={goUp}
+                  onClick={goUp}
                   onOKActionDescription="Up one folder"
                 >
                   <Icon name="arrowUp" />
@@ -283,26 +383,28 @@ function Picker({
               ) : (
                 <div style={{ width: 12 }} />
               )}
-              <span className="hydra-ell">
-                {view.kind === "changed"
-                  ? "Changed last session"
-                  : (here?.trail ?? []).map((part, index, all) => (
-                      <span key={index} style={index === all.length - 1 ? { color: "#fff", fontWeight: 600 } : undefined}>
-                        {index > 0 && <span style={{ margin: "0 8px" }}>›</span>}
-                        {part}
-                      </span>
-                    ))}
-              </span>
+              <div className="hydra-picker-trail">
+                {view.kind === "changed" ? (
+                  <span className="hydra-ell">Changed last session</span>
+                ) : (
+                  shortTrail(here?.trail ?? []).map((part, index) => (
+                    <Fragment key={index}>
+                      {index > 0 && <span style={{ flex: "none", margin: "0 8px" }}>›</span>}
+                      <span className="hydra-ell">{part}</span>
+                    </Fragment>
+                  ))
+                )}
+              </div>
               {here && (
-                <span
-                  className="hydra-ell"
-                  style={{ marginLeft: "auto", paddingLeft: 12, fontSize: 12, color: "rgba(255, 255, 255, 0.45)", flex: "0 1 auto" }}
-                >
-                  {here.shown}
+                <span className="hydra-ell hydra-picker-path">
+                  <bdi dir="ltr">{here.shown}</bdi>
                 </span>
               )}
             </div>
             <Focusable
+              // a new list for each folder, so it starts at its top
+              key={here ? here.path : view.kind}
+              {...{ navRef: listNav }}
               style={{
                 marginTop: 8,
                 display: "flex",
@@ -336,7 +438,7 @@ function Picker({
                 </Focusable>
               )}
               {view.kind === "changed" &&
-                offered.map((file) => {
+                offered.map((file, index) => {
                   const pick = pickOf(file);
                   const press = () => choose(pick, "picker_use_file");
                   return (
@@ -345,6 +447,7 @@ function Picker({
                       className="hydra-picker-item"
                       focusClassName="hydra-focus"
                       noFocusRing
+                      autoFocus={index === 0}
                       onActivate={press}
                       onClick={press}
                       onOKActionDescription={pick.kind === "file" ? "Back up this file" : "Back up its folder"}
@@ -360,7 +463,11 @@ function Picker({
             </Focusable>
           </Focusable>
         </Focusable>
-        <Focusable flow-children="row" style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 24 }}>
+        <Focusable
+          flow-children="row"
+          navEntryPreferPosition={PREFERRED_CHILD}
+          style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 24 }}
+        >
           <div className="hydra-ell" style={{ flex: 1, fontSize: 14, color: MUTED }}>
             {only === "dir"
               ? "Open the folder with the saves, then use it."
@@ -371,6 +478,7 @@ function Picker({
           {only !== "file" && here && (
             <DialogButton
               style={{ width: "auto", minWidth: 200 }}
+              preferredFocus
               // the list is of the folder before, until the one asked for answers
               disabled={loading || !!failure}
               onClick={() => choose({ path: here.path, kind: "dir" }, "picker_use_folder")}
@@ -382,7 +490,7 @@ function Picker({
             Cancel
           </DialogButton>
         </Focusable>
-      </div>
+      </Focusable>
     </ModalRoot>
   );
 }
