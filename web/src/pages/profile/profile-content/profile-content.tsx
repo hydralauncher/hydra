@@ -75,12 +75,14 @@ import {
 import { useProfileReviews } from "./use-profile-reviews";
 import { useSouvenirViewer } from "./use-souvenir-viewer";
 import type { ProfilePlatform } from "./library-tab";
-import { AnimatePresence } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import "./profile-content.scss";
 import { PROFILE_CHANGED_EVENT } from "../profile-widgets/widgets/use-profile-generation";
 
 import { bridge } from "@renderer/platform";
+
+const OVERVIEW_EXIT_SECONDS = 0.08;
 type SortOption = "playtime" | "achievementCount" | "playedRecently";
 
 interface RequestedProfileTabOptions {
@@ -558,7 +560,12 @@ export function ProfileContent() {
           <div ref={showcasePanelsRef}>
             <AnimatePresence mode="wait">
               {activeTab === "overview" && (
-                <div key="overview" className="profile-content__section">
+                <motion.div
+                  key="overview"
+                  className="profile-content__section"
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: OVERVIEW_EXIT_SECONDS }}
+                >
                   <div className="profile-content__main">
                     <ProfileOverview
                       isEditing={isEditing}
@@ -571,7 +578,7 @@ export function ProfileContent() {
                       finishRef={finishEditingRef}
                     />
                   </div>
-                </div>
+                </motion.div>
               )}
 
               {activeTab === "library" && (
