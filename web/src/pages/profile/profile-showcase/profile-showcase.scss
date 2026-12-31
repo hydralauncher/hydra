@@ -23,6 +23,7 @@ $text-shade: linear-gradient(
   rgba(globals.$dark-background-color, 0.45) 45%,
   rgba(globals.$dark-background-color, 0.1) 80%
 );
+$fade-shade-strength: 0.6;
 $glass-color: rgba(13, 13, 13, 0.76);
 $fade-steps: 24;
 // How far below the banner the editor's dots take to reach full strength.
@@ -175,6 +176,10 @@ $dots-fade-height: 180px;
         180deg,
         fade-stops($banner-fade-start-alpha, 1)
       );
+
+      &::before {
+        opacity: calc(var(--background-dim) * #{$fade-shade-strength});
+      }
     }
 
     .profile-showcase-hero__head {
