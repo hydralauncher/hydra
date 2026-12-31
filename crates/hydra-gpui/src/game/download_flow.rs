@@ -1395,7 +1395,9 @@ impl GamePage {
             let disabled = state == 1 && !o.offline;
             let dimmed = state == 1 && !selected;
             let option = *o;
-            // the online dot pulses (2s cosine): scale 1.1 and .7 opacity at its peak
+            // the online dot pulses (2s cosine), .7 opacity and a softer glow at
+            // its peak. Only colours change: sizes round to whole pixels, so an
+            // 8px dot can't grow smoothly.
             let phase = if state == 0 {
                 let ms = (app::now_ms() % 2000) as f32;
                 (1.0 - (ms / 2000.0 * std::f32::consts::TAU).cos()) / 2.0
@@ -1456,8 +1458,8 @@ impl GamePage {
                         .when(dimmed, |d| d.opacity(0.5))
                         .child(o.downloader.name()),
                 )
-                // the dot (scaled around its 8px box), or a spinner while the
-                // hoster checks its links; named in a tooltip
+                // the dot, or a spinner while the hoster checks its links;
+                // named in a tooltip
                 .child(crate::components::tooltip::attach(
                     div()
                         .id(("downloader-dot", i))
@@ -1471,13 +1473,16 @@ impl GamePage {
                         } else {
                             div()
                                 .absolute()
-                                .left(px(-0.4 * phase))
-                                .top(px(-0.4 * phase))
-                                .size(px(8. * (1.0 + 0.1 * phase)))
+                                .size(px(8.))
                                 .rounded_full()
                                 .bg(theme::with_alpha(dot, 1.0 - 0.3 * phase))
                                 .shadow(vec![
-                                    BoxShadow::new(px(0.), px(0.), glow).blur_radius(px(6.)),
+                                    BoxShadow::new(
+                                        px(0.),
+                                        px(0.),
+                                        theme::with_alpha(glow, 1.0 - 0.5 * phase),
+                                    )
+                                    .blur_radius(px(6.)),
                                 ])
                                 .when(dimmed, |d| d.opacity(0.5))
                         }),

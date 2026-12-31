@@ -58,6 +58,7 @@ pub mod leaderboards;
 pub mod library_sync;
 pub mod main_window;
 pub mod mem_stats;
+pub mod missing_artwork;
 pub mod network_watch;
 pub mod notification_store;
 pub mod notifications;
