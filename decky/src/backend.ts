@@ -90,6 +90,16 @@ export interface SweepChange {
   cloud: Cloud;
 }
 
+/** `ready`: downloaded. `installed`: on the disk, and Decky still runs the version before. */
+export interface Update {
+  update: "none" | "ready" | "installed";
+}
+
+/** A request runs, or a session has yet to be counted or ended. */
+export const isBusy = callable<[], boolean>("busy");
+export const fetchUpdate = callable<[], Answer<Update>>("update_fetch");
+export const installUpdate = callable<[], Answer<Update>>("update_install");
+
 /** Through `usage.ts` only. */
 export const recordUsage = callable<[UsageAction], void>("record");
 

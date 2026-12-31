@@ -6,6 +6,7 @@ import { installPlayBarButton } from "./playbar";
 import { boot, catchUp, onAppLifetime } from "./sessions";
 import { claim, retirePrevious } from "./single";
 import { findGame, useStore } from "./store";
+import { keepUpdated } from "./update";
 import { showScreen, type Screen } from "./usage";
 import { AccountButton, AccountPage } from "./views/account";
 import { Blocked } from "./views/blocked";
@@ -81,11 +82,13 @@ export default definePlugin(() => {
   const lifetime = SteamClient.GameSessions.RegisterForAppLifetimeNotifications(onAppLifetime);
   const removePlayBarButton = installPlayBarButton();
   void boot();
+  const stopUpdates = keepUpdated();
 
   let mounted = true;
   const dismount = () => {
     if (!mounted) return;
     mounted = false;
+    stopUpdates();
     lifetime.unregister();
     removePlayBarButton();
   };

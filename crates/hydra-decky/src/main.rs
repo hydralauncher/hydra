@@ -25,8 +25,9 @@
 //! runs ([`cloud::sweep`]: at start, after a game closes). A session whose
 //! save was not in step when the game started uploads nothing when it ends.
 //!
-//! An answer also carries `"usage"` and `"events"`, for `main.py` alone: the
-//! usage data ([`usage`]).
+//! An answer also carries `"usage"` and `"events"`, for `hydra_plugin.py`
+//! alone: the usage data ([`usage`]). The plugin's own updates are
+//! [`update`]'s.
 
 mod account;
 mod app;
@@ -38,6 +39,7 @@ mod running;
 mod saves;
 mod session;
 mod state;
+mod update;
 mod usage;
 
 use game_ref::GameRef;
@@ -121,10 +123,13 @@ fn millis(args: &[String], index: usize) -> Res<f64> {
 fn run(args: &[String]) -> Res<Value> {
     let state_dir = std::path::PathBuf::from(argument(args, 0, "state folder")?);
     let command = argument(args, 1, "command")?;
-    // These work while no one is signed in, and hold the database only briefly.
+    // These work while no one is signed in, and hold the database only briefly
+    // or not at all.
     match command {
         "usage" => return usage::send(&state_dir),
         "usage-keep" => return usage::keep(&state_dir),
+        "update-fetch" => return update::fetch(&state_dir),
+        "update-install" => return update::install(&state_dir),
         _ => {}
     }
     let app = app::App::open(&state_dir)?;

@@ -123,6 +123,11 @@ export function showScreen(name: Screen): () => void {
   };
 }
 
+/** Neither the panel nor a dialog of the plugin is on show. */
+export function nothingShown(): boolean {
+  return shown.length === 0;
+}
+
 /** A button was used, on the screen on show unless `on` names another. */
 export function click(button: Button, on?: Screen) {
   record({ kind: "click", screen: on ?? shown[shown.length - 1]?.name ?? last, button });

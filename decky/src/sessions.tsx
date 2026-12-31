@@ -386,6 +386,13 @@ function inOrder(appId: string, work: () => Promise<void> | void) {
   });
 }
 
+/** No game runs, and none is being started, closed or synced. */
+export function nothingRuns(): boolean {
+  const { sessions, pending, syncing } = useStore.getState();
+  const busy = [sessions, pending, syncing].some((record) => Object.keys(record).length > 0);
+  return !busy && queues.size === 0 && unclaimed.size === 0 && runningApps().length === 0;
+}
+
 /**
  * Running games the panel doesn't follow yet: their start failed (Steam
  * slow to give a shortcut's executable, the backend busy or failing), or
