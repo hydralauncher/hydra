@@ -341,7 +341,7 @@ pub fn analyze(
                     local = merge::reconcile_remote_target_observations(
                         &local,
                         &manifest.variants,
-                        &missing,
+                        &manifest.files,
                         &actions,
                         &blocked,
                         &deferred,

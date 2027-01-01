@@ -531,6 +531,10 @@ fn variant_user_segment(variant: &SnapshotVariant) -> String {
 
 /// Remote files missing from the scan whose restore target already holds a
 /// file count as observed locally.
+///
+/// The scan names a file after one of the rules that find it, and Windows and
+/// Proton can pick different rules. A file the cloud has under another name
+/// only takes that name, or each change of machine would upload it twice.
 pub fn reconcile_remote_target_observations(
     local: &LocalSnapshot,
     remote_variants: &[SnapshotVariant],
@@ -597,13 +601,28 @@ pub fn reconcile_remote_target_observations(
         let path_key = observation_path_key(target.target_path, local);
         if let Some(existing) = source_by_path.get(&path_key) {
             if existing != &entry_id {
-                out.coverage.push(observation_coverage(
-                    remote,
-                    "partial",
-                    false,
-                    vec!["remote-target-identity-overlap".into()],
-                ));
-                continue;
+                let renamed = !remote_by_id.contains_key(existing)
+                    && out.files.iter().any(|f| {
+                        f.file_key() == *existing
+                            && f.variant_id == remote.variant_id
+                            && f.raw_path != remote.raw_path
+                            && ![f, remote].iter().any(|f| {
+                                is_emulator_raw_path(&f.raw_path)
+                                    || f.raw_path.starts_with(crate::custom_path::PREFIX)
+                            })
+                    });
+                if !renamed {
+                    out.coverage.push(observation_coverage(
+                        remote,
+                        "partial",
+                        false,
+                        vec!["remote-target-identity-overlap".into()],
+                    ));
+                    continue;
+                }
+                out.files.retain(|f| f.file_key() != *existing);
+                out.source_files.retain(|f| f.file_key() != *existing);
+                local_ids.remove(existing);
             }
         }
         let observed = SnapshotFile {
@@ -656,4 +675,146 @@ pub fn reconcile_remote_target_observations(
         .collect();
     out.aggregate_hash = crate::snapshot::aggregate_hash(&out.variants, &out.files)?;
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::context::PathContext;
+    use crate::model::GameId;
+    use crate::snapshot::{aggregate_hash, LocalBindings, SourceFile};
+
+    const FOLDER: &str = "<home>/saves";
+    const FILE: &str = "<home>/saves/settings.json";
+    const TARGET: &str = "/home/player/saves/settings.json";
+
+    fn named(raw_path: &str, relative_path: &str, hash: &str) -> SnapshotFile {
+        SnapshotFile {
+            variant_id: "default".into(),
+            raw_path: raw_path.into(),
+            relative_path: relative_path.into(),
+            hash: hash.into(),
+            size_bytes: 1,
+            last_modified_at: "2027-01-01T00:00:00.000Z".into(),
+            state_metadata: None,
+        }
+    }
+
+    fn variants() -> Vec<SnapshotVariant> {
+        vec![SnapshotVariant {
+            variant_id: "default".into(),
+            kind: "default".into(),
+            steam_id64: None,
+            concrete_folder_id: None,
+        }]
+    }
+
+    /// `settings.json`, found by the folder's rule, as `hash`.
+    fn scan(hash: &str) -> LocalSnapshot {
+        let file = named(FOLDER, "settings.json", hash);
+        LocalSnapshot {
+            game_id: GameId::new("steam", "1"),
+            manifest_key: None,
+            rule_source_revision: String::new(),
+            discovery_engine_version: 4,
+            coverage: vec![observation_coverage(&file, "scanned", true, Vec::new())],
+            variants: variants(),
+            aggregate_hash: aggregate_hash(&variants(), std::slice::from_ref(&file))
+                .unwrap_or_default(),
+            source_files: vec![SourceFile {
+                variant_id: file.variant_id.clone(),
+                rule_id: "folder".into(),
+                raw_path: file.raw_path.clone(),
+                relative_path: file.relative_path.clone(),
+                absolute_path: TARGET.into(),
+                hash: file.hash.clone(),
+                size_bytes: file.size_bytes,
+                last_modified_at: file.last_modified_at.clone(),
+                local_bindings: LocalBindings {
+                    environment_id: "here".into(),
+                    root_id: "root".into(),
+                    prefix_generation_id: None,
+                    concrete_user_segment: "__default__".into(),
+                    concrete_path: "/home/player/saves".into(),
+                },
+                confidence: "exact".into(),
+                provenance: Vec::new(),
+                state_metadata: None,
+            }],
+            files: vec![file],
+            environment_id: "here".into(),
+            path_context: PathContext {
+                shop: "steam".into(),
+                object_id: "1".into(),
+                platform: "linux".into(),
+                home_dir: "/home/player".into(),
+                documents_dir: None,
+                app_data_dir: None,
+                executable_path: Some("/games/game.exe".into()),
+                wine_prefix_path: None,
+                steam_path: None,
+                store_user_context: Default::default(),
+            },
+            custom_path_raw_paths: Vec::new(),
+        }
+    }
+
+    /// The scan with `remote` matched to it, then merged with no earlier sync.
+    fn sync(local: &LocalSnapshot, remote: &[SnapshotFile]) -> (LocalSnapshot, MergeResult) {
+        let scanned: HashSet<String> = local.files.iter().map(|f| f.file_key()).collect();
+        let actions: Vec<ObservedTarget> = remote
+            .iter()
+            .filter(|f| !scanned.contains(&f.file_key()))
+            .map(|file| ObservedTarget {
+                file,
+                target_path: TARGET,
+                restore_root_path: "/home/player/saves",
+                observed: Some((
+                    local.files[0].hash.clone(),
+                    1,
+                    local.files[0].last_modified_at.clone(),
+                )),
+            })
+            .collect();
+        let local =
+            reconcile_remote_target_observations(local, &variants(), remote, &actions, &[], &[])
+                .unwrap();
+        let empty = HashSet::new();
+        let merged = merge(&MergeInput {
+            remote_variants: &variants(),
+            remote_files: remote,
+            ..MergeInput::from_local(&local, &empty)
+        })
+        .unwrap();
+        (local, merged)
+    }
+
+    fn hashes(files: &[SnapshotFile]) -> Vec<(&str, &str)> {
+        files
+            .iter()
+            .map(|f| (f.raw_path.as_str(), f.hash.as_str()))
+            .collect()
+    }
+
+    #[test]
+    fn a_file_keeps_the_only_name_the_cloud_has() {
+        let remote = [named(FILE, "settings.json", "a")];
+        let (local, merged) = sync(&scan("a"), &remote);
+        assert_eq!(hashes(&local.files), [(FILE, "a")]);
+        assert_eq!(local.source_files.len(), 1);
+        assert_eq!(merged.files, remote);
+        assert!(!merged.partial);
+    }
+
+    #[test]
+    fn two_names_of_one_rule_stay_two_files() {
+        let remote = [
+            named(FOLDER, "settings.json", "a"),
+            named(FOLDER, "Settings.json", "b"),
+        ];
+        let (local, merged) = sync(&scan("a"), &remote);
+        assert_eq!(local.files.len(), 1);
+        assert!(merged.partial);
+        assert_eq!(merged.unresolved_remote_entry_ids, [remote[1].file_key()]);
+    }
 }
