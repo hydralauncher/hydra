@@ -987,14 +987,19 @@ impl Run<'_> {
             ));
         }
         match planned {
-            Plan::Noop => Ok(self.finish(
-                &analysis,
-                SyncAction::None,
-                post_sync_state(proposal_changed, merge.partial),
-                0,
-                0,
-                None,
-            )),
+            Plan::Noop => {
+                let state = post_sync_state(proposal_changed, merge.partial);
+                // An upload-only run leaves the cloud's changes for later. Saved
+                // here, they would look like part of the last sync.
+                if state == CloudSaveState::Synced
+                    && merge.restore_entry_ids.is_empty()
+                    && merge.delete_local_entry_ids.is_empty()
+                    && !analysis.anchor_has_head()
+                {
+                    self.save_head_anchor(&analysis, Vec::new())?;
+                }
+                Ok(self.finish(&analysis, SyncAction::None, state, 0, 0, None))
+            }
             Plan::Restore => self.restore_only(&analysis, &merge, proposal_changed),
             _ => self.applied(
                 &analysis,

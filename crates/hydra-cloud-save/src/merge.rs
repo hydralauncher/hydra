@@ -11,7 +11,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use crate::error::{fail, Result};
 use crate::model::{
-    ConflictResolution, Coverage, FileIdentity, SnapshotFile, SnapshotVariant, SyncAnchor,
+    AnchorEntry, ConflictResolution, Coverage, FileIdentity, SnapshotFile, SnapshotVariant,
+    SyncAnchor,
 };
 use crate::snapshot::LocalSnapshot;
 
@@ -535,6 +536,7 @@ fn variant_user_segment(variant: &SnapshotVariant) -> String {
 /// The scan names a file after one of the rules that find it, and Windows and
 /// Proton can pick different rules. A file the cloud has under another name
 /// only takes that name, or each change of machine would upload it twice.
+/// Returns those files too: the id each was scanned as, and the cloud's file.
 pub fn reconcile_remote_target_observations(
     local: &LocalSnapshot,
     remote_variants: &[SnapshotVariant],
@@ -542,7 +544,8 @@ pub fn reconcile_remote_target_observations(
     actions: &[ObservedTarget],
     blocked: &[(&SnapshotFile, String)],
     deferred: &[(&SnapshotFile, String)],
-) -> Result<LocalSnapshot> {
+) -> Result<(LocalSnapshot, Vec<(String, SnapshotFile)>)> {
+    let mut renames = Vec::new();
     let remote_by_id: HashMap<String, &SnapshotFile> =
         remote_files.iter().map(|f| (f.file_key(), f)).collect();
     let mut local_ids: HashSet<String> = local.files.iter().map(|f| f.file_key()).collect();
@@ -623,6 +626,7 @@ pub fn reconcile_remote_target_observations(
                 out.files.retain(|f| f.file_key() != *existing);
                 out.source_files.retain(|f| f.file_key() != *existing);
                 local_ids.remove(existing);
+                renames.push((existing.clone(), (*remote).clone()));
             }
         }
         let observed = SnapshotFile {
@@ -674,7 +678,29 @@ pub fn reconcile_remote_target_observations(
         .filter(|v| used.contains(&v.variant_id))
         .collect();
     out.aggregate_hash = crate::snapshot::aggregate_hash(&out.variants, &out.files)?;
-    Ok(out)
+    Ok((out, renames))
+}
+
+/// The last sync knows a renamed file by its old name. Without the new one, a
+/// change on one side only would look like a change on both.
+pub fn rename_base_entries(base: &mut SyncAnchor, renames: &[(String, SnapshotFile)]) {
+    for (from, to) in renames {
+        if base.unresolved_remote_entry_ids.contains(from) {
+            continue;
+        }
+        let Some(index) = base.entries.iter().position(|e| e.file_key() == *from) else {
+            continue;
+        };
+        let entry = AnchorEntry {
+            raw_path: to.raw_path.clone(),
+            relative_path: to.relative_path.clone(),
+            ..base.entries.remove(index)
+        };
+        let id = entry.file_key();
+        base.entries.retain(|e| e.file_key() != id);
+        base.unresolved_remote_entry_ids.retain(|e| *e != id);
+        base.entries.push(entry);
+    }
 }
 
 #[cfg(test)]
@@ -759,8 +785,13 @@ mod tests {
         }
     }
 
-    /// The scan with `remote` matched to it, then merged with no earlier sync.
-    fn sync(local: &LocalSnapshot, remote: &[SnapshotFile]) -> (LocalSnapshot, MergeResult) {
+    /// The scan with `remote` matched to it, then merged with the files of the
+    /// last sync, if there was one.
+    fn sync(
+        local: &LocalSnapshot,
+        remote: &[SnapshotFile],
+        last: Option<&[SnapshotFile]>,
+    ) -> (LocalSnapshot, MergeResult) {
         let scanned: HashSet<String> = local.files.iter().map(|f| f.file_key()).collect();
         let actions: Vec<ObservedTarget> = remote
             .iter()
@@ -776,13 +807,21 @@ mod tests {
                 )),
             })
             .collect();
-        let local =
+        let (local, renames) =
             reconcile_remote_target_observations(local, &variants(), remote, &actions, &[], &[])
                 .unwrap();
+        let mut base = last.map(|files| {
+            let entries = files.iter().map(AnchorEntry::from).collect();
+            crate::anchors::new_anchor("here", "snapshot", 1, "", entries, Vec::new())
+        });
+        if let Some(base) = &mut base {
+            rename_base_entries(base, &renames);
+        }
         let empty = HashSet::new();
         let merged = merge(&MergeInput {
             remote_variants: &variants(),
             remote_files: remote,
+            base: base.as_ref(),
             ..MergeInput::from_local(&local, &empty)
         })
         .unwrap();
@@ -799,11 +838,36 @@ mod tests {
     #[test]
     fn a_file_keeps_the_only_name_the_cloud_has() {
         let remote = [named(FILE, "settings.json", "a")];
-        let (local, merged) = sync(&scan("a"), &remote);
+        let (local, merged) = sync(&scan("a"), &remote, None);
         assert_eq!(hashes(&local.files), [(FILE, "a")]);
         assert_eq!(local.source_files.len(), 1);
         assert_eq!(merged.files, remote);
         assert!(!merged.partial);
+    }
+
+    #[test]
+    fn a_renamed_file_keeps_its_last_sync() {
+        let last = [named(FOLDER, "settings.json", "a")];
+        let (_, edited_here) = sync(
+            &scan("b"),
+            &[named(FILE, "settings.json", "a")],
+            Some(&last),
+        );
+        assert!(edited_here.conflicts.is_empty());
+        assert_eq!(hashes(&edited_here.files), [(FILE, "b")]);
+        let (_, edited_there) = sync(
+            &scan("a"),
+            &[named(FILE, "settings.json", "b")],
+            Some(&last),
+        );
+        assert!(edited_there.conflicts.is_empty());
+        assert_eq!(edited_there.restore_entry_ids.len(), 1);
+        let (_, edited_twice) = sync(
+            &scan("b"),
+            &[named(FILE, "settings.json", "c")],
+            Some(&last),
+        );
+        assert_eq!(edited_twice.conflicts.len(), 1);
     }
 
     #[test]
@@ -812,7 +876,7 @@ mod tests {
             named(FOLDER, "settings.json", "a"),
             named(FOLDER, "Settings.json", "b"),
         ];
-        let (local, merged) = sync(&scan("a"), &remote);
+        let (local, merged) = sync(&scan("a"), &remote, None);
         assert_eq!(local.files.len(), 1);
         assert!(merged.partial);
         assert_eq!(merged.unresolved_remote_entry_ids, [remote[1].file_key()]);

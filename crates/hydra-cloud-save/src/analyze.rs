@@ -51,6 +51,17 @@ pub struct Analysis {
 }
 
 impl Analysis {
+    /// Whether the last sync on this device is the cloud's save, whole.
+    pub fn anchor_has_head(&self) -> bool {
+        matches!(
+            (&self.anchor, &self.active_remote_snapshot),
+            (Some(anchor), Some(head))
+                if anchor.base_snapshot_id == head.id
+                    && anchor.base_version == head.version
+                    && anchor.unresolved_remote_entry_ids.is_empty()
+        )
+    }
+
     pub fn remote_custom_path_raw_paths(&self) -> Vec<String> {
         self.remote_manifest
             .as_ref()
@@ -174,7 +185,7 @@ pub fn analyze(
         identity.assert_snapshot_files(&files, &[])?;
     }
     let current_anchor = anchors::get(ctx, game, &context.environment_id, active.is_none())?;
-    let anchor = match (&retroarch, &active) {
+    let mut anchor = match (&retroarch, &active) {
         (Some((provider, record)), Some(active)) => {
             let original = match current_anchor {
                 Some(anchor) => Some(anchor),
@@ -338,7 +349,7 @@ pub fn analyze(
                         plan.blocked.iter().map(|(f, r)| (f, r.clone())).collect();
                     let deferred: Vec<_> =
                         plan.deferred.iter().map(|(f, r)| (f, r.clone())).collect();
-                    local = merge::reconcile_remote_target_observations(
+                    let (reconciled, renames) = merge::reconcile_remote_target_observations(
                         &local,
                         &manifest.variants,
                         &manifest.files,
@@ -346,6 +357,10 @@ pub fn analyze(
                         &blocked,
                         &deferred,
                     )?;
+                    local = reconciled;
+                    if let Some(anchor) = &mut anchor {
+                        merge::rename_base_entries(anchor, &renames);
+                    }
                 }
                 Err(error) if restore_plan::is_unavailable_environment(&error) => {
                     log::warn!("[Cloud Save] Skipping remote target observation without a usable restore environment ({error})");
