@@ -24,10 +24,13 @@ struct Rules {
     quiet: Duration,
     /// Bytes per second of each connection
     speed: Option<usize>,
+    /// The second connection sends nothing more after this many bytes
+    silent_after: Option<usize>,
 }
 
 #[derive(Default)]
 struct Seen {
+    connections: usize,
     active: usize,
     peak: usize,
     requests: usize,
@@ -111,6 +114,12 @@ fn serve(
 ) -> std::io::Result<()> {
     let mut reader = BufReader::new(stream.try_clone()?);
     let mut left = rules.drop_after.unwrap_or(usize::MAX);
+    let second = {
+        let mut seen = seen.lock().unwrap();
+        seen.connections += 1;
+        seen.connections == 2
+    };
+    let mut until_silent = rules.silent_after.filter(|_| second).unwrap_or(usize::MAX);
     loop {
         let (mut start, mut end) = (0, data.len() - 1);
         let mut line = String::new();
@@ -161,6 +170,12 @@ fn serve(
                     return Err(std::io::ErrorKind::ConnectionReset.into());
                 }
                 left -= piece.len();
+                if until_silent < piece.len() {
+                    // until the client closes it
+                    reader.read_line(&mut String::new())?;
+                    return Err(std::io::ErrorKind::ConnectionReset.into());
+                }
+                until_silent -= piece.len();
                 stream.write_all(piece)?;
                 if let Some(speed) = rules.speed {
                     std::thread::sleep(Duration::from_secs_f64(piece.len() as f64 / speed as f64));
@@ -285,5 +300,23 @@ async fn resumes_after_pauses() {
         .start(options(&server, &folder, 4))
         .await
         .unwrap();
+    assert_complete(&server, &folder);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_silent_connection_does_not_hold_up_the_file() {
+    let rules = Rules {
+        silent_after: Some(5 * MB),
+        speed: Some(20 * MB),
+        ..Rules::default()
+    };
+    let (server, folder) = (Server::start("127.0.0.6", 60 * MB, rules), folder("silent"));
+    let began = Instant::now();
+    HttpDownloader::new()
+        .start(options(&server, &folder, 4))
+        .await
+        .unwrap();
+    // sooner than the connection is given up
+    assert!(began.elapsed() < Duration::from_secs(9));
     assert_complete(&server, &folder);
 }

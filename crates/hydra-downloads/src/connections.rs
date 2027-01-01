@@ -60,6 +60,8 @@ struct Known {
     best: Option<usize>,
     /// It refused more than this
     limit: Option<(usize, Instant)>,
+    /// What fewer connections than `best` reached, until `best` is measured
+    trying: Option<Level>,
 }
 
 static SERVERS: Mutex<Option<HashMap<String, Known>>> = Mutex::new(None);
@@ -101,6 +103,7 @@ fn learn(server: &str, change: impl FnOnce(&mut Known)) {
 // ---- one download
 
 /// What a level of connections reached.
+#[derive(Clone, Copy)]
 struct Level {
     connections: usize,
     speed: f64,
@@ -129,20 +132,22 @@ impl Connections {
         let server = server_of(url);
         let allowed = most.max(1);
         let most = limit_of(&server).map_or(allowed, |limit| limit.clamp(1, allowed));
-        let best = servers()
+        let known = servers()
             .as_ref()
             .and_then(|s| s.get(&server))
-            .and_then(|k| k.best);
+            .copied()
+            .unwrap_or_default();
         Connections {
             server,
             allowed,
             most,
-            wanted: best
+            wanted: known
+                .best
                 .unwrap_or((most / START_DIVISOR).min(MOST_AT_FIRST))
                 .clamp(1, most),
             since: now,
             from: None,
-            previous: None,
+            previous: known.trying,
             rest_until: None,
             tries: 0,
         }
@@ -165,7 +170,10 @@ impl Connections {
         self.tries += 1;
         self.rest_until = Some(now + TRY_AGAIN);
         let best = self.wanted;
-        learn(&self.server, |known| known.best = Some(best));
+        learn(&self.server, |known| {
+            known.best = Some(best);
+            known.trying = None;
+        });
     }
 
     /// Call it a few times a second with the bytes received so far; `may_grow`
@@ -204,11 +212,18 @@ impl Connections {
         if self.wanted >= self.most || !may_grow {
             return self.rest(now);
         }
-        self.previous = Some(Level {
+        let reached = Level {
             connections: self.wanted,
             speed,
-        });
+        };
+        self.previous = Some(reached);
         self.set((self.wanted * GROWTH).min(self.most), now);
+        // a short file ends before this is measured: the next one goes on here
+        let best = self.wanted;
+        learn(&self.server, |known| {
+            known.best = Some(best);
+            known.trying = Some(reached);
+        });
     }
 
     /// The server refused a connection while `others` went on. It gets no
@@ -228,6 +243,7 @@ impl Connections {
                     .map_or(limit, |(old, _)| old.min(limit));
                 known.limit = Some((limit, now));
                 known.best = known.best.map(|best| best.min(limit));
+                known.trying = None;
             });
         }
     }
@@ -270,6 +286,34 @@ mod tests {
         assert_eq!(next.wanted(), 12);
         assert_eq!(
             Connections::new("https://b.capped.test/g", 4, now).wanted(),
+            4
+        );
+    }
+
+    #[test]
+    fn a_short_file_leaves_its_count_to_the_next() {
+        let now = Instant::now();
+        let mut c = Connections::new("https://short.test/1", 8, now);
+        run(&mut c, now, 4, 10e6, 1e9);
+        assert_eq!(c.wanted(), 8);
+        // faster with them: they stay
+        let mut next = Connections::new("https://short.test/2", 8, now);
+        assert_eq!(next.wanted(), 8);
+        run(&mut next, now, 10, 10e6, 1e9);
+        assert_eq!(next.wanted(), 8);
+    }
+
+    #[test]
+    fn the_next_file_drops_connections_that_bring_nothing() {
+        let now = Instant::now();
+        let mut c = Connections::new("https://capped-line.test/1", 8, now);
+        run(&mut c, now, 4, 10e6, 40e6);
+        assert_eq!(c.wanted(), 8);
+        let mut next = Connections::new("https://capped-line.test/2", 8, now);
+        run(&mut next, now, 10, 10e6, 40e6);
+        assert_eq!(next.wanted(), 4);
+        assert_eq!(
+            Connections::new("https://capped-line.test/3", 8, now).wanted(),
             4
         );
     }

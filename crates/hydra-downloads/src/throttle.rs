@@ -40,6 +40,10 @@ impl Throttle {
         b.available = 0.0;
     }
 
+    pub fn is_limited(&self) -> bool {
+        self.budget.lock().unwrap().limit.is_some()
+    }
+
     pub fn reset(&self) {
         let mut b = self.budget.lock().unwrap();
         b.updated_at = Instant::now();
