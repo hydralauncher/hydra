@@ -130,6 +130,9 @@ const VARIANTS: Record<HollowKnightWidgetType, Record<string, HkVariant>> = {
     "2x2": { name: "small", width: 568 },
     "1x1": { name: "count", width: 276 },
   },
+  g_hk_grubs: {
+    "1x1": { name: "count", width: 276 },
+  },
 };
 
 export interface HkView {
@@ -147,10 +150,6 @@ const SeenContext = createContext(false);
 export const useHkSeen = () => useContext(SeenContext);
 
 export const hkArt = (art: GameArt, id: string) => art.src(id) ?? "";
-
-const prefersReducedMotion = () =>
-  typeof window !== "undefined" &&
-  window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 const layoutSizeFor = (type: string, size: HkSize): HkSize => {
   const sizes = widgetSizes(type);
@@ -263,7 +262,7 @@ function HkFit({
   useEffect(() => {
     const outer = outerRef.current;
     if (!outer || seen) return;
-    if (prefersReducedMotion() || typeof IntersectionObserver === "undefined") {
+    if (typeof IntersectionObserver === "undefined") {
       setSeen(true);
       return;
     }

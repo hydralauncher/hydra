@@ -104,7 +104,15 @@
     flex: none;
   }
   .ach-row .ach-tx {
+    flex: 1;
     min-width: 0;
+  }
+  .ach-when {
+    flex: none;
+    margin-right: calc(var(--u) * 16);
+    font-family: "HK Trajan", serif;
+    font-size: calc(var(--u) * 13);
+    color: var(--ink-dim);
   }
   .ach-row .ach-tx p {
     white-space: nowrap;
@@ -206,6 +214,13 @@
   }
   .ag-detail .ach-tx p {
     font-size: calc(var(--u) * 17);
+  }
+  .ag-detail .ach-tx .ach-at,
+  .ap-screen .ach-tx .ach-at {
+    display: block;
+    margin-top: calc(var(--u) * 4);
+    font-size: calc(var(--u) * 14);
+    color: var(--ink-dim);
   }
   .ag-n {
     position: absolute;
@@ -329,6 +344,7 @@
     gap: calc(var(--u) * 4);
   }
   .aw-wall .ach-ic {
+    display: block;
     width: calc(var(--u) * 48);
     height: calc(var(--u) * 48);
   }
@@ -418,13 +434,6 @@
   .hk-fit__card:not(.hk-seen) .ap-fleur {
     animation: none;
     background-position-y: 0;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .ach-fleur,
-    .ap-fleur,
-    .ap-screen > * {
-      animation: none !important;
-    }
   }
 }
 @keyframes hk-ach-fleur {

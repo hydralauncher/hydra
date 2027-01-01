@@ -102,6 +102,7 @@ import {
   HkAchievementsWidget,
 } from "../widgets/hollow-knight/hk-achievements-widget";
 import { HkMapWidget } from "../widgets/hollow-knight/hk-map-widget";
+import { HkGrubsWidget } from "../widgets/hollow-knight/hk-grubs-widget";
 
 import {
   Re4MercenariesSettings,
@@ -530,6 +531,7 @@ export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
     Component: HkAchievementIconsWidget,
   }),
   hollowKnight("g_hk_map", HkMapWidget),
+  hollowKnight("g_hk_grubs", HkGrubsWidget),
   re4("g_re4_story", {
     normalizeSettings: normalizeRe4SlotSettings,
     Component: Re4StoryWidget,

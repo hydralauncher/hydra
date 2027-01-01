@@ -2521,7 +2521,11 @@
     "widget_bmw_med_empty": "Места медитации ещё не найдены",
     "widget_bmw_med_empty_hint": "Ищите тихий коврик в стороне от главной дороги.",
     "widget_bmw_ach_empty": "Достижений пока нет",
-    "widget_bmw_ach_empty_hint": "Они открываются по ходу путешествия."
+    "widget_bmw_ach_empty_hint": "Они открываются по ходу путешествия.",
+    "widget_g_hk_grubs_name": "Hollow Knight · Гусенички",
+    "widget_g_hk_grubs_desc": "Сколько из 46 гусеничек вы спасли.",
+    "widget_hk_ui_grubs": "Гусенички",
+    "widget_hk_ui_grubs_label": "Гусенички Hollow Knight: спасено {{a0}} из {{a1}}"
   },
   "library": {
     "library": "Библиотека",

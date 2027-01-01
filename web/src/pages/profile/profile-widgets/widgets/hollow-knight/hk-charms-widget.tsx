@@ -58,7 +58,6 @@ function useOvercharmJitter(
   useEffect(() => {
     const root = rootRef.current;
     if (!active || !root) return;
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
     const images = [...root.querySelectorAll<HTMLElement>(selector)];
     if (images.length === 0) return;
     const left = images.map(() => 0);

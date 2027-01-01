@@ -203,13 +203,13 @@ function PantheonMini({
       role="img"
     >
       <div
-        className={`pm-door pt-door is-${stateOf(p)}${id === HALLOWNEST ? " is-hallownest" : ""} hk-tw`}
+        className={`pm-door pt-door is-${stateOf(p)}${id === HALLOWNEST ? " is-hallownest" : ""}`}
       >
-        <div className="gate">
+        <div className="gate hk-tw">
           <img src={hkArt(view.art, `doors/${id}`)} alt="" draggable={false} />
+          <Tip title={title} sub={state} />
         </div>
         <Binds p={p} view={view} />
-        <Tip title={title} sub={state} />
       </div>
     </VCard>
   );
@@ -340,23 +340,23 @@ function PantheonsCard({ view }: Readonly<{ view: HkView }>) {
             return (
               <div
                 key={id}
-                className={`pt-door is-${stateOf(p)}${id === HALLOWNEST ? " is-hallownest" : ""} hk-tw`}
+                className={`pt-door is-${stateOf(p)}${id === HALLOWNEST ? " is-hallownest" : ""}`}
               >
-                <div className="gate">
+                <div className="gate hk-tw">
                   <img
                     src={hkArt(view.art, `doors/${id}`)}
                     alt=""
                     draggable={false}
+                  />
+                  <Tip
+                    title={text.pantheonTitle(id)}
+                    sub={feats ? `${state} · ${feats}` : state}
                   />
                 </div>
                 <PtName id={id} view={view} />
                 <div className="pt-state">{state}</div>
                 <Binds p={p} view={view} />
                 <div className="pt-feats">{feats}</div>
-                <Tip
-                  title={text.pantheonTitle(id)}
-                  sub={feats ? `${state} · ${feats}` : state}
-                />
               </div>
             );
           })}

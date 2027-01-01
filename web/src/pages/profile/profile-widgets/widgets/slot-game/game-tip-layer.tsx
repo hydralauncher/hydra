@@ -19,6 +19,13 @@ interface ActiveTip {
   className: string;
 }
 
+function readTip(host: HTMLElement, tipClass: string): ActiveTip | null {
+  const source = host.querySelector<HTMLElement>(`:scope > .${tipClass}`);
+  return source
+    ? { host, html: source.innerHTML, className: source.className }
+    : null;
+}
+
 function placeTip(tip: HTMLElement, host: HTMLElement) {
   const margin = VIEWPORT_MARGIN_PX;
   const viewWidth = document.documentElement.clientWidth;
@@ -69,15 +76,9 @@ export function useGameTip(
       if (isEditing || !root || !(target instanceof Element)) return;
       const host = target.closest<HTMLElement>(`.${classes.host}`);
       if (!host || !root.contains(host)) return;
-      const source = host.querySelector<HTMLElement>(
-        `:scope > .${classes.tip}`
-      );
-      if (!source) return;
-      setTip((current) =>
-        current?.host === host
-          ? current
-          : { host, html: source.innerHTML, className: source.className }
-      );
+      const next = readTip(host, classes.tip);
+      if (!next) return;
+      setTip((current) => (current?.host === host ? current : next));
     },
     [isEditing, rootRef, classes.host, classes.tip]
   );
@@ -91,6 +92,27 @@ export function useGameTip(
   useLayoutEffect(() => {
     if (tip && tipRef.current) placeTip(tipRef.current, tip.host);
   }, [tip]);
+
+  const tipHost = tip?.host;
+  useEffect(() => {
+    if (!tipHost) return;
+    const observer = new MutationObserver(() => {
+      const next = readTip(tipHost, classes.tip);
+      setTip((current) => {
+        if (current?.host !== tipHost) return current;
+        const unchanged =
+          current.html === next?.html && current.className === next.className;
+        return unchanged ? current : next;
+      });
+    });
+    observer.observe(tipHost, {
+      attributes: true,
+      characterData: true,
+      childList: true,
+      subtree: true,
+    });
+    return () => observer.disconnect();
+  }, [tipHost, classes.tip]);
 
   useEffect(() => {
     if (!tip) return;

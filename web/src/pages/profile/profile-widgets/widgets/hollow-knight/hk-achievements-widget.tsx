@@ -23,6 +23,7 @@ interface Achievement {
   title: string;
   description: string;
   unlockedAt: number;
+  unlockDate: string;
 }
 
 interface Achievements {
@@ -46,6 +47,7 @@ function useAchievements(view: HkView): Achievements {
     const list = HK_ACHIEVEMENTS.map(([id, hidden]): Achievement => {
       const earned = unlocked.has(id);
       const secret = hidden && !earned;
+      const unlockedAt = unlocked.get(id) ?? 0;
       return {
         id,
         earned,
@@ -56,7 +58,8 @@ function useAchievements(view: HkView): Achievements {
         description: secret
           ? text.achievementUi("secretDesc")
           : text.achievementDescription(id),
-        unlockedAt: unlocked.get(id) ?? 0,
+        unlockedAt,
+        unlockDate: unlockedAt ? text.date(unlockedAt) : "",
       };
     });
     const earned = list.filter((item) => item.earned);
@@ -76,6 +79,14 @@ const Icon = ({ item }: Readonly<{ item: Achievement }>) => (
     alt=""
     draggable={false}
   />
+);
+
+const Tip = ({ item }: Readonly<{ item: Achievement }>) => (
+  <span className="hk-tp" aria-hidden="true">
+    <b>{item.title}</b>
+    <small>{item.description}</small>
+    {item.unlockDate && <small>{item.unlockDate}</small>}
+  </span>
 );
 
 type AchievementVariant =
@@ -198,6 +209,9 @@ function AchievementList({ view }: Readonly<{ view: HkView }>) {
                 <h3>{item.title}</h3>
                 <p>{item.description}</p>
               </div>
+              {item.unlockDate && (
+                <span className="ach-when">{item.unlockDate}</span>
+              )}
             </li>
           ))}
         </ul>
@@ -221,7 +235,10 @@ function AchievementWall({ view }: Readonly<{ view: HkView }>) {
       <Header view={view} />
       <div className="aw-wall">
         {data.list.map((item) => (
-          <Icon key={item.id} item={item} />
+          <span key={item.id} className="hk-tw">
+            <Icon item={item} />
+            <Tip item={item} />
+          </span>
         ))}
       </div>
       <p className="aw-n">
@@ -276,6 +293,9 @@ function AchievementGrid({ view }: Readonly<{ view: HkView }>) {
         <div className="ach-tx">
           <h3>{selected.title}</h3>
           <p>{selected.description}</p>
+          {selected.unlockDate && (
+            <p className="ach-at">{selected.unlockDate}</p>
+          )}
         </div>
         <span className="ag-n">
           {data.count} / {data.total}
@@ -293,7 +313,9 @@ function AchievementPopup({ view }: Readonly<{ view: HkView }>) {
     <Screen
       variant="popup"
       className="ap-screen"
-      label={labelOf(view, data) + (item ? `, ${item.title}` : "")}
+      label={[labelOf(view, data), item?.title, item?.unlockDate]
+        .filter(Boolean)
+        .join(", ")}
       role="img"
     >
       <i className="ap-fleur" aria-hidden="true" />
@@ -305,7 +327,12 @@ function AchievementPopup({ view }: Readonly<{ view: HkView }>) {
           </span>
           <div className="ach-tx">
             <h3>{item.title}</h3>
-            <p>{item.description}</p>
+            <p>
+              {item.description}
+              {item.unlockDate && (
+                <span className="ach-at">{item.unlockDate}</span>
+              )}
+            </p>
           </div>
         </>
       ) : (
@@ -324,7 +351,7 @@ function AchievementCount({ view }: Readonly<{ view: HkView }>) {
   return (
     <Screen
       variant="count"
-      className="ac-screen"
+      className={cn("ac-screen", { "hk-tw": item })}
       label={labelOf(view, data) + (item ? `, ${item.title}` : "")}
       role="img"
     >
@@ -348,6 +375,7 @@ function AchievementCount({ view }: Readonly<{ view: HkView }>) {
         </p>
         {item && <p className="ac-last">{item.title}</p>}
       </div>
+      {item && <Tip item={item} />}
     </Screen>
   );
 }
