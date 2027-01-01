@@ -991,6 +991,7 @@ impl Engine {
                         existing.handle.download_mode(indices.is_some())?;
                     }
                     existing.verifying = false;
+                    existing.solid_state = solid_state;
                     if seed && !is_complete(&existing.handle) {
                         // what it lacks is downloaded by a repair only
                         existing.handle.check()?;
@@ -1259,7 +1260,11 @@ mod tests {
         let (first, second) = ("custom:1", "custom:2");
         let temp = std::env::temp_dir().to_string_lossy().into_owned();
         let params = json!({ "url": MAGNET, "save_path": temp });
-        engine.start(request("action", params), first.into(), Start::Verify);
+        engine.start(
+            request("action", params.clone()),
+            first.into(),
+            Start::Verify,
+        );
 
         engine.downloads.get_mut(first).unwrap().solid_state = true;
         assert_eq!(engine.hashing_threads(second, true), HASHING_THREADS);
@@ -1274,6 +1279,14 @@ mod tests {
         );
         // it starts again, now on another drive
         assert_eq!(engine.hashing_threads(first, true), HASHING_THREADS);
+        let solid_state = drive::is_solid_state(&std::env::temp_dir());
+        let download = engine.downloads.get_mut(first).unwrap();
+        download.solid_state = !solid_state;
+        let handle = download.handle.clone();
+        engine.start(request("action", params), first.into(), Start::Download);
+        let download = &engine.downloads[first];
+        assert!(Rc::ptr_eq(&download.handle, &handle));
+        assert_eq!(download.solid_state, solid_state);
     }
 
     #[test]
