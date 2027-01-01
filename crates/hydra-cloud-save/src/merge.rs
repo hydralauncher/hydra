@@ -530,13 +530,20 @@ fn variant_user_segment(variant: &SnapshotVariant) -> String {
     }
 }
 
+/// A scanned file that goes by the name the cloud has for it.
+#[derive(Clone, Debug)]
+pub struct Rename {
+    pub scanned: SnapshotFile,
+    pub cloud: SnapshotFile,
+}
+
 /// Remote files missing from the scan whose restore target already holds a
 /// file count as observed locally.
 ///
 /// The scan names a file after one of the rules that find it, and Windows and
 /// Proton can pick different rules. A file the cloud has under another name
 /// only takes that name, or each change of machine would upload it twice.
-/// Returns those files too: the id each was scanned as, and the cloud's file.
+/// Returns those files too.
 pub fn reconcile_remote_target_observations(
     local: &LocalSnapshot,
     remote_variants: &[SnapshotVariant],
@@ -544,7 +551,7 @@ pub fn reconcile_remote_target_observations(
     actions: &[ObservedTarget],
     blocked: &[(&SnapshotFile, String)],
     deferred: &[(&SnapshotFile, String)],
-) -> Result<(LocalSnapshot, Vec<(String, SnapshotFile)>)> {
+) -> Result<(LocalSnapshot, Vec<Rename>)> {
     let mut renames = Vec::new();
     let remote_by_id: HashMap<String, &SnapshotFile> =
         remote_files.iter().map(|f| (f.file_key(), f)).collect();
@@ -604,17 +611,17 @@ pub fn reconcile_remote_target_observations(
         let path_key = observation_path_key(target.target_path, local);
         if let Some(existing) = source_by_path.get(&path_key) {
             if existing != &entry_id {
-                let renamed = !remote_by_id.contains_key(existing)
-                    && out.files.iter().any(|f| {
-                        f.file_key() == *existing
-                            && f.variant_id == remote.variant_id
-                            && f.raw_path != remote.raw_path
-                            && ![f, remote].iter().any(|f| {
-                                is_emulator_raw_path(&f.raw_path)
-                                    || f.raw_path.starts_with(crate::custom_path::PREFIX)
-                            })
-                    });
-                if !renamed {
+                let scanned = out.files.iter().find(|f| {
+                    f.file_key() == *existing
+                        && !remote_by_id.contains_key(existing)
+                        && f.variant_id == remote.variant_id
+                        && f.raw_path != remote.raw_path
+                        && ![f, remote].iter().any(|f| {
+                            is_emulator_raw_path(&f.raw_path)
+                                || f.raw_path.starts_with(crate::custom_path::PREFIX)
+                        })
+                });
+                let Some(scanned) = scanned.cloned() else {
                     out.coverage.push(observation_coverage(
                         remote,
                         "partial",
@@ -622,11 +629,14 @@ pub fn reconcile_remote_target_observations(
                         vec!["remote-target-identity-overlap".into()],
                     ));
                     continue;
-                }
+                };
                 out.files.retain(|f| f.file_key() != *existing);
                 out.source_files.retain(|f| f.file_key() != *existing);
                 local_ids.remove(existing);
-                renames.push((existing.clone(), (*remote).clone()));
+                renames.push(Rename {
+                    scanned,
+                    cloud: (*remote).clone(),
+                });
             }
         }
         let observed = SnapshotFile {
@@ -681,26 +691,53 @@ pub fn reconcile_remote_target_observations(
     Ok((out, renames))
 }
 
-/// The last sync knows a renamed file by its old name. Without the new one, a
-/// change on one side only would look like a change on both.
-pub fn rename_base_entries(base: &mut SyncAnchor, renames: &[(String, SnapshotFile)]) {
-    for (from, to) in renames {
-        if base.unresolved_remote_entry_ids.contains(from) {
+/// The last sync can know a renamed file by its scanned name only. Without the
+/// cloud's name, a change on one side would look like a change on both.
+pub fn rename_base_entries(base: &mut SyncAnchor, renames: &[Rename]) {
+    for Rename { scanned, cloud } in renames {
+        let scanned_id = scanned.file_key();
+        if base.unresolved_remote_entry_ids.contains(&scanned_id) {
             continue;
         }
-        let Some(index) = base.entries.iter().position(|e| e.file_key() == *from) else {
+        let Some(entry) = base.entries.iter().find(|e| e.file_key() == scanned_id) else {
             continue;
         };
         let entry = AnchorEntry {
-            raw_path: to.raw_path.clone(),
-            relative_path: to.relative_path.clone(),
-            ..base.entries.remove(index)
+            raw_path: cloud.raw_path.clone(),
+            relative_path: cloud.relative_path.clone(),
+            ..entry.clone()
         };
         let id = entry.file_key();
         base.entries.retain(|e| e.file_key() != id);
         base.unresolved_remote_entry_ids.retain(|e| *e != id);
         base.entries.push(entry);
     }
+}
+
+/// What to remember of a cloud save this device is in step with. A renamed file
+/// is there under both names: once the cloud has no such file, the scan is all
+/// that names it, and the deletion must still find its last sync.
+pub fn base_entries(
+    cloud: &[SnapshotFile],
+    renames: &[Rename],
+    unresolved: &[String],
+) -> Vec<AnchorEntry> {
+    let ids: HashSet<String> = cloud.iter().map(|f| f.file_key()).collect();
+    let scanned = renames
+        .iter()
+        .filter(|r| !ids.contains(&r.scanned.file_key()))
+        .filter_map(|r| {
+            let id = r.cloud.file_key();
+            let file = cloud
+                .iter()
+                .find(|f| f.file_key() == id && !unresolved.contains(&id))?;
+            Some(AnchorEntry {
+                raw_path: r.scanned.raw_path.clone(),
+                relative_path: r.scanned.relative_path.clone(),
+                ..AnchorEntry::from(file)
+            })
+        });
+    cloud.iter().map(AnchorEntry::from).chain(scanned).collect()
 }
 
 #[cfg(test)]
@@ -826,6 +863,25 @@ mod tests {
         })
         .unwrap();
         (local, merged)
+    }
+
+    #[test]
+    fn a_renamed_file_is_remembered_under_both_names() {
+        let cloud = [named(FILE, "settings.json", "b")];
+        let renames = [Rename {
+            scanned: named(FOLDER, "settings.json", "a"),
+            cloud: cloud[0].clone(),
+        }];
+        let known = |unresolved: &[String]| -> Vec<(String, String)> {
+            base_entries(&cloud, &renames, unresolved)
+                .into_iter()
+                .map(|e| (e.raw_path, e.hash))
+                .collect()
+        };
+        let (file, folder) = ((FILE.into(), "b".into()), (FOLDER.into(), "b".into()));
+        assert_eq!(known(&[]), [file, folder]);
+        // not restored here: the scanned name must not claim the cloud's content
+        assert_eq!(known(&[cloud[0].file_key()]).len(), 1);
     }
 
     fn hashes(files: &[SnapshotFile]) -> Vec<(&str, &str)> {
