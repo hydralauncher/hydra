@@ -14,12 +14,17 @@ interface Copy {
 
 interface Entry {
   name: string;
+  icon?: unknown;
   content?: unknown;
 }
 
 interface Loader {
   plugins?: Entry[];
-  deckyState?: { setPlugins?: (plugins: Entry[]) => void };
+  deckyState?: {
+    setPlugins?: (plugins: Entry[]) => void;
+    publicState?: () => { activePlugin?: Entry | null };
+    closeActivePlugin?: () => void;
+  };
 }
 
 type Shared = { [LIVE]?: Copy; DeckyPluginLoader?: Loader };
@@ -37,36 +42,54 @@ export function retirePrevious() {
   }
 }
 
-/** Decky's own list keeps one Hydra, the copy with this content. */
-function prune(content: unknown) {
+/**
+ * Decky's own list keeps one Hydra, the copy with this icon. One that left
+ * Decky's window has no content: Decky shows no button for it, and still lists
+ * it in its settings.
+ */
+function tidy(icon: unknown, left: boolean) {
   const loader = shared.DeckyPluginLoader;
   const plugins = loader?.plugins;
-  if (!Array.isArray(plugins) || !plugins.some((entry) => entry.content === content)) return;
-  const kept = plugins.filter((entry) => entry.name !== NAME || entry.content === content);
-  if (kept.length === plugins.length) return;
-  loader!.plugins = kept;
-  loader!.deckyState?.setPlugins?.(kept);
+  const own = Array.isArray(plugins) ? plugins.find((entry) => entry.icon === icon) : undefined;
+  if (!loader || !plugins || !own) return;
+  const leaves = left && !!own.content;
+  const kept = plugins
+    .filter((entry) => entry.name !== NAME || entry === own)
+    .map((entry) => (entry === own && leaves ? { ...entry, content: undefined } : entry));
+  if (kept.length === plugins.length && !leaves) return;
+  loader.plugins = kept;
+  loader.deckyState?.setPlugins?.(kept);
+  if (leaves && loader.deckyState?.publicState?.().activePlugin?.name === NAME) {
+    loader.deckyState.closeActivePlugin?.();
+  }
 }
 
 /**
- * This copy is the plugin now. `content` is the panel it gave Decky, which
- * tells its entry in Decky's list from a retired copy's. Returns what the
- * copy calls once Decky unloads it.
+ * This copy is the plugin now. `icon` is the one it gave Decky, which tells
+ * its entry in Decky's list from a retired copy's. `release` is for when Decky
+ * unloads the copy, `leaveWindow` takes it out of Decky's window.
  */
-export function claim(dismount: () => void, content: unknown): () => void {
+export function claim(dismount: () => void, icon: unknown): { release: () => void; leaveWindow: () => void } {
   const copy: Copy = { dismount };
   shared[LIVE] = copy;
-  const timers = PRUNE_AFTER_MS.map((after) =>
-    window.setTimeout(() => {
-      try {
-        if (shared[LIVE] === copy) prune(content);
-      } catch (error) {
-        console.error("Hydra: Decky's plugin list", error);
-      }
-    }, after)
-  );
-  return () => {
-    timers.forEach((timer) => window.clearTimeout(timer));
-    if (shared[LIVE] === copy) delete shared[LIVE];
+  let left = false;
+  const look = () => {
+    try {
+      if (shared[LIVE] === copy) tidy(icon, left);
+    } catch (error) {
+      console.error("Hydra: Decky's plugin list", error);
+    }
+  };
+  const timers = PRUNE_AFTER_MS.map((after) => window.setTimeout(look, after));
+  return {
+    release() {
+      timers.forEach((timer) => window.clearTimeout(timer));
+      if (shared[LIVE] === copy) delete shared[LIVE];
+    },
+    leaveWindow() {
+      if (left) return;
+      left = true;
+      look();
+    },
   };
 }

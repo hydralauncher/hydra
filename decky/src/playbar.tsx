@@ -29,6 +29,7 @@ import { LOCALE, buttonStatus } from "./format";
 import { BADGES, MARK, type GlyphName } from "./glyphs";
 import { useNow } from "./hooks";
 import { loadSaves } from "./sessions";
+import { openSideItem } from "./side-item";
 import { APP_TYPE_GAME, APP_TYPE_SHORTCUT, shortcutExecutable } from "./steam";
 import { findGame, needsFolder, playTimeNow, useStore, type RunningSession } from "./store";
 import { click, sawPlayBarButton } from "./usage";
@@ -123,6 +124,11 @@ async function loadShortcut(appId: string, name: string) {
 /** Opens Steam's Quick Access Menu on this plugin, at the game. */
 function openPanel(key: string) {
   useStore.getState().setRoute({ name: "game", key });
+  openSideItem(openInDecky);
+}
+
+/** Opens Decky's window on this plugin. */
+function openInDecky() {
   // Decky has no public call to open one plugin, only its tab.
   const loader = (window as unknown as {
     DeckyPluginLoader?: { deckyState?: { setActivePlugin?: (name: string) => void } };
