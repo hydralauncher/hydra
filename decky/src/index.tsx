@@ -88,7 +88,7 @@ function Content({ visible }: { visible: boolean }) {
   return <Home />;
 }
 
-/** The plugin inside Decky's window, until it has its own item. */
+/** The plugin inside Decky's window, where its own item isn't: in VR, or when Steam's menu can't take it. */
 function DeckyContent() {
   return <Content visible={useQuickAccessVisible()} />;
 }
@@ -150,19 +150,21 @@ export default definePlugin(() => {
     removeSideItem();
   };
   const icon = <HydraLogo />;
-  const { release, leaveWindow } = claim(dismount, icon);
+  const content = <DeckyContent />;
+  const { release, showInWindow } = claim(dismount, icon, content);
   const removeSideItem = installSideItem(
     <HydraLogo />,
     <ErrorBoundary>
       <SidePanel />
     </ErrorBoundary>,
-    leaveWindow
+    // Only while that menu is open: Decky has a window in VR too, with the same list and without Hydra's item.
+    (open) => showInWindow(!open)
   );
 
   return {
     name: "Hydra",
     titleView: <Title />,
-    content: <DeckyContent />,
+    content,
     icon,
     onDismount() {
       release();

@@ -18,7 +18,7 @@ import { create } from "zustand";
 /** The item's key in Steam's list. Steam's own are 0 to 8, Decky's is 999. */
 const SIDE_ITEM = 49372;
 /** How long the menu has to show the item once it is opened on it. */
-const PLACE_TIMEOUT_MS = 500;
+const SHOW_TIMEOUT_MS = 500;
 
 interface Item {
   key: number;
@@ -47,15 +47,13 @@ interface Fiber {
 interface SideMenu {
   /** Steam's menu is patched: the item comes with its next render. */
   installed: boolean;
-  /** Hydra's item is in the menu. */
-  placed: boolean;
-  /** The menu is open, on any item. */
+  /** The menu is open with Hydra's item in it, on any item. */
   open: boolean;
   /** The menu is open on Hydra's item. */
   visible: boolean;
 }
 
-const CLOSED: SideMenu = { installed: false, placed: false, open: false, visible: false };
+const CLOSED: SideMenu = { installed: false, open: false, visible: false };
 
 export const useSideMenu = create<SideMenu>(() => ({ ...CLOSED }));
 
@@ -86,21 +84,26 @@ function updateMounted(menus: Menu[]) {
   }
 }
 
-/** Opens the menu on Hydra's item, or does `instead` when the item can't be there. */
+/** Opens the menu on Hydra's item, or does `instead` when it doesn't show: in VR this menu never opens. */
 export function openSideItem(instead: () => void) {
   if (!useSideMenu.getState().installed) return instead();
-  // The item can come in with this very render of the menu.
+  let shown = useSideMenu.getState().visible;
+  const stop = useSideMenu.subscribe((state) => {
+    shown ||= state.visible;
+  });
   Navigation.OpenQuickAccessMenu(SIDE_ITEM as QuickAccessTab);
   window.setTimeout(() => {
-    if (!useSideMenu.getState().placed) instead();
-  }, PLACE_TIMEOUT_MS);
+    stop();
+    if (!shown) instead();
+  }, SHOW_TIMEOUT_MS);
 }
 
 /**
- * Puts Hydra in the side menu. The menu shows it the next time it renders, and
- * then `onPlaced` is called. Returns what takes it out again.
+ * Puts Hydra in the side menu, from the next time the menu renders. `onOpen`
+ * hears whether the menu is open with the item in it. Returns what takes the
+ * item out again.
  */
-export function installSideItem(icon: ReactNode, panel: ReactNode, onPlaced: () => void): () => void {
+export function installSideItem(icon: ReactNode, panel: ReactNode, onOpen: (open: boolean) => void): () => void {
   const item: Item = { key: SIDE_ITEM, title: null, strTitle: "Hydra", tab: icon, panel };
   let retired = false;
 
@@ -127,7 +130,7 @@ export function installSideItem(icon: ReactNode, panel: ReactNode, onPlaced: () 
       const list = findInReactTree(tree, (node) => Array.isArray(node?.props?.tabs))?.props as
         | { tabs: Item[]; activeTab?: number }
         | undefined;
-      // In VR the menu leaves out items that aren't Steam's, and Decky's window is elsewhere.
+      // VR has a menu of its own, without the items that aren't Steam's.
       if (list && !menu?.vr) {
         added = place(list.tabs);
         const open = !!menu?.visible;
@@ -142,12 +145,20 @@ export function installSideItem(icon: ReactNode, panel: ReactNode, onPlaced: () 
       // a list that is new on every render would go on for ever.
       askedAgain.current = added && !askedAgain.current;
       if (askedAgain.current) return renderAgain();
-      useSideMenu.setState({ placed: true, ...shown });
+      useSideMenu.setState(shown);
     });
     // Later than the effects of Decky's window, which listens for changes only from then on.
     useEffect(() => {
-      if (!retired && shown) onPlaced();
+      if (!retired && shown) onOpen(shown.open);
     });
+    useEffect(
+      () => () => {
+        if (retired) return;
+        useSideMenu.setState({ open: false, visible: false });
+        onOpen(false);
+      },
+      []
+    );
     return tree;
   };
   const patchMenu = createReactTreePatcher(

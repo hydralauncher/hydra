@@ -4,8 +4,9 @@ Hydra's plugin for [Decky Loader](https://decky.xyz): playtime and cloud saves
 for games played in Steam's Game Mode.
 
 - `src/`: the frontend, Hydra's own item in Steam's Quick Access Menu and the
-  Hydra button on Steam's game pages (React, `@decky/ui`). Where the menu can't
-  take the item (`src/side-item.tsx`), the plugin stays in Decky's window.
+  Hydra button on Steam's game pages (React, `@decky/ui`). Where that menu
+  isn't or can't take the item (`src/side-item.tsx`), as in VR, the plugin is in
+  Decky's window.
 - `py_modules/hydra_plugin.py`: Decky's Python side. It runs the backend once
   per request. `main.py` only loads it.
 - The backend is `crates/hydra-decky`, a Linux x86_64 binary built from this
