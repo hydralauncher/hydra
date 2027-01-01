@@ -10,6 +10,7 @@ import {
   useLightboxModals,
   type ScreenshotCollection,
 } from "@renderer/components/screenshots";
+import { usePhoneLayout } from "@renderer/components/phone-viewer/use-phone-layout";
 import { ScreenshotLightboxPanel } from "@renderer/components/screenshots/screenshot-lightbox-panel";
 import { useScreenshotReviewDrafts } from "@renderer/components/screenshot-upload-form/use-screenshot-review-drafts";
 import { useDate } from "@renderer/hooks";
@@ -94,6 +95,7 @@ export function MyScreenshotsLightbox({
 }: Readonly<MyScreenshotsLightboxProps>) {
   const { t } = useTranslation("screenshots");
   const { formatDate } = useDate();
+  const isPhone = usePhoneLayout() !== null;
   const { feed, actions, onPatch, lightbox } = collection;
   const modals = useLightboxModals(onClose);
 
@@ -145,6 +147,14 @@ export function MyScreenshotsLightbox({
   const { getDraft, updateDraft, flushDrafts } =
     useScreenshotReviewDrafts(localScreenshots);
 
+  const uploadedScreenshots = useMemo(
+    () =>
+      entries.flatMap((entry) =>
+        entry.kind === "uploaded" ? [entry.screenshot] : []
+      ),
+    [entries]
+  );
+
   const entriesByKey = useMemo(
     () =>
       new Map(
@@ -188,6 +198,15 @@ export function MyScreenshotsLightbox({
     flushDrafts();
     modals.handleClose();
   };
+
+  if (isPhone && !openLocal) {
+    return (
+      <ScreenshotLightbox
+        collection={collection}
+        navigationItems={uploadedScreenshots}
+      />
+    );
+  }
 
   if (!currentEntry && lightbox.status !== "closed") {
     return <ScreenshotLightbox collection={collection} />;

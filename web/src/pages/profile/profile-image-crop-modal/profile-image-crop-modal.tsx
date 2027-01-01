@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { ImageCropModal } from "@renderer/components";
 
-type CropVariant = "avatar" | "banner" | "page";
+export type CropVariant = "avatar" | "banner" | "page";
 
 interface ProfileImageCropModalProps {
   visible: boolean;
@@ -12,12 +12,14 @@ interface ProfileImageCropModalProps {
   onApply: (croppedImagePath: string) => void;
 }
 
-const CROP_OUTPUT_SIZE: Record<CropVariant, { width: number; height: number }> =
-  {
-    avatar: { width: 512, height: 512 },
-    banner: { width: 1600, height: 400 },
-    page: { width: 1920, height: 1080 },
-  };
+export const CROP_OUTPUT_SIZE: Record<
+  CropVariant,
+  { width: number; height: number }
+> = {
+  avatar: { width: 512, height: 512 },
+  banner: { width: 1920, height: 560 },
+  page: { width: 1920, height: 1080 },
+};
 
 export function ProfileImageCropModal({
   visible,

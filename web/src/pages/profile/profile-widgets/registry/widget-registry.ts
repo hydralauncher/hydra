@@ -102,6 +102,7 @@ import {
   HkAchievementsWidget,
 } from "../widgets/hollow-knight/hk-achievements-widget";
 import { HkMapWidget } from "../widgets/hollow-knight/hk-map-widget";
+import { HkGrubsWidget } from "../widgets/hollow-knight/hk-grubs-widget";
 
 import {
   Re4MercenariesSettings,
@@ -220,6 +221,20 @@ import { HxFavoriteGodWidget as Hx2FavoriteGodWidget } from "../widgets/hades2/h
 import { HxGatheringWidget as Hx2GatheringWidget } from "../widgets/hades2/hx2-gathering-widget";
 import { HxRecordsWidget as Hx2RecordsWidget } from "../widgets/hades2/hx2-records-widget";
 import { HxRankWidget as Hx2RankWidget } from "../widgets/hades2/hx2-rank-widget";
+import { BlackMythSettings } from "../settings/black-myth-settings";
+import type { BmwWidgetType } from "../widgets/black-myth-wukong/bmw-types";
+import { normalizeBmwSettings } from "../widgets/black-myth-wukong/use-bmw";
+import { BmwEquipWidget } from "../widgets/black-myth-wukong/bmw-equip-widget";
+import { BmwSpellsWidget } from "../widgets/black-myth-wukong/bmw-spells-widget";
+import { BmwSpiritsWidget } from "../widgets/black-myth-wukong/bmw-spirits-widget";
+import { BmwDiaryWidget } from "../widgets/black-myth-wukong/bmw-diary-widget";
+import { BmwTalentsWidget } from "../widgets/black-myth-wukong/bmw-talents-widget";
+import { BmwRelicsWidget } from "../widgets/black-myth-wukong/bmw-relics-widget";
+import { BmwSaveWidget } from "../widgets/black-myth-wukong/bmw-save-widget";
+import { BmwShrineWidget } from "../widgets/black-myth-wukong/bmw-shrine-widget";
+import { BmwJourneyWidget } from "../widgets/black-myth-wukong/bmw-journey-widget";
+import { BmwAchWidget } from "../widgets/black-myth-wukong/bmw-ach-widget";
+import { BmwMedWidget } from "../widgets/black-myth-wukong/bmw-med-widget";
 
 export type WidgetCategory = "profile" | "stats" | "games";
 
@@ -232,7 +247,8 @@ export type StatsGame =
   | "resident-evil-7"
   | "hades"
   | "hades2"
-  | "nine-sols";
+  | "nine-sols"
+  | "black-myth-wukong";
 
 export interface WidgetSpec extends WidgetShape {
   id: WidgetType;
@@ -361,6 +377,18 @@ const nineSols = (
   Component: ComponentType<WidgetProps>
 ): WidgetPresentation =>
   spec(id, "games", { flush: true, statsGame: "nine-sols", Component });
+
+const blackMyth = (
+  id: BmwWidgetType,
+  Component: ComponentType<WidgetProps>
+): WidgetPresentation =>
+  spec(id, "games", {
+    flush: true,
+    statsGame: "black-myth-wukong",
+    normalizeSettings: normalizeBmwSettings,
+    Component,
+    Settings: BlackMythSettings,
+  });
 
 export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
   spec("now", "profile", {
@@ -503,6 +531,7 @@ export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
     Component: HkAchievementIconsWidget,
   }),
   hollowKnight("g_hk_map", HkMapWidget),
+  hollowKnight("g_hk_grubs", HkGrubsWidget),
   re4("g_re4_story", {
     normalizeSettings: normalizeRe4SlotSettings,
     Component: Re4StoryWidget,
@@ -602,6 +631,17 @@ export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
   nineSols("g_nine_sols_database", NineSolsDatabaseWidget),
   nineSols("g_nine_sols_heals", NineSolsHealsWidget),
   nineSols("g_nine_sols_qi", NineSolsQiWidget),
+  blackMyth("g_bmw_save", BmwSaveWidget),
+  blackMyth("g_bmw_journey", BmwJourneyWidget),
+  blackMyth("g_bmw_shrine", BmwShrineWidget),
+  blackMyth("g_bmw_equip", BmwEquipWidget),
+  blackMyth("g_bmw_spells", BmwSpellsWidget),
+  blackMyth("g_bmw_spirits", BmwSpiritsWidget),
+  blackMyth("g_bmw_talents", BmwTalentsWidget),
+  blackMyth("g_bmw_relics", BmwRelicsWidget),
+  blackMyth("g_bmw_diary", BmwDiaryWidget),
+  blackMyth("g_bmw_med", BmwMedWidget),
+  blackMyth("g_bmw_ach", BmwAchWidget),
 ];
 
 const BY_ID = new Map(WIDGET_REGISTRY.map((item) => [item.id, item]));

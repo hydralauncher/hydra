@@ -20,6 +20,8 @@ tokio-util = "0.7"
 # Range state files are named by the sha256 of the file path, as the Electron
 # app names them, so its partial downloads carry over.
 sha2 = "0.10"
+# TorBox names a web download by the MD5 of its link.
+md5 = { package = "md-5", version = "0.10" }
 uuid = { version = "1", features = ["v4"] }
 chrono.workspace = true
 # Hosters and debrid services: form bodies, magnet hashes, page scraping.
@@ -29,8 +31,10 @@ regex = "1"
 # The free space of the download folder's drive.
 fs2 = "0.4"
 unicode-normalization = "0.1"
-# GoFile's website token secret comes from running its obfuscated script.
+# Runs the hoster scripts, and GoFile's obfuscated script.
 rquickjs = "0.14"
+# The signature of the list of hoster scripts.
+ring = "0.17"
 # The browser User-Agent sent to hosters. The default "fetch" feature
 # downloads the lists in build.rs.
 ua_generator = { version = "0.5.91", default-features = false }

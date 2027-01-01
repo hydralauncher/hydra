@@ -9,7 +9,17 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronDownIcon, LockIcon, TrophyIcon } from "@primer/octicons-react";
+import { PhoneViewer } from "@renderer/components/phone-viewer/phone-viewer";
+import { usePhoneLayout } from "@renderer/components/phone-viewer/use-phone-layout";
+import {
+  needsMoreCaptures,
+  toSouvenirCapture,
+} from "@renderer/components/phone-viewer/viewer-captures";
 import { ScreenshotLightbox } from "@renderer/components/screenshots";
+import {
+  PHONE_LAYOUT_QUERY,
+  useMediaQuery,
+} from "@renderer/components/sidebar/sidebar-state";
 import { userProfileContext } from "@renderer/context";
 import { useFeature, useFormat, useUserDetails } from "@renderer/hooks";
 import { buildProfilePath, getSouvenirKey } from "@shared";
@@ -154,8 +164,10 @@ function Captures({
   const { userDetails } = useUserDetails();
   const { isFeatureEnabled, Feature } = useFeature();
   const showCommentCount = isFeatureEnabled(Feature.ScreenshotComments);
+  const isPhone = useMediaQuery(PHONE_LAYOUT_QUERY);
   const userId = userProfile.id;
   const hasCloud = Boolean(userProfile.hasActiveSubscription);
+  const hasPhoneViewer = usePhoneLayout() !== null;
   const topRef = useRef<HTMLDivElement>(null);
   const [sort, setSort] = useState(readCaptureSort);
   const [souvenirSort, setSouvenirSort] = useState(readCaptureSouvenirSort);
@@ -222,6 +234,8 @@ function Captures({
   );
   const {
     viewer,
+    controls: souvenirControls,
+    contentWarning,
     openSouvenirKey,
     openSouvenirIndex,
     closeSouvenir,
@@ -374,12 +388,15 @@ function Captures({
     else loadMoreSouvenirs();
   }, [loadMoreShots, loadMoreSouvenirs, next]);
   const isNextLoading = next === "shots" ? feed.isLoading : souvenirs.isLoading;
-  const endRef = useLoadAhead(
+  const canLoadNext =
     next !== null &&
-      !statuses.includes("loading") &&
-      !hasMoreFailed &&
-      !isNextLoading,
-    isViewedCardComing,
+    !statuses.includes("loading") &&
+    !hasMoreFailed &&
+    !isNextLoading;
+  const endRef = useLoadAhead(
+    canLoadNext,
+    isViewedCardComing ||
+      (hasPhoneViewer && needsMoreCaptures(viewedKey, items, loadedItems)),
     loadNext
   );
 
@@ -461,6 +478,13 @@ function Captures({
     (isFiltered && !areGamesComplete) ||
     (showsChips &&
       (shots.status === "loading" || shots.gamesStatus === "loading"));
+
+  const viewerItems = useMemo(
+    () => (isGroupedView ? groups.flat().map(toSouvenirCapture) : items),
+    [groups, isGroupedView, items]
+  );
+  const knownTotal = isCountLoading ? null : shownTotal;
+  const viewerTotal = next === null ? viewerItems.length : knownTotal;
 
   const renderContent = () => {
     if (isLoading) {
@@ -548,6 +572,35 @@ function Captures({
     );
   };
 
+  const chips = showsChips && (
+    <TabChips
+      label={t("tab_title", { ns: "screenshots" })}
+      chips={[
+        {
+          key: "all",
+          label: t("shots_all"),
+          count:
+            shotsTotal === undefined || souvenirsTotal === undefined
+              ? undefined
+              : shotsTotal + souvenirsTotal,
+          isSelected: isAll,
+          to: buildProfilePath(userId, "screenshots"),
+        },
+        {
+          key: "souvenirs",
+          label: t("souvenirs"),
+          icon: <TrophyIcon size={14} />,
+          count:
+            isMe && !hasCloud && souvenirsTotal === 0
+              ? undefined
+              : souvenirsTotal,
+          isSelected: !isAll,
+          to: buildProfilePath(userId, "souvenirs"),
+        },
+      ]}
+    />
+  );
+
   return (
     <div className="captures">
       <div ref={topRef} className="captures__top" />
@@ -562,69 +615,61 @@ function Captures({
         />
       )}
 
-      {showsToolbar && (
-        <TabToolbar>
-          <CountLabel
-            kind="shots"
-            shown={shownTotal}
-            total={countTotal}
-            isLoading={isCountLoading}
-          />
-          <CapturesGameMenu
-            games={games}
-            total={statuses.includes("loading") ? undefined : kindTotal}
-            value={game}
-            isComplete={areGamesComplete}
-            isDisabled={statuses.includes("loading") && !isFiltered}
-            onOpen={() => setNeedsAllCounts(true)}
-            onChange={changeGame}
-          />
-          <CapturesSortMenu
-            kind={kind}
-            sort={sort}
-            souvenirSort={souvenirSort}
-            isGrouped={isGrouped}
-            onSortChange={changeSort}
-            onSouvenirSortChange={changeSouvenirSort}
-            onGroupedChange={changeGrouping}
-          />
+      {(showsToolbar || (isPhone && showsChips)) && (
+        <TabToolbar chips={isPhone && chips}>
+          {showsToolbar && (
+            <>
+              <CountLabel
+                kind="shots"
+                shown={shownTotal}
+                total={countTotal}
+                isLoading={isCountLoading}
+              />
+              <CapturesGameMenu
+                games={games}
+                total={statuses.includes("loading") ? undefined : kindTotal}
+                value={game}
+                isComplete={areGamesComplete}
+                isDisabled={statuses.includes("loading") && !isFiltered}
+                onOpen={() => setNeedsAllCounts(true)}
+                onChange={changeGame}
+              />
+              <CapturesSortMenu
+                kind={kind}
+                sort={sort}
+                souvenirSort={souvenirSort}
+                isGrouped={isGrouped}
+                onSortChange={changeSort}
+                onSouvenirSortChange={changeSouvenirSort}
+                onGroupedChange={changeGrouping}
+              />
+            </>
+          )}
         </TabToolbar>
       )}
 
-      {showsChips && (
-        <TabChips
-          label={t("tab_title", { ns: "screenshots" })}
-          chips={[
-            {
-              key: "all",
-              label: t("shots_all"),
-              count:
-                shotsTotal === undefined || souvenirsTotal === undefined
-                  ? undefined
-                  : shotsTotal + souvenirsTotal,
-              isSelected: isAll,
-              to: buildProfilePath(userId, "screenshots"),
-            },
-            {
-              key: "souvenirs",
-              label: t("souvenirs"),
-              icon: <TrophyIcon size={14} />,
-              count:
-                isMe && !hasCloud && souvenirsTotal === 0
-                  ? undefined
-                  : souvenirsTotal,
-              isSelected: !isAll,
-              to: buildProfilePath(userId, "souvenirs"),
-            },
-          ]}
-        />
-      )}
+      {!isPhone && chips}
 
       {renderContent()}
-      <div ref={endRef} />
+      <div ref={endRef} className="captures__end" />
 
-      {viewer}
-      <ScreenshotLightbox collection={shots.collection} />
+      {hasPhoneViewer ? (
+        <>
+          <PhoneViewer
+            items={viewerItems}
+            total={viewerTotal}
+            shots={shots.collection}
+            souvenirs={souvenirControls}
+            onLoadMore={canLoadNext ? loadNext : undefined}
+          />
+          {contentWarning}
+        </>
+      ) : (
+        <>
+          {viewer}
+          <ScreenshotLightbox collection={shots.collection} />
+        </>
+      )}
     </div>
   );
 }

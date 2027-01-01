@@ -85,6 +85,18 @@ struct Download {
     /// Names its resume data (None for a magnet without a v1 hash)
     hash: Option<String>,
     saved: Saved,
+    /// Added again to check its files: it only uploads, and what the store
+    /// knows about it stays until the check ends
+    verifying: bool,
+}
+impl Download {
+    fn is_mid_verification(&self) -> bool {
+        self.verifying
+            && self
+                .handle
+                .status()
+                .is_ok_and(|s| s.metadata == 0 || is_checking(s.state))
+    }
 }
 /// The resume data last written for a download.
 struct Saved {
@@ -146,12 +158,24 @@ struct Cached {
     value: Value,
     created: Instant,
 }
+/// How a game's torrent starts.
+#[derive(Clone, Copy, PartialEq)]
+enum Start {
+    Download,
+    Seed,
+    /// Checks every file against the torrent's hashes and downloads nothing
+    Verify,
+}
 /// A torrent to add.
 struct Source<'a> {
     magnet: &'a str,
     path: &'a str,
     /// Only upload, or only look the metadata up
     seed: bool,
+    /// Read its files again, and only upload however long that takes. It
+    /// never takes over the torrent a metadata lookup holds, which would not
+    /// check the files or only go on with a check that was stopped.
+    recheck: bool,
     selective: bool,
     trackers: &'a [String],
 }
@@ -487,6 +511,7 @@ impl Engine {
         let Source {
             path,
             seed,
+            recheck,
             selective,
             trackers,
             ..
@@ -541,13 +566,17 @@ impl Engine {
             next_swarm_check: Some(Instant::now() + SWARM_CHECK_INTERVAL),
         });
         self.move_jobs(replaced, &handle);
-        handle.resume()?;
+        if recheck {
+            handle.check()?;
+        } else {
+            handle.resume()?;
+        }
         Ok(handle)
     }
     /// A game download whose torrent a metadata lookup still holds in
-    /// another folder (the temp folder): remove that torrent and add it
-    /// again, so the download is saved where the user asked. It starts with
-    /// the metadata and peers the lookup found.
+    /// another folder (the temp folder), or whose files must be checked:
+    /// remove that torrent and add it again, so the download is saved where
+    /// the user asked. It starts with the metadata and peers the lookup found.
     fn replace_unowned_handle(
         &mut self,
         handle: Handle,
@@ -559,7 +588,7 @@ impl Engine {
         if game.is_none() {
             return Ok((handle, None));
         }
-        let Some(index) = self.unowned_entry_elsewhere(&handle, source.path)? else {
+        let Some(index) = self.unowned_entry_to_replace(&handle, source)? else {
             return Ok((handle, None));
         };
         if resume.is_none() {
@@ -588,14 +617,16 @@ impl Engine {
             }
         }
     }
-    fn unowned_entry_elsewhere(&self, handle: &Handle, path: &str) -> Result<Option<usize>> {
+    fn unowned_entry_to_replace(&self, handle: &Handle, source: &Source) -> Result<Option<usize>> {
         for (index, entry) in self.pool.iter().enumerate() {
             if handle.same(&entry.handle)? {
                 let owned = self
                     .downloads
                     .values()
                     .any(|d| Rc::ptr_eq(&d.handle, &entry.handle));
-                return Ok((!owned && entry.save_path != path).then_some(index));
+                return Ok(
+                    (!owned && (source.recheck || entry.save_path != source.path)).then_some(index),
+                );
             }
         }
         Ok(None)
@@ -635,7 +666,8 @@ impl Engine {
         Ok(
             json!({"folderName": name, "fileSize": size, "progress": progress,
             "downloadSpeed": s.download_rate, "uploadSpeed": s.upload_rate,
-            "numPeers": s.peers, "numSeeds": s.seeds, "status": s.state, "bytesDownloaded": done}),
+            "numPeers": s.peers, "numSeeds": s.seeds, "status": s.state, "bytesDownloaded": done,
+            "error": s.error != 0}),
         )
     }
     fn dispatch(&mut self, request: Request) {
@@ -659,6 +691,12 @@ impl Engine {
                     })
                     .collect(),
             ),
+            "verify_status" => request.params["game_id"]
+                .as_str()
+                .and_then(|id| self.downloads.get(id))
+                .and_then(|d| Self::status(d).ok())
+                .unwrap_or(Value::Null),
+            "download_files" => self.download_files(&request.params).unwrap_or(Value::Null),
             "torrent_files" => {
                 self.files(request);
                 return;
@@ -673,6 +711,34 @@ impl Engine {
             }
         };
         let _ = request.reply.send(Ok(result));
+    }
+    /// The paths (inside the save path) and sizes of the files at
+    /// `file_indices` of a download, or of all its files. Null until its
+    /// metadata is known.
+    fn download_files(&self, params: &Value) -> Result<Value> {
+        let indices = validation::indices(&params["file_indices"])?;
+        let Some(download) = params["game_id"]
+            .as_str()
+            .and_then(|id| self.downloads.get(id))
+        else {
+            return Ok(Value::Null);
+        };
+        if download.handle.status()?.metadata == 0 {
+            return Ok(Value::Null);
+        }
+        let (_, _, count) = download.handle.info()?;
+        (0..count)
+            .filter(|index| {
+                indices
+                    .as_ref()
+                    .is_none_or(|picked| picked.binary_search(&i64::from(*index)).is_ok())
+            })
+            .map(|index| {
+                let (path, length) = download.handle.file(index)?;
+                Ok(json!({"path": path, "length": length}))
+            })
+            .collect::<Result<Vec<_>>>()
+            .map(Value::Array)
     }
     fn files(&mut self, request: Request) {
         let validated = validation::magnet(&request.params["magnet"]);
@@ -715,6 +781,7 @@ impl Engine {
             magnet: &magnet,
             path: &temp,
             seed: true,
+            recheck: false,
             selective: false,
             trackers: &trackers,
         };
@@ -740,6 +807,10 @@ impl Engine {
         let Some(store) = &self.store else {
             return;
         };
+        if download.is_mid_verification() {
+            // stopped half way: it found out nothing
+            return;
+        }
         if is_complete(&download.handle) {
             if let Some(record) = Self::resume_to_save(store, &mut download) {
                 store.save_resume(record);
@@ -766,6 +837,7 @@ impl Engine {
             .to_string();
         if [
             "start",
+            "verify",
             "pause",
             "cancel",
             "resume_seeding",
@@ -777,9 +849,14 @@ impl Engine {
             let _ = request.reply.send(Err("invalid_game_id".into()));
             return;
         }
-        if action == "start" || action == "resume_seeding" {
-            let seed = action == "resume_seeding";
-            self.start(request, game, seed);
+        let start = match action {
+            "start" => Some(Start::Download),
+            "resume_seeding" => Some(Start::Seed),
+            "verify" => Some(Start::Verify),
+            _ => None,
+        };
+        if let Some(start) = start {
+            self.start(request, game, start);
             return;
         }
         let result = (|| -> Result<()> {
@@ -817,7 +894,10 @@ impl Engine {
         })();
         let _ = request.reply.send(result.map(|_| Value::Null));
     }
-    fn start(&mut self, request: Request, game: String, seed: bool) {
+    fn start(&mut self, request: Request, game: String, start: Start) {
+        // a verification only uploads: it must not fetch what it finds missing
+        let seed = start != Start::Download;
+        let verify = start == Start::Verify;
         let result = (|| -> Result<Option<Job>> {
             let magnet = request.params["url"].as_str().ok_or("invalid_url")?;
             if !magnet.starts_with("magnet") {
@@ -826,7 +906,7 @@ impl Engine {
             let path = request.params["save_path"]
                 .as_str()
                 .ok_or("invalid_save_path")?;
-            let indices = if seed {
+            let indices = if start == Start::Seed {
                 None
             } else {
                 validation::indices(&request.params["file_indices"])?
@@ -837,12 +917,30 @@ impl Engine {
                 .map(|(_, hash)| hash);
             self.cancel_jobs(&game);
             // Resume in place (keeping peers and state) unless the folder or
-            // the file selection changed; then add the torrent again.
-            if let Some(existing) = self.downloads.get(&game) {
+            // the file selection changed; then add the torrent again. A
+            // verification always adds it again: that is what checks the files.
+            // So does seeding one whose verification was stopped half way.
+            let stopped_check = start == Start::Seed
+                && self
+                    .downloads
+                    .get(&game)
+                    .is_some_and(Download::is_mid_verification);
+            let in_place = !verify && !stopped_check;
+            if let Some(existing) = self.downloads.get_mut(&game).filter(|_| in_place) {
                 if existing.save_path == path
                     && selection_is_applied(&existing.handle, indices.as_deref())?
                 {
-                    existing.handle.resume()?;
+                    if !seed {
+                        // a verified torrent only uploaded until now
+                        existing.handle.download_mode(indices.is_some())?;
+                    }
+                    existing.verifying = false;
+                    if seed && !is_complete(&existing.handle) {
+                        // what it lacks is downloaded by a repair only
+                        existing.handle.check()?;
+                    } else {
+                        existing.handle.resume()?;
+                    }
                     for tracker in &trackers {
                         if let Err(e) = existing.handle.add_tracker(tracker) {
                             log::warn!("Tracker: {e}");
@@ -854,12 +952,24 @@ impl Engine {
                     return Ok(None);
                 }
             }
+            if verify {
+                // what a stopped check goes back to
+                self.save(&game);
+            }
             let mut resume = self.resume_for(hash.as_deref(), path, seed);
+            if verify {
+                if let Some(resume) = &mut resume {
+                    resume.pieces = false;
+                }
+                if self.active.as_deref() == Some(&game) {
+                    self.active = None;
+                }
+            }
             if let Some(old) = self.downloads.remove(&game) {
                 old.handle.pause()?;
                 // Its last writes may still be on their way to the disk: keep
                 // what it knew but check the files.
-                if old.hash == hash {
+                if old.hash == hash && !(stopped_check && resume.is_some()) {
                     resume = old.handle.resume_data().ok().map(|data| Resume {
                         data,
                         pieces: false,
@@ -878,6 +988,7 @@ impl Engine {
                 magnet,
                 path,
                 seed,
+                recheck: verify || stopped_check,
                 selective: indices.is_some(),
                 trackers: &trackers,
             };
@@ -890,6 +1001,7 @@ impl Engine {
                     save_path: path.to_string(),
                     hash,
                     saved: Saved::never(),
+                    verifying: verify || stopped_check,
                 },
             );
             if let Some(indices) = indices {
@@ -996,9 +1108,11 @@ impl Engine {
                 {
                     return Ok(None);
                 }
-                job.handle.resume()?;
                 if *activate {
+                    job.handle.resume()?;
                     self.active = Some(game.clone());
+                } else {
+                    job.handle.check()?;
                 }
                 Ok(Some(Value::Null))
             }
@@ -1058,5 +1172,35 @@ mod tests {
         assert_eq!(progress(CHECKING_FILES_STATE, 0.75, 10, 100), 0.75);
         assert_eq!(progress(DOWNLOADING_STATE, 0.75, 10, 100), 0.1);
         assert_eq!(progress(DOWNLOADING_STATE, 0.75, 0, 0), 0.75);
+    }
+
+    #[test]
+    fn a_verification_does_not_take_over_a_metadata_lookup() {
+        let settings = "enable_dht=0\nenable_lsd=0\nenable_upnp=0\nenable_natpmp=0\n\
+            listen_interfaces=127.0.0.1:0\n";
+        let mut engine = Engine::new(Options {
+            settings: settings.into(),
+            ..Options::default()
+        })
+        .unwrap();
+        let request = |method: &str, params: Value| Request {
+            method: method.into(),
+            params,
+            reply: oneshot::channel().0,
+        };
+        let magnet = "magnet:?xt=urn:btih:00000000000000000000000000000000000000a1";
+        let temp = std::env::temp_dir().to_string_lossy().into_owned();
+        engine.files(request("files", json!({ "magnet": magnet, "url": magnet })));
+        assert_eq!(engine.jobs.len(), 1);
+        let looked_up = engine.jobs[0].handle.clone();
+
+        // in the lookup's own folder: the torrent would be reused as it is
+        let params = json!({ "url": magnet, "save_path": temp });
+        engine.start(request("action", params), "custom:1".into(), Start::Verify);
+        let checked = &engine.downloads["custom:1"];
+        assert!(checked.verifying);
+        assert!(!Rc::ptr_eq(&checked.handle, &looked_up));
+        assert!(Rc::ptr_eq(&checked.handle, &engine.jobs[0].handle));
+        assert_eq!(engine.pool.len(), 1);
     }
 }

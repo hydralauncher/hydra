@@ -627,6 +627,7 @@ impl Shell {
             .update(cx, |s, cx| s.set_library(&groups, sidebar_list, cx));
         // the Epic library artwork queue (signed in)
         crate::services::epic_artwork_queue::schedule(&groups);
+        crate::services::missing_artwork::schedule(&groups);
         let library_shown = self.location().route() == RouteName::Library;
         self.page.update(cx, |p, cx| {
             p.set_library(groups, loaded.library_len, cx);

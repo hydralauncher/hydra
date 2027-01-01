@@ -97,7 +97,7 @@ fn page_language() -> String {
 }
 
 /// The card layout the page shows for a feature (the page's aliases; any
-/// other key, "vikingfile" included, shows the achievements card).
+/// other key shows the achievements card).
 #[cfg(any(windows, target_os = "linux"))]
 fn page_card(feature: &str) -> &'static str {
     match feature {
@@ -179,7 +179,7 @@ pub(crate) fn page_init_script() -> String {
 }
 
 /// Open the modal for `feature`: "achievements", "backup",
-/// "achievements-points", "customization" or "vikingfile".
+/// "achievements-points" or "customization".
 pub fn show(feature: &str) {
     let feature = feature.to_string();
     crate::ui_thread::invoke(move |cx| show_now(feature, cx));

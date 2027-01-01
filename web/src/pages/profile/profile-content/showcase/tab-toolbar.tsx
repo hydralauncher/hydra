@@ -14,6 +14,7 @@ interface TabToolbarSearch {
 
 interface TabToolbarProps {
   search?: TabToolbarSearch;
+  chips?: ReactNode;
   children: ReactNode;
 }
 
@@ -72,10 +73,15 @@ function ToolbarSearch({
   );
 }
 
-export function TabToolbar({ search, children }: Readonly<TabToolbarProps>) {
+export function TabToolbar({
+  search,
+  chips,
+  children,
+}: Readonly<TabToolbarProps>) {
   return (
     <div className="showcase-toolbar">
       {search && <ToolbarSearch {...search} />}
+      {chips}
       <div className="showcase-toolbar__actions">{children}</div>
     </div>
   );

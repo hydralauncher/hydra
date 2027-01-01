@@ -1,6 +1,7 @@
 import {
   useContext,
   useEffect,
+  useRef,
   useState,
   type CSSProperties,
   type PointerEvent as ReactPointerEvent,
@@ -31,19 +32,23 @@ import "./case-widget.scss";
 const SETTLE_MS = 120;
 
 /** The first size at once, later ones when a resize pauses. */
-function useSettledSize() {
+function useSettledSize(slot: string) {
   const [ref, size] = useElementSize<HTMLDivElement>();
   const [settled, setSettled] = useState(size);
   const isFirst = settled.width === 0;
+  const last = useRef({ slot, size });
 
   useEffect(() => {
-    if (isFirst) {
+    const isNewSlot = last.current.slot !== slot;
+    if (isNewSlot && last.current.size === size) return undefined;
+    last.current = { slot, size };
+    if (isFirst || isNewSlot) {
       setSettled(size);
       return undefined;
     }
     const timer = window.setTimeout(() => setSettled(size), SETTLE_MS);
     return () => window.clearTimeout(timer);
-  }, [size, isFirst]);
+  }, [size, slot, isFirst]);
 
   return [ref, settled] as const;
 }
@@ -63,7 +68,7 @@ function CaseView({
   const { t } = useTranslation("user_profile");
   const tip = useTip();
   const highlight = useHighlight();
-  const [boxRef, box] = useSettledSize();
+  const [boxRef, box] = useSettledSize(`${size.w}x${size.h}`);
   const scans = scansOf(found, config.region);
   const logo = useCaseLogo(config.caption === "logo" ? scans.logo : null);
   const plan = planCaption({

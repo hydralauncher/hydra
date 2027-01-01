@@ -1,5 +1,6 @@
 import { slam, thud, widgetEl } from "./drop-motion";
-import { wakeKnock } from "./knock";
+import { playFlightSound } from "./edit-sounds";
+import { wakeEditSounds } from "./edit-sound-player";
 import { maxScroll, revealScroll, scrollParent, slotRect } from "./page-scroll";
 import "./widget-flight.scss";
 
@@ -32,6 +33,7 @@ interface Flight {
   timer: number;
   landedAt: number | null;
   onLand: () => void;
+  stopSound: () => void;
   scroll: PageScroll | null;
   pageX: number;
   pageY: number;
@@ -136,6 +138,7 @@ export function createFlights(grid: HTMLElement, layer: HTMLElement) {
   };
 
   const remove = (flight: Flight) => {
+    if (flight.landedAt === null) flight.stopSound();
     window.clearTimeout(flight.timer);
     flights.delete(flight);
     flight.el.removeAttribute("data-wait");
@@ -147,7 +150,7 @@ export function createFlights(grid: HTMLElement, layer: HTMLElement) {
     flight.landedAt = at;
     flight.el.removeAttribute("data-wait");
     slam(flight.el);
-    thud(grid, flight.id, THUD_DELAY);
+    thud(grid, flight.id, THUD_DELAY, "add");
     glow(grid, flight.el);
     flight.onLand();
   };
@@ -301,7 +304,7 @@ export function createFlights(grid: HTMLElement, layer: HTMLElement) {
   const fly = ({ id, thumb: { node, rect }, onLand }: FlightRequest) => {
     const el = widgetEl(grid, id);
     if (!el) return;
-    wakeKnock();
+    wakeEditSounds();
     const now = scroller.scrollTop;
     const to = planScroll(el);
     const slot = slotRect(grid, el);
@@ -333,6 +336,12 @@ export function createFlights(grid: HTMLElement, layer: HTMLElement) {
       ),
       landedAt: null,
       onLand,
+      stopSound: playFlightSound(
+        rect,
+        new DOMRect(slot.left, slot.top - (to - now), slot.width, slot.height),
+        duration,
+        LANDING
+      ),
       scroll,
       pageX: slot.left + slot.width / 2,
       pageY: slot.top + slot.height / 2 + now,

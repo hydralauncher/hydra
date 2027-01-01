@@ -3811,8 +3811,8 @@ dependencies = [
  "hydra-db",
  "hydra-launch",
  "hydra-store",
+ "hydra-update",
  "log",
- "reqwest",
  "serde_json",
 ]
 
@@ -3828,8 +3828,10 @@ dependencies = [
  "hydra-core",
  "hydra-db",
  "log",
+ "md-5",
  "regex",
  "reqwest",
+ "ring",
  "rquickjs",
  "rustls",
  "serde",

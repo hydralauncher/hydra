@@ -35,6 +35,7 @@ html {
   // Keep the scrollbar's space reserved. Otherwise the whole page narrows
   // and reflows the moment loaded content first overflows.
   scrollbar-gutter: stable;
+  -webkit-tap-highlight-color: transparent;
 }
 
 html,
@@ -83,6 +84,12 @@ label {
 ):focus-visible {
   outline: 2px solid globals.$focus-color;
   outline-offset: 2px;
+}
+
+@media (hover: none) {
+  :where(a, button:enabled, [role="button"], [role="tab"]):where(:active) {
+    opacity: globals.$active-opacity;
+  }
 }
 
 button {

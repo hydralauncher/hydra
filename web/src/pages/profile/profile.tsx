@@ -7,6 +7,7 @@ import cn from "classnames";
 import { buildProfilePath } from "@shared";
 import { useFeature } from "@renderer/hooks";
 import { getCurrentUser } from "@renderer/platform";
+import { ProfileDraftProvider } from "./profile-edit/profile-draft";
 import { ProfileScrollbar } from "./profile-scrollbar/profile-scrollbar";
 import {
   ProfileVisitContext,
@@ -55,7 +56,9 @@ export default function Profile() {
           onDragStart={isShowcase ? preventNativeDrag : undefined}
         >
           <ProfileVisitContext.Provider value={visit}>
-            <ProfileContent />
+            <ProfileDraftProvider key={userId}>
+              <ProfileContent />
+            </ProfileDraftProvider>
           </ProfileVisitContext.Provider>
           {isShowcase && <ProfileScrollbar />}
         </div>

@@ -19,7 +19,8 @@ const openWidget = ({ panel, behind }: Tray): Tray => ({
 const leaveWidget = (tray: Tray): Tray =>
   tray.panel === "widget" ? { ...tray, panel: tray.behind } : tray;
 
-export type TrayVariant = "library" | "settings" | "multi";
+export type TrayVariant =
+  "library" | "settings" | "multi" | "avatar" | "banner";
 
 export interface TrayContent {
   variant: TrayVariant | null;

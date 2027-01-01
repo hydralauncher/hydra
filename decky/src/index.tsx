@@ -4,7 +4,9 @@ import { useEffect } from "react";
 import { HydraLogo } from "./components/hydra-logo";
 import { installPlayBarButton } from "./playbar";
 import { boot, catchUp, onAppLifetime } from "./sessions";
+import { claim, retirePrevious } from "./single";
 import { findGame, useStore } from "./store";
+import { keepUpdated } from "./update";
 import { showScreen, type Screen } from "./usage";
 import { AccountButton, AccountPage } from "./views/account";
 import { Blocked } from "./views/blocked";
@@ -76,18 +78,31 @@ function Content() {
 }
 
 export default definePlugin(() => {
+  retirePrevious();
   const lifetime = SteamClient.GameSessions.RegisterForAppLifetimeNotifications(onAppLifetime);
   const removePlayBarButton = installPlayBarButton();
   void boot();
+  const stopUpdates = keepUpdated();
+
+  let mounted = true;
+  const dismount = () => {
+    if (!mounted) return;
+    mounted = false;
+    stopUpdates();
+    lifetime.unregister();
+    removePlayBarButton();
+  };
+  const content = <Content />;
+  const release = claim(dismount, content);
 
   return {
     name: "Hydra",
     titleView: <Title />,
-    content: <Content />,
+    content,
     icon: <HydraLogo />,
     onDismount() {
-      lifetime.unregister();
-      removePlayBarButton();
+      release();
+      dismount();
     },
   };
 });

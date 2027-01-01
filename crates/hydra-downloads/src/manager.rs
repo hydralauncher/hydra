@@ -15,6 +15,7 @@ mod network;
 mod orchestrate;
 mod resolve;
 mod torrent;
+mod verify;
 
 pub use disk::{
     DiskSpace, DiskUsage, MINIMUM_FREE_DISK_SPACE_BYTES, disk_usage, download_disk_space,
@@ -24,9 +25,10 @@ pub use orchestrate::PlacementTarget;
 pub use resolve::TorrentFiles;
 pub use torrent::status::SEEDING as TORRENT_SEEDING;
 pub use torrent::{SeedStatus, TorrentBridge};
+pub use verify::{Verification, can_verify};
 
 use std::collections::HashMap;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -147,6 +149,18 @@ pub enum Event {
     },
     /// The torrents the engine seeds.
     SeedingStatus(Vec<SeedStatus>),
+    /// The file verifications that run or found damage, by download id.
+    Verifications(HashMap<String, Verification>),
+    /// A verification finished: `damaged_bytes` is what it found missing or
+    /// damaged (`None`: every file is intact).
+    Verified {
+        title: String,
+        game_id: String,
+        damaged_bytes: Option<f64>,
+    },
+    /// A verification stopped before it could tell (the disk could not be
+    /// read, or the engine lost the torrent).
+    VerifyFailed { game_id: String },
     /// A download stopped with an error nobody waited for (a start that fails
     /// answers its caller instead).
     Failed { game_id: String, error: String },
@@ -218,7 +232,19 @@ pub struct Manager {
     network: Mutex<network::NetworkState>,
     /// The active download's recent progress.
     eta: Mutex<crate::eta::Meter>,
+    /// The file verifications that run or found damage, by download id.
+    verifications: Mutex<HashMap<String, Verification>>,
+    /// Tells a verification from an earlier one of the same download.
+    verification_runs: AtomicU64,
+    /// Held while a verification's end settles its torrent, so that a new one
+    /// starts only after that. Taken before `verifications`.
+    verification_turn: Mutex<()>,
+    /// The user's TorBox token changed.
+    torbox_changed: tokio::sync::Notify,
 }
+
+const TORBOX_HOSTERS_REFRESH: Duration = Duration::from_secs(6 * 60 * 60);
+const TORBOX_HOSTERS_RETRY: Duration = Duration::from_secs(5 * 60);
 
 fn now_ms() -> f64 {
     std::time::SystemTime::now()
@@ -254,6 +280,10 @@ impl Manager {
         let hosters = crate::hosters::Context {
             api: api.clone(),
             user_data: user_data.to_path_buf(),
+            scripts: Arc::new(crate::hosters::scripts::Scripts::open(
+                user_data.join("Hosters"),
+                Some(db.clone()),
+            )),
         };
         Arc::new(Manager {
             db,
@@ -275,6 +305,10 @@ impl Manager {
             disk: Mutex::new(disk::DiskState::default()),
             network_binding: Mutex::new(String::new()),
             network: Mutex::new(network::NetworkState::default()),
+            verifications: Mutex::new(HashMap::new()),
+            verification_runs: AtomicU64::new(0),
+            verification_turn: Mutex::new(()),
+            torbox_changed: tokio::sync::Notify::new(),
             eta: Mutex::default(),
         })
     }
@@ -324,19 +358,34 @@ impl Manager {
             .unwrap_or_else(PoisonError::into_inner) = Some(enabled);
     }
 
-    /// An error for a downloader that is turned off.
+    /// The hoster scripts.
+    pub fn hoster_scripts(&self) -> &Arc<crate::hosters::scripts::Scripts> {
+        &self.hosters.scripts
+    }
+
+    /// The downloads' runtime.
+    pub fn runtime(&self) -> &tokio::runtime::Handle {
+        self.runtime.handle()
+    }
+
+    /// An error for a downloader that is turned off, by a feature flag or in
+    /// the Hosters settings.
     pub(crate) fn assert_downloader_enabled(&self, downloader: Downloader) -> Result<(), DlError> {
         let enabled = self
             .enabled_downloaders
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        match enabled.as_ref() {
-            Some(enabled) if !enabled.contains(&downloader) => Err(DlError::msg(format!(
+        let flag_is_off = downloader.feature_flag().is_some()
+            && enabled
+                .as_ref()
+                .is_some_and(|enabled| !enabled.contains(&downloader));
+        if flag_is_off || hydra_core::hosters::is_off(downloader) {
+            return Err(DlError::msg(format!(
                 "{} downloads are turned off.",
                 downloader.name()
-            ))),
-            _ => Ok(()),
+            )));
         }
+        Ok(())
     }
 
     // ---- starting a download
@@ -350,7 +399,7 @@ impl Manager {
         let game_key = format!("{}:{}", payload.shop, payload.object_id);
         log::info!(
             "[Downloads] Start requested for {game_key} (downloader={})",
-            payload.downloader as i64
+            payload.downloader.number()
         );
         let mut download = self.new_download_record(&payload);
 
@@ -446,7 +495,7 @@ impl Manager {
             "progress": 0,
             "bytesDownloaded": 0,
             "downloadPath": payload.download_path,
-            "downloader": payload.downloader as i64,
+            "downloader": payload.downloader.number(),
             "uri": payload.uri,
             "folderName": null,
             "shouldSeed": false,
@@ -811,7 +860,7 @@ impl Manager {
         }
         if torrent {
             // libtorrent keeps the pieces; the record keeps the progress.
-            self.pause_torrent(id);
+            let _ = self.pause_torrent(id);
         }
         if let Some(http) = http {
             http.pause();
@@ -1144,19 +1193,62 @@ impl Manager {
         layout::all(&self.db)
     }
 
+    // ---- TorBox's hosters
+
+    /// Call it after the user's TorBox token changed.
+    pub fn torbox_account_changed(&self) {
+        self.torbox_changed.notify_one();
+    }
+
+    /// Offers TorBox for the links of every hoster it supports, while the user
+    /// has an account.
+    async fn keep_torbox_hosters_updated(&self) {
+        loop {
+            let mut wait = TORBOX_HOSTERS_REFRESH;
+            if self.tokens().torbox.is_none() {
+                hydra_core::hosters::set_torbox_domains(None);
+            } else {
+                match crate::debrid::torbox::hoster_domains().await {
+                    Ok(domains) => {
+                        log::info!("[TorBox] {} hoster domains", domains.len());
+                        hydra_core::hosters::set_torbox_domains(Some(domains));
+                    }
+                    Err(error) => {
+                        log::warn!("[TorBox] Could not get the hosters: {error}");
+                        wait = TORBOX_HOSTERS_RETRY;
+                    }
+                }
+            }
+            tokio::select! {
+                () = tokio::time::sleep(wait) => {}
+                () = self.torbox_changed.notified() => {}
+            }
+        }
+    }
+
     // ---- startup
 
     /// Startup: normalizes the saved downloads and restores the interrupted
     /// one.
     pub fn bootstrap(self: &Arc<Self>) {
-        // A GoFile guest token ready before the first GoFile link.
-        // (a Big Picture test run starts no transfer: no GoFile guest
-        // account, no seeding, no resumed download)
-        let test_run = hydra_core::test_mode::skip("download resume, seeding, GoFile guest token");
-        let hosters = self.hosters.clone();
+        // (a Big Picture test run starts no transfer: no hoster scripts, no
+        // GoFile guest account, no seeding, no resumed download)
+        let test_run = hydra_core::test_mode::skip(
+            "download resume, seeding, hoster scripts, GoFile guest token",
+        );
         if !test_run {
+            let hosters = self.hosters.clone();
+            // The script gets its own guest token with the first GoFile link.
+            if !hosters.scripts.has(Downloader::Gofile) {
+                let hosters = hosters.clone();
+                self.runtime
+                    .spawn(async move { crate::hosters::gofile::initialize(&hosters).await });
+            }
             self.runtime
-                .spawn(async move { crate::hosters::gofile::initialize(&hosters).await });
+                .spawn(async move { hosters.scripts.keep_updated().await });
+            let this = self.clone();
+            self.runtime
+                .spawn(async move { this.keep_torbox_hosters_updated().await });
         }
         let downloads = layout::all(&self.db);
         let mut interrupted: Option<String> = None;
@@ -1537,8 +1629,16 @@ impl Manager {
         let pause_seeding = downloader_of(&original) == Some(Downloader::Torrent)
             && original.get("shouldSeed").and_then(Value::as_bool) == Some(true)
             && layout::status(&original) == "seeding";
-        if pause_seeding && let Err(error) = self.pause_seeding(id) {
-            log::error!("[extractGameDownload] Failed to pause seeding before extraction {error}");
+        if pause_seeding {
+            // a check that runs ends too: it must not take the torrent that
+            // seeds again after the extraction for its result
+            self.instead_of_verifying(id, || {
+                self.pause_seeding(id).inspect_err(|error| {
+                    log::error!(
+                        "[extractGameDownload] Failed to pause seeding before extraction {error}"
+                    );
+                })
+            });
         }
         let (this, db, id) = (self.clone(), self.db.clone(), id.to_string());
         std::thread::Builder::new()
@@ -1592,6 +1692,9 @@ impl Manager {
                 loop {
                     std::thread::sleep(Duration::from_millis(2000));
                     this.watch();
+                    // first, so a check that ended is settled before the
+                    // seed status is read (its torrent would count as seeding)
+                    this.watch_verifications();
                     // the seed status
                     this.watch_seeds();
                 }

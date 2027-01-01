@@ -1,0 +1,5 @@
+@use "../profile-widgets/edit/edit-tokens" as *;
+
+.backdrop.leave-edit-backdrop {
+  z-index: $edit-layer-z-index + 1;
+}

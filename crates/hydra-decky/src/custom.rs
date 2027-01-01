@@ -248,8 +248,7 @@ pub fn add_custom(
     bind_install(app, &game, shortcut_id, &executable)?;
     if let Some(id) = igdb_id.filter(|id| *id > 0) {
         let _ = library_actions::update_game_record(&app.db, &game.db_key(), |record| {
-            // the launcher's field for the custom game's IGDB game
-            record.insert("igdbId".into(), json!(id));
+            record.insert(hydra_core::igdb::FIELD.into(), json!(id));
         });
     }
     track_added(&game, "custom", igdb_id.is_some());
@@ -313,9 +312,49 @@ fn track_added(game: &GameRef, via: &'static str, igdb: bool) {
     });
 }
 
+/// A custom game's new title and IGDB game (`0`: none of IGDB's, `None`:
+/// as it was), sent to the account. Answers the game as it is now.
+pub fn rename(app: &App, game: &GameRef, title: &str, igdb_id: Option<i64>) -> Res<Value> {
+    let title = title.trim();
+    if game.shop != "custom" {
+        return fail(
+            "bad_request",
+            "only a custom game has a title of the player's",
+        );
+    }
+    if title.is_empty() {
+        return fail("bad_request", "a title is needed");
+    }
+    let key = game.db_key();
+    let patched = library_actions::update_game_record(&app.db, &key, |record| {
+        record.insert("title".into(), json!(title));
+        if let Some(id) = igdb_id.filter(|id| *id >= 0) {
+            record.insert(hydra_core::igdb::FIELD.into(), json!(id));
+        }
+    });
+    match patched {
+        Ok(Some(_)) => {}
+        Ok(None) => return fail("not_found", key),
+        Err(error) => return fail("database", error.to_string()),
+    }
+    // the title the launcher's lists read
+    if let Some(mut assets) = app.db.get_in::<Obj>(keys::GAME_SHOP_ASSETS, &key) {
+        assets.insert("title".into(), json!(title));
+        if let Err(error) = app.db.put_in(keys::GAME_SHOP_ASSETS, &key, &assets) {
+            log::warn!("rename assets: {error}");
+        }
+    }
+    library::sync_custom_games(app);
+    if let Some(record) = library::record(app, game) {
+        library::load_igdb_cover(app, &record);
+    }
+    library::game(app, game)
+}
+
 /// The session's answer, with the game as it is now.
 fn with_game(app: &App, game: &GameRef, mut started: Value) -> Value {
     if let Some(record) = library::record(app, game) {
+        library::load_igdb_cover(app, &record);
         started["game"] = library::view(app, &record);
     }
     started

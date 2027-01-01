@@ -19,7 +19,6 @@ use gpui::{
     div, millis, prelude::*, px, svg,
 };
 use gpui_elements::editable_text::{EditableTextState, TextChanged};
-use hydra_core::api::Options;
 use hydra_core::download_sources;
 use hydra_core::repacks::{self, Downloader, OptionsContext};
 use serde_json::{Value, json};
@@ -192,7 +191,7 @@ impl RecompilationPage {
             Some(&platform),
         );
         let generation = r.generation;
-        let (api, db) = (app::api(), app::db());
+        let db = app::db();
         let multipart = features::enabled("MULTIPART_HOSTER_DOWNLOADS");
         let enabled = features::enabled_downloaders();
         let weak = cx.entity().downgrade();
@@ -227,37 +226,7 @@ impl RecompilationPage {
                     });
                 });
             };
-            publish(options.clone(), rows.clone());
-            // the hosters' availability
-            let urls = repacks::hoster_availability_uris(&options);
-            if urls.is_empty() {
-                return;
-            }
-            if let Ok(response) = api.post(
-                "/hosters/availability",
-                &json!({ "urls": urls }),
-                Options::public(),
-            ) {
-                let results: Vec<(String, bool)> = response
-                    .get("results")
-                    .and_then(Value::as_array)
-                    .map(|r| {
-                        r.iter()
-                            .filter_map(|x| {
-                                Some((
-                                    x.get("url")?.as_str()?.to_string(),
-                                    x.get("available")?.as_bool()?,
-                                ))
-                            })
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                if !results.is_empty() {
-                    let mut options = options;
-                    repacks::apply_hoster_availability(&mut options, &results);
-                    publish(options, rows);
-                }
-            }
+            publish(options, rows);
         });
     }
 
@@ -407,7 +376,6 @@ impl RecompilationPage {
             premiumize_token: token("premiumizeApiToken"),
             all_debrid_token: token("allDebridApiToken"),
             torbox_token: token("torBoxApiToken"),
-            subscription: app::session(cx).read(cx).has_subscription,
         };
         let available: Vec<Downloader> =
             repacks::download_options(&map, &ctx, &features::enabled_downloaders())
@@ -415,27 +383,9 @@ impl RecompilationPage {
                 .filter(|o| o.available)
                 .map(|o| o.downloader)
                 .collect();
-        let downloader = repacks::default_downloader(&available);
-        let unavailable: Vec<String> = map
-            .get("unavailableUris")
-            .and_then(Value::as_array)
-            .map(|u| {
-                u.iter()
-                    .filter_map(|v| v.as_str().map(str::to_string))
-                    .collect()
-            })
-            .unwrap_or_default();
-        let uri = downloader.and_then(|downloader| {
-            map.get("uris")
-                .and_then(Value::as_array)?
-                .iter()
-                .filter_map(Value::as_str)
-                .find(|candidate| {
-                    !unavailable.iter().any(|u| u == candidate)
-                        && repacks::downloaders_for_uri(candidate).contains(&downloader)
-                })
-                .map(str::to_string)
-        });
+        let downloader = repacks::default_downloader(&map, &available);
+        let uri = downloader
+            .and_then(|downloader| repacks::online_uris(&map, downloader).into_iter().next());
         let (Some(downloader), Some(uri)) = (downloader, uri) else {
             toast::error(t("rom_download_unavailable"), cx);
             return;

@@ -16,7 +16,8 @@ hydra-db = { path = "../hydra-db" }
 hydra-launch = { path = "../hydra-launch" }
 # The TLS provider and the shared HTTP client.
 hydra-store = { path = "../hydra-store" }
+# The signature, the download and the zip of the plugin's own updates.
+hydra-update = { path = "../hydra-update" }
 chrono.workspace = true
 log.workspace = true
-reqwest.workspace = true
 serde_json.workspace = true

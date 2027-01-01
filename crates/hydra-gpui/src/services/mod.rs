@@ -50,6 +50,7 @@ pub mod gamification;
 pub mod help;
 #[cfg_attr(target_os = "linux", path = "hoster_browser/linux.rs")]
 pub mod hoster_browser;
+pub mod hosters;
 pub mod installer;
 pub mod instance;
 pub mod leaderboard_notifications;
@@ -57,6 +58,7 @@ pub mod leaderboards;
 pub mod library_sync;
 pub mod main_window;
 pub mod mem_stats;
+pub mod missing_artwork;
 pub mod network_watch;
 pub mod notification_store;
 pub mod notifications;

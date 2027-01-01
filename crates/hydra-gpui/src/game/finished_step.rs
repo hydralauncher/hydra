@@ -153,7 +153,7 @@ pub(crate) fn step(member: &LibraryGame) -> Option<Step> {
     // a finished download, not an Epic install
     let download = member.download()?;
     if download.get("progress").and_then(Value::as_f64) != Some(1.0)
-        || download.get("downloader").and_then(Value::as_i64) == Some(Downloader::Epic as i64)
+        || download.get("downloader").and_then(Value::as_i64) == Some(Downloader::Epic.number())
     {
         return None;
     }

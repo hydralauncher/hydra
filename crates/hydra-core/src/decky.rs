@@ -195,6 +195,16 @@ impl<H: Host> DeckyPlugin<H> {
         Ok(json.get("version").and_then(json_text))
     }
 
+    /// The version to compare with the release's: None when `package.json` is
+    /// broken. Decky doesn't load such a plugin, so it can't repair itself:
+    /// it counts as outdated, and is installed again.
+    fn version_to_compare(&self) -> Option<String> {
+        self.installed_version().unwrap_or_else(|e| {
+            log::error!("The Hydra Decky plugin's package.json is broken: {e}");
+            None
+        })
+    }
+
     /// The installed plugin's state (the release is asked again each time).
     pub fn plugin_info(&self) -> PluginInfo {
         let path = self.plugin_path();
@@ -353,7 +363,7 @@ impl<H: Host> DeckyPlugin<H> {
         }
         let run = || -> Result<(), String> {
             let release = self.release_info()?;
-            let current = self.installed_version()?;
+            let current = self.version_to_compare();
             if current.as_deref() != Some(release.version.as_str()) {
                 log::info!(
                     "Hydra Decky plugin is outdated. Current: {}, Expected: {}. Updating...",
@@ -430,13 +440,7 @@ impl<H: Host> DeckyPlugin<H> {
                 }
             };
         }
-        let current = match self.installed_version() {
-            Ok(current) => current,
-            Err(e) => {
-                log::error!("Error checking Hydra Decky plugin version: {e}");
-                return failed();
-            }
-        };
+        let current = self.version_to_compare();
         if current.as_deref() != Some(release.version.as_str()) {
             log::info!(
                 "Hydra Decky plugin is outdated. Current: {}, Expected: {}",
@@ -486,6 +490,86 @@ impl<H: Host> DeckyPlugin<H> {
                 expected_version: result.expected_version,
                 error: Some("Plugin installation failed".into()),
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const VERSION: &str = "1.3.0";
+
+    /// Its "zip" is extracted as the release's `Hydra` folder.
+    struct FakeHost {
+        temp: PathBuf,
+    }
+
+    impl Host for FakeHost {
+        fn release(&self) -> Result<Release, String> {
+            Ok(Release {
+                version: VERSION.into(),
+                download_url: "Hydra.zip".into(),
+            })
+        }
+
+        fn download(&self, _: &str, to: &Path) -> Result<(), String> {
+            std::fs::write(to, "zip").map_err(|e| e.to_string())
+        }
+
+        fn extract(&self, _: &Path, output: &Path) -> Result<(), String> {
+            write_package(&output.join("Hydra"), &package(VERSION));
+            Ok(())
+        }
+
+        fn run_privileged(&self, command: &str) -> Result<(), String> {
+            Err(format!("not expected: {command}"))
+        }
+
+        fn temp_dir(&self) -> PathBuf {
+            self.temp.clone()
+        }
+
+        fn username(&self) -> String {
+            "deck".into()
+        }
+    }
+
+    fn package(version: &str) -> String {
+        format!("{{\"version\":\"{version}\"}}")
+    }
+
+    fn write_package(plugin: &Path, text: &str) {
+        std::fs::create_dir_all(plugin).unwrap();
+        std::fs::write(plugin.join("package.json"), text).unwrap();
+    }
+
+    /// Runs `test` on a home folder whose plugin has this `package.json`.
+    fn with_installed(name: &str, text: &str, test: impl Fn(&DeckyPlugin<FakeHost>)) {
+        let home = std::env::temp_dir().join(format!("hydra-decky-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        let temp = home.join("temp");
+        std::fs::create_dir_all(&temp).unwrap();
+        let plugin = DeckyPlugin::new(FakeHost { temp }, &home);
+        write_package(&plugin.plugin_path(), text);
+        test(&plugin);
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn a_broken_package_json_is_installed_again() {
+        let whole = package("1.2.0");
+        for (case, text) in ["", &whole[..whole.len() / 2], "\0\0\0"].iter().enumerate() {
+            with_installed(&format!("start-{case}"), text, |plugin| {
+                assert!(plugin.installed_version().is_err());
+                plugin.check_and_update_if_outdated();
+                assert_eq!(plugin.installed_version(), Ok(Some(VERSION.into())));
+            });
+            with_installed(&format!("button-{case}"), text, |plugin| {
+                let installed = plugin.install();
+                assert!(installed.success);
+                assert_eq!(installed.current_version.as_deref(), Some(VERSION));
+            });
         }
     }
 }

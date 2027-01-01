@@ -1,3 +1,4 @@
+@use "../edit/edit-tokens";
 @use "../../../../scss/globals.scss";
 
 @keyframes music-spin {
@@ -17,8 +18,8 @@ $music-soft-text: rgba(240, 241, 247, 0.85);
   container-type: size;
   background: linear-gradient(
     to bottom right,
-    color-mix(in srgb, var(--music-tone) 38%, #141414),
-    color-mix(in srgb, var(--music-tone) 8%, #141414) 80%
+    color-mix(in srgb, var(--music-tone) 38%, edit-tokens.$widget-bg),
+    color-mix(in srgb, var(--music-tone) 8%, edit-tokens.$widget-bg) 80%
   );
 
   &__body {

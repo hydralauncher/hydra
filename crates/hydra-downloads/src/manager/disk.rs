@@ -10,7 +10,7 @@ use std::time::{Duration, Instant, UNIX_EPOCH};
 use hydra_core::repacks::Downloader;
 use serde_json::{Value, json};
 
-use super::{Event, Manager, downloader_of};
+use super::{Event, Manager, downloader_of, torrent};
 use crate::layout::{self, Download};
 
 pub const MINIMUM_FREE_DISK_SPACE_BYTES: u64 = 1024 * 1024 * 1024;
@@ -23,6 +23,13 @@ pub struct DiskSpace {
     pub free: u64,
     pub required: u64,
     pub enough: bool,
+}
+
+/// A file a torrent download fills, and its size once complete.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TorrentFile {
+    pub path: PathBuf,
+    pub size: u64,
 }
 
 /// The live counters the watch loop has for the active download.
@@ -51,12 +58,17 @@ fn number(download: &Download, key: &str) -> Option<f64> {
     download.get(key).and_then(Value::as_f64)
 }
 
-fn remaining_bytes(download: &Download, live: Option<Live>) -> f64 {
+/// The size of the download's files once complete, 0 when not known.
+fn total_bytes(download: &Download, live: Option<Live>) -> f64 {
     let live_size = live.and_then(|l| l.file_size).filter(|s| *s > 0.0);
-    let file_size = number(download, "selectedFilesSize")
+    number(download, "selectedFilesSize")
         .or(live_size)
         .or_else(|| number(download, "fileSize"))
-        .unwrap_or(0.0);
+        .unwrap_or(0.0)
+}
+
+fn remaining_bytes(download: &Download, live: Option<Live>) -> f64 {
+    let file_size = total_bytes(download, live);
     if file_size <= 0.0 {
         return 0.0;
     }
@@ -65,6 +77,56 @@ fn remaining_bytes(download: &Download, live: Option<Live>) -> f64 {
         .or_else(|| number(download, "bytesDownloaded"))
         .unwrap_or(0.0);
     (file_size - bytes).max(0.0)
+}
+
+/// The bytes of the drive a file holds. A file system without sparse files
+/// (NTFS on Linux) allocates everything up to the last byte written, which
+/// can be far more than what was downloaded.
+#[cfg(unix)]
+fn allocated_file_size(_: &Path, meta: &std::fs::Metadata) -> u64 {
+    use std::os::unix::fs::MetadataExt;
+    // st_blocks counts 512-byte units on every file system
+    meta.blocks().saturating_mul(512)
+}
+
+/// The bytes of the drive a file holds, without the holes of a sparse file.
+#[cfg(windows)]
+fn allocated_file_size(path: &Path, _: &std::fs::Metadata) -> u64 {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Foundation::{GetLastError, NO_ERROR, SetLastError};
+    use windows_sys::Win32::Storage::FileSystem::{GetCompressedFileSizeW, INVALID_FILE_SIZE};
+    // The absolute form std uses for long paths is needed here too.
+    let path = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+    let mut high = 0u32;
+    let low = unsafe {
+        SetLastError(NO_ERROR);
+        GetCompressedFileSizeW(wide.as_ptr(), &mut high)
+    };
+    // the low half of a valid size can equal INVALID_FILE_SIZE
+    if low == INVALID_FILE_SIZE && unsafe { GetLastError() } != NO_ERROR {
+        return 0;
+    }
+    (u64::from(high) << 32) | u64::from(low)
+}
+
+/// The bytes of the drive a file or the files of a folder hold.
+fn allocated_size(path: &Path) -> u64 {
+    let Ok(meta) = std::fs::symlink_metadata(path) else {
+        return 0;
+    };
+    if meta.is_file() {
+        return allocated_file_size(path, &meta);
+    }
+    if !meta.is_dir() {
+        return 0;
+    }
+    std::fs::read_dir(path).map_or(0, |entries| {
+        entries
+            .filter_map(Result::ok)
+            .map(|entry| allocated_size(&entry.path()))
+            .sum()
+    })
 }
 
 /// The free space of the nearest existing folder's drive.
@@ -120,11 +182,13 @@ pub fn disk_usage(path: &Path) -> Option<DiskUsage> {
     (total > 0).then_some(DiskUsage { free, total })
 }
 
-/// [`download_disk_space`] with the free space source as a parameter.
+/// [`download_disk_space`] with the free space source as a parameter, and
+/// the files the torrent fills (None when they aren't known).
 pub fn download_disk_space_with(
     download: &Download,
     live: Option<Live>,
-    free: &dyn Fn(&Path) -> Option<u64>,
+    free_space: &dyn Fn(&Path) -> Option<u64>,
+    torrent_files: &dyn Fn() -> Option<Vec<TorrentFile>>,
 ) -> Option<DiskSpace> {
     let base = PathBuf::from(
         download
@@ -132,7 +196,7 @@ pub fn download_disk_space_with(
             .and_then(Value::as_str)
             .unwrap_or_default(),
     );
-    let free = free(&base)?;
+    let mut free = free_space(&base)?;
     let folder = download
         .get("folderName")
         .and_then(Value::as_str)
@@ -148,7 +212,31 @@ pub fn download_disk_space_with(
         }
         _ => remaining_bytes(download, live),
     };
-    let required = (remaining.ceil() as u64).max(MINIMUM_FREE_DISK_SPACE_BYTES);
+    let required_for = |bytes: f64| (bytes.ceil() as u64).max(MINIMUM_FREE_DISK_SPACE_BYTES);
+    let mut required = required_for(remaining);
+    // The space the files already hold is not needed again. Reading it walks
+    // the folder, so only a download about to be refused pays for it.
+    if free < required && epic_size.is_none() {
+        // the folder can also hold files that are not part of the download
+        let allocated: u64 = if let Some(files) = torrent_files() {
+            files
+                .iter()
+                // the engine keeps the extra bytes of a file that was longer
+                .map(|file| allocated_size(&file.path).min(file.size))
+                .sum()
+        } else if torrent::selected_indices(download).is_some() {
+            0
+        } else {
+            folder.map_or(0, |folder| allocated_size(&base.join(folder)))
+        };
+        let unallocated = (total_bytes(download, live) - allocated as f64).max(0.0);
+        // The download may have allocated more while its files were read.
+        // Without a new reading it stays refused.
+        if let Some(now) = free_space(&base) {
+            free = now;
+            required = required_for(remaining.min(unallocated));
+        }
+    }
     Some(DiskSpace {
         free,
         required,
@@ -157,7 +245,7 @@ pub fn download_disk_space_with(
 }
 
 pub fn download_disk_space(download: &Download, live: Option<Live>) -> Option<DiskSpace> {
-    download_disk_space_with(download, live, &free_space)
+    download_disk_space_with(download, live, &free_space, &|| None)
 }
 
 /// What the download's files look like now.
@@ -186,9 +274,11 @@ impl Manager {
     }
 
     fn disk_space(&self, download: &Download, live: Option<Live>) -> Option<DiskSpace> {
-        match self.disk().free_source.clone() {
-            Some(source) => download_disk_space_with(download, live, &*source),
-            None => download_disk_space(download, live),
+        let torrent_files = || self.torrent_download_files(download);
+        let source = self.disk().free_source.clone();
+        match source {
+            Some(source) => download_disk_space_with(download, live, &*source, &torrent_files),
+            None => download_disk_space_with(download, live, &free_space, &torrent_files),
         }
     }
 
@@ -361,5 +451,194 @@ impl Manager {
         }
         let _activation = self.activation.lock().unwrap_or_else(|e| e.into_inner());
         self.activate_next_queued();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const MB: u64 = 1024 * 1024;
+    /// Everything the download still needs is above the 1 GB floor.
+    const TOTAL: u64 = MINIMUM_FREE_DISK_SPACE_BYTES + 8 * MB;
+    const DOWNLOADED: u64 = MB;
+    const REMAINING: u64 = TOTAL - DOWNLOADED;
+    /// Enough for the rest of the download only when the space its file holds
+    /// counts.
+    const FREE: u64 = MINIMUM_FREE_DISK_SPACE_BYTES + 3 * MB;
+    const ALLOCATED: u64 = 6 * MB;
+    const SPARSE_LENGTH: u64 = 64 * MB;
+
+    struct Folder(PathBuf);
+
+    impl Folder {
+        fn new() -> Self {
+            let path =
+                std::env::temp_dir().join(format!("hydra-disk-space-{}", uuid::Uuid::new_v4()));
+            std::fs::create_dir_all(path.join("Game/data")).unwrap();
+            Folder(path)
+        }
+
+        /// A file that holds [`ALLOCATED`] bytes, also on a compressed folder.
+        fn fill(&self, name: &str) {
+            let mut state = 1u64;
+            let bytes: Vec<u8> = std::iter::repeat_with(|| {
+                // xorshift64
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                state.to_le_bytes()
+            })
+            .take(ALLOCATED as usize / size_of::<u64>())
+            .flatten()
+            .collect();
+            std::fs::write(self.0.join(name), bytes).unwrap();
+        }
+
+        fn download(&self) -> Download {
+            json!({
+                "downloadPath": self.0,
+                "folderName": "Game",
+                "fileSize": TOTAL,
+                "bytesDownloaded": DOWNLOADED,
+            })
+            .as_object()
+            .unwrap()
+            .clone()
+        }
+
+        fn selective_download(&self) -> Download {
+            let mut download = self.download();
+            download.insert("fileIndices".into(), json!([0]));
+            download.insert("selectedFilesSize".into(), json!(TOTAL));
+            download
+        }
+    }
+
+    impl Drop for Folder {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn space(download: &Download, files: Option<Vec<TorrentFile>>) -> DiskSpace {
+        download_disk_space_with(download, None, &|_| Some(FREE), &|| files.clone()).unwrap()
+    }
+
+    fn assert_refused(space: DiskSpace) {
+        assert!(!space.enough);
+        assert_eq!(space.required, REMAINING);
+    }
+
+    #[test]
+    fn allocated_files_do_not_need_their_space_again() {
+        let folder = Folder::new();
+        folder.fill("Game/data/a.bin");
+        let space = space(&folder.download(), None);
+        assert!(space.enough, "{space:?}");
+        assert!(space.required <= TOTAL - ALLOCATED, "{space:?}");
+    }
+
+    #[test]
+    fn a_download_that_does_not_fit_is_still_refused() {
+        let folder = Folder::new();
+        assert_refused(space(&folder.download(), None));
+    }
+
+    /// Other files next to the download don't count while its folder has no
+    /// name yet.
+    #[test]
+    fn a_download_without_a_folder_counts_only_its_bytes() {
+        let folder = Folder::new();
+        folder.fill("other.bin");
+        let mut download = folder.download();
+        download.remove("folderName");
+        assert_refused(space(&download, None));
+    }
+
+    /// The folder can hold files of an earlier selection.
+    #[test]
+    fn picked_files_do_not_count_the_others() {
+        let folder = Folder::new();
+        folder.fill("Game/data/other.bin");
+        let download = folder.selective_download();
+        let picked = |size| {
+            let path = folder.0.join("Game/data/picked.bin");
+            Some(vec![TorrentFile { path, size }])
+        };
+        assert_refused(space(&download, picked(TOTAL)));
+        assert_refused(space(&download, None));
+        folder.fill("Game/data/picked.bin");
+        assert!(space(&download, picked(TOTAL)).enough);
+        // a longer file from before holds bytes the torrent never fills
+        assert_refused(space(&download, picked(DOWNLOADED)));
+    }
+
+    /// A whole torrent's folder can hold other files too, such as mods.
+    #[test]
+    fn a_whole_torrent_does_not_count_other_files() {
+        let folder = Folder::new();
+        folder.fill("Game/data/other.bin");
+        let files = vec![TorrentFile {
+            path: folder.0.join("Game/data/a.bin"),
+            size: TOTAL,
+        }];
+        assert_refused(space(&folder.download(), Some(files.clone())));
+        folder.fill("Game/data/a.bin");
+        assert!(space(&folder.download(), Some(files)).enough);
+    }
+
+    /// The download goes on writing while its files are read.
+    #[test]
+    fn the_free_space_is_read_again_after_the_files() {
+        let folder = Folder::new();
+        folder.fill("Game/data/a.bin");
+        let reads = std::cell::Cell::new(0);
+        let free = |_: &Path| {
+            reads.set(reads.get() + 1);
+            Some(if reads.get() == 1 { FREE } else { MB })
+        };
+        let space = download_disk_space_with(&folder.download(), None, &free, &|| None).unwrap();
+        assert!(!space.enough);
+        assert_eq!(space.free, MB);
+
+        reads.set(0);
+        let free = |_: &Path| {
+            reads.set(reads.get() + 1);
+            (reads.get() == 1).then_some(FREE)
+        };
+        assert_refused(
+            download_disk_space_with(&folder.download(), None, &free, &|| None).unwrap(),
+        );
+    }
+
+    /// The holes of a sparse file still need space.
+    #[test]
+    fn a_sparse_file_counts_only_what_it_holds() {
+        let folder = Folder::new();
+        let path = folder.0.join("Game/data/a.bin");
+        let file = std::fs::File::create(&path).unwrap();
+        #[cfg(windows)]
+        {
+            use std::os::windows::io::AsRawHandle;
+            use windows_sys::Win32::System::IO::DeviceIoControl;
+            use windows_sys::Win32::System::Ioctl::FSCTL_SET_SPARSE;
+            let mut returned = 0;
+            let ok = unsafe {
+                DeviceIoControl(
+                    file.as_raw_handle() as _,
+                    FSCTL_SET_SPARSE,
+                    std::ptr::null(),
+                    0,
+                    std::ptr::null_mut(),
+                    0,
+                    &mut returned,
+                    std::ptr::null_mut(),
+                )
+            };
+            assert_ne!(ok, 0);
+        }
+        file.set_len(SPARSE_LENGTH).unwrap();
+        assert!(allocated_size(&path) < MB);
     }
 }

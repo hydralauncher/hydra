@@ -48,6 +48,7 @@ mod folder_watch;
 pub mod game_requests;
 pub mod game_visibility_migration;
 pub mod gamification;
+pub mod hosters;
 pub mod html_sanitizer;
 pub mod igdb;
 pub mod integrations;

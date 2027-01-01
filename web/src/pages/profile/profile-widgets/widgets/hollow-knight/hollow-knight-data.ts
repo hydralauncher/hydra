@@ -4,6 +4,7 @@ import type {
   HkCharm,
   HkCharms,
   HkGodhome,
+  HkGrubs,
   HkJournal,
   HkJournalEntry,
   HkMap,
@@ -218,4 +219,10 @@ export const readHkMap = (data: Raw): HkMap => ({
     Math.min(100, Math.max(0, num(data, "mappedPercent")))
   ),
   mapZone: id(data, "mapZone") || null,
+});
+
+export const GRUB_TOTAL = 46;
+
+export const readHkGrubs = (data: Raw): HkGrubs => ({
+  rescued: within(num(data, "rescued"), GRUB_TOTAL),
 });

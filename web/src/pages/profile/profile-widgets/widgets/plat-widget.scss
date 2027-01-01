@@ -1,3 +1,4 @@
+@use "../edit/edit-tokens";
 @use "../../../../scss/globals.scss";
 
 @property --plat-rays {
@@ -6,7 +7,7 @@
   initial-value: 0deg;
 }
 
-$plat-glow: color-mix(in srgb, var(--pw-highlight) 38%, #141414);
+$plat-glow: color-mix(in srgb, var(--pw-highlight) 38%, edit-tokens.$widget-bg);
 $plat-depth: color-mix(in srgb, var(--pw-highlight) 50%, #0d0d0d);
 
 @function plat-tone($toward, $amount) {
@@ -31,7 +32,7 @@ $plat-depth: color-mix(in srgb, var(--pw-highlight) 50%, #0d0d0d);
     border-radius: 6px;
     background: #2f2f34;
     box-shadow:
-      0 0 0 2px #141414,
+      0 0 0 2px edit-tokens.$widget-bg,
       0 3px 6px rgba(0, 0, 0, 0.5);
     font-size: 12px;
     line-height: 20px;
@@ -288,7 +289,8 @@ $plat-depth: color-mix(in srgb, var(--pw-highlight) 50%, #0d0d0d);
   perspective: 700px;
   border-radius: inherit;
   background:
-    radial-gradient(70% 90% at 50% 55%, $plat-glow, transparent 72%), #141414;
+    radial-gradient(70% 90% at 50% 55%, $plat-glow, transparent 72%),
+    edit-tokens.$widget-bg;
 
   &__rays {
     position: absolute;

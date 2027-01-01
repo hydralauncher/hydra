@@ -2,13 +2,13 @@ import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import {
   GRID_COLUMNS,
-  nearestFree,
   packInOrder,
   readingOrder,
   sizeLabel,
   type GridRect,
   type WidgetSize,
 } from "../layout/grid-model";
+import { makeRoom, type RoomChange } from "../layout/make-room";
 import {
   repairLayout,
   toPlaced,
@@ -35,6 +35,17 @@ interface WidgetActionsOptions {
   onAdded: (id: string) => void;
 }
 
+export const arrange = (
+  widgets: readonly LayoutWidget[],
+  rects: ReadonlyMap<string, GridRect>
+): readonly LayoutWidget[] => {
+  if (rects.size === 0) return widgets;
+  return widgets.map((widget) => {
+    const rect = rects.get(widget.id);
+    return rect ? withRect(widget, rect) : widget;
+  });
+};
+
 export function useWidgetActions({
   widgets,
   commitWidgets,
@@ -48,14 +59,32 @@ export function useWidgetActions({
     [t]
   );
 
+  const planFor = useCallback(
+    (id: string | null, rect: GridRect, change: RoomChange) =>
+      makeRoom({ placed, id, rect, change, maxRows: maxRows() }),
+    [placed]
+  );
+
   const add = useCallback(
     (type: WidgetType, at: GridRect | CellTarget | null): string | null => {
       const spec = widgetSpec(type);
       if (spec.singleton && widgets.some((w) => w.type === type)) return null;
-      const rect = !hasWidgetSlot(placed)
-        ? null
-        : at && "w" in at
-          ? at
+      const isDrop = at !== null && "w" in at;
+      if (isDrop && hasWidgetSlot(placed)) {
+        const plan = planFor(null, at, "add");
+        if (!plan) {
+          say(t("widgets_no_free_spot", { size: sizeLabel(at.w, at.h) }));
+          return null;
+        }
+        const dropped = createWidget(type, plan.rect);
+        commitWidgets([...arrange(widgets, plan.moved), dropped]);
+        onAdded(dropped.id);
+        say(t("widgets_added", { name: nameOf(type) }), true);
+        return dropped.id;
+      }
+      const rect =
+        isDrop || !hasWidgetSlot(placed)
+          ? null
           : fitRect(placed, spec.sizes, at);
       if (!rect) {
         say(t("widgets_no_room"));
@@ -67,13 +96,19 @@ export function useWidgetActions({
       say(t("widgets_added", { name: nameOf(type) }), true);
       return widget.id;
     },
-    [commitWidgets, nameOf, onAdded, placed, say, t, widgets]
+    [commitWidgets, nameOf, onAdded, placed, planFor, say, t, widgets]
   );
 
-  const updateRect = useCallback(
-    (id: string, rect: GridRect) =>
-      commitWidgets(widgets.map((w) => (w.id === id ? withRect(w, rect) : w))),
-    [commitWidgets, widgets]
+  const place = useCallback(
+    (id: string, rect: GridRect, change: RoomChange) => {
+      const plan = planFor(id, rect, change);
+      if (!plan) return false;
+      commitWidgets(
+        arrange(widgets, new Map([...plan.moved, [id, plan.rect]]))
+      );
+      return true;
+    },
+    [commitWidgets, planFor, widgets]
   );
 
   const updateSettings = useCallback(
@@ -120,10 +155,10 @@ export function useWidgetActions({
         maxRows() - widget.size.h + 1
       );
       if (col === widget.pos.col && row === widget.pos.row) return false;
-      updateRect(id, { col, row, w: widget.size.w, h: widget.size.h });
-      return true;
+      const rect = { col, row, w: widget.size.w, h: widget.size.h };
+      return place(id, rect, "move");
     },
-    [updateRect, widgets]
+    [place, widgets]
   );
 
   const shiftOrder = useCallback(
@@ -147,30 +182,18 @@ export function useWidgetActions({
   const resizeTo = useCallback(
     (id: string, [w, h]: WidgetSize) => {
       const widget = widgets.find((item) => item.id === id);
-      if (!widget) return;
-      updateRect(id, {
+      if (!widget) return false;
+      const rect = {
         col: Math.min(widget.pos.col, GRID_COLUMNS - w + 1),
         row: Math.min(widget.pos.row, maxRows() - h + 1),
         w,
         h,
-      });
+      };
+      if (place(id, rect, "resize")) return true;
+      say(t("widgets_no_free_spot", { size: sizeLabel(w, h) }));
+      return false;
     },
-    [updateRect, widgets]
-  );
-
-  const moveToFree = useCallback(
-    (id: string) => {
-      const widget = placed.find((p) => p.id === id);
-      if (!widget) return;
-      const others = placed.filter((p) => p.id !== id);
-      const spot = nearestFree(others, widget, maxRows());
-      if (!spot) {
-        say(t("widgets_no_free_spot", { size: sizeLabel(widget.w, widget.h) }));
-        return;
-      }
-      updateRect(id, { ...spot, w: widget.w, h: widget.h });
-    },
-    [placed, say, t, updateRect]
+    [place, say, t, widgets]
   );
 
   const resolve = useCallback(() => {
@@ -190,26 +213,19 @@ export function useWidgetActions({
     return result;
   }, [commitWidgets, say, t, widgets]);
 
-  const fixAll = useCallback(() => {
-    const resolved = resolve();
-    if (resolved?.moved)
-      say(t("widgets_fixed", { count: resolved.moved }), true);
-  }, [resolve, say, t]);
-
   return {
     placed,
     nameOf,
     say,
+    planFor,
+    place,
     add,
-    updateRect,
     updateSettings,
     removeMany,
     clearAll,
     nudge,
     shiftOrder,
     resizeTo,
-    moveToFree,
     resolve,
-    fixAll,
   };
 }

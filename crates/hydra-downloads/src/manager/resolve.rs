@@ -11,9 +11,13 @@ use tokio_util::sync::CancellationToken;
 use super::Manager;
 use crate::batch::{self, DownloadFile};
 use crate::debrid::{
-    self, all_debrid::AllDebrid, premiumize::Premiumize, real_debrid::RealDebrid, torbox::TorBox,
+    self,
+    all_debrid::AllDebrid,
+    premiumize::Premiumize,
+    real_debrid::RealDebrid,
+    torbox::{self, TorBox},
 };
-use crate::errors::{DlError, DlResult, key};
+use crate::errors::{DlError, DlResult, is_debrid_pending, key};
 use crate::filename::{extract_download_filename, sanitize_filename};
 use crate::http;
 use crate::layout::Download;
@@ -26,6 +30,10 @@ const PREFLIGHT_RETRY_DELAY_MS: u64 = 1000;
 const PREFLIGHT_TIMEOUT: Duration = Duration::from_millis(15_000);
 const DEFAULT_REAL_DEBRID_CONNECTIONS: usize = 4;
 const REAL_DEBRID_MAX_CONNECTIONS: usize = 8;
+/// TorBox limits the requests for one file.
+pub(crate) const TORBOX_MAX_PARALLEL_RANGES: u64 = 256;
+const TORBOX_PART_ATTEMPTS: u32 = 6;
+const TORBOX_PART_RETRY_DELAY: Duration = Duration::from_secs(5);
 const GOFILE_RANGE_SIZE: u64 = crate::http::MAX_PARALLEL_RANGE_SIZE;
 
 /// A download's direct link, file name and HTTP options.
@@ -43,7 +51,7 @@ pub(crate) struct JsOptions {
 }
 
 impl JsOptions {
-    fn new(url: String, save_path: &str, filename: Option<String>) -> JsOptions {
+    pub(super) fn new(url: String, save_path: &str, filename: Option<String>) -> JsOptions {
         JsOptions {
             url,
             save_path: save_path.to_string(),
@@ -225,7 +233,11 @@ impl Manager {
         let Some(downloader) = downloader_of(download) else {
             return Ok(None);
         };
+        let scripted = self
+            .script_options(downloader, &uri, &path, resuming)
+            .await?;
         let mut options = match downloader {
+            _ if scripted.is_some() => scripted,
             Downloader::Gofile => {
                 let (url, headers) = hosters::gofile::resolve(ctx, &uri).await?;
                 let filename = resolve_filename(resuming, &uri, &url);
@@ -241,10 +253,6 @@ impl Manager {
                 simple(hosters::fuckingfast::direct_link(ctx, &uri).await?)
             }
             Downloader::Mediafire => simple(hosters::mediafire::download_url(&uri).await?),
-            Downloader::VikingFile => {
-                log::info!("[DownloadManager] Processing VikingFile download for URI: {uri}");
-                simple(hosters::vikingfile::download_url(ctx, &uri).await?)
-            }
             Downloader::Rootz => simple(hosters::rootz::download_url(&uri).await?),
             Downloader::FileKeeper => {
                 hosters::assert_multipart_enabled(ctx).await?;
@@ -303,7 +311,11 @@ impl Manager {
                 };
                 Some(JsOptions::new(url, &path, filename))
             }
+            Downloader::TorBox if parts_of(download).is_some() => {
+                Some(self.torbox_part_options(&uri, &path).await?)
+            }
             Downloader::TorBox => Some(self.torbox_options(download).await?),
+            Downloader::Script(_) => return Err(DlError::msg(key::HOSTER_UNLOCK_UNAVAILABLE)),
             Downloader::Hydra => return Err(DlError::msg(key::NOT_CACHED_ON_HYDRA)),
             Downloader::Torrent | Downloader::Epic => None,
         };
@@ -313,6 +325,38 @@ impl Manager {
                 .get_or_insert_with(|| connections::most_for(downloader));
         }
         Ok(options)
+    }
+
+    /// The link from `downloader`'s script, when the app has it.
+    async fn script_options(
+        &self,
+        downloader: Downloader,
+        uri: &str,
+        path: &str,
+        resuming: Option<&str>,
+    ) -> DlResult<Option<JsOptions>> {
+        let ctx = &self.hosters;
+        if !ctx.scripts.has(downloader) {
+            return Ok(None);
+        }
+        match downloader {
+            Downloader::FileKeeper => hosters::assert_multipart_enabled(ctx).await?,
+            // Without the flag, the old way to read the link is used.
+            Downloader::FuckingFast if !hosters::multipart_enabled(ctx).await => return Ok(None),
+            _ => {}
+        }
+        let Some((link, manifest)) = ctx.scripts.unlock(downloader, uri).await? else {
+            return Ok(None);
+        };
+        let filename = match (resuming, &link.filename) {
+            (None, Some(name)) => Some(sanitize_filename(name)),
+            _ => resolve_filename(resuming, uri, &link.url),
+        };
+        let mut options = JsOptions::new(link.url, path, filename);
+        options.headers = link.headers.into_iter().collect();
+        options.parallel_range_size = link.range_size;
+        options.parallel_range_connections = manifest.max_connections();
+        Ok(Some(options))
     }
 
     /// The first file's link.
@@ -460,7 +504,73 @@ impl Manager {
         Ok((manifest, selected))
     }
 
+    /// Waits for the web downloads of every part: a part that isn't ready
+    /// would stop the download in its middle.
+    pub(crate) async fn torbox_parts_ready(&self, download: &Download) -> DlResult<()> {
+        let Some(parts) = parts_of(download) else {
+            return Ok(());
+        };
+        if downloader_of(download) != Some(Downloader::TorBox) {
+            return Ok(());
+        }
+        let token = need(self.tokens().torbox, key::TORBOX_ACCOUNT_NOT_AUTHORIZED)?;
+        let files = batch::files_of(download);
+        let done = |index: usize| {
+            let mut files = files.iter();
+            files.any(|f| f.index == index as i64 && f.completed)
+        };
+        let left: Vec<String> = parts
+            .into_iter()
+            .enumerate()
+            .filter(|(index, _)| !done(*index))
+            .map(|(_, link)| link)
+            .collect();
+        TorBox::new(&token).web_downloads(&left).await?;
+        Ok(())
+    }
+
+    /// One part of a multi-part download. TorBox has the parts by now, so a
+    /// failed request is tried again: an error would stop the whole download.
+    pub(crate) async fn torbox_part_options(&self, uri: &str, path: &str) -> DlResult<JsOptions> {
+        let mut attempt = 1;
+        loop {
+            match self.torbox_part(uri, path).await {
+                Err(error)
+                    if attempt < TORBOX_PART_ATTEMPTS
+                        && (torbox::is_passing(&error)
+                            || is_debrid_pending(&error, Downloader::TorBox)) =>
+                {
+                    log::warn!("[TorBox] No link for a part (attempt {attempt}): {error}");
+                    attempt += 1;
+                    tokio::time::sleep(TORBOX_PART_RETRY_DELAY).await;
+                }
+                result => return result,
+            }
+        }
+    }
+
+    async fn torbox_part(&self, uri: &str, path: &str) -> DlResult<JsOptions> {
+        let token = need(self.tokens().torbox, key::TORBOX_ACCOUNT_NOT_AUTHORIZED)?;
+        let client = TorBox::new(&token);
+        let manifest = client.download_files(uri, false).await?;
+        let [file] = manifest.files.as_slice() else {
+            return Err(DlError::msg(
+                "TorBox returned more than one file for a download part.",
+            ));
+        };
+        let url = client
+            .request_link(torbox::Kind::of(uri), manifest.torrent_id, file.id, None)
+            .await?;
+        let mut options = JsOptions::new(url, path, Some(file.path.clone()));
+        options.parallel_range_size = Some(http::range_size_for_request_budget(
+            file.size,
+            TORBOX_MAX_PARALLEL_RANGES,
+        ));
+        Ok(options)
+    }
+
     async fn torbox_options(&self, download: &mut Download) -> DlResult<JsOptions> {
+        let uri = text(download, "uri").unwrap_or_default().to_string();
         let (manifest, selected) = self.prepare_torbox_files(download).await?;
         let first = selected
             .first()
@@ -470,7 +580,7 @@ impl Manager {
         } else {
             let token = need(self.tokens().torbox, key::TORBOX_ACCOUNT_NOT_AUTHORIZED)?;
             TorBox::new(&token)
-                .request_link(manifest.torrent_id, first.id, None)
+                .request_link(torbox::Kind::of(&uri), manifest.torrent_id, first.id, None)
                 .await?
         };
         let path = text(download, "downloadPath")
@@ -497,8 +607,17 @@ impl Manager {
         }
         let id = crate::layout::id(download);
         self.prepared_js().remove(&id);
-        let options = self
-            .js_options(download, signal)
+        debrid::guarded(signal, self.torbox_parts_ready(download)).await?;
+        let mut files = batch::files_of(download).into_iter();
+        if downloader == Downloader::TorBox
+            && parts_of(download).is_some()
+            && files.any(|file| file.index == 0 && file.completed)
+        {
+            // the rest get their links in turn; TorBox may not have this one
+            // any more, and would download it again
+            return Ok(());
+        }
+        let options = debrid::guarded(signal, self.js_options(download, signal))
             .await?
             .ok_or_else(|| DlError::msg("Failed to validate download URL"))?;
         if let Some(total) = options.total_size.filter(|t| *t > 0) {
@@ -613,7 +732,7 @@ pub(crate) fn encode_component(s: &str) -> String {
 fn preflight_client() -> &'static reqwest::Client {
     static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
     CLIENT.get_or_init(|| {
-        reqwest::Client::builder()
+        crate::public_hosts::client_builder()
             .timeout(PREFLIGHT_TIMEOUT)
             .build()
             .expect("preflight client")

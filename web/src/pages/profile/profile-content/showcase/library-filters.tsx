@@ -17,6 +17,10 @@ import {
   PlusIcon,
 } from "@primer/octicons-react";
 import { ConfirmationModal } from "@renderer/components";
+import {
+  PHONE_LAYOUT_QUERY,
+  useMediaQuery,
+} from "@renderer/components/sidebar/sidebar-state";
 import { useFormat } from "@renderer/hooks";
 import { ClassicsIcon } from "@renderer/pages/library/category-filter";
 import { SourceIcon } from "@renderer/pages/library/source-icon";
@@ -63,7 +67,7 @@ type InteractOutsideEvent = Parameters<
 interface LibraryFiltersMenuProps {
   userId: string;
   filters: LibraryFilters;
-  activeCount: number;
+  activeLabels: string[];
   counts: LibraryCounts;
   collections: GameCollection[];
   isMe: boolean;
@@ -92,7 +96,7 @@ function StoreIcon({ store }: Readonly<{ store: LibraryStore }>) {
 export function LibraryFiltersMenu({
   userId,
   filters,
-  activeCount,
+  activeLabels,
   counts,
   collections,
   isMe,
@@ -103,6 +107,8 @@ export function LibraryFiltersMenu({
 }: Readonly<LibraryFiltersMenuProps>) {
   const { t } = useTranslation(["user_profile", "library", "sidebar"]);
   const { formatNumber } = useFormat();
+  const isPhone = useMediaQuery(PHONE_LAYOUT_QUERY);
+  const activeCount = activeLabels.length;
   const tip = useTip();
   const getStoreLabel = useStoreLabel();
   const stores = LIBRARY_STORES.filter((store) => counts.stores.has(store));
@@ -326,6 +332,12 @@ export function LibraryFiltersMenu({
         width={MENU_WIDTH}
         maxHeight={MENU_MAX_HEIGHT}
         isDisabled={isDisabled}
+        square={{
+          icon: <LibraryFiltersIcon size={20} />,
+          value: activeLabels.join(", "),
+          isActive: activeCount > 0,
+          count: activeCount,
+        }}
         trigger={
           <>
             <LibraryFiltersIcon size={16} />
@@ -453,7 +465,7 @@ export function LibraryFiltersMenu({
             </div>
           )}
 
-          {stores.length > 1 && (
+          {(stores.length > 1 || (isPhone && filters.store)) && (
             <>
               <TabMenuSeparator />
               <TabMenuHeading>
@@ -464,10 +476,21 @@ export function LibraryFiltersMenu({
                 onValueChange={(store) =>
                   onFiltersChange({
                     store:
-                      store === filters.store ? null : (store as LibraryStore),
+                      !store || store === filters.store
+                        ? null
+                        : (store as LibraryStore),
                   })
                 }
               >
+                {isPhone && (
+                  <TabMenuRadioItem
+                    value=""
+                    icon={<AppsIcon size={16} />}
+                    label={t("all_games", { ns: "library" })}
+                    count={counts.all}
+                    keepOpen
+                  />
+                )}
                 {stores.map((store) => (
                   <TabMenuRadioItem
                     key={store}

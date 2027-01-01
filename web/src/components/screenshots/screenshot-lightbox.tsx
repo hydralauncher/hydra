@@ -1,301 +1,26 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  AlertIcon,
-  EyeClosedIcon,
-  ImageIcon,
-  LockIcon,
-  ShieldIcon,
-} from "@primer/octicons-react";
-import cn from "classnames";
 
-import { Button } from "../button/button";
-import { ConfirmationModal } from "../confirmation-modal/confirmation-modal";
-import {
-  GalleryLightbox,
-  GalleryLightboxImage,
-  type GalleryImageRenderContext,
-} from "@renderer/pages/game-details/gallery-slider/gallery-lightbox";
-import type { GalleryMediaItem } from "@renderer/pages/game-details/gallery-slider/gallery-slider";
+import { usePhoneLayout } from "../phone-viewer/use-phone-layout";
+import { PhoneViewer } from "../phone-viewer/phone-viewer";
+import { toShotCapture } from "../phone-viewer/viewer-captures";
+import { GalleryLightbox } from "@renderer/pages/game-details/gallery-slider/gallery-lightbox";
 import { useDate } from "@renderer/hooks";
-import { useScreenshotImageFallback } from "@shared";
 import type { ProfileScreenshot } from "@types";
 
-import { ProgressiveScreenshotImage } from "./progressive-screenshot-image";
 import { ScreenshotLightboxPanel } from "./screenshot-lightbox-panel";
-import { ScreenshotManageModal } from "./screenshot-manage-modal";
-import { ScreenshotReportModal } from "./screenshot-report-modal";
+import {
+  ScreenshotLightboxModals,
+  useLightboxModals,
+} from "./screenshot-lightbox-modals";
+import {
+  ScreenshotStage,
+  ScreenshotStateStage,
+  toScreenshotGalleryItem,
+  type ScreenshotPlaceholderStatus,
+} from "./screenshot-stage";
 import { getScreenshotGameTitle } from "./screenshot-labels";
-import type {
-  ScreenshotCollection,
-  ScreenshotLightboxStatus,
-} from "./use-screenshot-collection";
-import { SensitiveScreenshotModal } from "./sensitive-screenshot-modal";
-import { useScreenshotSpoiler } from "./use-screenshot-spoiler";
-import { useSensitiveScreenshotConfirmation } from "./use-sensitive-screenshot";
-
-import "./screenshot-lightbox.scss";
-
-type ScreenshotPlaceholderStatus = Exclude<
-  ScreenshotLightboxStatus,
-  "closed" | "ready"
->;
-
-type ThumbnailFallback = "none" | "active" | "failed";
-
-interface ScreenshotStageProps {
-  screenshot: ProfileScreenshot;
-  item: GalleryMediaItem;
-  context: GalleryImageRenderContext;
-  onImageError: (screenshot: ProfileScreenshot) => Promise<void>;
-}
-
-export function ScreenshotStage({
-  screenshot,
-  item,
-  context,
-  onImageError,
-}: Readonly<ScreenshotStageProps>) {
-  const { t } = useTranslation("screenshots");
-  const { isHidden: isSpoilerHidden, reveal } =
-    useScreenshotSpoiler(screenshot);
-  const sensitive = useSensitiveScreenshotConfirmation(screenshot);
-  const { hasImage, isRefreshing, handleImageError } =
-    useScreenshotImageFallback(screenshot.imageUrl, () =>
-      onImageError(screenshot)
-    );
-  const [thumbnailFallback, setThumbnailFallback] =
-    useState<ThumbnailFallback>("none");
-  const isShowingThumbnail =
-    !hasImage &&
-    thumbnailFallback === "active" &&
-    Boolean(screenshot.thumbnailUrl);
-  const onReadyRef = useRef(context.onReady);
-  onReadyRef.current = context.onReady;
-
-  useEffect(() => {
-    if (!hasImage) onReadyRef.current();
-  }, [hasImage]);
-
-  if (!hasImage && !isShowingThumbnail) {
-    return (
-      <div
-        className="screenshot-stage__placeholder"
-        role="img"
-        aria-label={item.alt}
-      >
-        <ImageIcon size={48} />
-        <span>
-          {isRefreshing ? t("loading_screenshot") : t("image_unavailable")}
-        </span>
-      </div>
-    );
-  }
-
-  return (
-    <>
-      <GalleryLightboxImage
-        item={{ ...item, src: screenshot.imageUrl ?? undefined }}
-        onImageError={() => void handleImageError()}
-        renderMedia={(handlers) => (
-          <ProgressiveScreenshotImage
-            className={cn(
-              "gallery-lightbox__image",
-              "screenshot-stage__image",
-              {
-                "screenshot-stage__image--spoiler":
-                  sensitive.isHidden || isSpoilerHidden,
-              }
-            )}
-            fit="contain"
-            thumbHash={screenshot.thumbHash}
-            sources={
-              isShowingThumbnail
-                ? [screenshot.thumbnailUrl]
-                : [screenshot.thumbnailUrl, screenshot.imageUrl]
-            }
-            alt={item.alt}
-            onBestLayerLoad={(image) => {
-              if (screenshot.width > 0 && screenshot.height > 0) {
-                handlers.onAspectRatioReady(
-                  screenshot.width / screenshot.height
-                );
-                return;
-              }
-              handlers.onImageLoad(image);
-            }}
-            onError={(hasLoadedLowerSource) => {
-              if (isShowingThumbnail) {
-                setThumbnailFallback("failed");
-                return;
-              }
-              if (hasLoadedLowerSource && thumbnailFallback !== "failed") {
-                setThumbnailFallback("active");
-                void handleImageError();
-                return;
-              }
-              handlers.onImageError();
-            }}
-            onDoubleClick={handlers.onDoubleClick}
-          />
-        )}
-        {...context}
-      >
-        {sensitive.isHidden ? (
-          <button
-            type="button"
-            className="screenshot-stage__spoiler"
-            onClick={() => sensitive.requestReveal()}
-          >
-            <ShieldIcon size={24} />
-            <span>{t("sensitive_content")}</span>
-          </button>
-        ) : null}
-        {!sensitive.isHidden && isSpoilerHidden ? (
-          <button
-            type="button"
-            className="screenshot-stage__spoiler"
-            onClick={reveal}
-          >
-            <EyeClosedIcon size={24} />
-            <span>{t("spoiler_reveal")}</span>
-          </button>
-        ) : null}
-      </GalleryLightboxImage>
-
-      <SensitiveScreenshotModal {...sensitive.modalProps} />
-    </>
-  );
-}
-
-interface ScreenshotStateStageProps {
-  status: ScreenshotPlaceholderStatus;
-  context: GalleryImageRenderContext;
-  onClose: () => void;
-}
-
-function ScreenshotStateStage({
-  status,
-  context,
-  onClose,
-}: Readonly<ScreenshotStateStageProps>) {
-  const { t } = useTranslation("screenshots");
-  const onReadyRef = useRef(context.onReady);
-  onReadyRef.current = context.onReady;
-  const content = {
-    loading: { icon: <ImageIcon size={32} />, text: t("loading_screenshot") },
-    private: { icon: <LockIcon size={32} />, text: t("screenshot_private") },
-    unavailable: {
-      icon: <AlertIcon size={32} />,
-      text: t("screenshot_unavailable"),
-    },
-  }[status];
-
-  useEffect(() => {
-    onReadyRef.current();
-  }, []);
-
-  return (
-    <output className="screenshot-lightbox__state">
-      <span className="screenshot-lightbox__state-icon">{content.icon}</span>
-      <p>{content.text}</p>
-      {status === "loading" ? null : (
-        <Button theme="outline" onClick={onClose}>
-          {t("close")}
-        </Button>
-      )}
-    </output>
-  );
-}
-
-interface ScreenshotLightboxModalsProps {
-  screenshot: ProfileScreenshot;
-  actions: ScreenshotCollection["actions"];
-  isDeleteConfirmationVisible: boolean;
-  isReportModalVisible: boolean;
-  isManageModalVisible: boolean;
-  onCloseDeleteConfirmation: () => void;
-  onCloseReportModal: () => void;
-  onCloseManageModal: () => void;
-  onDeleted: () => void;
-}
-
-export function ScreenshotLightboxModals({
-  screenshot,
-  actions,
-  isDeleteConfirmationVisible,
-  isReportModalVisible,
-  isManageModalVisible,
-  onCloseDeleteConfirmation,
-  onCloseReportModal,
-  onCloseManageModal,
-  onDeleted,
-}: Readonly<ScreenshotLightboxModalsProps>) {
-  const { t } = useTranslation("screenshots");
-
-  const handleDeleteConfirm = async () => {
-    const wasDeleted = await actions.deleteScreenshot(screenshot);
-    if (wasDeleted) onDeleted();
-  };
-
-  return (
-    <>
-      <ConfirmationModal
-        visible={isDeleteConfirmationVisible}
-        title={t("delete_screenshot_title")}
-        descriptionText={t("delete_screenshot_description")}
-        confirmButtonLabel={t("delete")}
-        cancelButtonLabel={t("cancel")}
-        confirmButtonTheme="danger"
-        buttonsIsDisabled={actions.deletingIds.has(screenshot.id)}
-        onConfirm={() => void handleDeleteConfirm()}
-        onClose={onCloseDeleteConfirmation}
-      />
-
-      <ScreenshotReportModal
-        visible={isReportModalVisible}
-        isSubmitting={actions.reportingIds.has(screenshot.id)}
-        onClose={onCloseReportModal}
-        onSubmit={(values) => actions.reportScreenshot(screenshot, values)}
-      />
-
-      <ScreenshotManageModal
-        visible={isManageModalVisible}
-        screenshot={screenshot}
-        isSaving={actions.updatingIds.has(screenshot.id)}
-        onClose={onCloseManageModal}
-        onSave={(update) => actions.updateScreenshot(screenshot, update)}
-      />
-    </>
-  );
-}
-
-export function useLightboxModals(close: () => void) {
-  const [isDeleteConfirmationVisible, setIsDeleteConfirmationVisible] =
-    useState(false);
-  const [isReportModalVisible, setIsReportModalVisible] = useState(false);
-  const [isManageModalVisible, setIsManageModalVisible] = useState(false);
-
-  const handleClose = useCallback(() => {
-    setIsDeleteConfirmationVisible(false);
-    setIsReportModalVisible(false);
-    setIsManageModalVisible(false);
-    close();
-  }, [close]);
-
-  return {
-    isDeleteConfirmationVisible,
-    isReportModalVisible,
-    isManageModalVisible,
-    showManageModal: () => setIsManageModalVisible(true),
-    hideManageModal: () => setIsManageModalVisible(false),
-    showDeleteConfirmation: () => setIsDeleteConfirmationVisible(true),
-    hideDeleteConfirmation: () => setIsDeleteConfirmationVisible(false),
-    showReportModal: () => setIsReportModalVisible(true),
-    hideReportModal: () => setIsReportModalVisible(false),
-    handleClose,
-  };
-}
+import type { ScreenshotCollection } from "./use-screenshot-collection";
 
 function usePageAdvance(
   items: ProfileScreenshot[],
@@ -343,23 +68,12 @@ function usePageAdvance(
   );
 }
 
-export const toScreenshotGalleryItem = (
-  screenshot: ProfileScreenshot,
-  alt: string
-): GalleryMediaItem => ({
-  id: screenshot.id,
-  type: "image",
-  src: screenshot.imageUrl ?? undefined,
-  thumbnail: screenshot.thumbnailUrl ?? undefined,
-  alt,
-});
-
 interface ScreenshotLightboxProps {
   collection: ScreenshotCollection;
   navigationItems?: ProfileScreenshot[];
 }
 
-export function ScreenshotLightbox({
+function ScreenshotGallery({
   collection,
   navigationItems,
 }: Readonly<ScreenshotLightboxProps>) {
@@ -507,5 +221,36 @@ export function ScreenshotLightbox({
         onDeleted={modals.handleClose}
       />
     </>
+  );
+}
+
+function ScreenshotPhoneViewer({
+  collection,
+  navigationItems,
+}: Readonly<ScreenshotLightboxProps>) {
+  const { feed } = collection;
+  const items = navigationItems ?? feed.items;
+  const captures = useMemo(() => items.map(toShotCapture), [items]);
+  const serverTotal = items.length === feed.items.length ? feed.total : null;
+
+  return (
+    <PhoneViewer
+      items={captures}
+      total={feed.hasMore ? serverTotal : items.length}
+      shots={collection}
+      onLoadMore={
+        feed.hasMore && !feed.isLoading && !feed.hasLoadMoreFailed
+          ? feed.loadMore
+          : undefined
+      }
+    />
+  );
+}
+
+export function ScreenshotLightbox(props: Readonly<ScreenshotLightboxProps>) {
+  return usePhoneLayout() ? (
+    <ScreenshotPhoneViewer {...props} />
+  ) : (
+    <ScreenshotGallery {...props} />
   );
 }

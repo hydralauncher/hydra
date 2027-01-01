@@ -27,9 +27,6 @@ pub mod key {
     pub const ALLDEBRID_RATE_LIMIT_EXCEEDED: &str = "download_error_alldebrid_rate_limit_exceeded";
     pub const PREMIUMIZE_UNAVAILABLE: &str = "download_error_premiumize_unavailable";
     pub const ALLDEBRID_UNAVAILABLE: &str = "download_error_alldebrid_unavailable";
-    pub const VIKINGFILE_QUOTA_EXCEEDED: &str = "download_error_vikingfile_quota_exceeded";
-    pub const VIKINGFILE_SUBSCRIPTION_REQUIRED: &str =
-        "download_error_vikingfile_subscription_required";
     pub const HOSTER_UNLOCK_LOGIN_REQUIRED: &str = "download_error_hoster_unlock_login_required";
     pub const HOSTER_UNLOCK_FILE_NOT_FOUND: &str = "download_error_hoster_unlock_file_not_found";
     pub const HOSTER_UNLOCK_UNAVAILABLE: &str = "download_error_hoster_unlock_unavailable";
@@ -42,11 +39,12 @@ pub mod key {
     pub const TORBOX_UNAVAILABLE: &str = "download_error_torbox_unavailable";
     pub const TORBOX_TORRENT_NOT_READY: &str = "download_error_torbox_torrent_not_ready";
     pub const TORBOX_LINK_UNAVAILABLE: &str = "download_error_torbox_link_unavailable";
+    pub const TORBOX_WEB_DOWNLOAD_FAILED: &str = "download_error_torbox_web_download_failed";
     pub const NETWORK_UNREACHABLE: &str = "download_error_network_unreachable";
     pub const NETWORK_CERTIFICATE_REJECTED: &str = "download_error_network_certificate_rejected";
 
     /// Every key this crate produces.
-    pub const ALL: [&str; 38] = [
+    pub const ALL: [&str; 37] = [
         NOT_CACHED_ON_REAL_DEBRID,
         REAL_DEBRID_TORRENT_NOT_READY,
         REAL_DEBRID_LINKS_NOT_READY,
@@ -63,8 +61,6 @@ pub mod key {
         ALLDEBRID_RATE_LIMIT_EXCEEDED,
         PREMIUMIZE_UNAVAILABLE,
         ALLDEBRID_UNAVAILABLE,
-        VIKINGFILE_QUOTA_EXCEEDED,
-        VIKINGFILE_SUBSCRIPTION_REQUIRED,
         HOSTER_UNLOCK_LOGIN_REQUIRED,
         HOSTER_UNLOCK_FILE_NOT_FOUND,
         HOSTER_UNLOCK_UNAVAILABLE,
@@ -83,6 +79,7 @@ pub mod key {
         TORBOX_UNAVAILABLE,
         TORBOX_TORRENT_NOT_READY,
         TORBOX_LINK_UNAVAILABLE,
+        TORBOX_WEB_DOWNLOAD_FAILED,
         NETWORK_UNREACHABLE,
         NETWORK_CERTIFICATE_REJECTED,
     ];
@@ -95,7 +92,7 @@ pub enum DlError {
     Message(String),
     /// A provider answered with an error status.
     Http { status: u16, body: Option<Value> },
-    /// A Hydra API call failed (the Datanodes / VikingFile unlocks).
+    /// A Hydra API call failed (the Datanodes unlock).
     Api(ApiError),
     /// A Hydra API call needs an active subscription the user doesn't have.
     SubscriptionRequired,
@@ -213,21 +210,16 @@ pub fn is_debrid_pending(error: &DlError, downloader: Downloader) -> bool {
 }
 
 fn hydra_unlock(downloader: Downloader) -> bool {
-    matches!(downloader, Downloader::Datanodes | Downloader::VikingFile)
+    downloader == Downloader::Datanodes
 }
 
-/// The key for a failed Hydra API unlock (Datanodes, VikingFile).
-fn hydra_unlock_error(status: u16, body: Option<&Value>, downloader: Downloader) -> Option<String> {
+/// The key for a failed Hydra API unlock (Datanodes).
+fn hydra_unlock_error(status: u16, downloader: Downloader) -> Option<String> {
     if !hydra_unlock(downloader) {
         return None;
     }
-    let message = body.and_then(|b| b.as_str().or_else(|| b.get("message")?.as_str()));
     Some(
         match status {
-            429 if downloader == Downloader::VikingFile => key::VIKINGFILE_QUOTA_EXCEEDED,
-            400 if downloader == Downloader::VikingFile && message.is_some() => {
-                key::VIKINGFILE_SUBSCRIPTION_REQUIRED
-            }
             401 => key::HOSTER_UNLOCK_LOGIN_REQUIRED,
             404 => key::HOSTER_UNLOCK_FILE_NOT_FOUND,
             502 => key::HOSTER_UNLOCK_UNAVAILABLE,
@@ -254,7 +246,7 @@ fn http_error(status: u16, body: Option<&Value>, downloader: Downloader) -> Opti
     if let Some(fixed) = fixed {
         return Some(fixed.into());
     }
-    if let Some(unlock) = hydra_unlock_error(status, body, downloader) {
+    if let Some(unlock) = hydra_unlock_error(status, downloader) {
         return Some(unlock);
     }
     if downloader == D::TorBox {
@@ -320,16 +312,13 @@ pub fn describe(error: &DlError, downloader: Downloader) -> String {
                 return mapped;
             }
         }
-        DlError::Api(ApiError::Status { status, body }) => {
-            if let Some(mapped) = hydra_unlock_error(*status, body.as_ref(), downloader) {
+        DlError::Api(ApiError::Status { status, .. }) => {
+            if let Some(mapped) = hydra_unlock_error(*status, downloader) {
                 return mapped;
             }
         }
         DlError::Api(ApiError::NotLoggedIn) if hydra_unlock(downloader) => {
             return key::HOSTER_UNLOCK_LOGIN_REQUIRED.into();
-        }
-        DlError::SubscriptionRequired if downloader == Downloader::VikingFile => {
-            return key::VIKINGFILE_SUBSCRIPTION_REQUIRED.into();
         }
         _ => {}
     }

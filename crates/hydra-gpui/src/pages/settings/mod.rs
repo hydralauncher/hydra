@@ -9,6 +9,7 @@ mod developer;
 pub(crate) mod emulation;
 pub(crate) mod emulator_detail;
 mod emulator_setup;
+mod hosters;
 pub(crate) mod integrations;
 mod logic;
 mod pr_builds;
@@ -61,9 +62,12 @@ fn categories(cx: &gpui::App) -> Vec<(&'static str, SharedString, &'static str)>
         ("general", tr("settings.general"), ""),
         ("downloads", tr("settings.downloads"), ""),
         ("download_sources", tr("settings.download_sources"), ""),
-        ("notifications", tr("settings.notifications"), ""),
-        ("content_gameplay", tr("settings.content_gameplay"), ""),
     ];
+    if crate::services::features::hoster_scripts() {
+        list.push(("hosters", tr("settings.hosters"), ""));
+    }
+    list.push(("notifications", tr("settings.notifications"), ""));
+    list.push(("content_gameplay", tr("settings.content_gameplay"), ""));
     if crate::services::features::enabled("SCREENSHOTS") {
         list.push(("screenshots", tr("settings.screenshots_category"), ""));
     }
@@ -89,6 +93,7 @@ fn category_icon(id: &str) -> &'static str {
         "general" => "gear",
         "downloads" => "download",
         "download_sources" => "link",
+        "hosters" => "code-16",
         "notifications" => "bell",
         "content_gameplay" => "play",
         "screenshots" => "camera",
@@ -149,6 +154,7 @@ pub struct SettingsPage {
     sources_removing: bool,
     sources_poll: Option<gpui::Task<()>>,
     add_source: Option<sources::AddSource>,
+    hosters: hosters::State,
     profile_visibility: Select,
     souvenirs_visibility: Select,
     screenshots_visibility: Select,
@@ -249,6 +255,7 @@ impl SettingsPage {
             sources_synced: HashSet::new(),
             sources_removing: false,
             sources_poll: None,
+            hosters: Default::default(),
             add_source: None,
             profile_visibility: Select::default(),
             souvenirs_visibility: Select::default(),
@@ -369,6 +376,9 @@ impl SettingsPage {
             self.refresh_sources(cx);
         } else {
             self.sources_poll = None;
+        }
+        if id == "hosters" {
+            self.refresh_hosters(cx);
         }
         if id == "account_privacy" {
             self.fetch_blocked(cx);
@@ -2343,6 +2353,7 @@ impl Render for SettingsPage {
             "notifications" => Some(self.notifications(window, cx)),
             "content_gameplay" => Some(self.content(cx)),
             "download_sources" => Some(self.sources_panel(now, window, cx)),
+            "hosters" => Some(self.hosters_panel(now, window, cx)),
             "account_privacy" => Some(self.account_panel(window, cx)),
             "developer" => Some(self.developer_panel(window, cx)),
             "integrations" => Some(self.integrations_panel(now, window, cx)),
@@ -2387,6 +2398,8 @@ impl Render for SettingsPage {
         }
         let body = self.scroll.render(now, window, column);
         let add_source = self.render_add_source(now, window, cx);
+        let add_hoster = self.render_add_hoster(now, window, cx);
+        let hoster_review = self.render_hoster_review(now, window, cx);
         let emulator_setup = self.render_setup(now, window, cx);
         let classics_onboarding = self.render_emulation_onboarding(window, cx);
         // section.settings__container
@@ -2421,6 +2434,8 @@ impl Render for SettingsPage {
                 cx.listener(|page: &mut SettingsPage, _, _, _| page.volume_drag = None),
             )
             .children(add_source)
+            .children(add_hoster)
+            .children(hoster_review)
             .children(emulator_setup)
             .children(classics_onboarding)
             .child(

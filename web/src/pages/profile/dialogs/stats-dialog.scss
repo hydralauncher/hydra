@@ -1,0 +1,171 @@
+@use "../../../scss/globals.scss";
+@use "../profile-widgets/edit/edit-tokens" as *;
+
+@keyframes stats-dialog-pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+.modal.stats-dialog {
+  width: min(560px, 100%);
+}
+
+.stats-dialog {
+  &__content {
+    padding: 4px 24px 20px;
+  }
+
+  &__stats {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__stat {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 10px;
+    box-sizing: border-box;
+    min-height: 88px;
+    padding: 14px 16px;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 8px;
+    background: $inset-bg;
+
+    &--waiting {
+      animation: stats-dialog-pulse 1.4s ease-in-out infinite;
+    }
+
+    b {
+      font-size: 22px;
+      line-height: 28px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      color: globals.$muted-color;
+      font-variant-numeric: tabular-nums;
+    }
+  }
+
+  &__value {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 8px;
+  }
+
+  &__label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: globals.$hint-font-size;
+    line-height: 18px;
+    color: $soft-text;
+
+    svg {
+      flex: none;
+    }
+  }
+
+  &__rank {
+    padding: 0 8px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    font-size: globals.$small-font-size;
+    line-height: 22px;
+    font-weight: 600;
+    color: globals.$body-color;
+  }
+
+  &__offer {
+    padding: 0;
+    font-size: globals.$hint-font-size;
+    line-height: 18px;
+    text-align: left;
+    color: globals.$warning-color;
+    cursor: pointer;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+
+  &__heading {
+    padding: 20px 0 6px;
+  }
+
+  &__game {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 52px;
+    margin: 0 -8px;
+    padding: 0 8px;
+    border-radius: 8px;
+    color: inherit;
+    text-decoration: none;
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.06);
+      text-decoration: none;
+    }
+
+    &:focus-visible {
+      outline: 2px solid globals.$muted-color;
+      outline-offset: -2px;
+    }
+
+    .capture-game-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 6px;
+      font-size: 14px;
+    }
+  }
+
+  &__game-text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+
+    b,
+    > span:last-child:not(:first-child) {
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
+    b {
+      font-size: globals.$body-font-size;
+      line-height: 18px;
+      font-weight: 600;
+      color: globals.$muted-color;
+    }
+
+    > span:last-child:not(:first-child) {
+      font-size: globals.$small-font-size;
+      line-height: 16px;
+      color: globals.$subtle-color;
+    }
+  }
+
+  &__game-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  &__time {
+    flex: none;
+    font-size: globals.$hint-font-size;
+    color: globals.$body-color;
+    font-variant-numeric: tabular-nums;
+  }
+}

@@ -1,6 +1,12 @@
-import { useContext, useEffect, useRef } from "react";
+import { useContext, useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { ConfirmationModal } from "@renderer/components";
+import { PhoneViewer } from "@renderer/components/phone-viewer/phone-viewer";
+import { usePhoneLayout } from "@renderer/components/phone-viewer/use-phone-layout";
+import {
+  toSouvenirCapture,
+  type PhoneSouvenirControls,
+} from "@renderer/components/phone-viewer/viewer-captures";
 import { userProfileContext } from "@renderer/context";
 import { useAppSelector, useUserDetails } from "@renderer/hooks";
 import {
@@ -28,7 +34,7 @@ export function useSouvenirViewer({
   onLoadMore,
   onRequestedSouvenirHandled,
 }: Readonly<UseSouvenirViewerOptions>) {
-  const { userProfile, isMe, updateSouvenir, removeSouvenir } =
+  const { userProfile, isMe, souvenirsTotal, updateSouvenir, removeSouvenir } =
     useContext(userProfileContext);
   const { userDetails } = useUserDetails();
   const { t } = useTranslation("user_profile");
@@ -59,9 +65,11 @@ export function useSouvenirViewer({
     openSouvenirIndex,
     openSouvenir: souvenir,
     pendingSouvenir,
+    needsContentWarning,
     requestOpenSouvenir,
     confirmContentWarning,
     dismissContentWarning,
+    leaveSouvenir,
     closeSouvenir,
   } = useSouvenirContentWarning({
     souvenirs,
@@ -108,60 +116,79 @@ export function useSouvenirViewer({
     userProfile?.id,
   ]);
 
+  const isPhone = usePhoneLayout() !== null;
+  const captures = useMemo(() => souvenirs.map(toSouvenirCapture), [souvenirs]);
+
+  const controls: PhoneSouvenirControls = {
+    souvenir,
+    ownerId: userProfile?.id ?? null,
+    isOwner: isMe,
+    canLike: Boolean(userDetails),
+    isLiking: Boolean(openSouvenirKey && likingKeys.has(openSouvenirKey)),
+    isUpdatingVisibility: Boolean(
+      openSouvenirKey && visibilityKeys.has(openSouvenirKey)
+    ),
+    isDeleting: Boolean(openSouvenirKey && deletingKeys.has(openSouvenirKey)),
+    isReporting: Boolean(openSouvenirKey && reportingKeys.has(openSouvenirKey)),
+    isReported: Boolean(openSouvenirKey && reportedKeys.has(openSouvenirKey)),
+    isContentWarningVisible: Boolean(pendingSouvenir),
+    needsContentWarning,
+    onOpen: requestOpenSouvenir,
+    onLeave: leaveSouvenir,
+    onClose: closeSouvenir,
+    onLike: (item) => void likeSouvenir(item),
+    onVisibilityChange: (item) => void changeSouvenirVisibility(item),
+    onDelete: deleteSouvenir,
+    onReport: reportSouvenir,
+  };
+
+  const contentWarning = (
+    <ConfirmationModal
+      visible={Boolean(pendingSouvenir)}
+      title={t("souvenir_content_warning_title")}
+      descriptionText={t("souvenir_content_warning_description", {
+        title: pendingSouvenir?.gameTitle ?? t("unknown_game"),
+      })}
+      confirmButtonLabel={t("allow_nsfw_content", {
+        ns: "game_details",
+      })}
+      cancelButtonLabel={t("refuse_nsfw_content", {
+        ns: "game_details",
+      })}
+      onConfirm={confirmContentWarning}
+      onClose={dismissContentWarning}
+      clickOutsideToClose={false}
+    />
+  );
+
   const viewer = (
     <>
-      <SouvenirLightbox
-        souvenir={souvenir}
-        items={souvenirs}
-        index={openSouvenirIndex}
-        isOwner={isMe}
-        canLike={Boolean(userDetails)}
-        isLiking={Boolean(openSouvenirKey && likingKeys.has(openSouvenirKey))}
-        isUpdatingVisibility={Boolean(
-          openSouvenirKey && visibilityKeys.has(openSouvenirKey)
-        )}
-        isDeleting={Boolean(
-          openSouvenirKey && deletingKeys.has(openSouvenirKey)
-        )}
-        isReporting={Boolean(
-          openSouvenirKey && reportingKeys.has(openSouvenirKey)
-        )}
-        isReported={Boolean(
-          openSouvenirKey && reportedKeys.has(openSouvenirKey)
-        )}
-        isContentWarningVisible={Boolean(pendingSouvenir)}
-        onClose={closeSouvenir}
-        onNavigate={(index) => {
-          const nextSouvenir = souvenirs[index];
-          return nextSouvenir ? requestOpenSouvenir(nextSouvenir) : false;
-        }}
-        onLike={(item) => void likeSouvenir(item)}
-        onVisibilityChange={(item) => void changeSouvenirVisibility(item)}
-        onDelete={deleteSouvenir}
-        onReport={reportSouvenir}
-      />
-
-      <ConfirmationModal
-        visible={Boolean(pendingSouvenir)}
-        title={t("souvenir_content_warning_title")}
-        descriptionText={t("souvenir_content_warning_description", {
-          title: pendingSouvenir?.gameTitle ?? t("unknown_game"),
-        })}
-        confirmButtonLabel={t("allow_nsfw_content", {
-          ns: "game_details",
-        })}
-        cancelButtonLabel={t("refuse_nsfw_content", {
-          ns: "game_details",
-        })}
-        onConfirm={confirmContentWarning}
-        onClose={dismissContentWarning}
-        clickOutsideToClose={false}
-      />
+      {isPhone ? (
+        <PhoneViewer
+          items={captures}
+          total={hasMore ? souvenirsTotal : souvenirs.length}
+          souvenirs={controls}
+          onLoadMore={hasMore && !isLoading ? onLoadMore : undefined}
+        />
+      ) : (
+        <SouvenirLightbox
+          {...controls}
+          items={souvenirs}
+          index={openSouvenirIndex}
+          onNavigate={(index) => {
+            const nextSouvenir = souvenirs[index];
+            return nextSouvenir ? requestOpenSouvenir(nextSouvenir) : false;
+          }}
+        />
+      )}
+      {contentWarning}
     </>
   );
 
   return {
     viewer,
+    controls,
+    contentWarning,
     openSouvenirKey,
     openSouvenirIndex,
     closeSouvenir,

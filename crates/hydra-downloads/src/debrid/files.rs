@@ -180,6 +180,9 @@ pub struct TorBoxTorrent {
     pub hash: Option<String>,
     #[serde(default)]
     pub name: Option<String>,
+    /// The link of a web download
+    #[serde(default)]
+    pub original_url: Option<String>,
     #[serde(default)]
     pub download_state: Option<String>,
     #[serde(default)]
@@ -454,6 +457,17 @@ pub fn build_torbox_manifest(
         files,
         total_size,
     })
+}
+
+/// The manifest of a hoster's link. One file needs no folder.
+pub fn build_torbox_web_manifest(item: &TorBoxTorrent) -> DlResult<TorBoxManifest> {
+    let mut manifest = build_torbox_manifest(item, item.name.as_deref())?;
+    if let [file] = manifest.files.as_mut_slice()
+        && let Some((_, name)) = file.path.rsplit_once('/')
+    {
+        file.path = name.to_string();
+    }
+    Ok(manifest)
 }
 
 pub fn select_torbox_files(

@@ -1,5 +1,6 @@
 import { prefersReducedMotion, widgetEl } from "./drop-motion";
 import { DOT_STEP, type DotField } from "./dot-field";
+import { playBreakUpSound } from "./edit-sounds";
 import { endSwell, REST_PX, smootherStep } from "./edit-wave";
 
 const LEAVE_MS = 780;
@@ -275,6 +276,14 @@ export function createBreakUp(
     };
     endSwell(grid, id);
     runs.set(id, run);
+    playBreakUpSound({
+      id,
+      rect: el.getBoundingClientRect(),
+      isLeaving,
+      joinedAt: run.joinedAt,
+      delay: isTurning ? 0 : delay,
+      duration: isLeaving ? LEAVE_MS : RETURN_MS,
+    });
     paint(run, performance.now());
     if (!raf) raf = requestAnimationFrame(step);
   };

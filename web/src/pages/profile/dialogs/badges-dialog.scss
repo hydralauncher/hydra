@@ -1,0 +1,82 @@
+@use "../../../scss/globals.scss";
+@use "../profile-widgets/edit/edit-tokens" as *;
+
+.modal.badges-dialog {
+  width: min(680px, 100%);
+}
+
+.badges-dialog {
+  &__content {
+    padding: 4px 24px 24px;
+  }
+
+  &__grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+
+    @include globals.phone {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  &__badge {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 16px 14px;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 8px;
+    background: $inset-bg;
+    text-align: center;
+
+    @include globals.phone {
+      padding-inline: 8px;
+    }
+
+    img {
+      width: 96px;
+      height: 96px;
+      margin-bottom: 10px;
+      object-fit: contain;
+      filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.45));
+    }
+
+    b,
+    p {
+      display: -webkit-box;
+      overflow: hidden;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+
+      @include globals.phone {
+        -webkit-line-clamp: 3;
+      }
+    }
+
+    b {
+      font-size: globals.$body-font-size;
+      line-height: 20px;
+      font-weight: 600;
+      color: globals.$muted-color;
+      overflow-wrap: anywhere;
+    }
+
+    p {
+      margin: 2px 0 10px;
+      font-size: globals.$hint-font-size;
+      line-height: 18px;
+      color: $soft-text;
+    }
+
+    time {
+      margin-top: auto;
+      font-size: globals.$small-font-size;
+      line-height: 16px;
+      color: globals.$subtle-color;
+    }
+  }
+}

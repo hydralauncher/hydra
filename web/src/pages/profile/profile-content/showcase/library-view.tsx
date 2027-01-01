@@ -20,6 +20,10 @@ import {
 import { Button, GameContextMenu } from "@renderer/components";
 import type { GameContextMenuGame } from "@renderer/components/game-context-menu/game-context-menu.types";
 import {
+  PHONE_LAYOUT_QUERY,
+  useMediaQuery,
+} from "@renderer/components/sidebar/sidebar-state";
+import {
   useCollectionContextMenu,
   userProfileContext,
 } from "@renderer/context";
@@ -59,6 +63,7 @@ import { useLibraryAdditions } from "./use-library-additions";
 import { useLibraryCollections } from "./use-library-collections";
 import { useOwnLibraryRefresh } from "./use-library-own-refresh";
 import { useProfileLibrary } from "./use-profile-library";
+import { useSearchPlaceholder } from "./use-search-placeholder";
 import "./library-view.scss";
 
 const SKELETON_CARDS = 10;
@@ -182,6 +187,16 @@ function LibraryContent({
     onRequestedCollectionHandled,
     requestedCollectionId,
   ]);
+
+  const isPhone = useMediaQuery(PHONE_LAYOUT_QUERY);
+  const isCountKnown =
+    isComplete &&
+    !hasRequestFailed &&
+    !isRetryingRequest &&
+    filters === deferredFilters;
+  const searchPlaceholder = useSearchPlaceholder(
+    isCountKnown && !filters.search ? shownGames.length : 0
+  );
 
   const viewRef = useRef<HTMLDivElement>(null);
   const filtersRef = useRef<HTMLSpanElement>(null);
@@ -374,6 +389,7 @@ function LibraryContent({
     : collections.filter((collection) => counts.collections.has(collection.id));
 
   const isFailureLine = hasLoaded && !hasRequestFailed;
+  const selectedSort = sortOptions.find((option) => option.value === sort);
 
   const renderBody = () => {
     if (hasRequestFailed) return null;
@@ -442,7 +458,7 @@ function LibraryContent({
       <TabToolbar
         search={{
           value: filters.search,
-          placeholder: t("widget_case_search"),
+          placeholder: searchPlaceholder,
           isDisabled: isToolbarDisabled,
           onChange: (value) => onFiltersChange({ search: value }),
         }}
@@ -467,7 +483,7 @@ function LibraryContent({
             <LibraryFiltersMenu
               userId={userId}
               filters={filters}
-              activeCount={activeFilters.length}
+              activeLabels={activeFilters.map(({ label }) => label)}
               counts={counts}
               collections={visibleCollections}
               isMe={isMe}
@@ -477,26 +493,31 @@ function LibraryContent({
               onFocusTrigger={focusFilters}
             />
           </span>
-          {activeFilters.map(({ key, label, cleared }) => (
-            <TabToolbarFilter
-              key={key}
-              label={label}
-              onRemove={() => {
-                onFiltersChange(cleared);
-                focusFilters();
-              }}
-            />
-          ))}
+          {!isPhone &&
+            activeFilters.map(({ key, label, cleared }) => (
+              <TabToolbarFilter
+                key={key}
+                label={label}
+                onRemove={() => {
+                  onFiltersChange(cleared);
+                  focusFilters();
+                }}
+              />
+            ))}
           <span className="library-view__sort">
             <TabMenu
               label={t("sort_by", { ns: "library" })}
               track="profile_sort"
               minWidth={SORT_MENU_WIDTH}
               isDisabled={isToolbarDisabled}
+              square={{
+                icon: <SortDescIcon size={20} />,
+                value: selectedSort?.label ?? "",
+              }}
               trigger={
                 <>
                   <SortDescIcon size={16} />
-                  {sortOptions.find((option) => option.value === sort)?.label}
+                  {selectedSort?.label}
                   <ChevronDownIcon
                     size={12}
                     className="library-view__sort-arrow"

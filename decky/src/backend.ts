@@ -37,6 +37,8 @@ export interface Game {
   iconUrl: string | null;
   libraryHeroImageUrl: string | null;
   coverImageUrl: string | null;
+  /** A custom game's IGDB game: `0` for none of IGDB's, `null` when nobody chose. */
+  igdbId?: number | null;
   executablePath: string | null;
   playTimeInMilliseconds: number;
   lastTimePlayed: string | null;
@@ -50,12 +52,14 @@ export interface Account {
   displayName: string | null;
   username: string | null;
   profileImageUrl: string | null;
+  /** The profile's banner, when the player has one. */
+  backgroundImageUrl?: string | null;
   createdAt: string | null;
-  /** The account's page on the web. */
-  profileUrl: string | null;
   hasCloud: boolean;
-  /** When Hydra Cloud ends, or ended; `null` when it renews by itself or never was. */
+  /** When Hydra Cloud ends, ended or is next paid; `null` when it never was. */
   cloudEndsAt: string | null;
+  /** The subscription pays itself again at its end. */
+  cloudRenews: boolean;
   /** The profile's totals: only [`getAccount`] asks for them, `null` when they can't be had. */
   games?: number | null;
   playTimeInSeconds?: number | null;
@@ -85,6 +89,16 @@ export interface SweepChange {
   game: Game;
   cloud: Cloud;
 }
+
+/** `ready`: downloaded. `installed`: on the disk, and Decky still runs the version before. */
+export interface Update {
+  update: "none" | "ready" | "installed";
+}
+
+/** A request runs, or a session has yet to be counted or ended. */
+export const isBusy = callable<[], boolean>("busy");
+export const fetchUpdate = callable<[], Answer<Update>>("update_fetch");
+export const installUpdate = callable<[], Answer<Update>>("update_install");
 
 /** Through `usage.ts` only. */
 export const recordUsage = callable<[UsageAction], void>("record");
@@ -140,6 +154,8 @@ export const addCustom = callable<
 export const addCatalogue = callable<[string, string, number, string, string], Answer<SessionStart>>(
   "add_catalogue"
 );
+/** A custom game's new title and IGDB game (`0`: none, `null`: as it was). */
+export const renameGame = callable<[string, string, number | null], Answer<Game>>("rename");
 export const bindShortcut = callable<[string, string, number, string], Answer<SessionStart>>("bind");
 
 // ---- save folders
@@ -176,6 +192,43 @@ export interface SessionFile {
   /** What picking it backs up. */
   pick: { path: string; kind: "dir" | "file" };
 }
+
+/** A place the save location picker starts from. */
+export interface BrowsePlace {
+  label: string;
+  group: "game" | "windows" | "device";
+  path: string;
+}
+
+export interface BrowseEntry {
+  name: string;
+  path: string;
+  kind: "dir" | "file";
+  sizeBytes: number | null;
+  modifiedAt: string | null;
+  /** The game's last session wrote it. */
+  changed: boolean;
+  /** A program file: no save. */
+  plain: boolean;
+}
+
+/** One folder, as the save location picker shows it. */
+export interface Browse {
+  places: BrowsePlace[];
+  path: string;
+  parent: string | null;
+  /** The place's label, then the folders down to this one. */
+  trail: string[];
+  /** The path as the game sees it (`C:\\users\\…` inside a Proton prefix). */
+  shown: string;
+  entries: BrowseEntry[];
+  /** The folder holds more than the list shows. */
+  more: boolean;
+}
+
+/** `path`: `null` for where the game's saves most likely are. */
+/** `listed`: how many entries of the folder to list, when the first page left some out. */
+export const browse = callable<[string, string | null, number | null], Answer<Browse>>("browse");
 
 export const getSaveLocations = callable<[string], Answer<SaveLocations>>("save_locations");
 export const getSessionFiles = callable<[string], Answer<SessionFile[]>>("session_files");

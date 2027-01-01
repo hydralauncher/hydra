@@ -1,5 +1,9 @@
+@use "../../../../scss/bottom-sheet.scss";
 @use "../../../../scss/globals.scss";
 @use "./showcase-theme" as theme;
+
+$sheet-title-height: 56px;
+$sheet-close-duration: 0.2s;
 
 .showcase-menu {
   box-sizing: border-box;
@@ -151,5 +155,139 @@
         transition: none;
       }
     }
+  }
+}
+
+@include globals.phone {
+  [data-radix-popper-content-wrapper]:has(> .showcase-menu) {
+    @include bottom-sheet.veil;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    min-width: 0 !important;
+    transform: none !important;
+    animation: showcase-veil-in bottom-sheet.$sheet-duration ease;
+
+    @media (prefers-reduced-motion: reduce) {
+      animation: none;
+    }
+  }
+
+  [data-radix-popper-content-wrapper]:has(
+    > .showcase-menu[data-state="closed"]
+  ) {
+    animation: showcase-veil-out $sheet-close-duration ease forwards;
+  }
+
+  .showcase-menu {
+    @include bottom-sheet.surface;
+    @include bottom-sheet.enter;
+    flex: none;
+    width: 100%;
+    max-width: none;
+    max-height: min(70dvh, 100dvh - var(--sheet-keyboard, 0px) - 24px);
+    margin-bottom: var(--sheet-keyboard, 0px);
+    padding: 0 8px calc(8px + env(safe-area-inset-bottom));
+    scroll-padding-top: $sheet-title-height;
+    transition: transform bottom-sheet.$sheet-duration bottom-sheet.$sheet-ease;
+
+    &[data-state="closed"] {
+      animation: showcase-sheet-out $sheet-close-duration ease-in forwards;
+    }
+
+    &[data-dragging] {
+      transition: none;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
+
+      &[data-state="closed"] {
+        animation: none;
+      }
+    }
+
+    &__title {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      flex: none;
+      box-sizing: border-box;
+      height: $sheet-title-height;
+      margin: 0 -8px;
+      padding: 0 16px;
+      overflow: hidden;
+      background-color: globals.$background-color;
+      color: globals.$muted-color;
+      font-size: 16px;
+      font-weight: 700;
+      line-height: 36px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      touch-action: none;
+      user-select: none;
+
+      &::before {
+        @include bottom-sheet.handle;
+      }
+    }
+
+    &__heading {
+      padding: 12px 8px 4px;
+    }
+
+    &__separator {
+      margin: 8px;
+    }
+
+    &__row {
+      gap: 12px;
+      height: bottom-sheet.$sheet-row-height;
+      padding: 0 8px;
+      border-radius: 8px;
+      font-size: 15px;
+    }
+
+    .captures__all-games,
+    .capture-game-icon {
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+    }
+
+    &__trigger--square {
+      flex: none;
+      gap: 4px;
+      width: 44px;
+      height: 44px;
+      padding: 0;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    &__trigger--active#{&}__trigger--square,
+    &__trigger--active#{&}__trigger--square:hover {
+      border-color: globals.$muted-color;
+      background-color: globals.$muted-color;
+      color: globals.$dark-background-color;
+    }
+  }
+}
+
+@keyframes showcase-veil-in {
+  from {
+    background-color: transparent;
+  }
+}
+
+@keyframes showcase-veil-out {
+  to {
+    background-color: transparent;
+  }
+}
+
+@keyframes showcase-sheet-out {
+  to {
+    transform: translateY(100%);
   }
 }

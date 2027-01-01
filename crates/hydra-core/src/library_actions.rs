@@ -526,6 +526,27 @@ pub fn prepare_game_entry(
     }
 }
 
+/// Fills the artwork a library record lacks from its shop assets.
+pub fn fill_artwork(db: &Db, key: &str, assets: &Obj) -> Result<(), hydra_db::Error> {
+    with_write_lock(|| {
+        let Some(mut game) = local_game(db, key) else {
+            return Ok(());
+        };
+        let mut changed = false;
+        for field in ["iconUrl", "libraryHeroImageUrl", "logoImageUrl"] {
+            let lacks = !truthy(game.get(field));
+            if let Some(url) = assets.get(field).filter(|url| lacks && truthy(Some(url))) {
+                game.insert(field.into(), url.clone());
+                changed = true;
+            }
+        }
+        if changed {
+            db.put_in(keys::GAMES, key, &game)?;
+        }
+        Ok(())
+    })
+}
+
 pub fn create_game(db: &Db, api: &HydraApi, game: &Obj) -> Result<(), ActionError> {
     create_game_in(db, api, game, AuthScope::capture(api))
 }
@@ -976,4 +997,34 @@ fn update_current_record(
     patch(&mut game);
     db.put_in(keys::GAMES, key, &game)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn artwork_fills_only_what_a_record_lacks() {
+        let dir = std::env::temp_dir().join(format!("hydra-fill-artwork-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let db = Db::open(&dir).unwrap();
+        prepare_game_entry(&db, "steam:1", "Game", "1", "steam").unwrap();
+        db.update_in(keys::GAMES, "steam:1", |game| {
+            game["logoImageUrl"] = json!("mine");
+        })
+        .unwrap();
+
+        let assets = json!({ "iconUrl": "icon", "logoImageUrl": "logo", "title": "Other" });
+        fill_artwork(&db, "steam:1", assets.as_object().unwrap()).unwrap();
+        let game = local_game(&db, "steam:1").unwrap();
+        assert_eq!(game["iconUrl"], "icon");
+        assert_eq!(game["logoImageUrl"], "mine");
+        assert_eq!(game["libraryHeroImageUrl"], Value::Null);
+        assert_eq!(game["title"], "Game");
+
+        fill_artwork(&db, "steam:2", assets.as_object().unwrap()).unwrap();
+        assert!(local_game(&db, "steam:2").is_none());
+        drop(db);
+        let _ = std::fs::remove_dir_all(dir);
+    }
 }

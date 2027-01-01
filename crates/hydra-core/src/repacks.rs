@@ -1,35 +1,39 @@
 //! Download options of a game: which downloaders a link supports, which
-//! repacks can be downloaded, hoster availability, and archive.org links.
+//! repacks can be downloaded, and archive.org links.
 
+use std::borrow::Cow;
 use std::collections::HashSet;
 
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
-/// A downloader. The numbers are the `downloader` field of a stored
-/// download record.
+use crate::hosters;
+
+/// A downloader. [`Downloader::number`] is the `downloader` field of a stored
+/// download record. 10 was VikingFile: old records can still hold it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Downloader {
-    RealDebrid = 0,
-    Torrent = 1,
-    Gofile = 2,
-    PixelDrain = 3,
-    Datanodes = 4,
-    Mediafire = 5,
-    TorBox = 6,
-    Hydra = 7,
-    FuckingFast = 9,
-    VikingFile = 10,
-    Rootz = 11,
-    Premiumize = 12,
-    AllDebrid = 13,
-    ArchiveOrg = 14,
-    Epic = 15,
-    FileKeeper = 16,
+    RealDebrid,
+    Torrent,
+    Gofile,
+    PixelDrain,
+    Datanodes,
+    Mediafire,
+    TorBox,
+    Hydra,
+    FuckingFast,
+    Rootz,
+    Premiumize,
+    AllDebrid,
+    ArchiveOrg,
+    Epic,
+    FileKeeper,
+    /// A hoster that only a script knows ([`crate::hosters`]).
+    Script(u32),
 }
 
 impl Downloader {
-    /// Every downloader, in numeric order.
-    pub const ALL: [Downloader; 16] = [
+    /// Every downloader but the scripts', in numeric order.
+    pub const ALL: [Downloader; 15] = [
         Downloader::RealDebrid,
         Downloader::Torrent,
         Downloader::Gofile,
@@ -39,7 +43,6 @@ impl Downloader {
         Downloader::TorBox,
         Downloader::Hydra,
         Downloader::FuckingFast,
-        Downloader::VikingFile,
         Downloader::Rootz,
         Downloader::Premiumize,
         Downloader::AllDebrid,
@@ -49,12 +52,36 @@ impl Downloader {
     ];
 
     pub fn from_i64(value: i64) -> Option<Self> {
-        Self::ALL.into_iter().find(|d| *d as i64 == value)
+        Self::ALL
+            .into_iter()
+            .find(|d| d.number() == value)
+            .or_else(|| hosters::from_number(value))
+    }
+
+    pub const fn number(self) -> i64 {
+        match self {
+            Downloader::RealDebrid => 0,
+            Downloader::Torrent => 1,
+            Downloader::Gofile => 2,
+            Downloader::PixelDrain => 3,
+            Downloader::Datanodes => 4,
+            Downloader::Mediafire => 5,
+            Downloader::TorBox => 6,
+            Downloader::Hydra => 7,
+            Downloader::FuckingFast => 9,
+            Downloader::Rootz => 11,
+            Downloader::Premiumize => 12,
+            Downloader::AllDebrid => 13,
+            Downloader::ArchiveOrg => 14,
+            Downloader::Epic => 15,
+            Downloader::FileKeeper => 16,
+            Downloader::Script(script) => hosters::number(script),
+        }
     }
 
     /// The name shown to the user.
-    pub fn name(self) -> &'static str {
-        match self {
+    pub fn name(self) -> Cow<'static, str> {
+        Cow::Borrowed(match self {
             Downloader::RealDebrid => "Real-Debrid",
             Downloader::Torrent => "Torrent",
             Downloader::Gofile => "Gofile",
@@ -64,18 +91,20 @@ impl Downloader {
             Downloader::TorBox => "TorBox",
             Downloader::Hydra => "Nimbus",
             Downloader::FuckingFast => "FuckingFast",
-            Downloader::VikingFile => "VikingFile",
             Downloader::Rootz => "Rootz",
             Downloader::Premiumize => "Premiumize",
             Downloader::AllDebrid => "AllDebrid",
             Downloader::ArchiveOrg => "Archive.org",
             Downloader::Epic => "Epic Games",
             Downloader::FileKeeper => "FileKeeper",
-        }
+            Downloader::Script(_) => {
+                return hosters::name(self).map_or(Cow::Borrowed("File hoster"), Cow::Owned);
+            }
+        })
     }
 
     /// The `/features` flag that offers a file hoster or debrid service. The
-    /// others have none here: torrents, Epic and Nimbus.
+    /// others have none here: torrents, Epic, Nimbus and scripts.
     pub fn feature_flag(self) -> Option<&'static str> {
         Some(match self {
             Downloader::RealDebrid => "REAL_DEBRID",
@@ -85,21 +114,31 @@ impl Downloader {
             Downloader::Mediafire => "MEDIAFIRE",
             Downloader::TorBox => "TORBOX",
             Downloader::FuckingFast => "FUCKINGFAST",
-            Downloader::VikingFile => "VIKINGFILE",
             Downloader::Rootz => "ROOTZ",
             Downloader::Premiumize => "PREMIUMIZE",
             Downloader::AllDebrid => "ALLDEBRID",
             Downloader::ArchiveOrg => "ARCHIVE_ORG",
             Downloader::FileKeeper => "FILEKEEPER",
-            Downloader::Torrent | Downloader::Hydra | Downloader::Epic => return None,
+            Downloader::Torrent | Downloader::Hydra | Downloader::Epic | Downloader::Script(_) => {
+                return None;
+            }
         })
     }
 }
 
 const REAL_DEBRID_HOSTS: [&str; 2] = ["https://1fichier.com", "https://mediafire.com"];
 
-/// The downloaders that can fetch a link.
+/// The downloaders that can fetch a link, the scripts' last.
 pub fn downloaders_for_uri(uri: &str) -> Vec<Downloader> {
+    let mut downloaders = own_downloaders_for_uri(uri);
+    if hosters::torbox_opens(uri) {
+        downloaders.push(Downloader::TorBox);
+    }
+    downloaders.extend(hosters::for_uri(uri));
+    downloaders
+}
+
+fn own_downloaders_for_uri(uri: &str) -> Vec<Downloader> {
     use Downloader::*;
     if uri.starts_with("https://gofile.io") {
         return vec![Gofile];
@@ -115,9 +154,6 @@ pub fn downloaders_for_uri(uri: &str) -> Vec<Downloader> {
     }
     if uri.starts_with("https://fuckingfast.co") || uri.starts_with("https://fuckingfast.net") {
         return vec![FuckingFast];
-    }
-    if uri.starts_with("https://vikingfile.com") || uri.starts_with("https://vik1ngfile.site") {
-        return vec![VikingFile];
     }
     if uri.starts_with("https://www.rootz.so") {
         return vec![Rootz];
@@ -231,20 +267,23 @@ pub fn is_archive_org_file_uri(uri: &str) -> bool {
 
 // ---- repacks -------------------------------------------------------------
 
-/// Hoster downloaders that can fetch every part of a URI group in order.
+/// The field of a repack with the links its hosters found offline.
+const OFFLINE_LINKS: &str = "offlineLinks";
+
+/// Downloaders that can fetch every part of a URI group in order.
 const MULTIPART_DOWNLOADERS: [Downloader; 8] = [
     Downloader::Gofile,
     Downloader::PixelDrain,
     Downloader::Datanodes,
     Downloader::Mediafire,
     Downloader::FuckingFast,
-    Downloader::VikingFile,
     Downloader::Rootz,
     Downloader::FileKeeper,
+    Downloader::TorBox,
 ];
-/// A hoster downloader that can fetch every part of a URI group.
+/// A downloader that can fetch every part of a URI group.
 pub fn is_multipart_downloader(downloader: Downloader) -> bool {
-    MULTIPART_DOWNLOADERS.contains(&downloader)
+    MULTIPART_DOWNLOADERS.contains(&downloader) || matches!(downloader, Downloader::Script(_))
 }
 
 const MULTIPART_FEATURE_URI_PREFIXES: [&str; 2] =
@@ -262,12 +301,16 @@ fn strings(value: Option<&Value>) -> Vec<String> {
 }
 
 fn group_downloaders(group: &[String]) -> Vec<Downloader> {
+    // only a hoster's file has parts
+    if group.iter().any(|uri| uri.starts_with("magnet:")) {
+        return Vec::new();
+    }
     let per_part: Vec<Vec<Downloader>> = group
         .iter()
         .map(|uri| {
             downloaders_for_uri(uri)
                 .into_iter()
-                .filter(|d| MULTIPART_DOWNLOADERS.contains(d))
+                .filter(|d| is_multipart_downloader(*d))
                 .collect()
         })
         .collect();
@@ -279,6 +322,21 @@ fn group_downloaders(group: &[String]) -> Vec<Downloader> {
         .copied()
         .filter(|d| rest.iter().all(|r| r.contains(d)))
         .collect()
+}
+
+/// The downloaders of one of a repack's links. The first part of a group
+/// stands for the whole group.
+pub fn downloaders_for_repack_uri(repack: &Map<String, Value>, uri: &str) -> Vec<Downloader> {
+    let groups = repack.get("uriGroups").and_then(Value::as_array);
+    let group = groups
+        .into_iter()
+        .flatten()
+        .map(|group| strings(Some(group)))
+        .find(|group| group.first().is_some_and(|first| first == uri));
+    match group {
+        Some(group) => group_downloaders(&group),
+        None => downloaders_for_uri(uri),
+    }
 }
 
 /// A link that only downloaders turned off can fetch. One that no downloader
@@ -356,47 +414,25 @@ pub fn filter_downloadable(
         .collect()
 }
 
-pub const HOSTER_AVAILABILITY_MAX_URLS: usize = 50;
-
-/// The links to check with the hosters: VikingFile links, deduplicated, at
-/// most 50.
-pub fn hoster_availability_uris(repacks: &[Value]) -> Vec<String> {
-    let mut uris: Vec<String> = Vec::new();
-    for repack in repacks {
-        for uri in strings(repack.get("uris")) {
-            if downloaders_for_uri(&uri).contains(&Downloader::VikingFile) && !uris.contains(&uri) {
-                uris.push(uri);
-            }
-        }
+/// Keeps what the hosters said about a repack's links: the ones each of them
+/// found offline. Another hoster may still open the same link.
+pub fn apply_hoster_availability(repack: &mut Value, results: &[(Downloader, String, bool)]) {
+    let offline = results.iter().filter(|(_, _, online)| !online);
+    let offline: Vec<Value> = offline
+        .map(|(downloader, uri, _)| json!([downloader.number(), uri]))
+        .collect();
+    if let Value::Object(repack) = repack {
+        repack.insert(OFFLINE_LINKS.into(), Value::Array(offline));
     }
-    uris.truncate(HOSTER_AVAILABILITY_MAX_URLS);
-    uris
 }
 
-/// Add the links the hosters reported offline to `unavailableUris`.
-pub fn apply_hoster_availability(repacks: &mut [Value], results: &[(String, bool)]) {
-    let unavailable: HashSet<&str> = results
-        .iter()
-        .filter(|(_, ok)| !ok)
-        .map(|(u, _)| u.as_str())
-        .collect();
-    if unavailable.is_empty() {
-        return;
-    }
-    for repack in repacks.iter_mut() {
-        let Value::Object(map) = repack else { continue };
-        let known = strings(map.get("unavailableUris"));
-        let extra: Vec<String> = strings(map.get("uris"))
-            .into_iter()
-            .filter(|uri| unavailable.contains(uri.as_str()) && !known.contains(uri))
-            .collect();
-        if extra.is_empty() {
-            continue;
-        }
-        let mut all = known;
-        all.extend(extra);
-        map.insert("unavailableUris".into(), Value::from(all));
-    }
+/// Whether a link isn't known to be offline for `downloader`.
+fn is_online(repack: &Map<String, Value>, uri: &str, downloader: Downloader) -> bool {
+    let has = |key: &str, link: Value| {
+        let links = repack.get(key).and_then(Value::as_array);
+        links.is_some_and(|links| links.contains(&link))
+    };
+    !has("unavailableUris", json!(uri)) && !has(OFFLINE_LINKS, json!([downloader.number(), uri]))
 }
 
 /// A repack's availability: "online" | "partial" | "offline"
@@ -421,6 +457,8 @@ pub struct DownloadOption {
     pub downloader: Downloader,
     pub available: bool,
     pub not_configured: bool,
+    /// Its links seem to be offline, but it can still try them.
+    pub offline: bool,
 }
 
 /// Account state the options depend on.
@@ -430,7 +468,6 @@ pub struct OptionsContext {
     pub premiumize_token: bool,
     pub all_debrid_token: bool,
     pub torbox_token: bool,
-    pub subscription: bool,
 }
 
 /// One row per downloader in `enabled` a link supports (Nimbus and Epic left
@@ -440,12 +477,11 @@ pub fn download_options(
     ctx: &OptionsContext,
     enabled: &[Downloader],
 ) -> Vec<DownloadOption> {
-    let unavailable: HashSet<String> = strings(repack.get("unavailableUris")).into_iter().collect();
     // (has an available link, has an unavailable link)
     let mut found: Vec<(Downloader, bool, bool)> = Vec::new();
     for uri in strings(repack.get("uris")) {
-        let ok = !unavailable.contains(&uri);
-        for downloader in downloaders_for_uri(&uri) {
+        for downloader in downloaders_for_repack_uri(repack, &uri) {
+            let ok = is_online(repack, &uri, downloader);
             match found.iter_mut().find(|(d, _, _)| *d == downloader) {
                 Some(entry) => {
                     entry.1 |= ok;
@@ -457,6 +493,7 @@ pub fn download_options(
     }
     let mut options: Vec<DownloadOption> = Downloader::ALL
         .into_iter()
+        .chain(hosters::downloaders())
         .filter(|d| *d != Downloader::Epic && *d != Downloader::Hydra)
         .filter(|d| enabled.contains(d))
         .filter_map(|downloader| {
@@ -466,13 +503,13 @@ pub fn download_options(
                 Downloader::Premiumize => ctx.premiumize_token,
                 Downloader::AllDebrid => ctx.all_debrid_token,
                 Downloader::TorBox => ctx.torbox_token,
-                Downloader::VikingFile => ctx.subscription,
                 _ => true,
             };
             Some(DownloadOption {
                 downloader,
                 available: has_available && configured,
                 not_configured: has_available && !configured,
+                offline: !has_available && configured,
             })
         })
         .collect();
@@ -489,17 +526,33 @@ pub fn download_options(
     options
 }
 
-/// A debrid service when one is available, else the first.
-pub fn default_downloader(available: &[Downloader]) -> Option<Downloader> {
-    [
-        Downloader::RealDebrid,
-        Downloader::Premiumize,
-        Downloader::AllDebrid,
-        Downloader::TorBox,
-    ]
-    .into_iter()
-    .find(|d| available.contains(d))
-    .or_else(|| available.first().copied())
+const DEBRID_SERVICES: [Downloader; 4] = [
+    Downloader::RealDebrid,
+    Downloader::Premiumize,
+    Downloader::AllDebrid,
+    Downloader::TorBox,
+];
+
+/// A debrid service when one is available, else the first. TorBox gives way to
+/// a hoster that opens the same link: it has to download the file first, and
+/// limits the links a day.
+pub fn default_downloader(
+    repack: &Map<String, Value>,
+    available: &[Downloader],
+) -> Option<Downloader> {
+    let opens_directly = |d: &Downloader| {
+        available.contains(d) && !DEBRID_SERVICES.contains(d) && *d != Downloader::Torrent
+    };
+    let torbox_gives_way = uri_for(repack, Downloader::TorBox).is_some_and(|uri| {
+        downloaders_for_repack_uri(repack, &uri)
+            .iter()
+            .any(opens_directly)
+    });
+    let gives_way = |d: Downloader| d == Downloader::TorBox && torbox_gives_way;
+    DEBRID_SERVICES
+        .into_iter()
+        .find(|d| available.contains(d) && !gives_way(*d))
+        .or_else(|| available.iter().copied().find(|d| !gives_way(*d)))
 }
 
 /// The room a download leaves on its drive.
@@ -544,21 +597,37 @@ pub fn parse_bytes(size: &str) -> Option<u64> {
     Some((value * 1024f64.powi(index as i32)).round() as u64)
 }
 
-/// The link a downloader uses: the first URI it supports.
+/// The link a downloader uses: the first one it supports that isn't offline,
+/// else the first it supports.
 pub fn uri_for(repack: &Map<String, Value>, downloader: Downloader) -> Option<String> {
-    strings(repack.get("uris"))
-        .into_iter()
-        .find(|uri| downloaders_for_uri(uri).contains(&downloader))
+    let online = online_uris(repack, downloader).into_iter().next();
+    online.or_else(|| {
+        strings(repack.get("uris"))
+            .into_iter()
+            .find(|uri| downloaders_for_repack_uri(repack, uri).contains(&downloader))
+    })
+}
+
+/// The links `downloader` supports that aren't known to be offline. TorBox's
+/// torrents come first: it often has them already.
+pub fn online_uris(repack: &Map<String, Value>, downloader: Downloader) -> Vec<String> {
+    let mut uris = strings(repack.get("uris"));
+    uris.retain(|uri| {
+        downloaders_for_repack_uri(repack, uri).contains(&downloader)
+            && is_online(repack, uri, downloader)
+    });
+    if downloader == Downloader::TorBox {
+        uris.sort_by_key(|uri| !uri.starts_with("magnet:"));
+    }
+    uris
 }
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
-
     use super::*;
 
     const GOFILE: &str = "https://gofile.io/d/abc";
-    const VIKING: &str = "https://vikingfile.com/f/abc";
+    const PIXELDRAIN: &str = "https://pixeldrain.com/u/abc";
     const MAGNET: &str = "magnet:?xt=urn:btih:abc";
 
     fn all_but(off: &[Downloader]) -> Vec<Downloader> {
@@ -571,11 +640,11 @@ mod tests {
     #[test]
     fn links_of_a_downloader_turned_off_are_dropped() {
         let repacks = vec![
-            json!({ "id": "both", "uris": [GOFILE, VIKING] }),
+            json!({ "id": "both", "uris": [GOFILE, PIXELDRAIN] }),
             json!({ "id": "gofile", "uris": [GOFILE] }),
         ];
         let kept = filter_downloadable(repacks.clone(), false, &all_but(&[Downloader::Gofile]));
-        assert_eq!(kept, vec![json!({ "id": "both", "uris": [VIKING] })]);
+        assert_eq!(kept, vec![json!({ "id": "both", "uris": [PIXELDRAIN] })]);
         assert_eq!(
             filter_downloadable(repacks.clone(), false, &Downloader::ALL),
             repacks
@@ -585,12 +654,32 @@ mod tests {
     #[test]
     fn multipart_groups_of_a_downloader_turned_off_are_dropped() {
         let parts = ["https://gofile.io/d/1", "https://gofile.io/d/2"];
-        let repack = json!({ "uris": [VIKING], "uriGroups": [parts] });
+        let repack = json!({ "uris": [PIXELDRAIN], "uriGroups": [parts] });
         let on = filter_downloadable(vec![repack.clone()], true, &Downloader::ALL);
-        assert_eq!(on[0]["uris"], json!([VIKING, parts[0]]));
+        assert_eq!(on[0]["uris"], json!([PIXELDRAIN, parts[0]]));
         let off = filter_downloadable(vec![repack], true, &all_but(&[Downloader::Gofile]));
-        assert_eq!(off[0]["uris"], json!([VIKING]));
+        assert_eq!(off[0]["uris"], json!([PIXELDRAIN]));
         assert_eq!(off[0]["uriGroups"], json!([]));
+    }
+
+    #[test]
+    fn a_link_that_is_offline_gives_way_to_the_next() {
+        let (first, second) = ("https://gofile.io/d/a", "https://gofile.io/d/b");
+        let mut repack = json!({ "uris": [first, second] });
+        let uri = |repack: &Value| uri_for(repack.as_object().unwrap(), Downloader::Gofile);
+        assert_eq!(uri(&repack).as_deref(), Some(first));
+        let offline = |link: &str| (Downloader::Gofile, link.to_string(), false);
+        // what another hoster can't open says nothing about this one
+        let other = (Downloader::PixelDrain, first.to_string(), false);
+        apply_hoster_availability(&mut repack, &[other]);
+        assert_eq!(uri(&repack).as_deref(), Some(first));
+        apply_hoster_availability(&mut repack, &[offline(first)]);
+        assert_eq!(uri(&repack).as_deref(), Some(second));
+        apply_hoster_availability(&mut repack, &[offline(first), offline(second)]);
+        assert_eq!(uri(&repack).as_deref(), Some(first));
+        let ctx = OptionsContext::default();
+        let options = download_options(repack.as_object().unwrap(), &ctx, &[Downloader::Gofile]);
+        assert!(options[0].offline && !options[0].available);
     }
 
     #[test]
@@ -612,6 +701,45 @@ mod tests {
                 Downloader::AllDebrid
             ]
         );
+    }
+
+    #[test]
+    fn torbox_is_offered_for_a_hoster_link() {
+        let parts = ["https://1fichier.com/?1", "https://1fichier.com/?2"];
+        let repack = json!({ "uris": [], "uriGroups": [parts, [MAGNET, "magnet:?b"]] });
+        let kept = filter_downloadable(vec![repack], true, &Downloader::ALL);
+        assert_eq!(kept[0]["uris"], json!([parts[0]]));
+        let repack = kept[0].as_object().unwrap();
+        let ctx = OptionsContext {
+            torbox_token: true,
+            real_debrid_token: true,
+            ..Default::default()
+        };
+        let options = download_options(repack, &ctx, &Downloader::ALL);
+        // Real-Debrid opens such a link, but not a download in parts
+        let offered: Vec<_> = options
+            .iter()
+            .map(|o| (o.downloader, o.available))
+            .collect();
+        assert_eq!(offered, [(Downloader::TorBox, true)]);
+        assert!(online_uris(repack, Downloader::RealDebrid).is_empty());
+        assert_eq!(
+            uri_for(repack, Downloader::TorBox).as_deref(),
+            Some(parts[0])
+        );
+        assert_eq!(
+            default_downloader(repack, &[Downloader::TorBox]),
+            Some(Downloader::TorBox)
+        );
+    }
+
+    #[test]
+    fn torbox_prefers_its_torrents() {
+        use Downloader::{TorBox, Torrent};
+        let repack = json!({ "uris": ["https://1fichier.com/?1", MAGNET] });
+        let repack = repack.as_object().unwrap();
+        assert_eq!(uri_for(repack, TorBox).as_deref(), Some(MAGNET));
+        assert_eq!(default_downloader(repack, &[Torrent, TorBox]), Some(TorBox));
     }
 
     #[test]

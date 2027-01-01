@@ -10,6 +10,9 @@ use serde_json::Value;
 
 use crate::{app, ui_thread};
 
+/// The hoster scripts and their settings page.
+const HOSTER_SCRIPTS: &str = "HOSTER_SCRIPTS";
+
 thread_local! {
     static FEATURES: RefCell<Option<Vec<String>>> = const { RefCell::new(None) };
     static LOADING: Cell<bool> = const { Cell::new(false) };
@@ -25,9 +28,9 @@ pub fn loaded() -> bool {
     LOADED.with(|l| l.get())
 }
 
-/// Changes with the flags: a view that filtered by them filters again.
+/// Changes with the flags and the hosters: a view that filtered by them filters again.
 pub fn revision() -> u64 {
-    REVISION.with(Cell::get)
+    REVISION.with(Cell::get) + hydra_core::hosters::revision()
 }
 
 fn cached() -> Vec<String> {
@@ -44,16 +47,28 @@ pub fn enabled(name: &str) -> bool {
     })
 }
 
-/// Whether a file hoster or debrid service is offered; torrents, Epic and
-/// Nimbus have no flag here and always are.
-pub fn downloader_enabled(downloader: Downloader) -> bool {
+pub fn hoster_scripts() -> bool {
+    // A debug build that names a list wants the scripts.
+    enabled(HOSTER_SCRIPTS)
+        || (cfg!(debug_assertions) && std::env::var_os("HYDRA_HOSTERS_URL").is_some())
+}
+
+/// Whether the flags offer a file hoster or debrid service; torrents, Epic,
+/// Nimbus and scripts have no flag here and always are.
+pub fn downloader_offered(downloader: Downloader) -> bool {
     downloader.feature_flag().is_none_or(enabled)
+}
+
+/// Whether a downloader is offered and the user left it on.
+pub fn downloader_enabled(downloader: Downloader) -> bool {
+    downloader_offered(downloader) && !hydra_core::hosters::is_off(downloader)
 }
 
 /// The downloaders that aren't turned off. UI thread only, like [`enabled`].
 pub fn enabled_downloaders() -> Vec<Downloader> {
     Downloader::ALL
         .into_iter()
+        .chain(hydra_core::hosters::downloaders())
         .filter(|d| downloader_enabled(*d))
         .collect()
 }
@@ -97,7 +112,13 @@ pub fn load(_cx: &mut App) {
                 LOADED.with(|l| l.set(true));
                 // only what the API answered: an older cache lacks newer flags
                 if let Some(manager) = crate::services::downloads::manager() {
-                    manager.set_enabled_downloaders(enabled_downloaders());
+                    manager.hoster_scripts().set_enabled(hoster_scripts());
+                    manager.set_enabled_downloaders(
+                        Downloader::ALL
+                            .into_iter()
+                            .filter(|d| downloader_offered(*d))
+                            .collect(),
+                    );
                 }
                 if web_profile != crate::web_profile::enabled() {
                     crate::shell::profile_page_changed(cx);

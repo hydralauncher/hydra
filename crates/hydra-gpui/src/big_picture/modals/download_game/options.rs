@@ -7,7 +7,7 @@ use gpui::{
     px,
 };
 use hydra_bp_data::helpers::downloaders::downloader_availability_options;
-use hydra_core::repacks::Downloader;
+use hydra_core::repacks::{self, Downloader};
 use serde_json::Value;
 
 use super::files::FILES_ID;
@@ -31,28 +31,6 @@ const DELETE_ARCHIVE_ID: &str = "download-game-modal-delete-archive";
 const START_ID: &str = "download-game-modal-start";
 const REGION_ID: &str = "download-game-modal-options-region";
 
-/// A downloader's display name.
-fn downloader_name(downloader: Downloader) -> &'static str {
-    match downloader {
-        Downloader::RealDebrid => "Real-Debrid",
-        Downloader::Torrent => "Torrent",
-        Downloader::Gofile => "Gofile",
-        Downloader::PixelDrain => "PixelDrain",
-        Downloader::Datanodes => "Datanodes",
-        Downloader::Mediafire => "Mediafire",
-        Downloader::TorBox => "TorBox",
-        Downloader::Hydra => "Nimbus",
-        Downloader::FuckingFast => "FuckingFast",
-        Downloader::VikingFile => "VikingFile",
-        Downloader::Rootz => "Rootz",
-        Downloader::Premiumize => "Premiumize",
-        Downloader::AllDebrid => "AllDebrid",
-        Downloader::ArchiveOrg => "Archive.org",
-        Downloader::Epic => "Epic Games",
-        Downloader::FileKeeper => "FileKeeper",
-    }
-}
-
 impl DownloadGameModal {
     /// The downloaders the repack can use (`downloader_availability_options`,
     /// available ones only) and the one to show selected.
@@ -61,32 +39,22 @@ impl DownloadGameModal {
             return Vec::new();
         };
         let preferences = crate::app::preferences();
-        let subscribed = crate::services::library_sync::has_active_subscription();
         let available: Vec<(Downloader, Option<String>)> = downloader_availability_options(
             option,
             preferences.as_object(),
             &crate::services::features::enabled_downloaders(),
-            subscribed,
         )
         .into_iter()
         .filter(|o| o.is_available)
         .map(|o| (o.downloader, o.available_uri))
         .collect();
-        // the current pick while it is available, else the debrid services first,
-        // else the first
+        // the current pick while it is available, else the default
         let keep = self
             .downloader
             .filter(|d| available.iter().any(|(a, _)| a == d));
         self.downloader = keep.or_else(|| {
-            [
-                Downloader::RealDebrid,
-                Downloader::Premiumize,
-                Downloader::AllDebrid,
-                Downloader::TorBox,
-            ]
-            .into_iter()
-            .find(|d| available.iter().any(|(a, _)| a == d))
-            .or_else(|| available.first().map(|(d, _)| *d))
+            let available: Vec<Downloader> = available.iter().map(|(d, _)| *d).collect();
+            repacks::default_downloader(option, &available)
         });
         let source = available
             .iter()
@@ -342,8 +310,8 @@ impl DownloadGameModal {
             .iter()
             .map(|(downloader, _)| {
                 let downloader = *downloader;
-                let name = downloader_name(downloader);
-                TabsItem::new(format!("{}", downloader as i32), name)
+                let name = gpui::SharedString::from(downloader.name());
+                TabsItem::new(format!("{}", downloader.number()), name.clone())
                     .disabled(locked)
                     .label_element(move |state, _| {
                         // .download-game-modal__downloader-option-label:
@@ -361,7 +329,14 @@ impl DownloadGameModal {
                                         d.child(icon("star-fill", glyph, theme::text()))
                                     }),
                             )
-                            .child(div().flex_1().min_w_0().flex().justify_center().child(name))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .flex()
+                                    .justify_center()
+                                    .child(name.clone()),
+                            )
                             .child(
                                 div()
                                     .w(px(glyph))
@@ -381,7 +356,7 @@ impl DownloadGameModal {
             .collect();
         let value = self
             .downloader
-            .map(|d| format!("{}", d as i32))
+            .map(|d| format!("{}", d.number()))
             .unwrap_or_default();
         let list: Vec<Downloader> = downloaders.iter().map(|(d, _)| *d).collect();
         let mut tabs = Tabs::new(
@@ -392,7 +367,7 @@ impl DownloadGameModal {
                 let Some(downloader) = list
                     .iter()
                     .copied()
-                    .find(|d| format!("{}", *d as i32) == value)
+                    .find(|d| format!("{}", d.number()) == value)
                 else {
                     return;
                 };

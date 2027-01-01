@@ -87,7 +87,7 @@ impl SeedStatus {
     }
 }
 
-fn selected_indices(download: &Download) -> Option<Vec<Value>> {
+pub(super) fn selected_indices(download: &Download) -> Option<Vec<Value>> {
     download
         .get("fileIndices")
         .and_then(Value::as_array)
@@ -306,6 +306,35 @@ impl Manager {
             .then(|| self.torrent_call(method, params, DEFAULT_REQUEST_TIMEOUT))
     }
 
+    /// The files a torrent download fills (the picked ones, else all of
+    /// them), while the engine has it and knows its metadata.
+    pub(crate) fn torrent_download_files(
+        &self,
+        download: &Download,
+    ) -> Option<Vec<super::disk::TorrentFile>> {
+        if downloader_of(download) != Some(Downloader::Torrent) {
+            return None;
+        }
+        let base = Path::new(download.get("downloadPath").and_then(Value::as_str)?);
+        let params = json!({
+            "game_id": layout::id(download),
+            "file_indices": selected_indices(download),
+        });
+        let files = self
+            .torrent_call_if_started("download_files", params)?
+            .ok()?;
+        files
+            .as_array()?
+            .iter()
+            .map(|file| {
+                Some(super::disk::TorrentFile {
+                    path: base.join(file.get("path")?.as_str()?),
+                    size: file.get("length")?.as_u64()?,
+                })
+            })
+            .collect()
+    }
+
     /// The torrent half of the download speed limit.
     pub(crate) fn apply_torrent_speed_limit(&self, limit: Option<u64>) {
         if let Some(Err(error)) = self.torrent_call_if_started(
@@ -353,6 +382,7 @@ impl Manager {
             core.epic = false;
             (core.generation, previous)
         };
+        self.end_verification_for_download(id);
         let result = self.torrent_call("action", payload, timeout);
         let mut core = self.core();
         let current = core.generation == generation && core.downloading_id.as_deref() == Some(id);
@@ -419,7 +449,7 @@ impl Manager {
                 bytes_downloaded: current.get("bytesDownloaded").and_then(Value::as_f64),
                 file_size: current.get("fileSize").and_then(Value::as_f64),
             };
-            if self.halt_if_storage_full(&download, game.as_ref(), id, Some(live)) {
+            if self.halt_if_storage_full(&current, game.as_ref(), id, Some(live)) {
                 return;
             }
         }
@@ -547,8 +577,10 @@ impl Manager {
     }
 
     /// `action: pause` for the active torrent.
-    pub(crate) fn pause_torrent(&self, id: &str) {
-        let _ = self.torrent_call_if_started("action", json!({ "action": "pause", "game_id": id }));
+    pub(crate) fn pause_torrent(&self, id: &str) -> Result<(), String> {
+        self.torrent_call_if_started("action", json!({ "action": "pause", "game_id": id }))
+            .unwrap_or(Ok(Value::Null))
+            .map(|_| ())
     }
 
     pub fn resume_seeding(&self, download: &Download) -> Result<(), String> {
@@ -576,16 +608,18 @@ impl Manager {
     /// The record stops seeding, then the engine.
     pub fn pause_game_seed(&self, shop: &str, object_id: &str) {
         let id = format!("{shop}:{object_id}");
-        let Some(mut download) = layout::get(&self.db, &id) else {
-            return;
-        };
-        download.insert("status".into(), json!("complete"));
-        download.insert("shouldSeed".into(), json!(false));
-        layout::put(&self.db, &download);
-        self.emit(Event::Updated);
-        if let Err(error) = self.pause_seeding(&id) {
-            log::error!("[DownloadManager] Failed to pause seeding {id}: {error}");
-        }
+        self.instead_of_verifying(&id, || {
+            let Some(mut download) = layout::get(&self.db, &id) else {
+                return Ok(());
+            };
+            download.insert("status".into(), json!("complete"));
+            download.insert("shouldSeed".into(), json!(false));
+            layout::put(&self.db, &download);
+            self.emit(Event::Updated);
+            self.pause_seeding(&id).inspect_err(|error| {
+                log::error!("[DownloadManager] Failed to pause seeding {id}: {error}");
+            })
+        });
     }
 
     /// The record seeds again, then the engine.
@@ -595,16 +629,18 @@ impl Manager {
             return;
         }
         let id = format!("{shop}:{object_id}");
-        let Some(mut download) = layout::get(&self.db, &id) else {
-            return;
-        };
-        download.insert("status".into(), json!("seeding"));
-        download.insert("shouldSeed".into(), json!(true));
-        layout::put(&self.db, &download);
-        self.emit(Event::Updated);
-        if let Err(error) = self.resume_seeding(&download) {
-            log::error!("[DownloadManager] Failed to resume seeding {id}: {error}");
-        }
+        self.instead_of_verifying(&id, || {
+            let Some(mut download) = layout::get(&self.db, &id) else {
+                return Ok(());
+            };
+            download.insert("status".into(), json!("seeding"));
+            download.insert("shouldSeed".into(), json!(true));
+            layout::put(&self.db, &download);
+            self.emit(Event::Updated);
+            self.resume_seeding(&download).inspect_err(|error| {
+                log::error!("[DownloadManager] Failed to resume seeding {id}: {error}");
+            })
+        });
     }
 
     /// Every 2 seconds: a seeding torrent whose files went missing stops
@@ -633,6 +669,14 @@ impl Manager {
             if total >= seed.file_size {
                 continue;
             }
+            let _turn = self.verification_turn();
+            if self.has_verification(&seed.game_id) {
+                // it tells what is missing, and can repair it
+                continue;
+            }
+            let Some(download) = layout::get(&self.db, &seed.game_id) else {
+                continue;
+            };
             if let Err(error) = self.pause_seeding(&seed.game_id) {
                 log::error!("[DownloadManager] Failed to pause seeding {error}");
             }
