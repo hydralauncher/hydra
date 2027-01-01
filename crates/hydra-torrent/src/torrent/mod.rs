@@ -1,3 +1,4 @@
+mod drive;
 mod ffi;
 mod store;
 mod tuning;
@@ -36,6 +37,13 @@ const SWARM_CHECK_INTERVAL: Duration = Duration::from_secs(5);
 const THIN_SWARM: i32 = 50;
 /// So does one whose metadata takes longer.
 const METADATA_PATIENCE: Duration = Duration::from_secs(9);
+/// A download connects only over TCP for this long. libtorrent tries uTP
+/// first, which is slower on fast and on distant lines, and waits seconds for
+/// the peers that don't answer it. After this it reaches those without TCP.
+const TCP_HEAD_START: Duration = Duration::from_secs(10);
+/// Files are checked with this many threads on a drive that reads several
+/// places at once. A hard disk would lose time moving between them.
+const HASHING_THREADS: u32 = 4;
 const CHECKING_FILES_STATE: i32 = 1;
 const FINISHED_STATE: i32 = 4;
 const SEEDING_STATE: i32 = 5;
@@ -217,6 +225,8 @@ struct Engine {
     listening: (String, String),
     next_network_check: Instant,
     dht_started: bool,
+    /// When connecting over uTP is allowed again (None: it is)
+    utp_from: Option<Instant>,
     limit: i32,
     // Drop last, after every handle. Its destructor can wait for disk/network IO.
     session: Session,
@@ -247,6 +257,7 @@ impl Engine {
             listening,
             next_network_check: Instant::now() + NETWORK_CHECK_INTERVAL,
             dht_started: false,
+            utp_from: None,
             limit: 0,
             active: None,
             downloads: BTreeMap::new(),
@@ -339,6 +350,33 @@ impl Engine {
             }
         }
     }
+    fn set_utp(&self, allowed: bool) {
+        let setting = format!("enable_outgoing_utp={}", u8::from(allowed));
+        if let Err(error) = self.session.apply(&setting) {
+            log::warn!("uTP: {error}");
+        }
+    }
+    fn start_with_tcp(&mut self) {
+        self.set_utp(false);
+        self.utp_from = Some(Instant::now() + TCP_HEAD_START);
+    }
+    fn allow_utp(&mut self) {
+        if self.utp_from.is_some_and(|from| from <= Instant::now()) {
+            self.utp_from = None;
+            self.set_utp(true);
+        }
+    }
+    /// Only a full check uses these threads.
+    fn set_hashing_threads(&self, folder: &str) {
+        let threads = if drive::is_solid_state(Path::new(folder)) {
+            HASHING_THREADS
+        } else {
+            1
+        };
+        if let Err(error) = self.session.apply(&format!("hashing_threads={threads}")) {
+            log::warn!("Hashing threads: {error}");
+        }
+    }
     /// Adds the built-in trackers to the torrents whose own trackers and the
     /// DHT find few peers. A healthy swarm does better without them: they
     /// mostly add dead addresses to try.
@@ -367,6 +405,8 @@ impl Engine {
                 }
             }
             entry.next_swarm_check = None;
+            // few peers: each way to reach one counts
+            self.utp_from = self.utp_from.map(|from| from.min(now));
         }
     }
     fn limit(&self) -> Result<()> {
@@ -916,6 +956,10 @@ impl Engine {
                 .ok()
                 .map(|(_, hash)| hash);
             self.cancel_jobs(&game);
+            self.set_hashing_threads(path);
+            if !seed {
+                self.start_with_tcp();
+            }
             // Resume in place (keeping peers and state) unless the folder or
             // the file selection changed; then add the torrent again. A
             // verification always adds it again: that is what checks the files.
@@ -1155,6 +1199,7 @@ impl Engine {
         }
         self.announce_to_started_dht();
         self.help_thin_swarms();
+        self.allow_utp();
         self.save_due();
         self.collect_handles();
     }

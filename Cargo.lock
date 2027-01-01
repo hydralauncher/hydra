@@ -4164,10 +4164,12 @@ name = "hydra-torrent"
 version = "0.1.0"
 dependencies = [
  "data-encoding",
+ "libc",
  "log",
  "reqwest",
  "serde_json",
  "tokio",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

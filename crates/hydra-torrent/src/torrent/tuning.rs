@@ -4,7 +4,8 @@
 
 /// `name=value` lines, with libtorrent's setting names. Most addresses a
 /// tracker hands out are dead, so connecting is faster than qBittorrent's 30 a
-/// second: that many would take half a minute to reach the live ones.
+/// second: that many would take half a minute to reach the live ones. The live
+/// ones answer well before `peer_connect_timeout`.
 pub const SETTINGS: &str = "\
 announce_to_all_tiers=1
 announce_to_all_trackers=1
@@ -14,6 +15,7 @@ connections_limit=500
 connection_speed=100
 torrent_connect_boost=100
 min_reconnect_time=10
+peer_connect_timeout=7
 mixed_mode_algorithm=0
 rate_limit_ip_overhead=0
 disk_io_write_mode=0
