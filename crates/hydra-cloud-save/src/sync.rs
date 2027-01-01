@@ -18,8 +18,8 @@ use crate::error::{fail, Error, Result};
 use crate::merge::{Direction, MergeResult};
 use crate::model::{
     AnchorEntry, CloudSaveState, ConflictResolution, FileIdentity, GameId, ProgressStage,
-    RemoteGameSnapshot, SnapshotFile, SnapshotRef, SyncAction, SyncProgress, SyncResult,
-    SyncTrigger,
+    RemoteGameSnapshot, SnapshotFile, SnapshotRef, SyncAction, SyncAnchor, SyncProgress,
+    SyncResult, SyncTrigger,
 };
 use crate::restore::{self, RestoreStage};
 use crate::snapshot::{aggregate_hash, LocalSnapshot};
@@ -699,14 +699,17 @@ impl Run<'_> {
             self.ctx,
             &self.game,
             &analysis.environment_id,
-            anchors::new_anchor(
-                &analysis.environment_id,
-                &active.id,
-                active.version,
-                &active.aggregate_hash,
-                manifest.files.iter().map(AnchorEntry::from).collect(),
-                unresolved,
-            ),
+            SyncAnchor {
+                cloud_entries: analysis.shared_cloud_entries.clone(),
+                ..anchors::new_anchor(
+                    &analysis.environment_id,
+                    &active.id,
+                    active.version,
+                    &active.aggregate_hash,
+                    manifest.files.iter().map(AnchorEntry::from).collect(),
+                    unresolved,
+                )
+            },
         )
     }
 
@@ -1173,6 +1176,14 @@ impl Run<'_> {
         let delete_ids = &merge.delete_local_entry_ids;
         let mut committed = None;
         if proposal_changed {
+            if let Some(active) = &analysis.active_remote_snapshot {
+                restore::back_up_superseded(
+                    self.ctx,
+                    &self.game,
+                    &SnapshotRef::from(active),
+                    &analysis.superseded_remote_files,
+                )?;
+            }
             let mut unresolved = merge.unresolved_remote_entry_ids.clone();
             if upload_only {
                 unresolved.extend(restore_ids.iter().cloned());

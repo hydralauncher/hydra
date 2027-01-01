@@ -36,6 +36,14 @@ fn is_valid(anchor: &SyncAnchor, environment_id: &str) -> bool {
             return false;
         }
     }
+    let mut cloud_ids = HashSet::new();
+    if anchor
+        .cloud_entries
+        .iter()
+        .any(|entry| !cloud_ids.insert(entry.file_key()) || !is_hash(&entry.hash))
+    {
+        return false;
+    }
     anchor
         .unresolved_remote_entry_ids
         .iter()
@@ -242,6 +250,7 @@ pub fn new_anchor(
         base_aggregate_hash: aggregate_hash.to_string(),
         entries,
         unresolved_remote_entry_ids: unresolved,
+        cloud_entries: Vec::new(),
         updated_at: crate::util::now_iso(),
     }
 }
