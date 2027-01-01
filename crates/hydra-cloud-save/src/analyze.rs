@@ -11,11 +11,12 @@ use crate::custom_path_store;
 use crate::error::{fail, Result};
 use crate::merge::{self, Direction, MergeInput, MergeResult, ObservedTarget};
 use crate::model::{
-    CloudSaveState, CustomPathBindings, FileIdentity, GameId, RemoteSnapshotSummary,
-    RestoreManifest, SnapshotRef, SyncAnchor,
+    AnchorEntry, CloudSaveState, CustomPathBindings, FileIdentity, GameId, RemoteSnapshotSummary,
+    RestoreManifest, SnapshotFile, SnapshotRef, SyncAnchor,
 };
 use crate::remote;
 use crate::restore_plan;
+use crate::shared_targets;
 use crate::snapshot::{self, LocalSnapshot};
 
 #[derive(Default)]
@@ -33,6 +34,9 @@ pub struct Analysis {
     pub installation_owned_custom_path_raw_paths: Vec<String>,
     pub preserve_cloud_only_entry_ids: Vec<String>,
     pub restorable_emulator_entry_ids: Vec<String>,
+    pub restore_missing_entry_ids: HashSet<String>,
+    pub superseded_remote_files: Vec<SnapshotFile>,
+    pub shared_cloud_entries: Vec<AnchorEntry>,
     /// The local snapshot, with its context.
     pub local: LocalSnapshot,
     pub environment_id: String,
@@ -102,6 +106,7 @@ impl Analysis {
             preserve_local_missing_entry_ids: &empty,
             preserve_cloud_only_entry_ids: &cloud_only,
             restorable_emulator_entry_ids: &restorable,
+            restore_missing_entry_ids: &self.restore_missing_entry_ids,
             treat_local_as_new_raw_paths: &pending,
         })
     }
@@ -144,7 +149,7 @@ pub fn analyze(
     if migration.as_ref().is_some_and(|m| m.conflict_count > 0) {
         return fail("cloud_save_retroarch_legacy_battery_conflict");
     }
-    let manifest = match &migration {
+    let mut manifest = match &migration {
         Some(m) => Some(m.manifest.clone()),
         None => original_manifest,
     };
@@ -208,7 +213,7 @@ pub fn analyze(
     } else {
         custom_path_store::reconcile_with_remote(ctx, game, &remote_custom, &custom_context)?
     };
-    let remote_files = manifest
+    let mut remote_files = manifest
         .as_ref()
         .map(|m| m.files.clone())
         .unwrap_or_default();
@@ -264,13 +269,34 @@ pub fn analyze(
         identity.assert_snapshot_files(&local.files, &bindings.ready)?;
     }
     let mut restorable_emulator: HashSet<String> = HashSet::new();
+    let mut restore_missing: HashSet<String> = HashSet::new();
+    let mut superseded: Vec<SnapshotFile> = Vec::new();
+    let mut shared_cloud_entries: Vec<AnchorEntry> = Vec::new();
+    let mut cloud_only: HashSet<String> = HashSet::new();
+    if let Some(original) = &manifest {
+        let local_ids: HashSet<String> = local.files.iter().map(|f| f.file_key()).collect();
+        if let Some(shared) =
+            shared_targets::collapse(ctx, game, &context, original, anchor.as_ref(), &local_ids)?
+        {
+            restore_missing = shared.kept_entry_ids;
+            superseded = shared.superseded;
+            shared_cloud_entries = shared.cloud_entries;
+            cloud_only = shared.cloud_only_entry_ids;
+            remote_files = shared.manifest.files.clone();
+            manifest = Some(shared.manifest);
+        }
+    }
+    preserve_cloud_only.extend(cloud_only.iter().cloned());
 
     if let Some(manifest) = &manifest {
         let local_ids: HashSet<String> = local.files.iter().map(|f| f.file_key()).collect();
         let missing: Vec<_> = manifest
             .files
             .iter()
-            .filter(|f| !local_ids.contains(&f.file_key()))
+            .filter(|f| {
+                let id = f.file_key();
+                !local_ids.contains(&id) && !cloud_only.contains(&id)
+            })
             .cloned()
             .collect();
         if !missing.is_empty() {
@@ -346,6 +372,7 @@ pub fn analyze(
         preserve_local_missing_entry_ids: &preserve_local_missing_ids,
         preserve_cloud_only_entry_ids: &preserve_cloud_only,
         restorable_emulator_entry_ids: &restorable_emulator,
+        restore_missing_entry_ids: &restore_missing,
         treat_local_as_new_raw_paths: &pending_set,
     })?;
     let merged_custom = crate::util::sorted_unique(
@@ -383,6 +410,9 @@ pub fn analyze(
         installation_owned_custom_path_raw_paths: owned,
         preserve_cloud_only_entry_ids: preserve_cloud_only,
         restorable_emulator_entry_ids: restorable_emulator,
+        restore_missing_entry_ids: restore_missing,
+        superseded_remote_files: superseded,
+        shared_cloud_entries,
         local,
         sync_direction: direction,
         anchor,

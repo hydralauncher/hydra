@@ -15,16 +15,18 @@ use crate::cloud_save::restore::{
     cleanup_restore_temp_snapshot, delete_local_save_targets, download_restore_blob_to_temp,
     replace_restore_targets, verify_downloaded_restore_file,
 };
-use crate::context::{self, PathContext};
+use crate::context::{self, GameContext, PathContext};
 use crate::ctx::Ctx;
 use crate::custom_path;
 use crate::custom_path_store;
 use crate::error::{fail, Error, Result};
 use crate::model::{
     AnchorEntry, CustomPath, FileIdentity, GameId, RestoreManifest, SnapshotFile, SnapshotRef,
+    SyncAnchor,
 };
 use crate::remote;
 use crate::restore_plan::{self, PlanAction};
+use crate::shared_targets;
 use crate::snapshot::LocalSnapshot;
 
 const MAX_CONCURRENT_RESTORE_OPERATIONS: usize = 8;
@@ -379,14 +381,11 @@ pub fn restore_snapshot(
         .as_ref()
         .map(|m| m.manifest.clone())
         .unwrap_or_else(|| original_manifest.clone());
-    let sources = migration.as_ref().map(|m| &m.source_by_entry_id);
     if emulator_game
         && supplied.is_some_and(|c| c.environment_id != resolved_context.environment_id)
     {
         return fail("cloud_save_restore_destination_changed");
     }
-    let selected = select_files(&manifest.files, requested_entry_ids)?;
-    let selected_ids: HashSet<String> = selected.iter().map(|f| f.file_key()).collect();
     let (environment_id, path_context) = match supplied {
         Some(c) => (c.environment_id.clone(), c.path_context.clone()),
         None => (
@@ -394,6 +393,52 @@ pub fn restore_snapshot(
             resolved_context.path_context.clone(),
         ),
     };
+    let anchor = anchors::for_environment(ctx, game, &environment_id)?;
+    let shared = shared_targets::collapse(
+        ctx,
+        game,
+        &GameContext {
+            path_context: path_context.clone(),
+            ..resolved_context.clone()
+        },
+        &manifest,
+        anchor.as_ref(),
+        &requested_entry_ids
+            .unwrap_or_default()
+            .iter()
+            .cloned()
+            .collect(),
+    )?;
+    let manifest = shared
+        .as_ref()
+        .map(|s| s.manifest.clone())
+        .unwrap_or(manifest);
+    let sources = migration
+        .as_ref()
+        .map(|m| &m.source_by_entry_id)
+        .or(shared.as_ref().map(|s| &s.source_by_entry_id));
+    let requested_entry_ids: Option<Vec<String>> = requested_entry_ids.map(|ids| {
+        crate::util::sorted_unique(ids.iter().map(|id| {
+            shared
+                .as_ref()
+                .and_then(|s| s.kept_id_by_entry_id.get(id))
+                .unwrap_or(id)
+                .clone()
+        }))
+    });
+    let requested_entry_ids = requested_entry_ids.as_deref();
+    let restorable: Vec<SnapshotFile> = manifest
+        .files
+        .iter()
+        .filter(|f| {
+            shared
+                .as_ref()
+                .is_none_or(|s| !s.cloud_only_entry_ids.contains(&f.file_key()))
+        })
+        .cloned()
+        .collect();
+    let selected = select_files(&restorable, requested_entry_ids)?;
+    let selected_ids: HashSet<String> = selected.iter().map(|f| f.file_key()).collect();
     let used: HashSet<&String> = selected.iter().map(|f| &f.variant_id).collect();
     let selected_manifest = RestoreManifest {
         variants: manifest
@@ -503,14 +548,20 @@ pub fn restore_snapshot(
                 ctx,
                 game,
                 &environment_id,
-                anchors::new_anchor(
-                    &environment_id,
-                    &manifest.snapshot.id,
-                    manifest.snapshot.version,
-                    &snapshot.aggregate_hash,
-                    manifest.files.iter().map(AnchorEntry::from).collect(),
-                    unresolved.clone(),
-                ),
+                SyncAnchor {
+                    cloud_entries: shared
+                        .as_ref()
+                        .map(|s| s.cloud_entries.clone())
+                        .unwrap_or_default(),
+                    ..anchors::new_anchor(
+                        &environment_id,
+                        &manifest.snapshot.id,
+                        manifest.snapshot.version,
+                        &snapshot.aggregate_hash,
+                        manifest.files.iter().map(AnchorEntry::from).collect(),
+                        unresolved.clone(),
+                    )
+                },
             )?;
         }
         let partial = !unresolved.is_empty() || !result.metadata_failures.is_empty();
@@ -556,6 +607,64 @@ pub fn restore_snapshot(
         }
         other => other,
     }
+}
+
+pub fn back_up_superseded(
+    ctx: &Ctx,
+    game: &GameId,
+    snapshot: &SnapshotRef,
+    files: &[SnapshotFile],
+) -> Result<()> {
+    let root = shared_targets::backup_root(ctx, game, snapshot);
+    let destination = |file: &SnapshotFile| {
+        root.join(&file.hash[..file.hash.len().min(12)])
+            .join(&file.relative_path)
+    };
+    let mut destinations = HashSet::new();
+    let missing: Vec<SnapshotFile> = files
+        .iter()
+        .filter(|f| {
+            let path = destination(f);
+            !path.is_file() && destinations.insert(path)
+        })
+        .cloned()
+        .collect();
+    if missing.is_empty() {
+        return Ok(());
+    }
+    let result = (|| -> Result<()> {
+        let downloaded = download_to_temp(ctx, snapshot, &missing, &|_, _| {})?;
+        verify_downloads(&downloaded, &|_, _, _| {})?;
+        for item in &downloaded {
+            let target = destination(&item.file);
+            let mut partial = target.clone().into_os_string();
+            partial.push(".part");
+            let write = || -> std::io::Result<()> {
+                if let Some(parent) = target.parent() {
+                    std::fs::create_dir_all(parent)?;
+                }
+                std::fs::copy(&item.temp_path, &partial)?;
+                std::fs::rename(&partial, &target)
+            };
+            write().map_err(|error| {
+                log::warn!("[Cloud Save] Could not back up an older cloud copy: {error}");
+                Error::new("cloud_save_backup_failed")
+            })?;
+        }
+        Ok(())
+    })();
+    let temp_id = format!("{}-{}", snapshot.id, snapshot.version);
+    let temp_root = ctx.temp_dir.to_string_lossy().into_owned();
+    if let Err(error) = crate::block_on(cleanup_restore_temp_snapshot(temp_id, temp_root)) {
+        log::warn!("Failed to clean cloud save restore temp files: {error}");
+    }
+    result?;
+    log::info!(
+        "[Cloud Save] Backed up {} older cloud copies to {}",
+        missing.len(),
+        root.display()
+    );
+    Ok(())
 }
 
 pub fn delete_local_targets(

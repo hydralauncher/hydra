@@ -54,6 +54,7 @@ pub struct MergeInput<'a> {
     pub preserve_local_missing_entry_ids: &'a HashSet<String>,
     pub preserve_cloud_only_entry_ids: &'a HashSet<String>,
     pub restorable_emulator_entry_ids: &'a HashSet<String>,
+    pub restore_missing_entry_ids: &'a HashSet<String>,
     pub treat_local_as_new_raw_paths: &'a HashSet<String>,
 }
 
@@ -72,6 +73,7 @@ impl<'a> MergeInput<'a> {
             preserve_local_missing_entry_ids: empty,
             preserve_cloud_only_entry_ids: empty,
             restorable_emulator_entry_ids: empty,
+            restore_missing_entry_ids: empty,
             treat_local_as_new_raw_paths: empty,
         }
     }
@@ -335,9 +337,10 @@ pub fn merge(input: &MergeInput) -> Result<MergeResult> {
                     unresolved.insert(id.clone());
                     continue;
                 }
-                if input
-                    .preserve_local_missing_raw_paths
-                    .contains(&remote.raw_path)
+                if input.restore_missing_entry_ids.contains(id)
+                    || input
+                        .preserve_local_missing_raw_paths
+                        .contains(&remote.raw_path)
                 {
                     files.push(remote.clone());
                     restore.insert(id.clone());

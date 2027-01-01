@@ -79,7 +79,7 @@ fn validate_variant(variant: &SnapshotVariant, shop: &str) -> Result<(), String>
     }
 }
 
-fn canonical_target_key(path: &str, case_sensitive: bool) -> String {
+pub(crate) fn canonical_target_key(path: &str, case_sensitive: bool) -> String {
     let mut existing = PathBuf::from(path);
     let mut missing = Vec::new();
     while !existing.exists() {

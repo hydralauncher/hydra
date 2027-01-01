@@ -238,6 +238,8 @@ pub struct SyncAnchor {
     pub base_aggregate_hash: String,
     pub entries: Vec<AnchorEntry>,
     pub unresolved_remote_entry_ids: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cloud_entries: Vec<AnchorEntry>,
     pub updated_at: String,
 }
 
