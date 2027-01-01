@@ -44,6 +44,11 @@ const TICK: Duration = Duration::from_millis(250);
 /// A silent connection is replaced after this, while others receive data.
 const STALLED_ALONE: Duration = Duration::from_secs(10);
 const FAILURES_IN_A_ROW: u32 = 3;
+/// A connection that is slow for this many [`SPEED_WINDOW`]s makes room for a
+/// new one, which may reach a better server or route.
+const SLOW_WINDOWS: u32 = 2;
+/// Slow connections replaced in one file: some servers are just uneven.
+const MOST_REPLACED: u32 = 6;
 /// A connection that got this far before it failed was a good one.
 const GOOD_PROGRESS: u64 = 4 * 1024 * 1024;
 const FIRST_RETRY_MS: u64 = 500;
@@ -98,6 +103,17 @@ struct Crew {
     closed: Option<Instant>,
     /// The server asked for no requests until then
     quiet_until: Option<Instant>,
+    /// Slow connections that made room for a new one
+    replaced: u32,
+}
+
+impl Crew {
+    /// Whether a slow connection may make room for a new one.
+    fn replace_one(&mut self) -> bool {
+        let may = self.replaced < MOST_REPLACED;
+        self.replaced += u32::from(may);
+        may
+    }
 }
 
 /// Counts a connection while it runs.
@@ -290,6 +306,11 @@ impl Shared {
         range_state::missing(&self.state.lock().unwrap()).is_empty()
     }
 
+    /// The bytes left of `connection`'s range.
+    fn left(&self, connection: usize) -> u64 {
+        self.segments.lock().unwrap().left(connection)
+    }
+
     /// Whether more than one connection receives data now.
     fn several_receive(&self) -> bool {
         self.crew.lock().unwrap().receiving > 1
@@ -377,6 +398,7 @@ impl HttpDownloader {
                 receiving: 0,
                 closed: None,
                 quiet_until: None,
+                replaced: 0,
             }),
             state: Mutex::new(state),
             file: Arc::new(file),
@@ -436,7 +458,11 @@ impl HttpDownloader {
                 }
                 _ = tick.tick(), if !shared.token.is_cancelled() => {
                     let bytes = self.lock().attempt_bytes_received;
-                    let has_work = shared.segments.lock().unwrap().has_work();
+                    let has_work = {
+                        let mut segments = shared.segments.lock().unwrap();
+                        segments.set_limited(shared.throttle.is_limited());
+                        segments.has_work(Instant::now())
+                    };
                     let more = {
                         let mut crew = shared.crew.lock().unwrap();
                         let running = crew.running.len();
@@ -489,7 +515,7 @@ impl HttpDownloader {
                     Some((response, range)) if segments.take_exact(connection, range) => {
                         (Some(response), range)
                     }
-                    _ => match segments.take(connection, speed) {
+                    _ => match segments.take(connection, speed, Instant::now()) {
                         Some(range) => (None, range),
                         None => return Ok(()),
                     },
@@ -633,20 +659,31 @@ impl HttpDownloader {
         request.answered();
         let began = Instant::now();
         let mut window = (began, 0);
+        let mut slow_windows = 0;
         loop {
-            let patience = if shared.several_receive() {
-                STALLED_ALONE
-            } else {
-                STALL_TIMEOUT
-            };
-            let chunk = tokio::select! {
-                chunk = timeout(patience, response.chunk()) => match chunk {
-                    Ok(chunk) => chunk.map_err(super::network)?,
-                    Err(_) => return Err(Fail::Retryable("no data from the connection".into())),
-                },
-                _ = shared.token.cancelled() => return Err(Fail::Aborted),
-            };
             let offset = start + *received;
+            let waiting = Instant::now();
+            let chunk = loop {
+                let patience = if shared.several_receive() {
+                    STALLED_ALONE
+                } else {
+                    STALL_TIMEOUT
+                };
+                tokio::select! {
+                    chunk = timeout(TICK, response.chunk()) => match chunk {
+                        Ok(chunk) => break chunk.map_err(super::network)?,
+                        Err(_) if waiting.elapsed() >= patience => {
+                            return Err(Fail::Retryable("no data from the connection".into()));
+                        }
+                        // another connection took over the rest of the range
+                        Err(_) if offset < end && shared.left(connection) == 0 => {
+                            return Ok(Ended::Range);
+                        }
+                        Err(_) => {}
+                    },
+                    _ = shared.token.cancelled() => return Err(Fail::Aborted),
+                }
+            };
             let Some(chunk) = chunk else {
                 // the whole body was read, so the connection serves the next range
                 if offset == end {
@@ -674,17 +711,18 @@ impl HttpDownloader {
                 return Err(Fail::Aborted);
             }
             let (since, before) = window;
-            if since.elapsed() >= SPEED_WINDOW {
+            let measured = since.elapsed() >= SPEED_WINDOW;
+            if measured {
                 *speed = Some((*received - before) as f64 / since.elapsed().as_secs_f64());
                 window = (Instant::now(), *received);
             }
             // less when another connection took the end of the range
-            let mine =
-                shared
-                    .segments
-                    .lock()
-                    .unwrap()
-                    .claim(connection, chunk.len() as u64, *speed);
+            let mine = shared.segments.lock().unwrap().claim(
+                connection,
+                chunk.len() as u64,
+                *speed,
+                Instant::now(),
+            );
             writer.push(&chunk[..mine as usize], offset).await?;
             *received += mine;
             {
@@ -695,12 +733,22 @@ impl HttpDownloader {
                 s.is_reconnecting = false;
                 s.update_speed();
             }
-            let left = shared.segments.lock().unwrap().left(connection);
+            let left = shared.left(connection);
             if left == 0 && start + *received < end {
                 return Ok(Ended::Range);
             }
             if left > 0 && member.leave_if_newest() {
                 return Ok(Ended::Extra);
+            }
+            if measured {
+                let now = Instant::now();
+                let slow = shared.segments.lock().unwrap().is_slow(connection, now);
+                slow_windows = if slow { slow_windows + 1 } else { 0 };
+                if slow_windows >= SLOW_WINDOWS && shared.crew.lock().unwrap().replace_one() {
+                    log::info!("[JsHttpDownloader] Replacing a slow connection");
+                    *speed = None;
+                    return Ok(Ended::Range);
+                }
             }
         }
     }

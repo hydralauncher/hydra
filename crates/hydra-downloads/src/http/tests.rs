@@ -11,6 +11,10 @@ use std::time::{Duration, Instant};
 use super::*;
 
 const MB: usize = 1024 * 1024;
+/// Longer than a connection may be silent before another one helps it.
+const BREAK: Duration = Duration::from_millis(2200);
+/// A silent connection is given up after ten seconds.
+const BEFORE_IT_IS_GIVEN_UP: Duration = Duration::from_secs(9);
 
 /// How the server behaves.
 #[derive(Clone, Copy, Default)]
@@ -24,10 +28,15 @@ struct Rules {
     quiet: Duration,
     /// Bytes per second of each connection
     speed: Option<usize>,
+    /// The second connection sends nothing more after this many bytes
+    silent_after: Option<usize>,
+    /// Each connection rests for [`BREAK`] after this many bytes
+    burst: Option<usize>,
 }
 
 #[derive(Default)]
 struct Seen {
+    connections: usize,
     active: usize,
     peak: usize,
     requests: usize,
@@ -111,6 +120,13 @@ fn serve(
 ) -> std::io::Result<()> {
     let mut reader = BufReader::new(stream.try_clone()?);
     let mut left = rules.drop_after.unwrap_or(usize::MAX);
+    let second = {
+        let mut seen = seen.lock().unwrap();
+        seen.connections += 1;
+        seen.connections == 2
+    };
+    let mut until_break = rules.burst.unwrap_or(usize::MAX);
+    let mut until_silent = rules.silent_after.filter(|_| second).unwrap_or(usize::MAX);
     loop {
         let (mut start, mut end) = (0, data.len() - 1);
         let mut line = String::new();
@@ -161,6 +177,17 @@ fn serve(
                     return Err(std::io::ErrorKind::ConnectionReset.into());
                 }
                 left -= piece.len();
+                if until_silent < piece.len() {
+                    // until the client closes it
+                    reader.read_line(&mut String::new())?;
+                    return Err(std::io::ErrorKind::ConnectionReset.into());
+                }
+                until_silent -= piece.len();
+                if until_break < piece.len() {
+                    std::thread::sleep(BREAK);
+                    until_break = rules.burst.unwrap_or(usize::MAX);
+                }
+                until_break -= piece.len();
                 stream.write_all(piece)?;
                 if let Some(speed) = rules.speed {
                     std::thread::sleep(Duration::from_secs_f64(piece.len() as f64 / speed as f64));
@@ -286,4 +313,38 @@ async fn resumes_after_pauses() {
         .await
         .unwrap();
     assert_complete(&server, &folder);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_silent_connection_does_not_hold_up_the_file() {
+    let rules = Rules {
+        silent_after: Some(5 * MB),
+        speed: Some(20 * MB),
+        ..Rules::default()
+    };
+    let (server, folder) = (Server::start("127.0.0.6", 60 * MB, rules), folder("silent"));
+    let began = Instant::now();
+    HttpDownloader::new()
+        .start(options(&server, &folder, 4))
+        .await
+        .unwrap();
+    assert!(began.elapsed() < BEFORE_IT_IS_GIVEN_UP);
+    assert_complete(&server, &folder);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_connection_that_sends_in_bursts_is_kept() {
+    /// The file in the shortest ranges
+    const RANGES: usize = 2;
+    let rules = Rules {
+        burst: Some(3 * MB),
+        ..Rules::default()
+    };
+    let (server, folder) = (Server::start("127.0.0.7", 16 * MB, rules), folder("bursts"));
+    HttpDownloader::new()
+        .start(options(&server, &folder, 1))
+        .await
+        .unwrap();
+    assert_complete(&server, &folder);
+    assert_eq!(server.seen.lock().unwrap().requests, RANGES);
 }
