@@ -44,6 +44,7 @@ const TCP_HEAD_START: Duration = Duration::from_secs(10);
 /// Files are checked with this many threads on a drive that reads several
 /// places at once. A hard disk would lose time moving between them.
 const HASHING_THREADS: u32 = 4;
+const HASHING_THREADS_ON_HARD_DISKS: u32 = 1;
 const CHECKING_FILES_STATE: i32 = 1;
 const FINISHED_STATE: i32 = 4;
 const SEEDING_STATE: i32 = 5;
@@ -90,6 +91,8 @@ struct Download {
     handle: Rc<Handle>,
     selected_size: Option<i64>,
     save_path: String,
+    /// Its drive has no moving parts
+    solid_state: bool,
     /// Names its resume data (None for a magnet without a v1 hash)
     hash: Option<String>,
     saved: Saved,
@@ -98,12 +101,14 @@ struct Download {
     verifying: bool,
 }
 impl Download {
+    /// Whether its files are being checked, or will be once it has its metadata.
+    fn is_unchecked(&self) -> bool {
+        self.handle
+            .status()
+            .is_ok_and(|s| s.metadata == 0 || is_checking(s.state))
+    }
     fn is_mid_verification(&self) -> bool {
-        self.verifying
-            && self
-                .handle
-                .status()
-                .is_ok_and(|s| s.metadata == 0 || is_checking(s.state))
+        self.verifying && self.is_unchecked()
     }
 }
 /// The resume data last written for a download.
@@ -366,13 +371,19 @@ impl Engine {
             self.set_utp(true);
         }
     }
-    /// Only a full check uses these threads.
-    fn set_hashing_threads(&self, folder: &str) {
-        let threads = if drive::is_solid_state(Path::new(folder)) {
+    /// How many threads check files once `game` starts on a drive that is
+    /// `solid_state`. All checks share them, so one on a hard disk decides.
+    fn hashing_threads(&self, game: &str, solid_state: bool) -> u32 {
+        let on_hard_disk = |(other, download): (&String, &Download)| {
+            other != game && !download.solid_state && download.is_unchecked()
+        };
+        if solid_state && !self.downloads.iter().any(on_hard_disk) {
             HASHING_THREADS
         } else {
-            1
-        };
+            HASHING_THREADS_ON_HARD_DISKS
+        }
+    }
+    fn set_hashing_threads(&self, threads: u32) {
         if let Err(error) = self.session.apply(&format!("hashing_threads={threads}")) {
             log::warn!("Hashing threads: {error}");
         }
@@ -956,7 +967,8 @@ impl Engine {
                 .ok()
                 .map(|(_, hash)| hash);
             self.cancel_jobs(&game);
-            self.set_hashing_threads(path);
+            let solid_state = drive::is_solid_state(Path::new(path));
+            self.set_hashing_threads(self.hashing_threads(&game, solid_state));
             if !seed {
                 self.start_with_tcp();
             }
@@ -1043,6 +1055,7 @@ impl Engine {
                     handle: handle.clone(),
                     selected_size: None,
                     save_path: path.to_string(),
+                    solid_state,
                     hash,
                     saved: Saved::never(),
                     verifying: verify || stopped_check,
@@ -1219,28 +1232,60 @@ mod tests {
         assert_eq!(progress(DOWNLOADING_STATE, 0.75, 0, 0), 0.75);
     }
 
-    #[test]
-    fn a_verification_does_not_take_over_a_metadata_lookup() {
+    const MAGNET: &str = "magnet:?xt=urn:btih:00000000000000000000000000000000000000a1";
+
+    /// An engine that talks to nobody.
+    fn offline() -> Engine {
         let settings = "enable_dht=0\nenable_lsd=0\nenable_upnp=0\nenable_natpmp=0\n\
             listen_interfaces=127.0.0.1:0\n";
-        let mut engine = Engine::new(Options {
+        Engine::new(Options {
             settings: settings.into(),
             ..Options::default()
         })
-        .unwrap();
-        let request = |method: &str, params: Value| Request {
+        .unwrap()
+    }
+
+    fn request(method: &str, params: Value) -> Request {
+        Request {
             method: method.into(),
             params,
             reply: oneshot::channel().0,
-        };
-        let magnet = "magnet:?xt=urn:btih:00000000000000000000000000000000000000a1";
+        }
+    }
+
+    #[test]
+    fn a_check_on_a_hard_disk_keeps_its_thread() {
+        let mut engine = offline();
+        let (first, second) = ("custom:1", "custom:2");
         let temp = std::env::temp_dir().to_string_lossy().into_owned();
-        engine.files(request("files", json!({ "magnet": magnet, "url": magnet })));
+        let params = json!({ "url": MAGNET, "save_path": temp });
+        engine.start(request("action", params), first.into(), Start::Verify);
+
+        engine.downloads.get_mut(first).unwrap().solid_state = true;
+        assert_eq!(engine.hashing_threads(second, true), HASHING_THREADS);
+        assert_eq!(
+            engine.hashing_threads(second, false),
+            HASHING_THREADS_ON_HARD_DISKS
+        );
+        engine.downloads.get_mut(first).unwrap().solid_state = false;
+        assert_eq!(
+            engine.hashing_threads(second, true),
+            HASHING_THREADS_ON_HARD_DISKS
+        );
+        // it starts again, now on another drive
+        assert_eq!(engine.hashing_threads(first, true), HASHING_THREADS);
+    }
+
+    #[test]
+    fn a_verification_does_not_take_over_a_metadata_lookup() {
+        let mut engine = offline();
+        let temp = std::env::temp_dir().to_string_lossy().into_owned();
+        engine.files(request("files", json!({ "magnet": MAGNET, "url": MAGNET })));
         assert_eq!(engine.jobs.len(), 1);
         let looked_up = engine.jobs[0].handle.clone();
 
         // in the lookup's own folder: the torrent would be reused as it is
-        let params = json!({ "url": magnet, "save_path": temp });
+        let params = json!({ "url": MAGNET, "save_path": temp });
         engine.start(request("action", params), "custom:1".into(), Start::Verify);
         let checked = &engine.downloads["custom:1"];
         assert!(checked.verifying);
