@@ -80,6 +80,7 @@ const PATHS = {
       <path d="M13.5 3.5v4h4" />
     </>
   ),
+  back: <path d="M19.5 12H5M11 6l-6 6 6 6" />,
   chevron: <path d="M9.5 6.5l5.5 5.5-5.5 5.5" />,
   clock: (
     <>

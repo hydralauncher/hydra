@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { getCheckout, type Account } from "../backend";
 import { LOCALE, failureText, formatDate, formatMonth, formatTotalPlaytime } from "../format";
 import { refreshAccount } from "../sessions";
+import { goBack } from "../back";
 import { useStore } from "../store";
 import { click } from "../usage";
 import { Card, MUTED, Note, Opt, State, Styles, Tiles } from "./ui";
@@ -108,7 +109,6 @@ function openInBrowser(url: string) {
 
 export function AccountPage() {
   const account = useStore((state) => state.status);
-  const setRoute = useStore((state) => state.setRoute);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   // the banner that failed to load: a new one gets its own try
@@ -147,13 +147,7 @@ export function AccountPage() {
 
   return (
     // the button that opened the page is gone with its focus
-    <Focusable
-      autoFocus
-      onCancelButton={() => {
-        click("back");
-        setRoute({ name: "home", from: "account" });
-      }}
-    >
+    <Focusable autoFocus onCancelButton={goBack}>
       <Styles />
       <PanelSection>
         <PanelSectionRow>

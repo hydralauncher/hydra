@@ -1,5 +1,6 @@
 import { DialogButton, Focusable, PanelSection, PanelSectionRow, ToggleField } from "@decky/ui";
 import { useEffect, useState } from "react";
+import { goBack } from "../back";
 import {
   getCloudStatus,
   resolveCloud,
@@ -106,7 +107,6 @@ export function GamePage({ gameKey }: { gameKey: string }) {
   const running = useStore((state) => !!state.sessions[gameKey]);
   const folderNeeded = useStore((state) => needsFolder(state, gameKey));
   const files = useStore((state) => state.sessionFiles[gameKey]);
-  const setRoute = useStore((state) => state.setRoute);
   const updateCloud = useStore((state) => state.updateCloud);
   const setSyncing = useStore((state) => state.setSyncing);
   const [busy, setBusy] = useState(false);
@@ -160,12 +160,7 @@ export function GamePage({ gameKey }: { gameKey: string }) {
   const locked = busy || running;
 
   return (
-    <Focusable
-      onCancelButton={() => {
-        click("back");
-        setRoute({ name: "home" });
-      }}
-    >
+    <Focusable onCancelButton={goBack}>
       <Styles />
       <PanelSection>
         <PanelSectionRow>
