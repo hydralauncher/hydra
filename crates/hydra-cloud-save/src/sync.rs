@@ -15,7 +15,7 @@ use crate::custom_path;
 use crate::custom_path_store;
 use crate::eligibility;
 use crate::error::{fail, Error, Result};
-use crate::merge::{Direction, MergeResult};
+use crate::merge::{self, Direction, MergeResult};
 use crate::model::{
     AnchorEntry, CloudSaveState, ConflictResolution, FileIdentity, GameId, ProgressStage,
     RemoteGameSnapshot, SnapshotFile, SnapshotRef, SyncAction, SyncAnchor, SyncProgress,
@@ -591,7 +591,16 @@ impl Run<'_> {
         self.assert_environment()?;
         let verified = self.analyze(analysis.sync_direction, None)?;
         self.assert_environment()?;
+        self.remember_in_step(&verified)?;
         Ok(verified)
+    }
+
+    /// Makes the cloud's save the last sync when this device has all of it.
+    fn remember_in_step(&self, analysis: &Analysis) -> Result<()> {
+        if analysis.state == CloudSaveState::Synced && !analysis.anchor_has_head() {
+            self.save_head_anchor(analysis, Vec::new())?;
+        }
+        Ok(())
     }
 
     fn finish(
@@ -706,7 +715,7 @@ impl Run<'_> {
                     &active.id,
                     active.version,
                     &active.aggregate_hash,
-                    manifest.files.iter().map(AnchorEntry::from).collect(),
+                    merge::base_entries(&manifest.files, &analysis.renames, &unresolved),
                     unresolved,
                 )
             },
@@ -987,14 +996,17 @@ impl Run<'_> {
             ));
         }
         match planned {
-            Plan::Noop => Ok(self.finish(
-                &analysis,
-                SyncAction::None,
-                post_sync_state(proposal_changed, merge.partial),
-                0,
-                0,
-                None,
-            )),
+            Plan::Noop => {
+                self.remember_in_step(&analysis)?;
+                Ok(self.finish(
+                    &analysis,
+                    SyncAction::None,
+                    post_sync_state(proposal_changed, merge.partial),
+                    0,
+                    0,
+                    None,
+                ))
+            }
             Plan::Restore => self.restore_only(&analysis, &merge, proposal_changed),
             _ => self.applied(
                 &analysis,
