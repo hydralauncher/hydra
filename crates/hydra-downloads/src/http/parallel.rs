@@ -711,20 +711,10 @@ impl HttpDownloader {
                 return Err(Fail::Aborted);
             }
             let (since, before) = window;
-            if since.elapsed() >= SPEED_WINDOW {
+            let measured = since.elapsed() >= SPEED_WINDOW;
+            if measured {
                 *speed = Some((*received - before) as f64 / since.elapsed().as_secs_f64());
                 window = (Instant::now(), *received);
-                let slow = shared
-                    .segments
-                    .lock()
-                    .unwrap()
-                    .is_slow(connection, Instant::now());
-                slow_windows = if slow { slow_windows + 1 } else { 0 };
-                if slow_windows >= SLOW_WINDOWS && shared.crew.lock().unwrap().replace_one() {
-                    log::info!("[JsHttpDownloader] Replacing a slow connection");
-                    *speed = None;
-                    return Ok(Ended::Range);
-                }
             }
             // less when another connection took the end of the range
             let mine = shared.segments.lock().unwrap().claim(
@@ -749,6 +739,16 @@ impl HttpDownloader {
             }
             if left > 0 && member.leave_if_newest() {
                 return Ok(Ended::Extra);
+            }
+            if measured {
+                let now = Instant::now();
+                let slow = shared.segments.lock().unwrap().is_slow(connection, now);
+                slow_windows = if slow { slow_windows + 1 } else { 0 };
+                if slow_windows >= SLOW_WINDOWS && shared.crew.lock().unwrap().replace_one() {
+                    log::info!("[JsHttpDownloader] Replacing a slow connection");
+                    *speed = None;
+                    return Ok(Ended::Range);
+                }
             }
         }
     }

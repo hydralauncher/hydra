@@ -137,17 +137,19 @@ impl Connections {
             .and_then(|s| s.get(&server))
             .copied()
             .unwrap_or_default();
+        let wanted = known
+            .best
+            .unwrap_or((most / START_DIVISOR).min(MOST_AT_FIRST))
+            .clamp(1, most);
         Connections {
             server,
             allowed,
             most,
-            wanted: known
-                .best
-                .unwrap_or((most / START_DIVISOR).min(MOST_AT_FIRST))
-                .clamp(1, most),
+            wanted,
             since: now,
             from: None,
-            previous: known.trying,
+            // this file may allow fewer connections than the last one
+            previous: known.trying.filter(|level| level.connections < wanted),
             rest_until: None,
             tries: 0,
         }
@@ -316,6 +318,17 @@ mod tests {
             Connections::new("https://capped-line.test/3", 8, now).wanted(),
             4
         );
+    }
+
+    #[test]
+    fn a_file_never_goes_back_to_more_than_its_limit() {
+        let now = Instant::now();
+        let mut c = Connections::new("https://per-file.test/1", 8, now);
+        run(&mut c, now, 4, 10e6, 40e6);
+        assert_eq!(c.wanted(), 8);
+        let mut next = Connections::new("https://per-file.test/2", 2, now);
+        assert_eq!(run(&mut next, now, 30, 1e6, 40e6), 2);
+        assert!(next.wanted() <= 2);
     }
 
     #[test]

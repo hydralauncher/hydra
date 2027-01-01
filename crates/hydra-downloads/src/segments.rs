@@ -293,9 +293,12 @@ mod tests {
     use super::*;
 
     const MB: u64 = 1024 * 1024;
+    const LONG_SILENT: Duration = SILENT.saturating_add(Duration::from_secs(1));
 
     #[test]
     fn ranges_get_shorter_towards_the_end() {
+        /// Few for a file of 1000 MB: some hosters count them.
+        const MOST_REQUESTS: usize = 40;
         let now = Instant::now();
         let mut s = Segments::new(vec![[0, 1000 * MB]], 8 * MB, true, usize::MAX);
         assert_eq!(s.take(0, None, now), Some([0, 125 * MB]));
@@ -312,7 +315,7 @@ mod tests {
                 break;
             }
         }
-        assert!(requests < 40, "{requests} requests");
+        assert!(requests < MOST_REQUESTS, "{requests} requests");
     }
 
     #[test]
@@ -396,7 +399,7 @@ mod tests {
         let now = Instant::now();
         let mut s = two(10 * MB, now);
         assert!(!s.is_slow(0, now));
-        let later = now + Duration::from_secs(3);
+        let later = now + LONG_SILENT;
         s.claim(1, 64 * 1024, Some(10.0 * MB as f64), later);
         assert!(s.has_work(later));
         assert_eq!(s.take(2, None, later), Some([2 * MB, 10 * MB]));
@@ -404,7 +407,7 @@ mod tests {
         // what it still receives belongs to the other connection
         assert_eq!(s.claim(0, MB, None, later), 0);
         // one that waits for its answer is not silent
-        let later = later + Duration::from_secs(3);
+        let later = later + LONG_SILENT;
         assert!(s.is_slow(1, later));
         assert!(!s.is_slow(2, later));
     }
